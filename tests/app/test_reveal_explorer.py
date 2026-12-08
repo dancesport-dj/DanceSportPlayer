@@ -32,6 +32,7 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_reveal_"))
 
 from gui import common
+from shared import ask
 
 
 @unittest.skipUnless(sys.platform == "win32", "explorer.exe is Windows-only")
@@ -104,7 +105,7 @@ class MissingFileTest(_RevealTest):
         self.file.unlink()
         with mock.patch.object(common.subprocess, "Popen") as popen, \
              mock.patch.object(common, "_select_in_explorer_shell") as shell, \
-             mock.patch.object(common.QMessageBox, "warning") as warn:
+             mock.patch.object(ask, "warn") as warn:
             common.reveal_in_explorer(self.file)
         popen.assert_not_called()
         shell.assert_not_called()

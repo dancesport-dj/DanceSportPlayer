@@ -20,6 +20,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 
 from gui import common
 from gui.window import main_print
+from shared import ask
 
 
 class PrintOpenPdfTest(unittest.TestCase):
@@ -32,15 +33,15 @@ class PrintOpenPdfTest(unittest.TestCase):
         window = mock.MagicMock()
         with tempfile.TemporaryDirectory() as tmp, \
                 mock.patch.object(main_print, "OUTPUT_DIR", Path(tmp)), \
-                mock.patch.object(main_print.QMessageBox, "question",
+                mock.patch.object(ask.QMessageBox, "question",
                                   return_value=QMessageBox.StandardButton.Yes), \
-                mock.patch.object(common, "QMessageBox") as box, \
+                mock.patch.object(ask, "warn") as warn, \
                 mock.patch.object(common.os, "startfile", create=True) as startfile, \
                 mock.patch.object(common.subprocess, "Popen") as popen:
             main_print.PrintMixin._write_print_pdf(window, ["<p>Waltz</p>"], "Final")
             pdfs = list(Path(tmp).glob("*.pdf"))
         self.assertEqual(len(pdfs), 1)
-        box.warning.assert_not_called()
+        warn.assert_not_called()
         launched = [str(c.args[0]) for c in startfile.call_args_list] + \
                    [str(c.args[0][-1]) for c in popen.call_args_list]
         self.assertEqual(launched, [str(pdfs[0])])

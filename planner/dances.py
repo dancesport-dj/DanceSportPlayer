@@ -3,6 +3,32 @@
 A leaf: it imports nothing from the planner, so planner.music.db (which models
 imports) and planner.models can both read it without a circular import.
 """
+from enum import StrEnum
+
+
+class Dance(StrEnum):
+    """The ten tournament dance codes.
+
+    A StrEnum, not a bare `str`: it compares equal to the plain code, so an
+    entry's `dance`, a saved deck or a filename label still match."""
+    LW = "LW"
+    TG = "TG"
+    WW = "WW"
+    SF = "SF"
+    QS = "QS"
+    CC = "CC"
+    SA = "SA"
+    RB = "RB"
+    PD = "PD"
+    JI = "JI"
+
+
+# The order the ten are danced in at a tournament: Standard, then Latin. Not
+# the enum's member order (CC before SA there), so it is spelled out once here.
+TOURNAMENT_ORDER: tuple[Dance, ...] = (
+    Dance.LW, Dance.TG, Dance.WW, Dance.SF, Dance.QS,
+    Dance.SA, Dance.CC, Dance.RB, Dance.PD, Dance.JI)
+
 
 # Tempo ranges (bars per minute) – same for all age classes and all start classes.
 # Songs outside this range but within BELOW_TEMPO_EXT are still allowed, marked *.

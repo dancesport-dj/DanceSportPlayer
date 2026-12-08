@@ -20,11 +20,11 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 from PySide6.QtWidgets import QApplication
 
 from planner.playing import cartwall as pc
-from player.audio import cart_voices
+from player.audio import cart_levels, cart_voices
 from player.dialogs import cart_pad_dialog as cpd
 from tests.player.test_cartwall_voices import _factory, _pad
 
-_app = QApplication.instance() or QApplication(sys.argv)
+app = QApplication.instance() or QApplication(sys.argv)
 
 DEPTH = 0.2
 
@@ -46,7 +46,7 @@ class PadDuckTest(unittest.TestCase):
 
     def _settle(self):
         for _ in range(400):
-            if self.v._pad_duck == self.v._pad_duck_target:
+            if self.v.pad_duck == self.v.pad_duck_target:
                 return
             self.v._step_pad_duck()
         self.fail("the pad duck never settled")
@@ -89,11 +89,11 @@ class PadDuckTest(unittest.TestCase):
         self.v.fire((0, 0, 1), self._tusch())
         self._settle()
         self.v.set_pad_duck_level(1.0)
-        ticks = cart_voices._PAD_DUCK_UP_MS // cart_voices._RAMP_MS
+        ticks = cart_levels.PAD_DUCK_UP_MS // cart_levels.RAMP_MS
         for _ in range(ticks + 1):
             self.v._step_pad_duck()
-        self.assertEqual(self.v._pad_duck, 1.0)
-        self.assertFalse(self.v._pad_duck_ramp.isActive())
+        self.assertEqual(self.v.pad_duck, 1.0)
+        self.assertFalse(self.v.pad_duck_ramp.isActive())
 
     def test_a_turn_back_mid_ramp_takes_its_own_span(self):
         """A duck lifting half-way and pulled down again goes down in the
@@ -104,18 +104,18 @@ class PadDuckTest(unittest.TestCase):
         self.v._on_status(self.v._voice_for((0, 0, 1)), _end_of_media())
         for _ in range(10):
             self.v._step_pad_duck()
-        self.assertGreater(self.v._pad_duck, DEPTH)
+        self.assertGreater(self.v.pad_duck, DEPTH)
         self.v.fire((0, 0, 2), self._tusch())       # another one: no double-tap guard
-        for _ in range(cart_voices._PAD_DUCK_DOWN_MS // cart_voices._RAMP_MS + 1):
+        for _ in range(cart_levels.PAD_DUCK_DOWN_MS // cart_levels.RAMP_MS + 1):
             self.v._step_pad_duck()
-        self.assertAlmostEqual(self.v._pad_duck, DEPTH)
+        self.assertAlmostEqual(self.v.pad_duck, DEPTH)
 
     def test_shutdown_stops_the_duck_ramp(self):
         self.v.fire((0, 0, 0), _pad("title.mp3", duck=False))
         self.v.fire((0, 0, 1), self._tusch())
-        self.assertTrue(self.v._pad_duck_ramp.isActive())
+        self.assertTrue(self.v.pad_duck_ramp.isActive())
         self.v.shutdown()
-        self.assertFalse(self.v._pad_duck_ramp.isActive())
+        self.assertFalse(self.v.pad_duck_ramp.isActive())
 
     def test_a_pad_that_only_ducks_the_main_player_leaves_the_pads_alone(self):
         self.v.fire((0, 0, 0), _pad("title.mp3", duck=False))
@@ -147,7 +147,7 @@ class PadDuckTest(unittest.TestCase):
         self.v.fire((0, 0, 1), self._tusch())
         self.v.set_muted(True)
         self._settle()
-        self.assertEqual(self.v._pad_duck_target, 1.0)
+        self.assertEqual(self.v.pad_duck_target, 1.0)
 
     def test_a_stopped_tusch_lets_the_title_back_up(self):
         self.v.fire((0, 0, 0), _pad("title.mp3", duck=False))
@@ -205,18 +205,18 @@ class PadDuckDialogTest(unittest.TestCase):
         dlg = cpd.CartPadDialog(pc.CartPad(path="a.mp3"))
         self.assertTrue(dlg.pad().duck)
         self.assertFalse(dlg.pad().duck_pads)
-        dlg._duck_pads.setChecked(True)
+        dlg.duck_pads.setChecked(True)
         self.assertTrue(dlg.pad().duck)
         self.assertTrue(dlg.pad().duck_pads)
 
     def test_a_loop_pad_does_not_pull_the_pads_down_either(self):
         dlg = cpd.CartPadDialog(pc.CartPad(path="a.mp3", duck_pads=True))
-        dlg._loop.setChecked(True)
+        dlg.loop.setChecked(True)
         self.assertFalse(dlg.pad().duck_pads)
 
     def test_a_background_pad_does_not_pull_the_pads_down(self):
         dlg = cpd.CartPadDialog(pc.CartPad(path="a.mp3", duck_pads=True))
-        dlg._background.setChecked(True)
+        dlg.background.setChecked(True)
         self.assertFalse(dlg.pad().duck_pads)
 
 
@@ -243,9 +243,9 @@ class PadDuckSettingTest(unittest.TestCase):
         from tests.qt_test_support import reap_widget
         dlg = SettingsDialog({"cart_pad_duck_pct": 40, "cart_duck_pct": 15}, None)
         self.addCleanup(reap_widget, dlg)
-        self.assertEqual(dlg._cart_pad_duck_spin.value(), 40)
-        self.assertEqual(dlg._cart_duck_spin.value(), 15)
-        dlg._cart_pad_duck_spin.setValue(25)
+        self.assertEqual(dlg.cart_pad_duck_spin.value(), 40)
+        self.assertEqual(dlg.cart_duck_spin.value(), 15)
+        dlg.cart_pad_duck_spin.setValue(25)
         self.assertEqual(dlg.values()["cart_pad_duck_pct"], 25)
         self.assertEqual(dlg.values()["cart_duck_pct"], 15)
 
@@ -255,7 +255,7 @@ class PadDuckSettingTest(unittest.TestCase):
         dlg = SettingsDialog({"cart_pad_duck_pct": 40}, None)
         self.addCleanup(reap_widget, dlg)
         dlg._reset_cartwall_values()
-        self.assertEqual(dlg._cart_pad_duck_spin.value(), 10)
+        self.assertEqual(dlg.cart_pad_duck_spin.value(), 10)
 
     def test_the_window_hands_it_to_the_wall(self):
         from types import SimpleNamespace
@@ -267,10 +267,10 @@ class PadDuckSettingTest(unittest.TestCase):
         self.addCleanup(voices.shutdown)
         host = cast(Any, SimpleNamespace(
             _settings={"cart_pad_duck_pct": 45, "cart_duck_pct": 20},
-            _mix=OutputMix(), _cart_voices=voices,
+            _mix=OutputMix(), cart_voices=voices,
             _set_duck_reason=lambda r, on: None))
         CartwallMixin.apply_cart_settings(host)
-        self.assertAlmostEqual(voices._pad_duck_level, 0.45)
+        self.assertAlmostEqual(voices.pad_duck_level, 0.45)
         self.assertAlmostEqual(host._mix.cart_duck, 0.2)
 
 

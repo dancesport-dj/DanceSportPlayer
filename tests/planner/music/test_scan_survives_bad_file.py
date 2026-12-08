@@ -13,11 +13,12 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from dancesport_planner import AudioCache, MusicLibrary
 from planner.music import library as library_mod
 from planner.music import parsing
+from planner.music.audio_cache import AudioCache
+from planner.music.library import MusicLibrary
 
-_FRAME = b"\xff\xfb\x90\x64" + b"\x00" * 413
+FRAME = b"\xff\xfb\x90\x64" + b"\x00" * 413
 
 
 class BadFileTest(unittest.TestCase):
@@ -26,7 +27,7 @@ class BadFileTest(unittest.TestCase):
         self.folder = Path(tempfile.mkdtemp(prefix="dp_badfile_"))
         self.addCleanup(shutil.rmtree, self.folder, True)
         for name in ("a.mp3", "b.mp3", "c.mp3"):
-            (self.folder / name).write_bytes(_FRAME * 400)
+            (self.folder / name).write_bytes(FRAME * 400)
 
     def _scan(self) -> MusicLibrary:
         lib = MusicLibrary()

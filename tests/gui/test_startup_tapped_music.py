@@ -40,7 +40,7 @@ class StartupTappedMusicTest(unittest.TestCase):
         # The tapped route started the audio thread: a QThread still running
         # when the interpreter exits aborts the process (0xC0000409).
         self.addCleanup(pair_route.stop_audio_thread)
-        self.assertEqual(win._audio_device._music_eq, ())
+        self.assertEqual(win.audio_device.music_eq, ())
 
 
 if __name__ == "__main__":

@@ -51,14 +51,14 @@ class _MediaStub:
     """A QMediaPlayer as much as the advance path touches one."""
 
     def __init__(self):
-        self._src = None
+        self.src = None
         self.played = 0
 
     def setSource(self, url):
-        self._src = url
+        self.src = url
 
     def source(self):
-        return self._src
+        return self.src
 
     def playbackState(self):
         return QMediaPlayer.PlaybackState.StoppedState
@@ -92,12 +92,12 @@ class _CardStub:
     it is asked for, and the two setters it is told things through."""
 
     def __init__(self, loop=False):
-        self._loop = loop
+        self.loop = loop
         self.next_up = []
         self.pause_active = None
 
     def loop_mode(self) -> bool:
-        return self._loop
+        return self.loop
 
     def tso_mode(self) -> bool:
         return False
@@ -133,21 +133,21 @@ class _Desk(PlayerControlMixin, QWidget):
         QWidget.__init__(self)
         base = {"auto_advance": True, "pause_enabled": False, "pause_secs": 0}
         base.update(settings)
-        self._play_panel = PlayModePanel(base)
+        self.play_panel = PlayModePanel(base)
         self._deckset = DeckSet()
         self._deckset.all_tables = [table]
         self._big_player = card
-        self._player = _MediaStub()
-        self._library = SimpleNamespace(cache=None)  # → _await_loudness has nothing to measure
+        self.player = _MediaStub()
+        self.library = SimpleNamespace(cache=None)  # → _await_loudness has nothing to measure
         self._between = BetweenDances()
-        self._resume = ResumeMarks()   # ↩ the advance clears a title's marker
+        self.resume = ResumeMarks()   # ↩ the advance clears a title's marker
         self._playback = PlaybackState()
         self._between.pending = None
         self._between.round_start = None
         self._between.advance_at = 0.0
         self._between.announced = False
         self._fade_now = FadeNow()
-        self._announcer = None
+        self.announcer = None
         self._fade_timer = _TimerStub()
         self._settings = {}
         self.countdowns = []
@@ -185,7 +185,7 @@ class LoopButtonTest(unittest.TestCase):
 
     def test_pressing_it_arms_the_loop(self):
         c = self.card()
-        c._loop_btn.setChecked(True)
+        c.loop_btn.setChecked(True)
         self.assertTrue(c.loop_mode())
 
     def test_it_can_be_set_from_outside(self):
@@ -221,7 +221,7 @@ class LoopSeekBarTest(unittest.TestCase):
         c.set_now("LW 1", "LW")
         c.set_now("", status="Auto-advance…")   # the between-titles pause
         c.set_now("LW 1", "LW")                  # 🔁 the same file again
-        self.assertEqual(c._slider.maximum(), 229_000)
+        self.assertEqual(c.slider.maximum(), 229_000)
 
 
 class LoopEngineTest(unittest.TestCase):
@@ -249,13 +249,13 @@ class LoopEngineTest(unittest.TestCase):
         return desk
 
     def song_rows(self) -> list[int]:
-        return [r for r, m in enumerate(self.table._row_meta)
+        return [r for r, m in enumerate(self.table.row_meta)
                 if m and m.entry is not None]
 
     def test_the_title_arms_itself_again(self):
         desk = self.deck()
         row = self.song_rows()[0]
-        self.table._current_play_row = row
+        self.table.current_play_row = row
         desk._queue_auto_advance()
         self.assertIsNotNone(desk._between.pending)
         _t, nrow, _p = desk._between.pending
@@ -264,7 +264,7 @@ class LoopEngineTest(unittest.TestCase):
     def test_without_the_loop_the_next_title_follows(self):
         desk = self.deck(loop=False)
         rows = self.song_rows()
-        self.table._current_play_row = rows[0]
+        self.table.current_play_row = rows[0]
         desk._queue_auto_advance()
         _t, nrow, _p = desk._between.pending
         self.assertEqual(nrow, rows[1])
@@ -274,7 +274,7 @@ class LoopEngineTest(unittest.TestCase):
         walking on, so it does not need the switch that walks it."""
         desk = self.deck(auto_advance=False)
         row = self.song_rows()[0]
-        self.table._current_play_row = row
+        self.table.current_play_row = row
         desk._queue_auto_advance()
         self.assertIsNotNone(desk._between.pending)
         self.assertEqual(desk._between.pending[1], row)
@@ -286,20 +286,20 @@ class LoopEngineTest(unittest.TestCase):
         took the list's own switch as a reason to call it off."""
         desk = self.deck(auto_advance=False)
         row = self.song_rows()[0]
-        self.table._current_play_row = row
+        self.table.current_play_row = row
         desk._queue_auto_advance()
         started, cancelled = [], []
-        self.table._on_play_click = lambda r, p: started.append(r)
+        self.table.on_play_click = lambda r, p: started.append(r)
         desk._stop_play_timer = lambda: cancelled.append(True)
-        desk._announcer = SimpleNamespace(speaking=False)
-        desk._between_tick(desk._player, desk._between.pending)
+        desk.announcer = SimpleNamespace(speaking=False)
+        desk._between_tick(desk.player, desk._between.pending)
         self.assertEqual(cancelled, [])
         self.assertEqual(started, [row])
 
     def test_the_end_of_a_round_does_not_stop_a_looping_title(self):
         desk = self.deck()
         rows = self.song_rows()
-        self.table._current_play_row = rows[1]   # last song of the Vorrunde
+        self.table.current_play_row = rows[1]   # last song of the Vorrunde
         desk._queue_auto_advance()
         self.assertIsNone(desk._between.round_start)
         self.assertFalse([c for c in desk.countdowns if "🏁" in c])
@@ -308,13 +308,13 @@ class LoopEngineTest(unittest.TestCase):
     def test_the_last_title_of_the_list_loops_rather_than_starting_over(self):
         desk = self.deck(repeat_list=True)
         rows = self.song_rows()
-        self.table._current_play_row = rows[-1]
+        self.table.current_play_row = rows[-1]
         desk._queue_auto_advance()
         self.assertEqual(desk._between.pending[1], rows[-1])
 
     def test_the_card_says_the_title_comes_again(self):
         desk = self.deck()
-        self.table._current_play_row = self.song_rows()[0]
+        self.table.current_play_row = self.song_rows()[0]
         desk._refresh_next_up()
         self.assertTrue(self.card.next_up, "nothing was put on the card")
         self.assertIn("🔁", self.card.next_up[-1])

@@ -23,14 +23,14 @@ from shared.appearance import looks, theme, user_looks
 class _Clean(unittest.TestCase):
 
     def setUp(self):
-        self._state = tempfile.mkdtemp(prefix="dp_user_looks_")
-        self._env = os.environ.get("DANCEPLAYLIST_STATE_DIR")
-        os.environ["DANCEPLAYLIST_STATE_DIR"] = self._state
+        self.state = tempfile.mkdtemp(prefix="dp_user_looks_")
+        self.env = os.environ.get("DANCEPLAYLIST_STATE_DIR")
+        os.environ["DANCEPLAYLIST_STATE_DIR"] = self.state
         user_looks.load_looks()
         self.addCleanup(self._restore)
 
     def _restore(self):
-        os.environ["DANCEPLAYLIST_STATE_DIR"] = self._env
+        os.environ["DANCEPLAYLIST_STATE_DIR"] = self.env
         user_looks.load_looks()
         theme.set_active("light")
 
@@ -152,7 +152,7 @@ class OwnLookFileTest(_Clean):
 
     def test_export_then_import_adds_a_numbered_copy(self):
         look = self.made(name="Gala")
-        path = Path(self._state) / "gala.json"
+        path = Path(self.state) / "gala.json"
         user_looks.export(look, path)
         self.assertEqual(json.loads(path.read_text("utf-8"))["name"], "Gala")
         copy = user_looks.import_file(path)
@@ -162,13 +162,13 @@ class OwnLookFileTest(_Clean):
 
     def test_importing_into_a_fresh_machine_keeps_the_name(self):
         look = self.made(name="Gala")
-        path = Path(self._state) / "gala.json"
+        path = Path(self.state) / "gala.json"
         user_looks.export(look, path)
         user_looks.remove(look.key)
         self.assertEqual(user_looks.import_file(path).caption, "Gala")
 
     def test_a_json_that_is_not_a_look_is_refused(self):
-        path = Path(self._state) / "other.json"
+        path = Path(self.state) / "other.json"
         path.write_text(json.dumps({"theme": "dark"}), encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "not an exported look"):
             user_looks.import_file(path)
@@ -179,13 +179,13 @@ class OwnLookFileTest(_Clean):
     def test_a_deeply_nested_file_is_refused_not_raised(self):
         """json.loads raises RecursionError, which is no ValueError: it went
         out of the Qt slot that called the import."""
-        path = Path(self._state) / "deep.json"
+        path = Path(self.state) / "deep.json"
         path.write_text("[" * 200000 + "]" * 200000, encoding="utf-8")
         with self.assertRaises(ValueError):
             user_looks.import_file(path)
 
     def test_a_file_far_bigger_than_any_look_is_not_read(self):
-        path = Path(self._state) / "huge.json"
+        path = Path(self.state) / "huge.json"
         path.write_text('{"%s": 1, "pad": "%s"}' % (user_looks.FILE_MARK, "x" * 2_000_000),
                         encoding="utf-8")
         with mock.patch.object(Path, "read_text", side_effect=AssertionError("read")):
@@ -193,7 +193,7 @@ class OwnLookFileTest(_Clean):
                 user_looks.import_file(path)
 
     def test_a_memory_error_while_reading_is_refused_too(self):
-        path = Path(self._state) / "any.json"
+        path = Path(self.state) / "any.json"
         path.write_text("{}", encoding="utf-8")
         with mock.patch.object(Path, "read_text", side_effect=MemoryError):
             with self.assertRaises(ValueError):

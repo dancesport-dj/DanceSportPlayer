@@ -15,8 +15,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from dancesport_planner import MusicEntry, MusicLibrary
-from planner.music.library import library_mp3s, listed_mtimes
+from planner.models import MusicEntry
+from planner.music.library import MusicLibrary, listed_times, walk_library
 from planner.music.playlist_index import playlist_year
 
 
@@ -36,10 +36,10 @@ class FakePlaylistLib(MusicLibrary):
 
     def __init__(self, playlists_by_title=None):
         super().__init__()
-        self._by_title = playlists_by_title or {}
+        self.by_title = playlists_by_title or {}
 
     def _playlists_for(self, entry, keys=None):
-        return self._by_title.get(entry.title, set())
+        return self.by_title.get(entry.title, set())
 
 
 class LibraryWalkTest(unittest.TestCase):
@@ -51,7 +51,7 @@ class LibraryWalkTest(unittest.TestCase):
         _mp3(root / "standardcd" / "lw", "waltz.mp3")
         _mp3(root / "lateincd", "rumba.MP3")      # upper case counts too
         _mp3(root / "lateincd", "cover.jpg")      # …but only mp3s
-        found = {p.name for p, _ in library_mp3s(root)}
+        found = {p.name for p, _ in walk_library(root).files}
         self.assertEqual(found, {"top.mp3", "waltz.mp3", "rumba.MP3"})
 
     def test_finds_flac_m4a_ogg_and_opus_too(self):
@@ -59,18 +59,18 @@ class LibraryWalkTest(unittest.TestCase):
         for name in ("a.mp3", "b.flac", "c.M4A", "d.ogg", "e.opus", "f.wav", "g.txt"):
             _mp3(root, name)
         want = {"a.mp3", "b.flac", "c.M4A", "d.ogg", "e.opus"}
-        self.assertEqual({p.name for p, _ in library_mp3s(root)}, want)
-        self.assertEqual({Path(k).name for k in listed_mtimes([root])}, want)
+        self.assertEqual({p.name for p, _ in walk_library(root).files}, want)
+        self.assertEqual({Path(k).name for k in listed_times([root])[0]}, want)
 
     def test_reports_the_creation_time_of_each_file(self):
         root = _tmp()
         _mp3(root, "now.mp3")
-        (path, ts), = library_mp3s(root)
+        (path, ts), = walk_library(root).files
         self.assertEqual(path.name, "now.mp3")
         self.assertLess(abs(ts - time.time()), 300)
 
     def test_a_missing_root_is_no_error(self):
-        self.assertEqual(library_mp3s(_tmp() / "nope"), [])
+        self.assertEqual(walk_library(_tmp() / "nope").files, [])
 
     def test_an_unreadable_folder_does_not_lose_the_rest(self):
         root = _tmp()
@@ -85,7 +85,7 @@ class LibraryWalkTest(unittest.TestCase):
             return real_scandir(path)
 
         with mock.patch("planner.music.library.os.scandir", scandir):
-            found = [p.name for p, _ in library_mp3s(root)]
+            found = [p.name for p, _ in walk_library(root).files]
         self.assertEqual(found, ["kept.mp3"])
 
 
@@ -96,6 +96,15 @@ class PlaylistYearTest(unittest.TestCase):
         self.assertEqual(
             playlist_year(r"D:\Turniere\Turnier 2019\2021 Finale.m3u"), 2021)
 
+    def test_a_year_in_the_playlist_folder_itself_dates_nothing(self):
+        """Review 2026-11-29: the year was read from the whole path, so a
+        playlist folder named 'Turniere 2015' dated every undated list 2015
+        and made its titles look played back then."""
+        root = Path(tempfile.gettempdir(), "Turniere 2015")
+        with mock.patch("planner.config.PLAYLIST_DIR", root):
+            self.assertIsNone(playlist_year(str(root / "Hochzeit" / "finale.m3u")))
+            self.assertEqual(playlist_year(str(root / "Turnier 2019" / "a.m3u")), 2019)
+
     def test_a_path_without_a_year_says_nothing(self):
         self.assertIsNone(playlist_year(r"D:\Turniere\Hochzeit\finale.m3u"))
 
@@ -104,7 +113,7 @@ class PlaylistYearTest(unittest.TestCase):
 
 
 class LastPlayedTest(unittest.TestCase):
-    """`_apply_popularity` dates every entry it counts."""
+    """`apply_popularity` dates every entry it counts."""
 
     def _entry(self, title):
         return MusicEntry(path=Path(rf"C:\music\{title}.mp3"), title=title)
@@ -113,13 +122,13 @@ class LastPlayedTest(unittest.TestCase):
         lib = FakePlaylistLib({"waltz": {r"D:\T\Turnier 2017\a.m3u",
                                          r"D:\T\Turnier 2023\b.m3u"}})
         e = self._entry("waltz")
-        lib._apply_popularity(e)
+        lib.apply_popularity(e)
         self.assertEqual(e.popularity, 2)
         self.assertEqual(e.last_played, 2023)
 
     def test_a_never_played_track_has_no_date(self):
         e = self._entry("unused")
-        FakePlaylistLib()._apply_popularity(e)
+        FakePlaylistLib().apply_popularity(e)
         self.assertEqual(e.popularity, 0)
         self.assertIsNone(e.last_played)
 
@@ -127,7 +136,7 @@ class LastPlayedTest(unittest.TestCase):
         """Played, but no list says when — that is not the same as 'old'."""
         lib = FakePlaylistLib({"waltz": {r"D:\T\Hochzeit\a.m3u"}})
         e = self._entry("waltz")
-        lib._apply_popularity(e)
+        lib.apply_popularity(e)
         self.assertEqual(e.popularity, 1)
         self.assertIsNone(e.last_played)
 

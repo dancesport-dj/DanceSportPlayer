@@ -23,6 +23,7 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
 
 from planner.music.library import MusicLibrary
+from shared import ask
 from tests.qt_test_support import reap_widget, stub_window_startup
 
 YES = QMessageBox.StandardButton.Yes
@@ -44,9 +45,9 @@ class ImportAlongsideTest(unittest.TestCase):
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp(prefix="dp_impside_m3u_"))
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()
+        self.win.loading_dlg.accept()
         self.addCleanup(reap_widget, self.win)
-        self.win._library.lib = MusicLibrary()
+        self.win.library.lib = MusicLibrary()
         self.win._max_decks = lambda: 4
         self.decks = self.win._deckset.decks[:4]
         self.files = []
@@ -58,12 +59,12 @@ class ImportAlongsideTest(unittest.TestCase):
         self.holds = {}
         self.asked = []
         for i, deck in enumerate(self.decks):
-            deck._confirm_m3u_replaces = (
+            deck.confirm_m3u_replaces = (
                 lambda m3u, i=i: self.asked.append((i + 1, m3u.stem))
                 or self.holds.get(i + 1, True))
         self.loaded = []
         self.active = None
-        self.win._set_active_table = lambda t: setattr(self, "active", t)
+        self.win.set_active_table = lambda t: setattr(self, "active", t)
         self.win._import_playlist_path = lambda p, report=True: self.loaded.append(
             (self.decks.index(self.active) + 1, Path(p).stem))
         self.win._load_player_list_from_m3u = lambda t, p: self.loaded.append(
@@ -80,7 +81,7 @@ class ImportAlongsideTest(unittest.TestCase):
             return answer
         with mock.patch.object(QFileDialog, "getOpenFileNames", return_value=(picked, "")), \
                 mock.patch("gui.window.main_import.QMessageBox.question", side_effect=question), \
-                mock.patch("gui.window.main_import.QMessageBox.information",
+                mock.patch.object(ask, "inform",
                            side_effect=lambda _p, _t, text: self.notes.append(text)), \
                 mock.patch("gui.window.main_import.show_toast"):
             self.win._import_m3u_into(self.decks[deck_no - 1])
@@ -125,7 +126,7 @@ class ImportAlongsideTest(unittest.TestCase):
         def ask(m3u, i=1):
             self.asked.append((i + 1, m3u.stem, list(self.loaded)))
             return False
-        self.decks[1]._confirm_m3u_replaces = ask
+        self.decks[1].confirm_m3u_replaces = ask
         self.pick(1, "AB")
         self.assertIn((2, "B", []), self.asked)
         self.assertEqual(self.loaded, [(1, "A"), (3, "B")])

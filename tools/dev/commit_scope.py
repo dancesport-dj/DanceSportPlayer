@@ -50,6 +50,7 @@ FULL_TRIGGERS = (
     "pyproject.toml",
     ".githooks/",
     ".github/",
+    "conftest.py",      # the root one; a package's lies under tests/
 )
 
 CATALOG = "planner/i18n/lang_de.py"

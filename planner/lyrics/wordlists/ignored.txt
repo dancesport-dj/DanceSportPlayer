@@ -1,0 +1,67 @@
+# Entries of the LDNOOBW lists that are ordinary words in song lyrics and would
+# mark half of a Latin or Russian library "not for kids": a hammer, a shell,
+# hell, "the other one", "what difference does it make". Drugs, murder and
+# nakedness are left to the theme counts, which are not the kid flag.
+en:xx
+de:nackt
+de:mufti
+de:bonze
+de:fratze
+de:popel
+de:pinkeln
+es:martillo
+es:concha
+es:infierno
+es:maldito
+es:idiota
+es:imbécil
+es:heroína
+es:trio
+es:drogas
+es:asesinato
+es:haciendo el amor
+es:racista
+es:nazi
+es:maciza
+es:tía buena
+ru:другой
+ru:какая разница
+ru:бугор
+ru:голый
+ru:обнаженный
+ru:мент
+ru:хохол
+ru:хапать
+ru:дразнится
+ru:офигеть
+ru:на фиг
+ru:фига
+ru:хрен
+ru:секс
+# Marcel (2026-11-30): sex is a "maybe" for kids, not a "no". These set the
+# flag kid_maybe instead (maybe.txt); as swear words they marked Senorita Sexy,
+# heard as "san yorita sex", not for kids.
+en:sex
+en:sexo
+en:sexy
+en:sexual
+en:sexually
+en:sexuality
+# ...and the Spanish one, which still marked Amor No Tiene Sexo not for kids
+# once the title was read (2026-12-06). The English maybe list catches it.
+es:sexo
+# A phrase meant as "girl on girl": it marked Girl On Fire by its title.
+en:girl on
+# Ordinary words in song lyrics that the English list flags (Marcel,
+# 2026-12-01): Aladdin's "poof", "suck", the song Tainted Love, "tied up".
+en:poof
+en:suck
+en:sucks
+en:tainted love
+en:tied up
+# Marcel (2026-12-01): the mild swear words are a "maybe" too (maybe.txt),
+# not a "no"; the hard ones and their compounds (asshole, bullshit) stay.
+en:shit
+en:ass
+en:butt
+en:god damn

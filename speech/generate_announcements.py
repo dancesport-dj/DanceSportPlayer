@@ -187,7 +187,7 @@ PRONUNCIATION_VARIANTS = {
 }
 
 # Punctuation in a variant's file name, spelled out in the variant's language.
-_PUNCTUATION = {
+PUNCTUATION = {
     "german": {".": " punkt", "!": " ruf", "?": " frage", ",": " komma"},
     "english": {".": " stop", "!": " exclaim", "?": " question", ",": " comma"},
 }
@@ -230,7 +230,7 @@ def spelling(text: str, language: str = "german") -> str:
     Punctuation is spelled out rather than dropped — between "Rumba." and
     "Rumba!" it is the whole difference, and two variants may not share a name.
     """
-    for mark, word in _PUNCTUATION[language].items():
+    for mark, word in PUNCTUATION[language].items():
         text = text.replace(mark, word)
     return re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_")
 

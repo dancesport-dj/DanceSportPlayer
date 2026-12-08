@@ -34,6 +34,9 @@ class FadeNow:
         # …and the title of the ⚙ restart offer that close is for, if any:
         # the app starts again once the window has really closed.
         self.restart: str | None = None
+        # …and what that restart starts, (program, arguments): None is this
+        # app again, a downloaded setup is an update (see install_update).
+        self.restart_command: tuple | None = None
         # Which fade-out ramp the last play tick found running - this one
         # ("hand",), the ✂️ hard end ("hard",) or the ⏳ timed one ("timed",
         # remaining, fade, floor, monotonic time of that tick) - for the fine

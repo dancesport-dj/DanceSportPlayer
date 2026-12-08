@@ -10,10 +10,10 @@ So the dark theme is not a second palette. It is a transform of the light one,
 and the role of a colour decides what happens to it:
 
 * a `color:` value is INK. Its lightness is flipped into the light half and then
-  raised until it really clears `_AA_TARGET` against `_INK_REF` — the lightest
+  raised until it really clears `AA_TARGET` against `INK_REF` — the lightest
   ground any dark pane is allowed to have. Measured, not assumed.
 * a `background:` value is GROUND. It flips into the dark half, capped at
-  `_GROUND_CAP`, which is exactly `_INK_REF`'s lightness.
+  `GROUND_CAP`, which is exactly `INK_REF`'s lightness.
 * a `border:` value is a LINE and flips like a ground.
 
 Those two rules give an invariant worth having: no ground is lighter than the
@@ -47,7 +47,7 @@ log = logging.getLogger("dancesport.gui.theme")
 # Only these are re-hued when the user picks another accent — a red warning or a
 # green "proven" mark carries meaning and must stay the colour it is.
 ACCENT_DEFAULT = "#1565c0"
-_ACCENT_FAMILY = (
+ACCENT_FAMILY = (
     "#1565c0",  # the accent itself
     "#4a82d2",  # slider groove fill
     "#3a4a68",  # hovered dark button
@@ -88,37 +88,37 @@ _ACCENT_FAMILY = (
 # picked colour would tint the body text. Below the floor the recolour would be
 # invisible anyway, so only the curated list applies there — that is exactly
 # what it is for.
-_ACCENT_HUE_WINDOW = 30.0   # degrees either side, in Oklab
-_ACCENT_MIN_CHROMA = 0.045  # below this a colour is a grey with a hint of blue
+ACCENT_HUE_WINDOW = 30.0   # degrees either side, in Oklab
+ACCENT_MIN_CHROMA = 0.045  # below this a colour is a grey with a hint of blue
 
 # ── Transform tuning ─────────────────────────────────────────────────────────
 # Oklab lightness, 0 = black, 1 = white.
-_FLOOR = 0.20           # darkest ground: white lands here (~#161616)
-_CEIL = 0.94            # lightest ink
-_GROUND_SPREAD = 1.55   # grounds bunch up near white; fan them back apart
-_GROUND_CAP = 0.34      # no dark pane DERIVED from a light one may be lighter
-_ALREADY_DARK = 0.45    # ...but a colour this dark was already a dark pane
-_CHROMA = 0.92          # saturated colours read hotter on dark; pull back a bit
-_AA_TARGET = 4.6        # WCAG AA for body text is 4.5; keep rounding room
+FLOOR = 0.20           # darkest ground: white lands here (~#161616)
+CEIL = 0.94            # lightest ink
+GROUND_SPREAD = 1.55   # grounds bunch up near white; fan them back apart
+GROUND_CAP = 0.34      # no dark pane DERIVED from a light one may be lighter
+ALREADY_DARK = 0.45    # ...but a colour this dark was already a dark pane
+CHROMA = 0.92          # saturated colours read hotter on dark; pull back a bit
+AA_TARGET = 4.6        # WCAG AA for body text is 4.5; keep rounding room
 # ...and a colour this saturated behind something is a FILL, not a pane: a
 # filled slider, the selection band, a badge. Measured on the app's own colours,
 # the two kinds do not overlap — the most coloured real pane is the round
 # header's #c8d2f0 at chroma 0.043, the least coloured real fill the desk
 # toggle's #5f9e72 at 0.093.
-_FILL_CHROMA = 0.07
+FILL_CHROMA = 0.07
 
-# A colour capped at exactly `_GROUND_CAP` comes back out of 8-bit sRGB at an
+# A colour capped at exactly `GROUND_CAP` comes back out of 8-bit sRGB at an
 # Oklab lightness a ten-thousandth ABOVE it. Idempotence no longer rests on
-# this — `_ALREADY_DARK` catches such a colour far earlier — but a test
+# this — `ALREADY_DARK` catches such a colour far earlier — but a test
 # asserting that derived grounds land at or below the cap still needs the
 # rounding slack, and that is all this is now.
-_GROUND_EPS = 0.005
+GROUND_EPS = 0.005
 
 # The two classic themes, then every built-in 🎨 look (shared/appearance/looks.py). A
 # look restyles the furniture itself and is selectable on every platform. The
 # looks people make themselves (shared/appearance/user_looks.py) join at start-up, so
 # whether a key names a theme is asked of `is_theme`, not of this list.
-_THEMES = ("light", "dark") + tuple(looks.LOOKS)
+THEMES = ("light", "dark") + tuple(looks.LOOKS)
 
 
 def is_theme(key: str) -> bool:
@@ -134,7 +134,7 @@ _active_accent = ACCENT_DEFAULT
 FONT_SCALES = (90, 100, 105, 110, 115, 130, 150)
 BUTTONS_FOLLOW = 115
 _font_scale = 100
-_button_scaler = None
+button_scaler = None
 
 
 # ── sRGB ↔ Oklab ─────────────────────────────────────────────────────────────
@@ -199,21 +199,21 @@ def contrast_ratio(one: str, two: str) -> float:
 
 # The neutral sitting exactly at the ground cap: the lightest pane a dark theme
 # builds, and therefore the ground every ink has to prove itself against.
-_INK_REF = _with_lightness((0.0, 0.0, 0.0), _GROUND_CAP)
+INK_REF = _with_lightness((0.0, 0.0, 0.0), GROUND_CAP)
 
 
 def ink_reference() -> str:
     """The ground dark-mode inks are guaranteed readable on (for the tests)."""
-    return _INK_REF
+    return INK_REF
 
 
 def ground_cap() -> float:
-    return _GROUND_CAP
+    return GROUND_CAP
 
 
 def ground_tolerance() -> float:
     """How far past the cap 8-bit rounding may land a ground (for the tests)."""
-    return _GROUND_EPS
+    return GROUND_EPS
 
 
 # ── The transform ────────────────────────────────────────────────────────────
@@ -243,9 +243,9 @@ def shade(color: str, role: str = "ink") -> str:
 
 def _darkify(color: str, role: str) -> str:
     L, a, b = to_oklab(hex_to_rgb(color))
-    lab = (0.0, a * _CHROMA, b * _CHROMA)
+    lab = (0.0, a * CHROMA, b * CHROMA)
     if role in ("ground", "line"):
-        if math.hypot(a, b) >= _FILL_CHROMA:
+        if math.hypot(a, b) >= FILL_CHROMA:
             # Not a pane at all — a FILL. A colour this saturated behind
             # something is a figure on the page (a filled slider, the selection
             # band, an active header), and the rule below is written for the
@@ -255,24 +255,24 @@ def _darkify(color: str, role: str) -> str:
             # was designed with, which is also what keeps its white text
             # readable — brightening it further would cost that.
             return color
-        if L <= _ALREADY_DARK:
+        if L <= ALREADY_DARK:
             # Already a dark pane — leave it EXACTLY. The cap below is a target
             # for grounds being derived from light ones, not a ceiling every
             # dark surface must be squeezed under: the ▶ player's hovered
             # button sits at L 0.41, and pulling it down to the cap left it a
             # fifth of a step from the button underneath it, killing the hover.
             return color
-        return _with_lightness(lab, min(_GROUND_CAP, _FLOOR + _GROUND_SPREAD * (1.0 - L)))
-    if contrast_ratio(color, _INK_REF) >= _AA_TARGET:
+        return _with_lightness(lab, min(GROUND_CAP, FLOOR + GROUND_SPREAD * (1.0 - L)))
+    if contrast_ratio(color, INK_REF) >= AA_TARGET:
         return color                # already bright enough for a dark pane
-    base = _FLOOR + (_CEIL - _FLOOR) * (1.0 - L)
+    base = FLOOR + (CEIL - FLOOR) * (1.0 - L)
     out = _with_lightness(lab, base)
-    if contrast_ratio(out, _INK_REF) >= _AA_TARGET:
+    if contrast_ratio(out, INK_REF) >= AA_TARGET:
         return out
     lo, hi = base, 1.0              # lift until the contrast is really there
     for _ in range(26):
         mid = (lo + hi) / 2
-        if contrast_ratio(_with_lightness(lab, mid), _INK_REF) >= _AA_TARGET:
+        if contrast_ratio(_with_lightness(lab, mid), INK_REF) >= AA_TARGET:
             hi = mid
         else:
             lo = mid
@@ -286,17 +286,17 @@ def in_accent_family(color: str) -> bool:
     read as blue. Anything else — a red warning, a green proven mark, the
     popularity amber, and every grey in the app — keeps the colour it has,
     because for those the colour IS the meaning."""
-    if color.lower() in _ACCENT_FAMILY:
+    if color.lower() in ACCENT_FAMILY:
         return True
     _, a, b = to_oklab(hex_to_rgb(color))
     chroma = (a ** 2 + b ** 2) ** 0.5
-    if chroma < _ACCENT_MIN_CHROMA:
+    if chroma < ACCENT_MIN_CHROMA:
         return False
     _, base_a, base_b = to_oklab(hex_to_rgb(ACCENT_DEFAULT))
     hue = math.degrees(math.atan2(b, a))
     base_hue = math.degrees(math.atan2(base_b, base_a))
     delta = abs(hue - base_hue) % 360
-    return min(delta, 360 - delta) <= _ACCENT_HUE_WINDOW
+    return min(delta, 360 - delta) <= ACCENT_HUE_WINDOW
 
 
 def _reaccent(color: str) -> str:
@@ -326,15 +326,15 @@ def _reaccent(color: str) -> str:
 
 # A hex literal. Three or six digits, and not the start of a longer word — an ID
 # selector like `#BigPlayer` must never be mistaken for a colour.
-_HEX_RE = re.compile(r"#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{3})(?![0-9a-zA-Z])")
+HEX_RE = re.compile(r"#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{3})(?![0-9a-zA-Z])")
 
 # One `property: value` pair. The value stops at the end of the declaration, so
 # a whole `qlineargradient(...)` with its stops comes along as one value and
 # every colour in it is treated as the property's role.
-_DECL_RE = re.compile(r"([-a-zA-Z]+)\s*:\s*([^;{}]*)")
+DECL_RE = re.compile(r"([-a-zA-Z]+)\s*:\s*([^;{}]*)")
 
 
-_FONT_SIZE_RE = re.compile(r"(font-size\s*:\s*)(\d+(?:\.\d+)?)(px|pt)",
+FONT_SIZE_RE = re.compile(r"(font-size\s*:\s*)(\d+(?:\.\d+)?)(px|pt)",
                            re.IGNORECASE)
 
 
@@ -350,7 +350,7 @@ def scale_fonts(sheet: str, pct: int | None = None) -> str:
                 else f"{round(size, 1):g}")
         return match.group(1) + text + match.group(3)
 
-    return _FONT_SIZE_RE.sub(grow, sheet)
+    return FONT_SIZE_RE.sub(grow, sheet)
 
 
 def qss(sheet: str) -> str:
@@ -369,10 +369,10 @@ def qss(sheet: str) -> str:
         if "#" not in value:
             return match.group(0)
         role = _role_of(prop)
-        fixed = _HEX_RE.sub(lambda m: shade(m.group(0), role), value)
+        fixed = HEX_RE.sub(lambda m: shade(m.group(0), role), value)
         return match.group(0).replace(value, fixed) if fixed != value else match.group(0)
 
-    return _DECL_RE.sub(fix_decl, sheet)
+    return DECL_RE.sub(fix_decl, sheet)
 
 
 def qcolor(color: str, role: str = "ink") -> QColor:
@@ -465,9 +465,9 @@ def look_parts() -> dict[str, str]:
 
 # ── Wiring it into the app ───────────────────────────────────────────────────
 
-_hook_installed = False
-_raw_set_stylesheet = None
-_raw_app_set_stylesheet = None
+hook_installed = False
+raw_set_stylesheet = None
+raw_app_set_stylesheet = None
 
 
 def set_stylesheet_unthemed(widget, sheet: str) -> None:
@@ -479,7 +479,7 @@ def set_stylesheet_unthemed(widget, sheet: str) -> None:
     name IS the wrapper — so the original is kept here when it is replaced."""
     from PySide6.QtWidgets import QWidget
 
-    original = _raw_set_stylesheet or QWidget.setStyleSheet
+    original = raw_set_stylesheet or QWidget.setStyleSheet
     original(widget, sheet)
 
 
@@ -491,13 +491,13 @@ def install_stylesheet_hook() -> None:
     reason to touch — and would miss the next one somebody writes. One hook on
     QWidget (and QApplication, which is not a QWidget) themes all of them,
     including the dialogs built long after start-up."""
-    global _hook_installed, _raw_set_stylesheet, _raw_app_set_stylesheet
-    if _hook_installed:
+    global hook_installed, raw_set_stylesheet, raw_app_set_stylesheet
+    if hook_installed:
         return
     from PySide6.QtWidgets import QApplication, QWidget
 
-    _raw_set_stylesheet = QWidget.setStyleSheet
-    _raw_app_set_stylesheet = QApplication.setStyleSheet
+    raw_set_stylesheet = QWidget.setStyleSheet
+    raw_app_set_stylesheet = QApplication.setStyleSheet
     for cls in (QWidget, QApplication):
         original = cls.setStyleSheet
 
@@ -505,7 +505,7 @@ def install_stylesheet_hook() -> None:
             return _original(self, qss(sheet))
 
         cls.setStyleSheet = themed
-    _hook_installed = True
+    hook_installed = True
     log.debug("🎨 Stylesheet hook installed (theme=%s accent=%s)",
               _active_theme, _active_accent)
 
@@ -514,8 +514,8 @@ def install_stylesheet_hook() -> None:
 # SYSTEM theme unless a window says otherwise. So a dark app under a light
 # Windows keeps a white caption bar over every window, which is what gives the
 # "dark mode, except the top 30 pixels" look.
-_DWMWA_USE_IMMERSIVE_DARK_MODE = 20      # ...and 19 before Windows 10 20H1
-_frame_watcher = None
+DWMWA_USE_IMMERSIVE_DARK_MODE = 20      # ...and 19 before Windows 10 20H1
+frame_watcher = None
 
 
 def apply_window_frame(widget) -> bool:
@@ -535,7 +535,7 @@ def apply_window_frame(widget) -> bool:
         hwnd = int(widget.winId())
         on = ctypes.c_int(1)
         dwm = ctypes.windll.dwmapi
-        for attribute in (_DWMWA_USE_IMMERSIVE_DARK_MODE, 19):
+        for attribute in (DWMWA_USE_IMMERSIVE_DARK_MODE, 19):
             if dwm.DwmSetWindowAttribute(hwnd, attribute,
                                          ctypes.byref(on),
                                          ctypes.sizeof(on)) == 0:
@@ -553,11 +553,11 @@ def install_titlebar_hook() -> None:
     session. `QDialog.exec()` shows the window from C++ without passing through
     any Python `show()`, so an event filter on the application is what catches
     all of them."""
-    global _frame_watcher
+    global frame_watcher
     from PySide6.QtCore import QEvent, QObject
     from PySide6.QtWidgets import QApplication, QWidget
 
-    if _frame_watcher is not None or not is_dark():
+    if frame_watcher is not None or not is_dark():
         return
 
     class _FrameWatcher(QObject):
@@ -570,12 +570,12 @@ def install_titlebar_hook() -> None:
     app = QApplication.instance()
     if app is None:
         return
-    _frame_watcher = _FrameWatcher(app)
-    app.installEventFilter(_frame_watcher)
+    frame_watcher = _FrameWatcher(app)
+    app.installEventFilter(frame_watcher)
     log.debug("🎨 Title-bar hook installed")
 
 
-_QT_MAX = 16777215       # QWIDGETSIZE_MAX: no cap
+QT_MAX = 16777215       # QWIDGETSIZE_MAX: no cap
 
 
 def scale_fixed_size(button, pct: int) -> None:
@@ -590,7 +590,7 @@ def scale_fixed_size(button, pct: int) -> None:
              button.setMinimumHeight, button.setMaximumHeight)):
         prop = "fontScaled_" + axis
         cap = high()
-        if cap >= _QT_MAX or button.property(prop) == cap:
+        if cap >= QT_MAX or button.property(prop) == cap:
             continue
         grown = round(cap * pct / 100)
         if low() == cap:
@@ -605,13 +605,13 @@ def install_button_scale_hook() -> None:
     """Grow every button with a fixed size as it shows, the ones in dialogs
     not built yet included — the same app-wide filter as the title bar's.
     Only above BUTTONS_FOLLOW, so the usual app pays nothing for it."""
-    global _button_scaler
+    global button_scaler
     from PySide6.QtCore import QEvent, QObject
     from PySide6.QtWidgets import QAbstractButton, QApplication
 
     pct = button_scale()
     app = QApplication.instance()
-    if _button_scaler is not None or pct == 100 or app is None:
+    if button_scaler is not None or pct == 100 or app is None:
         return
 
     class _ButtonScaler(QObject):
@@ -621,25 +621,25 @@ def install_button_scale_hook() -> None:
                 scale_fixed_size(obj, pct)
             return False
 
-    _button_scaler = _ButtonScaler(app)
-    app.installEventFilter(_button_scaler)
+    button_scaler = _ButtonScaler(app)
+    app.installEventFilter(button_scaler)
     log.debug("🔘 Button scale hook installed\n"
               "scale: %d %%", pct)
 
 
 def remove_button_scale_hook() -> None:
-    global _button_scaler
+    global button_scaler
     from PySide6.QtWidgets import QApplication
 
     app = QApplication.instance()
-    if _button_scaler is not None and app is not None:
-        app.removeEventFilter(_button_scaler)
-    _button_scaler = None
+    if button_scaler is not None and app is not None:
+        app.removeEventFilter(button_scaler)
+    button_scaler = None
 
 
 # The QColor constants tables paint rows with directly. Role comes from the
 # name: a _BG/_ROW_* is a ground, a _FG is ink.
-_SHARED_COLORS = (
+SHARED_COLORS = (
     ("gui.common", "C_ROUND_BG", "ground"),
     ("gui.common", "C_ROUND_FG", "ink"),
     ("gui.common", "C_DANCE_BG", "ground"),
@@ -652,24 +652,24 @@ _SHARED_COLORS = (
     ("gui.common", "C_WARN_FG", "ink"),
     ("gui.common", "C_LEN_WARN_FG", "ink"),
     ("gui.common", "C_DEFAULT", "ink"),
-    ("gui.table.playlist_table", "_C_MARK_BG", "ground"),
-    ("gui.table.playlist_table", "_C_MARK_FG", "ink"),
-    ("gui.table.playlist_table", "_C_ISSUE_BG", "ground"),
+    ("gui.table.table_row_fill", "C_MARK_BG", "ground"),
+    ("gui.table.table_row_fill", "C_MARK_FG", "ink"),
+    ("gui.table.table_row_fill", "C_ISSUE_BG", "ground"),
     ("gui.table.table_load", "C_MISSING_BG", "ground"),
-    ("gui.tournament_tree", "_C_MISS_BG", "ground"),
+    ("gui.tournament_tree", "C_MISS_BG", "ground"),
     # Class attributes rather than module constants — the resolver walks a
     # dotted path either way, they were simply never listed.
-    ("gui.dialogs", "LibraryGapsDialog._C_BAD", "ground"),
-    ("gui.dialogs", "LibraryGapsDialog._C_WARN", "ground"),
+    ("gui.dialogs.library_gaps_dialog", "LibraryGapsDialog.C_BAD", "ground"),
+    ("gui.dialogs.library_gaps_dialog", "LibraryGapsDialog.C_WARN", "ground"),
     # Widgets that PAINT themselves. A stylesheet cannot reach a QPainter, so
     # these would otherwise keep their light-theme colours on a dark page —
     # the Nb. gutter as a white stripe down the table, the desk switches as a
     # column of bright pills.
-    ("gui.table.playlist_table", "_NumberHeader._BG", "ground"),
-    ("gui.table.playlist_table", "_NumberHeader._FG", "ink"),
-    ("gui.table.playlist_table", "_NumberHeader._LINE", "line"),
-    ("player.widgets.panel_parts", "Toggle._OFF_TRACK", "ground"),
-    ("player.widgets.panel_parts", "Toggle._DISABLED_TEXT", "ink"),
+    ("gui.table.number_gutter", "NumberHeader.BG", "ground"),
+    ("gui.table.number_gutter", "NumberHeader.FG", "ink"),
+    ("gui.table.number_gutter", "NumberHeader.LINE", "line"),
+    ("player.widgets.panel_parts", "Toggle.OFF_TRACK", "ground"),
+    ("player.widgets.panel_parts", "Toggle.DISABLED_TEXT", "ink"),
 )
 
 
@@ -684,10 +684,10 @@ def sync_shared_colors() -> None:
 
     look = active_look()
     own = looks.shared_colors(look) if look is not None else {}
-    for module_name, attr, role in _SHARED_COLORS:
+    for module_name, attr, role in SHARED_COLORS:
         try:
-            color = importlib.import_module(module_name)  # names from the _SHARED_COLORS constant; nosemgrep: python.lang.security.audit.non-literal-import.non-literal-import
-            for part in attr.split("."):    # "Toggle._OFF_TRACK" — a widget
+            color = importlib.import_module(module_name)  # names from the SHARED_COLORS constant; nosemgrep: python.lang.security.audit.non-literal-import.non-literal-import
+            for part in attr.split("."):    # "Toggle.OFF_TRACK" — a widget
                 color = getattr(color, part)  # that paints its own colours
         except (ImportError, AttributeError):
             log.debug("🎨 %s.%s not present, skipped", module_name, attr)
@@ -790,6 +790,6 @@ def apply_app(app) -> None:
             app.setFont(font)
         return
     app.setFont(font)
-    (_raw_app_set_stylesheet or type(app).setStyleSheet)(
+    (raw_app_set_stylesheet or type(app).setStyleSheet)(
         app, scale_fonts(looks.stylesheet(look)))
     log.debug("🎨 Look applied: %s", look.key)

@@ -1,7 +1,7 @@
 """Whether a track is already planned in an open deck.
 
 The open decks are indexed as a set of paths and a set of content
-fingerprints (`_deck_dedup_index`); a track counts as planned when its path
+fingerprints (`deck_dedup_index`); a track counts as planned when its path
 is in the one or its fingerprint in the other — so a renamed or relocated
 copy of a planned recording counts too. Windows paths are not
 case-sensitive, so every path is compared as `path_key` has it.

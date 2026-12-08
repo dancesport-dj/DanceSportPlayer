@@ -65,7 +65,8 @@ from PySide6.QtWidgets import (
 )
 
 from planner.music.analysis import AudioFeatures
-from shared.columns import _COL_PLAY, _COL_TITLE
+from player.audio import pair_route
+from shared.columns import COL_PLAY, COL_TITLE
 from tests.gui.monkey_novelty import VISITS_ENV, Novelty, target_key
 from tests.qt_test_support import reap_widget
 
@@ -77,7 +78,7 @@ SEED = int(os.environ.get("DANCEPLAYLIST_MONKEY_SEED")
            or datetime.date.today().strftime("%Y%m%d"))
 # The click-throughs close the dialogs and menus they did not script with a
 # random pick too, and a scenario must not change from one day to the next.
-_OPERATOR_SEED = 20261011
+OPERATOR_SEED = 20261011
 TRACE = bool(os.environ.get("DANCEPLAYLIST_MONKEY_TRACE"))
 
 # Clicks a dialog gets before the monkey closes it. Each is a step the main
@@ -85,24 +86,24 @@ TRACE = bool(os.environ.get("DANCEPLAYLIST_MONKEY_TRACE"))
 # and a click can open the next dialog, which gets as many again: few keep a
 # walk's length and run time bounded, many reach the later tabs and the
 # Apply/OK paths of the bigger dialogs.
-_CLICKS_PER_DIALOG = int(os.environ.get("DANCEPLAYLIST_MONKEY_DIALOG_CLICKS", "4"))
+CLICKS_PER_DIALOG = int(os.environ.get("DANCEPLAYLIST_MONKEY_DIALOG_CLICKS", "4"))
 
 # What gets typed into a text field: the empty string, a real word, umlauts,
 # an emoji, quoting, a number, and something far too long.
-_TEXTS = ("", "Tango", "Ägäis Öl ß", "🎵 Samba", "it's \"quoted\"", "-1",
+TEXTS = ("", "Tango", "Ägäis Öl ß", "🎵 Samba", "it's \"quoted\"", "-1",
           "x" * 300)
 
 # Standard dance, BPM — enough for every generator to find a round.
-_DANCES = (("LW", 29), ("TG", 31), ("WW", 58), ("SF", 28), ("QS", 50),
+DANCES = (("LW", 29), ("TG", 31), ("WW", 58), ("SF", 28), ("QS", 50),
            ("SB", 50), ("CC", 30), ("RB", 24), ("PD", 60), ("JV", 42))
 
-_MP3_FRAME = b"\xff\xfb\x90\x64" + b"\x00" * 413   # 128 kbit/s, 44.1 kHz, silent
+MP3_FRAME = b"\xff\xfb\x90\x64" + b"\x00" * 413   # 128 kbit/s, 44.1 kHz, silent
 
 
 def _silent_mp3(path: Path, seconds: int) -> None:
     """A real, parseable, silent MP3 — so playback goes through the real
     player without making a sound on the machine running the suite."""
-    path.write_bytes(_MP3_FRAME * (seconds * 44100 // 1152))
+    path.write_bytes(MP3_FRAME * (seconds * 44100 // 1152))
 
 
 def _output_dir_modules():
@@ -151,16 +152,16 @@ class Monkey:
     """Picks and works random controls; answers and closes the dialogs those
     open. Every choice comes from one seeded generator."""
 
-    def __init__(self, seed: int, roots, dialog_clicks: int = _CLICKS_PER_DIALOG):
+    def __init__(self, seed: int, roots, dialog_clicks: int = CLICKS_PER_DIALOG):
         self.rng = random.Random(seed)
         self.roots = roots          # callable → the windows the monkey may touch
         self.dialog_clicks = dialog_clicks
         self.novelty = Novelty.from_env()   # the controls least worked go first
         self.log: deque[str] = deque(maxlen=25)
         self.step = 0
-        self._timer = QTimer()
-        self._timer.setInterval(15)
-        self._timer.timeout.connect(self._tick)
+        self.timer = QTimer()
+        self.timer.setInterval(15)
+        self.timer.timeout.connect(self._tick)
 
     def note(self, what: str) -> None:
         line = f"[{self.step}] {what}"
@@ -176,10 +177,10 @@ class Monkey:
     # still running — it only schedules the work, one at a time per widget.
 
     def start(self):
-        self._timer.start()
+        self.timer.start()
 
     def stop(self):
-        self._timer.stop()
+        self.timer.stop()
 
     def _tick(self):
         top = QApplication.activePopupWidget() or QApplication.activeModalWidget()
@@ -315,7 +316,7 @@ class Monkey:
             self.note(f"spin {describe(w)} -> {v}{where}")
             w.setValue(v)
         elif kind == "type":
-            text = rng.choice(_TEXTS)
+            text = rng.choice(TEXTS)
             self.note(f"type {text[:20]!r} into {describe(w)}{where}")
             w.selectAll()
             QTest.keyClick(w, Qt.Key.Key_Delete)
@@ -399,14 +400,14 @@ class ExceptionTrap:
         self.caught: list[str] = []
 
     def __enter__(self):
-        self._hook, self._thook = sys.excepthook, threading.excepthook
+        self.hook, self.thook = sys.excepthook, threading.excepthook
         sys.excepthook = self._on_exc
         threading.excepthook = lambda a: self._on_exc(
             a.exc_type, a.exc_value, a.exc_traceback)
         return self
 
     def __exit__(self, *_exc):
-        sys.excepthook, threading.excepthook = self._hook, self._thook
+        sys.excepthook, threading.excepthook = self.hook, self.thook
 
     def _on_exc(self, etype, value, tb):
         self.record(printable("".join(traceback.format_exception(etype, value, tb))))
@@ -434,7 +435,7 @@ class LoadedWindow(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
         cls.tmp = Path(tempfile.mkdtemp(prefix="dp_monkey_files_"))
         music = cls.tmp / "music"
-        for i, (dance, bpm) in enumerate(_DANCES * 3):
+        for i, (dance, bpm) in enumerate(DANCES * 3):
             # The planner draws a style only from its own folder (STYLE_FOLDERS).
             folder = music / ("StandardCD" if dance in "LW TG WW SF QS" else "LateinCD")
             folder.mkdir(parents=True, exist_ok=True)
@@ -461,7 +462,7 @@ class LoadedWindow(unittest.TestCase):
         import shared.error_reports
         import shared.remote.guest_server
         import shared.remote.remote_server
-        from planner.generate import ai, llm
+        from planner.generate import ai, llm_backend
 
         def refuse(*_a, **_kw):
             raise FileNotFoundError("monkey test: no child processes")
@@ -537,7 +538,7 @@ class LoadedWindow(unittest.TestCase):
             (dancesport_gui.MainWindow, "_analyze_new_titles", lambda _self: None),
             # A CLI and a key on every machine, so both AI backends get as far
             # as the refusals above (CI has neither; this machine has both).
-            (llm, "resolve_claude_bin", lambda: "claude"),
+            (llm_backend, "resolve_claude_bin", lambda: "claude"),
             (ai, "load_openrouter_config", lambda: {
                 "api_key": "monkey", "model": ai.FREE_MODELS_FALLBACK[0],
                 "base_url": ai.DEFAULT_API_BASE}),
@@ -562,7 +563,7 @@ class LoadedWindow(unittest.TestCase):
         p = mock.patch.dict(os.environ, {"DANCEPLAYLIST_STATE_DIR": state})
         p.start()
         self.addCleanup(p.stop)
-        self._before = set(QApplication.topLevelWidgets())
+        self.before = set(QApplication.topLevelWidgets())
         self.win = self.gui.MainWindow()
         self.addCleanup(self._reap_all)
         self._wait_until_loaded()
@@ -574,8 +575,8 @@ class LoadedWindow(unittest.TestCase):
         later."""
         for _ in range(3000):
             QTest.qWait(10)
-            if (self.win.isVisible() and not self.win._loading_dlg.isVisible()
-                    and self.win._cfg.generate_btn.isEnabled()):
+            if (self.win.isVisible() and not self.win.loading_dlg.isVisible()
+                    and self.win.cfg.generate_btn.isEnabled()):
                 return
         self.fail("the window never finished loading the test library")
 
@@ -616,7 +617,7 @@ class LoadedWindow(unittest.TestCase):
         (table_actions.py), so a desync does not raise; it drops rows."""
         from gui.table.playlist_table import PlaylistTable
         for table in self.win.findChildren(PlaylistTable):
-            rows, records = table.rowCount(), len(table._row_meta)
+            rows, records = table.rowCount(), len(table.row_meta)
             if rows != records:
                 trap.record(f"{describe(table)} shows {rows} rows but holds "
                             f"{records} row records")
@@ -634,6 +635,13 @@ class LoadedWindow(unittest.TestCase):
         else:
             trap.record(f"{describe(on_top())} would not close")
         from planner.store import state_dir
+        from player.audio.on_air_note import NOTE
+        from player.window.main_resume import EVENING
+        # The 🆘 crash notes go to disk on a thread of their own: a remove
+        # still under way deleted on_air.json between the listing and the
+        # read below, which said "no longer reads" of a file that was gone.
+        for writer in (NOTE, EVENING):
+            writer.flush(10.0)
         for path in sorted(state_dir().glob("*.json")):
             try:
                 json.loads(path.read_bytes())
@@ -653,12 +661,16 @@ class LoadedWindow(unittest.TestCase):
         reap_widget(self.win)
         for w in left_open:
             reap_widget(w)
+        # A walk on the tapped route started its audio thread, which only the
+        # app's aboutToQuit stops; left running, the interpreter destroys it at
+        # exit (0xC0000409 after "OK"). Last, so no closing window restarts it.
+        pair_route.stop_audio_thread()
 
     def _roots(self):
         """The main window and every window it opened. Not windows other
         test modules left behind in this process."""
         return [w for w in QApplication.topLevelWidgets()
-                if w.isVisible() and w not in self._before
+                if w.isVisible() and w not in self.before
                 and not isinstance(w, QMenu)
                 and w.windowType() != Qt.WindowType.ToolTip]
 
@@ -683,7 +695,7 @@ def drag_rows(src, dst, dst_row: int | None, mods=Qt.KeyboardModifier.NoModifier
     the drag; only the drop is handed over, at the spot a real QDrag would
     release it."""
     if dst_row is not None:
-        dst.scrollTo(dst.model().index(dst_row, _COL_TITLE))
+        dst.scrollTo(dst.model().index(dst_row, COL_TITLE))
 
     def release(drag, *_a, **_kw):
         y = (dst.rowViewportPosition(dst_row) + dst.rowHeight(dst_row) // 2
@@ -716,7 +728,7 @@ class Operator(Monkey):
     Each script line answers one window, in any order."""
 
     def __init__(self, roots):
-        super().__init__(_OPERATOR_SEED, roots, dialog_clicks=0)
+        super().__init__(OPERATOR_SEED, roots, dialog_clicks=0)
         self.script: list = []
         self.opened: list[str] = []
 
@@ -785,7 +797,7 @@ class ClickThrough(LoadedWindow):
     @contextmanager
     def clicking(self):
         op = Operator(self._roots)
-        outer, self._operator = getattr(self, "_operator", None), op
+        outer, self.operator = getattr(self, "operator", None), op
         with ExceptionTrap(op) as trap:
             op.start()
             try:
@@ -793,7 +805,7 @@ class ClickThrough(LoadedWindow):
                     yield op
             finally:
                 op.stop()
-                self._operator = outer
+                self.operator = outer
         if trap.caught:
             self.fail("an exception escaped:\n\n" + "\n\n".join(trap.caught))
         self.assertEqual(op.script, [], "a scripted dialog or menu never opened")
@@ -863,7 +875,7 @@ class ClickThrough(LoadedWindow):
         self._wait_until_loaded()
         self.win.resize(1500, 900)
 
-    def right_click(self, op: Operator, table, row: int, col: int = _COL_TITLE):
+    def right_click(self, op: Operator, table, row: int, col: int = COL_TITLE):
         op._context_menu(table, self.cell_pos(table, row, col), "")
         QTest.qWait(5)
 
@@ -879,19 +891,19 @@ class ClickThrough(LoadedWindow):
 
     def song_rows(self, table=None) -> list[int]:
         table = table or self.win._deckset.table
-        return [r for r, m in enumerate(table._row_meta) if m and m.entry]
+        return [r for r, m in enumerate(table.row_meta) if m and m.entry]
 
     def entry_at(self, row: int, table=None):
-        return (table or self.win._deckset.table)._row_meta[row].entry
+        return (table or self.win._deckset.table).row_meta[row].entry
 
     def titles(self, table=None) -> list[str]:
         table = table or self.win._deckset.table
-        return [m.entry.title for m in table._row_meta if m and m.entry]
+        return [m.entry.title for m in table.row_meta if m and m.entry]
 
     def generate(self, rounds: str | None = None):
         if rounds is not None:
-            self.type_into(self.win._cfg.rounds_edit, rounds)
-        self.click(self.win._cfg.generate_btn)
+            self.type_into(self.win.cfg.rounds_edit, rounds)
+        self.click(self.win.cfg.generate_btn)
         self.assertGreater(self.win._deckset.table.rowCount(), 0, "Generate filled no deck")
 
     def analysed(self):
@@ -900,13 +912,13 @@ class ClickThrough(LoadedWindow):
         replacement picker list only analysed titles."""
         feats = AudioFeatures(bpm=120.0, mfcc=np.zeros(84, dtype=np.float32),
                               centroid=1500.0, rms=0.1)
-        for e in self.win._library.lib.entries:
+        for e in self.win.library.lib.entries:
             e.features = feats
 
     def play_row(self, row: int, table=None):
         table = table or self.win._deckset.table
-        self.click_cell(table, row, _COL_PLAY)
-        self.assertTrue(self.wait_until(lambda: table._current_play_row == row),
+        self.click_cell(table, row, COL_PLAY)
+        self.assertTrue(self.wait_until(lambda: table.current_play_row == row),
                         f"row {row} did not start")
 
     # ── used by several chapters ────────────────────────────────────────────
@@ -928,21 +940,44 @@ class ClickThrough(LoadedWindow):
                 self.click(dlg.findChild(QDialogButtonBox).button(
                     QDialogButtonBox.StandardButton.Ok))
         op.answer(self.titled("⚙  Settings"), act)
-        self.click(self.win._cfg.settings_btn)
+        self.click(self.win.cfg.settings_btn)
         self.assertTrue(self.wait_until(lambda: not op.script), op.script)
 
     def clear_all(self):
-        """🧹 Clear all with its default ticks (the playlists), confirmed."""
-        op = getattr(self, "_operator", None)
+        """🧹 Clear with its default ticks (every list with titles), confirmed."""
+        op = getattr(self, "operator", None)
         if op is None:
             with self.clicking() as op:
                 return self.clear_all()
-        op.answer(self.titled("Clear all"), lambda dlg: self.click(
+        op.answer(self.titled("Clear"), lambda dlg: self.click(
             dlg.box.button(QDialogButtonBox.StandardButton.Ok)))
-        self.click(self.button("Ask what to empty"))
+        self.click(self.button("Ask which lists to empty"))
         self.assertTrue(self.wait_until(lambda: not op.script), op.script)
+
+    def give_transcript(self, path) -> None:
+        """📝 Show lyrics opens only on a transcript, so `path` gets a clean
+        one: by the analysis it is fine for kids. Gone again after the test."""
+        from planner.lyrics import store
+        cache = self.win.library.cache
+        assert cache is not None
+        fp = cache.fingerprint(Path(path))
+        assert fp is not None, "the title has no fingerprint"
+        if store.get(fp) is None:
+            store.put(fp, store.Lyrics(text="la la la", derived={"lang": "en"}))
+            self.addCleanup(self.forget_transcript, fp)
+
+    def forget_transcript(self, fp: str):
+        """The window is shared by the class: the next test finds the title
+        unanalysed and unflagged again, its Kids cell too."""
+        from planner.lyrics import store
+        conn = store.db()
+        conn.execute("DELETE FROM lyrics_override WHERE fp = ?", (fp,))
+        conn.execute("DELETE FROM lyrics_fts WHERE rowid IN "
+                     "(SELECT id FROM lyrics WHERE fp = ?)", (fp,))
+        conn.execute("DELETE FROM lyrics WHERE fp = ?", (fp,))
+        self.win._kid_verdicts_changed()
 
     def import_list(self, path: Path):
         with mock.patch.object(QFileDialog, "getOpenFileNames",
                                lambda *_a, **_kw: ([str(path)], "")):
-            self.click(self.win._cfg.import_btn)
+            self.click(self.win.cfg.import_btn)

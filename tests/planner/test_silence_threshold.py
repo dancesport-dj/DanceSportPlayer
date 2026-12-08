@@ -53,13 +53,13 @@ class StaleSpansTest(unittest.TestCase):
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp(prefix="dp_sil_thr_db_"))
         use_scratch_db(self, self.dir / "scratch.db")
-        self.conn = pdb._db()
+        self.conn = pdb.db()
 
     def _reopen(self):
-        pdb._DB_LOCAL.conn.close()
-        pdb._DB_LOCAL = threading.local()
-        pdb._DB_INITIALIZED = False
-        self.conn = pdb._db()
+        pdb.DB_LOCAL.conn.close()
+        pdb.DB_LOCAL = threading.local()
+        pdb.DB_INITIALIZED = False
+        self.conn = pdb.db()
 
     def _spans(self):
         return self.conn.execute("SELECT fp FROM silences").fetchall()

@@ -87,23 +87,23 @@ class _Desk(PlayerControlMixin, QWidget):
 
     def __init__(self, clock, start_secs, limit=90.0, fade=3.0, duration_ms=0):
         QWidget.__init__(self)
-        self._player = _Media(clock, start_secs, duration_ms)
+        self.player = _Media(clock, start_secs, duration_ms)
         self._deckset = DeckSet()
         self._deckset.all_tables = ()
         self._fade_timer = _Timer()
-        self._ramp_timer = _Timer()
+        self.ramp_timer = _Timer()
         self._big_player = None
         self._playback = PlaybackState()
         self._playback.path = Path("C:/music/SW.mp3")
         self._mix = OutputMix()
         self._fade_now = FadeNow()
         self._between = BetweenDances()
-        self._resume = ResumeMarks()
-        self._pd_stop_at = None
-        self._played_marked = True
+        self.resume = ResumeMarks()
+        self.pd_stop_at = None
+        self.played_marked = True
         self._settings = {}
-        self._limit = limit
-        self._fade = fade
+        self.limit = limit
+        self.fade = fade
         self.levels = []
         self.ended = None
 
@@ -136,13 +136,13 @@ class _Desk(PlayerControlMixin, QWidget):
         return False
 
     def _play_limit_secs(self):
-        return int(self._limit)
+        return int(self.limit)
 
     def _play_end_secs(self):
-        return self._limit
+        return self.limit
 
     def _pv(self, key):
-        return self._fade if key == "fade" else 0
+        return self.fade if key == "fade" else 0
 
     def _looping(self):
         return False
@@ -164,7 +164,7 @@ class _Desk(PlayerControlMixin, QWidget):
         self.ended = why
 
     @property
-    def _play_panel(self):
+    def play_panel(self):
         return mock.Mock(stop_fade_due=lambda *_a: False)
 
 
@@ -182,7 +182,7 @@ def _run(desk, clock, phase_ms, secs):
         if ms >= next_tick:
             desk._on_play_tick()
             next_tick += tick_ms
-        elif ms % step_ms == 0 and desk._ramp_timer.running:
+        elif ms % step_ms == 0 and desk.ramp_timer.running:
             desk._step_volume_ramp()
 
 
@@ -242,6 +242,18 @@ class FadeOutStepTest(unittest.TestCase):
             worst = max(worst, _last_sound(desk.levels))
         self.assertLessEqual(worst, QUIET)
 
+    def test_a_cut_title_with_the_fade_off_follows_the_hard_end(self):
+        """Review 2026-11-29: fade off and a hard end near the play length
+        handed the fine step a timed ramp of 0 s, which divided by it."""
+        clock = _Clock()
+        with mock.patch("time.monotonic", clock):
+            desk = self.desk(clock, start_secs=96.0, limit=99.0, fade=0.0,
+                             duration_ms=100_000)
+            desk._playback.hard_ends[str(desk._playback.path)] = True
+            _run(desk, clock, 5, 4.0)
+        self.assertEqual(desk.ended, "play length reached")
+        self.assertLess(min(desk.levels), 1.0)
+
     def test_the_fine_steps_stop_with_the_ramp(self):
         clock = _Clock()
         with mock.patch("time.monotonic", clock):
@@ -250,14 +262,14 @@ class FadeOutStepTest(unittest.TestCase):
             desk._stop_play_timer()
             desk._step_volume_ramp()
         self.assertIsNone(desk._fade_now.follow)
-        self.assertFalse(desk._ramp_timer.running)
+        self.assertFalse(desk.ramp_timer.running)
 
     def test_no_fine_steps_while_the_title_plays_at_full(self):
         clock = _Clock()
         with mock.patch("time.monotonic", clock):
             desk = self.desk(clock, start_secs=30.0)
             _run(desk, clock, 5, 1.0)
-        self.assertFalse(desk._ramp_timer.running)
+        self.assertFalse(desk.ramp_timer.running)
         self.assertIsNone(desk.ended)
 
     def test_a_pause_holds_the_level_between_ticks(self):
@@ -267,7 +279,7 @@ class FadeOutStepTest(unittest.TestCase):
             desk = self.desk(clock, start_secs=88.0)
             desk._on_play_tick()
             held = desk._mix.fade
-            desk._player.playbackState = lambda: QMediaPlayer.PlaybackState.PausedState
+            desk.player.playbackState = lambda: QMediaPlayer.PlaybackState.PausedState
             clock.now += 0.15
             desk._step_volume_ramp()
         self.assertEqual(desk._mix.fade, held)

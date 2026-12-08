@@ -9,7 +9,7 @@ from pathlib import Path
 
 from planner.generate.suggester import is_used, mark_used
 from planner.models import MusicEntry
-from planner.music.parsing import song_use_keys
+from planner.music.song_titles import song_use_keys
 
 
 def _entry(name: str) -> MusicEntry:
@@ -62,7 +62,7 @@ class TitleFirstNamesTest(unittest.TestCase):
                 self.assertIn("treasure", keys)
 
     def test_the_one_pass_split_agrees_with_song_use_keys_on_every_shape(self):
-        from planner.music.parsing import song_extra_keys, song_use_and_extra_keys
+        from planner.music.song_titles import song_extra_keys, song_use_and_extra_keys
         names = (*self.ROSS, "Michael Buble - Sway.mp3", "Sway (RB 30).mp3", "LW - Autumn.mp3",
                  "Zaz - Paris - rumba remix - (Dj Mitya).mp3", "Foo - Treasure - cd 1.mp3",
                  "Dj Mitya Vs Bruno Mars - Treasure - (cha-cha31)128kb.mp3",

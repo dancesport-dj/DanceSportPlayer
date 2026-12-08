@@ -16,8 +16,8 @@ from planner import i18n
 from planner.models import MusicEntry
 from planner.playlist.planned import path_key
 
-_KEY_ROLE = Qt.ItemDataRole.UserRole
-_NAME_ROLE = Qt.ItemDataRole.UserRole + 1
+KEY_ROLE = Qt.ItemDataRole.UserRole
+NAME_ROLE = Qt.ItemDataRole.UserRole + 1
 
 
 def _glyph_icon(glyph: str) -> QIcon:
@@ -94,18 +94,21 @@ class FolderTree(QTreeWidget):
         self.setMinimumWidth(120)
         self._source: list[MusicEntry] | None = None
         self._titles: dict[str, list[MusicEntry]] = {}
-        self._root = _Folder()
-        self._search = ""
-        self._sort = "name"
-        self._folder_icon = _glyph_icon("📁")
-        self._press_key = ""
-        self._chosen = ""
+        self.root = _Folder()
+        self.search = ""
+        self.sort = "name"
+        self.folder_icon = _glyph_icon("📁")
+        self.press_key = ""
+        self.chosen = ""
+        # A saved folder waiting for the titles that hold it ('' = none).
+        self.wanted = ""
         self._headings: set[str] = set()   # keys of the lines with no titles of their own
         self.setDragEnabled(True)
         self.currentItemChanged.connect(self._onCurrent)
 
     def _onCurrent(self, item: QTreeWidgetItem | None, _previous=None):
-        self._chosen = (item.data(0, _KEY_ROLE) or "") if item is not None else ""
+        self.wanted = ""   # the user chose
+        self.chosen = (item.data(0, KEY_ROLE) or "") if item is not None else ""
         self.folderChosen.emit()
 
     def shows(self, entries: list[MusicEntry]) -> bool:
@@ -114,7 +117,9 @@ class FolderTree(QTreeWidget):
 
     def set_titles(self, entries: list[MusicEntry]):
         """Build the tree from `entries`; the chosen folder stays if it still exists."""
-        kept = self.folder()
+        kept = self.wanted or self.folder()
+        if entries:
+            self.wanted = ""
         self._source = entries
         self._titles = {}
         folders: dict[str, Path] = {}
@@ -130,31 +135,35 @@ class FolderTree(QTreeWidget):
                     part.lower(), _Folder(path_key(Path(*folder.parts[:depth])), part,
                                           Path(*folder.parts[:depth])))
             node.count = len(self._titles[key])
-        self._root = root
+        self.root = root
         self._rebuild(kept)
+
+    def want(self, key: str):
+        """Choose folder `key` without a signal, or once the titles are there."""
+        self.wanted = key
+        if self._source:
+            self.wanted = ""
+            self._rebuild(key)
 
     def set_search(self, text: str):
         """Show only the folders whose name has `text`, and the ones above them."""
-        self._search = text.strip().lower()
+        self.search = text.strip().lower()
         self._applySearch()
 
     def set_sort(self, mode: str):
         """'name' or 'count' (the biggest folder first)."""
-        if mode == self._sort:
+        if mode == self.sort:
             return
-        self._sort = mode
+        self.sort = mode
         self._rebuild(self.folder())
-
-    def sort_mode(self) -> str:
-        return self._sort
 
     def _tops(self) -> list[_Folder]:
         """The first lines: a bare drive or root is left out, its folders stand in its place."""
         out = []
-        for top in self._root.sorted_children(self._sort == "count"):
+        for top in self.root.sorted_children(self.sort == "count"):
             node = top.merged()
             if node.count == 0 and len(node.children) > 1 and len(Path(node.name).parts) == 1:
-                out.extend(c.merged() for c in node.sorted_children(self._sort == "count"))
+                out.extend(c.merged() for c in node.sorted_children(self.sort == "count"))
             else:
                 out.append(node)
         return out
@@ -164,14 +173,14 @@ class FolderTree(QTreeWidget):
         self.clear()
         self._headings = set()
         everything = QTreeWidgetItem([i18n.t("📁 All folders")])
-        everything.setData(0, _KEY_ROLE, "")
+        everything.setData(0, KEY_ROLE, "")
         self.addTopLevelItem(everything)
         for top in self._tops():
             self._add(top, None)
-        chosen = next((i for i in self.all_items() if i.data(0, _KEY_ROLE) == kept),
+        chosen = next((i for i in self._all_items() if i.data(0, KEY_ROLE) == kept),
                       everything)
         self.setCurrentItem(chosen)
-        self._chosen = chosen.data(0, _KEY_ROLE) or ""
+        self.chosen = chosen.data(0, KEY_ROLE) or ""
         self.blockSignals(False)
         self._applySearch()
 
@@ -179,10 +188,10 @@ class FolderTree(QTreeWidget):
         def visit(item: QTreeWidgetItem) -> bool:
             kids = [visit(c) for c in (item.child(i) for i in range(item.childCount()))
                     if c is not None]
-            own = not self._search or self._search in str(item.data(0, _NAME_ROLE)).lower()
+            own = not self.search or self.search in str(item.data(0, NAME_ROLE)).lower()
             show = own or any(kids)
             item.setHidden(not show)
-            if self._search and any(kids):
+            if self.search and any(kids):
                 item.setExpanded(True)
             return show
 
@@ -196,10 +205,10 @@ class FolderTree(QTreeWidget):
         # the tooltip has the whole path.
         name = (Path(node.name).name or node.name) if parent is None and not node.count             else node.name
         item = QTreeWidgetItem([f"{name}  ({node.count})" if node.count else name])
-        item.setData(0, _KEY_ROLE, node.key)
-        item.setData(0, _NAME_ROLE, name)
+        item.setData(0, KEY_ROLE, node.key)
+        item.setData(0, NAME_ROLE, name)
         item.setToolTip(0, str(node.path) if node.path else node.name)
-        item.setIcon(0, self._folder_icon)
+        item.setIcon(0, self.folder_icon)
         if not node.count:
             self._headings.add(node.key)   # chosen, it lists what is below it
         if parent is None:
@@ -207,10 +216,10 @@ class FolderTree(QTreeWidget):
             item.setExpanded(True)
         else:
             parent.addChild(item)
-        for child in node.sorted_children(self._sort == "count"):
+        for child in node.sorted_children(self.sort == "count"):
             self._add(child.merged(), item)
 
-    def all_items(self) -> Iterator[QTreeWidgetItem]:
+    def _all_items(self) -> Iterator[QTreeWidgetItem]:
         stack = [it for i in range(self.topLevelItemCount())
                  if (it := self.topLevelItem(i)) is not None]
         while stack:
@@ -221,7 +230,7 @@ class FolderTree(QTreeWidget):
 
     def folder(self) -> str:
         """The chosen folder's key; '' = all of them."""
-        return self._chosen
+        return self.chosen
 
     def titles(self, key: str) -> list[MusicEntry]:
         """The titles directly in folder `key`; for a heading (no titles of its
@@ -239,16 +248,12 @@ class FolderTree(QTreeWidget):
         # A drag starts from the line under the mouse, not the current one.
         # The key, not the line: a reload deletes every line before Qt asks for the drag.
         item = self.itemAt(event.position().toPoint())
-        self._press_key = item.data(0, _KEY_ROLE) if item is not None else ""
+        self.press_key = item.data(0, KEY_ROLE) if item is not None else ""
         super().mousePressEvent(event)
 
-    def folder_mime(self, item: QTreeWidgetItem | None) -> QMimeData | None:
-        """The titles in `item`'s folder and all folders below it, as a file drop
-        (what a playlist accepts); None for 'All folders' or nothing."""
-        return self.key_mime(item.data(0, _KEY_ROLE) if item is not None else "")
-
-    def key_mime(self, key: str) -> QMimeData | None:
-        """`folder_mime` for a folder key."""
+    def _key_mime(self, key: str) -> QMimeData | None:
+        """The titles in the folder `key` and all folders below it, as a file drop
+        (what a playlist accepts); None for 'All folders'."""
         if not key:
             return None
         paths = [e.path for k in self._keys_below(key) for e in sorted(self._titles[k], key=lambda e: e.path.name.lower())]
@@ -260,7 +265,7 @@ class FolderTree(QTreeWidget):
         return mime
 
     def startDrag(self, _actions):
-        mime = self.key_mime(self._press_key)
+        mime = self._key_mime(self.press_key)
         if mime is None:
             return
         drag = QDrag(self)
@@ -275,5 +280,5 @@ class FolderTree(QTreeWidget):
         first = self.topLevelItem(0)
         if first is not None:
             self.setCurrentItem(first)
-        self._chosen = ""
+        self.chosen = ""
         self.blockSignals(False)

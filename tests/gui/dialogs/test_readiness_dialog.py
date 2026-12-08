@@ -22,8 +22,13 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_ready_"))
 
-from dancesport_planner import MusicEntry, MusicLibrary, PlaylistSuggester, RoundConfig
+from planner.event import readiness
 from planner.event.readiness import FAIL, OK, WARN
+from planner.generate.suggester import PlaylistSuggester
+from planner.lyrics import kids
+from planner.lyrics.kids import for_kids
+from planner.models import MusicEntry, RoundConfig
+from planner.music.library import MusicLibrary
 from tests.qt_test_support import reap_widget, stub_window_startup
 
 
@@ -34,20 +39,20 @@ class _ReadyBase(unittest.TestCase):
         from PySide6.QtCore import QSettings
         from PySide6.QtWidgets import QApplication
 
-        cls._settings_dir = tempfile.mkdtemp(prefix="dp_ready_qs_")
+        cls.settings_dir = tempfile.mkdtemp(prefix="dp_ready_qs_")
         QSettings.setDefaultFormat(QSettings.Format.IniFormat)
         QSettings.setPath(QSettings.Format.IniFormat,
-                          QSettings.Scope.UserScope, cls._settings_dir)
+                          QSettings.Scope.UserScope, cls.settings_dir)
         cls.app = QApplication.instance() or QApplication([])
         cls.gui = stub_window_startup(cls)
 
     def setUp(self):
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()
+        self.win.loading_dlg.accept()
         self.addCleanup(reap_widget, self.win)
         self.dir = Path(tempfile.mkdtemp(prefix="dp_ready_music_"))
         self.addCleanup(shutil.rmtree, self.dir, True)
-        self.win._library.cache = None   # no measurements known: only files + duplicates
+        self.win.library.cache = None   # no measurements known: only files + duplicates
         # This machine's battery is not part of these evenings; the line has
         # its own tests in tests.player.audio.test_power_status.
         patcher = mock.patch("gui.window.main_music.power_status", return_value=None)
@@ -55,7 +60,7 @@ class _ReadyBase(unittest.TestCase):
         self.addCleanup(patcher.stop)
         # A machine with several outputs and no pre-listen card chosen would
         # make every evening yellow here; the line has its own test below.
-        shared = mock.patch.object(self.win._audio_device, "cue_shares_music",
+        shared = mock.patch.object(self.win.audio_device, "cue_shares_music",
                                    return_value=False)
         shared.start()
         self.addCleanup(shared.stop)
@@ -69,7 +74,7 @@ class _ReadyBase(unittest.TestCase):
     def load(self, *entries):
         lib = MusicLibrary()
         lib.entries.extend(entries)
-        self.win._library.lib = lib
+        self.win.library.lib = lib
         self.win._deckset.tableB.load(
             {"Finale": [[e] for e in entries]}, ["LW"],
             [RoundConfig(name="Finale", heats=len(entries), tier="final")], "S",
@@ -78,7 +83,7 @@ class _ReadyBase(unittest.TestCase):
 
     def open_dialog(self):
         self.win._check_readiness()
-        dlg = self.win._ready_dlg
+        dlg = self.win.ready_dlg
         self.assertIsNotNone(dlg)
         return dlg
 
@@ -135,7 +140,7 @@ class ReadinessDialogTest(_ReadyBase):
         self.load(self.entry("Valse"))
         dlg = self.open_dialog()
         btn = dlg.paths_btn
-        _row, column, _rs, _cs = dlg._grid.getItemPosition(dlg._grid.indexOf(btn))
+        _row, column, _rs, _cs = dlg.grid.getItemPosition(dlg.grid.indexOf(btn))
         self.assertEqual(column, 2)
         with mock.patch.object(self.win, "_fix_deck_paths") as fix:
             btn.click()
@@ -184,18 +189,18 @@ class DeskLinesTest(_ReadyBase):
 
     def test_an_unplugged_music_card_is_red_with_its_own_headline(self):
         self.load(self.entry("Valse"))
-        with mock.patch.object(self.win._audio_device, "unplugged",
+        with mock.patch.object(self.win.audio_device, "unplugged",
                                return_value=[("music", "Out 1/2 (USB)")]):
             dlg = self.open_dialog()
         self.assertEqual(dlg.level, FAIL)
-        self.assertIn("output", dlg._headline.text())
+        self.assertIn("output", dlg.headline.text())
         with mock.patch.object(self.win, "_open_settings") as settings:
             dlg.fix_buttons["outputs"].click()
         settings.assert_called_once()
 
     def test_pre_listen_sharing_the_music_output_is_only_yellow(self):
         self.load(self.entry("Valse"))
-        with mock.patch.object(self.win._audio_device, "cue_shares_music",
+        with mock.patch.object(self.win.audio_device, "cue_shares_music",
                                return_value=True):
             dlg = self.open_dialog()
         self.assertEqual(dlg.level, WARN)
@@ -209,7 +214,7 @@ class DeskLinesTest(_ReadyBase):
         from gui.dialogs.settings_dialog import SettingsDialog
 
         self.load(self.entry("Valse"))
-        with mock.patch.object(self.win._audio_device, "unplugged",
+        with mock.patch.object(self.win.audio_device, "unplugged",
                                return_value=[("music", "Out 1/2 (USB)")]):
             dlg = self.open_dialog()
         shown = []
@@ -240,12 +245,114 @@ class DeskLinesTest(_ReadyBase):
 
     def test_keep_awake_off_is_yellow_and_its_fix_turns_it_on(self):
         self.load(self.entry("Valse"))
-        self.win._play_panel.awake_check.setChecked(False)
+        self.win.play_panel.awake_check.setChecked(False)
         dlg = self.open_dialog()
         self.assertEqual(dlg.level, WARN)
         dlg.fix_buttons["awake"].click()
-        self.assertTrue(self.win._play_panel.keep_awake())
+        self.assertTrue(self.win.play_panel.keep_awake())
         self.assertEqual(dlg.level, OK)
+
+
+class KidsLineTest(_ReadyBase):
+    """🧒 A deck for Kinder or Junioren is checked for titles not for kids."""
+
+    def setUp(self):
+        super().setUp()
+        self.win.library.cache = mock.Mock()
+
+    def kids_line(self, age, found=([], [])):
+        with mock.patch.object(self.win, "_deck_meta", return_value={"age": age}), \
+                mock.patch("gui.window.main_kids_check.kid_check", return_value=found) as check:
+            return self.win._kids_finding(), check
+
+    # ===== Acceptance criteria =====
+    def test_a_flagged_title_on_a_kids_deck_is_yellow(self):
+        rude, fine = self.entry("Rude"), self.entry("Fine")
+        self.load(rude, fine)
+        line, check = self.kids_line("Junioren", ([rude.path], []))
+        self.assertEqual((line.key, line.level), ("kids", WARN))
+        self.assertEqual(check.call_args.args,
+                         ([rude.path, fine.path], self.win.library.cache.recorded_fingerprint))
+
+    def test_the_maybes_get_a_sentence_of_their_own(self):
+        rude, mild = self.entry("Rude"), self.entry("Mild")
+        self.load(rude, mild)
+        with mock.patch("gui.window.main_kids_check.kid_maybe", return_value=[mild.path]):
+            line, _check = self.kids_line("Junioren", ([rude.path, mild.path], []))
+        self.assertIn("maybe not for kids", line.detail)
+
+    def test_a_green_kids_line_still_opens_the_table_of_its_titles(self):
+        """Marcel 2026-12-06: "the kids round check should have a button open
+        a dialog which shows a table where we can see which title markes how"."""
+        green = readiness.kids_finding(1, [], [])
+        self.assertEqual(green.level, OK)
+        with mock.patch.object(self.win, "_readiness_findings", return_value=[green]):
+            dlg = self.open_dialog()
+        with mock.patch("gui.window.main_kids_check.KidTitlesDialog") as table:
+            dlg.fix_buttons["kids"].click()
+        table.assert_called_once()
+        self.assertEqual(table.call_args.kwargs["parent"], dlg)
+        table.return_value.exec.assert_called_once()
+
+    def test_the_table_lists_each_title_with_its_mark_and_decks(self):
+        rude, fine = self.entry("Rude"), self.entry("Fine")
+        self.load(rude, fine)
+        self.win.set_deck_name(self.win._deckset.tableB, "Kids STD")
+        cache = self.win.library.cache
+        cache.recorded_fingerprint.side_effect = lambda p: p.stem
+        kinds = {rude.path: kids.NOT_FOR_KIDS, fine.path: kids.FINE}
+        with mock.patch("gui.window.main_kids_check.kid_kinds", return_value=kinds) as split, \
+                mock.patch("gui.window.main_kids_check.kid_marks", return_value={"Rude": "🚫 ✋"}):
+            rows = self.win._kid_title_rows(for_kids)
+        self.assertEqual([(r.path, r.kind, r.mark, r.decks) for r in rows],
+                         [(rude.path, kids.NOT_FOR_KIDS, "🚫 ✋", "Kids STD"),
+                          (fine.path, kids.FINE, "", "Kids STD")])
+        self.assertEqual(split.call_args.args, ([rude.path, fine.path], cache.recorded_fingerprint))
+
+    def test_a_jugend_deck_gets_its_own_line_and_no_kids_line(self):
+        rude = self.entry("Rude")
+        self.load(rude)
+        with mock.patch.object(self.win, "_deck_meta", return_value={"age": "Jugend"}), \
+                mock.patch("gui.window.main_kids_check.kid_check", return_value=([rude.path], [])):
+            kids_line, youth_line = self.win._kids_finding(), self.win._youth_finding()
+        self.assertIsNone(kids_line)
+        self.assertEqual((youth_line.key, youth_line.level), ("youth", WARN))
+
+    def test_a_deck_named_for_kids_is_checked_whatever_its_age(self):
+        """Marcel 2026-12-06: "the ready check is not showing that titles with
+        maybe are in at least one playlist with title kid or teen in it". His
+        decks "Bambini_Kids_Teens_STD_final" carried the generator's
+        Hauptgruppe."""
+        maybe = self.entry("Maybe")
+        self.load(maybe)
+        for name in ("Bambini_Kids_Teens_STD_final", "Kid Latin"):
+            with self.subTest(name=name):
+                self.win.set_deck_name(self.win._deckset.tableB, name)
+                line, _check = self.kids_line("Hauptgruppe", ([maybe.path], []))
+                self.assertEqual((line.key, line.level), ("kids", WARN))
+
+    def test_a_deck_named_for_teens_gets_the_jugend_line(self):
+        rude = self.entry("Rude")
+        self.load(rude)
+        self.win.set_deck_name(self.win._deckset.tableB, "Teens Latin")
+        with mock.patch.object(self.win, "_deck_meta", return_value={"age": "Hauptgruppe"}), \
+                mock.patch("gui.window.main_kids_check.kid_check", return_value=([rude.path], [])):
+            kids_line, youth_line = self.win._kids_finding(), self.win._youth_finding()
+        self.assertIsNone(kids_line)
+        self.assertEqual(youth_line.key, "youth")
+
+    def test_an_adult_deck_gets_no_kids_line(self):
+        self.load(self.entry("Valse"))
+        line, check = self.kids_line("Hauptgruppe")
+        self.assertIsNone(line)
+        check.assert_not_called()
+
+    # ===== Coverage and null checks =====
+    def test_without_a_cache_nothing_can_be_checked(self):
+        self.load(self.entry("Valse"))
+        self.win.library.cache = None
+        line, _check = self.kids_line("Kinder")
+        self.assertIsNone(line)
 
 
 if __name__ == "__main__":

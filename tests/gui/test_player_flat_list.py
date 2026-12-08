@@ -22,6 +22,8 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
+from shared import ask
+
 # Offscreen BEFORE any QApplication exists, and state files into a temp dir (the
 # gui modules resolve those at import time — see test_gui_smoke.py).
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -87,18 +89,18 @@ class _FlatTest(unittest.TestCase):
         return t
 
     def songs(self, table):
-        return [m.entry.title for m in table._row_meta
+        return [m.entry.title for m in table.row_meta
                 if m and m.entry is not None]
 
     def strips(self, table):
         """The ─── header rows, stripped down to their label."""
         return [table.item(r, 0).text().strip(" ▼▶─").split("   ")[0]
-                for r, m in enumerate(table._row_meta) if m is None]
+                for r, m in enumerate(table.row_meta) if m is None]
 
     def song_row(self, table, n: int) -> int:
         """Row of the n-th SONG — the ─── strips sit between them, so a song's
         index in the list is not its row in the table."""
-        return [r for r, m in enumerate(table._row_meta)
+        return [r for r, m in enumerate(table.row_meta)
                 if m and m.entry is not None][n]
 
     def drop(self, table, at_row: int):
@@ -126,7 +128,7 @@ class FirstDropTest(_FlatTest):
     def test_an_empty_player_deck_becomes_the_running_order(self):
         t = self.table("player")
         self.drop(t, 0)
-        self.assertTrue(t._player_list)
+        self.assertTrue(t.player_list)
         self.assertEqual(self.songs(t), ["wish"])
 
     def test_an_empty_planner_deck_does_not(self):
@@ -140,7 +142,7 @@ class FirstDropTest(_FlatTest):
         t = self.deck("player")
         before = self.songs(t)
         self.drop(t, 0)
-        self.assertTrue(t._player_list)
+        self.assertTrue(t.player_list)
         self.assertEqual(self.songs(t), ["wish"] + before,
                          "the planned order has to survive the re-render")
 
@@ -197,7 +199,7 @@ class ShapeTest(_FlatTest):
 
     def test_the_dance_still_shows_per_row(self):
         t = self.player_list(_e("LW", 1), _e("SA", 2))
-        self.assertEqual([m.dance for m in t._row_meta if m], ["LW", "SA"])
+        self.assertEqual([m.dance for m in t.row_meta if m], ["LW", "SA"])
 
 
 class RoundStripTest(_FlatTest):
@@ -274,7 +276,7 @@ class RowMoveTest(_FlatTest):
         """The point of the whole change: a Wiener Walzer can be pulled to the
         front of the Langsamer Walzer, which a slot grid refuses."""
         t = self.player_list(_e("LW", 1), _e("TG", 2), _e("WW", 3))
-        t._drag_src_rows = [r for r, m in enumerate(t._row_meta)
+        t.drag_src_rows = [r for r, m in enumerate(t.row_meta)
                             if m and m.entry.title == "WW 3"]
         t._reorder_warmup(0)
         self.assertEqual(self.songs(t), ["WW 3", "LW 1", "TG 2"])
@@ -294,8 +296,6 @@ class DeleteTest(_FlatTest):
         """Select the n-th song, press Del, and return the messages asked."""
         from unittest import mock
 
-        from gui.table import table_actions
-
         seen = []
 
         def _question(*args, **_kw):
@@ -305,14 +305,14 @@ class DeleteTest(_FlatTest):
         table.selectRow(self.song_row(table, song))
         ev = QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Delete,
                        Qt.KeyboardModifier.NoModifier)
-        with mock.patch.object(table_actions.QMessageBox, "question",
+        with mock.patch.object(_QMessageBox, "question",
                                _question):
             table.keyPressEvent(ev)
         return seen
 
     def empty_rows(self, table) -> int:
         """Song rows left holding no track — the slots a grid would keep."""
-        return sum(1 for m in table._row_meta if m is not None and m.entry is None)
+        return sum(1 for m in table.row_meta if m is not None and m.entry is None)
 
     def test_the_track_goes_and_leaves_no_slot(self):
         t = self.player_list(_e("LW", 1), _e("TG", 2), _e("LW", 3))
@@ -351,7 +351,7 @@ class DeleteTest(_FlatTest):
         """The MOVE out of a deck goes through the same clear — it must not leave
         the hole either."""
         t = self.player_list(_e("LW", 1), _e("TG", 2))
-        self.assertTrue(t._clear_slots_at({self.song_row(t, 0)}))
+        self.assertTrue(t.clear_slots_at({self.song_row(t, 0)}))
         self.assertEqual(self.songs(t), ["TG 2"])
         self.assertEqual(self.empty_rows(t), 0)
 
@@ -363,7 +363,7 @@ class ConversionTest(_FlatTest):
         t = self.deck("player")
         before = self.songs(t)
         t.become_player_list()
-        self.assertTrue(t._player_list)
+        self.assertTrue(t.player_list)
         self.assertEqual(self.songs(t), before)
 
     def test_the_rows_can_then_be_dragged(self):
@@ -387,7 +387,7 @@ class ConversionTest(_FlatTest):
 
         self.assertEqual(_App()._decks_to_player_lists(), 1,
                          "only the deck still showing a grid needs re-rendering")
-        self.assertTrue(planned._player_list)
+        self.assertTrue(planned.player_list)
         self.assertEqual(self.songs(running), ["LW 1"],
                          "a list already flat must not be reloaded")
 
@@ -405,7 +405,7 @@ class FlavourTest(_FlatTest):
 
     def test_the_eintanzen_panel_keeps_its_own_route(self):
         t = self.table("player")
-        t._warmup = True
+        t.warmup = True
         self.assertFalse(t.plays_flat())
 
     def test_a_wishlist_keeps_its_own_route(self):
@@ -420,12 +420,12 @@ class FlavourTest(_FlatTest):
         t.load({"Vorrunde": [[_e("LW", 1)]]}, ["LW"],
                [RoundConfig(name="Vorrunde", heats=1, tier="early")],
                "S", play_cb=None, suggester=None, use_timbre=False)
-        self.assertFalse(t._player_list)
+        self.assertFalse(t.player_list)
 
     def test_loading_a_theme_clears_the_flag(self):
         t = self.player_list(_e("LW", 1))
         t.load_theme([_e("LW", 1)], "Theme", play_cb=None, suggester=None)
-        self.assertFalse(t._player_list)
+        self.assertFalse(t.player_list)
 
 
 class PersistTest(_FlatTest):
@@ -489,7 +489,7 @@ class M3uProgressTest(_FlatTest):
                 return None
 
         class _Win(GenerateMixin):
-            _library = SimpleNamespace(lib=_Lib(), cache=None)
+            library = SimpleNamespace(lib=_Lib(), cache=None)
             _file_finder = staticmethod(lambda: None)
 
         seen = []
@@ -528,7 +528,7 @@ class M3uProgressTest(_FlatTest):
             entries = [_e("LW", 1)]
 
         class _Win(GenerateMixin):
-            _library = SimpleNamespace(lib=_Lib(), cache=None)
+            library = SimpleNamespace(lib=_Lib(), cache=None)
             _file_finder = staticmethod(lambda: None)
 
         self.assertEqual(len(_Win()._entries_from_m3u_file(path)), 1)
@@ -542,7 +542,6 @@ class M3uReplaceWarningTest(_FlatTest):
         """Answer the confirmation with `answer`; returns (went ahead, messages)."""
         from unittest import mock
 
-        from gui.table import table_dnd as gui_table_dnd
 
         seen = []
 
@@ -550,8 +549,8 @@ class M3uReplaceWarningTest(_FlatTest):
             seen.append(args[2])
             return answer
 
-        with mock.patch.object(gui_table_dnd.QMessageBox, "question", _question):
-            ok = table._confirm_m3u_replaces(Path("Turnier1.m3u"))
+        with mock.patch.object(ask.QMessageBox, "question", _question):
+            ok = table.confirm_m3u_replaces(Path("Turnier1.m3u"))
         return ok, seen
 
     def test_an_empty_list_is_not_worth_a_question(self):
@@ -580,7 +579,6 @@ class M3uReplaceWarningTest(_FlatTest):
     def test_a_declined_drop_never_reaches_the_importer(self):
         from unittest import mock
 
-        from gui.table import table_dnd as gui_table_dnd
 
         t = self.player_list(_e("LW", 1))
         m3u = Path(tempfile.mkdtemp(prefix="dp_flat_drop_")) / "Turnier1.m3u"
@@ -590,7 +588,7 @@ class M3uReplaceWarningTest(_FlatTest):
         mime = QMimeData()
         mime.setUrls([QUrl.fromLocalFile(str(m3u))])
         def _drop(answer):
-            with mock.patch.object(gui_table_dnd.QMessageBox, "question",
+            with mock.patch.object(ask.QMessageBox, "question",
                                    lambda *a, **k: answer):
                 t.dropEvent(QDropEvent(QPointF(20, 2), Qt.DropAction.CopyAction,
                                        mime, Qt.MouseButton.LeftButton,

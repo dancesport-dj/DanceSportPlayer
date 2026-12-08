@@ -25,6 +25,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_pitch_"))
 
+from PySide6.QtMultimedia import QMediaPlayer
 from PySide6.QtWidgets import QApplication, QWidget
 
 from gui.decks.deck_set import DeckSet
@@ -37,7 +38,7 @@ from player.audio.resume_marks import ResumeMarks
 from player.window.main_player import PlayerControlMixin
 from tests.qt_test_support import reap_widget
 
-_MUSIC = Path(r"C:\music\tanzcds")
+MUSIC = Path(r"C:\music\tanzcds")
 
 
 class _Player:
@@ -45,19 +46,22 @@ class _Player:
 
     def __init__(self, log):
         self.log = log
-        self._src = None
+        self.src = None
 
     def stop(self):
         pass
 
     def setSource(self, url):
-        self._src = url
+        self.src = url
 
     def source(self):
-        return self._src
+        return self.src
 
     def play(self):
         self.log.append("play")
+
+    def playbackState(self):
+        return QMediaPlayer.PlaybackState.StoppedState
 
 
 class _Card:
@@ -65,7 +69,7 @@ class _Card:
 
     def __init__(self, log, tso: bool):
         self.log = log
-        self._tso = tso
+        self.tso = tso
         self.takt = None
         self.target = None
 
@@ -83,10 +87,10 @@ class _Card:
         self.log.append("rate")
 
     def tso_mode(self) -> bool:
-        return self._tso
+        return self.tso
 
     def tso_applies(self) -> bool:
-        return self._tso
+        return self.tso
 
     def gemuetlich_mode(self) -> bool:
         return False
@@ -133,6 +137,9 @@ class _Panel:
     def set_dance_len(self, *a):
         pass
 
+    def set_not_playing_note(self, shown):
+        pass
+
     def set_round_pd_n(self, *a):
         pass
 
@@ -165,25 +172,25 @@ class _Desk(PlayerControlMixin, QWidget):
         QWidget.__init__(self)
         self.log = []
         self._settings = dict(settings or {})
-        self._player = _Player(self.log)
+        self.player = _Player(self.log)
         self._big_player = _Card(self.log, tso)
-        self._play_panel = _Panel()
+        self.play_panel = _Panel()
         self._deckset = DeckSet()
         self._deckset.all_tables = [table]
-        self._now_playing = _Label()
+        self.now_playing = _Label()
         self._fade_timer = _Timer()
-        self._preview = None
-        self._preview_src = None
+        self.preview = None
+        self.preview_src = None
         self._playback = PlaybackState()
         self._playback.token = 0
-        self._last_load_at = 0.0
+        self.last_load_at = 0.0
         self._playback.path = None
         self._playback.dance = ""
-        self._taskbar = None        # 🪟 no shell here: the caption is a no-op
-        self._played_marked = False
+        self.taskbar = None        # 🪟 no shell here: the caption is a no-op
+        self.played_marked = False
         self._playback.offset_ms = 0
-        self._resume = ResumeMarks()   # ↩ where titles were left (session only)
-        self._resume_seek_ms = None
+        self.resume = ResumeMarks()   # ↩ where titles were left (session only)
+        self.resume_seek_ms = None
         self._between = BetweenDances()
         self._between.round_start = None
         self._mix = OutputMix()
@@ -198,7 +205,7 @@ class _Desk(PlayerControlMixin, QWidget):
         pass
 
     def _resolve_entry(self, path):
-        return next((m.entry for m in self._deckset.all_tables[0]._row_meta
+        return next((m.entry for m in self._deckset.all_tables[0].row_meta
                      if m and m.entry is not None
                      and str(m.entry.path) == str(path)), None)
 
@@ -244,7 +251,7 @@ class _Desk(PlayerControlMixin, QWidget):
 
 
 def _entry(dance: str, i: int, bpm: int) -> MusicEntry:
-    return MusicEntry(path=_MUSIC / f"{dance}{i}.mp3", title=f"{dance} {i}",
+    return MusicEntry(path=MUSIC / f"{dance}{i}.mp3", title=f"{dance} {i}",
                       dance=dance, duration=180, bpm=bpm)
 
 
@@ -252,7 +259,7 @@ class TsoBandTargetTest(unittest.TestCase):
     """🎚 Where in its TSO band a dance is pitched (planner.models)."""
 
     def target(self, band, mean=25.4, lo=24, hi=26):
-        from dancesport_planner import tso_band_target
+        from planner.models import tso_band_target
         return tso_band_target(lo, hi, mean, band)
 
     def test_the_heat_mean_is_what_the_button_always_did(self):
@@ -331,7 +338,7 @@ class TaktCountsTest(unittest.TestCase):
     """🎚 The takte a round is made of (planner.models.takt_counts)."""
 
     def counts(self, *bpms):
-        from dancesport_planner import takt_counts
+        from planner.models import takt_counts
         return takt_counts(list(bpms))
 
     def test_the_titles_are_counted_per_takt(self):
@@ -354,7 +361,7 @@ class RoundTaktTargetTest(unittest.TestCase):
     """🎚 The takt a round is danced at (planner.models.round_takt_target)."""
 
     def target(self, *bpms):
-        from dancesport_planner import round_takt_target, takt_counts
+        from planner.models import round_takt_target, takt_counts
         return round_takt_target(takt_counts(list(bpms)))
 
     def test_two_buckets_meet_in_the_middle(self):
@@ -404,7 +411,7 @@ class RoundTaktByDanceTest(unittest.TestCase):
     """
 
     def target(self, dance, *bpms):
-        from dancesport_planner import TEMPO_RANGES, round_takt_target, takt_counts
+        from planner.models import TEMPO_RANGES, round_takt_target, takt_counts
         lo, hi = TEMPO_RANGES[dance]["S"]
         return round_takt_target(takt_counts(list(bpms)), lo, hi)
 
@@ -477,12 +484,12 @@ class PitchBeforePlayTest(unittest.TestCase):
         if sections:
             # What heads the ─── strips of a running order: track path →
             # round. The rows themselves never learn it.
-            self.table._player_sections = dict(sections)
+            self.table.player_sections = dict(sections)
         self.table.load_warmup(
             entries or [_entry("QS", 1, 50), _entry("QS", 2, 52)],
             "🤸 Eintanzen", "both", "S", False, lambda *a: None, None,
             running_order=bool(sections))
-        self.rows = [r for r, m in enumerate(self.table._row_meta)
+        self.rows = [r for r, m in enumerate(self.table.row_meta)
                      if m and m.entry is not None]
         desk = _Desk(self.table, tso, settings)
         self.addCleanup(reap_widget, desk)
@@ -493,8 +500,8 @@ class PitchBeforePlayTest(unittest.TestCase):
         self._play_nth(desk, 0)
 
     def _play_nth(self, desk, i):
-        self.table._current_play_row = self.rows[i]
-        desk._load_track(self.table._row_meta[self.rows[i]].entry.path)
+        self.table.current_play_row = self.rows[i]
+        desk._load_track(self.table.row_meta[self.rows[i]].entry.path)
 
     def test_the_music_starts_at_the_tempo_it_will_play_at(self):
         desk = self._desk()
@@ -510,7 +517,7 @@ class PitchBeforePlayTest(unittest.TestCase):
         self.table.load_warmup(
             [_entry("QS", 1, 50), _entry("QS", 2, 51)],
             "🤸 Eintanzen", "both", "S", False, lambda *a: None, None)
-        self.rows = [r for r, m in enumerate(self.table._row_meta)
+        self.rows = [r for r, m in enumerate(self.table.row_meta)
                      if m and m.entry is not None]
         self._play_first(desk)
         self.assertAlmostEqual(desk._big_player.target, 50.5)
@@ -638,8 +645,8 @@ class PitchBeforePlayTest(unittest.TestCase):
     def test_a_cued_title_is_not_pitched(self):
         """Drag-drop cues a title without starting it — TSO waits for ⏯."""
         desk = self._desk()
-        self.table._current_play_row = self.rows[0]
-        desk._load_track(self.table._row_meta[self.rows[0]].entry.path,
+        self.table.current_play_row = self.rows[0]
+        desk._load_track(self.table.row_meta[self.rows[0]].entry.path,
                          start=False)
         self.assertEqual(desk.pitch_calls, 0)
         self.assertNotIn("play", desk.log)
@@ -648,17 +655,17 @@ class PitchBeforePlayTest(unittest.TestCase):
         """No deck has claimed the row yet — then the pitch has to happen after
         the music started, gap and all, rather than not at all."""
         desk = self._desk()
-        self.table._current_play_row = -1
-        desk._load_track(self.table._row_meta[self.rows[0]].entry.path)
+        self.table.current_play_row = -1
+        desk._load_track(self.table.row_meta[self.rows[0]].entry.path)
         self.assertEqual(desk.pitch_calls, 2)
 
     def test_it_reports_whether_it_pitched(self):
         """The two tries are told apart by that answer and nothing else."""
         desk = self._desk()
-        self.table._current_play_row = -1
+        self.table.current_play_row = -1
         self.assertFalse(desk._equalize_heat_tempo(auto=True))
-        desk._playback.path = self.table._row_meta[self.rows[0]].entry.path
-        self.table._current_play_row = self.rows[0]
+        desk._playback.path = self.table.row_meta[self.rows[0]].entry.path
+        self.table.current_play_row = self.rows[0]
         self.assertTrue(desk._equalize_heat_tempo(auto=True))
 
 

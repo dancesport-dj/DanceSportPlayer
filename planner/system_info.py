@@ -6,6 +6,7 @@ branch per system; whatever a system won't tell comes back as None and is
 logged as "?".
 """
 import ctypes
+import logging
 import os
 import platform
 import re
@@ -13,9 +14,12 @@ import subprocess
 import sys
 import threading
 import time
+from contextlib import contextmanager, suppress
 
-_GB = 1024 ** 3
-_MB = 1024 ** 2
+log = logging.getLogger(__name__)
+
+GB = 1024 ** 3
+MB = 1024 ** 2
 
 
 def os_name() -> str:
@@ -40,7 +44,7 @@ def cpu_name() -> str | None:
         try:
             import winreg
             with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,
-                                r"HARDWARE\DESCRIPTION\System\CentralProcessor\0") as key:
+                                r"HARDWARE\DESCRIPTION\System\CentralProcessor\0") as key:  # pragma: allowlist secret (a registry path)
                 return winreg.QueryValueEx(key, "ProcessorNameString")[0].strip()
         except OSError:
             return platform.processor() or None
@@ -131,11 +135,11 @@ def app_ram() -> int | None:
 
 
 def _gb(n: int | None) -> str:
-    return "?" if n is None else f"{n / _GB:.1f} GB"
+    return "?" if n is None else f"{n / GB:.1f} GB"
 
 
 def _mb(n: int | None) -> str:
-    return "?" if n is None else f"{n / _MB:.0f} MB"
+    return "?" if n is None else f"{n / MB:.0f} MB"
 
 
 def machine_lines() -> str:
@@ -147,11 +151,29 @@ def machine_lines() -> str:
             f"app ram: {_mb(app_ram())}")
 
 
+ABOVE_NORMAL_PRIORITY_CLASS = 0x8000
+
+
+def raise_process_priority() -> None:
+    """🔊 The app above the other programs on Windows. On a PC with every core
+    busy, Qt's own output started the music 1.6-4 s after ▶, as its decoder
+    threads waited for CPU; above normal it starts in 0.3 s, as on an idle PC.
+    The scan's threads still drop to lowest within it (lower_thread_priority),
+    which is where other programs run. Linux and macOS are left alone: raising
+    a process there takes root or is not offered."""
+    if sys.platform != "win32":
+        return
+    kernel32 = ctypes.WinDLL("kernel32")
+    kernel32.GetCurrentProcess.restype = ctypes.c_void_p
+    kernel32.SetPriorityClass.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+    kernel32.SetPriorityClass(kernel32.GetCurrentProcess(), ABOVE_NORMAL_PRIORITY_CLASS)
+
+
 # Lowest, but not idle or background mode: the scan's Python code shares a lock
 # with the GUI's, and a thread starved of CPU while holding it would stall the GUI.
-_LOWEST = -2               # Windows THREAD_PRIORITY_LOWEST
-_NICE = 15                 # Linux: a thread's own niceness
-_QOS_CLASS_UTILITY = 0x11   # macOS: long work the user follows by a progress bar
+LOWEST = -2               # Windows THREAD_PRIORITY_LOWEST
+NICE = 15                 # Linux: a thread's own niceness
+QOS_CLASS_UTILITY = 0x11   # macOS: long work the user follows by a progress bar
 
 
 def lower_thread_priority() -> None:
@@ -164,14 +186,67 @@ def lower_thread_priority() -> None:
             kernel32 = ctypes.WinDLL("kernel32")
             kernel32.GetCurrentThread.restype = ctypes.c_void_p
             kernel32.SetThreadPriority.argtypes = [ctypes.c_void_p, ctypes.c_int]
-            kernel32.SetThreadPriority(kernel32.GetCurrentThread(), _LOWEST)
+            kernel32.SetThreadPriority(kernel32.GetCurrentThread(), LOWEST)
         elif sys.platform == "darwin":
-            ctypes.CDLL(None).pthread_set_qos_class_self_np(_QOS_CLASS_UTILITY, 0)
+            ctypes.CDLL(None).pthread_set_qos_class_self_np(QOS_CLASS_UTILITY, 0)
         else:
             # On Linux the niceness is per thread, under the thread's own id.
-            os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), _NICE)
+            os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), NICE)
     except (OSError, AttributeError):
         pass
+
+
+ES_CONTINUOUS = 0x80000000
+ES_SYSTEM_REQUIRED = 0x00000001
+
+
+def _hold_system_awake():
+    """Ask the OS not to idle-sleep; answers how to let go, or None."""
+    if sys.platform == "win32":
+        # Per thread: the desk's screen hold on the GUI thread is not touched.
+        kernel32 = ctypes.WinDLL("kernel32")
+        kernel32.SetThreadExecutionState.argtypes = [ctypes.c_uint]
+        kernel32.SetThreadExecutionState.restype = ctypes.c_uint
+        if not kernel32.SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED):
+            return None
+        return lambda: kernel32.SetThreadExecutionState(ES_CONTINUOUS)
+    if sys.platform == "darwin":
+        # -i only: the screen may go dark, the machine keeps working.
+        # -w ties the helper to us, so a crash does not leave it holding.
+        proc = subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())])
+
+        def let_go():
+            proc.terminate()
+            # Reaped here, not left a zombie until some later Popen.
+            with suppress(subprocess.TimeoutExpired):
+                proc.wait(timeout=2)
+        return let_go
+    return None
+
+
+@contextmanager
+def system_kept_awake(reason: str):
+    """☕ The machine stays out of idle sleep while the block runs.
+
+    A Mac left alone with the lyrics pass slept after its idle time, and its
+    maintenance wakes every 15 minutes let it do two or three titles each:
+    1251 titles in eleven hours instead of about 250 an hour. A system that
+    refuses leaves the block running as it would have anyway."""
+    try:
+        release = _hold_system_awake()
+    except (OSError, AttributeError) as ex:
+        log.warning("☕ System could not be kept awake\n"
+                    "for: %s\n"
+                    "error: %s", reason, ex)
+        release = None
+    if release is not None:
+        log.info("☕ System kept awake\nfor: %s", reason)
+    try:
+        yield
+    finally:
+        if release is not None:
+            release()
+            log.info("☕ System released to its idle timer\nfor: %s", reason)
 
 
 class UsageMeter:
@@ -180,13 +255,13 @@ class UsageMeter:
     means more than one core was busy) and of the whole machine."""
 
     def __init__(self):
-        self._wall = time.perf_counter()
-        self._cpu = time.process_time()
+        self.wall = time.perf_counter()
+        self.cpu = time.process_time()
 
     def lines(self) -> str:
         wall, cpu = time.perf_counter(), time.process_time()
-        share = (cpu - self._cpu) / (wall - self._wall) * 100 if wall > self._wall else 0.0
-        self._wall, self._cpu = wall, cpu
+        share = (cpu - self.cpu) / (wall - self.wall) * 100 if wall > self.wall else 0.0
+        self.wall, self.cpu = wall, cpu
         cpu_line = f"app cpu: {share:.0f} % of one core"
         cores = os.cpu_count()
         if cores:

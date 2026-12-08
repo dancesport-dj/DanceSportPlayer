@@ -25,8 +25,8 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 
 from PySide6.QtWidgets import QApplication
 
-from gui import workers
-from gui.workers import LibraryPass
+from gui import analysis_workers
+from gui.analysis_workers import LibraryPass
 
 
 class _Cache:
@@ -59,20 +59,20 @@ class _Pass(LibraryPass):
         self.delay = delay
         self.stored = []
         self.store_threads = set()
-        self._live = 0
-        self._peak = 0
-        self._lock = threading.Lock()
+        self.live = 0
+        self.peak = 0
+        self.lock = threading.Lock()
 
     def todo(self):
         return list(self.paths)
 
     def compute(self, path):
-        with self._lock:
-            self._live += 1
-            self._peak = max(self._peak, self._live)
+        with self.lock:
+            self.live += 1
+            self.peak = max(self.peak, self.live)
         time.sleep(self.delay)
-        with self._lock:
-            self._live -= 1
+        with self.lock:
+            self.live -= 1
         return None if path.name in self.fail else f"v:{path.name}"
 
     def store(self, path, result):
@@ -101,7 +101,7 @@ class ParallelPassTest(unittest.TestCase):
     def test_the_computes_actually_overlap(self):
         p = _Pass(self._paths(8))
         _run(p)
-        self.assertGreater(p._peak, 1)
+        self.assertGreater(p.peak, 1)
 
     def test_four_compute_at_the_same_time(self):
         # Not a stopwatch: next to a full suite 8 × 50 ms took up to 1.4 s with
@@ -162,7 +162,7 @@ class ParallelPassTest(unittest.TestCase):
 
         p = _FirstFast(self._paths(8), delay=0.3)
         live_at_cancel = []
-        p.cancelled.connect(lambda n: live_at_cancel.append(p._live))
+        p.cancelled.connect(lambda n: live_at_cancel.append(p.live))
         p.progress.connect(lambda *a: p.cancel())
         p.run()
         self.assertEqual(live_at_cancel, [0])
@@ -173,7 +173,7 @@ class ParallelPassTest(unittest.TestCase):
         # That submit then raised, and the pass ended in an error box without
         # saving its last batch (BUG_REVIEW B5.7).
         holder = {}
-        real_pool = workers.ThreadPoolExecutor
+        real_pool = analysis_workers.ThreadPoolExecutor
 
         class _LatePool(real_pool):
             calls = 0
@@ -189,12 +189,81 @@ class ParallelPassTest(unittest.TestCase):
         done, errors = [], []
         p.cancelled.connect(done.append)
         p.error.connect(errors.append)
-        with mock.patch.object(workers, "ThreadPoolExecutor", _LatePool):
+        with mock.patch.object(analysis_workers, "ThreadPoolExecutor", _LatePool):
             p.run()
         self.assertEqual(errors, [])
         self.assertTrue(done, "the pass never reported itself cancelled")
         cache: Any = p.cache   # the _Cache stand-in
         self.assertGreaterEqual(cache.saves, 1)
+
+
+class _FakeProc:
+    """A Popen stand-in that runs until it is killed."""
+
+    def __init__(self):
+        self.killed = threading.Event()
+
+    def poll(self):
+        return -9 if self.killed.is_set() else None
+
+    def kill(self):
+        self.killed.set()
+
+
+class CancelKillsTheRunningDecodeTest(unittest.TestCase):
+    """cancel() must kill the ffmpeg/fpcalc already decoding, not wait for it.
+
+    One ffmpeg pass over a long track takes many seconds, and quitting waits for
+    the pass; a cancel that only drops the queued tracks leaves up to eight of
+    them running to the end."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def _killed_on_cancel(self, make_pass, probe_name):
+        started = threading.Event()
+        procs = []
+
+        def probe(*args, on_proc=None, **kwargs):
+            proc = _FakeProc()
+            procs.append(proc)
+            if on_proc is not None:
+                on_proc(proc)
+            started.set()
+            proc.killed.wait(timeout=2)
+            return None
+
+        cache: Any = _Cache()
+        p = make_pass(cache, [_P("t0.mp3")])
+        p.todo = lambda: list(p.paths)
+        with mock.patch.object(analysis_workers, probe_name, probe):
+            t = threading.Thread(target=p.run)
+            t.start()
+            self.assertTrue(started.wait(timeout=5))
+            p.cancel()
+            t.join(timeout=10)
+        return procs[0].killed.is_set()
+
+    def test_silence_pass(self):
+        self.assertTrue(self._killed_on_cancel(
+            lambda c, ps: analysis_workers.SilenceAnalyzer(c, ps, "ffmpeg"),
+            "detect_silences"))
+
+    def test_loudness_pass(self):
+        self.assertTrue(self._killed_on_cancel(
+            lambda c, ps: analysis_workers.LoudnessAnalyzer(c, ps, "ffmpeg"),
+            "measure_loudness"))
+
+    def test_chromaprint_pass(self):
+        self.assertTrue(self._killed_on_cancel(
+            lambda c, ps: analysis_workers.ChromaAnalyzer(c, ps, "fpcalc"),
+            "fingerprint_file"))
+
+    def test_paso_doble_pass(self):
+        self.assertTrue(self._killed_on_cancel(
+            lambda c, ps: analysis_workers.PdHighlightAnalyzer(c, ps),
+            "detect_pd_highlights"))
 
 
 class SerialPassStaysSerialTest(unittest.TestCase):

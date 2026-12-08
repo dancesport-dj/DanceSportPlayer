@@ -47,17 +47,17 @@ class CloseShortcutTest(unittest.TestCase):
     def setUpClass(cls):
         from PySide6.QtCore import QSettings
 
-        cls._qs_dir = tempfile.mkdtemp(prefix="dp_close_qs_")
+        cls.qs_dir = tempfile.mkdtemp(prefix="dp_close_qs_")
         QSettings.setDefaultFormat(QSettings.Format.IniFormat)
         QSettings.setPath(QSettings.Format.IniFormat,
-                          QSettings.Scope.UserScope, cls._qs_dir)
+                          QSettings.Scope.UserScope, cls.qs_dir)
         cls.app = QApplication.instance() or QApplication([])
 
         cls.gui = stub_window_startup(cls, {"app_mode": "both"})
 
     def setUp(self):
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()   # closeEvent blocks a plain close()
+        self.win.loading_dlg.accept()   # closeEvent blocks a plain close()
         self.addCleanup(reap_widget, self.win)
         self.win.show()
         self.app.processEvents()
@@ -178,7 +178,7 @@ class CloseShortcutTest(unittest.TestCase):
 
     def test_escape_closes_the_mini_player_and_stops_it(self):
         from unittest import mock
-        self.win._preview.show()
+        self.win.preview.show()
         self.app.processEvents()
         esc = QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Escape,
                         Qt.KeyboardModifier.NoModifier)
@@ -189,7 +189,7 @@ class CloseShortcutTest(unittest.TestCase):
 
     def test_escape_without_a_mini_player_is_left_alone(self):
         from unittest import mock
-        self.win._preview.hide()
+        self.win.preview.hide()
         esc = QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Escape,
                         Qt.KeyboardModifier.NoModifier)
         with mock.patch.object(QApplication, "activeWindow", return_value=self.win):

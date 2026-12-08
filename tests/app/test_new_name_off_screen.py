@@ -24,7 +24,7 @@ class MidiClientNameTest(unittest.TestCase):
         midi, cf = mock.MagicMock(), mock.MagicMock()
         midi.MIDIClientCreate.return_value = 0
         with mock.patch.object(midi_coremidi, "_load", return_value=(midi, cf)), \
-                mock.patch.object(midi_coremidi, "_client", None):
+                mock.patch.object(midi_coremidi, "client", None):
             midi_coremidi._client_ref()
         self.assertEqual(cf.CFStringCreateWithCString.call_args[0][1],
                          b"DanceSport Player")

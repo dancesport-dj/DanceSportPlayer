@@ -3,7 +3,7 @@
 
 Run:  py -m unittest tests.app.test_quit_straggler -v
 
-`_stop_workers` cancels what can be cancelled and waits 5 s per worker. Most
+`_stop_workers` cancels what can be cancelled and waits 5 s in all. Most
 worker classes have no cancel at all, and some steps can't be cut even with
 one (an HTTP request on the wire, a VACUUM, one MERT inference) — so a
 worker can still be running when the window goes. Qt aborts the process
@@ -19,9 +19,9 @@ import sys
 import unittest
 from pathlib import Path
 
-_ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[2]
 
-_SCRIPT = r"""
+SCRIPT = r"""
 import os, sys, threading
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 from PySide6.QtCore import QThread
@@ -54,8 +54,8 @@ dg.exit_app(0)                   # how run_gui leaves once app.exec() returns
 class QuitStragglerTest(unittest.TestCase):
 
     def test_a_worker_that_will_not_stop_does_not_abort_the_quit(self):
-        env = dict(os.environ, PYTHONPATH=str(_ROOT), PYTHONIOENCODING="utf-8")
-        proc = subprocess.run([sys.executable, "-c", _SCRIPT], cwd=_ROOT, env=env,
+        env = dict(os.environ, PYTHONPATH=str(ROOT), PYTHONIOENCODING="utf-8")
+        proc = subprocess.run([sys.executable, "-c", SCRIPT], cwd=ROOT, env=env,
                               capture_output=True, text=True, encoding="utf-8",
                               timeout=60)
         self.assertIn("window gone", proc.stdout, proc.stderr[-2000:])

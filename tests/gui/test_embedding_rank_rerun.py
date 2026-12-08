@@ -3,7 +3,7 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
-from gui.dialogs import similar_dialog
+from gui.dialogs import similar_dialog, similar_ranking
 from gui.dialogs.similar_dialog import SimilarTracksDialog
 
 
@@ -21,12 +21,13 @@ class RankRerunTest(unittest.TestCase):
             return workers[-1]
 
         dlg = SimpleNamespace(
-            _method="mert", _source=object(), _emb_busy=None, _rank_worker=None,
+            method="mert", _source=object(), emb_busy=None, rank_worker=None,
+            same_dance=False, _limits=lambda: (100, 0.5),
             _get_store=lambda: object(), _emb_pool=list,
             _emb_info=lambda m: ("mert", True, "MERT"),
             _on_embedding_ranked=mock.Mock(), _on_embed_error=mock.Mock())
-        with (mock.patch.object(similar_dialog, "BusyDialog", side_effect=make_busy),
-              mock.patch.object(similar_dialog, "EmbeddingRankWorker", side_effect=make_worker)):
+        with (mock.patch.object(similar_ranking, "BusyDialog", side_effect=make_busy),
+              mock.patch.object(similar_ranking, "EmbeddingRankWorker", side_effect=make_worker)):
             SimilarTracksDialog._run_embedding_rank(dlg)
             SimilarTracksDialog._run_embedding_rank(dlg)
         return dlg, busies, workers
@@ -50,25 +51,50 @@ class RankRerunTest(unittest.TestCase):
         # Switched to librosa or playlist mode inside the 300 ms before the busy
         # dialog blocks: the MERT answer filled the table under the new method.
         dlg, busies, workers = self.start_two()
-        dlg._lib = None                     # _recompute stops right after the drop
+        dlg.lib = None                     # _recompute stops right after the drop
         SimilarTracksDialog._recompute(dlg)
         busies[1].finish.assert_called_once_with()
-        self.assertIsNone(dlg._emb_busy)
+        self.assertIsNone(dlg.emb_busy)
         workers[1].done.connect.call_args.args[0]("src", ["stale"])
         dlg._on_embedding_ranked.assert_not_called()
+
+
+class RankReadsNoWidgetTest(unittest.TestCase):
+    """B5: the rank job runs on the worker thread, so it takes the limit and
+    the dance filter as plain values read on the GUI thread first. Asking the
+    dialog there read a QCheckBox across threads, and a closed window's
+    deleted one."""
+
+    def test_the_job_uses_the_values_of_the_moment_it_was_started(self):
+        jobs = []
+        dlg = SimpleNamespace(
+            method="mert", _source="src", emb_busy=None, rank_worker=None,
+            same_dance=True, _limits=lambda: (77, 0.5),
+            _get_store=lambda: "store", _emb_pool=lambda: ["pool"],
+            _emb_info=lambda m: ("mert", True, "MERT"))
+        with (mock.patch.object(similar_ranking, "BusyDialog"),
+              mock.patch.object(similar_ranking, "EmbeddingRankWorker",
+                                side_effect=lambda job, _parent: jobs.append(job) or mock.Mock())):
+            SimilarTracksDialog._run_embedding_rank(dlg)
+        dlg._limits = mock.Mock(side_effect=AssertionError("read on the worker thread"))
+        dlg.same_dance = False
+        with mock.patch("planner.music.embeddings.embedding_similar",
+                        return_value=["hit"]) as rank:
+            self.assertEqual(jobs[0](), ("src", ["hit"]))
+        rank.assert_called_once_with("src", ["pool"], "store", "mert", n=77, same_dance=True)
 
 
 class ChainedDropTest(unittest.TestCase):
     """A dropped file waits while an embedding index build or rank is running (#73)."""
 
     def drop(self, emb_busy):
-        dlg = SimpleNamespace(_worker=None, _emb_busy=emb_busy, _status=mock.Mock(),
-                             _lib=object(), _cache=object(),
+        dlg = SimpleNamespace(worker=None, emb_busy=emb_busy, status=mock.Mock(),
+                             lib=object(), cache=object(),
                              _on_worker_done=mock.Mock(), _on_worker_error=mock.Mock())
         dlg._limits = lambda: (50, 0.5)
         dlg._round_only = lambda: False
-        with (mock.patch.object(similar_dialog, "SimilarFromFileWorker") as worker,
-              mock.patch.object(similar_dialog, "BusyDialog")):
+        with (mock.patch.object(similar_ranking, "SimilarFromFileWorker") as worker,
+              mock.patch.object(similar_ranking, "BusyDialog")):
             SimilarTracksDialog._on_dropped(dlg, "x.mp3")
         return worker
 
@@ -80,8 +106,8 @@ class DuplicateHidingTest(unittest.TestCase):
     """Tracks whose title key is empty are not duplicates of each other (#75)."""
 
     def test_empty_keys_are_all_kept(self):
-        dlg = SimpleNamespace(_dedup_chk=mock.Mock())
-        dlg._dedup_chk.isChecked.return_value = True
+        dlg = SimpleNamespace(dedup_chk=mock.Mock())
+        dlg.dedup_chk.isChecked.return_value = True
         a = SimpleNamespace(path="a.mp3", title="")
         b = SimpleNamespace(path="b.mp3", title="")
         c = SimpleNamespace(path="c.mp3", title="")

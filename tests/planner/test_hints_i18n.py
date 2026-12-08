@@ -35,7 +35,7 @@ class GermanHintsTest(unittest.TestCase):
         self.addCleanup(i18n.set_active, i18n.DEFAULT_LANGUAGE)
 
     def test_library_and_freshness_hints(self):
-        songs = [_e("A", 1, bpm=55), _e("B", 0, bpm=55), _e("C", 0, bpm=55)]
+        songs = [_e("A", 5, bpm=55), _e("B", 0, bpm=55), _e("C", 0, bpm=55)]
         rounds = [RoundConfig(name="Endrunde", heats=2, tier="final")]
         hints = generate_hints(_Lib(songs), {"Endrunde": [songs[:2], songs[2:]]},
                                ["WW"], "S", rounds)
@@ -57,7 +57,32 @@ class EnglishUnchangedTest(unittest.TestCase):
     """The English texts are the catalog keys — they must read as before."""
 
     def test_freshness(self):
-        songs = [_e("A", 1), _e("B", 0)]
+        songs = [_e("A", 5), _e("B", 0)]
+        hints = generate_hints(_Lib(songs), {"R": [songs]}, ["WW"], "S", [])
+        self.assertEqual(hints, ["✦ 1/2 songs are fresh (50% new)."])
+
+
+class HintThresholdTest(unittest.TestCase):
+    """Review B16: the hints count proven and fresh with the line the pools
+    draw (PROVEN_MIN_POP), not "played once" / "never played"."""
+
+    # ===== Core behavior =====
+    def test_a_title_played_once_is_not_proven_for_the_finals(self):
+        songs = [_e("A", 1, bpm=55), _e("B", 5, bpm=55)]
+        rounds = [RoundConfig(name="Final", heats=2, tier="final")]
+        hints = generate_hints(_Lib(songs), None, ["WW"], "S", rounds)
+        self.assertIn("only 1 proven song(s) — finals need 2", hints[0])
+
+    def test_the_semi_and_the_final_together_need_their_heats_added(self):
+        # Review 12-07 F57: they draw from one pool that keeps no title twice.
+        songs = [_e(t, 5, bpm=55) for t in "ABC"]
+        rounds = [RoundConfig(name="Semi", heats=2, tier="semi"),
+                  RoundConfig(name="Final", heats=2, tier="final")]
+        hints = generate_hints(_Lib(songs), None, ["WW"], "S", rounds)
+        self.assertIn("only 3 proven song(s) — finals need 4", hints[0])
+
+    def test_a_title_played_once_counts_as_fresh(self):
+        songs = [_e("A", 1), _e("B", 5)]
         hints = generate_hints(_Lib(songs), {"R": [songs]}, ["WW"], "S", [])
         self.assertEqual(hints, ["✦ 1/2 songs are fresh (50% new)."])
 

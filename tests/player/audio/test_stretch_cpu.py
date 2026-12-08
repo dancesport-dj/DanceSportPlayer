@@ -28,16 +28,16 @@ import numpy as np
 
 from player.audio import stretch, stretch_ffmpeg, stretch_signalsmith
 
-_SR = 48000
-_PIECE = 4458   # frames Qt hands the tap at a time
-_SECONDS = 10.0
+SR = 48000
+PIECE = 4458   # frames Qt hands the tap at a time
+SECONDS = 10.0
 # CPU seconds per second of music, at most (measured 0.02-0.055).
-_BUDGET = 0.25
+BUDGET = 0.25
 
 
 def _music(seconds: float) -> np.ndarray:
     rng = np.random.default_rng(1)
-    t = np.arange(int(seconds * _SR)) / _SR
+    t = np.arange(int(seconds * SR)) / SR
     x = 0.2 * np.sin(2 * np.pi * 220 * t) + 0.1 * np.sin(2 * np.pi * 330 * t + 1)
     x += 0.05 * rng.standard_normal(len(t))
     beat = (t % 0.5) < 0.02
@@ -47,8 +47,8 @@ def _music(seconds: float) -> np.ndarray:
 
 def _feed(s, audio: np.ndarray) -> int:
     out = 0
-    for i in range(0, len(audio), _PIECE):
-        out += len(s.process(audio[i:i + _PIECE]))
+    for i in range(0, len(audio), PIECE):
+        out += len(s.process(audio[i:i + PIECE]))
     return out + len(s.flush())
 
 
@@ -68,15 +68,15 @@ class StretchCpuTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.audio = _music(_SECONDS)
+        cls.audio = _music(SECONDS)
 
     def assert_within_budget(self, cpu: float, out: int, rate: float, engine: str):
-        self.assertAlmostEqual(out / _SR, _SECONDS / rate, delta=0.05,
+        self.assertAlmostEqual(out / SR, SECONDS / rate, delta=0.05,
                                msg="%s left music out" % engine)
         self.assertGreater(cpu, 0.0, "no time read: the budget would pass unmeasured")
-        self.assertLess(cpu / _SECONDS, _BUDGET,
+        self.assertLess(cpu / SECONDS, BUDGET,
                         "%s at %.2f: %.0f ms CPU per second of music"
-                        % (engine, rate, 1000 * cpu / _SECONDS))
+                        % (engine, rate, 1000 * cpu / SECONDS))
 
     # ===== Acceptance criteria =====
 
@@ -86,11 +86,11 @@ class StretchCpuTest(unittest.TestCase):
             self.skipTest("no ffmpeg with Rubber Band")
         for rate in (0.92, 1.08):
             with self.subTest(rate=rate):
-                rb = stretch_ffmpeg.FfmpegStretch(_SR)
+                rb = stretch_ffmpeg.FfmpegStretch(SR)
                 self.addCleanup(rb.close)
                 rb.set_rate(rate)
                 self.assertTrue(rb.ready(5), "ffmpeg did not start")
-                child = rb._spare.proc
+                child = rb.spare.proc
                 out = _feed(rb, self.audio)
                 self.assertFalse(rb.failed, "Rubber Band handed over to its stand-in")
                 child.wait(5)
@@ -104,7 +104,7 @@ class StretchCpuTest(unittest.TestCase):
             for rate in (0.92, 1.08):
                 with self.subTest(engine=engine, rate=rate):
                     try:
-                        s = make(_SR)
+                        s = make(SR)
                     except (RuntimeError, OSError) as exc:
                         self.skipTest("%s not available: %s" % (engine, exc))
                     s.set_rate(rate)

@@ -15,16 +15,12 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 
 from PySide6.QtWidgets import QApplication
 
-from gui.library_browser import (
-    LIB_COL_ALBUM,
-    LIB_COL_CUSTOM,
-    LIB_COL_FILE,
-    LibraryBrowser,
-)
+from gui.library_browser import LibraryBrowser
+from gui.library_columns import LIB_COL_ALBUM, LIB_COL_CUSTOM, LIB_COL_FILE
 from planner.models import MusicEntry
 from tests.qt_test_support import reap_widget
 
-_app = QApplication.instance() or QApplication([])
+app = QApplication.instance() or QApplication([])
 
 
 def _entry(text: str) -> MusicEntry:

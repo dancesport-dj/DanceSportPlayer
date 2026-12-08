@@ -178,7 +178,8 @@ def _won(lib, cls, title, runs=40):
     """How often `title` (or any of a tuple of titles) fills the single slot of
     a one-heat CC round."""
     titles = (title,) if isinstance(title, str) else title
-    from dancesport_planner import PlaylistSuggester, rounds_from_pattern
+    from planner.generate.suggester import PlaylistSuggester
+    from planner.models import rounds_from_pattern
 
     picked = []
     for seed in range(runs):
@@ -204,7 +205,7 @@ class FinalRoundPickTest(unittest.TestCase):
             class_plays={"S": pop}, final_plays=finals, semi_plays=semis)
 
     def _lib(self):
-        from dancesport_planner import MusicLibrary
+        from planner.music.library import MusicLibrary
         lib = MusicLibrary()
         lib.entries.extend([self._cc("Warhorse", 40, 0),
                             self._cc("Finalist", 8, 3)])
@@ -216,7 +217,9 @@ class FinalRoundPickTest(unittest.TestCase):
     def test_the_semifinal_does_not_eat_the_finals_music(self):
         """Two rounds, and the semifinal is dealt first. If it took the finalist
         the final would be left with the warhorse."""
-        from dancesport_planner import MusicLibrary, PlaylistSuggester, rounds_from_pattern
+        from planner.generate.suggester import PlaylistSuggester
+        from planner.models import rounds_from_pattern
+        from planner.music.library import MusicLibrary
         lib = MusicLibrary()
         lib.entries.extend([self._cc("Warhorse", 40, 0),
                             self._cc("Finalist", 8, 3),
@@ -231,7 +234,7 @@ class FinalRoundPickTest(unittest.TestCase):
     def test_a_library_with_no_final_history_still_fills_the_slot(self):
         """Most of the library has no round information at all — the preference
         must never be the reason a slot comes back blank."""
-        from dancesport_planner import MusicLibrary
+        from planner.music.library import MusicLibrary
         lib = MusicLibrary()
         lib.entries.extend([self._cc("Warhorse", 40, 0),
                             self._cc("Other", 12, 0)])
@@ -283,7 +286,7 @@ class ClassFocusTest(unittest.TestCase):
         self.assertTrue(class_dilutes(e, "S"))
 
     def test_an_s_round_reaches_for_the_focused_title(self):
-        from dancesport_planner import MusicLibrary
+        from planner.music.library import MusicLibrary
 
         def _cc(name, classes):
             return MusicEntry(
@@ -297,7 +300,8 @@ class ClassFocusTest(unittest.TestCase):
         self.assertGreater(_won(lib, "S", "Focused"), _won(lib, "S", "Open") * 3)
 
     def test_a_played_wide_tag_is_no_longer_held_back(self):
-        from dancesport_planner import MusicEntry, MusicLibrary
+        from planner.models import MusicEntry
+        from planner.music.library import MusicLibrary
 
         def _cc(name, classes, plays=None):
             return MusicEntry(
@@ -312,7 +316,7 @@ class ClassFocusTest(unittest.TestCase):
         self.assertGreater(_won(lib, "S", "Open"), 8)
 
     def test_a_d_round_does_not_care(self):
-        from dancesport_planner import MusicLibrary
+        from planner.music.library import MusicLibrary
 
         def _cc(name, classes):
             return MusicEntry(

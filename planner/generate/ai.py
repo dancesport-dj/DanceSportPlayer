@@ -15,6 +15,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections import Counter
 from difflib import SequenceMatcher
 
 from planner import secret_store
@@ -25,9 +26,7 @@ from planner.models import (  # auto-resolved
 from planner.music.library import (  # auto-resolved
     MusicLibrary,
 )
-from planner.music.parsing import (  # auto-resolved
-    norm_title,
-)
+from planner.music.song_titles import norm_title
 from planner.store import OPENROUTER
 from planner.tls import tls_context
 
@@ -55,7 +54,7 @@ def _endpoint(base_url: str, path: str) -> str:
     return base if path and base.endswith(path) else base + path
 
 
-_LOOPBACK = ("localhost", "127.0.0.1", "::1")
+LOOPBACK = ("localhost", "127.0.0.1", "::1")
 
 
 def _keyed_endpoint(base_url: str, path: str) -> str:
@@ -67,7 +66,7 @@ def _keyed_endpoint(base_url: str, path: str) -> str:
     url = _endpoint(base_url, path)
     parts = urllib.parse.urlsplit(url)
     if parts.scheme != "https" and not (parts.scheme == "http"
-                                        and parts.hostname in _LOOPBACK):
+                                        and parts.hostname in LOOPBACK):
         raise RuntimeError(f"Refusing to send the API key to {url}: "
                            f"the base URL must start with https://.")
     return url
@@ -103,8 +102,7 @@ def load_openrouter_config() -> dict:
     """Return {'api_key', 'model', 'base_url'}: the key from the OS credential
     store (a key an older version left in the file moves there now), the rest
     from the config file, with env-var fallback for the key and the base URL."""
-    cfg = {'api_key': '', 'model': FREE_MODELS_FALLBACK[0],
-           'base_url': DEFAULT_API_BASE}
+    cfg = {'api_key': '', 'model': FREE_MODELS_FALLBACK[0], 'base_url': ''}
     stored = OPENROUTER.read()
     if isinstance(stored, dict):
         cfg.update(stored)
@@ -121,9 +119,11 @@ def load_openrouter_config() -> dict:
 
 
 def save_openrouter_config(api_key: str | None, model: str, base_url: str = '',
-                           ask_first: bool | None = None) -> bool:
-    """Write the config. `ask_first` puts this model ahead of the claude CLI;
-    a save that leaves it out keeps what is stored. `api_key=None` leaves the
+                           ask_first: bool | None = None,
+                           lyrics_check: bool | None = None) -> bool:
+    """Write the config. `ask_first` puts this model ahead of the claude CLI,
+    `lyrics_check` lets the lyrics pass ask Jev about each transcript
+    (planner.lyrics.ai_check); a save that leaves one out keeps what is stored. `api_key=None` leaves the
     key where it is: one that came from the environment must not be copied into
     the store by a change of model (#38).
 
@@ -148,6 +148,8 @@ def save_openrouter_config(api_key: str | None, model: str, base_url: str = '',
         cfg['api_key'] = api_key
     if ask_first is not None:
         cfg['ask_first'] = ask_first
+    if lyrics_check is not None:
+        cfg['lyrics_check'] = lyrics_check
     return OPENROUTER.write(cfg) and landed
 
 
@@ -228,6 +230,23 @@ def _read(req, timeout: float, take, cancel=None):
         done.set()
 
 
+def _stream_row(line: str, host: str) -> tuple[dict, dict]:
+    """One `data:` line as (the row, its first choice). A line that is no
+    JSON object, or whose choice is none, is garbled like a cut-off line."""
+    garbled = ConnectionError(f"{host} cut the answer off")
+    try:
+        data = json.loads(line[5:])
+    except ValueError:
+        raise garbled from None
+    if not isinstance(data, dict):
+        raise garbled
+    choices = data.get('choices') or [{}]
+    choice = choices[0] if isinstance(choices, list) else None
+    if not isinstance(choice, dict):
+        raise garbled
+    return data, choice
+
+
 def _stream_reply(resp, host: str, deadline: float, stall: float) -> dict:
     """The chat completion a streamed reply adds up to. Only the model's own
     words and thinking count as output: a host keeps the line alive with comment
@@ -243,11 +262,7 @@ def _stream_reply(resp, host: str, deadline: float, stall: float) -> dict:
             ended = True
             break
         if line.startswith('data:'):
-            try:
-                data = json.loads(line[5:])
-            except ValueError:
-                raise ConnectionError(f"{host} cut the answer off") from None
-            choice = (data.get('choices') or [{}])[0]
+            data, choice = _stream_row(line, host)
             if 'error' in data or 'error' in choice:
                 return data
             delta = choice.get('delta') or {}
@@ -407,7 +422,7 @@ def build_track_prompt(dance: str | None = None, seed_title: str | None = None,
     return system, user
 
 
-_LIST_MARK = re.compile(r'^(?:[-*•]+|\d+[.)])\s*')
+LIST_MARK = re.compile(r'^(?:[-*•]+|\d+[.)])\s*')
 
 
 def _first_json_list(text: str):
@@ -445,7 +460,7 @@ def parse_ai_suggestions(text: str) -> list[dict[str, str]]:
     # Fallback: parse "Artist - Title" lines
     for line in text.splitlines():
         # A bullet or a '1.' / '1)' numbering — not the digits of '10cc'.
-        line = _LIST_MARK.sub('', line.strip())
+        line = LIST_MARK.sub('', line.strip())
         if not line:
             continue
         if ' - ' in line:
@@ -458,16 +473,16 @@ def parse_ai_suggestions(text: str) -> list[dict[str, str]]:
 
 # A title that sits inside the other one as whole words counts as a 0.9 match,
 # but only from this length on: 'si' or 'go' sit inside half of all titles.
-_MIN_CONTAINED = 4
+MIN_CONTAINED = 4
 # Taken off when both sides name an artist and they differ: a cover still shows
 # as a match, but the same title by the asked artist wins.
-_OTHER_ARTIST_PENALTY = 0.15
+OTHER_ARTIST_PENALTY = 0.15
 
 
 def _contains_words(a: str, b: str) -> bool:
     """One normalised title inside the other on word boundaries."""
     short, long_ = (a, b) if len(a) <= len(b) else (b, a)
-    return len(short) >= _MIN_CONTAINED and f" {short} " in f" {long_} "
+    return len(short) >= MIN_CONTAINED and f" {short} " in f" {long_} "
 
 
 def _other_artist(want: str, entry) -> bool:
@@ -476,6 +491,15 @@ def _other_artist(want: str, entry) -> bool:
         return False
     return not (_contains_words(want, have)
                 or SequenceMatcher(None, want, have).ratio() >= 0.6)
+
+
+def _quick_ratio(a: str, a_counts: Counter, b: str, b_counts: Counter) -> float:
+    """SequenceMatcher(None, a, b).quick_ratio(), to the bit, from character
+    counts made once. The matcher's own builds an index of `b` first (review
+    P13), and swapping a and b to keep that index would change ratio(): it is
+    not symmetric."""
+    matches = sum(min(n, b_counts[c]) for c, n in a_counts.items())
+    return 2.0 * matches / (len(a) + len(b))
 
 
 def match_suggestions_to_library(
@@ -487,31 +511,31 @@ def match_suggestions_to_library(
 
     Returns a list of {'suggestion', 'entry' (or None if not owned), 'ratio'}.
     """
-    index = [(norm_title(e.title), e) for e in lib.entries]
+    titles = [(norm_title(e.title), e) for e in lib.entries]
+    index = [(nt, e, Counter(nt)) for nt, e in titles if nt]
     results: list[dict[str, object]] = []
     for s in suggestions:
         target = norm_title(s.get('title', ''))
         want_artist = norm_title(s.get('artist', '') or '')
         best, best_r = None, 0.0
         if target:
+            target_counts = Counter(target)
             sm = SequenceMatcher(None)
             sm.set_seq1(target)
-            for nt, e in index:
-                if not nt:
-                    continue
+            for nt, e, nt_counts in index:
                 contains = _contains_words(target, nt)
-                sm.set_seq2(nt)
-                # Upper bounds of ratio(): a title that cannot beat the best so
-                # far skips the full match (same result, about half the time).
-                # The artist penalty only lowers r, so the bounds still hold.
-                if not contains and (sm.real_quick_ratio() <= best_r
-                                     or sm.quick_ratio() <= best_r):
+                # An upper bound of ratio(): a title that cannot beat the best
+                # so far skips the full match (same result, about half the
+                # time). The artist penalty only lowers r, so the bound holds.
+                if not contains and _quick_ratio(target, target_counts,
+                                                 nt, nt_counts) <= best_r:
                     continue
+                sm.set_seq2(nt)
                 r = sm.ratio()
                 if contains:
                     r = max(r, 0.9)
                 if _other_artist(want_artist, e):
-                    r -= _OTHER_ARTIST_PENALTY
+                    r -= OTHER_ARTIST_PENALTY
                 if r > best_r:
                     best_r, best = r, e
         owned = best is not None and best_r >= threshold

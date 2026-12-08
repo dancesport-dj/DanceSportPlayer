@@ -23,7 +23,6 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QInputDialog,
     QLabel,
-    QMessageBox,
     QSlider,
     QStyle,
     QStyleOptionButton,
@@ -34,13 +33,14 @@ from PySide6.QtWidgets import (
 
 from planner import i18n
 from planner.playing import equalizer as eqs
+from shared import ask
 from shared.widgets import TypedValue
 
 # What each of the five bands is called, in their fixed order.
 BAND_CAPTIONS = ("Low cut", "Bass", "Low mid", "Presence", "Treble")
 # One tab per source, in this order; the UI calls the announcer the voice.
 EQ_TABS = (("music", "🎵 Music"), ("announcer", "🔈 Voice"), ("cue", "🎧 Cue"))
-_STEPS_PER_DB = 2      # the sliders move in 0.5 dB
+STEPS_PER_DB = round(1 / eqs.GAIN_STEP_DB)    # the sliders move in 0.5 dB
 
 
 class _GainSlider(QSlider):
@@ -103,106 +103,107 @@ class EqPanel(QWidget):
         super().__init__(parent)
         self.source = source
         self._settings = settings       # for the operator's own presets
-        self._headroom = headroom
-        self._confirm_on = confirm_on
+        self.headroom = headroom
+        self.confirm_on = confirm_on
+        self.on_refused = False     # a slider asked "switch on?" and heard No
         self._cfg = cfg
         lyt = QVBoxLayout(self)
         lyt.setContentsMargins(0, 0, 0, 0)
         lyt.addLayout(self._build_head())
         lyt.addLayout(self._build_bands())
-        self._advanced = QCheckBox(i18n.t("⚙ Advanced: frequencies and widths"))
-        self._advanced.toggled.connect(self._on_advanced)
-        lyt.addWidget(self._advanced)
-        self._headroom_lbl = QLabel("")
-        self._headroom_lbl.setStyleSheet("color:#888; font-size:11px;")
-        lyt.addWidget(self._headroom_lbl)
+        self.advanced = QCheckBox(i18n.t("⚙ Advanced: frequencies and widths"))
+        self.advanced.toggled.connect(self._on_advanced)
+        lyt.addWidget(self.advanced)
+        self.headroom_lbl = QLabel("")
+        self.headroom_lbl.setStyleSheet("color:#888; font-size:11px;")
+        lyt.addWidget(self.headroom_lbl)
         self.set_cfg(cfg)
 
     # ── Building ──
 
     def _build_head(self):
         row = QHBoxLayout()
-        self._on = QCheckBox(i18n.t("On"))
-        self._on.setToolTip(i18n.t(
+        self.on = QCheckBox(i18n.t("On"))
+        self.on.setToolTip(i18n.t(
             "Off: the player plays as without an EQ. On and off are heard at\n"
             "once, after a short gap; Bypass compares without one."))
-        self._on.toggled.connect(self._on_switched)
-        row.addWidget(self._on)
-        self._bypass = QCheckBox(i18n.t("Bypass"))
-        self._bypass.setToolTip(i18n.t("Hear it without the EQ for a moment, at once."))
-        self._bypass.toggled.connect(self._on_bypass)
-        row.addWidget(self._bypass)
+        self.on.toggled.connect(self._on_switched)
+        row.addWidget(self.on)
+        self.bypass = QCheckBox(i18n.t("Bypass"))
+        self.bypass.setToolTip(i18n.t("Hear it without the EQ for a moment, at once."))
+        self.bypass.toggled.connect(self._on_bypass)
+        row.addWidget(self.bypass)
         row.addStretch(1)
-        self._preset = QComboBox()
-        self._preset.setToolTip(i18n.t("A starting point for a room; the sliders fine-tune it."))
-        self._preset.activated.connect(self._on_preset)
-        row.addWidget(self._preset)
-        self._save_btn = QToolButton()
-        self._save_btn.setText("💾")
-        self._save_btn.setToolTip(i18n.t(
+        self.preset = QComboBox()
+        self.preset.setToolTip(i18n.t("A starting point for a room; the sliders fine-tune it."))
+        self.preset.activated.connect(self._on_preset)
+        row.addWidget(self.preset)
+        self.save_btn = QToolButton()
+        self.save_btn.setText("💾")
+        self.save_btn.setToolTip(i18n.t(
             "Keep these four gains as a preset of your own, for every tab."))
-        self._save_btn.clicked.connect(self._on_save_preset)
-        row.addWidget(self._save_btn)
-        self._delete_btn = QToolButton()
-        self._delete_btn.setText("🗑")
-        self._delete_btn.setToolTip(i18n.t("Delete this preset of your own."))
-        self._delete_btn.clicked.connect(self._on_delete_preset)
-        row.addWidget(self._delete_btn)
+        self.save_btn.clicked.connect(self._on_save_preset)
+        row.addWidget(self.save_btn)
+        self.delete_btn = QToolButton()
+        self.delete_btn.setText("🗑")
+        self.delete_btn.setToolTip(i18n.t("Delete this preset of your own."))
+        self.delete_btn.clicked.connect(self._on_delete_preset)
+        row.addWidget(self.delete_btn)
         return row
 
     def _build_bands(self):
         grid = QGridLayout()
-        self._sliders: list[QSlider | None] = []
-        self._readouts: list[TypedValue | None] = []
-        self._freq_lbls, self._freq_spins, self._q_spins, self._band_on = [], [], [], []
-        self._heads: list[QLabel] = []
+        self.sliders: list[QSlider | None] = []
+        self.readouts: list[TypedValue | None] = []
+        self.freq_lbls, self.freq_spins, self.q_spins, self.band_on = [], [], [], []
+        self.heads: list[QLabel] = []
         for col, caption in enumerate(BAND_CAPTIONS):
             head = QLabel(i18n.t(caption))
             head.setAlignment(Qt.AlignmentFlag.AlignCenter)
             grid.addWidget(head, 0, col)
-            self._heads.append(head)
+            self.heads.append(head)
             freq = QLabel("")
             freq.setAlignment(Qt.AlignmentFlag.AlignCenter)
             freq.setStyleSheet("color:#888; font-size:11px;")
             grid.addWidget(freq, 1, col)
-            self._freq_lbls.append(freq)
+            self.freq_lbls.append(freq)
             on = _BandSwitch()
             on.setToolTip(i18n.t("This band on or off"))
             on.toggled.connect(lambda checked, i=col: self._on_band_on(i, checked))
             grid.addWidget(on, 2, col, Qt.AlignmentFlag.AlignHCenter)
-            self._band_on.append(on)
+            self.band_on.append(on)
             if col == 0:
                 # The low cut has no gain: it is off or on at a cut-off, picked
                 # here without "Advanced" (there: the switch and the field).
-                self._low_cut = QComboBox()
-                self._low_cut.setToolTip(i18n.t(
+                self.low_cut = QComboBox()
+                self.low_cut.setToolTip(i18n.t(
                     "Takes away everything below this frequency: rumble, stage\n"
                     "thumps, hum. Off lets the deepest bass through."))
-                self._low_cut.currentIndexChanged.connect(self._on_low_cut)
-                grid.addWidget(self._low_cut, 1, col, 2, 1, Qt.AlignmentFlag.AlignTop)
-                self._sliders.append(None)
-                self._readouts.append(None)
+                self.low_cut.currentIndexChanged.connect(self._on_low_cut)
+                grid.addWidget(self.low_cut, 1, col, 2, 1, Qt.AlignmentFlag.AlignTop)
+                self.sliders.append(None)
+                self.readouts.append(None)
             else:
                 slider = _GainSlider(Qt.Orientation.Vertical)
                 slider.setToolTip(i18n.t("Double-click: back to 0 dB"))
-                slider.setRange(-int(eqs.MAX_GAIN_DB * _STEPS_PER_DB),
-                                int(eqs.MAX_GAIN_DB * _STEPS_PER_DB))
+                slider.setRange(-int(eqs.MAX_GAIN_DB * STEPS_PER_DB),
+                                int(eqs.MAX_GAIN_DB * STEPS_PER_DB))
                 slider.setMinimumHeight(110)
                 slider.valueChanged.connect(lambda v, i=col: self._on_gain(i, v))
                 grid.addWidget(slider, 3, col, Qt.AlignmentFlag.AlignHCenter)
-                readout = TypedValue(slider, _STEPS_PER_DB)
+                readout = TypedValue(slider, STEPS_PER_DB)
                 readout.setAlignment(Qt.AlignmentFlag.AlignCenter)
                 readout.setMinimumWidth(56)
                 grid.addWidget(readout, 4, col)
-                self._sliders.append(slider)
-                self._readouts.append(readout)
+                self.sliders.append(slider)
+                self.readouts.append(readout)
             fspin = QDoubleSpinBox()
             fspin.setRange(20.0, 20000.0)
             fspin.setDecimals(0)
             fspin.setSuffix(" Hz")
             fspin.valueChanged.connect(lambda v, i=col: self._on_freq(i, v))
             grid.addWidget(fspin, 5, col)
-            self._freq_spins.append(fspin)
+            self.freq_spins.append(fspin)
             qspin = QDoubleSpinBox()
             qspin.setRange(0.3, 6.0)
             qspin.setSingleStep(0.1)
@@ -210,7 +211,7 @@ class EqPanel(QWidget):
             qspin.setPrefix("Q ")
             qspin.valueChanged.connect(lambda v, i=col: self._on_q(i, v))
             grid.addWidget(qspin, 6, col)
-            self._q_spins.append(qspin)
+            self.q_spins.append(qspin)
         return grid
 
     # ── The working copy ──
@@ -223,39 +224,39 @@ class EqPanel(QWidget):
         self._cfg = {**cfg, "bands": [dict(b) for b in cfg["bands"]]}
         for w in self._all_inputs():
             w.blockSignals(True)
-        self._on.setChecked(self._cfg["on"])
-        self._bypass.setChecked(self._cfg["bypass"])
-        self._advanced.setChecked(self._cfg["advanced"])
+        self.on.setChecked(self._cfg["on"])
+        self.bypass.setChecked(self._cfg["bypass"])
+        self.advanced.setChecked(self._cfg["advanced"])
         self._fill_presets()
         self._fill_low_cut()
         for i, band in enumerate(self._cfg["bands"]):
-            self._band_on[i].setChecked(band["on"])
-            self._freq_spins[i].setValue(band["freq"])
-            self._q_spins[i].setValue(band["q"])
-            slider = self._sliders[i]
+            self.band_on[i].setChecked(band["on"])
+            self.freq_spins[i].setValue(band["freq"])
+            self.q_spins[i].setValue(band["q"])
+            slider = self.sliders[i]
             if slider is not None:
-                slider.setValue(round(band["gain"] * _STEPS_PER_DB))
+                slider.setValue(round(band["gain"] * STEPS_PER_DB))
         for w in self._all_inputs():
             w.blockSignals(False)
         self._refresh()
 
     def _all_inputs(self):
-        return [self._on, self._bypass, self._advanced, self._preset, self._low_cut,
-                *self._band_on,
-                *self._freq_spins, *self._q_spins, *(s for s in self._sliders if s)]
+        return [self.on, self.bypass, self.advanced, self.preset, self.low_cut,
+                *self.band_on,
+                *self.freq_spins, *self.q_spins, *(s for s in self.sliders if s)]
 
     def _fill_presets(self):
-        self._preset.clear()
+        self.preset.clear()
         for key in eqs.PRESETS:
-            self._preset.addItem(i18n.t(eqs.PRESET_CAPTIONS[key]), key)
+            self.preset.addItem(i18n.t(eqs.PRESET_CAPTIONS[key]), key)
         for name in eqs.user_presets(self._settings() or {}):
-            self._preset.addItem(name, name)
-        found = self._preset.findData(self._cfg["preset"]) if self._cfg["preset"] else -1
+            self.preset.addItem(name, name)
+        found = self.preset.findData(self._cfg["preset"]) if self._cfg["preset"] else -1
         if found < 0:
-            self._preset.addItem(i18n.t("Custom"), "")
-            found = self._preset.count() - 1
-        self._preset.setCurrentIndex(found)
-        self._delete_btn.setEnabled(self._own_preset() is not None)
+            self.preset.addItem(i18n.t("Custom"), "")
+            found = self.preset.count() - 1
+        self.preset.setCurrentIndex(found)
+        self.delete_btn.setEnabled(self._own_preset() is not None)
 
     def _fill_low_cut(self):
         """Off and LOW_CUT_CHOICES, plus a cut-off typed under "Advanced"."""
@@ -264,18 +265,18 @@ class EqPanel(QWidget):
         choices = list(eqs.LOW_CUT_CHOICES)
         if freq not in choices:
             choices = sorted([*choices, freq])
-        self._low_cut.clear()
-        self._low_cut.addItem(i18n.t("Off"), 0)
+        self.low_cut.clear()
+        self.low_cut.addItem(i18n.t("Off"), 0)
         for choice in choices:
-            self._low_cut.addItem(freq_text(choice), choice)
-        self._low_cut.setCurrentIndex(self._low_cut.findData(freq) if cut["on"] else 0)
+            self.low_cut.addItem(freq_text(choice), choice)
+        self.low_cut.setCurrentIndex(self.low_cut.findData(freq) if cut["on"] else 0)
 
     def refill_presets(self) -> None:
         """The preset list again, after an own preset was saved or deleted
         (on any tab: they are shared)."""
-        self._preset.blockSignals(True)
+        self.preset.blockSignals(True)
         self._fill_presets()
-        self._preset.blockSignals(False)
+        self.preset.blockSignals(False)
 
     def _own_preset(self) -> str | None:
         name = self._cfg["preset"]
@@ -284,28 +285,28 @@ class EqPanel(QWidget):
     def _refresh(self):
         """What follows from the copy: readouts, what can be touched, headroom."""
         advanced = self._cfg["advanced"]
-        self._bypass.setEnabled(self._cfg["on"])
+        self.bypass.setEnabled(self._cfg["on"])
         for i, band in enumerate(self._cfg["bands"]):
-            self._freq_lbls[i].setText(freq_text(band["freq"]))
+            self.freq_lbls[i].setText(freq_text(band["freq"]))
             # The low cut's list says its cut-off; "Advanced" has switch and field.
-            self._freq_lbls[i].setVisible(not advanced and i > 0)
-            self._band_on[i].setVisible(advanced)
-            self._freq_spins[i].setVisible(advanced)
+            self.freq_lbls[i].setVisible(not advanced and i > 0)
+            self.band_on[i].setVisible(advanced)
+            self.freq_spins[i].setVisible(advanced)
             # A shelf's slope is fixed; the low cut and the peaks have a width.
-            self._q_spins[i].setVisible(advanced and band["kind"] in ("lowcut", "peak"))
+            self.q_spins[i].setVisible(advanced and band["kind"] in ("lowcut", "peak"))
             # A band switched off fades its whole column, not just the slider.
-            slider, readout = self._sliders[i], self._readouts[i]
-            for label in (self._heads[i], self._freq_lbls[i], readout):
+            slider, readout = self.sliders[i], self.readouts[i]
+            for label in (self.heads[i], self.freq_lbls[i], readout):
                 if label is not None:
                     _fade(label, not band["on"])
             if slider is not None:
                 slider.setEnabled(band["on"])
                 if readout is not None:
                     readout.setText(f"{band['gain']:+.1f} dB")
-        self._low_cut.setVisible(not advanced)
-        if self._headroom is not None:
-            db = self._headroom(self._cfg)
-            self._headroom_lbl.setText(
+        self.low_cut.setVisible(not advanced)
+        if self.headroom is not None:
+            db = self.headroom(self._cfg)
+            self.headroom_lbl.setText(
                 i18n.t("Turned down %.1f dB so no boost can clip.") % db if db >= 0.05 else "")
 
     def _edited(self):
@@ -314,11 +315,27 @@ class EqPanel(QWidget):
 
     # ── Edits ──
 
+    def _may_switch_on(self) -> bool:
+        return self.confirm_on is None or self.confirm_on()
+
+    def _switch_on_for_a_slider(self):
+        """A gain moved on an EQ that is off switches it on: asked once, as the
+        ☑ On is. After a No the drag goes on without asking again."""
+        if self._cfg["on"] or self.on_refused:
+            return
+        if not self._may_switch_on():
+            self.on_refused = True
+            return
+        self._cfg["on"] = True
+        self.on.blockSignals(True)     # the gain's own edit reports it once
+        self.on.setChecked(True)
+        self.on.blockSignals(False)
+
     def _on_switched(self, on: bool):
-        if on and self._confirm_on is not None and not self._confirm_on():
-            self._on.blockSignals(True)
-            self._on.setChecked(False)
-            self._on.blockSignals(False)
+        if on and not self._may_switch_on():
+            self.on.blockSignals(True)
+            self.on.setChecked(False)
+            self.on.blockSignals(False)
             return
         self._cfg["on"] = on
         self._edited()
@@ -336,18 +353,19 @@ class EqPanel(QWidget):
         self._edited()
 
     def _on_preset(self, index: int):
-        key = self._preset.itemData(index)
+        key = self.preset.itemData(index)
         if not key:
             return
         self.set_cfg(eqs.apply_preset(self._cfg, key, self._settings() or {}))
         self.changed.emit()
 
     def _on_gain(self, i: int, value: int):
-        self._cfg["bands"][i]["gain"] = value / _STEPS_PER_DB
+        self._cfg["bands"][i]["gain"] = value / STEPS_PER_DB
         if self._cfg["preset"]:
             # The gains are the operator's own now: the combo says so.
             self._cfg["preset"] = ""
             self.refill_presets()
+        self._switch_on_for_a_slider()
         self._edited()
 
     def _on_save_preset(self):
@@ -364,12 +382,11 @@ class EqPanel(QWidget):
         for caption in eqs.PRESET_CAPTIONS.values():
             built_in |= {caption.casefold(), i18n.t(caption).casefold()}
         if name.casefold() in built_in:
-            QMessageBox.warning(self.window(), i18n.t("Save preset"), i18n.t(
+            ask.warn(self.window(), i18n.t("Save preset"), i18n.t(
                 "A built-in preset has that name. Please choose another one."))
             return
-        if name in eqs.user_presets(self._settings() or {}) and QMessageBox.question(
-                self.window(), i18n.t("Save preset"),
-                i18n.t("Replace your preset \"%s\"?") % name) != QMessageBox.StandardButton.Yes:
+        if name in eqs.user_presets(self._settings() or {}) and not ask.confirm(self.window(), i18n.t("Save preset"),
+                i18n.t("Replace your preset \"%s\"?") % name):
             return
         self.presetSaved.emit(name, tuple(b["gain"] for b in self._cfg["bands"][1:]))
         self._cfg["preset"] = name
@@ -378,9 +395,8 @@ class EqPanel(QWidget):
 
     def _on_delete_preset(self):
         name = self._own_preset()
-        if name is None or QMessageBox.question(
-                self.window(), i18n.t("Delete preset"),
-                i18n.t("Delete your preset \"%s\"?") % name) != QMessageBox.StandardButton.Yes:
+        if name is None or not ask.confirm(self.window(), i18n.t("Delete preset"),
+                i18n.t("Delete your preset \"%s\"?") % name):
             return
         self.presetSaved.emit(name, None)
         self._cfg["preset"] = ""
@@ -388,7 +404,7 @@ class EqPanel(QWidget):
         self.changed.emit()
 
     def _on_low_cut(self, index: int):
-        freq = self._low_cut.itemData(index)
+        freq = self.low_cut.itemData(index)
         if freq is None:
             return
         cut = self._cfg["bands"][0]

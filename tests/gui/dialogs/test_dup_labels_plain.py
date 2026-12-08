@@ -38,9 +38,9 @@ class DupLabelsPlainTest(unittest.TestCase):
         self.assertEqual(lbl.text(), f"📁  {NAME}")
 
     def test_the_reference_label_shows_the_file_name_as_typed(self):
-        self.dlg._ref_path = Path(NAME)
-        self.dlg._ref_lbl.setText(f"📌  {self.dlg._ref_path.name}")
-        self.assertEqual(self.dlg._ref_lbl.textFormat(), Qt.TextFormat.PlainText)
+        self.dlg.ref_path = Path(NAME)
+        self.dlg.ref_lbl.setText(f"📌  {self.dlg.ref_path.name}")
+        self.assertEqual(self.dlg.ref_lbl.textFormat(), Qt.TextFormat.PlainText)
 
 
 if __name__ == "__main__":

@@ -37,11 +37,11 @@ class _Deck:
     def __init__(self):
         def slot(rn, dance, **extra):
             return Row(round_name=rn, dance=dance, entry=object(), **extra)
-        self._row_meta = RunningOrder([
+        self.row_meta = RunningOrder([
             None, None, slot("Vorrunde", "LW"), None, slot("Vorrunde", "TG"),
             None, None, slot("Endrunde", "LW"), None, slot("Endrunde", "TG"),
         ])
-        self._row_round_name = {0: "Vorrunde", 1: "Vorrunde", 3: "Vorrunde",
+        self.row_round_name = {0: "Vorrunde", 1: "Vorrunde", 3: "Vorrunde",
                                 5: "Endrunde", 6: "Endrunde", 8: "Endrunde"}
 
 
@@ -88,7 +88,7 @@ class ResolveInternalDropTest(unittest.TestCase):
 
     def test_round_without_the_dragged_dance_is_left_refused(self):
         # Endrunde skips the Tango → nothing to redirect its header to.
-        self.d._row_meta[9] = None
+        self.d.row_meta[9] = None
         self.assertEqual(self.d._resolve_internal_drop(5, src=4), 5)
 
 

@@ -15,7 +15,10 @@ from pathlib import Path
 
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
-import dancesport_planner as P
+from planner.models import MusicEntry
+from planner.music.analysis import HAS_LIBROSA
+from planner.music.audio_cache import AudioCache
+from planner.music.library import MusicLibrary
 from planner.music.parsing import detect_dance
 
 # The exact file from the user's screenshots (falls back to the C: mirror).
@@ -35,9 +38,9 @@ def _first_existing(paths):
     return next((p for p in paths if p.exists()), None)
 
 
-def _build_entry(path: Path) -> P.MusicEntry:
+def _build_entry(path: Path) -> MusicEntry:
     """Lightweight MusicEntry: dance from the filename (enough for this timbre test)."""
-    return P.MusicEntry(path=path, title=path.stem, dance=detect_dance(path.name))
+    return MusicEntry(path=path, title=path.stem, dance=detect_dance(path.name))
 
 
 def main():
@@ -49,11 +52,11 @@ def main():
     print(f"🎵 Anchor : {anchor_path}")
     print(f"📂 Library: {base}")
 
-    if not P.HAS_LIBROSA:
+    if not HAS_LIBROSA:
         print("❌ librosa is not installed — cannot run audio analysis.")
         return 1
 
-    cache = P.AudioCache()
+    cache = AudioCache()
 
     anchor = _build_entry(anchor_path)
     anchor_dance = anchor.dance
@@ -88,7 +91,7 @@ def main():
     analyzed = [e for e in pool if e.features is not None]
     print(f"✅ Analyzed candidates: {len(analyzed)}\n")
 
-    lib = P.MusicLibrary.__new__(P.MusicLibrary)
+    lib = MusicLibrary.__new__(MusicLibrary)
     lib.entries = [anchor] + analyzed
 
     def show(method: str):

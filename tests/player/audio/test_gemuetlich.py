@@ -30,7 +30,7 @@ from player.audio.tso import (
     doubtful_for_tso,
     gemuetlich_target,
 )
-from tests.player.audio.test_pitch_gap import _MUSIC, _Card, _Desk, _entry
+from tests.player.audio.test_pitch_gap import MUSIC, _Card, _Desk, _entry
 from tests.qt_test_support import reap_widget
 
 
@@ -97,18 +97,18 @@ class _GemCard(_Card):
     def __init__(self, log, gem: bool, tso: bool = False, tso_hidden: bool = False,
                  gem_hidden: bool = False):
         super().__init__(log, tso=tso)
-        self._gem = gem
-        self._tso_hidden = tso_hidden
-        self._gem_hidden = gem_hidden
+        self.gem = gem
+        self.tso_hidden = tso_hidden
+        self.gem_hidden = gem_hidden
 
     def tso_applies(self) -> bool:
-        return self._tso and not self._tso_hidden
+        return self.tso and not self.tso_hidden
 
     def gemuetlich_mode(self) -> bool:
-        return self._gem
+        return self.gem
 
     def gemuetlich_applies(self) -> bool:
-        return self._gem and not self._gem_hidden
+        return self.gem and not self.gem_hidden
 
 
 class LoadPathTest(unittest.TestCase):
@@ -124,13 +124,13 @@ class LoadPathTest(unittest.TestCase):
         self.addCleanup(reap_widget, table)
         table.load_warmup(entries, "🤸 Eintanzen", "both", "S", False,
                           lambda *a: None, None, running_order=False)
-        rows = [r for r, m in enumerate(table._row_meta)
+        rows = [r for r, m in enumerate(table.row_meta)
                 if m and m.entry is not None]
         desk = _Desk(table, False, settings)
         self.addCleanup(reap_widget, desk)
         desk._big_player = _GemCard(desk.log, gem, tso, tso_hidden, gem_hidden)
-        table._current_play_row = rows[0]
-        desk._load_track(table._row_meta[rows[0]].entry.path)
+        table.current_play_row = rows[0]
+        desk._load_track(table.row_meta[rows[0]].entry.path)
         return desk
 
     def test_a_jive_over_the_top_is_slowed_to_it_before_play(self):
@@ -237,7 +237,7 @@ class MeasuredTaktTest(unittest.TestCase):
         # .dance empty and keeps the Discofox in other_genre. The party row is a
         # Discofox (it was announced as one), but 🛋 read the title's own empty
         # dance: no top, no meter, played as recorded at 129 bpm.
-        e = MusicEntry(path=_MUSIC / "discofox" / "Erste Sahne Mix.mp3",
+        e = MusicEntry(path=MUSIC / "discofox" / "Erste Sahne Mix.mp3",
                        title="Erste Sahne Mix", dance=None,
                        other_genre="Discofox", duration=180, bpm=None)
         e.features = SimpleNamespace(bpm=129.2)
@@ -297,7 +297,7 @@ class DoubtfulMeasureTest(unittest.TestCase):
     play = LoadPathTest.play
 
     def play_toasted(self, entries, **kw):
-        with mock.patch("player.window.main_player.show_toast") as toast:
+        with mock.patch("player.window.main_heat_tempo.show_toast") as toast:
             desk = self.play(entries, **kw)
         return desk, toast
 

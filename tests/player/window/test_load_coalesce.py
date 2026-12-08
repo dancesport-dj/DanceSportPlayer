@@ -37,17 +37,17 @@ class _Desk(PlayerControlMixin):
     up, and a `_load_track` that records instead of touching the backend."""
 
     def __init__(self):
-        self._player = object()          # only tested for truthiness
-        self._last_load_at = 0.0
-        self._pending_load = None
-        self._load_timer = QTimer()
-        self._load_timer.setSingleShot(True)
-        self._load_timer.timeout.connect(self._flush_pending_load)
+        self.player = object()          # only tested for truthiness
+        self.last_load_at = 0.0
+        self.pending_load = None
+        self.load_timer = QTimer()
+        self.load_timer.setSingleShot(True)
+        self.load_timer.timeout.connect(self._flush_pending_load)
         self.loaded = []
 
     def _load_track(self, path, start=True):
         import time
-        self._last_load_at = time.monotonic()
+        self.last_load_at = time.monotonic()
         self.loaded.append((path, start))
 
 
@@ -120,7 +120,7 @@ class LoadCoalesceTest(unittest.TestCase):
         self.assertEqual(self.desk.loaded[-1], (Path("b.mp3"), False))
 
     def test_no_player_does_nothing(self):
-        self.desk._player = None
+        self.desk.player = None
         self.desk._play_or_stop(Path("a.mp3"))
         self.assertEqual(self.desk.loaded, [])
 

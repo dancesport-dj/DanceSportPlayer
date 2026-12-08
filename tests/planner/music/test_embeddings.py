@@ -22,9 +22,10 @@ from unittest import mock
 
 import numpy as np
 
+from planner.music import analysis
 from planner.music import embeddings as ae
 
-_M = ae.MODEL_MERT
+M = ae.MODEL_MERT
 
 
 def _entry(name, dance="CC", is_xmas=False):
@@ -81,7 +82,7 @@ class _Backend:
         return out
 
 
-_MISSING = object()
+MISSING = object()
 
 
 class _Base(unittest.TestCase):
@@ -97,13 +98,13 @@ class _Base(unittest.TestCase):
         # whatever got imported meanwhile (numpy.fft), and numpy cannot be
         # loaded a second time in one process.
         for name, mod in mods.items():
-            before = sys.modules.get(name, _MISSING)
+            before = sys.modules.get(name, MISSING)
             sys.modules[name] = mod
             self.addCleanup(self._restoreModule, name, before)
 
     @staticmethod
     def _restoreModule(name, before):
-        if before is _MISSING:
+        if before is MISSING:
             sys.modules.pop(name, None)
         else:
             sys.modules[name] = before
@@ -117,7 +118,7 @@ class _Base(unittest.TestCase):
 class SystemCertsTest(_Base):
 
     def setUp(self):
-        self.patch(ae, "_certs_injected", new=False)
+        self.patch(ae, "certs_injected", new=False)
 
     def test_truststore_is_injected_once(self):
         truststore = mock.Mock()
@@ -132,7 +133,7 @@ class SystemCertsTest(_Base):
         self.modules(truststore=None)
         with self.assertLogs(ae.logger, "DEBUG") as logs:
             ae._enable_system_certs()
-        self.assertTrue(ae._certs_injected)
+        self.assertTrue(ae.certs_injected)
         self.assertIn("truststore not active", logs.output[0])
 
 
@@ -140,7 +141,7 @@ class AvailabilityTest(_Base):
 
     def test_install_hints(self):
         self.assertIn("pip install librosa", ae.install_hint(ae.MODEL_CHROMA))
-        self.assertIn("pip install torch transformers", ae.install_hint(_M))
+        self.assertIn("pip install torch transformers", ae.install_hint(M))
 
     def test_the_probes_look_for_the_packages_without_importing(self):
         found = {"librosa", "torch"}
@@ -151,8 +152,8 @@ class AvailabilityTest(_Base):
         self.assertTrue(ae.mert_available())
 
     def test_each_model_has_its_backend(self):
-        self.assertIs(ae.get_backend(ae.MODEL_CHROMA), ae._chroma)
-        self.assertIs(ae.get_backend(_M), ae._mert)
+        self.assertIs(ae.get_backend(ae.MODEL_CHROMA), ae.chroma)
+        self.assertIs(ae.get_backend(M), ae.mert)
 
 
 class EmbeddingStoreTest(_Base):
@@ -160,50 +161,63 @@ class EmbeddingStoreTest(_Base):
     def setUp(self):
         self.conn = sqlite3.connect(":memory:")
         self.addCleanup(self.conn.close)
-        self.patch(ae, "_db", return_value=self.conn)
+        self.patch(ae, "db", return_value=self.conn)
         self.cache = mock.Mock()
         self.cache.fingerprint.side_effect = lambda p: {"a": "fa", "b": "fb"}.get(p.stem)
         self.cache.recorded_fingerprint.side_effect = lambda p: {"a": "fa"}.get(p.stem)
 
     def test_a_vector_is_found_by_path_fingerprint_or_record(self):
         store = ae.EmbeddingStore(self.cache)
-        store.put("fa", _M, (0.5, 0.25))
+        store.put("fa", M, (0.5, 0.25))
         store.save()
         a, nowhere = Path("/m/a.mp3"), Path("/m/zz.mp3")
         self.assertEqual(store.fingerprint(a), "fa")
-        self.assertEqual(list(store.get(a, _M)), [0.5, 0.25])
-        self.assertIsNone(store.get(nowhere, _M))
-        self.assertIsNone(store.get(Path("/m/b.mp3"), _M))
-        self.assertEqual(list(store.get_by_fp("fa", _M)), [0.5, 0.25])
-        self.assertIsNone(store.get_by_fp(None, _M))
-        self.assertEqual(list(store.recorded(a, _M)), [0.5, 0.25])
-        self.assertTrue(store.has("fa", _M))
+        self.assertEqual(list(store.get(a, M)), [0.5, 0.25])
+        self.assertIsNone(store.get(nowhere, M))
+        self.assertIsNone(store.get(Path("/m/b.mp3"), M))
+        self.assertEqual(list(store.get_by_fp("fa", M)), [0.5, 0.25])
+        self.assertIsNone(store.get_by_fp(None, M))
+        self.assertEqual(list(store.recorded(a, M)), [0.5, 0.25])
+        self.assertTrue(store.has("fa", M))
         self.assertFalse(store.has("fa", ae.MODEL_CHROMA))
-        self.assertEqual(store.count(_M), 1)
-        self.assertEqual(store.fps(_M), {"fa"})
+        self.assertEqual(store.count(M), 1)
+        self.assertEqual(store.fps(M), {"fa"})
 
     def test_a_fresh_store_reads_what_was_saved(self):
         first = ae.EmbeddingStore(self.cache)
-        first.put("fa", _M, [1.0])
-        first.put("fb", _M, [2.0])
+        first.put("fa", M, [1.0])
+        first.put("fb", M, [2.0])
         first.put("fb", ae.MODEL_CHROMA, [3.0])
         first.save()
         again = ae.EmbeddingStore(self.cache)
-        self.assertEqual(again.fps(_M), {"fa", "fb"})   # keys alone, no mirror yet
-        self.assertNotIn(_M, again._mirror)
+        self.assertEqual(again.fps(M), {"fa", "fb"})   # keys alone, no mirror yet
+        self.assertNotIn(M, again.mirror)
         self.assertEqual(again.count(ae.MODEL_CHROMA), 1)
-        self.assertEqual(list(again.get_by_fp("fb", _M)), [2.0])
+        self.assertEqual(list(again.get_by_fp("fb", M)), [2.0])
+
+    def test_a_cut_off_vector_is_not_counted_as_indexed(self):
+        """The key set and the mirror agree: a blob that is no whole number of
+        floats is skipped by the mirror, so "indexed" must not count it either,
+        or the 🧠 status counts a track the ranking can never use."""
+        first = ae.EmbeddingStore(self.cache)
+        first.put("fa", M, [1.0])
+        first.save()
+        self.conn.execute("INSERT INTO embeddings (fp, model, vec) VALUES (?, ?, ?)",
+                          ("fb", M, b"\x00\x00\x80"))
+        again = ae.EmbeddingStore(self.cache)
+        self.assertEqual(again.fps(M), {"fa"})
+        self.assertEqual(set(again._load_model(M)), {"fa"})
 
     def test_the_mirror_holds_compact_float32_arrays(self):
         """Embedding mirror: 7.5k vectors as lists of Python floats took ~90 MB,
         as float32 arrays ~13 MB. Same values, still usable as numpy input."""
         import numpy as np
         first = ae.EmbeddingStore(self.cache)
-        first.put("fa", _M, [0.5, 0.25])
+        first.put("fa", M, [0.5, 0.25])
         first.save()
         again = ae.EmbeddingStore(self.cache)
         for store in (first, again):
-            vec = store.get_by_fp("fa", _M)
+            vec = store.get_by_fp("fa", M)
             self.assertEqual(vec.typecode, "f")
             self.assertEqual(list(vec), [0.5, 0.25])
             self.assertEqual(len(vec), 2)
@@ -219,7 +233,7 @@ class MertBackendTest(_Base):
         import torch
         self.torch = torch
         self.librosa = mock.Mock()
-        self.librosa.load.return_value = (np.zeros(ae._MERT_SR * 2), ae._MERT_SR)
+        self.librosa.load.return_value = (np.zeros(ae.MERT_SR * 2), ae.MERT_SR)
         self.model = mock.Mock()
         self.model.eval.return_value = self.model
         self.proc = mock.Mock(return_value={"input_values": "wave"})
@@ -227,6 +241,7 @@ class MertBackendTest(_Base):
         self.transformers.AutoModel.from_pretrained.return_value = self.model
         self.transformers.Wav2Vec2FeatureExtractor.from_pretrained.return_value = self.proc
         self.modules(transformers=self.transformers, librosa=self.librosa)
+        self.patch(analysis, "librosa", new=self.librosa)
         self.patch(ae, "quiet_native_stderr", new=contextlib.nullcontext)
         self.certs = self.patch(ae, "_enable_system_certs")
         self.quiet = self.patch(ae, "_quiet_model_chatter")
@@ -244,13 +259,13 @@ class MertBackendTest(_Base):
         backend.embed_file(Path("/m/a.mp3"))
         np.testing.assert_allclose(backend.embed_file(Path("/m/b.mp3")), [0.6, 0.8])
         self.transformers.AutoModel.from_pretrained.assert_called_once_with(
-            ae._MERT_REPO, revision=ae._MERT_REVISION, trust_remote_code=True)
+            ae.MERT_REPO, revision=ae.MERT_REVISION, trust_remote_code=True)
         self.model.assert_called_with(input_values="wave", output_hidden_states=True)
         self.certs.assert_called_once()
         self.assertEqual(self.librosa.load.call_args.kwargs,
-                         {"sr": ae._MERT_SR, "mono": True, "offset": 0.0,
-                          "duration": ae._MERT_SECONDS})
-        self.assertEqual(self.proc.call_args.kwargs["sampling_rate"], ae._MERT_SR)
+                         {"sr": ae.MERT_SR, "mono": True, "offset": 0.0,
+                          "duration": ae.MERT_SECONDS})
+        self.assertEqual(self.proc.call_args.kwargs["sampling_rate"], ae.MERT_SR)
 
     def test_the_model_load_keeps_the_log_and_the_console_quiet(self):
         """The model's own code prints its nnAudio hint, transformers draws
@@ -269,14 +284,14 @@ class MertBackendTest(_Base):
     def test_the_remote_code_is_pinned(self):
         """trust_remote_code runs the repo's own Python — never a version
         nobody has looked at."""
-        self.assertRegex(ae._MERT_REVISION, r"^[0-9a-f]{40}$")
+        self.assertRegex(ae.MERT_REVISION, r"^[0-9a-f]{40}$")
 
     def test_a_silent_track_keeps_its_zero_vector(self):
         self.layers([[0.0, 0.0, 0.0]], [[0.0, 0.0, 0.0]])
         self.assertEqual(ae._MertBackend().embed_file(Path("/m/a.mp3")), [0.0, 0.0, 0.0])
 
     def test_a_clip_under_a_second_is_skipped_not_failed(self):
-        self.librosa.load.return_value = (np.zeros(100), ae._MERT_SR)
+        self.librosa.load.return_value = (np.zeros(100), ae.MERT_SR)
         with self.assertRaises(ae.AudioTooShort):
             ae._MertBackend().embed_file(Path("/m/swish.mp3"))
         self.transformers.AutoModel.from_pretrained.assert_not_called()
@@ -320,10 +335,10 @@ class MertFetchTest(_Base):
         ae._MertBackend().fetch(lambda done, total: self.got.append((done, total)))
         calls = self.hub.hf_hub_download.call_args_list
         self.assertEqual([c.args for c in calls],
-                         [(ae._MERT_REPO, n) for n in ("configuration_MERT.py", "modeling_MERT.py",
+                         [(ae.MERT_REPO, n) for n in ("configuration_MERT.py", "modeling_MERT.py",
                                                        "preprocessor_config.json",
                                                        "pytorch_model.bin")])
-        self.assertEqual({c.kwargs["revision"] for c in calls}, {ae._MERT_REVISION})
+        self.assertEqual({c.kwargs["revision"] for c in calls}, {ae.MERT_REVISION})
         self.assertIn((30, 3030), self.got)        # the weights' size, before a byte
         self.assertIn((1030, 3030), self.got)      # on the wire, not yet on disk
         self.assertIn((1530, 3030), self.got)      # half the weights
@@ -332,7 +347,7 @@ class MertFetchTest(_Base):
         self.certs.assert_called_once()
 
     def test_a_cached_model_downloads_nothing(self):
-        self.cached = set(ae._MERT_FILES)
+        self.cached = set(ae.MERT_FILES)
         ae._MertBackend().fetch(self.got.append)
         self.hub.hf_hub_download.assert_not_called()
         self.assertEqual(self.got, [])
@@ -340,7 +355,7 @@ class MertFetchTest(_Base):
 
     def test_without_a_listener_it_still_downloads(self):
         ae._MertBackend().fetch()
-        self.assertEqual(self.hub.hf_hub_download.call_count, len(ae._MERT_FILES))
+        self.assertEqual(self.hub.hf_hub_download.call_count, len(ae.MERT_FILES))
 
 
 class QuietChatterTest(unittest.TestCase):
@@ -351,7 +366,7 @@ class QuietChatterTest(unittest.TestCase):
         for name in ("httpx", "huggingface_hub", "transformers"):
             log = logging.getLogger(name)
             self.addCleanup(log.setLevel, log.level)
-        self.addCleanup(logging.getLogger("httpx").removeFilter, ae._HUB_REQUESTS)
+        self.addCleanup(logging.getLogger("httpx").removeFilter, ae.HUB_REQUESTS)
 
     def test_the_hubs_requests_leave_the_log_and_others_stay(self):
         ae._quiet_model_chatter()
@@ -377,8 +392,9 @@ class ChromaBackendTest(_Base):
 
     def setUp(self):
         self.librosa = mock.Mock()
-        self.librosa.load.return_value = (np.zeros(2 * ae._CHROMA_SR), ae._CHROMA_SR)
+        self.librosa.load.return_value = (np.zeros(2 * ae.CHROMA_SR), ae.CHROMA_SR)
         self.modules(librosa=self.librosa)
+        self.patch(analysis, "librosa", new=self.librosa)
         self.patch(ae, "quiet_native_stderr", new=contextlib.nullcontext)
 
     def test_there_is_no_model_to_fetch(self):
@@ -388,10 +404,10 @@ class ChromaBackendTest(_Base):
 
     def test_clips_too_short_are_a_skip(self):
         backend = ae._ChromaBackend()
-        self.librosa.load.return_value = (np.zeros(100), ae._CHROMA_SR)
+        self.librosa.load.return_value = (np.zeros(100), ae.CHROMA_SR)
         with self.assertRaisesRegex(ae.AudioTooShort, "audio too short"):
             backend.embed_file(Path("/m/a.mp3"))
-        self.librosa.load.return_value = (np.zeros(2 * ae._CHROMA_SR), ae._CHROMA_SR)
+        self.librosa.load.return_value = (np.zeros(2 * ae.CHROMA_SR), ae.CHROMA_SR)
         self.librosa.feature.chroma_cens.return_value = np.ones((12, 7))
         with self.assertRaisesRegex(ae.AudioTooShort, "chromagram too short"):
             backend.embed_file(Path("/m/a.mp3"))
@@ -401,7 +417,7 @@ class ChromaBackendTest(_Base):
         chroma = rng.random((12, 50))
         self.librosa.feature.chroma_cens.return_value = chroma
         vec = ae._ChromaBackend().embed_file(Path("/m/a.mp3"))
-        self.assertEqual(len(vec), 12 * ae._CHROMA_KEEP_FREQ)
+        self.assertEqual(len(vec), 12 * ae.CHROMA_KEEP_FREQ)
         self.assertAlmostEqual(float(np.linalg.norm(vec)), 1.0)
         self.librosa.feature.chroma_cens.return_value = np.roll(chroma, 3, axis=0)
         shifted = ae._ChromaBackend().embed_file(Path("/m/a.mp3"))
@@ -417,15 +433,15 @@ class BuildIndexTest(_Base):
 
     def test_one_embedding_per_unique_audio_not_yet_indexed(self):
         store = _Store(fps={"a": "fa", "a_copy": "fa", "b": "fb", "old": "fo"},
-                       vecs={("fo", _M): [1.0]})
+                       vecs={("fo", M): [1.0]})
         backend = self.backend({"a": [0.1], "b": [0.2]})
         entries = [_entry(n) for n in ("a", "a_copy", "b", "old", "unknown")]
         progress = []
-        result = ae.build_index(entries, _M, store,
+        result = ae.build_index(entries, M, store,
                                 progress_cb=lambda *a: progress.append(a))
         self.assertEqual(result, (2, 0, None))
         self.assertEqual(backend.calls, ["a", "b"])
-        self.assertEqual(store.vecs[("fb", _M)], [0.2])
+        self.assertEqual(store.vecs[("fb", M)], [0.2])
         self.assertEqual(progress, [(1, 2, "a.mp3"), (2, 2, "b.mp3")])
         self.assertEqual(store.saves, 1)
 
@@ -435,7 +451,7 @@ class BuildIndexTest(_Base):
                       "bad2": OSError("locked"), "ok": [0.3]})
         entries = [_entry(n) for n in ("short", "bad1", "bad2", "ok")]
         with self.assertLogs(ae.logger, "INFO") as logs:
-            result = ae.build_index(entries, _M, store)
+            result = ae.build_index(entries, M, store)
         self.assertEqual(result, (1, 2, "RuntimeError: no model"))
         text = "\n".join(logs.output)
         self.assertIn("Too short to embed", text)
@@ -448,16 +464,28 @@ class BuildIndexTest(_Base):
         store = _Store(fps={n: n for n in names})
         self.backend(dict.fromkeys(names, [0.5]))
         progress = []
-        ae.build_index([_entry(n) for n in names], _M, store,
+        ae.build_index([_entry(n) for n in names], M, store,
                        progress_cb=lambda i, total, name: progress.append(i))
         self.assertEqual(progress, [1, 10, 20, 30, 40, 50, 55])
         self.assertEqual(store.saves, 2)
+
+    def test_the_check_before_the_first_title_is_reported(self):
+        """Marcel 2026-12-06: the build-all MERT/Chroma step said nothing
+        while it looked up which titles were still to embed."""
+        names = [f"t{i:03d}" for i in range(55)]
+        store = _Store(fps={n: n for n in names})
+        self.backend(dict.fromkeys(names, [0.5]))
+        events = []
+        ae.build_index([_entry(n) for n in names], M, store,
+                       progress_cb=lambda i, total, name: events.append(("title", i)),
+                       scan_cb=lambda done, of: events.append((done, of)))
+        self.assertEqual(events[:4], [(0, 55), (50, 55), (55, 55), ("title", 1)])
 
     def test_a_cancel_stops_before_the_next_track(self):
         store = _Store(fps={"a": "fa", "b": "fb"})
         backend = self.backend({"a": [0.1], "b": [0.2]})
         asked = iter([False, True])
-        self.assertEqual(ae.build_index([_entry("a"), _entry("b")], _M, store,
+        self.assertEqual(ae.build_index([_entry("a"), _entry("b")], M, store,
                                         should_cancel=lambda: next(asked)), (1, 0, None))
         self.assertEqual(backend.calls, ["a"])
 
@@ -465,14 +493,14 @@ class BuildIndexTest(_Base):
         store = _Store(fps={"a": "fa", "b": "fb"})
         backend = self.backend({"a": [0.1], "b": [0.2]})
         cb = mock.Mock()
-        self.assertEqual(ae.build_index([_entry("a"), _entry("b")], _M, store,
+        self.assertEqual(ae.build_index([_entry("a"), _entry("b")], M, store,
                                         download_cb=cb), (2, 0, None))
         self.assertEqual(backend.fetches, [(cb, 0)])
 
     def test_nothing_to_index_fetches_nothing(self):
-        store = _Store(fps={"a": "fa"}, vecs={("fa", _M): [1.0]})
+        store = _Store(fps={"a": "fa"}, vecs={("fa", M): [1.0]})
         backend = self.backend({})
-        ae.build_index([_entry("a")], _M, store)
+        ae.build_index([_entry("a")], M, store)
         self.assertEqual(backend.fetches, [])
 
     def test_a_failed_download_fails_the_run_once_not_every_title(self):
@@ -480,16 +508,16 @@ class BuildIndexTest(_Base):
         backend = self.backend({"a": [0.1], "b": [0.2]})
         backend.fetch_error = OSError("offline")
         with self.assertLogs(ae.logger, "ERROR") as logs:
-            result = ae.build_index([_entry("a"), _entry("b")], _M, store)
+            result = ae.build_index([_entry("a"), _entry("b")], M, store)
         self.assertEqual(result, (0, 2, "OSError: offline"))
         self.assertEqual(backend.calls, [])
         self.assertIn("Model download failed", logs.output[0])
 
     def test_a_single_entry_already_indexed_is_not_recomputed(self):
-        store = _Store(fps={"a": "fa"}, vecs={("fa", _M): [1.0]})
+        store = _Store(fps={"a": "fa"}, vecs={("fa", M): [1.0]})
         backend = self.backend({})
-        self.assertFalse(ae._embed_entry(_entry("a"), _M, store))
-        self.assertFalse(ae._embed_entry(_entry("nofp"), _M, store))
+        self.assertFalse(ae._embed_entry(_entry("a"), M, store))
+        self.assertFalse(ae._embed_entry(_entry("nofp"), M, store))
         self.assertEqual(backend.calls, [])
 
 
@@ -505,42 +533,42 @@ class SimilarityTest(_Base):
         store = _Store(
             fps={"src": "fs", "twin": "fs", "close": "fc", "far": "ff", "xmas": "fx",
                  "sa": "fsa", "novec": "fn"},
-            vecs={("fs", _M): [1.0, 0.0], ("fc", _M): [1.0, 0.2], ("ff", _M): [-1.0, 0.0],
-                  ("fx", _M): [1.0, 0.0], ("fsa", _M): [1.0, 0.0]})
+            vecs={("fs", M): [1.0, 0.0], ("fc", M): [1.0, 0.2], ("ff", M): [-1.0, 0.0],
+                  ("fx", M): [1.0, 0.0], ("fsa", M): [1.0, 0.0]})
         pool = [source, _entry("twin"), _entry("close"), _entry("far"),
                 _entry("xmas", is_xmas=True), _entry("sa", dance="SA"), _entry("novec"),
                 _entry("nofp")]
-        ranked = ae.embedding_similar(source, pool, store, _M)
+        ranked = ae.embedding_similar(source, pool, store, M)
         self.assertEqual([e.path.stem for _, e in ranked], ["close", "far"])
         self.assertAlmostEqual(ranked[1][0], 0.0)
-        across = ae.embedding_similar(source, pool, store, _M, same_dance=False, n=1)
+        across = ae.embedding_similar(source, pool, store, M, same_dance=False, n=1)
         self.assertEqual([e.path.stem for _, e in across], ["sa"])
 
     def test_a_larger_pool_is_standardised_before_the_cosine(self):
         source = _entry("src")
         names = ["n1", "n2", "n3", "n4"]
-        vecs = {("src", _M): [1.0, 0.9, 5.0], ("n1", _M): [1.0, 1.0, 5.0],
-                ("n2", _M): [0.9, 1.0, 5.0], ("n3", _M): [0.0, 0.1, 5.0],
-                ("n4", _M): [0.1, 0.0, 5.0]}
+        vecs = {("src", M): [1.0, 0.9, 5.0], ("n1", M): [1.0, 1.0, 5.0],
+                ("n2", M): [0.9, 1.0, 5.0], ("n3", M): [0.0, 0.1, 5.0],
+                ("n4", M): [0.1, 0.0, 5.0]}
         store = _Store(fps={n: n for n in ["src"] + names}, vecs=vecs)
-        ranked = ae.embedding_similar(source, [_entry(n) for n in names], store, _M)
+        ranked = ae.embedding_similar(source, [_entry(n) for n in names], store, M)
         self.assertEqual([e.path.stem for _, e in ranked][:2], ["n1", "n2"])
         self.assertTrue(all(0.0 <= s <= 1.0 for s, _ in ranked))
         self.assertLess(ranked[-1][0], 0.2)   # raw cosines all sit near 1
 
     def test_an_uncached_source_is_embedded_live(self):
         source = _entry("src")
-        store = _Store(fps={"src": "fs", "a": "fa"}, vecs={("fa", _M): [1.0, 0.0]})
+        store = _Store(fps={"src": "fs", "a": "fa"}, vecs={("fa", M): [1.0, 0.0]})
         self.backend({"src": [1.0, 0.0]})
-        ranked = ae.embedding_similar(source, [_entry("a")], store, _M)
-        self.assertEqual(store.vecs[("fs", _M)], [1.0, 0.0])
+        ranked = ae.embedding_similar(source, [_entry("a")], store, M)
+        self.assertEqual(store.vecs[("fs", M)], [1.0, 0.0])
         self.assertEqual(store.saves, 1)
         self.assertAlmostEqual(ranked[0][0], 1.0)
 
     def test_no_source_vector_or_no_candidate_ranks_nothing(self):
-        store = _Store(fps={"src": "fs"}, vecs={("fs", _M): [1.0]})
-        self.assertEqual(ae.embedding_similar(_entry("nofp"), [_entry("src")], store, _M), [])
-        self.assertEqual(ae.embedding_similar(_entry("src"), [_entry("nofp")], store, _M), [])
+        store = _Store(fps={"src": "fs"}, vecs={("fs", M): [1.0]})
+        self.assertEqual(ae.embedding_similar(_entry("nofp"), [_entry("src")], store, M), [])
+        self.assertEqual(ae.embedding_similar(_entry("src"), [_entry("nofp")], store, M), [])
 
 
 if __name__ == "__main__":

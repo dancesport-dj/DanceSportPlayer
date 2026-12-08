@@ -27,19 +27,19 @@ from shared.controllers.midi_input import unique_names
 
 log = logging.getLogger("dancesport.midi")
 
-_OPEN_INPUT = 2
-_CAP_READ = 1 << 0
-_CAP_WRITE = 1 << 1
-_CAP_SUBS_READ = 1 << 5
-_CAP_SUBS_WRITE = 1 << 6
-_CAP_NO_EXPORT = 1 << 7
-_TYPE_MIDI_GENERIC = 1 << 1
-_TYPE_APPLICATION = 1 << 20
-_POLLIN = 1
-_ENOSPC = 28                # input overrun: events were lost, keep reading
+OPEN_INPUT = 2
+CAP_READ = 1 << 0
+CAP_WRITE = 1 << 1
+CAP_SUBS_READ = 1 << 5
+CAP_SUBS_WRITE = 1 << 6
+CAP_NO_EXPORT = 1 << 7
+TYPE_MIDI_GENERIC = 1 << 1
+TYPE_APPLICATION = 1 << 20
+POLLIN = 1
+ENOSPC = 28                # input overrun: events were lost, keep reading
 
-_EVENT_SIZE = 28
-_EV_NOTEON, _EV_NOTEOFF, _EV_CONTROLLER, _EV_PITCHBEND = 6, 7, 10, 13
+EVENT_SIZE = 28
+EV_NOTEON, EV_NOTEOFF, EV_CONTROLLER, EV_PITCHBEND = 6, 7, 10, 13
 
 _lib = None
 
@@ -52,11 +52,11 @@ def event_message(raw: bytes):
     """(status, data1, data2) for a sequencer event, or None for an event
     no control sends."""
     kind, ch = raw[0], raw[16] & 0x0F
-    if kind in (_EV_NOTEON, _EV_NOTEOFF):
-        return (0x90 if kind == _EV_NOTEON else 0x80) | ch, raw[17] & 0x7F, raw[18] & 0x7F
-    if kind in (_EV_CONTROLLER, _EV_PITCHBEND):
+    if kind in (EV_NOTEON, EV_NOTEOFF):
+        return (0x90 if kind == EV_NOTEON else 0x80) | ch, raw[17] & 0x7F, raw[18] & 0x7F
+    if kind in (EV_CONTROLLER, EV_PITCHBEND):
         param, value = struct.unpack_from("=Ii", raw, 20)
-        if kind == _EV_CONTROLLER:
+        if kind == EV_CONTROLLER:
             return 0xB0 | ch, param & 0x7F, value & 0x7F
         value = min(max(value + 8192, 0), 16383)
         return 0xE0 | ch, value & 0x7F, value >> 7
@@ -103,7 +103,7 @@ def _load():  # slop-mop noqa: ambiguity-mine - the MIDI backend interface, one 
 def _open(name: bytes = b"DanceSport Player"):
     lib = _load()
     seq = ctypes.c_void_p()
-    err = lib.snd_seq_open(ctypes.byref(seq), b"default", _OPEN_INPUT, 0)
+    err = lib.snd_seq_open(ctypes.byref(seq), b"default", OPEN_INPUT, 0)
     if err < 0:
         raise OSError(f"snd_seq_open failed ({err})")
     lib.snd_seq_set_client_name(seq, name)
@@ -129,8 +129,8 @@ def _sources() -> dict[str, tuple[int, int]]:  # slop-mop noqa: ambiguity-mine -
             lib.snd_seq_port_info_set_port(pinfo, -1)
             while lib.snd_seq_query_next_port(seq, pinfo) >= 0:
                 caps = lib.snd_seq_port_info_get_capability(pinfo)
-                want = _CAP_READ | _CAP_SUBS_READ
-                if caps & want != want or caps & _CAP_NO_EXPORT:
+                want = CAP_READ | CAP_SUBS_READ
+                if caps & want != want or caps & CAP_NO_EXPORT:
                     continue
                 pname = (lib.snd_seq_port_info_get_name(pinfo) or b"").decode("utf-8",
                                                                              "replace")
@@ -162,59 +162,59 @@ class MidiInput:
         if name not in found:
             raise OSError(f"MIDI input not found: {name}")
         self.name = name
-        self._on_message = on_message
-        lib, self._seq = _open()
+        self.on_message = on_message
+        lib, self.seq = _open()
         try:
             port = lib.snd_seq_create_simple_port(
-                self._seq, b"Controller in", _CAP_WRITE | _CAP_SUBS_WRITE,
-                _TYPE_MIDI_GENERIC | _TYPE_APPLICATION)
+                self.seq, b"Controller in", CAP_WRITE | CAP_SUBS_WRITE,
+                TYPE_MIDI_GENERIC | TYPE_APPLICATION)
             if port < 0:
                 raise OSError(f"snd_seq_create_simple_port failed ({port})")
             client, src_port = found[name]
-            err = lib.snd_seq_connect_from(self._seq, port, client, src_port)
+            err = lib.snd_seq_connect_from(self.seq, port, client, src_port)
             if err < 0:
                 raise OSError(f"snd_seq_connect_from failed ({err}) for {name}")
-            lib.snd_seq_nonblock(self._seq, 1)
-            count = lib.snd_seq_poll_descriptors_count(self._seq, _POLLIN)
+            lib.snd_seq_nonblock(self.seq, 1)
+            count = lib.snd_seq_poll_descriptors_count(self.seq, POLLIN)
             fds = (_PollFd * count)()
-            lib.snd_seq_poll_descriptors(self._seq, fds, count, _POLLIN)
+            lib.snd_seq_poll_descriptors(self.seq, fds, count, POLLIN)
         except OSError:
-            lib.snd_seq_close(self._seq)
+            lib.snd_seq_close(self.seq)
             raise
-        self._poll = select.poll()
+        self.poll = select.poll()
         for pfd in fds:
-            self._poll.register(pfd.fd, select.POLLIN)
-        self._stop = threading.Event()
+            self.poll.register(pfd.fd, select.POLLIN)
+        self.stop = threading.Event()
         self._thread = threading.Thread(target=self._run, name="midi-alsa", daemon=True)
         self._thread.start()
 
     def _run(self) -> None:
         lib = _load()
         event = ctypes.c_void_p()
-        while not self._stop.is_set():
-            if not self._poll.poll(200):
+        while not self.stop.is_set():
+            if not self.poll.poll(200):
                 continue
-            while not self._stop.is_set():
-                left = lib.snd_seq_event_input(self._seq, ctypes.byref(event))
-                if left == -_ENOSPC:
+            while not self.stop.is_set():
+                left = lib.snd_seq_event_input(self.seq, ctypes.byref(event))
+                if left == -ENOSPC:
                     continue
                 if left < 0:
                     break
-                msg = event_message(ctypes.string_at(event, _EVENT_SIZE))
+                msg = event_message(ctypes.string_at(event, EVENT_SIZE))
                 if msg is None:
                     continue
                 try:
-                    self._on_message(*msg)
+                    self.on_message(*msg)
                 except Exception:
                     log.exception("🎛 MIDI message handler failed")
 
     def close(self) -> None:
-        seq = getattr(self, "_seq", None)
+        seq = getattr(self, "seq", None)
         if seq:
-            self._stop.set()
+            self.stop.set()
             self._thread.join(1.0)
-            # The reader reads self._seq until it has stopped: dropping it
+            # The reader reads self.seq until it has stopped: dropping it
             # sooner hands it NULL, and a reader still running keeps it.
             if not self._thread.is_alive():     # never free it under a reader
-                self._seq = None
+                self.seq = None
                 _load().snd_seq_close(seq)

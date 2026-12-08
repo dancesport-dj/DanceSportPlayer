@@ -9,6 +9,7 @@ MainWindow (see tests/gui/monkey_support.py):
     docs/manual-planner/10-eintanzen-party.md
 """
 
+import itertools
 import unittest
 from pathlib import Path
 
@@ -41,7 +42,7 @@ class EintanzenClickTest(ClickThrough):
                      if w.isVisibleTo(dlg)).setValue(max_tracks)
             self.click(find(QPushButton, "Generate"))
         op.answer(self.titled("🤸  Practice / party playlist"), fill)
-        self.click(self.win._warmup_gen_btn)
+        self.click(self.win.warmup_gen_btn)
         self.assertTrue(self.wait_until(
             lambda: self.song_rows(self.win._deckset.warmup_table), 10000),
             "🤸 built no list")
@@ -49,7 +50,7 @@ class EintanzenClickTest(ClickThrough):
 
     def dances(self, table) -> list[str]:
         from planner.generate.warmup import warmup_code
-        return [warmup_code(m.entry) for m in table._row_meta if m and m.entry]
+        return [warmup_code(m.entry) for m in table.row_meta if m and m.entry]
 
     def test_eintanzen_for_a_class_runs_its_dances_round_robin(self):
         win = self.win
@@ -64,12 +65,12 @@ class EintanzenClickTest(ClickThrough):
             cycle = [d for d in ("SA", "CC", "RB", "PD", "JI") if d in dances]
             self.assertEqual(dances, (cycle * 8)[:len(dances)],
                              "the class's dances do not take turns")
-            self.assertFalse(win._grid.warmup_box.isHidden(), "the panel stayed shut")
-            self.assertIn("Latin S", panel._warmup_label)
-            self.assertTrue(win._warmup_toggle_btn.isChecked())
+            self.assertFalse(win.grid.warmup_box.isHidden(), "the panel stayed shut")
+            self.assertIn("Latin S", panel.warmup_label)
+            self.assertTrue(win.warmup_toggle_btn.isChecked())
             # 🔀 and 🩺 belong to a party list only.
-            self.assertTrue(win._warmup_shuffle_btn.isHidden())
-            self.assertTrue(win._warmup_check_btn.isHidden())
+            self.assertTrue(win.warmup_shuffle_btn.isHidden())
+            self.assertTrue(win.warmup_check_btn.isHidden())
             self.assertEqual(self.dances(win._deckset.table), [], "a deck was overwritten")
 
     def test_a_party_list_shuffles_and_the_party_check_reads_it(self):
@@ -81,7 +82,7 @@ class EintanzenClickTest(ClickThrough):
             self.assertTrue({"LW", "TG", "QS"} & set(dances), f"no Standard: {dances}")
             self.assertTrue({"CC", "RB", "JI"} & set(dances), f"no Latin: {dances}")
             self.assertNotIn("WW", dances[:12], "a Viennese Waltz came early")
-            hint = win._hints_lbl.text()
+            hint = win.hints_lbl.text()
             self.assertEqual(hint.count("🤸"), 1, f"the logo is doubled: {hint}")
             # Late Paso Doble: none in the first 40 titles. This library has
             # only 30, so the Pasos are what is left when every other Latin
@@ -90,19 +91,19 @@ class EintanzenClickTest(ClickThrough):
             latin = [i for i, d in enumerate(dances) if d in ("CC", "RB", "JI")]
             self.assertTrue(all(i > latin[-1] for i, d in enumerate(dances) if d == "PD"),
                             f"a Paso Doble came early: {dances}")
-            self.assertIn("Party", panel._warmup_label)
-            self.assertFalse(win._warmup_shuffle_btn.isHidden(), "no 🔀")
-            self.assertFalse(win._warmup_check_btn.isHidden(), "no 🩺")
+            self.assertIn("Party", panel.warmup_label)
+            self.assertFalse(win.warmup_shuffle_btn.isHidden(), "no 🔀")
+            self.assertFalse(win.warmup_check_btn.isHidden(), "no 🩺")
 
             # 🔀 the same titles in a fresh order.
             before = sorted(self.titles(panel))
-            self.click(win._warmup_shuffle_btn)
+            self.click(win.warmup_shuffle_btn)
             self.assertEqual(sorted(self.titles(panel)), before)
 
             # 🩺 changes nothing and reports the list as it stands.
             listed = self.titles(panel)
-            self.click(win._warmup_check_btn)
-            report = win._party_dlg
+            self.click(win.warmup_check_btn)
+            report = win.party_dlg
             self.assertTrue(report.isVisible(), "no 🎉 Party check window")
             self.assertTrue(report.windowTitle().startswith("🎉  Party check"))
             head = report.findChildren(QLabel)[0].text()
@@ -111,10 +112,58 @@ class EintanzenClickTest(ClickThrough):
             again = next(b for b in report.findChildren(QPushButton)
                          if b.text().startswith("↻"))
             self.click(again)
-            self.assertTrue(self.wait_until(lambda: win._party_dlg is not report
-                                            and win._party_dlg.isVisible()),
+            self.assertTrue(self.wait_until(lambda: win.party_dlg is not report
+                                            and win.party_dlg.isVisible()),
                             "↻ Check again opened no fresh report")
-            win._party_dlg.close()
+            win.party_dlg.close()
+
+    def test_a_built_round_order_is_saved_as_a_preset_and_played(self):
+        """🎉 Round order: a preset, ✕ on a round, + Add round → Social,
+        Save as preset, Generate. The list runs the built order, and the
+        next 🤸 offers the saved preset again."""
+        from gui.dialogs.round_order_box import RoundOrderBox
+        win = self.win
+        panel = win._deckset.warmup_table
+        offered = []
+
+        def build(dlg):
+            self.click(next(w for w in dlg.findChildren(QRadioButton)
+                            if w.text().startswith("🎉")))
+            box = dlg.findChild(RoundOrderBox)
+            box.presets.setCurrentIndex(box.presets.findData("L5 S5 M2"))
+            self.click(box.rounds.blocks[-1].remove)
+            self.assertEqual(box.line.text(), "L5 S5")
+            op.pick("Social")
+            self.click(box.rounds.add)
+            self.assertTrue(self.wait_until(lambda: box.line.text() == "L5 S5 M1"),
+                            "+ Add round → Social added no social round of 1 title")
+            self.assertTrue(box.save.isEnabled(), "a built order cannot be saved")
+            self.click(box.save)
+            self.assertEqual(box.presets.currentData(), "L5 S5 M1")
+            self.assertFalse(box.save.isEnabled(), "a saved preset can be saved twice")
+            self.click(next(w for w in dlg.findChildren(QPushButton)
+                            if w.text().startswith("Generate")))
+
+        def look(dlg):
+            box = dlg.findChild(RoundOrderBox)
+            offered.append([box.presets.itemText(i) for i in range(box.presets.count())])
+            dlg.reject()
+        with self.clicking() as op:
+            op.answer(self.titled("🤸  Practice / party playlist"), build)
+            self.click(win.warmup_gen_btn)
+            self.assertTrue(self.wait_until(lambda: self.song_rows(panel), 10000),
+                            "🤸 built no list")
+            # Rounds of up to 5, Latin first. A round can hold fewer: the party
+            # keeps the Paso Doble and the Viennese Waltz back at the start.
+            dances = self.dances(panel)
+            runs = [(section, len(list(run))) for section, run in itertools.groupby(
+                "L" if d in {"SA", "CC", "RB", "PD", "JI"} else "S" for d in dances)]
+            self.assertEqual([s for s, _n in runs[:4]], ["L", "S", "L", "S"], dances)
+            self.assertTrue(all(n <= 5 for _s, n in runs[:4]), dances)
+            op.answer(self.titled("🤸  Practice / party playlist"), look)
+            self.click(win.warmup_gen_btn)
+            self.assertTrue(self.wait_until(lambda: offered), "🤸 did not open again")
+            self.assertIn("5 Latin, 5 Standard, 1 social", offered[0])
 
     def test_an_m3u_dropped_on_the_practice_panel_loads_as_a_flat_list(self):
         from PySide6.QtCore import QMimeData, QUrl
@@ -126,17 +175,17 @@ class EintanzenClickTest(ClickThrough):
                        encoding="utf-8")
         with self.clicking():
             # 🤸 ▾ opens an empty panel ready for the drop.
-            self.click(win._warmup_toggle_btn)
-            self.assertFalse(win._grid.warmup_box.isHidden(), "🤸 ▾ showed no panel")
+            self.click(win.warmup_toggle_btn)
+            self.assertFalse(win.grid.warmup_box.isHidden(), "🤸 ▾ showed no panel")
             mime = QMimeData()
             mime.setUrls([QUrl.fromLocalFile(str(m3u))])
             panel.dropEvent(DropFrom(QPointF(20, 20), mime, None))
             self.assertTrue(self.wait_until(lambda: len(self.titles(panel)) == 4),
                             f"loaded {printable(self.titles(panel))}")
             self.assertEqual([Path(m.entry.path).name
-                              for m in panel._row_meta if m and m.entry],
+                              for m in panel.row_meta if m and m.entry],
                              [p.name for p in music], "the file's order was lost")
-            self.assertIn("Freitag Training", panel._warmup_label,
+            self.assertIn("Freitag Training", panel.warmup_label,
                           "the panel is not named after the file")
             self.assertEqual(self.dances(win._deckset.table), [], "a deck was overwritten")
 

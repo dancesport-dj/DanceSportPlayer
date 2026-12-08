@@ -25,9 +25,9 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 from PySide6.QtWidgets import QApplication
 
 from gui.table.playlist_table import PlaylistTable
-from gui.window.main_decks import dance_counts_line
+from gui.window.main_deck_box import dance_counts_line
 from planner.models import MusicEntry, RoundConfig
-from shared.columns import _COL_DANCE
+from shared.columns import COL_DANCE
 from tests.qt_test_support import reap_widget
 
 
@@ -66,12 +66,12 @@ class _DanceTest(unittest.TestCase):
 
     def cells(self, t) -> list:
         """The Dance column, song rows only."""
-        return [t.item(r, _COL_DANCE).text() for r in t._row_meta.song_rows()]
+        return [t.item(r, COL_DANCE).text() for r in t.row_meta.song_rows()]
 
     def headers(self, t) -> list:
         """The span rows — round and dance headers."""
         return [t.item(r, 0).text().strip()
-                for r, m in enumerate(t._row_meta)
+                for r, m in enumerate(t.row_meta)
                 if m is None and t.item(r, 0) is not None]
 
 
@@ -90,7 +90,7 @@ class ShortDanceNamesTest(_DanceTest):
         """"like in the song count label view" — literally the same dict."""
         t = self.deck()
         t.set_short_dances(True)
-        line = dance_counts_line(t._row_meta.entries())
+        line = dance_counts_line(t.row_meta.entries())
         self.assertEqual([part.split()[0] for part in line.split(" · ")],
                          self.cells(t))
 

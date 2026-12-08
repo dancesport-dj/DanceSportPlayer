@@ -40,14 +40,13 @@ import threading
 import time
 import unicodedata
 from collections import deque
-from http.server import ThreadingHTTPServer
 from typing import cast
-from urllib.parse import urlsplit
 
 from shared.remote.guest_page import GUEST_CODE_HEADER, MAX_WISH, guest_page_html
 from shared.remote.remote_server import (
     LimitedHandler,
     LimitedServer,
+    LimitedService,
     desk_host,
     forwarded_client,
     guest_key,
@@ -58,19 +57,19 @@ from shared.remote.remote_server import (
 log = logging.getLogger("dancesport.guests")
 
 DEFAULT_PORT = 8766
-CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"   # no 0/O, 1/I: read off a screen
+CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"   # no 0/O, 1/I: read off a screen  # pragma: allowlist secret
 CODE_LENGTH = 6
 PER_GUEST = 10                # requests (and wrong codes) one guest may send…
 ALL_GUESTS = 120              # …and all guests together…
-_WINDOW_SECS = 600            # …within this long
+WINDOW_SECS = 600            # …within this long
 READS_PER_GUEST = 120        # title list and now playing: the page polls every 20 s
 MAX_CONNECTIONS = 200        # open at once, each holding a thread
 # …and every one of those phones may poll for a whole window (20 s apart, plus
 # the first loads), so the shared read budget never runs dry before they do.
-ALL_READS = MAX_CONNECTIONS * (_WINDOW_SECS // 20 + 2)
-_IDLE_SECS = 60
-_MAX_BODY = 1024
-_BODY_SECS = 5                # the whole body, not each read of it
+ALL_READS = MAX_CONNECTIONS * (WINDOW_SECS // 20 + 2)
+IDLE_SECS = 60
+MAX_BODY = 1024
+BODY_SECS = 5                # the whole body, not each read of it
 
 
 def new_code() -> str:
@@ -90,31 +89,31 @@ class Budget:
     """How many requests each guest, and all of them together, have left."""
 
     def __init__(self, per_guest: int = PER_GUEST, all_guests: int = ALL_GUESTS,
-                 window: float = _WINDOW_SECS, clock=time.monotonic):
-        self._per_guest = per_guest
-        self._all = all_guests
-        self._window = window
-        self._clock = clock
-        self._lock = threading.Lock()
-        self._guests: dict[str, deque[float]] = {}
-        self._every: deque[float] = deque()
+                 window: float = WINDOW_SECS, clock=time.monotonic):
+        self.per_guest = per_guest
+        self.all = all_guests
+        self.window = window
+        self.clock = clock
+        self.lock = threading.Lock()
+        self.guests: dict[str, deque[float]] = {}
+        self.every: deque[float] = deque()
 
     def spend(self, guest: str) -> bool:
         """One request from `guest`: True while both budgets allow it."""
         guest = guest_key(guest)
-        now = self._clock()
-        cut = now - self._window
-        with self._lock:
-            for old in [g for g, times in self._guests.items() if not times or times[-1] <= cut]:
-                del self._guests[old]
-            mine = self._guests.setdefault(guest, deque())
-            for times in (mine, self._every):
+        now = self.clock()
+        cut = now - self.window
+        with self.lock:
+            for old in [g for g, times in self.guests.items() if not times or times[-1] <= cut]:
+                del self.guests[old]
+            mine = self.guests.setdefault(guest, deque())
+            for times in (mine, self.every):
                 while times and times[0] <= cut:
                     times.popleft()
-            if len(mine) >= self._per_guest or len(self._every) >= self._all:
+            if len(mine) >= self.per_guest or len(self.every) >= self.all:
                 return False
             mine.append(now)
-            self._every.append(now)
+            self.every.append(now)
             return True
 
 
@@ -130,7 +129,7 @@ class _Server(LimitedServer):
 class _Handler(LimitedHandler):
     server_version = "DanceSportPlayerGuests"
     sys_version = ""
-    timeout = _IDLE_SECS
+    timeout = IDLE_SECS
 
     def log_message(self, format, *args):  # the console is not the log
         log.debug("📨 %s %s", self.client_address[0], format % args)
@@ -138,28 +137,6 @@ class _Handler(LimitedHandler):
     @property
     def app(self) -> GuestServer:
         return cast(_Server, self.server).guests
-
-    def _send(self, status: int, body: bytes = b"", ctype: str = "application/json"):
-        self.send_response(status)
-        if body:
-            self.send_header("Content-Type", ctype)
-        if status != 204:   # no body, so no length either
-            self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Referrer-Policy", "no-referrer")
-        self.send_header("X-Frame-Options", "DENY")   # no other page may frame it
-        if ctype.startswith("text/html"):
-            self.send_header("Content-Security-Policy",
-                             "default-src 'none'; script-src 'unsafe-inline'; "
-                             "style-src 'unsafe-inline'; connect-src 'self'; "
-                             "frame-ancestors 'none'")
-        try:
-            self.end_headers()
-            if body:
-                self.wfile.write(body)
-        except OSError:      # the phone left before the answer: nobody to tell
-            self.close_connection = True
 
     def _guest(self) -> str:
         """Who is asking: the address, or behind the tunnel the guest's own."""
@@ -171,7 +148,7 @@ class _Handler(LimitedHandler):
         if (not lan_client(self.client_address[0])
                 or not desk_host(self.headers.get("Host"), self.app.tunnel_host)):
             self.app.note("refused", self.client_address[0])
-            self._send(403)
+            self.send_reply(403)
             return None
         return self._guest()
 
@@ -182,7 +159,7 @@ class _Handler(LimitedHandler):
             return None
         verdict = self.app.check_code(guest, self.headers.get(GUEST_CODE_HEADER, ""))
         if verdict != 200:
-            self._send(verdict)
+            self.send_reply(verdict)
             return None
         return guest
 
@@ -192,7 +169,7 @@ class _Handler(LimitedHandler):
         if guest is None:
             return False
         if not self.app.spend_read(guest):
-            self._send(429)
+            self.send_reply(429)
             return False
         return True
 
@@ -201,16 +178,17 @@ class _Handler(LimitedHandler):
         if path in ("/", "/index.html"):
             guest = self._gate()
             if guest is not None:
-                self.app.note("page", guest)
-                self._send(200, self.app.page, "text/html; charset=utf-8")
+                if cast(_Server, self.server).note_page_view(guest):
+                    self.app.note("page", guest)
+                self.send_reply(200, self.app.page, "text/html; charset=utf-8")
         elif path == "/api/catalog":
             if self._read_gate():
-                self._send(200, self.app.catalog_json())
+                self.send_reply(200, self.app.catalog_json())
         elif path == "/api/now":
             if self._read_gate():
-                self._send(200, json.dumps(self.app.now(), ensure_ascii=False).encode("utf-8"))
+                self.send_reply(200, json.dumps(self.app.now(), ensure_ascii=False).encode("utf-8"))
         else:
-            self._send(404)
+            self.send_reply(404)
 
     def do_POST(self):
         known = self.path.split("?", 1)[0] == "/api/request"
@@ -218,35 +196,35 @@ class _Handler(LimitedHandler):
             size = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             size = -1
-        if not known or size < 0 or size > _MAX_BODY:
+        if not known or size < 0 or size > MAX_BODY:
             # As the remote: closing on unread bytes resets the connection.
-            if 0 < size <= 64 * _MAX_BODY:
-                read_body(self, size, _BODY_SECS)
-            self._send(413 if known else 404)
+            if 0 < size <= 64 * MAX_BODY:
+                read_body(self, size, BODY_SECS)
+            self.send_reply(413 if known else 404)
             self.close_connection = True
             return
         # As the remote: the gate before the body, the body read away after.
         guest = self._api_gate()
         if guest is None:
-            read_body(self, size, _BODY_SECS)
+            read_body(self, size, BODY_SECS)
             self.close_connection = True
             return
-        raw = read_body(self, size, _BODY_SECS)
+        raw = read_body(self, size, BODY_SECS)
         if raw is None:
             return
         try:
             msg = json.loads(raw.decode("utf-8"))
         except ValueError:
-            self._send(400)
+            self.send_reply(400)
             return
-        self._send(self.app.take(guest, msg))
+        self.send_reply(self.app.take(guest, msg))
 
     def do_OPTIONS(self):
         # A CORS preflight. Never granted: only the page served here may call in.
-        self._send(405)
+        self.send_reply(405)
 
 
-class GuestServer:
+class GuestServer(LimitedService):
     """The guest server and what it shares with the desk: the code, the
     title list, what is playing.
 
@@ -254,120 +232,80 @@ class GuestServer:
     server's thread: {"song": id} for a library title, {"text": wish} for
     free text. `on_event(kind, guest, detail)` hears start, stop, page,
     request, wish, bad_code, too_many, refused — for the guest window's log."""
+    SERVER = _Server
+    HANDLER = _Handler
+    OWNER_ATTR = "guests"
+    THREAD_NAME = "guest-requests"
+    ICON = "📨"
+    NAME = "Guest requests"
+    LOG = log
 
     def __init__(self, on_request, host: str = "0.0.0.0",  # nosec B104: guests on the LAN or via the tunnel
                  port: int = DEFAULT_PORT, labels: dict | None = None,
                  on_event=None, code: str = ""):
+        super().__init__(host, port, on_event)
         self.on_request = on_request
-        self._on_event = on_event
-        self._host = host
-        self._want_port = int(port)
-        self.tunnel_host = ""            # the tunnel's name while it is up
         self.page = guest_page_html(labels or {}).encode("utf-8")
-        self._lock = threading.Lock()
+        self.lock = threading.Lock()
         self._code = code or new_code()
-        self._ids: frozenset[str] = frozenset()
-        self._catalog = b'{"songs":[]}'
+        self.ids: frozenset[str] = frozenset()
+        self.catalog = b'{"songs":[]}'
         self._now: dict = {}
-        self._budget = Budget()
-        self._wrong = Budget()
-        self._reads = Budget(per_guest=READS_PER_GUEST, all_guests=ALL_READS)
-        self._httpd: ThreadingHTTPServer | None = None
-        self._thread: threading.Thread | None = None
-
-    @property
-    def port(self) -> int:
-        return self._httpd.server_address[1] if self._httpd else self._want_port
-
-    @property
-    def running(self) -> bool:
-        return self._httpd is not None
-
+        self.budget = Budget()
+        self.wrong = Budget()
+        self.reads = Budget(per_guest=READS_PER_GUEST, all_guests=ALL_READS)
     @property
     def code(self) -> str:
-        with self._lock:
+        with self.lock:
             return self._code
-
-    def set_tunnel(self, url: str) -> None:
-        """The tunnel's public address once it is up; "" when it is gone."""
-        self.tunnel_host = urlsplit(url).hostname or ""
 
     def set_code(self, code: str) -> None:
         """A new event code at once: every older link is turned away."""
-        with self._lock:
+        with self.lock:
             self._code = str(code)
 
-    def start(self) -> None:
-        """Bind and serve. Raises OSError when the port is taken."""
-        httpd = _Server((self._host, self._want_port), _Handler)
-        httpd.daemon_threads = True
-        httpd.guests = self
-        httpd.slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
-        self._httpd = httpd
-        self._thread = threading.Thread(target=httpd.serve_forever, args=(0.1,), daemon=True,
-                                        name="guest-requests")
-        self._thread.start()
-        log.info("📨 Guest requests on\n"
-                 "port: %d", self.port)
-        self.note("start", "", str(self.port))
-
-    def stop(self) -> None:
-        httpd, self._httpd = self._httpd, None
-        if httpd is None:
-            return
-        httpd.shutdown()
-        httpd.server_close()
-        log.info("📨 Guest requests off")
-        self.note("stop", "")
-
-    def note(self, kind: str, guest: str, detail: str = "") -> None:
-        """Hand one event to `on_event`; a failing listener never stops a request."""
-        if self._on_event is None:
-            return
-        try:
-            self._on_event(kind, guest, detail)
-        except Exception as exc:
-            log.debug("📨 Event listener failed: %s", exc)
+    def _max_connections(self) -> int:
+        return MAX_CONNECTIONS
 
     def set_catalog(self, songs) -> None:
         """The titles guests can search: (id, title, artist, dance) each."""
         rows = [[str(i), str(t), str(a), str(d)] for i, t, a, d in songs]
         blob = json.dumps({"songs": rows}, ensure_ascii=False,
                           separators=(",", ":")).encode("utf-8")
-        with self._lock:
-            self._ids = frozenset(r[0] for r in rows)
-            self._catalog = blob
+        with self.lock:
+            self.ids = frozenset(r[0] for r in rows)
+            self.catalog = blob
 
     def catalog_json(self) -> bytes:
-        with self._lock:
-            return self._catalog
+        with self.lock:
+            return self.catalog
 
     def publish_now(self, now: dict) -> None:
-        with self._lock:
+        with self.lock:
             self._now = dict(now)
 
     def now(self) -> dict:
-        with self._lock:
+        with self.lock:
             return self._now
 
     def check_code(self, guest: str, given: str) -> int:
         """200 for the current code; 410 while requests are closed (no code);
         403 for another one (and it costs the guest one request); 429 once
         the guest's budget is spent."""
-        with self._lock:
+        with self.lock:
             code = self._code
         if not code:
             return 410
         if secrets.compare_digest(given.encode("utf-8"), code.encode("utf-8")):
             return 200
-        if not self._wrong.spend(guest):    # its own buckets: strangers guessing
+        if not self.wrong.spend(guest):    # its own buckets: strangers guessing
             return 429                      # must not spend the guests' requests
         self.note("bad_code", guest)
         return 403
 
     def spend_read(self, guest: str) -> bool:
         """One read of the title list or what is playing: True while allowed."""
-        return self._reads.spend(guest)
+        return self.reads.spend(guest)
 
     def take(self, guest: str, msg) -> int:
         """One request from `guest`: 204 taken, 400 malformed, 429 over budget."""
@@ -376,11 +314,11 @@ class GuestServer:
         song = msg.get("song")
         song = song if isinstance(song, str) else ""
         text = clean_wish(msg.get("text"))
-        with self._lock:
-            known = song in self._ids
+        with self.lock:
+            known = song in self.ids
         if known == bool(text):     # exactly one of the two, and a valid one
             return 400
-        if not self._budget.spend(guest):
+        if not self.budget.spend(guest):
             self.note("too_many", guest)
             return 429
         request = {"song": song} if known else {"text": text}

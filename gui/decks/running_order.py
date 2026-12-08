@@ -29,7 +29,7 @@ if TYPE_CHECKING:
     from planner.models import MusicEntry
 
 # Row ids, never handed out twice in a run.
-_uids = count(1)
+uids = count(1)
 
 
 @dataclass
@@ -58,7 +58,7 @@ class Row:
     # when its track moves, handed back after a re-render (RunningOrder.adopt).
     # The play cursor is this id, so the ■ marker follows the track, not a row
     # number. Not part of what a row says: two rows compare by their data.
-    uid: int = field(default_factory=lambda: next(_uids), init=False,
+    uid: int = field(default_factory=lambda: next(uids), init=False,
                      compare=False, repr=False)
 
     @property
@@ -78,6 +78,11 @@ class Row:
         the stacked backups are stored under, and what an undo compares."""
         return (self.round_name, self.h_idx, self.d_idx)
 
+    def issue_key(self) -> tuple:
+        """What a live Check-Music mark is stored under: the title in its slot,
+        since one title planned in two rounds can break a rule in one only."""
+        return (self.path_str, self.slot())
+
     def spare(self, entry, n: int) -> Row:
         """A stacked final-round backup under this slot: same place in the
         draw, a different track, and not counted as a heat."""
@@ -93,50 +98,50 @@ class RunningOrder:
     """
 
     def __init__(self, rows=None):
-        self._rows = list(rows or [])
+        self.rows = list(rows or [])
 
     # ── the sequence the table renders ───────────────────────────────────────
     def __len__(self) -> int:
-        return len(self._rows)
+        return len(self.rows)
 
     def __iter__(self):
-        return iter(self._rows)
+        return iter(self.rows)
 
     def __getitem__(self, i):
-        return self._rows[i]
+        return self.rows[i]
 
     def __setitem__(self, i, value):
-        self._rows[i] = value
+        self.rows[i] = value
 
     def __delitem__(self, i):
-        del self._rows[i]
+        del self.rows[i]
 
     def __bool__(self) -> bool:
-        return bool(self._rows)
+        return bool(self.rows)
 
     def __eq__(self, other) -> bool:
         if isinstance(other, RunningOrder):
-            return self._rows == other._rows
-        return self._rows == other
+            return self.rows == other.rows
+        return self.rows == other
 
     # Mutable and compared by its rows, so it can't be a dict key or set member.
     __hash__ = None  # pyright: ignore[reportAssignmentType]  # the documented way to unhash a class
 
     def append(self, row):
-        self._rows.append(row)
+        self.rows.append(row)
 
     def insert(self, i, row):
-        self._rows.insert(i, row)
+        self.rows.insert(i, row)
 
     def clear(self):
-        self._rows.clear()
+        self.rows.clear()
 
     # ── what is on a given row ───────────────────────────────────────────────
     def at(self, row: int) -> Row | None:
         """The Row at a table row number, or None for a header / out of range.
         Bounds-safe: a row number can outlive the render that produced it."""
-        if 0 <= row < len(self._rows):
-            return self._rows[row]
+        if 0 <= row < len(self.rows):
+            return self.rows[row]
         return None
 
     def entry_at(self, row: int):
@@ -147,7 +152,7 @@ class RunningOrder:
     # ── the songs, and where they are ────────────────────────────────────────
     def songs(self) -> list:
         """Every row that holds a track, in playing order."""
-        return [r for r in self._rows if r is not None and r.filled]
+        return [r for r in self.rows if r is not None and r.filled]
 
     def entries(self) -> list:
         """Every track this list holds, in playing order."""
@@ -156,14 +161,14 @@ class RunningOrder:
     def song_rows(self) -> list:
         """The table row numbers holding a track, in playing order. Index-wise
         parallel to entries() — the pairing the reorders rely on."""
-        return [i for i, r in enumerate(self._rows) if r is not None and r.filled]
+        return [i for i, r in enumerate(self.rows) if r is not None and r.filled]
 
     def numbered(self) -> list:
         """(row number, Row) for every row holding a track."""
-        return [(i, r) for i, r in enumerate(self._rows) if r is not None and r.filled]
+        return [(i, r) for i, r in enumerate(self.rows) if r is not None and r.filled]
 
     def has_songs(self) -> bool:
-        return any(r is not None and r.filled for r in self._rows)
+        return any(r is not None and r.filled for r in self.rows)
 
     def song_count(self) -> int:
         return len(self.songs())
@@ -171,27 +176,55 @@ class RunningOrder:
     def paths(self) -> set:
         """Every track path in the list, as strings — for the "already in this
         list" checks that keep a drop from adding a second copy."""
-        return {r.path_str for r in self._rows
+        return {r.path_str for r in self.rows
                 if r is not None and r.filled and r.path_str}
 
     def heat_entries(self) -> list:
         """The tracks that are actually danced: the stacked final-round spares
         are in the list but are not heats of it."""
-        return [r.entry for r in self._rows
+        return [r.entry for r in self.rows
                 if r is not None and r.filled and not r.backup]
 
     def heat_rows(self) -> set:
         """The table row numbers of the danced slots — what a drag may pick up
         and drop into. A theme / wishlist row is not one, and a stacked spare
         sits under a slot rather than being one."""
-        return {i for i, r in enumerate(self._rows)
+        return {i for i, r in enumerate(self.rows)
                 if r is not None and r.filled and not r.backup and not r.theme}
 
+    # ── rounds: where one ends ───────────────────────────────────────────────
+    def ends_round(self, row: int, nxt: int) -> bool:
+        """Whether walking on from `row` to `nxt` crosses into another round.
+        Only a follower BELOW the title does: one above it is the list starting
+        over (🔁), not the seam between two rounds. A row that holds no track
+        tells nothing, so it ends nothing."""
+        cur, follower = self.at(row), self.at(nxt)
+        return (cur is not None and follower is not None and nxt > row
+                and cur.round_name != follower.round_name)
+
+    def same_round(self, row: int, other: int) -> bool:
+        """Whether both rows hold a track of the same round — the stricter
+        reading a failover hands over by: a row it can't read stops it."""
+        a, b = self.at(row), self.at(other)
+        return a is not None and b is not None and a.round_name == b.round_name
+
     # ── the placements, by id ────────────────────────────────────────────────
+    def refind(self, row: int, path: str) -> int | None:
+        """The row the track `path` is on now, `row` being where it was: that
+        row while it still holds it, else the nearest copy (a re-render moved
+        it, a list may hold it twice). None once it is gone."""
+        r = self.at(row)
+        if r is not None and r.path_str == path:
+            return row
+        rows = [i for i, s in self.numbered() if s.path_str == path]
+        if not rows:
+            return None
+        return min(rows, key=lambda i: abs(i - row))
+
     def row_of(self, uid) -> int:
         """The table row the placement `uid` sits on, or -1 when it is gone."""
         if uid is not None:
-            for i, r in enumerate(self._rows):
+            for i, r in enumerate(self.rows):
                 if r is not None and r.uid == uid:
                     return i
         return -1
@@ -199,7 +232,7 @@ class RunningOrder:
     def swap(self, a: int, b: int):
         """Swap the tracks on two rows. Each takes its id along, so a playing
         one's marker goes with it."""
-        ra, rb = self._rows[a], self._rows[b]
+        ra, rb = self.rows[a], self.rows[b]
         ra.entry, rb.entry = rb.entry, ra.entry
         ra.uid, rb.uid = rb.uid, ra.uid
 
@@ -241,6 +274,6 @@ class RunningOrder:
                     uid = ids.pop(0)
                     taken.add(uid)
                     got[id(r)] = uid
-        for r in self._rows:
+        for r in self.rows:
             if r is not None:
-                r.uid = got.get(id(r), next(_uids))
+                r.uid = got[id(r)] if id(r) in got else next(uids)

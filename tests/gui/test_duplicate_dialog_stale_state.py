@@ -72,13 +72,63 @@ class DuplicateDialogStaleStateTest(unittest.TestCase):
             return workers[-1]
 
         dlg = self.make(ref_clean_factory=factory)
-        dlg._ref_path = Path("ref.m3u")
-        dlg._ref_tour_files.paths = lambda: ["t.m3u"]
+        dlg.ref_path = Path("ref.m3u")
+        dlg.ref_tour_files.paths = lambda: ["t.m3u"]
         dlg._on_ref_compare()
-        dlg._ref_path = Path("other.m3u")
+        dlg.ref_path = Path("other.m3u")
         dlg._on_ref_inputs_changed()
         workers[0].done.emit({"removed": [], "kept_blocks": [], "ref_total": 1})
-        self.assertIsNone(dlg._ref_result)
+        self.assertIsNone(dlg.ref_result)
+
+
+class DroppedFilesCheckClosedTest(unittest.TestCase):
+    """REVIEW 2026-12-07: the check of dragged-in files keeps the window
+    alive with processEvents, so the dialog can be closed under it, and the
+    check then read every remaining file for a dialog that was gone."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def test_closing_the_dialog_stops_the_check(self):
+        read = []
+
+        def check(paths, progress_cb=None):
+            for i, _p in enumerate(paths, 1):
+                read.append(i)
+                if i == 5:
+                    dlg.reject()   # the operator closes it while the bar runs
+                progress_cb(i, len(paths))
+            return {"within": [], "cross": []}
+
+        dlg = DuplicateResolveDialog({"within": [], "cross": []}, None, lambda e: None,
+                                     drop_check_fn=check)
+        self.addCleanup(reap_widget, dlg)
+        dlg.show()
+        dlg.drop_files.add_paths([f"C:/m/list{i}.m3u" for i in range(40)])
+
+        self.assertEqual(read, [1, 2, 3, 4, 5])
+        self.assertFalse(dlg.drop_busy)
+        self.assertFalse(dlg.drop_pbar.isVisible())
+
+    def test_a_reopened_check_runs_to_its_end(self):
+        read = []
+
+        def check(paths, progress_cb=None):
+            for i, _p in enumerate(paths, 1):
+                read.append(i)
+                progress_cb(i, len(paths))
+            return {"within": [], "cross": []}
+
+        dlg = DuplicateResolveDialog({"within": [], "cross": []}, None, lambda e: None,
+                                     drop_check_fn=check)
+        self.addCleanup(reap_widget, dlg)
+        dlg.show()
+        dlg.reject()
+        dlg.show()
+        dlg.drop_files.add_paths([f"C:/m/list{i}.m3u" for i in range(20)])
+
+        self.assertEqual(len(read), 20)
 
 
 if __name__ == "__main__":

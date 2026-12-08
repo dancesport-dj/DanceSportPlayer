@@ -15,6 +15,7 @@ from planner import i18n
 from planner.playing import play_log
 from player.dialogs import play_log_dialog
 from player.dialogs.play_log_dialog import PlayLogDialog
+from shared import ask
 from tests.db_support import use_scratch_db
 
 
@@ -107,10 +108,10 @@ class PlayLogDialogTest(unittest.TestCase):
         dlg = self.dialog()
         dlg.list_filter.setCurrentIndex(dlg.list_filter.findText("Deck A"))
         out = self.dir / "deck.csv"
-        with mock.patch.object(play_log_dialog.QFileDialog, "getSaveFileName",
-                               return_value=(str(out), "")) as ask:
+        with mock.patch.object(ask, "save_file",
+                               return_value=str(out)) as asked:
             dlg.save_btn.click()
-        self.assertTrue(ask.call_args.args[2].endswith("played-2026-10-03-Deck_A.csv"))
+        self.assertTrue(asked.call_args.args[2].endswith("played-2026-10-03-Deck_A.csv"))
         lines = out.read_text(encoding="utf-8-sig").splitlines()
         self.assertEqual(len(lines), 3)
         self.assertNotIn("Tusch", "\n".join(lines))
@@ -136,22 +137,37 @@ class PlayLogDialogTest(unittest.TestCase):
         dlg = self.dialog()
         dlg.evening_list.setCurrentRow(1)
         out = self.dir / "out.csv"
-        with mock.patch.object(play_log_dialog.QFileDialog, "getSaveFileName",
-                               return_value=(str(out), "")) as ask:
+        with mock.patch.object(ask, "save_file",
+                               return_value=str(out)) as asked:
             dlg.save_btn.click()
-        self.assertIn("2026-10-03", ask.call_args.args[2])
+        self.assertIn("2026-10-03", asked.call_args.args[2])
         lines = out.read_text(encoding="utf-8-sig").splitlines()
         self.assertEqual(len(lines), 3)
+
+    def test_a_locked_log_while_saving_is_reported(self):
+        """Review 2026-11-29: only OSError was caught, while play_log.plays
+        reads the database: "database is locked" escaped the slot."""
+        import sqlite3
+        self.fill()
+        dlg = self.dialog()
+        dlg.evening_list.setCurrentRow(0)
+        with (mock.patch.object(ask, "save_file", return_value=str(self.dir / "x.csv")),
+              mock.patch.object(play_log, "plays",
+                                side_effect=sqlite3.OperationalError("database is locked")),
+              mock.patch.object(ask, "warn") as warn):
+            dlg._save_csv()
+        warn.assert_called_once()
+        self.assertIn("locked", warn.call_args.args[2])
 
     def test_delete_asks_first(self):
         self.fill()
         dlg = self.dialog()
         dlg.evening_list.setCurrentRow(0)
-        with mock.patch.object(play_log_dialog.QMessageBox, "question",
+        with mock.patch.object(ask.QMessageBox, "question",
                                return_value=QMessageBox.StandardButton.No):
             dlg.delete_btn.click()
         self.assertEqual(len(play_log.evenings()), 2)
-        with mock.patch.object(play_log_dialog.QMessageBox, "question",
+        with mock.patch.object(ask.QMessageBox, "question",
                                return_value=QMessageBox.StandardButton.Yes):
             dlg.delete_btn.click()
         self.assertEqual([e.count for e in play_log.evenings()], [2])
@@ -162,11 +178,11 @@ class PlayLogDialogTest(unittest.TestCase):
         self.fill()
         dlg = self.dialog()
         dlg.evening_list.setCurrentRow(0)
-        with (mock.patch.object(play_log_dialog.QMessageBox, "question",
+        with (mock.patch.object(ask.QMessageBox, "question",
                                 return_value=QMessageBox.StandardButton.Yes),
               mock.patch.object(play_log, "delete",
                                 side_effect=sqlite3.OperationalError("database is locked")),
-              mock.patch.object(play_log_dialog.QMessageBox, "warning") as warn):
+              mock.patch.object(ask, "warn") as warn):
             dlg.delete_btn.click()
         warn.assert_called_once()
         self.assertIn("locked", warn.call_args.args[2])

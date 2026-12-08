@@ -58,50 +58,50 @@ class SimilarCombinedTest(unittest.TestCase):
         self.addCleanup(self.dlg.deleteLater)
 
     def choose(self, key):
-        combo = self.dlg._method_combo
+        combo = self.dlg.method_combo
         combo.setCurrentIndex(combo.findData(key))
 
     def test_combined_is_a_method(self):
-        self.assertGreaterEqual(self.dlg._method_combo.findData("combined"), 0)
+        self.assertGreaterEqual(self.dlg.method_combo.findData("combined"), 0)
 
     def test_it_lists_the_mean_of_the_three_views(self):
         self.choose("combined")
-        first = self.dlg._row_entries[0]
+        first = self.dlg.row_entries[0]
         self.assertIs(first, self.f.alike)
         mean = self.f.sound.agreement(self.f.anchor, self.f.alike)
-        self.assertEqual(self.dlg._table.item(0, 1).text(), f"{mean * 100:.2f}%")
-        tip = self.dlg._table.item(0, 3).toolTip()
+        self.assertEqual(self.dlg.table.item(0, 1).text(), f"{mean * 100:.2f}%")
+        tip = self.dlg.table.item(0, 3).toolTip()
         for view in ("timbre top", "groove top", "melody top"):
             self.assertIn(view, tip)
 
     def test_combined_is_the_default(self):
-        self.assertEqual(self.dlg._method_combo.currentData(), "combined")
-        self.assertIs(self.dlg._row_entries[0], self.f.alike)
+        self.assertEqual(self.dlg.method_combo.currentData(), "combined")
+        self.assertIs(self.dlg.row_entries[0], self.f.alike)
 
     def test_a_dropped_file_ranks_combined_too(self):
         others = [e for e in self.f.lib.entries
                   if e is not self.f.anchor and e is not self.f.alike]
         self.dlg._on_worker_done(self.f.anchor, [(0.99, others[0])])
-        self.assertIs(self.dlg._row_entries[0], self.f.alike)
+        self.assertIs(self.dlg.row_entries[0], self.f.alike)
 
     def test_the_other_methods_still_rank_alone(self):
         self.choose("combined")
         self.choose("gaussian_kl")
-        self.assertNotIn("groove top", self.dlg._table.item(0, 3).toolTip())
+        self.assertNotIn("groove top", self.dlg.table.item(0, 3).toolTip())
 
     def test_combined_mert_is_a_method(self):
-        self.assertGreaterEqual(self.dlg._method_combo.findData("combined_mert"), 0)
+        self.assertGreaterEqual(self.dlg.method_combo.findData("combined_mert"), 0)
 
     def test_combined_mert_adds_mert_to_the_mean(self):
         self.choose("combined_mert")
-        tip = self.dlg._table.item(0, 3).toolTip()
+        tip = self.dlg.table.item(0, 3).toolTip()
         for view in ("timbre top", "groove top", "melody top", "MERT top"):
             self.assertIn(view, tip)
 
     def test_plain_combined_leaves_mert_out(self):
         self.choose("combined_mert")
         self.choose("combined")
-        self.assertNotIn("MERT top", self.dlg._table.item(0, 3).toolTip())
+        self.assertNotIn("MERT top", self.dlg.table.item(0, 3).toolTip())
 
 
 if __name__ == "__main__":

@@ -14,12 +14,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import dancesport_planner  # noqa: F401  (the facade, loaded by the CLI)
 import planner.music.db as pdb
 from planner import config as planner_config
 from tests.db_support import use_scratch_db
 
-_TESTS = Path(__file__).resolve().parents[1]
+TESTS = Path(__file__).resolve().parents[1]
 
 
 class AudioDbFileTest(unittest.TestCase):
@@ -32,21 +31,21 @@ class AudioDbFileTest(unittest.TestCase):
         self.assertEqual(planner_config.audio_db_file(), self.dir / "scratch.db")
 
     def test_db_opens_the_file_config_names(self):
-        pdb._db()
+        pdb.db()
         self.assertTrue((self.dir / "scratch.db").exists())
 
     def test_no_planner_module_keeps_a_copy(self):
         import sys
         holders = sorted(name for name, mod in list(sys.modules.items())
-                         if (name.startswith("planner.") or name == "dancesport_planner")
+                         if name.startswith("planner.")
                          and name != "planner.config"
                          and "AUDIO_DB_FILE" in vars(mod))
         self.assertEqual(holders, [])
 
     def test_no_test_patches_another_modules_copy(self):
         stale = re.compile(r"\b(?!planner_config\b|config\b)\w+\.AUDIO_DB_FILE\b")
-        hits = [f"{p.relative_to(_TESTS)}:{n}"
-                for p in sorted(_TESTS.rglob("*.py")) if p.name != Path(__file__).name
+        hits = [f"{p.relative_to(TESTS)}:{n}"
+                for p in sorted(TESTS.rglob("*.py")) if p.name != Path(__file__).name
                 for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1)
                 if stale.search(line)]
         self.assertEqual(hits, [])

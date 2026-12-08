@@ -7,14 +7,18 @@ Run:  py -m unittest tests.planner.test_warmup_swap -v
 with a title of the same dance from the bottom of the list. The leftovers come
 first, the rounds at the very end that no longer fit the Standard / Latin order
 because the other section ran dry. Without leftovers it's any title of that
-dance from the last third.
+dance from the bottom 30%.
 """
 
 import random
 import unittest
 from pathlib import Path
 
-from planner.generate.warmup import warmup_leftover_start, warmup_swap_partner
+from planner.generate.warmup import (
+    warmup_leftover_start,
+    warmup_promote_candidates,
+    warmup_swap_partner,
+)
 from planner.models import MusicEntry
 
 
@@ -74,30 +78,31 @@ class SwapPartnerTest(unittest.TestCase):
         entries = _list(["LW", "TG", "QS"], ["CC", "RB", "JI"],
                         ["LW", "SF", "QS"], ["SA", "CC", "RB"],
                         ["LW", "TG", "SF"], ["LW", "QS"])
-        # The LW at 12 is in the last third too, but 15 is the leftover.
+        # The LW at 12 is in the bottom 30% too, but 15 is the leftover.
         for seed in range(20):
             self.assertEqual(warmup_swap_partner(entries, 0, random.Random(seed)), 15)
 
-    def test_falls_back_to_the_last_third(self):
+    def test_falls_back_to_the_bottom_30_percent(self):
         entries = _list(["LW", "TG", "QS"], ["CC", "RB", "JI"],
                         ["LW", "SF", "QS"], ["SA", "CC", "RB"],
                         ["LW", "TG", "SF"], ["CC", "RB", "JI"])
-        # 18 titles → the last third starts at 12; LW sits at 0, 6, 12.
+        # 18 titles → the bottom 30% starts at 12; LW sits at 0, 6, 12.
         for seed in range(20):
             self.assertEqual(warmup_swap_partner(entries, 0, random.Random(seed)), 12)
 
-    def test_picks_at_random_among_the_last_third(self):
+    def test_picks_at_random_among_the_bottom_30_percent(self):
         entries = _list(["LW", "TG", "QS"], ["CC", "RB", "JI"],
                         ["LW", "SF", "QS"], ["SA", "CC", "RB"],
                         ["TG", "SF", "QS"], ["CC", "RB", "JI"])
-        # CC at 3, 10, 15: only 15 is in the last third (from 12 on).
+        # CC at 3, 10, 15: only 15 is in the bottom 30% (from 12 on).
         picks = {warmup_swap_partner(entries, 3, random.Random(s)) for s in range(20)}
         self.assertEqual(picks, {15})
         picks = {warmup_swap_partner(entries, 1, random.Random(s)) for s in range(40)}
         self.assertEqual(picks, {12})    # TG at 1 and 12
-        entries.append(_e("TG", 9))        # a second TG in the last third
+        entries.append(_e("TG", 9))        # a second TG at the end
         picks = {warmup_swap_partner(entries, 1, random.Random(s)) for s in range(40)}
-        self.assertEqual(picks, {12, 18})
+        # 19 titles: the bottom 30% starts at 13, so the TG at 12 is out now.
+        self.assertEqual(picks, {18})
 
     def test_never_the_row_itself(self):
         entries = _list(["LW", "TG", "QS"], ["CC", "RB", "JI"], ["LW", "SF", "QS"])
@@ -118,7 +123,7 @@ class SwapPartnerTest(unittest.TestCase):
         still a rumba to swap with; the last one there is."""
         entries = _list(["LW", "RB", "QS"], ["CC", "TG", "JI"],
                         ["RB", "SF", "QS"], ["SA", "CC", "TG"])
-        # 12 titles → the last third starts at 8; the RBs sit at 1 and 6.
+        # 12 titles → the bottom 30% starts at 8; the RBs sit at 1 and 6.
         for seed in range(20):
             self.assertEqual(warmup_swap_partner(entries, 1, random.Random(seed)), 6)
 
@@ -141,6 +146,74 @@ class SwapPartnerTest(unittest.TestCase):
                         ["LW", "TG", "SF"], ["LW", "QS"])
         for seed in range(20):
             self.assertEqual(warmup_swap_partner(entries, 0, random.Random(seed)), 15)
+
+
+class PromoteCandidatesTest(unittest.TestCase):
+    """↺ Swap with a title further up: every title of the dance above the row."""
+
+    def test_the_same_dance_above_the_row_top_first(self):
+        entries = _list(["LW", "TG", "QS"], ["CC", "RB", "JI"],
+                        ["LW", "SF", "QS"], ["SA", "CC", "RB"], ["LW", "TG"])
+        self.assertEqual(warmup_promote_candidates(entries, 12), [0, 6])
+
+    def test_none_for_the_dances_first_title(self):
+        entries = _list(["LW", "TG", "QS"], ["CC", "RB", "JI"], ["LW", "SF"])
+        self.assertEqual(warmup_promote_candidates(entries, 0), [])
+
+    def test_a_social_title_finds_its_genre_above(self):
+        entries = _list(["DISCOFOX"], ["LW", "TG"], ["DISCOFOX"])
+        self.assertEqual(warmup_promote_candidates(entries, 3), [0])
+
+
+class SwapAgainTest(unittest.TestCase):
+    """↺ again on the same row: the leftovers did not suit, the bottom 30%
+    comes into the pick. Marcel: "we have 2 leftovers but i click a third or
+    fourth time, it means they are not suitable"."""
+
+    def entries(self):
+        # S L S L S | S S: LW at 0, 6, 12 and the two leftovers at 15 and 18.
+        return _list(["LW", "TG", "QS"], ["CC", "RB", "JI"],
+                     ["LW", "SF", "QS"], ["SA", "CC", "RB"],
+                     ["LW", "TG", "SF"], ["LW", "QS", "TG"], ["LW", "SF"])
+
+    def test_a_leftover_the_row_had_is_not_offered_again_first(self):
+        entries = self.entries()
+        self.assertEqual(warmup_leftover_start(entries), 15)
+        for seed in range(20):
+            pick = warmup_swap_partner(entries, 0, random.Random(seed),
+                                       had=[entries[0], entries[15]])
+            self.assertEqual(pick, 18)
+
+    def test_once_every_leftover_was_there_the_bottom_30_percent_joins(self):
+        entries = self.entries()
+        had = [entries[0], entries[15], entries[18]]
+        picks = {warmup_swap_partner(entries, 0, random.Random(s), had=had)
+                 for s in range(80)}
+        # 20 titles → the bottom 30% starts at 14: the LW at 12 stays out.
+        self.assertEqual(picks, {15, 18})
+
+    def test_a_title_of_the_bottom_30_percent_that_is_no_leftover_joins_too(self):
+        # S L S L S L S | S: LW at 0, 6, 18 and the leftover at 21; 23 titles →
+        # the bottom 30% starts at 16, so the LW at 18 is in it.
+        entries = _list(["LW", "TG", "QS"], ["CC", "RB", "JI"],
+                        ["LW", "SF", "QS"], ["SA", "CC", "RB"],
+                        ["TG", "SF", "QS"], ["CC", "RB", "JI"],
+                        ["LW", "TG", "SF"], ["LW", "QS"])
+        self.assertEqual(warmup_leftover_start(entries), 21)
+        for seed in range(20):   # first the leftover alone
+            self.assertEqual(warmup_swap_partner(entries, 0, random.Random(seed)), 21)
+        picks = {warmup_swap_partner(entries, 0, random.Random(s),
+                                     had=[entries[0], entries[21]])
+                 for s in range(80)}
+        self.assertEqual(picks, {18, 21})
+
+    def test_without_leftovers_every_click_picks_from_the_bottom_30_percent(self):
+        entries = _list(["LW", "TG", "QS"], ["CC", "RB", "JI"],
+                        ["LW", "SF", "QS"], ["SA", "CC", "RB"],
+                        ["LW", "TG", "SF"], ["CC", "RB", "JI"])
+        for seed in range(20):
+            self.assertEqual(warmup_swap_partner(entries, 0, random.Random(seed),
+                                                 had=[entries[0], entries[12]]), 12)
 
 
 if __name__ == "__main__":

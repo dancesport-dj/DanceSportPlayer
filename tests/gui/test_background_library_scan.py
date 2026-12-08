@@ -27,7 +27,7 @@ from gui.window import main_global as gmg
 from gui.window.library_service import LibraryService
 from gui.window.main_decks import DeckLayoutMixin
 from gui.window.main_wish import WishlistMixin
-from planner.music.db import AudioCache
+from planner.music.audio_cache import AudioCache
 from planner.music.library import MusicLibrary
 from tests.db_support import use_scratch_db
 
@@ -77,15 +77,15 @@ class LoaderOrderTest(_ScratchCase):
         with mock.patch.object(workers.MusicLibrary, "scan") as scan, \
                 mock.patch.object(workers, "lower_thread_priority"):
             loader.run()
-        kw = scan.call_args.kwargs
-        self.assertFalse(kw["should_pause"]())
-        self.assertFalse(kw["should_stop"]())
+        hooks = scan.call_args.kwargs["hooks"]
+        self.assertFalse(hooks.should_pause())
+        self.assertFalse(hooks.should_stop())
         loader.pause(True)
         loader.stop()
-        self.assertTrue(kw["should_pause"]())
-        self.assertTrue(kw["should_stop"]())
+        self.assertTrue(hooks.should_pause())
+        self.assertTrue(hooks.should_stop())
         loader.pause(False)
-        self.assertFalse(kw["should_pause"]())
+        self.assertFalse(hooks.should_pause())
 
     def test_a_stopped_scan_still_hands_over_its_library(self):
         """Stopped before its first file: an empty library, but a library —
@@ -222,8 +222,8 @@ class AdoptTest(_ScratchCase):
         path = sorted(self.music.iterdir())[0]
         early = MusicLibrary().make_external_entry(path, cache)
         self.assertIsNone(early.added)
-        lib._track_playlists = {"x": {"y"}}
-        with mock.patch.object(lib, "_apply_popularity") as popularity:
+        lib.track_playlists = {"x": {"y"}}
+        with mock.patch.object(lib, "apply_popularity") as popularity:
             lib.adopt(early)
         popularity.assert_called_once_with(early)
         self.assertEqual(early.added, lib.entry_for(path).added)
@@ -232,21 +232,21 @@ class AdoptTest(_ScratchCase):
 
 class _Splash:
     def __init__(self, log):
-        self._log = log
+        self.log = log
 
     def set_status(self, msg):
-        self._log.append(f"splash: {msg}")
+        self.log.append(f"splash: {msg}")
 
     def accept(self):
-        self._log.append("splash closed")
+        self.log.append("splash closed")
 
 
 class _Table:
     def __init__(self, entries):
-        self._suggester = mock.Mock(lib=None)
-        self._cache = None
+        self.suggester = mock.Mock(lib=None)
+        self.cache = None
         self.entries = entries
-        self._row_meta = mock.Mock(**{"entries.return_value": entries})
+        self.row_meta = mock.Mock(**{"entries.return_value": entries})
         self.refreshed = []
 
     def refresh_paths(self, paths):
@@ -266,27 +266,28 @@ class _Win:
     def __init__(self, tables):
         self.log = []
         self._deckset = mock.Mock(all_tables=tables)
-        self._suggester = None
-        self._loading_dlg = _Splash(self.log)
-        self._lib_browser = mock.Mock()
-        self._tourney_tree = mock.Mock()
-        self._library = LibraryService()
-        self._library.loader = mock.Mock(**{"go.side_effect": lambda: self.log.append("go")})
-        self._library.load_bar = mock.Mock(running=False)
-        self._library.load_bar.start.side_effect = lambda root: (
-            setattr(self._library.load_bar, "running", True), self.log.append("bar on"))
-        self._library.load_bar.finish.side_effect = lambda: (
-            setattr(self._library.load_bar, "running", False), self.log.append("bar off"))
+        self.suggester = None
+        self.loading_dlg = _Splash(self.log)
+        self.lib_browser = mock.Mock()
+        self.tourney_tree = mock.Mock()
+        self.library = LibraryService()
+        self.library.preload = lambda: None   # the background repository load has its own test
+        self.library.loader = mock.Mock(**{"go.side_effect": lambda: self.log.append("go")})
+        self.library.load_bar = mock.Mock(running=False)
+        self.library.load_bar.start.side_effect = lambda root: (
+            setattr(self.library.load_bar, "running", True), self.log.append("bar on"))
+        self.library.load_bar.finish.side_effect = lambda: (
+            setattr(self.library.load_bar, "running", False), self.log.append("bar off"))
         self.bar = mock.Mock()
 
     def statusBar(self):
         return self.bar
 
-    def _preload_global_lib(self):
-        pass   # the background repository load has its own test
-
     def _schedule_background_analysis(self):
         pass   # the background analysis has its own test
+
+    def _schedule_lyrics_rederive(self):
+        pass   # the lyrics re-derive has its own test
 
     def _offer_crash_resume(self):
         pass   # the crash resume has its own test
@@ -295,7 +296,7 @@ class _Win:
         self.log.append("WINDOW SHOWN")
 
     def _restore_playlist(self):
-        self.log.append(f"restore (library: {self._library.lib is not None})")
+        self.log.append(f"restore (library: {self.library.lib is not None})")
 
     def _seed_undo_baseline(self):
         self.log.append("undo baseline")
@@ -335,13 +336,13 @@ class WindowFlowTest(unittest.TestCase):
         cache = object()
         self.win._on_cache_ready(cache)
         log = self.win.log
-        self.assertIs(self.win._library.cache, cache)
-        self.assertIsNone(self.win._library.lib)
+        self.assertIs(self.win.library.cache, cache)
+        self.assertIsNone(self.win.library.lib)
         self.assertLess(log.index("restore (library: False)"), log.index("WINDOW SHOWN"))
         self.assertEqual(log.index("splash closed"), log.index("WINDOW SHOWN") - 1)
         self.assertLess(log.index("WINDOW SHOWN"), log.index("bar on"))
         self.assertEqual(log[-1], "go")   # the scan starts only now
-        self.assertIs(self.table._cache, cache)
+        self.assertIs(self.table.cache, cache)
 
     def test_the_finished_scan_switches_everything_on(self):
         self.win._on_cache_ready(object())
@@ -350,13 +351,13 @@ class WindowFlowTest(unittest.TestCase):
         self.win._on_library_loaded(self.lib, cache)
         self.settle()
         log = self.win.log
-        self.assertIs(self.win._library.lib, self.lib)
+        self.assertIs(self.win.library.lib, self.lib)
         self.assertNotIn("WINDOW SHOWN", log)
         self.assertFalse(any(line.startswith("restore") for line in log))
         self.assertIn("bar off", log)
         self.assertIn("library status (generate=True)", log)
         self.lib.adopt.assert_called_once_with(self.entry)
-        self.assertIs(self.table._suggester.lib, self.lib)
+        self.assertIs(self.table.suggester.lib, self.lib)
         self.assertEqual(self.table.refreshed, [self.entry.path])
 
     def test_a_library_function_says_it_is_still_loading(self):
@@ -401,7 +402,7 @@ class DropAfterTheScanTest(_ScratchCase):
         lib = MusicLibrary()
         with mock.patch.object(gmg, "learn_instrumental_probs", create=True), \
                 mock.patch.object(gmg, "apply_vocal_shares", create=True):
-            win._on_library_loaded(lib, win._library.cache)
+            win._on_library_loaded(lib, win.library.cache)
         path = sorted(self.music.iterdir())[0]
         for t in (wishlist, warmup):
             entry = t._entry_for(path)

@@ -31,20 +31,20 @@ from pathlib import Path
 from planner.generate import warmup as w
 from planner.models import MusicEntry
 
-_BAL = w.WARMUP_BALLROOM
-_LAT = w.WARMUP_LATIN
+BAL = w.WARMUP_BALLROOM
+LAT = w.WARMUP_LATIN
 
 # 20 lists of 240 out of 300-per-dance pools: enough samples that the shares are
 # stable to ~0.01 across seeds, and still well under a second.
-_RUNS = 20
-_LEN = 240
-_POOL = 300
+RUNS = 20
+LEN = 240
+POOL = 300
 
 
 def _pool():
     return [MusicEntry(path=Path(f"C:/lib/{d}/{d}_{i}.mp3"), title=f"{d} {i}",
                        dance=d, bpm=30)
-            for d in _BAL + _LAT for i in range(_POOL)]
+            for d in BAL + LAT for i in range(POOL)]
 
 
 class DistributionTest(unittest.TestCase):
@@ -59,7 +59,7 @@ class DistributionTest(unittest.TestCase):
         # drift out of step with the real rounds after the first short one.
         # One entry per build, because each build starts its own history: the
         # last round of one list and the first of the next are not neighbours.
-        cls.rounds = {_BAL: [], _LAT: []}
+        cls.rounds = {BAL: [], LAT: []}
         real_round = w.warmup_section_round
         current: dict = {}
 
@@ -74,34 +74,34 @@ class DistributionTest(unittest.TestCase):
         cls.lists = []
         w.warmup_section_round = spy
         try:
-            for _ in range(_RUNS):
+            for _ in range(RUNS):
                 current.clear()
-                current.update({_BAL: [], _LAT: []})
-                got = w.build_warmup_playlist(_pool(), max_tracks=_LEN)
+                current.update({BAL: [], LAT: []})
+                got = w.build_warmup_playlist(_pool(), max_tracks=LEN)
                 cls.lists.append([w.warmup_code(e) for e in got])
                 counts.update(cls.lists[-1])
-                for section in (_BAL, _LAT):
+                for section in (BAL, LAT):
                     cls.rounds[section].append(list(current[section]))
         finally:
             w.warmup_section_round = real_round
         cls.counts = counts
         cls.share = {}
-        for section in (_BAL, _LAT):
+        for section in (BAL, LAT):
             total = sum(counts[d] for d in section)
             for d in section:
                 cls.share[d] = counts[d] / total
 
     def _ratio(self, dance):
         """Measured share ÷ the share `_ETDS_PROB` asks for."""
-        return self.share[dance] / w._ETDS_PROB[dance]
+        return self.share[dance] / w.ETDS_PROB[dance]
 
     def _all_rounds(self, section):
         """Every round of the section, the build boundaries forgotten."""
         return [rnd for build in self.rounds[section] for rnd in build]
 
     def test_each_section_of_the_weight_table_sums_to_one(self):
-        for section in (_BAL, _LAT, w.WARMUP_MODE):
-            self.assertAlmostEqual(sum(w._ETDS_PROB[d] for d in section), 1.0,
+        for section in (BAL, LAT, w.WARMUP_MODE):
+            self.assertAlmostEqual(sum(w.ETDS_PROB[d] for d in section), 1.0,
                                    places=3)
 
     def test_no_dance_starves(self):
@@ -111,7 +111,7 @@ class DistributionTest(unittest.TestCase):
         # read 0.0192 on most others, before and after the LW/WW round fix
         # alike. A dance that actually starves reads near zero, which 0.015
         # still catches.
-        for d in _BAL + _LAT:
+        for d in BAL + LAT:
             self.assertGreater(self.share[d], 0.015, f"{d} barely appears")
 
     def test_the_heavier_weight_wins(self):
@@ -122,8 +122,8 @@ class DistributionTest(unittest.TestCase):
                        ("LW", "TG"), ("LW", "QS"), ("LW", "SF"),
                        ("TG", "WW"), ("QS", "WW"), ("SF", "WW")):
             self.assertGreater(self.share[hi], self.share[lo],
-                               f"{hi} ({w._ETDS_PROB[hi]}) should outplay "
-                               f"{lo} ({w._ETDS_PROB[lo]})")
+                               f"{hi} ({w.ETDS_PROB[hi]}) should outplay "
+                               f"{lo} ({w.ETDS_PROB[lo]})")
 
     def test_the_mid_field_lands_near_its_weight(self):
         """Every dance the structural rules do not distort: within 40 % of the
@@ -137,7 +137,7 @@ class DistributionTest(unittest.TestCase):
         for d in ("SA", "CC", "JI", "TG", "QS", "SF"):
             self.assertAlmostEqual(self._ratio(d), 1.0, delta=0.40,
                                    msg=f"{d}: {self.share[d]:.3f} measured vs "
-                                       f"{w._ETDS_PROB[d]:.3f} intended")
+                                       f"{w.ETDS_PROB[d]:.3f} intended")
 
     # ── the two measured gaps ────────────────────────────────────────────────
 
@@ -148,10 +148,10 @@ class DistributionTest(unittest.TestCase):
         four fifths of what the table wants. A third is not quite a hard ceiling
         any more: a round that comes out short because every remaining dance was
         ruled out gives whoever is in it more than a third."""
-        for d in _BAL + _LAT:
+        for d in BAL + LAT:
             self.assertLess(self.share[d], 0.36)
         for d in ("LW", "RB"):
-            self.assertGreater(w._ETDS_PROB[d], 1 / 3)      # asked for
+            self.assertGreater(w.ETDS_PROB[d], 1 / 3)      # asked for
             self.assertLess(self._ratio(d), 0.90)           # delivered
 
     def test_the_rarest_dance_of_a_section_outruns_its_weight_in_the_fill(self):
@@ -191,7 +191,7 @@ class DistributionTest(unittest.TestCase):
         """LW and RB are weighted 0.40, above the 1/3 a three-dance round can
         give them, so one round without is the most the draw may take. The pool
         here is deep enough that they never simply run out."""
-        for section in (_BAL, _LAT):
+        for section in (BAL, LAT):
             lead = w._section_lead(section)
             self.assertIn(lead, ("LW", "RB"))
             for rounds in self.rounds[section]:
@@ -201,7 +201,7 @@ class DistributionTest(unittest.TestCase):
                                     f"{rounds[i + 1]}")
 
     def test_the_lead_dance_leads_its_section(self):
-        for section in (_BAL, _LAT):
+        for section in (BAL, LAT):
             lead = w._section_lead(section)
             rounds = self._all_rounds(section)
             share = [sum(lead in r for r in rounds) / len(rounds)]
@@ -213,8 +213,8 @@ class DistributionTest(unittest.TestCase):
     def test_only_a_weight_a_round_cannot_deliver_makes_a_lead(self):
         """The rule keys off `_ETDS_PROB`, not off two hardcoded codes: retune
         the table below 1/3 and the guarantee retires by itself."""
-        self.assertEqual(w._section_lead(_BAL), "LW")
-        self.assertEqual(w._section_lead(_LAT), "RB")
+        self.assertEqual(w._section_lead(BAL), "LW")
+        self.assertEqual(w._section_lead(LAT), "RB")
         # A section whose heaviest dance fits inside a round needs no guarantee.
         self.assertIsNone(w._section_lead(("TG", "SF", "QS")))
 
@@ -222,7 +222,7 @@ class DistributionTest(unittest.TestCase):
         """Absolutely never, not "rarely". The round would rather hand another
         dance a third round running — the one rule that does yield — than put
         the Samba back on the floor a round early."""
-        for rounds in self.rounds[_LAT]:
+        for rounds in self.rounds[LAT]:
             for i in range(len(rounds) - 1):
                 self.assertFalse("SA" in rounds[i] and "SA" in rounds[i + 1],
                                  f"Samba twice running: {rounds[i]} then "

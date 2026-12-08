@@ -12,6 +12,8 @@ import logging
 import re
 import tempfile
 import unittest
+import unittest.mock
+import uuid
 from pathlib import Path
 
 from loguru import logger
@@ -75,6 +77,31 @@ class AppLoggingTest(unittest.TestCase):
         logger.add(lambda m: seen.append(m.record["file"].name), level="INFO")
         logging.getLogger("dancesport.test").info("where")
         self.assertEqual(seen, ["test_app_logging.py"])
+
+    def test_a_logged_traceback_leaves_out_the_local_values(self):
+        # session.log is what "Export log" hands out: a traceback must not print
+        # the values of the failing frame's variables (paths, settings, keys).
+        console = io.StringIO()
+        with unittest.mock.patch.object(app_logging.sys, "stdout", console):
+            app_logging.setupLogging()
+        app_logging.addFileSink(self.path)
+
+        def call(api_key):
+            token = api_key.upper()
+            raise ValueError("request refused " + str(len(token)))
+
+        # Made at run time: a literal would show up in the traceback's source line.
+        secret = "sk-" + uuid.uuid4().hex
+        try:
+            call(secret)
+        except ValueError:
+            logging.getLogger("dancesport.test").exception("upload failed")
+        logger.remove()
+        for text in (self.path.read_text(encoding="utf-8"), console.getvalue()):
+            self.assertIn("upload failed", text)
+            self.assertIn("ValueError: request refused 35", text)
+            self.assertNotIn(secret[3:], text)
+            self.assertNotIn(secret.upper()[3:], text)
 
     def test_setup_leaves_one_console_sink_and_the_bridge(self):
         app_logging.setupLogging()

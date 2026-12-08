@@ -27,13 +27,13 @@ class _Cue:
 class _Desk(AudioLevelMixin):
     def __init__(self):
         self._mix = OutputMix(base=0.8)
-        self._player = None
-        self._audio_out = None
-        self._cart_voices = None
-        self._cue = _Cue()
+        self.player = None
+        self.audio_out = None
+        self.cart_voices = None
+        self.cue = _Cue()
 
     def _cue_player(self):
-        return self._cue
+        return self.cue
 
 
 class MiniFollowsMasterTest(unittest.TestCase):
@@ -41,27 +41,27 @@ class MiniFollowsMasterTest(unittest.TestCase):
     def test_the_cue_output_follows_the_main_slider(self):
         desk = _Desk()
         desk._apply_volume()
-        self.assertAlmostEqual(desk._cue.audio_output.vol, 0.8)
+        self.assertAlmostEqual(desk.cue.audio_output.vol, 0.8)
         desk._mix.set_base(0.3)
         desk._apply_volume()
-        self.assertAlmostEqual(desk._cue.audio_output.vol, 0.3)
+        self.assertAlmostEqual(desk.cue.audio_output.vol, 0.3)
 
     def test_the_desk_duck_lowers_it_too(self):
         desk = _Desk()
         desk._mix.set_desk_duck(True, 0.5)
         desk._apply_volume()
-        self.assertAlmostEqual(desk._cue.audio_output.vol, 0.4)
+        self.assertAlmostEqual(desk.cue.audio_output.vol, 0.4)
 
     def test_no_cue_player_is_fine(self):
         desk = _Desk()
-        desk._cue = None
+        desk.cue = None
         desk._apply_volume()
 
     def test_the_cartwall_fader_does_not_move_it(self):
         desk = _Desk()
         desk._mix.set_cart(0.1)
         desk._apply_volume()
-        self.assertAlmostEqual(desk._cue.audio_output.vol, 0.8)
+        self.assertAlmostEqual(desk.cue.audio_output.vol, 0.8)
 
 
 if __name__ == "__main__":

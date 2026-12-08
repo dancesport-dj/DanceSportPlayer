@@ -22,7 +22,7 @@ ist nicht angeschlossen.
 | Zeile | Prüft |
 |---|---|
 | 📁 Musikdateien | Jede Datei ist da. Ein Laufwerk, das nicht angesteckt ist, wird als solches genannt. Titel, die nicht unter dem Referenzpfad liegen, färben die Zeile gelb. |
-| 📊 Lautheit | Jeder Titel ist gemessen, so kann 🔊 Lautstärke angleichen an bleiben. |
+| 📊 Lautheit | Jeder Titel ist gemessen, so kann 🔊 Pegel angleichen an bleiben. |
 | 🔇 Stille-Prüfung | Jeder Titel ist geprüft, so werden seine stillen Ränder übersprungen. |
 | 🐂 Paso-Doble-Highlights | Jeder Paso Doble kennt seine Höhepunkte. |
 | 🔁 Doppelte | Kein Titel steht in zwei Listen. |
@@ -94,6 +94,15 @@ Jedes Deck hat in seiner unteren Leiste einen eigenen Schalter
 Jede Liste merkt sich ihre eigene Einstellung. Die Partyliste kann von selbst
 laufen, während das Turnier-Deck daneben von Hand gestartet wird.
 
+Der Wiedergabe-Bereich zeigt immer die Werte der Liste, die du zuletzt
+angeklickt hast, und beim 🏆 Turnier-Set die Länge der Zeile, die dort
+ausgewählt ist. Läuft gerade eine andere Liste oder eine Wunschliste, steht in
+Orange über der Länge, dass diese Einstellungen nicht für die Liste gelten, die
+gerade läuft. Beim 🏆 Turnier-Set kannst du auch in der laufenden Liste eine
+andere Zeile auswählen, etwa eine Rumba, während der Cha-Cha läuft: Dann zeigt
+der Bereich die Einstellungen dieser Zeile, und die orange Zeile sagt, dass sie
+für den gewählten Titel gelten, nicht für den, der gerade läuft.
+
 ### Ein Titel, der nicht spielt
 
 Ist eine Datei beschädigt oder weg, lässt der Player die Fläche nicht in der
@@ -138,6 +147,8 @@ Die App behält das Musik-Laufwerk auch im Blick, während sie läuft:
 
 Meldungen über einen Fehler oder eine Ablehnung sind rot, die anderen
 schlicht.
+Solange eine rote zu sehen ist, verdeckt eine schlichte sie nicht; ein
+neuerer Fehler schon.
 
 ## Die Player-Karte
 
@@ -274,12 +285,12 @@ Die Tempo-Zeile darunter:
 
 Sobald die Analyse sie gemessen hat, wird Stille am Anfang und Ende eines
 Titels übersprungen. Ein Titel, dessen Datei in voller Lautstärke abbricht,
-wird über seine letzten 2 s ausgeblendet; ⚙ Einstellungen ▸ 🔊 Ton & Player
+wird über seine letzten 3 s ausgeblendet; ⚙ Einstellungen ▸ 🔊 Ton & Player
 stellt diese Zeit ein oder schaltet es aus.
 
 ### 🐂 Paso Doble
 
-**🐂 Paso Doble: Stopp am Höhepunkt**: ein Paso Doble wird nicht ausgeblendet.
+**🐂 Paso: Stopp am Höhepunkt**: ein Paso Doble wird nicht ausgeblendet.
 Er stoppt an einem Höhepunkt, dem musikalischen Break, auf den die Paare
 tanzen.
 
@@ -295,6 +306,9 @@ tanzen.
   während des Abspielens genau auf dem Höhepunkt auf
   **🎯 Highlight markieren**. **✖** fragt nach, bevor es die gelernten Marken
   dieses Titels vergisst; **Nein** lässt sie.
+- Ein Stopp, an dem der Titel schon vorbei ist, schneidet ihn nicht ab.
+  Eine Marke hinter der Abspielposition oder ein Sprung über den
+  scharfen Stopp lässt den Paso Doble bis zum Ende laufen.
 - **✏️ Highlights bearbeiten** pausiert die Musik und setzt den Stopp aus, so
   kannst du durch den ganzen Titel spulen und seine Marken setzen. Jede
   Marke steht auf die Zehntelsekunde genau da, *0:44,3*, und die **− / +**
@@ -365,6 +379,8 @@ Mit ausgeschaltetem Schalter ist ein Paso Doble ein gewöhnlicher Titel.
   weiter. Die 🎶 Pads werden unter der gesprochenen Ansage leiser wie die Musik und
   treten zurück, wenn der nächste Titel startet. Um die Pausenmusik zu
   ändern, ändert man die Warteschlange.
+  Eine ⭐ Wunschliste bekommt keine Pausenmusik: Ihre Pausen bleiben still,
+  und der Hinweis sagt das, solange der Bereich eine Wunschliste zeigt.
   Solange die Pausenmusik spielt und das Deck steht, sind Lautstärke- und
   Tempo-Regler der Karte samt − / + ausgegraut: Die Pads folgen dem Regler
   der Cartwall und spielen in ihrem eigenen Tempo. Mit dem nächsten Titel
@@ -463,6 +479,9 @@ Die App sagt den nächsten Tanz laut an. Ab Werk nennt sie nur den Tanz,
   angehoben, und einer, der über die Grenze gemastert ist, wird leiser.
   Ein Titel, den eine ältere Version gemessen hat, wird im Hintergrund
   neu gemessen.
+  🎶 Hintergrund-Pads der Cartwall werden genauso angeglichen, damit die
+  Pausenmusik nicht lauter oder leiser einsetzt als der Titel davor;
+  Jingles behalten ihren eigenen Pegel.
 - **▶️ Doppelklick startet den Titel**: an, spielt ein Doppelklick sofort. Aus,
   legt er den Titel nur bereit, und ⏯ startet ihn. Das ist es, was eine Gruppe
   braucht, und jedes Spiel-Set beginnt so.
@@ -486,8 +505,8 @@ Knopf je Set zurück.
 
 - **🏆 Turnier-Set**: 1:45 Spieldauer, danach 3 s Ausblenden, keine Pause,
   kein Überblenden, kein automatisches Weiterschalten, keine Ansage, angeglichene Lautstärke.
-  Es stellt auch den 🐂 Paso Doble auf die Werte des Sets: von Haus aus den
-  Stopp aus und Start nach auf 0 s. Es leuchtet golden, solange der Bereich
+  Es stellt auch den 🐂 Paso Doble auf die Werte des Sets: von Haus aus
+  Stopp nach dem 2. Highlight und Start nach auf 0 s. Es leuchtet golden, solange der Bereich
   auf diesen Werten steht.
 - **🎉 Party-Set**: jeder Titel in voller Länge mit 3 s Ausblenden darin,
   kein 🔀 Überblenden, automatisch weiter, keine Pause, keine Ansage und angeglichene Lautstärke.
@@ -553,8 +572,9 @@ Ihre Farben stellst du unter
 [⚙ Einstellungen ▸ 🎨 Aussehen](06-settings.md#aussehen) ein.
 
 **☀ Bildschirm wach halten** hält Bildschirmschoner und Bildschirm-Abschaltung
-auf, solange Musik läuft oder die Präsentation offen ist, und noch zehn Minuten
-danach, damit der Bildschirm zwischen den Titeln an bleibt.
+auf, solange Musik läuft (auch ein Pad der Cartwall, etwa die 🎶 Pausenmusik)
+oder die Präsentation offen ist, und noch zehn Minuten danach, damit der
+Bildschirm zwischen den Titeln an bleibt.
 
 ## 🎧 Vorhören über Kopfhörer
 
@@ -572,6 +592,10 @@ Titel vor, während der Saal die Musik hört. Wähl diesen Ausgang unter
   Bereichen und Fenstern, die vorhören. Auf einer Deck-Zeile springen sie
   weiter in der Musik.
 - **▶** in einer Deck-Zeile startet weiterhin die Musik für den Saal.
+- **🎧 Vorhören** im Rechtsklickmenü einer Zeile in einer Playlist oder
+  Wunschliste spielt den Titel dort ab: zum Prüfen, bevor der Saal ihn
+  hört, oder für einen Musikwunsch, der noch nicht in der Bibliothek ist.
+  Noch einmal gewählt, hört er auf (**🎧 Vorhören beenden**).
 - Ist der Vorhör-Ausgang nicht angeschlossen, spielt er auf dem
   Systemstandard. Ist dieser Standard der Ausgang der Musik, wird das
   Vorhören mit einer Meldung abgelehnt: ein Vorhören über die Anlage ist
@@ -610,6 +634,24 @@ einem Mac oder unter Linux, und wo ein Treiber nur „Lautsprecher“ sagt,
 entscheidet der Name des Ausgangs (Headset, Kopfhörer, AirPods und ähnliche).
 Die eingebaute Buchse eines Macs kann auch einen Lautsprecher speisen, darum
 wird dort nur gefragt, wenn alles auf 100 % steht.
+
+## 🔈 Musik fast ganz leise
+
+Ein Regler, der nach einem leisen Wunschtitel oder einem Test unten geblieben
+ist, fällt leicht erst auf, wenn der Saal nichts hört. Soll ein Titel starten,
+während der Musikregler des Players unter 25 % steht, hält das Pult ihn an und
+fragt **🔈 Die Musik steht auf … %. Ist das so gewollt?** Bis du antwortest,
+spielt nichts.
+
+- **50 %**, **75 %** und **100 %** stellen den Regler auf diesen Wert und
+  spielen.
+- **… % beibehalten** spielt in der Lautstärke, die es war. **Enter** und
+  **Esc** behalten sie.
+
+Nach einer beibehaltenen Stufe wird nicht mehr gefragt, bis die App schließt;
+erst eine leisere fragt erneut. Weiterspielen nach ⏸, ein 🔀 Crossfade und
+eine ⭐ Wunschliste fragen nie: Musik in dieser Lautstärke ist schon zu hören,
+und Wunschtitel und Hintergrundmusik sind oft absichtlich leise.
 
 ## 🎛 Die Cartwall
 
@@ -706,15 +748,18 @@ Siegerehrung.
 - Die Fläche eines Pads zeigt, wie es sich verhält: 🔁 endlose Wiederholung,
   ↓ senkt die Musik oder die anderen Pads ab, ⇓ senkt beides ab,
   ♫ Hintergrund, 🅂 stoppt die anderen Pads, dazu
-  seine Lautstärke, wenn sie unter 100 % liegt.
+  seine Lautstärke, wenn sie unter 100 % liegt. Der Tooltip des Pads nennt jede angehakte Option und was sie beim Abspielen bewirkt.
 - Mit **✏** wählt ein Klick ein Pad aus, statt es abzufeuern, und
   **Strg+Klick** oder **Umschalt+Klick** nimmt weitere dazu. Ein
   ausgewähltes Pad trägt einen bernsteinfarbenen Rahmen. Ein Rechtsklick
   auf ein ausgewähltes Pad wirkt dann auf alle: 🎨 Farbe, 🗑 Pad leeren,
-  📄 Auf Seite verschieben oder **⚙ Einstellungen…**. Dort geht nur, was du änderst, auf die anderen Pads
-  über, zum Beispiel 🔈 Musik leiser oder 🅂 für sechs Pads auf einmal.
+  📄 Auf Seite verschieben oder **⚙ Einstellungen…**. Wie im Tag-Editor für mehrere Titel ist dort ein
+  Kästchen halb angehakt, wo sich die Pads unterscheiden, und Farbe oder
+  Lautstärke steht auf **< beibehalten >**. Was du einstellst, gilt für alle
+  Pads; was du so lässt, behält jedes Pad für sich, zum Beispiel 🔈 Musik
+  leiser oder 🅂 für sechs Pads auf einmal.
   Beschriftung und Taste bleiben bei jedem Pad.
-- Die Seitenpfeile, sichtbar ab einer zweiten Seite, schalten die Seiten um, **Strg + Alt + ← / →** ebenso. Ein Doppelklick auf den Seitennamen
+- Die Seitenpfeile, sichtbar ab einer zweiten Seite, schalten die Seiten um, **Strg + Alt + ← / →** ebenso; **Strg + Alt + 1** bis **4** springen direkt auf Seite 1 bis 4. Ein Doppelklick auf den Seitennamen
   benennt die Seite um. Das Größenfeld legt das Raster fest, zum Beispiel
   2 × 7. Ein kleineres Raster verliert nie ein Pad.
 - **🗂** exportiert oder importiert die Wand oder packt alle Pads auf eine
@@ -794,6 +839,45 @@ ein **OK** speichert beide Reiter. Eine Taste, die du auf einem Reiter
 anlernst, wird auf dem anderen sofort markiert, noch bevor etwas gespeichert
 ist.
 
+## 📝 Notizen
+
+![Das Notizblatt unter der Cartwall](../img/notes.png)
+
+Ein Blatt für deine eigenen Notizen, in einem Dock unter der Cartwall: die
+Paare, die du ansagen willst, ein Wunsch für später, worum der Veranstalter
+gebeten hat. **📝** in der Werkzeugleiste, links von ❔, oder
+**Strg + Umschalt + N** blendet es ein und aus.
+
+- **Strg + Umschalt + N** öffnet das Blatt und setzt die Tastatur hinein. Ist
+  das Blatt schon offen, landet die Tastatur dort; im Blatt selbst schließt
+  die Taste es wieder.
+- Jede Taste, die du ins Blatt tippst, bleibt dort: Die **Leertaste** setzt
+  ein Leerzeichen und startet oder pausiert keine Musik, **Entf**, **Strg + Z**
+  und **Strg + Y** wirken auf den Text, nicht auf die Decks. **Esc** gibt die
+  Tastatur an die Liste zurück, das Blatt bleibt offen.
+- **B** und **I** über dem Blatt oder **Strg + B** und **Strg + I** setzen
+  Text fett oder kursiv. Eingefügter Text kommt ohne Formatierung, außer er
+  enthält eine Markdown-Tabelle.
+- Eine Markdown-Tabelle erscheint als Tabelle: eine Zeile `| Tanz | Paare |`,
+  dann `|---|---|`, dann eine Zeile pro Reihe, eingefügt oder aus der Datei.
+  Ihre Zellen können fett und kursiv sein, und das Blatt speichert sie als
+  dieselbe Tabelle zurück.
+- **📥** neben **B** und **I** fügt eine Markdown- oder Textdatei (`.md`,
+  `.txt`) an der Schreibmarke ein; eine Datei, die du auf das Blatt ziehst,
+  ebenso. Nichts auf dem Blatt wird ersetzt, und **Strg + Z** nimmt den
+  Import zurück. **📤** oder **Strg + S** im Blatt exportiert das Blatt als
+  `.md`-Datei.
+- **🗑** neben 📤 leert das ganze Blatt, ohne dass etwas markiert sein muss.
+  Es fragt vorher nicht: **Strg + Z** holt die Notizen zurück.
+- Das Dock lässt sich an einen anderen Rand des Fensters ziehen oder als
+  eigenes Fenster herauslösen; **📌** rechts in seiner Knopfzeile holt es dann an
+  den Rand zurück, an dem es zuletzt angedockt war. Sein ✕ schließt es; die
+  App merkt sich, ob es eingeblendet war.
+- Das Blatt speichert sich kurz nachdem du aufhörst zu tippen und beim
+  Beenden. Es hat eine eigene Datei, `notepad.json`, in Markdown: **Strg + Z**
+  auf einem Deck nimmt nie eine Zeile weg, und jeder Texteditor kann die Datei
+  lesen. Ein [Hallenpaket](06-settings.md#hallenpaket) nimmt es mit.
+
 ## 📱 Die Handy-Fernbedienung
 
 Die Handy-Fernbedienung steuert das Pult aus dem Browser eines Handys, im
@@ -822,9 +906,8 @@ kannst du:
 
 ![Die Handy-Fernbedienung im Browser eines Handys](../img/phone-remote.png)
 
-**Zum Starten** klickst du **📱 Fernbedienung…** im Wiedergabe-Bereich
-oder **📱 Server starten** unter ⚙ Einstellungen ▸ ⚙ Allgemein. Das Fenster
-der Fernbedienung öffnet sich:
+**Zum Starten** klickst du **📱 Server starten** unter ⚙ Einstellungen ▸
+⚙ Allgemein. Das Fenster der Fernbedienung öffnet sich:
 
 - **● Läuft / ○ Gestoppt** mit **▶ Starten / ■ Stoppen**;
 - **Das Handy erreicht das Pult:** **Nur WLAN**, oder **WLAN und mobile Daten
@@ -852,10 +935,10 @@ der Knopf dann **📱 Server stoppen**.
 
 - Nur Handys im lokalen Netz kommen hinein, und nur mit der PIN. Falsche PINs
   sperren ein Handy eine Weile aus. Nach 30 falschen PINs aus dem ganzen Netz
-  binnen zehn Minuten sind neue Handys pausiert, aber nicht ausgesperrt: Eine
-  PIN alle 10 Sekunden wird weiter geprüft, dein eigenes neues Handy kommt
-  also binnen Sekunden hinein, auch während ein Fremder rät. Handys, die schon
-  drin sind, laufen weiter. Das Fernbedienungs-Fenster selbst sagt, dass die
+  binnen zehn Minuten kommt kein neues Handy mehr hinein, auch nicht mit der
+  richtigen PIN, bis du im Fernbedienungs-Fenster **Neue PIN** drückst; eine
+  4-stellige PIN hielte einen Fremden, der den ganzen Abend rät, nicht aus.
+  Handys, die schon drin sind, laufen bis dahin weiter. Das Fernbedienungs-Fenster selbst sagt, dass die
   PIN unverschlüsselt durchs WLAN geht.
 - Die PIN geht unverschlüsselt übers Netz (einfaches HTTP). Im eigenen Netz ist
   das in Ordnung. In einem offenen WLAN der Halle könnte sie jeder darin
@@ -888,7 +971,9 @@ in einem Posteingang, und du entscheidest.
   ihn von der Fläche aus;
 - den **Posteingang**: eine Zeile je Titel oder Wunsch, mit der Zahl, wie oft
   er kam. **⭐ Auf die Wunschliste** (oder ein Doppelklick) setzt einen Titel
-  auf die erste ⭐ Wunschliste; **✕ Verwerfen** nimmt eine Zeile heraus;
+  auf die erste ⭐ Wunschliste; **✕ Verwerfen** nimmt eine Zeile heraus.
+  Der Posteingang fasst bis zu 200 verschiedene Wünsche. Darüber hinaus
+  wird ein neuer abgewiesen, die schon darin zählen weiter hoch;
 - ein **Protokoll** dessen, was beim Server ankam.
 
 Solange Gäste wünschen können oder Wünsche warten, trägt die Statusleiste ein
@@ -924,15 +1009,26 @@ ein Makro-Keypad braucht dafür keinen Treiber.
 |---|---|
 | ⏯ Abspielen / Pause | **Strg + Umschalt + P** |
 | ⏭ Nächster Titel / ⏮ Vorheriger Titel | **Strg + Umschalt + → / ←** |
+| ⇤ Zurück an den Anfang (0:00) | **Strg + Umschalt + B** |
+| ⏪ / ⏩ 10 s zurück / vor | **Strg + Umschalt + J / L** |
+| 🔁 Diesen Titel wiederholen an / aus | **Strg + Umschalt + O** |
 | 🔉↓ Jetzt ausblenden | **Strg + Umschalt + F** |
 | 🛑 Ausblenden und halten | **Strg + Umschalt + H** |
-| 🔉 Musik absenken an / aus | **Strg + Umschalt + D** |
+| ☕ Ausblenden, dann die Pausenmusik | **Strg + Umschalt + U** |
+| 🔀 Jetzt in den nächsten Titel überblenden | **Strg + Umschalt + W** |
+| ⏱➕ Pause verlängern | **Strg + Umschalt + V** |
+| ⏭/✋ Automatisch weiter / manuell | **Strg + Umschalt + K** |
+| ⏱ Spieldauer kürzer / länger, 15 s pro Schritt | **Alt + Bild ↓ / Bild ↑** |
+| 🔉 Absenken, stumm, wieder voll | **Strg + Umschalt + D** |
 | 🔈 Nächsten Tanz ansagen an / aus | **Strg + Umschalt + A** |
 | 🔼 / 🔽 Musik lauter / leiser, 5 % pro Schritt | **Strg + Umschalt + ↑ / ↓** |
 | 🔼 / 🔽 Cartwall lauter / leiser, 5 % pro Schritt | **Strg + Alt + ↑ / ↓** |
 | ◀ / ▶ Vorherige / nächste Cartwall-Seite | **Strg + Alt + ← / →** |
+| 📄 Cartwall-Seite 1 … 4 | **Strg + Alt + 1 … 4** |
 | ⏫ / ⏬ Tempo schneller / langsamer, 0,1 % pro Schritt | **Strg + Umschalt + Bild ↑ / Bild ↓** |
 | 🎯 Tempo zurück auf ±0 % | **Strg + Umschalt + Pos1** |
+| 📌 Tempo festnageln an / aus | **Strg + Umschalt + I** |
+| TSO Tempo der Gruppe angleichen an / aus | **Strg + Umschalt + T** |
 | ⏹ Alle Pads stoppen | **Strg + Umschalt + X** |
 | ⏹ Alle Musik sofort stoppen, ohne Ausblenden | **Umschalt + Esc** |
 | 🎯 Wiedergabeliste 1–8 fokussieren | **Alt + 1** … **Alt + 8** |
@@ -975,8 +1071,14 @@ Fader steuern. Eingerichtet wird er unter ⚙ Einstellungen ▸ ⚙ Allgemein �
 Was er auslösen kann:
 
 - ⏯ Abspielen / Pause, ⏭ Nächster Titel, ⏮ Vorheriger Titel;
-- 🔉↓ Jetzt ausblenden, 🛑 Ausblenden und halten;
-- 🔉 Musik absenken an / aus, 🔈 Nächsten Tanz ansagen an / aus;
+- ⇤ Zurück an den Anfang (0:00), ⏪ 10 s zurück, ⏩ 10 s vor und
+  🔁 Diesen Titel wiederholen an / aus, wie auf der Player-Karte;
+- 🔉↓ Jetzt ausblenden, 🛑 Ausblenden und halten, 🔀 Jetzt in den nächsten Titel überblenden;
+- ☕ Ausblenden, dann die Pausenmusik und ⏱➕ Pause verlängern. Sie
+  wirken nur, solange ihr Knopf auf der Player-Karte zu sehen ist;
+- ⏭/✋ Automatisch weiter / manuell und ⏱ Spieldauer kürzer / länger,
+  der Schalter und das − / + des Wiedergabe-Bereichs;
+- 🔉 Absenken, stumm, wieder voll, 🔈 Nächsten Tanz ansagen an / aus;
 - 🔊 Musiklautstärke, über einen Fader oder einen Regler, und 🔼 / 🔽 Musik
   lauter / leiser in 5-%-Schritten, für Tasten;
 - 🎛 Cartwall-Lautstärke, über einen Fader oder einen Regler, und 🔼 / 🔽
@@ -987,6 +1089,10 @@ Was er auslösen kann:
   langsamer in 0,1-%-Schritten und 🎯 Tempo zurück auf ±0 %. Das Tempo
   ändert sich, sobald der Regler stillsteht, nicht bei jedem Schritt: so
   stockt die Musik nicht, während du drehst;
+- 📌 Tempo festnageln an / aus und TSO Tempo der Gruppe angleichen
+  an / aus, die beiden Schalter unter dem Tempo-Fader. TSO tut nichts
+  auf einer Party-Liste, wo 🛋 an seiner Stelle steht, und 📌 nichts,
+  solange TSO an ist;
 - 🎯 Wiedergabeliste 1–8 fokussieren und 🎯 Wunschliste 1–4 fokussieren: eine
   Taste pro Liste holt sie auf den Schirm und macht sie zur aktiven Liste.
   Die Ansicht wird breiter, wenn diese Wiedergabeliste verborgen ist, und es gehen

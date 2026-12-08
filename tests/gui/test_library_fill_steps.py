@@ -23,14 +23,14 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 
 from PySide6.QtWidgets import QApplication
 
-import gui.library_browser as library_browser
+import gui.library_fill as library_fill
 from gui.library_browser import LibraryBrowser
 from planner.models import MusicEntry
 from tests.qt_test_support import reap_widget
 
-_TITLE = 3
-FIRST = library_browser._FILL_FIRST
-CHUNK = library_browser._FILL_CHUNK
+TITLE = 3
+FIRST = library_fill.FILL_FIRST
+CHUNK = library_fill.FILL_CHUNK
 
 
 def _entries(n, name="Title"):
@@ -46,9 +46,9 @@ class FillStepsTest(unittest.TestCase):
     def setUp(self):
         self.b = LibraryBrowser()
         self.addCleanup(reap_widget, self.b)
-        self.t = self.b._table
+        self.t = self.b.table
         # No time budget: every later step writes exactly one chunk.
-        patcher = mock.patch.object(library_browser, "_FILL_BUDGET", 0.0)
+        patcher = mock.patch.object(library_fill, "FILL_BUDGET", 0.0)
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -61,7 +61,7 @@ class FillStepsTest(unittest.TestCase):
         return counts
 
     def titles(self):
-        return [self.t.item(r, _TITLE).text() for r in range(self.t.rowCount())]
+        return [self.t.item(r, TITLE).text() for r in range(self.t.rowCount())]
 
     def test_a_small_list_is_there_at_once(self):
         self.b._populate(_entries(FIRST))
@@ -71,7 +71,7 @@ class FillStepsTest(unittest.TestCase):
         n = FIRST + 2 * CHUNK + 7
         self.b._populate(_entries(n))
         self.assertEqual(self.t.rowCount(), FIRST, "only written rows exist")
-        self.assertEqual(self.t.item(FIRST - 1, _TITLE).text(), f"Title {FIRST - 1}")
+        self.assertEqual(self.t.item(FIRST - 1, TITLE).text(), f"Title {FIRST - 1}")
         self.assertEqual(self.pump(), [FIRST + CHUNK, FIRST + 2 * CHUNK, n])
         self.assertEqual(self.titles(), [f"Title {i}" for i in range(n)])
 

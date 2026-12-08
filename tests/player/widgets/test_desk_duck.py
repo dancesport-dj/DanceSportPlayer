@@ -82,7 +82,7 @@ class _Desk:
     def __init__(self, pct):
         self._settings = {"duck_pct": pct, "desk_fade_ms": 0}
         self._mix = OutputMix()
-        self._big_player = self._preview = self._presenter = None
+        self._big_player = self.preview = self.presenter = None
         self.applied = 0
 
     def _apply_volume(self):
@@ -112,7 +112,7 @@ class DuckLevelWindowTest(unittest.TestCase):
         seen = []
         card = SimpleNamespace(set_duck_level=seen.append)
         desk = _Desk(35)
-        desk._big_player = desk._preview = desk._presenter = card
+        desk._big_player = desk.preview = desk.presenter = card
         desk.apply_duck_level()
         self.assertEqual(seen, [35, 35, 35])
 
@@ -127,7 +127,7 @@ class DeskCycleTest(unittest.TestCase):
         card = SimpleNamespace(
             set_ducked=lambda on, muted=False: self.shown.append((on, muted)),
             set_duck_level=lambda pct: None)
-        self.desk._big_player = self.desk._preview = self.desk._presenter = card
+        self.desk._big_player = self.desk.preview = self.desk.presenter = card
 
     def test_full_then_duck_then_mute_then_full(self):
         mix = self.desk._mix
@@ -196,14 +196,14 @@ class DuckLevelDialogTest(unittest.TestCase):
         return dlg
 
     def test_it_shows_the_saved_level(self):
-        self.assertEqual(self.dialog({"duck_pct": 35})._duck_spin.value(), 35)
+        self.assertEqual(self.dialog({"duck_pct": 35}).duck_spin.value(), 35)
 
     def test_it_starts_at_a_tenth(self):
-        self.assertEqual(self.dialog({})._duck_spin.value(), 10)
+        self.assertEqual(self.dialog({}).duck_spin.value(), 10)
 
     def test_it_is_saved(self):
         dlg = self.dialog({})
-        dlg._duck_spin.setValue(40)
+        dlg.duck_spin.setValue(40)
         self.assertEqual(dlg.values()["duck_pct"], 40)
 
 
@@ -221,34 +221,34 @@ class _DuckButtonMixin:
     def test_the_button_stays_pressed_while_ducked(self):
         got = []
         self.w.duckPressed.connect(lambda: got.append(1))
-        self.w._duck_btn.click()
+        self.w.duck_btn.click()
         self.assertEqual(got, [1])
         self.w.set_ducked(True)                   # MainWindow reports back
-        self.assertTrue(self.w._duck_btn.isChecked())
+        self.assertTrue(self.w.duck_btn.isChecked())
 
     def test_it_comes_back_up_when_the_duck_ends(self):
         self.w.set_ducked(True)
         self.w.set_ducked(False)
-        self.assertFalse(self.w._duck_btn.isChecked())
+        self.assertFalse(self.w.duck_btn.isChecked())
 
     def test_its_tooltip_names_the_level(self):
         self.w.set_duck_level(35)
-        self.assertIn("35 %", self.w._duck_btn.toolTip())
+        self.assertIn("35 %", self.w.duck_btn.toolTip())
 
     def test_the_click_alone_does_not_leave_it_pressed(self):
         """A checkable button toggles itself on click — but the duck is only
         really on once MainWindow has applied it, so the click must hand the
         state straight back to `_ducked`."""
-        self.w._duck_btn.click()                  # nobody listening
-        self.assertFalse(self.w._duck_btn.isChecked())
+        self.w.duck_btn.click()                  # nobody listening
+        self.assertFalse(self.w.duck_btn.isChecked())
 
     def test_it_stays_pressed_while_muted(self):
         self.w.set_ducked(True, muted=True)
-        self.assertTrue(self.w._duck_btn.isChecked())
+        self.assertTrue(self.w.duck_btn.isChecked())
 
     def test_each_state_has_its_own_icon(self):
         def look():
-            return self.w._duck_btn.icon().pixmap(16, 16).toImage()
+            return self.w.duck_btn.icon().pixmap(16, 16).toImage()
         full = look()
         self.w.set_ducked(True)
         duck = look()
@@ -262,11 +262,11 @@ class _DuckButtonMixin:
 
     def test_its_tooltip_names_the_mute_step(self):
         self.w.set_duck_level(35)
-        self.assertIn("mute", self.w._duck_btn.toolTip())
+        self.assertIn("mute", self.w.duck_btn.toolTip())
 
     def test_it_names_the_default_level_before_any_setting(self):
         """No left-over "20 %" from before the level became a setting."""
-        self.assertIn(f"{DESK_DUCK_PCT} %", self.w._duck_btn.toolTip())
+        self.assertIn(f"{DESK_DUCK_PCT} %", self.w.duck_btn.toolTip())
 
 
 class BigPlayerDuckTest(_DuckButtonMixin, unittest.TestCase):
@@ -276,15 +276,15 @@ class BigPlayerDuckTest(_DuckButtonMixin, unittest.TestCase):
 
     def test_the_readout_says_duck_or_mute(self):
         self.w.set_ducked(True)
-        self.assertEqual(self.w._vol_lbl.text(), "duck")
+        self.assertEqual(self.w.vol_lbl.text(), "duck")
         self.w.set_ducked(True, muted=True)
-        self.assertEqual(self.w._vol_lbl.text(), "mute")
+        self.assertEqual(self.w.vol_lbl.text(), "mute")
         self.w.set_ducked(False)
-        self.assertTrue(self.w._vol_lbl.text().endswith("%"))
+        self.assertTrue(self.w.vol_lbl.text().endswith("%"))
 
     def _fill(self):
         """The colour of the pressed button's face, above its icon."""
-        btn = self.w._duck_btn
+        btn = self.w.duck_btn
         btn.resize(40, 28)
         return btn.grab().toImage().pixelColor(20, 3).name()
 
@@ -322,21 +322,21 @@ class _WiredDesk:
         self._settings = {"duck_pct": pct, "desk_fade_ms": 0}
         self._mix = OutputMix()
         self._mix.set_base(base)
-        self._presenter = None
-        self._cart_voices = None
-        self._vol_save_timer = SimpleNamespace(start=lambda: None)
+        self.presenter = None
+        self.cart_voices = None
+        self.vol_save_timer = SimpleNamespace(start=lambda: None)
         self._big_player = BigPlayerWidget(
             QMediaPlayer(), get_vol=lambda: self._mix.base,
             set_vol=self._set_base_volume)
-        self._preview = PreviewOverlay(
+        self.preview = PreviewOverlay(
             QMediaPlayer(), QAudioOutput(), get_vol=lambda: self._mix.base,
             set_vol=self._set_base_volume)
-        for w in (self._big_player, self._preview):
+        for w in (self._big_player, self.preview):
             w.duckPressed.connect(self._cycle_desk_duck)
             w.duckLifted.connect(self._lift_desk_duck)
             w.set_duck_level(pct)
         self._big_player.set_volume_value(base)
-        self._preview._vol.setValue(round(base * 100))
+        self.preview.vol.setValue(round(base * 100))
 
     def _cue_player(self):
         return None
@@ -363,32 +363,32 @@ class DuckMovesTheSliderTest(unittest.TestCase):
     def setUp(self):
         self.desk = _WiredDesk()
         self.addCleanup(reap_widget, self.desk._big_player)
-        self.addCleanup(reap_widget, self.desk._preview)
+        self.addCleanup(reap_widget, self.desk.preview)
         self.card = self.desk._big_player
-        self.overlay = self.desk._preview
+        self.overlay = self.desk.preview
 
     def sliders(self):
-        return self.card._vol.value(), self.overlay._vol.value()
+        return self.card.vol.value(), self.overlay.vol.value()
 
     def test_the_duck_brings_both_sliders_down(self):
-        self.card._duck_btn.click()
+        self.card.duck_btn.click()
         self.assertEqual(self.sliders(), (8, 8))
 
     def test_at_full_volume_it_is_the_duck_level_itself(self):
         self.desk._set_base_volume(1.0)
-        self.card._duck_btn.click()
-        self.assertEqual(self.card._vol.value(), 10)
+        self.card.duck_btn.click()
+        self.assertEqual(self.card.vol.value(), 10)
 
     def test_the_mute_step_goes_to_zero(self):
-        self.card._duck_btn.click()
-        self.card._duck_btn.click()
+        self.card.duck_btn.click()
+        self.card.duck_btn.click()
         self.assertEqual(self.sliders(), (0, 0))
 
     def test_the_third_press_brings_them_back(self):
         for _ in range(3):
-            self.card._duck_btn.click()
+            self.card.duck_btn.click()
         self.assertEqual(self.sliders(), (80, 80))
-        self.assertEqual(self.card._vol_lbl.text(), "80%")
+        self.assertEqual(self.card.vol_lbl.text(), "80%")
 
     def test_a_new_master_moves_the_mini_player_slider_at_once(self):
         """The big player's slider (or the controller) moves the master while
@@ -405,31 +405,31 @@ class DuckMovesTheSliderTest(unittest.TestCase):
         self.addCleanup(reap_widget, view)
         self.desk._cue_player = lambda: SimpleNamespace(view=view)
         self.desk._set_base_volume(0.3)
-        self.assertEqual(view._vol.value(), 30)
-        view._vol.setValue(55)
+        self.assertEqual(view.vol.value(), 30)
+        view.vol.setValue(55)
         self.assertAlmostEqual(self.desk._mix.base, 0.55)
-        self.assertEqual(self.card._vol.value(), 55)
+        self.assertEqual(self.card.vol.value(), 55)
 
     def test_the_duck_leaves_the_master_alone(self):
-        self.card._duck_btn.click()
+        self.card.duck_btn.click()
         self.assertAlmostEqual(self.desk._mix.base, 0.8)
-        self.card._duck_btn.click()
+        self.card.duck_btn.click()
         self.assertAlmostEqual(self.desk._mix.base, 0.8)
 
     def test_the_readout_still_says_duck_and_mute(self):
-        self.card._duck_btn.click()
-        self.assertEqual(self.card._vol_lbl.text(), "duck")
-        self.card._duck_btn.click()
-        self.assertEqual(self.card._vol_lbl.text(), "mute")
+        self.card.duck_btn.click()
+        self.assertEqual(self.card.vol_lbl.text(), "duck")
+        self.card.duck_btn.click()
+        self.assertEqual(self.card.vol_lbl.text(), "mute")
 
     def test_a_duck_level_from_the_settings_counts(self):
         self.desk._settings["duck_pct"] = 50
         self.desk.apply_duck_level()
-        self.card._duck_btn.click()
+        self.card.duck_btn.click()
         self.assertEqual(self.sliders(), (40, 40))
 
     def test_a_new_level_moves_a_running_duck(self):
-        self.card._duck_btn.click()
+        self.card.duck_btn.click()
         self.desk._settings["duck_pct"] = 50
         self.desk.apply_duck_level()
         self.assertEqual(self.sliders(), (40, 40))
@@ -438,53 +438,53 @@ class DuckMovesTheSliderTest(unittest.TestCase):
         """It takes its value afresh on every show."""
         table = QTableView()
         self.addCleanup(reap_widget, table)
-        self.card._duck_btn.click()
-        self.card._duck_btn.click()
+        self.card.duck_btn.click()
+        self.card.duck_btn.click()
         self.overlay.show_for(table, 0, "Titel")
-        self.assertEqual(self.overlay._vol.value(), 0)
+        self.assertEqual(self.overlay.vol.value(), 0)
         self.assertTrue(self.overlay._muted, "showing it is no change of state")
 
     def test_a_master_set_elsewhere_stays_ducked_on_the_slider(self):
         """🎛 A controller fader moves the master during a duck."""
-        self.card._duck_btn.click()
+        self.card.duck_btn.click()
         self.desk._set_base_volume(0.5)
-        self.assertEqual(self.card._vol.value(), 5)
-        self.assertEqual(self.card._vol_lbl.text(), "duck")
+        self.assertEqual(self.card.vol.value(), 5)
+        self.assertEqual(self.card.vol_lbl.text(), "duck")
 
     def test_the_hand_on_a_ducked_slider_ends_the_duck(self):
-        self.card._duck_btn.click()
-        self.card._vol.setValue(30)
+        self.card.duck_btn.click()
+        self.card.vol.setValue(30)
         self.assertEqual(self.sliders()[0], 30)
         self.assertAlmostEqual(self.desk.heard(), 0.3)
         self.assertEqual(self.desk._mix.desk, 1.0)
-        self.assertFalse(self.card._duck_btn.isChecked())
-        self.assertEqual(self.card._vol_lbl.text(), "30%")
+        self.assertFalse(self.card.duck_btn.isChecked())
+        self.assertEqual(self.card.vol_lbl.text(), "30%")
 
     def test_the_hand_on_a_muted_slider_ends_the_mute(self):
-        self.card._duck_btn.click()
-        self.card._duck_btn.click()
-        self.card._vol.setValue(30)
+        self.card.duck_btn.click()
+        self.card.duck_btn.click()
+        self.card.vol.setValue(30)
         self.assertAlmostEqual(self.desk.heard(), 0.3)
         self.assertFalse(self.desk._mix.desk_muted)
-        self.assertEqual(self.card._vol_lbl.text(), "30%")
+        self.assertEqual(self.card.vol_lbl.text(), "30%")
 
     def test_the_hand_on_the_overlay_does_the_same(self):
-        self.overlay._duck_btn.click()
-        self.overlay._vol.setValue(30)
+        self.overlay.duck_btn.click()
+        self.overlay.vol.setValue(30)
         self.assertAlmostEqual(self.desk.heard(), 0.3)
         self.assertEqual(self.sliders(), (30, 30))
-        self.assertFalse(self.overlay._duck_btn.isChecked())
+        self.assertFalse(self.overlay.duck_btn.isChecked())
 
     def test_the_plus_button_counts_as_a_hand(self):
-        self.card._duck_btn.click()
-        self.card._vol_up_btn.click()
-        self.assertEqual(self.card._vol.value(), 8 + VOL_STEP)
+        self.card.duck_btn.click()
+        self.card.vol_up_btn.click()
+        self.assertEqual(self.card.vol.value(), 8 + VOL_STEP)
         self.assertEqual(self.desk._mix.desk, 1.0)
 
     def test_a_hand_without_a_duck_lifts_nothing(self):
         lifted = []
         self.card.duckLifted.connect(lambda: lifted.append(1))
-        self.card._vol.setValue(30)
+        self.card.vol.setValue(30)
         self.assertEqual(lifted, [])
         self.assertAlmostEqual(self.desk._mix.base, 0.3)
 
@@ -494,7 +494,7 @@ class DuckLiftedWiringTest(unittest.TestCase):
 
     def test_both_players_are_connected(self):
         source = Path(dancesport_gui.__file__).read_text(encoding="utf-8")
-        self.assertIn("self._preview.duckLifted.connect(self._lift_desk_duck)", source)
+        self.assertIn("self.preview.duckLifted.connect(self._lift_desk_duck)", source)
         self.assertIn("self._big_player.duckLifted.connect(self._lift_desk_duck)", source)
 
 
@@ -545,12 +545,15 @@ class _PullDesk(_WiredDesk):
     def _fade_in_level(self):
         return False   # nor fading in
 
+    def _ramp_elapsed_ms(self):
+        return OutputMix.step_ms   # one tick per step: the ramp is stepped here, not timed
+
     def __init__(self, base=0.8):
         super().__init__(base=base)
-        self._ramp_timer = SimpleNamespace(
+        self.ramp_timer = SimpleNamespace(
             isActive=lambda: False, start=lambda: None, stop=lambda: None)
-        self._player = None
-        self._audio_out = None
+        self.player = None
+        self.audio_out = None
 
     def settle(self):
         while not self._mix.settled:
@@ -569,12 +572,12 @@ class PadPullMovesTheSliderTest(unittest.TestCase):
     def setUp(self):
         self.desk = _PullDesk()
         self.addCleanup(reap_widget, self.desk._big_player)
-        self.addCleanup(reap_widget, self.desk._preview)
+        self.addCleanup(reap_widget, self.desk.preview)
         self.card = self.desk._big_player
-        self.overlay = self.desk._preview
+        self.overlay = self.desk.preview
 
     def sliders(self):
-        return self.card._vol.value(), self.overlay._vol.value()
+        return self.card.vol.value(), self.overlay.vol.value()
 
     def test_a_pad_brings_both_sliders_down_and_lifts_them_again(self):
         self.desk._set_duck_reason("cartwall", True)
@@ -587,7 +590,7 @@ class PadPullMovesTheSliderTest(unittest.TestCase):
     def test_the_slider_walks_with_the_ramp(self):
         self.desk._set_duck_reason("cartwall", True)
         self.desk._step_volume_ramp()
-        first = self.card._vol.value()
+        first = self.card.vol.value()
         self.assertLess(first, 80)
         self.assertGreater(first, 8)
 
@@ -609,7 +612,7 @@ class PadPullMovesTheSliderTest(unittest.TestCase):
         self.desk._set_duck_reason("announce", True)
         self.desk._set_duck_reason("cartwall", True)
         self.desk.settle()
-        self.assertLess(self.card._vol.value(), 80)
+        self.assertLess(self.card.vol.value(), 80)
         self.desk._set_duck_reason("cartwall", False)
         self.desk._set_duck_reason("announce", False)
         self.desk.settle()
@@ -626,7 +629,7 @@ class PadPullMovesTheSliderTest(unittest.TestCase):
         not 50 under the pad's pull."""
         self.desk._set_duck_reason("cartwall", True)
         self.desk.settle()
-        self.card._vol.setValue(50)
+        self.card.vol.setValue(50)
         self.assertAlmostEqual(self.desk._mix.base, 0.5)
         self.assertEqual(self.desk._mix.duck, 1.0)
         self.assertAlmostEqual(self.desk.heard_with_pull(), 0.5)
@@ -635,7 +638,7 @@ class PadPullMovesTheSliderTest(unittest.TestCase):
     def test_the_override_holds_while_the_pad_plays(self):
         self.desk._set_duck_reason("cartwall", True)
         self.desk.settle()
-        self.card._vol.setValue(50)
+        self.card.vol.setValue(50)
         self.desk.settle()
         self.assertEqual(self.desk._mix.duck, 1.0)
         self.assertEqual(self.sliders(), (50, 50))
@@ -643,14 +646,14 @@ class PadPullMovesTheSliderTest(unittest.TestCase):
     def test_the_overlay_slider_overrides_it_too(self):
         self.desk._set_duck_reason("cartwall", True)
         self.desk.settle()
-        self.overlay._vol.setValue(40)
+        self.overlay.vol.setValue(40)
         self.assertEqual(self.desk._mix.duck, 1.0)
         self.assertAlmostEqual(self.desk._mix.base, 0.4)
 
     def test_the_next_pad_pulls_again_after_an_override(self):
         self.desk._set_duck_reason("cartwall", True)
         self.desk.settle()
-        self.card._vol.setValue(50)
+        self.card.vol.setValue(50)
         self.desk._set_duck_reason("cartwall", False)
         self.desk.settle()
         self.desk._set_duck_reason("cartwall", True)
@@ -658,14 +661,14 @@ class PadPullMovesTheSliderTest(unittest.TestCase):
         self.assertEqual(self.sliders(), (5, 5))
 
     def test_a_hand_without_a_pull_leaves_the_mix_alone(self):
-        self.card._vol.setValue(30)
+        self.card.vol.setValue(30)
         self.assertFalse(self.desk._mix.duck_overridden)
         self.assertEqual(self.desk._mix.duck, 1.0)
 
     def test_the_readout_is_the_heard_percent_not_duck(self):
         self.desk._set_duck_reason("cartwall", True)
         self.desk.settle()
-        self.assertEqual(self.card._vol_lbl.text(), "8%")
+        self.assertEqual(self.card.vol_lbl.text(), "8%")
 
     def test_the_overlay_opens_on_what_is_heard(self):
         table = QTableView()
@@ -673,10 +676,10 @@ class PadPullMovesTheSliderTest(unittest.TestCase):
         self.desk._set_duck_reason("cartwall", True)
         self.desk.settle()
         self.overlay.show_for(table, 0, "Titel")
-        self.assertEqual(self.overlay._vol.value(), 8)
+        self.assertEqual(self.overlay.vol.value(), 8)
 
     def test_a_master_set_elsewhere_stays_pulled_on_the_slider(self):
         self.desk._set_duck_reason("cartwall", True)
         self.desk.settle()
         self.desk._set_base_volume(0.5)
-        self.assertEqual(self.card._vol.value(), 5)
+        self.assertEqual(self.card.vol.value(), 5)

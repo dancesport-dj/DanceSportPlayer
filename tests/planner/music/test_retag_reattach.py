@@ -18,25 +18,20 @@ from pathlib import Path
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_retag_"))
 
-from planner.music.db import (
-    AUDIO_FEAT_DIM,
-    FP_SAMPLE,
-    AudioCache,
-    AudioFeatures,
-    _db,
-    fingerprints,
-    tag_offsets,
-)
+from planner.music.analysis import AUDIO_FEAT_DIM, AudioFeatures
+from planner.music.audio_cache import AudioCache
+from planner.music.db import FP_SAMPLE, db, fingerprints, tag_offsets
+from planner.music.embeddings import EmbeddingStore
 from tests.db_support import use_scratch_db
 
-_AUDIO = bytes(range(256)) * 2048          # 512 KB of "music", stable across runs
+AUDIO = bytes(range(256)) * 2048          # 512 KB of "music", stable across runs
 
 
 def _synchsafe_bytes(n: int) -> bytes:
     return bytes(((n >> 21) & 0x7f, (n >> 14) & 0x7f, (n >> 7) & 0x7f, n & 0x7f))
 
 
-def _mp3(audio: bytes = _AUDIO, front: int = 0, id3v1: bytes = b"") -> bytes:
+def _mp3(audio: bytes = AUDIO, front: int = 0, id3v1: bytes = b"") -> bytes:
     """A file shaped like an MP3: [ID3v2 tag] audio [ID3v1 block]."""
     head = b"ID3\x04\x00\x00" + _synchsafe_bytes(front) + b"T" * front if front else b""
     return head + audio + id3v1
@@ -50,7 +45,7 @@ class TagOffsetsTest(unittest.TestCase):
     """What counts as tag, from the two byte windows the fingerprint already reads."""
 
     def test_an_untagged_file_is_all_audio(self):
-        self.assertEqual(tag_offsets(_AUDIO[:64], _AUDIO[-64:]), (0, 0))
+        self.assertEqual(tag_offsets(AUDIO[:64], AUDIO[-64:]), (0, 0))
 
     def test_the_id3v2_size_is_read_synchsafe(self):
         blob = _mp3(front=300)
@@ -78,7 +73,7 @@ class AudioFingerprintTest(unittest.TestCase):
 
     def test_the_content_fingerprint_is_the_one_the_database_already_holds(self):
         """Changing how it is computed would orphan every cached row at once."""
-        blob = _AUDIO * 3
+        blob = AUDIO * 3
         p = self._write("plain.mp3", blob)
         h = hashlib.sha1()
         h.update(str(len(blob)).encode())
@@ -112,14 +107,14 @@ class AudioFingerprintTest(unittest.TestCase):
         """Between 256 and 512 KB only the head was hashed: an ID3v1 edit that
         keeps the size kept the key, and the scan cache its stale tags
         (BUG_REVIEW B6.3)."""
-        audio = _AUDIO[:300 * 1024]
+        audio = AUDIO[:300 * 1024]
         old = self._write("j1.mp3", _mp3(audio, id3v1=_v1(b"Old comment")))
         new = self._write("j2.mp3", _mp3(audio, id3v1=_v1(b"New comment")))
         self.assertNotEqual(fingerprints(old)[0], fingerprints(new)[0])
         self.assertEqual(fingerprints(old)[1], fingerprints(new)[1])
 
     def test_a_file_within_the_head_sample_keeps_the_key_it_has(self):
-        blob = _AUDIO[:100 * 1024]
+        blob = AUDIO[:100 * 1024]
         p = self._write("small.mp3", blob)
         h = hashlib.sha1()
         h.update(str(len(blob)).encode())
@@ -127,8 +122,8 @@ class AudioFingerprintTest(unittest.TestCase):
         self.assertEqual(fingerprints(p)[0], f"{len(blob)}_{h.hexdigest()[:20]}")
 
     def test_different_music_gets_a_different_audio_fingerprint(self):
-        one = self._write("one.mp3", _mp3(_AUDIO, front=64))
-        two = self._write("two.mp3", _mp3(_AUDIO[::-1], front=64))
+        one = self._write("one.mp3", _mp3(AUDIO, front=64))
+        two = self._write("two.mp3", _mp3(AUDIO[::-1], front=64))
         self.assertNotEqual(fingerprints(one)[1], fingerprints(two)[1])
 
     def test_a_tag_size_past_the_end_of_the_file_is_not_believed(self):
@@ -136,8 +131,8 @@ class AudioFingerprintTest(unittest.TestCase):
         zero audio, so every such file got the same fingerprint — and with it
         one another's features, loudness and tag edits."""
         broken = b"ID3\x04\x00\x00" + _synchsafe_bytes(50_000_000)
-        one = self._write("one.mp3", broken + _AUDIO)
-        two = self._write("two.mp3", broken + _AUDIO[::-1])
+        one = self._write("one.mp3", broken + AUDIO)
+        two = self._write("two.mp3", broken + AUDIO[::-1])
         self.assertNotEqual(fingerprints(one)[1], fingerprints(two)[1])
 
 
@@ -157,7 +152,7 @@ class ReattachTest(unittest.TestCase):
         self.dir = Path(tempfile.mkdtemp(prefix="dp_retag_c_"))
         # Own music per test: tracks that really share their audio share their
         # analysis, which is the whole feature — but it would leak between tests.
-        self.audio = self.id().encode().ljust(64, b"-") + _AUDIO
+        self.audio = self.id().encode().ljust(64, b"-") + AUDIO
         self.track = self.dir / "song.mp3"
         self.track.write_bytes(_mp3(self.audio, front=120, id3v1=_v1(b"Old Title")))
 
@@ -183,6 +178,30 @@ class ReattachTest(unittest.TestCase):
         self.assertAlmostEqual(self.cache.get_lufs(self.track), -14.5)
         self.assertAlmostEqual(self.cache.get_noise_floor(self.track), -61.0)
 
+    def test_an_open_embedding_store_sees_the_vector_under_the_new_key(self):
+        """The rows were copied, but the store's in-memory mirror kept only the
+        old key, so the track counted as not indexed and was embedded again."""
+        store = EmbeddingStore(self.cache)
+        old_fp = self.cache.fingerprint(self.track)
+        store.put(old_fp, "chroma", [1.0, 2.0, 3.0])
+        self.assertTrue(store.has(old_fp, "chroma"))     # the mirror is loaded
+        self._retag(self.track)
+        new_fp = self.cache.fingerprint(self.track)
+        self.assertNotEqual(new_fp, old_fp)
+        self.assertTrue(store.has(new_fp, "chroma"))
+        self.assertEqual(list(store.get_by_fp(new_fp, "chroma")), [1.0, 2.0, 3.0])
+
+    def test_an_open_store_s_key_set_sees_the_new_key_too(self):
+        store = EmbeddingStore(self.cache)
+        old_fp = self.cache.fingerprint(self.track)
+        store.put(old_fp, "mert", [0.5])
+        store.save()
+        keys_only = EmbeddingStore(self.cache)
+        self.assertIn(old_fp, keys_only.fps("mert"))     # keys read, no mirror
+        self._retag(self.track)
+        new_fp = self.cache.fingerprint(self.track)
+        self.assertIn(new_fp, keys_only.fps("mert"))
+
     def test_a_replaced_file_does_not_inherit_the_old_analysis(self):
         """Different music at the same path — attaching would be a wrong BPM."""
         self.cache.put(self.track, _features(120.0))
@@ -193,8 +212,8 @@ class ReattachTest(unittest.TestCase):
         """`ensure_audio_fp` is the one pass an old library needs."""
         self.cache.put(self.track, _features(60.0))
         fp = self.cache.fingerprint(self.track)
-        _db().execute("DELETE FROM audio_fps WHERE fp = ?", (fp,))
-        self.cache._afp.pop(fp, None)
+        db().execute("DELETE FROM audio_fps WHERE fp = ?", (fp,))
+        self.cache.afp.pop(fp, None)
 
         self.assertTrue(self.cache.ensure_audio_fp(self.track))
         self.assertFalse(self.cache.ensure_audio_fp(self.track))   # already on record
@@ -206,6 +225,19 @@ class ReattachTest(unittest.TestCase):
         fp = self.cache.fingerprint(self.track)
         self.assertIn(fp, self.cache.audio_fp_keys())
 
+    def test_a_fingerprint_taken_meanwhile_on_another_thread_breaks_nothing(self):
+        """Playback hashes files on its own thread. Walking `afp` for every new
+        file (O(n) each) raised "dictionary changed size during iteration"
+        when that thread wrote to it, and only OSError was caught."""
+        class Written(dict):
+            def items(self):
+                raise RuntimeError("dictionary changed size during iteration")
+        cache = AudioCache()
+        cache.afp = Written()
+        cache.put(self.track, _features(90.0))
+        self._retag(self.track)
+        self.assertEqual(cache.get(self.track).bpm, 90.0)
+
     def test_nothing_to_re_attach_is_not_an_error(self):
         fresh = self.dir / "never-seen.mp3"
         fresh.write_bytes(_mp3(self.audio[100:], front=64))
@@ -216,8 +248,8 @@ class AudioFingerprintLookupTest(unittest.TestCase):
     """`AudioCache.audio_fingerprint`: what a copy on another drive is matched by."""
 
     def setUp(self):
-        import planner.music.db as pdb
-        self.pdb = pdb
+        import planner.music.audio_cache as cache_module
+        self.cache_module = cache_module
         self.dir = Path(tempfile.mkdtemp(prefix="dp_afp_"))
         use_scratch_db(self, self.dir / "scratch.db")
 
@@ -236,26 +268,26 @@ class AudioFingerprintLookupTest(unittest.TestCase):
     def test_different_music_does_not_share_it(self):
         cache = AudioCache()
         a = self._file("a.mp3", _mp3())
-        b = self._file("b.mp3", _mp3(_AUDIO[::-1]))
+        b = self._file("b.mp3", _mp3(AUDIO[::-1]))
         self.assertNotEqual(cache.audio_fingerprint(a), cache.audio_fingerprint(b))
 
     def test_a_later_session_reads_it_off_the_database(self):
         c = self._file("c.mp3", _mp3(front=120))
         want = AudioCache().audio_fingerprint(c)
-        real = self.pdb.fingerprints
+        real = self.cache_module.fingerprints
 
         def no_read(_path):
             raise AssertionError("the file was read again")
-        self.pdb.fingerprints = no_read
-        self.addCleanup(setattr, self.pdb, "fingerprints", real)
+        self.cache_module.fingerprints = no_read
+        self.addCleanup(setattr, self.cache_module, "fingerprints", real)
         self.assertEqual(AudioCache().audio_fingerprint(c), want)
 
     def test_a_file_hashed_before_the_table_existed_gets_one_now(self):
         cache = AudioCache()
         c = self._file("c.mp3", _mp3(front=120))
         fp = cache.fingerprint(c)
-        want = cache._afp.pop(fp)
-        _db().execute("DELETE FROM audio_fps WHERE fp = ?", (fp,))
+        want = cache.afp.pop(fp)
+        db().execute("DELETE FROM audio_fps WHERE fp = ?", (fp,))
         self.assertEqual(cache.audio_fingerprint(c), want)
 
     def test_a_missing_file_has_none(self):

@@ -53,7 +53,7 @@ class StoreTest(_ScratchDb):
 
     def test_the_row_follows_a_retag(self):
         """Its table is one of those `reattach_retagged` re-keys."""
-        self.assertIn("tag_edits", pdb._FP_TABLES)
+        self.assertIn("tag_edits", pdb.FP_TABLES)
 
 
 class ApplyTest(unittest.TestCase):
@@ -105,24 +105,25 @@ class LibraryTest(_ScratchDb):
 
     def test_the_library_lays_the_edits_over_its_entries(self):
         tag_edits.save("fpX", {"rating": 5})
-        self.lib.apply_tag_edits(self.cache)
+        self.lib._apply_tag_edits(self.cache)
         self.assertEqual(self.e.rating, 5)
 
     def test_a_track_never_fingerprinted_keeps_its_file_values(self):
         tag_edits.save("fpX", {"rating": 5})
-        self.lib.apply_tag_edits(_Cache({}))
+        self.lib._apply_tag_edits(_Cache({}))
         self.assertEqual(self.e.rating, 2)
 
     def test_re_reading_the_tags_keeps_the_edit(self):
         """🔄 Re-read tags takes the file's new values, the edit still wins."""
         from unittest import mock
         tag_edits.save("fpX", {"rating": 5})
-        self.lib.apply_tag_edits(self.cache)
+        self.lib._apply_tag_edits(self.cache)
         fresh = _entry(rating=3, classes_ok=["C"])
         sc = mock.Mock()
-        sc._cache = self.cache
+        sc.cache = self.cache
         with mock.patch.object(self.lib, "_get_scan_cache", return_value=sc), \
-             mock.patch.object(self.lib, "_make_entry", return_value=fresh):
+             mock.patch.object(self.lib, "_make_entry", return_value=fresh), \
+             mock.patch("planner.music.library.read_tags_once", return_value=(None, 0)):
             self.lib.rescan_tags(self.e, self.cache)
         self.assertEqual((self.e.rating, self.e.classes_ok), (5, ["C"]))
         self.assertEqual(self.e.tag_edits, {"rating": 3})
@@ -243,7 +244,7 @@ class DbFieldsTest(_ScratchDb):
         import sqlite3
         conn = sqlite3.connect(":memory:")
         conn.execute("CREATE TABLE tag_edits (fp TEXT PRIMARY KEY, rating INTEGER)")
-        pdb._migrate_tag_edits_db_fields(conn)
+        pdb.migrate_tag_edits_db_fields(conn)
         cols = {r[1] for r in conn.execute("PRAGMA table_info(tag_edits)")}
         self.assertLessEqual(set(tag_edits.DB_FIELDS), cols)
 

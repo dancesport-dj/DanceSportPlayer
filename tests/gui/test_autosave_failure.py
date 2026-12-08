@@ -48,7 +48,7 @@ class SaveStateNowTest(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
         self.win = gui.MainWindow()
-        self.win._loading_dlg.accept()
+        self.win.loading_dlg.accept()
         self.addCleanup(reap_widget, self.win)
         # Something worth saving, so _autosave_playlist really writes.
         self.win._build_env = lambda: {"version": 4, "day_tab_keep": "x"}

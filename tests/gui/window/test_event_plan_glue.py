@@ -8,6 +8,7 @@ every later question start from them. A run the AI's limit held back offers to
 wait and asks again by itself, about those competitions only.
 """
 
+import contextlib
 import os
 import shutil
 import tempfile
@@ -27,7 +28,7 @@ from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 from gui.decks.deck_set import DeckSet
 from gui.window.main_generate import GenerateMixin
 from planner import config as planner_config
-from planner.event import event_plan
+from planner.event import event_refine
 from planner.event.competition import parse_competition_schedule
 
 
@@ -36,9 +37,9 @@ class FakeWindow(GenerateMixin, QObject):
     def __init__(self):
         QObject.__init__(self)
         self.shown = []
-        self._ai_log = mock.Mock()
-        self._library = types.SimpleNamespace(lib=object())
-        self._grid = types.SimpleNamespace()
+        self.ai_log = mock.Mock()
+        self.library = types.SimpleNamespace(lib=object())
+        self.grid = types.SimpleNamespace()
         self.runs = []
         self.store = mock.Mock()
 
@@ -51,13 +52,13 @@ class FakeWindow(GenerateMixin, QObject):
     def _play_or_stop(self, path, start=True):
         pass
 
-    def _prehear(self, path):
+    def prehear(self, path):
         pass
 
     def _seek(self, delta_ms):
         pass
 
-    def _prehear_seek(self, delta_ms):
+    def prehear_seek(self, delta_ms):
         pass
 
     def _embedding_store(self):
@@ -79,7 +80,7 @@ class EventGlueTest(unittest.TestCase):
         self.win = FakeWindow()
         self.addCleanup(self.win.deleteLater)
         self.cands = _cands(["HGR S STD", "SEN I S STD"])
-        self.describe = mock.patch.object(event_plan, "describe_result",
+        self.describe = mock.patch.object(event_refine, "describe_result",
                                           return_value="summary")
         self.describe.start()
         self.addCleanup(self.describe.stop)
@@ -88,39 +89,39 @@ class EventGlueTest(unittest.TestCase):
         self.addCleanup(compare.stop)
 
     def done(self, result, answer=QMessageBox.StandardButton.Yes):
-        with mock.patch("gui.window.main_event.QMessageBox") as box:
+        with mock.patch("shared.ask.QMessageBox") as box:
             box.StandardButton = QMessageBox.StandardButton
             box.question.return_value = answer
             self.win._on_event_plan_done(result, self.cands)
         return box
 
     def test_the_plan_is_kept_and_summed_up(self):
-        result = event_plan.RefineResult({"variety": []})
+        result = event_refine.RefineResult({"variety": []})
         box = self.done(result)
-        self.assertIs(self.win._event_result, result)
-        self.assertIs(self.win._event_cands, self.cands)
-        self.win._ai_log.add_step.assert_called_once_with("note", "The plan", "summary")
-        self.win._ai_log.finish.assert_called_once()
+        self.assertIs(self.win.event_result, result)
+        self.assertIs(self.win.event_cands, self.cands)
+        self.win.ai_log.add_step.assert_called_once_with("note", "The plan", "summary")
+        self.win.ai_log.finish.assert_called_once()
         box.question.assert_not_called()
 
     def test_the_plan_opens_side_by_side(self):
-        result = event_plan.RefineResult({"variety": []})
+        result = event_refine.RefineResult({"variety": []})
         self.done(result)
         self.compare.assert_called_once_with(result, self.cands, self.win,
-                                             play_cb=self.win._prehear,
-                                             seek_cb=self.win._prehear_seek)
-        dlg = self.win._event_compare
+                                             play_cb=self.win.prehear,
+                                             seek_cb=self.win.prehear_seek)
+        dlg = self.win.event_compare
         dlg.continueRequested.connect.assert_called_once_with(
             self.win._continue_event_plan)
         dlg.applyRequested.connect.assert_called_once_with(self.win._apply_event_plan)
         dlg.show.assert_called_once()
 
     def test_the_answer_to_asking_again_updates_the_window(self):
-        self.done(event_plan.RefineResult({"variety": []}))
-        again = event_plan.RefineResult({"variety": []})
+        self.done(event_refine.RefineResult({"variety": []}))
+        again = event_refine.RefineResult({"variety": []})
         self.done(again)
         self.compare.assert_called_once()
-        self.win._event_compare.set_result.assert_called_once_with(again, self.cands)
+        self.win.event_compare.set_result.assert_called_once_with(again, self.cands)
 
     def test_a_minimized_window_comes_back_with_the_answer(self):
         """Minimized while the second round ran, the window stayed down:
@@ -130,21 +131,21 @@ class EventGlueTest(unittest.TestCase):
             def set_result(self, result, cands):
                 pass
 
-        dlg = self.win._event_compare = Compare()
+        dlg = self.win.event_compare = Compare()
         self.addCleanup(dlg.deleteLater)
         dlg.show()
         dlg.setWindowState(Qt.WindowState.WindowMaximized
                            | Qt.WindowState.WindowMinimized)
-        self.done(event_plan.RefineResult({"variety": []}))
+        self.done(event_refine.RefineResult({"variety": []}))
         self.assertTrue(dlg.isVisible())
         self.assertFalse(dlg.isMinimized())
         self.assertTrue(dlg.isMaximized())
 
     def test_the_window_is_not_edited_while_the_ai_is_asked(self):
-        self.win._event_compare = dlg = mock.Mock()
+        self.win.event_compare = dlg = mock.Mock()
         worker = mock.Mock()
         with mock.patch("gui.window.main_event.AiTranscriptDialog"):
-            self.win._cfg = mock.Mock()
+            self.win.cfg = mock.Mock()
             GenerateMixin._event_run(self.win, worker, "intro")
         dlg.set_busy.assert_called_once_with(True)
         done = [c.args[0] for c in worker.finished.connect.call_args_list]
@@ -153,12 +154,12 @@ class EventGlueTest(unittest.TestCase):
         dlg.set_busy.assert_called_with(False)
 
     def test_a_limit_offers_to_wait_and_asks_again_by_itself(self):
-        result = event_plan.RefineResult({"variety": []}, pending=[1],
+        result = event_refine.RefineResult({"variety": []}, pending=[1],
                                          limit="usage limit reached",
                                          reset_at=time.time() + 600)
         box = self.done(result)
         self.assertIn("SEN I S STD", box.question.call_args.args[2])
-        timer = self.win._event_retry
+        timer = self.win.event_retry
         self.assertTrue(timer.isActive())
         self.assertAlmostEqual(timer.interval() / 1000, 660, delta=5)
         asked = []
@@ -167,25 +168,25 @@ class EventGlueTest(unittest.TestCase):
         self.assertEqual(asked, [[1]])
 
     def test_no_wait_no_timer(self):
-        result = event_plan.RefineResult({"variety": []}, pending=[0])
+        result = event_refine.RefineResult({"variety": []}, pending=[0])
         self.done(result, answer=QMessageBox.StandardButton.No)
-        self.assertIsNone(getattr(self.win, "_event_retry", None))
+        self.assertIsNone(getattr(self.win, "event_retry", None))
 
     def test_asking_again_starts_from_the_kept_plan(self):
-        self.win._event_result = event_plan.RefineResult({"variety": ["plan"]})
-        self.win._event_cands = self.cands
-        self.win._event_opts = dict(rules="r", model="m", config_dir="")
+        self.win.event_result = event_refine.RefineResult({"variety": ["plan"]})
+        self.win.event_cands = self.cands
+        self.win.event_opts = dict(rules="r", model="m", config_dir="")
         self.win._continue_event_plan([1])
         worker, intro = self.win.runs[0]
         self.addCleanup(worker.deleteLater)
-        self.assertEqual(worker._only, [1])
-        self.assertIs(worker._variants, self.win._event_result.variants)
-        self.assertIs(worker._cands_list, self.cands)
+        self.assertEqual(worker.only, [1])
+        self.assertIs(worker.variants, self.win.event_result.variants)
+        self.assertIs(worker.cands_list, self.cands)
         self.assertIn("SEN I S STD", intro)
 
     def test_a_run_still_going_puts_the_question_off(self):
-        self.win._event_worker = mock.Mock(isRunning=lambda: True)
-        self.win._event_retry = timer = mock.Mock()
+        self.win.event_worker = mock.Mock(isRunning=lambda: True)
+        self.win.event_retry = timer = mock.Mock()
         self.win._continue_event_plan([1])
         self.assertEqual(self.win.runs, [])
         timer.start.assert_called_once_with(5 * 60 * 1000)
@@ -193,9 +194,9 @@ class EventGlueTest(unittest.TestCase):
     def test_an_ai_playlist_run_still_going_puts_the_question_off(self):
         # The transcript window is shared: asking again now would delete the
         # running AI playlist's window and run two models side by side.
-        self.win._event_worker = None
-        self.win._ai_worker = mock.Mock(isRunning=lambda: True)
-        self.win._event_retry = timer = mock.Mock()
+        self.win.event_worker = None
+        self.win.ai_worker = mock.Mock(isRunning=lambda: True)
+        self.win.event_retry = timer = mock.Mock()
         self.win._continue_event_plan([1])
         self.assertEqual(self.win.runs, [])
         timer.start.assert_called_once_with(5 * 60 * 1000)
@@ -211,7 +212,7 @@ class ReopenPlanTest(unittest.TestCase):
     def setUp(self):
         self.win = FakeWindow()
         self.addCleanup(self.win.deleteLater)
-        self.win._library.lib = types.SimpleNamespace(entries=[object()])
+        self.win.library.lib = types.SimpleNamespace(entries=[object()])
         self.win._settings = {}
         self.win._show_event_compare = mock.Mock()
         self.win._plan_event = mock.Mock()
@@ -239,13 +240,13 @@ class ReopenPlanTest(unittest.TestCase):
     def test_the_dialog_knows_whether_a_plan_is_kept(self):
         cls = self.run_dialog(QDialog.DialogCode.Rejected)
         self.assertFalse(cls.call_args.kwargs["event_plan_kept"])
-        self.win._event_result = event_plan.RefineResult({"variety": []})
+        self.win.event_result = event_refine.RefineResult({"variety": []})
         cls = self.run_dialog(QDialog.DialogCode.Rejected)
         self.assertTrue(cls.call_args.kwargs["event_plan_kept"])
 
     def test_reopen_shows_the_kept_plan_and_plans_nothing(self):
         from gui.dialogs.ai_dialogs import AiPlaylistDialog
-        self.win._event_result = event_plan.RefineResult({"variety": []})
+        self.win.event_result = event_refine.RefineResult({"variety": []})
         self.run_dialog(AiPlaylistDialog.REOPEN_PLAN)
         self.win._show_event_compare.assert_called_once_with()
         self.win._plan_event.assert_not_called()
@@ -277,7 +278,7 @@ class PlanEventTest(unittest.TestCase):
         return dict(mode="event", event=ev, rules="r", model="m", config_dir="")
 
     def plan(self, **event):
-        with mock.patch("gui.window.main_event.QMessageBox") as box:
+        with mock.patch("shared.ask.QMessageBox") as box:
             self.win._plan_event(self.opts(**event))
         for worker, _intro in self.win.runs:
             self.addCleanup(worker.deleteLater)
@@ -286,28 +287,28 @@ class PlanEventTest(unittest.TestCase):
     def test_the_earlier_editions_are_the_history(self):
         self.plan()
         worker, intro = self.win.runs[0]
-        self.assertEqual([d.name for d in worker._editions], ["DanceConvention 2025"])
+        self.assertEqual([d.name for d in worker.editions], ["DanceConvention 2025"])
         self.assertIn("DanceConvention 2025", intro)
-        self.assertEqual(worker._profiles, ["variety"])
-        self.assertEqual(worker._new_share, 0.2)
-        self.assertEqual(worker._rare_share, 0.15)
-        self.assertFalse(worker._ask_ai)
+        self.assertEqual(worker.profiles, ["variety"])
+        self.assertEqual(worker.new_share, 0.2)
+        self.assertEqual(worker.rare_share, 0.15)
+        self.assertFalse(worker.ask_ai)
 
     def test_sound_alikes_hear_timbre_groove_and_melody(self):
         """Marcel: the chroma cover match counts too, from its built index."""
         from planner.music import embeddings as ae
         from planner.music.similarity import SoundAlike
         self.plan()
-        sound = self.win.runs[0][0]._similar
+        sound = self.win.runs[0][0].similar
         self.assertIsInstance(sound, SoundAlike)
         entry = types.SimpleNamespace(path=Path("a.mp3"))
-        self.assertIs(sound._chroma(entry), self.win.store.recorded.return_value)
+        self.assertIs(sound.chroma(entry), self.win.store.recorded.return_value)
         self.win.store.recorded.assert_called_once_with(entry.path, ae.MODEL_CHROMA)
 
     def test_without_the_event_no_editions(self):
         self.plan(use_event=False)
         worker, _intro = self.win.runs[0]
-        self.assertEqual(worker._editions, [])
+        self.assertEqual(worker.editions, [])
 
     def test_nothing_read_from_the_schedule_plans_nothing(self):
         box = self.plan(specs=[])
@@ -334,19 +335,20 @@ class ApplyEventTest(unittest.TestCase):
         w._deckset.day_decks = [mock.Mock(name=f"day{k}") for k in range(8)]
         self.filled = set()
         w._serialize_playlist_state = lambda t: {} if t in self.filled else None
+        w._autosave_held = contextlib.nullcontext
         self.loaded = []
         w._load_day_deck = lambda deck, parts, timbre: self.loaded.append(
             (deck, [p["label"] for p in parts]))
         for name in ("_blank_deck", "_stash_active_replay", "_clear_replay_sources",
-                     "_set_day_tab_title", "_apply_deck_view", "_set_active_table",
+                     "_set_day_tab_title", "_apply_deck_view", "set_active_table",
                      "_autosave_playlist"):
             setattr(w, name, mock.Mock())
-        w._cfg = mock.Mock()
-        w._cfg.get_config.return_value = ("Standard", "HGR", "S", [], "", True)
-        w._grid.deck_tabs = mock.Mock()
-        w._grid.day_tabs = mock.Mock()
-        w._grid.day_split = mock.Mock()
-        w._event_opts = {"event": {"series_name": "DanceConvention", "year": 2026}}
+        w.cfg = mock.Mock()
+        w.cfg.get_config.return_value = ("Standard", "HGR", "S", [], "", True)
+        w.grid.deck_tabs = mock.Mock()
+        w.grid.day_tabs = mock.Mock()
+        w.grid.day_split = mock.Mock()
+        w.event_opts = {"event": {"series_name": "DanceConvention", "year": 2026}}
         for target in ("gui.window.main_event.show_toast",
                        "gui.window.main_event.PlaylistSuggester"):
             patcher = mock.patch(target)
@@ -358,14 +360,14 @@ class ApplyEventTest(unittest.TestCase):
             spec=types.SimpleNamespace(label=f"C{k}", dances=["LW"],
                                        dance_class="S", style="Standard"),
             rounds=[], playlist=dict) for k in range(n)]
-        self.win._event_result = event_plan.RefineResult({"variety": comps})
+        self.win.event_result = event_refine.RefineResult({"variety": comps})
 
     def apply(self, answer=QMessageBox.StandardButton.Yes):
-        with mock.patch("gui.window.main_event.QMessageBox") as box:
+        with mock.patch("shared.ask.QMessageBox") as box:
             box.StandardButton = QMessageBox.StandardButton
             box.question.return_value = answer
             self.win._apply_event_plan(["variety"] * len(
-                self.win._event_result.variants["variety"]))
+                self.win.event_result.variants["variety"]))
         return box
 
     def test_each_competition_comes_from_its_own_variant(self):
@@ -375,8 +377,8 @@ class ApplyEventTest(unittest.TestCase):
             spec=types.SimpleNamespace(label=f"V{k}", dances=["LW"],
                                        dance_class="S", style="Standard"),
             rounds=[], playlist=dict) for k in range(2)]
-        self.win._event_result.variants["like_last_year"] = other
-        with mock.patch("gui.window.main_event.QMessageBox"):
+        self.win.event_result.variants["like_last_year"] = other
+        with mock.patch("shared.ask.QMessageBox"):
             self.win._apply_event_plan(["like_last_year", "variety"])
         decks = self.win._deckset.day_decks
         self.assertEqual(self.loaded, [(decks[0], ["V0"]), (decks[1], ["C1"])])
@@ -389,9 +391,21 @@ class ApplyEventTest(unittest.TestCase):
         self.assertEqual(self.loaded, [(decks[0], ["C0"]), (decks[1], ["C1"]),
                                        (decks[2], ["C2"])])
         self.win._set_day_tab_title.assert_called_once_with("DanceConvention 2026")
-        self.win._grid.deck_tabs.setCurrentWidget.assert_called_once_with(
-            self.win._grid.day_tabs)
-        self.win._set_active_table.assert_called_with(decks[0])
+        self.win.grid.deck_tabs.setCurrentWidget.assert_called_once_with(
+            self.win.grid.day_tabs)
+        self.win.set_active_table.assert_called_with(decks[0])
+
+    def test_a_deck_gets_the_age_group_alone_as_its_age(self):
+        """Review 2026-12-07: the whole label went into the age, and the
+        deck's export file was named "HGR_S_STD_S_Standard"."""
+        ages = []
+        self.win._load_day_deck = lambda deck, parts, timbre: ages.extend(
+            p["age"] for p in parts)
+        self.win.event_result = event_refine.RefineResult({"variety": [
+            types.SimpleNamespace(spec=spec, rounds=[], playlist=dict)
+            for spec in parse_competition_schedule("HGR S STD 2-1\nSEN II A LAT 2-1")]})
+        self.apply()
+        self.assertEqual(ages, ["HGR", "SEN II"])
 
     def test_more_than_eight_share_decks(self):
         self.day(10)

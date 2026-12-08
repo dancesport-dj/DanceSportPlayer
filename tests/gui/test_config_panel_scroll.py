@@ -34,31 +34,31 @@ class ConfigPanelScrollTest(unittest.TestCase):
     def setUpClass(cls):
         from PySide6.QtCore import QSettings
 
-        cls._qs_dir = tempfile.mkdtemp(prefix="dp_cfgscroll_qs_")
+        cls.qs_dir = tempfile.mkdtemp(prefix="dp_cfgscroll_qs_")
         QSettings.setDefaultFormat(QSettings.Format.IniFormat)
         QSettings.setPath(QSettings.Format.IniFormat,
-                          QSettings.Scope.UserScope, cls._qs_dir)
+                          QSettings.Scope.UserScope, cls.qs_dir)
         cls.app = QApplication.instance() or QApplication([])
 
         cls.gui = stub_window_startup(cls, {"app_mode": "both"})
 
     def setUp(self):
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()   # closeEvent blocks a plain close()
+        self.win.loading_dlg.accept()   # closeEvent blocks a plain close()
         self.addCleanup(reap_widget, self.win)
         # Nothing is laid out until the window is on screen, and every height
         # below is measured against that layout.
         self.win.show()
         self.app.processEvents()
-        self.cfg = self.win._cfg
+        self.cfg = self.win.cfg
 
     def _shrink_to(self, height: int):
         """What a maximized window on a screen of that height does to the
         Planning column — the floors the window itself keeps are what a window
         manager overrides."""
         self.win.setMinimumHeight(0)
-        self.win._left_stack.setMinimumHeight(0)
-        self.win._left_stack.setFixedHeight(height)
+        self.win.left_stack.setMinimumHeight(0)
+        self.win.left_stack.setFixedHeight(height)
         self.app.processEvents()
 
     def test_the_action_buttons_stay_in_sight_on_a_short_screen(self):
@@ -68,7 +68,7 @@ class ConfigPanelScrollTest(unittest.TestCase):
         for b in (self.cfg.generate_btn, self.cfg.save_btn, self.cfg.import_btn,
                   self.cfg.ai_playlist_btn):
             with self.subTest(button=b.text()):
-                self.assertFalse(self.win._cfg_scroll.isAncestorOf(b))
+                self.assertFalse(self.win.cfg_scroll.isAncestorOf(b))
                 self.assertTrue(b.isVisible())
                 self.assertFalse(b.visibleRegion().isEmpty())
 
@@ -80,18 +80,18 @@ class ConfigPanelScrollTest(unittest.TestCase):
 
     def test_the_planning_column_scrolls(self):
         """The panel is in a scroll area, not straight in the stack."""
-        self.assertIsInstance(self.win._cfg_scroll, QScrollArea)
-        self.assertIs(self.win._cfg_scroll.widget(), self.cfg)
-        self.assertTrue(self.win._cfg_scroll.widgetResizable())
+        self.assertIsInstance(self.win.cfg_scroll, QScrollArea)
+        self.assertIs(self.win.cfg_scroll.widget(), self.cfg)
+        self.assertTrue(self.win.cfg_scroll.widgetResizable())
 
     def test_the_two_panels_stay_where_the_player_looks_for_them(self):
         """main_player switches on index: 0 planning, 1 playing."""
-        self.assertIs(self.win._left_stack.widget(0), self.win._cfg_scroll)
-        self.assertIs(self.win._left_stack.widget(1), self.win._play_scroll)
+        self.assertIs(self.win.left_stack.widget(0), self.win.cfg_scroll)
+        self.assertIs(self.win.left_stack.widget(1), self.win.play_scroll)
         self.win._set_play_mode(True)
-        self.assertEqual(self.win._left_stack.currentIndex(), 1)
+        self.assertEqual(self.win.left_stack.currentIndex(), 1)
         self.win._set_play_mode(False)
-        self.assertEqual(self.win._left_stack.currentIndex(), 0)
+        self.assertEqual(self.win.left_stack.currentIndex(), 0)
 
     def test_the_panel_keeps_its_height_on_a_short_screen(self):
         full = self.cfg.sizeHint().height()

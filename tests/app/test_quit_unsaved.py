@@ -13,6 +13,8 @@ import tempfile
 import unittest
 from unittest import mock
 
+from shared import ask
+
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_quitunsaved_"))
@@ -21,7 +23,7 @@ from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import QApplication, QMainWindow, QMessageBox
 
 import dancesport_gui as dg
-from gui.window.main_persist import PersistenceMixin
+from gui.window.main_persist import PendingAutosave, PersistenceMixin
 from player.audio.fade_now import FadeNow
 
 
@@ -31,16 +33,17 @@ class SaveOnQuitTest(unittest.TestCase):
         win = PersistenceMixin.__new__(PersistenceMixin)
         win._autosave_playlist = mock.Mock(return_value=landed)
         win._save_layout = mock.Mock()
-        win._vol_save_timer = mock.Mock(isActive=mock.Mock(return_value=False))
+        win.vol_save_timer = mock.Mock(isActive=mock.Mock(return_value=False))
+        win.autosave = PendingAutosave(None, lambda: None)   # nothing waiting
         return win
 
     def test_it_hands_back_whether_the_session_landed(self):
-        self.assertIs(self._bare(True).save_on_quit(), True)
-        self.assertIs(self._bare(False).save_on_quit(), False)
+        self.assertIs(self._bare(True)._save_on_quit(), True)
+        self.assertIs(self._bare(False)._save_on_quit(), False)
 
     def test_the_layout_is_still_written_when_the_session_did_not_land(self):
         win = self._bare(False)
-        win.save_on_quit()
+        win._save_on_quit()
         win._save_layout.assert_called_once()
 
 
@@ -53,13 +56,13 @@ class CloseWhenUnsavedTest(unittest.TestCase):
         win = dg.MainWindow.__new__(dg.MainWindow)
         QMainWindow.__init__(win)
         self.addCleanup(win.deleteLater)
-        win.save_on_quit = mock.Mock(return_value=landed)
-        win._announcer = mock.Mock()
+        win._save_on_quit = mock.Mock(return_value=landed)
+        win.announcer = mock.Mock()
         win._cartwall_shutdown = mock.Mock()
         win._taskbar_shutdown = mock.Mock()
         win._stop_remote = mock.Mock()
         win._controller_shutdown = mock.Mock()
-        win._audio_device = mock.Mock()
+        win.audio_device = mock.Mock()
         win._stop_workers = mock.Mock()
         win._fade_now = FadeNow()
         win._quit_after_fade = mock.Mock(return_value=False)
@@ -68,21 +71,33 @@ class CloseWhenUnsavedTest(unittest.TestCase):
     def _close(self, win, answer):
         event = QCloseEvent()
         with mock.patch.object(dg, "backup_safely"), \
-                mock.patch.object(dg.QMessageBox, "question",
-                                  return_value=answer) as ask:
+                mock.patch.object(ask.QMessageBox, "question",
+                                  return_value=answer) as asked:
             win.closeEvent(event)
-        return event, ask
+        return event, asked
 
     def test_a_session_that_landed_closes_without_asking(self):
         win = self._window(True)
-        event, ask = self._close(win, QMessageBox.StandardButton.No)
-        ask.assert_not_called()
+        event, asked = self._close(win, QMessageBox.StandardButton.No)
+        asked.assert_not_called()
         win._stop_workers.assert_called_once()
+
+    def test_an_eq_edit_still_waiting_is_written_at_the_quit(self):
+        """F72: the 🎚 card saves 800 ms after the last edit, and a quit inside
+        that window ended the process before its timer ran."""
+        from player.widgets.eq_card import EqCardController
+        win = self._window(True)
+        settings: dict = {}
+        ctl = EqCardController(win, mock.Mock(), lambda: settings)
+        with mock.patch("player.widgets.eq_card.save_settings") as saved:
+            ctl.apply({"equalizer": {"music": {}}})
+            self._close(win, QMessageBox.StandardButton.No)
+        saved.assert_called_once()
 
     def test_a_session_that_did_not_land_asks_and_stays_open_on_no(self):
         win = self._window(False)
-        event, ask = self._close(win, QMessageBox.StandardButton.No)
-        ask.assert_called_once()
+        event, asked = self._close(win, QMessageBox.StandardButton.No)
+        asked.assert_called_once()
         self.assertFalse(event.isAccepted())
         win._stop_workers.assert_not_called()
 
@@ -100,15 +115,26 @@ class CloseWhenUnsavedTest(unittest.TestCase):
 
     def test_a_session_that_did_not_land_still_closes_on_yes(self):
         win = self._window(False)
-        event, ask = self._close(win, QMessageBox.StandardButton.Yes)
-        ask.assert_called_once()
+        event, asked = self._close(win, QMessageBox.StandardButton.Yes)
+        asked.assert_called_once()
         win._stop_workers.assert_called_once()
+
+    def test_a_save_that_raised_asks_like_one_that_did_not_land(self):
+        """Review 2026-11-29: `_quitStep` turns a raising save into None, and
+        only False asked, so the window closed without a word and the edits
+        since the last autosave were gone."""
+        win = self._window(None)
+        win._save_on_quit = mock.Mock(side_effect=OSError("disk full"))
+        event, asked = self._close(win, QMessageBox.StandardButton.No)
+        asked.assert_called_once()
+        self.assertFalse(event.isAccepted())
+        win._stop_workers.assert_not_called()
 
     def test_a_save_that_raised_does_not_trap_the_window(self):
         win = self._window(None)
-        win.save_on_quit = mock.Mock(side_effect=OSError("disk full"))
-        event, ask = self._close(win, QMessageBox.StandardButton.No)
-        ask.assert_not_called()
+        win._save_on_quit = mock.Mock(side_effect=OSError("disk full"))
+        event, asked = self._close(win, QMessageBox.StandardButton.Yes)
+        asked.assert_called_once()
         win._stop_workers.assert_called_once()
 
 

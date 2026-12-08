@@ -25,20 +25,23 @@ from planner.music.library import MusicLibrary
 from planner.music.scan_caches import ENTRY_META_KEYS
 from tests.db_support import use_scratch_db
 
-_AUDIO = b"\xff\xfb\x90\x00" + b"\x00" * 4000
+AUDIO = b"\xff\xfb\x90\x00" + b"\x00" * 4000
 
 
 class _StubScan:
     """The ScanCache seam, as a dict."""
 
     def __init__(self, cached=None):
-        self._cache = None
+        self.cache = None
         self.store = dict(cached or {})
 
     def get(self, path):
         return self.store.get(str(path))
 
-    def put(self, path, data):
+    def is_outdated(self, path):
+        return False
+
+    def put(self, path, data, raw=None):
         self.store[str(path)] = dict(data)
 
     def save(self):
@@ -55,7 +58,7 @@ class CommentTextTest(unittest.TestCase):
 
     def mp3(self, comment=None) -> Path:
         p = self.dir / "SW29_Lady Hear Me Tonight_DJ Maksy.mp3"
-        p.write_bytes(_AUDIO)
+        p.write_bytes(AUDIO)
         tags = ID3()
         tags.add(TIT2(encoding=1, text="Lady Hear Me Tonight"))
         if comment is not None:
@@ -103,7 +106,7 @@ class CommentTextTest(unittest.TestCase):
                 if c not in ("tag_comment", "tag_genre")]
         conn.execute(f"CREATE TABLE scan_meta (ckey TEXT PRIMARY KEY, {', '.join(cols)})")
         conn.execute(f"CREATE TABLE global_meta (file_id INTEGER, {', '.join(cols)})")
-        pdb._migrate_meta_tag_comment(conn)
+        pdb.migrate_meta_tag_comment(conn)
         for table in ("scan_meta", "global_meta"):
             have = [r[1] for r in conn.execute(f"PRAGMA table_info({table})")]
             self.assertEqual(have[-1], "tag_comment", table)

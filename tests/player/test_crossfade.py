@@ -28,6 +28,7 @@ from PySide6.QtCore import QObject, QUrl
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtWidgets import QApplication
 
+from gui.decks.running_order import Row, RunningOrder
 from planner.playing.play_sets import (
     PARTY_SET,
     TOURNAMENT_SET,
@@ -40,12 +41,10 @@ from planner.playing.play_sets import (
 )
 from player.audio.between_dances import BetweenDances
 from player.audio.mix import OutputMix
-from player.widgets.play_mode_panel import PlayModePanel
 from player.window.main_load import TrackLoadMixin
 from player.window.main_player import PlayerControlMixin
 from player.window.main_xfade import CrossfadeMixin
 from shared.audio.playback import crossfade_levels
-from shared.xfade_view import CrossfadeCurveButton, CrossfadeView, lead_secs
 from tests.player.audio.test_fade_indicator import _TimerStub
 from tests.player.test_fade_blip import PLAYING, _LoggedDesk, _LoggedMedia
 from tests.qt_test_support import reap_widget
@@ -191,18 +190,14 @@ class MixTest(unittest.TestCase):
         self.assertAlmostEqual(mix.tail(1.0), 0.6 * 0.1)
 
 
-class _Meta(SimpleNamespace):
-    pass
-
-
 class _Table:
     def __init__(self, rounds):
         self._rounds = rounds
-        self._current_play_row = 0
+        self.current_play_row = 0
         self.confirm = True      # the answer to the ↩ "where does it start" box
         self.asked = []
 
-    def _confirm_marked_start(self, row, path):
+    def confirm_marked_start(self, row, path):
         self.asked.append(row)
         return self.confirm
 
@@ -213,10 +208,8 @@ class _Table:
         return -1, None
 
     @property
-    def _row_meta(self):
-        rounds = self._rounds
-        return SimpleNamespace(
-            at=lambda r: _Meta(round_name=rounds[r]) if 0 <= r < len(rounds) else None)
+    def row_meta(self):
+        return RunningOrder([Row(round_name=r) for r in self._rounds])
 
 
 class _Player:
@@ -259,16 +252,18 @@ class _Desk(CrossfadeMixin):
     """The window around the crossfade, reduced to what it asks."""
 
     _source_url = TrackLoadMixin._source_url
+    _title_end = PlayerControlMixin._title_end
+    _title_clock = PlayerControlMixin._title_clock
 
     def __init__(self, xfade=4.0, limit=0):
         self._settings = {}
         self._mix = OutputMix(1.0)
         self._between = BetweenDances()
-        self._player = _Player()
+        self.player = _Player()
         self._playback = SimpleNamespace(path=Path("a.mp3"), offset_ms=0, repaired={},
                                         tempo_shift_secs=0.0)
         self.marks = []
-        self._play_panel = SimpleNamespace(
+        self.play_panel = SimpleNamespace(
             pd_editing=lambda: False,
             stop_due=lambda _end: self.stop_due,
             play_set=lambda: {"xfade": xfade, "xfade_on": xfade > 0},
@@ -281,10 +276,12 @@ class _Desk(CrossfadeMixin):
         self.advance, self.pause, self.loop, self.pd = True, 0, False, False
         self.playing_mode = True
         self.stop_ms = None
+        self.pd_stop_at = None
         self.stop_due = False
         self.announce = False
         self.pd_hold = 0.0
         self.calls = []
+        self.logged = []
 
     # What the mixin reads of its host.
     def _spare_deck(self):
@@ -320,15 +317,32 @@ class _Desk(CrossfadeMixin):
     def _silence_stop_ms(self):
         return self.stop_ms
 
+    def _celebrating(self):
+        return False
+
+    def _celebration_due(self):
+        return False
+
     def _next_song_to_advance(self):
-        row = self.table._current_play_row + 1
+        row = self.table.current_play_row + 1
         return (self.table, row, Path("b.mp3")) if row < 3 else None
+
+    def _await_loudness(self, _path, _wait):
+        return False   # measured already: the preload asks once (58cda638)
 
     def _apply_volume(self):
         self.calls.append(("volume", self._mix.deck()))
 
     def _on_timed_end(self, reason="play length"):
         self.calls.append(("end", reason))
+
+    def _end_title(self, reason):
+        self.calls.append(("end", reason))
+
+    def _log_song_end(self, reason):
+        # Kept apart from `calls`: which player is the deck when the line is
+        # written is what decides whose position it shows.
+        self.logged.append((reason, self.player))
 
     def _fire_pending_advance(self):
         self.calls.append(("advance",))
@@ -355,7 +369,7 @@ class WhenTest(unittest.TestCase):
     """A crossfade only where the list would have walked on with no gap."""
 
     def due(self, desk, pos_ms):
-        desk._player.pos = pos_ms
+        desk.player.pos = pos_ms
         return desk._crossfade_due(desk._music_left())
 
     def test_due_in_the_last_seconds_of_a_full_length_title(self):
@@ -365,7 +379,7 @@ class WhenTest(unittest.TestCase):
 
     def test_the_tempo_fader_is_counted(self):
         desk = _Desk()
-        desk._player.rate = 0.5                     # 3.5 s of file = 7 s
+        desk.player.rate = 0.5                     # 3.5 s of file = 7 s
         self.assertFalse(self.due(desk, 196_500))
 
     def test_dead_air_after_the_last_note_ends_the_title_earlier(self):
@@ -378,13 +392,29 @@ class WhenTest(unittest.TestCase):
         the file's end while the play tick cut the title at once."""
         desk = _Desk()
         desk.stop_ms = 0
-        desk._player.pos = 0
+        desk.player.pos = 0
         self.assertLessEqual(desk._music_left(), 0)
+
+    def test_a_paso_doble_ends_at_its_highlight_stop(self):
+        """The stop notice reads this: a 🐂 stop at 1:00 under a 1:45 length
+        is no title ending at 1:45, a planned stop at 1:30 is not yet due."""
+        desk = _Desk(limit=105)
+        desk.pd, desk.pd_stop_at = True, 60.0
+        desk.player.pos = 50_000
+        self.assertAlmostEqual(desk._music_left(), 10.0)
 
     def test_a_timed_cut_ends_it_earlier_too(self):
         desk = _Desk(limit=90)
         self.assertTrue(self.due(desk, 87_000))
         self.assertFalse(self.due(desk, 80_000))
+
+    def test_a_title_shorter_than_its_play_length_crossfades_at_its_end(self):
+        """A 1:30 file under a 1:45 length, no dead air found: it ends at 1:30.
+        Counted to the cut, it never came due and hit its end with no fade."""
+        desk = _Desk(limit=105)
+        desk.player.dur = 90_000
+        self.assertTrue(self.due(desk, 87_000))
+        self.assertAlmostEqual(desk._music_left(), 3.0)
 
     def test_off_never(self):
         self.assertFalse(self.due(_Desk(xfade=0), 199_000))
@@ -417,22 +447,22 @@ class WhenTest(unittest.TestCase):
 
     def test_not_into_the_next_round(self):
         desk = _Desk()
-        desk.table._current_play_row = 1            # R1 → R2 next
+        desk.table.current_play_row = 1            # R1 → R2 next
         self.assertFalse(self.due(desk, 199_000))
 
     def test_not_after_the_last_title(self):
         desk = _Desk()
-        desk.table._current_play_row = 2
+        desk.table.current_play_row = 2
         self.assertFalse(self.due(desk, 199_000))
 
     def test_not_twice(self):
         desk = _Desk()
-        desk._between.xfade.state = "fading"
+        desk._between.xfade.fading = True
         self.assertFalse(self.due(desk, 199_000))
 
     def test_an_unknown_length_waits(self):
         desk = _Desk()
-        desk._player.dur = 0
+        desk.player.dur = 0
         self.assertFalse(self.due(desk, 0))
 
 
@@ -450,7 +480,7 @@ class RampTest(unittest.TestCase):
         desk._mix.gain, desk._mix.fade = 0.8, 0.5
         desk._swap_decks = lambda: desk.calls.append(("swap",))
         desk._hand_over()
-        self.assertEqual(desk._between.xfade.state, "fading")
+        self.assertTrue(desk._between.xfade.fading)
         self.assertEqual(desk.calls[:3],
                          [("swap",), ("end", "crossfade"), ("advance",)])
         self.assertAlmostEqual(desk._mix.tail_gain, 0.4)
@@ -470,44 +500,59 @@ class RampTest(unittest.TestCase):
 
     def test_its_own_incoming_title_starts_from_silence(self):
         desk = self.desk()
-        desk._between.xfade.state, desk._between.xfade.t0 = "fading", time.monotonic()
+        desk._between.xfade.fading, desk._between.xfade.t0 = True, time.monotonic()
         desk._crossfade_takes(Path("b.mp3"))
         self.assertLess(desk._mix.fade_in, 0.05)
-        self.assertEqual(desk._between.xfade.state, "fading")
+        self.assertTrue(desk._between.xfade.fading)
 
     def test_a_late_start_joins_the_ramp_where_it_stands(self):
         """Its loudness held it back half the crossfade: it does not start
         from silence then, it starts where the in-ramp has got to."""
         desk = self.desk()
-        desk._between.xfade.state, desk._between.xfade.t0 = "fading", time.monotonic() - 2.0
+        desk._between.xfade.fading, desk._between.xfade.t0 = True, time.monotonic() - 2.0
         desk._crossfade_takes(Path("b.mp3"))
         self.assertAlmostEqual(desk._mix.fade_in, math.sqrt(0.5), places=2)
 
     def test_any_other_load_ends_it_at_full_level(self):
         for path in (Path("c.mp3"), None):
             desk = self.desk()
-            desk._between.xfade.state, desk._between.xfade.t0 = "fading", time.monotonic()
+            desk._between.xfade.fading, desk._between.xfade.t0 = True, time.monotonic()
             desk._mix.fade_in = 0.3
             desk._crossfade_takes(path)
-            self.assertIsNone(desk._between.xfade.state)
+            self.assertFalse(desk._between.xfade.fading)
             self.assertEqual(desk._mix.fade_in, 1.0)
+
+    def test_a_failover_from_the_incoming_title_keeps_the_tail_fading(self):
+        """F64: the incoming title would not play and the failover started the
+        one after it. That load ended the crossfade: a hard cut of the tail."""
+        desk = self.desk()
+        desk._between.xfade.fading, desk._between.xfade.t0 = True, time.monotonic()
+        desk._failover_target = lambda: (desk.table, 2, Path("c.mp3"))
+        desk._reset_playback_ui = lambda _message: None
+        desk._playback.failed = {}
+        desk.table.refresh_issue_marks = lambda: None
+        with mock.patch("player.window.main_load.show_toast"), \
+                mock.patch("player.window.main_load.QTimer.singleShot"):
+            TrackLoadMixin._playback_failed(desk, Path("b.mp3"), "broken", "msg")
+        desk._crossfade_takes(Path("c.mp3"))
+        self.assertTrue(desk._between.xfade.fading)
 
     def test_the_ramp_brings_the_new_title_up_and_then_ends(self):
         desk = self.desk()
-        desk._between.xfade.state = "fading"
+        desk._between.xfade.fading = True
         with mock.patch("player.window.main_xfade.time.monotonic", return_value=102.0):
             desk._between.xfade.t0 = 100.0
             desk._step_crossfade()
             self.assertAlmostEqual(desk._mix.fade_in, math.sqrt(0.5))
-            self.assertEqual(desk._between.xfade.state, "fading")
+            self.assertTrue(desk._between.xfade.fading)
         with mock.patch("player.window.main_xfade.time.monotonic", return_value=104.5):
             desk._step_crossfade()
-        self.assertIsNone(desk._between.xfade.state)
+        self.assertFalse(desk._between.xfade.fading)
         self.assertEqual(desk._mix.fade_in, 1.0)
 
     def test_the_picture_follows_the_ramp_and_lets_go_at_the_end(self):
         desk = self.desk()
-        desk._between.xfade.state = "fading"
+        desk._between.xfade.fading = True
         with mock.patch("player.window.main_xfade.time.monotonic", return_value=101.0):
             desk._between.xfade.t0 = 100.0
             desk._step_crossfade()
@@ -517,7 +562,7 @@ class RampTest(unittest.TestCase):
 
     def test_the_ramp_runs_on_the_curve_it_was_started_on(self):
         desk = self.desk()
-        desk._between.xfade.state = "fading"
+        desk._between.xfade.fading = True
         desk._between.xfade.curve = "linear"
         with mock.patch("player.window.main_xfade.time.monotonic", return_value=101.0):
             desk._between.xfade.t0 = 100.0
@@ -529,14 +574,14 @@ class RampTest(unittest.TestCase):
         it plays alone."""
         desk = self.desk()
         desk.announce = True
-        desk._between.xfade.state = "fading"
+        desk._between.xfade.fading = True
         with mock.patch("player.window.main_xfade.time.monotonic", return_value=102.0):
             desk._between.xfade.t0 = 100.0
             desk._step_crossfade()
         self.assertNotIn(("call",), desk.calls)
         with mock.patch("player.window.main_xfade.time.monotonic", return_value=104.5):
             desk._step_crossfade()
-        self.assertIsNone(desk._between.xfade.state)
+        self.assertFalse(desk._between.xfade.fading)
         self.assertEqual(desk.calls[-1], ("call",))
 
     def test_a_held_paso_doble_is_not_named_twice(self):
@@ -547,16 +592,16 @@ class RampTest(unittest.TestCase):
         desk = self.desk()
         desk.announce = True
         desk.pd_hold = 5.0
-        desk._between.xfade.state = "fading"
+        desk._between.xfade.fading = True
         with mock.patch("player.window.main_xfade.time.monotonic", return_value=104.5):
             desk._between.xfade.t0 = 100.0
             desk._step_crossfade()
-        self.assertIsNone(desk._between.xfade.state)
+        self.assertFalse(desk._between.xfade.fading)
         self.assertNotIn(("call",), desk.calls)
 
     def test_no_call_after_it_when_the_call_is_off(self):
         desk = self.desk()
-        desk._between.xfade.state = "fading"
+        desk._between.xfade.fading = True
         with mock.patch("player.window.main_xfade.time.monotonic", return_value=104.5):
             desk._between.xfade.t0 = 100.0
             desk._step_crossfade()
@@ -566,7 +611,7 @@ class RampTest(unittest.TestCase):
         """⏹, ⏭ or a click took over: the new title makes its own call."""
         desk = self.desk()
         desk.announce = True
-        desk._between.xfade.state, desk._between.xfade.t0 = "fading", time.monotonic()
+        desk._between.xfade.fading, desk._between.xfade.t0 = True, time.monotonic()
         desk._crossfade_takes(Path("c.mp3"))
         self.assertNotIn(("call",), desk.calls)
 
@@ -578,7 +623,7 @@ class RampTest(unittest.TestCase):
 
 def at(desk, pos_ms):
     """Stand the fake deck `pos_ms` into its title."""
-    player = desk._player
+    player = desk.player
     assert isinstance(player, _Player)
     player.pos = pos_ms
 
@@ -615,7 +660,7 @@ class MarkerTest(unittest.TestCase):
         at(desk, 194_000)
         desk._maybe_crossfade()
         self.assertIsNone(shown(desk))
-        desk.table._current_play_row = 1            # R1 -> R2 next
+        desk.table.current_play_row = 1            # R1 -> R2 next
         desk.pause = 0
         desk._maybe_crossfade()
         self.assertIsNone(shown(desk))
@@ -623,14 +668,14 @@ class MarkerTest(unittest.TestCase):
     def after(self):
         desk = _Desk()
         xf = desk._between.xfade
-        xf.incoming, xf.length, xf.state, xf.t0 = Path("b.mp3"), 4.0, "fading", 100.0
+        xf.incoming, xf.length, xf.fading, xf.t0 = Path("b.mp3"), 4.0, True, 100.0
         with mock.patch("player.window.main_xfade.time.monotonic", return_value=104.5):
             desk._step_crossfade()
         return desk
 
     def test_it_walks_out_to_the_right_after_the_crossfade(self):
         desk = self.after()
-        self.assertIsNone(desk._between.xfade.state)
+        self.assertFalse(desk._between.xfade.fading)
         self.assertAlmostEqual(desk.marks[-1], 1.125)
         with mock.patch("player.window.main_xfade.time.monotonic", return_value=106.0):
             desk._maybe_crossfade()
@@ -668,6 +713,34 @@ class PreloadTest(unittest.TestCase):
         self.assertEqual(desk._between.xfade.player.loads,
                          [QUrl.fromLocalFile("b.mp3")])   # once, not every tick
         self.assertIsNone(shown(desk))              # the marker keeps its time
+
+    def test_the_file_is_resolved_once_per_preload_window(self):
+        """Every 200 ms tick of the window resolved the path again (a stat,
+        maybe a walk over the other drives) only to find it opened already."""
+        desk = self.desk()
+        with mock.patch.object(desk, "_source_url",
+                               wraps=desk._source_url) as resolve:
+            for pos in range(187_000, 190_000, 200):
+                at(desk, pos)
+                desk._maybe_crossfade()
+            self.assertEqual(resolve.call_count, 1)
+            at(desk, 150_000)                       # out of the window again
+            desk._maybe_crossfade()
+            at(desk, 187_000)
+            desk._maybe_crossfade()
+            self.assertEqual(resolve.call_count, 2)  # a new window asks anew
+
+    def test_a_repaired_copy_made_mid_window_is_what_comes_in(self):
+        """R6: the URL kept for the window outlived a 🔧 repaired copy made
+        meanwhile, and the damaged original came in."""
+        desk = self.desk()
+        at(desk, 187_000)
+        desk._maybe_crossfade()
+        desk._playback.repaired[str(Path("b.mp3"))] = Path("b.repaired.mp3")
+        at(desk, 187_200)
+        desk._maybe_crossfade()
+        self.assertEqual(desk._between.xfade.player.loads[-1],
+                         QUrl.fromLocalFile("b.repaired.mp3"))
 
     def test_nothing_is_opened_where_no_crossfade_is_coming(self):
         desk = self.desk()
@@ -708,19 +781,19 @@ class _QtDesk(QObject, _Desk):
     """The desk on real players, wired the way MainWindow wires its deck."""
 
     _spare_deck = CrossfadeMixin._spare_deck   # a QObject can parent the real one
-    _headset_play_gate = staticmethod(lambda: False)   # no headset in this desk
+    _play_gate = staticmethod(lambda: False)   # no headset, no quiet question here
 
     def __init__(self):
         QObject.__init__(self)
         _Desk.__init__(self)
         self.heard = []
-        self._audio_device = _Device(self.heard)
-        self._big_player, self._preview = _Follower(), _Follower()
-        self._taskbar = object()
-        self._player, self._audio_out = QMediaPlayer(), QAudioOutput()
-        self._player.setAudioOutput(self._audio_out)
+        self.audio_device = _Device(self.heard)
+        self._big_player, self.preview = _Follower(), _Follower()
+        self.taskbar = object()
+        self.player, self.audio_out = QMediaPlayer(), QAudioOutput()
+        self.player.setAudioOutput(self.audio_out)
         for name, slot in self._deck_slots():
-            getattr(self._player, name).connect(slot)
+            getattr(self.player, name).connect(slot)
 
     def _on_media_status(self, *_):
         self.heard.append(("status", self.sender()))
@@ -747,38 +820,46 @@ class SwapTest(unittest.TestCase):
 
     def desk(self):
         desk = _QtDesk()
-        desk._player.pos = 0
+        desk.player.pos = 0
         return desk
 
     def test_the_outgoing_title_is_not_touched(self):
         """No reopen, no seek, no stop: what the hall hears plays on."""
         desk = self.desk()
-        deck = desk._player
+        deck = desk.player
         with mock.patch.object(QMediaPlayer, "setSource") as src, \
                 mock.patch.object(QMediaPlayer, "setPosition") as seek, \
                 mock.patch.object(QMediaPlayer, "stop") as stop:
             desk._start_crossfade(4.0)
-        self.assertEqual(desk._between.xfade.state, "fading")
+        self.assertTrue(desk._between.xfade.fading)
         self.assertIs(desk._between.xfade.player, deck)
-        self.assertIsNot(desk._player, deck)
+        self.assertIsNot(desk.player, deck)
         for call in (src, seek, stop):
             self.assertFalse(call.called, call)
         self.assertEqual(desk.calls[:2], [("end", "crossfade"), ("advance",)])
 
+    def test_the_song_end_line_is_written_while_the_old_title_is_the_deck(self):
+        """Review 2026-11-29: the line was written after the swap, so it gave
+        the incoming title's position and length beside the old file name."""
+        desk = self.desk()
+        deck = desk.player
+        desk._start_crossfade(4.0)
+        self.assertEqual(desk.logged, [("crossfade", deck)])
+
     def test_the_tail_keeps_its_output_and_the_deck_takes_the_spare_one(self):
         desk = self.desk()
-        deck, out = desk._player, desk._audio_out
+        deck, out = desk.player, desk.audio_out
         desk._start_crossfade(4.0)
         self.assertIs(desk._between.xfade.out, out)
         self.assertIs(deck.audioOutput(), out)
-        self.assertIsNot(desk._audio_out, out)
-        self.assertIs(desk._player.audioOutput(), desk._audio_out)
+        self.assertIsNot(desk.audio_out, out)
+        self.assertIs(desk.player.audioOutput(), desk.audio_out)
 
     def test_the_window_now_hears_the_new_deck_only(self):
         desk = self.desk()
-        old = desk._player
+        old = desk.player
         desk._start_crossfade(4.0)
-        new = desk._player
+        new = desk.player
         stopped = QMediaPlayer.PlaybackState.StoppedState
         old.playbackStateChanged.emit(stopped)
         old.mediaStatusChanged.emit(QMediaPlayer.MediaStatus.EndOfMedia)
@@ -793,19 +874,19 @@ class SwapTest(unittest.TestCase):
     def test_the_card_the_overlay_and_the_device_follow(self):
         desk = self.desk()
         desk._start_crossfade(4.0)
-        self.assertEqual(desk._big_player.followed, [desk._player])
-        self.assertEqual(desk._preview.followed, [desk._player])
-        self.assertEqual(desk._audio_device.followed,
-                         [(desk._player, desk._audio_out)])
+        self.assertEqual(desk._big_player.followed, [desk.player])
+        self.assertEqual(desk.preview.followed, [desk.player])
+        self.assertEqual(desk.audio_device.followed,
+                         [(desk.player, desk.audio_out)])
 
     def test_the_next_crossfade_swaps_back(self):
         desk = self.desk()
-        first = desk._player
+        first = desk.player
         desk._start_crossfade(4.0)
         desk._end_crossfade()
-        self.assertIsNone(desk._between.xfade.state)
+        self.assertFalse(desk._between.xfade.fading)
         desk._start_crossfade(4.0)
-        self.assertIs(desk._player, first)
+        self.assertIs(desk.player, first)
         desk.heard.clear()
         first.playbackStateChanged.emit(QMediaPlayer.PlaybackState.PlayingState)
         self.assertEqual([who for who, _ in desk.heard],
@@ -813,8 +894,8 @@ class SwapTest(unittest.TestCase):
 
     def test_without_a_taskbar_there_is_nothing_of_it_to_move(self):
         desk = _Desk()
-        desk._audio_device = SimpleNamespace(on_playback_state=print)
-        desk._taskbar = None
+        desk.audio_device = SimpleNamespace(on_playback_state=print)
+        desk.taskbar = None
         desk._on_media_status = desk._on_player_error = print
         desk._on_playback_state = desk._on_taskbar_state = print
         desk._cart_follow_deck = print
@@ -872,15 +953,15 @@ class _HallDesk(_LoggedDesk):
 
     def __init__(self):
         super().__init__()
-        self._player = _HallMedia(self.log)
-        self._play_panel.xfade_view = SimpleNamespace(set_progress=lambda p: None)
-        self._preview = None
+        self.player = _HallMedia(self.log)
+        self.play_panel.xfade_view = SimpleNamespace(set_progress=lambda p: None)
+        self.preview = None
         self._deckset.all_tables = ()
-        self._now_playing = SimpleNamespace(setText=lambda t: None)
+        self.now_playing = SimpleNamespace(setText=lambda t: None)
         self._big_player = mock.MagicMock()
         xf = self._between.xfade
         xf.player, xf.out, xf.timer = _Tail(), _Out(), _TimerStub()
-        xf.state, xf.length, xf.incoming = "fading", 4.0, Path("b.mp3")
+        xf.fading, xf.length, xf.incoming = True, 4.0, Path("b.mp3")
         xf.t0 = time.monotonic() - 1.0
         xf.timer.start()
         self._mix.tail_gain = 1.0
@@ -911,7 +992,7 @@ class StopBothTest(unittest.TestCase):
         self.desk._on_playback_state(PAUSED)
         self.assertEqual(self.xf.player.log, ["pause"])
         self.assertFalse(self.xf.timer.isActive())
-        self.assertEqual(self.xf.state, "fading")
+        self.assertTrue(self.xf.fading)
 
     def test_resuming_picks_both_up_where_they_were(self):
         t0 = self.xf.t0
@@ -928,7 +1009,7 @@ class StopBothTest(unittest.TestCase):
         self.assertEqual(self.xf.player.log, [])
 
     def test_a_pause_with_no_crossfade_leaves_the_spare_alone(self):
-        self.xf.state = None
+        self.xf.fading = False
         self.desk._on_playback_state(PAUSED)
         self.assertEqual(self.xf.player.log, [])
 
@@ -942,25 +1023,29 @@ class StopBothTest(unittest.TestCase):
         self.desk._fade_out_now()
         self.desk._fade_now.end = time.monotonic() - 0.1
         self.desk._on_play_tick()
-        self.assertIsNone(self.xf.state)
+        self.assertFalse(self.xf.fading)
         self.assertIn("stop", self.xf.player.log)
 
     def test_the_handover_itself_keeps_it(self):
         self.desk._on_timed_end("crossfade")
-        self.assertEqual(self.xf.state, "fading")
+        self.assertTrue(self.xf.fading)
         self.assertEqual(self.xf.player.log, [])
 
-    def test_a_panic_hold_pauses_the_tail_at_silence(self):
+    def test_a_panic_hold_ends_the_crossfade_and_the_deck_picks_up_alone(self):
+        """Marcel's decision (D1): 🛑 during a crossfade ends it. The outgoing
+        title stops; ⏯ brings only the incoming one back, from silence with
+        the normal pickup fade-in."""
         self.desk._fade_and_hold()
         self.desk._fade_now.end = time.monotonic() - 0.1
         self.desk._on_play_tick()
         self.assertIn("pause", self.desk.log)
-        # Held with the deck, before its level goes back to whole: a pause
-        # lands late, and the next ramp step would play the tail loud.
-        self.assertEqual(self.xf.player.log, ["pause"])
-        self.assertFalse(self.xf.timer.isActive())
+        self.assertFalse(self.xf.fading)
+        self.assertIn("stop", self.xf.player.log)
+        self.assertEqual(self.desk._mix.fade_in, 0.0)
+        self.assertIsNotNone(self.desk._playback.fade_in_from)
         self.desk._on_playback_state(PAUSED)         # the deck's pause lands
-        self.assertEqual(self.xf.player.log, ["pause"])
+        self.desk._on_playback_state(PLAYING)        # ⏯
+        self.assertNotIn("play", self.xf.player.log)
 
 
 class SkipTest(unittest.TestCase):
@@ -977,7 +1062,7 @@ class SkipTest(unittest.TestCase):
         desk = self.desk()
         self.assertTrue(desk._crossfade_skip())
         xf = desk._between.xfade
-        self.assertEqual(xf.state, "fading")
+        self.assertTrue(xf.fading)
         self.assertEqual(xf.incoming, Path("1.mp3"))
         self.assertEqual(xf.length, 4.0)
         # The place in the title being left is kept first, as a plain ⏭ does.
@@ -989,7 +1074,7 @@ class SkipTest(unittest.TestCase):
         desk = self.desk()
         desk.table.confirm = False
         self.assertTrue(desk._crossfade_skip())     # handled: no plain cut after it
-        self.assertIsNone(desk._between.xfade.state)
+        self.assertFalse(desk._between.xfade.fading)
         self.assertEqual(desk.calls, [])
         self.assertEqual(desk.table.asked, [1])
 
@@ -999,9 +1084,39 @@ class SkipTest(unittest.TestCase):
         self.assertEqual(desk.table.asked, [1])
         self.assertTrue(desk.skip_asked)
 
+    def test_a_crossfade_started_under_the_marker_question_is_not_doubled(self):
+        """B3: the play tick runs on under the modal ↩ box. The list's own
+        crossfade starting meanwhile must not get a second hand-over, which
+        swapped the decks back and cut the title that was fading out."""
+        desk = self.desk()
+
+        def answer(row, path):
+            desk.table.asked.append(row)
+            desk._between.xfade.fading = True   # the list's crossfade began
+            return True
+        desk.table.confirm_marked_start = answer
+        self.assertTrue(desk._crossfade_skip())     # handled: no plain cut either
+        self.assertEqual(desk.calls, [])
+
+    def test_a_deck_that_walked_on_under_the_question_is_not_skipped(self):
+        desk = self.desk()
+
+        def answer(row, path):
+            desk.table.current_play_row = 1     # the title ended meanwhile
+            return True
+        desk.table.confirm_marked_start = answer
+        self.assertTrue(desk._crossfade_skip())
+        self.assertEqual(desk.calls, [])
+
+    def test_no_second_crossfade_starts_while_one_runs(self):
+        desk = self.desk()
+        desk._between.xfade.fading = True
+        self.assertFalse(desk._start_crossfade(4.0, skip=True))
+        self.assertEqual(desk.calls, [])
+
     def test_even_into_the_next_round_the_operator_asked_for_it(self):
         desk = self.desk()
-        desk.table._current_play_row = 1            # R1 -> R2
+        desk.table.current_play_row = 1            # R1 -> R2
         self.assertTrue(desk._crossfade_skip())
         self.assertEqual(desk._between.xfade.incoming, Path("2.mp3"))
 
@@ -1011,10 +1126,10 @@ class SkipTest(unittest.TestCase):
             "planning": lambda d: setattr(d, "playing_mode", False),
             "pause on": lambda d: setattr(d, "pause", 15),
             "not playing": lambda d: setattr(
-                d._player, "state", QMediaPlayer.PlaybackState.PausedState),
+                d.player, "state", QMediaPlayer.PlaybackState.PausedState),
             "fade by hand": lambda d: setattr(d._fade_now, "running", True),
-            "fading": lambda d: setattr(d._between.xfade, "state", "fading"),
-            "last title": lambda d: setattr(d.table, "_current_play_row", 2),
+            "fading": lambda d: setattr(d._between.xfade, "fading", True),
+            "last title": lambda d: setattr(d.table, "current_play_row", 2),
         }
         for name, spoil in cases.items():
             desk = self.desk()
@@ -1026,7 +1141,28 @@ class SkipTest(unittest.TestCase):
         desk = self.desk()
         desk._crossfade_skip()
         desk._crossfade_takes(Path("1.mp3"))
-        self.assertEqual(desk._between.xfade.state, "fading")
+        self.assertTrue(desk._between.xfade.fading)
+
+
+class PlainSkipQuestionTest(unittest.TestCase):
+    """B3: a plain ⏭ lands on the row the ↩ question was answered for."""
+
+    def test_a_deck_that_walked_on_under_the_question_is_not_skipped(self):
+        table = _Table(["R1", "R1", "R2"])
+        clicked = []
+        table.on_play_click = lambda r, p: clicked.append(r)
+        table.scroll_row_into_play_view = lambda r: None
+
+        def answer(row, path):
+            table.current_play_row = 1          # the title ended meanwhile
+            return True
+        table.confirm_marked_start = answer
+        host = SimpleNamespace(_deckset=SimpleNamespace(all_tables=[table]),
+                               announcer=mock.MagicMock(),
+                               _playback=SimpleNamespace(path=None))
+        PlayerControlMixin._preview_skip(host, +1)
+        self.assertEqual(clicked, [])
+        host.announcer.stop.assert_not_called()
 
 
 class JumpTest(unittest.TestCase):
@@ -1036,7 +1172,7 @@ class JumpTest(unittest.TestCase):
     def desk(self, **kw):
         desk = SkipTest.desk(self, **kw)
         desk._pv = lambda key: {"fade": 2.5}[key]
-        desk.table._on_play_click = lambda r, p: desk.calls.append(("click", r, p))
+        desk.table.on_play_click = lambda r, p: desk.calls.append(("click", r, p))
         desk.table.scroll_row_into_play_view = lambda r: None
         return desk
 
@@ -1044,8 +1180,8 @@ class JumpTest(unittest.TestCase):
         desk = self.desk()
         self.assertTrue(desk._crossfade_jump(desk.table, 2, Path("2.mp3")))
         xf = desk._between.xfade
-        self.assertEqual((xf.state, xf.incoming, xf.length),
-                         ("fading", Path("2.mp3"), 4.0))
+        self.assertEqual((xf.fading, xf.incoming, xf.length),
+                         (True, Path("2.mp3"), 4.0))
         self.assertEqual(desk.calls,
                          [("mark",), ("swap",), ("click", 2, Path("2.mp3"))])
 
@@ -1065,14 +1201,55 @@ class JumpTest(unittest.TestCase):
         cases = {
             "planning": lambda d: setattr(d, "playing_mode", False),
             "not playing": lambda d: setattr(
-                d._player, "state", QMediaPlayer.PlaybackState.PausedState),
+                d.player, "state", QMediaPlayer.PlaybackState.PausedState),
             "fade by hand": lambda d: setattr(d._fade_now, "running", True),
-            "fading": lambda d: setattr(d._between.xfade, "state", "fading"),
+            "fading": lambda d: setattr(d._between.xfade, "fading", True),
         }
         for name, spoil in cases.items():
             desk = self.desk()
             spoil(desk)
             self.assertFalse(desk._crossfade_jump(desk.table, 2, Path("2.mp3")), name)
+            self.assertEqual(desk.calls, [], name)
+
+
+class CrossfadeNowTest(unittest.TestCase):
+    """🔀 Crossfade now, from the 🎛 controller or a desk key (Marcel
+    2026-12-04): the playing title fades into the next one at once."""
+
+    def desk(self, **kw):
+        return JumpTest.desk(self, **kw)
+
+    def test_it_crossfades_into_the_next_row_over_the_crossfade(self):
+        desk = self.desk()
+        self.assertTrue(desk._crossfade_now())
+        xf = desk._between.xfade
+        self.assertEqual((xf.fading, xf.incoming, xf.length), (True, Path("1.mp3"), 4.0))
+        self.assertEqual(desk.calls, [("mark",), ("swap",), ("skip", 1)])
+
+    def test_crossfade_off_the_fade_out_time_is_the_ramp(self):
+        desk = self.desk()
+        desk.vals.update(xfade_on=False)
+        self.assertTrue(desk._crossfade_now())
+        self.assertEqual(desk._between.xfade.length, 2.5)
+
+    def test_a_pause_between_dances_does_not_stop_it(self):
+        desk = self.desk()
+        desk.pause = 15
+        self.assertTrue(desk._crossfade_now())
+
+    def test_where_nothing_can_fade_nothing_happens(self):
+        cases = {
+            "planning": lambda d: setattr(d, "playing_mode", False),
+            "not playing": lambda d: setattr(
+                d.player, "state", QMediaPlayer.PlaybackState.PausedState),
+            "fade by hand": lambda d: setattr(d._fade_now, "running", True),
+            "fading": lambda d: setattr(d._between.xfade, "fading", True),
+            "last title": lambda d: setattr(d.table, "current_play_row", 2),
+        }
+        for name, spoil in cases.items():
+            desk = self.desk()
+            spoil(desk)
+            self.assertFalse(desk._crossfade_now(), name)
             self.assertEqual(desk.calls, [], name)
 
 
@@ -1086,7 +1263,7 @@ class SkipButtonTest(unittest.TestCase):
     def press(self, fades):
         desk = _HallDesk()
         self.addCleanup(reap_widget, desk)
-        desk._announcer = mock.MagicMock()
+        desk.announcer = mock.MagicMock()
         with mock.patch.object(_HallDesk, "_crossfade_skip", return_value=fades), \
                 mock.patch.object(_HallDesk, "_preview_skip", create=True) as skip:
             desk._on_player_next()
@@ -1097,225 +1274,6 @@ class SkipButtonTest(unittest.TestCase):
 
     def test_otherwise_the_plain_skip(self):
         self.press(False).assert_called_once_with(+1)
-
-
-class PanelTest(unittest.TestCase):
-
-    @classmethod
-    def setUpClass(cls):
-        cls.app = QApplication.instance() or QApplication([])
-
-    def setUp(self):
-        self.panel = PlayModePanel({"auto_advance": True, "pause_enabled": False})
-        self.addCleanup(reap_widget, self.panel)
-
-    def test_the_set_carries_the_crossfade(self):
-        self.panel.xfade_check.setChecked(True)
-        self.panel.xfade_spin.setValue(2.5)
-        self.assertEqual(self.panel.play_set()["xfade"], 2.5)
-        self.assertIs(self.panel.play_set()["xfade_on"], True)
-
-    def test_off_by_default_over_a_length_worth_hearing(self):
-        self.assertFalse(self.panel.xfade_on())
-        self.assertEqual(self.panel.xfade_secs(), 0.0)
-        self.assertFalse(self.panel.xfade_spin.isEnabled())
-        self.panel.xfade_check.setChecked(True)
-        self.assertEqual(self.panel.xfade_secs(), 4.0)
-        self.assertTrue(self.panel.xfade_spin.isEnabled())
-
-    def test_switching_off_keeps_the_seconds(self):
-        self.panel.xfade_check.setChecked(True)
-        self.panel.xfade_spin.setValue(7.0)
-        self.panel.xfade_check.setChecked(False)
-        self.assertEqual(self.panel.xfade_secs(), 0.0)
-        self.assertEqual(self.panel.xfade_setting_secs(), 7.0)
-        self.panel.xfade_check.setChecked(True)
-        self.assertEqual(self.panel.xfade_secs(), 7.0)
-
-    def test_the_stored_settings_come_back(self):
-        for stored, want in (({"xfade_secs": 6.0, "xfade_on": True}, (True, 6.0)),
-                             ({"xfade_secs": 6.0, "xfade_on": False}, (False, 6.0)),
-                             ({"xfade_secs": 0.0}, (False, 4.0)),
-                             ({"xfade_secs": 3.0}, (True, 3.0))):
-            panel = PlayModePanel(stored)
-            self.addCleanup(reap_widget, panel)
-            self.assertEqual((panel.xfade_on(), panel.xfade_setting_secs()),
-                             want, stored)
-
-    def test_applying_a_set_moves_it_and_says_so(self):
-        changed = self.panel.apply_play_set(secs=0, advance=True, pause_off=True,
-                                            xfade=4.0, xfade_on=True)
-        self.assertEqual(self.panel.xfade_secs(), 4.0)
-        self.assertIn("crossfade → 4 s", changed)
-        changed = self.panel.apply_play_set(secs=0, advance=True, pause_off=True,
-                                            xfade=4.0, xfade_on=False)
-        self.assertIn("crossfade → off", changed)
-
-    def test_seconds_that_stay_off_are_not_reported(self):
-        changed = self.panel.apply_play_set(secs=self.panel.play_secs(),
-                                            advance=True, pause_off=True,
-                                            xfade=8.0, xfade_on=False)
-        self.assertEqual(changed, [])
-        self.assertEqual(self.panel.xfade_setting_secs(), 8.0)
-
-    def test_a_list_without_the_value_leaves_it_alone(self):
-        self.panel.xfade_check.setChecked(True)
-        self.panel.xfade_spin.setValue(3.0)
-        self.panel.apply_play_set(secs=0, advance=True, pause_off=True)
-        self.assertEqual(self.panel.xfade_secs(), 3.0)
-
-    def test_the_picture_follows_the_value(self):
-        self.panel.xfade_check.setChecked(True)
-        self.panel.xfade_spin.setValue(6.0)
-        self.assertEqual(self.panel.xfade_view.secs(), 6.0)
-        self.panel.xfade_check.setChecked(False)
-        self.assertEqual(self.panel.xfade_view.secs(), 0.0)
-
-    def test_the_curve_rides_in_the_set_and_greys_out_with_the_switch(self):
-        self.assertEqual(self.panel.play_set()["xfade_curve"], "equal")
-        self.assertFalse(self.panel.xfade_curves.isEnabled())
-        self.panel.xfade_check.setChecked(True)
-        self.assertTrue(self.panel.xfade_curves.isEnabled())
-        self.panel.xfade_curves._actions["linear"].trigger()
-        self.assertEqual(self.panel.play_set()["xfade_curve"], "linear")
-        self.assertEqual(self.panel.xfade_view._curve, "linear")
-
-    def test_a_new_curve_is_said_only_while_it_is_heard(self):
-        changed = self.panel.apply_play_set(secs=self.panel.play_secs(),
-                                            advance=True, pause_off=True,
-                                            xfade_curve="scurve")
-        self.assertEqual(changed, [])
-        self.panel.xfade_check.setChecked(True)
-        changed = self.panel.apply_play_set(secs=self.panel.play_secs(),
-                                            advance=True, pause_off=True,
-                                            xfade_curve="linear")
-        self.assertEqual(changed, ["crossfade curve → linear"])
-
-    def test_the_stored_curve_comes_back(self):
-        panel = PlayModePanel({"xfade_curve": "scurve"})
-        self.addCleanup(reap_widget, panel)
-        self.assertEqual(panel.xfade_curve(), "scurve")
-
-    def test_gone_under_a_pause_and_without_advance(self):
-        # A pause leaves no gap-less hand-over to crossfade: the row goes, so
-        # what the pause switch shows sits straight under it.
-        self.panel.pause_check.setChecked(True)
-        self.assertTrue(self.panel.xfade_row_box.isHidden())
-        self.assertFalse(self.panel.pause_sub_box.isHidden())
-        self.panel.pause_check.setChecked(False)
-        self.assertFalse(self.panel.xfade_row_box.isHidden())
-        self.assertTrue(self.panel.pause_sub_box.isHidden())
-        self.panel.advance_check.setChecked(False)
-        self.assertTrue(self.panel.xfade_row_box.isHidden())
-
-
-class PictureTest(unittest.TestCase):
-
-    @classmethod
-    def setUpClass(cls):
-        cls.app = QApplication.instance() or QApplication([])
-
-    def test_it_draws_the_red_and_the_green_curve(self):
-        view = CrossfadeView()
-        self.addCleanup(reap_widget, view)
-        view.set_secs(4.0)
-        img = view.grab().toImage()
-        colours = {img.pixelColor(x, y).name()
-                   for x in range(img.width()) for y in range(img.height())}
-        self.assertIn("#e53935", colours)
-        self.assertIn("#43a047", colours)
-
-    def test_the_curve_button_offers_each_curve_drawn_and_shows_its_own(self):
-        button = CrossfadeCurveButton()
-        self.addCleanup(reap_widget, button)
-        self.assertEqual(button.curve(), "equal")
-        icons = {c: a.icon().pixmap(30, 20).toImage()
-                 for c, a in button._actions.items()}
-        self.assertEqual(set(icons), set(XFADE_CURVES))
-        self.assertNotEqual(icons["equal"], icons["linear"])
-        self.assertNotEqual(icons["equal"], icons["scurve"])
-        seen = []
-        button.curveChanged.connect(seen.append)
-        button._actions["scurve"].trigger()
-        self.assertEqual((button.curve(), seen), ("scurve", ["scurve"]))
-        self.assertFalse(button._actions["equal"].isChecked())
-        self.assertEqual(button.icon().pixmap(30, 20).toImage(), icons["scurve"])
-        self.assertIn("S-curve", button.toolTip())
-        button.set_curve("nonsense")
-        self.assertEqual(button.curve(), "equal")
-
-    def test_a_running_fade_shows_a_marker(self):
-        view = CrossfadeView()
-        self.addCleanup(reap_widget, view)
-        view.set_secs(4.0)
-        bare = view.grab().toImage()
-        # The box reaches 3 s either side of a 4 s ramp: 0.75 of it.
-        view.set_progress(3)
-        self.assertEqual(view.progress(), 1.75)
-        view.set_progress(-1)
-        self.assertEqual(view.progress(), -0.75)
-        view.set_progress(0.5)
-        img = view.grab().toImage()
-        self.assertNotEqual(img, bare)
-        yellow = [(x, y) for x in range(img.width()) for y in range(img.height())
-                  if img.pixelColor(x, y).name() == "#ffd54f"]
-        self.assertTrue(yellow)
-        # Off there is nothing to run, so no marker either.
-        view.set_secs(0)
-        off = view.grab().toImage()
-        view.set_progress(None)
-        self.assertIsNone(view.progress())
-        self.assertEqual(view.grab().toImage(), off)
-
-    def test_the_box_is_the_ramp_and_its_lead_either_side(self):
-        self.assertEqual(lead_secs(4), 3.0)
-        self.assertEqual(lead_secs(10), 0.0)
-        self.assertEqual(lead_secs(12), 0.0)
-
-    def test_the_marker_reaches_the_edges_of_the_box(self):
-        view = CrossfadeView()
-        self.addCleanup(reap_widget, view)
-        view.set_secs(4.0)
-
-        def line_x():
-            img = view.grab().toImage()
-            y = img.height() // 3
-            xs = [x for x in range(img.width())
-                  if img.pixelColor(x, y).name() == "#ffd54f"]
-            return min(xs), max(xs), img.width()
-
-        view.set_progress(-0.75)
-        lo, _hi, _w = line_x()
-        self.assertLessEqual(lo, 8)
-        view.set_progress(1.75)
-        _lo, hi, w = line_x()
-        self.assertGreaterEqual(hi, w - 9)
-
-    def test_off_is_a_hard_cut(self):
-        view = CrossfadeView()
-        self.addCleanup(reap_widget, view)
-        view.set_secs(0)
-        self.assertIn("No crossfade", view.toolTip())
-        view.grab()   # paints without a curve to draw
-
-    def test_off_shows_the_red_drop_beside_the_green_rise(self):
-        """Marcel: "i want the red line beside the green ... currently only
-        green down is seen". The red drop sat under the green rise."""
-        view = CrossfadeView()
-        self.addCleanup(reap_widget, view)
-        view.set_secs(0)
-        img = view.grab().toImage()
-        y = (5 + img.height() - 5 - 13) // 2      # half-way down the curves
-
-        def xs(main, other):
-            return [x for x in range(img.width())
-                    if getattr(img.pixelColor(x, y), main)()
-                    > getattr(img.pixelColor(x, y), other)() + 40]
-
-        reds, greens = xs("red", "green"), xs("green", "red")
-        self.assertTrue(reds, "the red drop is seen")
-        self.assertTrue(greens, "the green rise is seen")
-        self.assertLess(max(reds), min(greens))
 
 
 if __name__ == "__main__":

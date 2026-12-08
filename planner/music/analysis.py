@@ -135,9 +135,9 @@ PROBE_NO_BACKEND = "no_backend"
 PROBE_FAILED = "probe_failed"
 
 
-_quiet_lock = threading.Lock()
-_quiet_depth = 0
-_quiet_saved: tuple[int, int] | None = None
+quiet_lock = threading.Lock()
+quiet_depth = 0
+quiet_saved: tuple[int, int] | None = None
 
 
 def _sync_win32_stderr() -> None:
@@ -194,19 +194,19 @@ def quiet_native_stderr() -> Iterator[None]:
     last, muting stderr for the rest of the session. So the mute is shared — the
     first decode in redirects, the last one out restores.
     """
-    global _quiet_depth, _quiet_saved
-    with _quiet_lock:
-        if _quiet_depth == 0:
-            _quiet_saved = _mute_stderr()
-        _quiet_depth += 1
+    global quiet_depth, quiet_saved
+    with quiet_lock:
+        if quiet_depth == 0:
+            quiet_saved = _mute_stderr()
+        quiet_depth += 1
     try:
         yield
     finally:
-        with _quiet_lock:
-            _quiet_depth -= 1
-            if _quiet_depth == 0 and _quiet_saved is not None:
-                _unmute_stderr(_quiet_saved)
-                _quiet_saved = None
+        with quiet_lock:
+            quiet_depth -= 1
+            if quiet_depth == 0 and quiet_saved is not None:
+                _unmute_stderr(quiet_saved)
+                quiet_saved = None
 
 
 # What decodes a file libsndfile cannot open: a callable (path, sr) -> samples,
@@ -216,8 +216,11 @@ fallback_decoder: Callable[[Path, int], Any] | None = None
 
 
 def load_audio(path: Path, sr: int, offset: float, duration: float,
-               centered: bool = False):
-    """`librosa.load` (mono), with ffmpeg as the fallback decoder.
+               centered: bool = False, mono: bool = True):
+    """`librosa.load`, with ffmpeg as the fallback decoder.
+
+    `mono=False` keeps libsndfile's channels; the ffmpeg decode is mono either
+    way, so such a caller must take a 1-D result too.
 
     librosa 1.0 reads through libsndfile only, which cannot open .m4a or .wma;
     those titles fall back to the ffmpeg decode the app already ships. The whole
@@ -225,7 +228,7 @@ def load_audio(path: Path, sr: int, offset: float, duration: float,
     `duration` seconds instead of `offset`, for a caller that could not learn the
     length. When ffmpeg gets nothing either, the librosa error is raised."""
     try:
-        return librosa.load(str(path), sr=sr, offset=offset, duration=duration, mono=True)
+        return librosa.load(str(path), sr=sr, offset=offset, duration=duration, mono=mono)
     except Exception as exc:
         y = fallback_decoder(path, sr) if fallback_decoder else None
         if y is None or y.size == 0:

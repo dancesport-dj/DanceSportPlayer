@@ -17,8 +17,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from planner.generate.suggester import PlaylistSuggester
-from planner.models import MusicEntry
+from planner.generate.suggester import PlaylistSuggester, PoolQuery
+from planner.models import MusicEntry, Strategy
 
 TRIALS = 300
 
@@ -38,8 +38,8 @@ def _share_of(winner: MusicEntry, sims: list[tuple[MusicEntry, float]]) -> float
     with mock.patch.object(PlaylistSuggester, "_get_pool", return_value=pool), \
             mock.patch("planner.generate.suggester.timbre_similarity",
                        return_value={str(e.path): s for e, s in sims}):
-        wins = sum(sugg._pick("TG", "D", "Final", set(), anchor=object(),
-                              strategy="mixed")[0] is winner
+        query = PoolQuery("TG", "D", "Final", Strategy.MIXED)
+        wins = sum(sugg._pick(query, set(), anchor=object())[0] is winner
                    for _ in range(TRIALS))
     return wins / TRIALS
 

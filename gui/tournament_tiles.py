@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from planner.playlist.playlist_text import PLAYLIST_SUFFIXES
 from shared.widgets import FlowLayout
 
 # Where a tree item sits in the node list, as "0/2/1". NOT the node dict
@@ -30,13 +31,13 @@ ROLE_KEY = Qt.ItemDataRole.UserRole
 # A drag that starts in the tree carries this, so the tree knows it is its own
 # rows coming back (and moves them) instead of .m3u files from outside (and
 # files them). The second one is only there so Qt draws its drop line.
-_NODES_MIME = "application/x-danceplaylist-tourney-nodes"
-_QT_ITEMS_MIME = "application/x-qabstractitemmodeldatalist"
+NODES_MIME = "application/x-danceplaylist-tourney-nodes"
+QT_ITEMS_MIME = "application/x-qabstractitemmodeldatalist"
 # One slot. Wide enough for "Turnier 3 Sen I S" and two rows of them fit the
 # strip the pane gets at the bottom of the window.
-_SLOT_W, _SLOT_H = 200, 62
+SLOT_W, SLOT_H = 200, 62
 # Section tints, by which dances a playlist turns out to hold.
-_SLOT_TINTS = {"Standard": "#3b6ea5", "Latin": "#b5533c", "": "#9aa3ad"}
+SLOT_TINTS = {"Standard": "#3b6ea5", "Latin": "#b5533c", "": "#9aa3ad"}
 
 
 class TourneyTree(QTreeWidget):
@@ -56,8 +57,8 @@ class TourneyTree(QTreeWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._dragged: list[dict] | None = None   # the nodes of the drag now under way
-        self._spot: tuple | None = None            # (target node | None, where) it would drop at
+        self.dragged: list[dict] | None = None   # the nodes of the drag now under way
+        self.spot: tuple | None = None            # (target node | None, where) it would drop at
 
     def keyPressEvent(self, event):
         if (event.matches(QKeySequence.StandardKey.SelectAll)
@@ -75,12 +76,12 @@ class TourneyTree(QTreeWidget):
             if not u.isLocalFile():
                 continue
             p = Path(u.toLocalFile())
-            if p.is_dir() or p.name.lower().endswith((".m3u", ".m3u8")):
+            if p.is_dir() or p.name.lower().endswith(PLAYLIST_SUFFIXES):
                 out.append(p)
         return out
 
     def _own_drag(self, mime) -> bool:
-        return self._dragged is not None and mime.hasFormat(_NODES_MIME)
+        return self.dragged is not None and mime.hasFormat(NODES_MIME)
 
     @staticmethod
     def contains(root: dict, node: dict) -> bool:
@@ -97,7 +98,7 @@ class TourneyTree(QTreeWidget):
         if item is None:
             return (None, "end")
         node = self.node_of(item.data(0, ROLE_KEY)) if self.node_of else None
-        if node is None or any(self.contains(d, node) for d in self._dragged or ()):
+        if node is None or any(self.contains(d, node) for d in self.dragged or ()):
             return None   # a folder cannot go into itself or what it holds
         rect = self.visualItemRect(item)
         margin = max(2, min(12, round(rect.height() / 5.5)))
@@ -126,8 +127,8 @@ class TourneyTree(QTreeWidget):
     def dragMoveEvent(self, event):
         if self._own_drag(event.mimeData()):
             super().dragMoveEvent(event)
-            self._spot = self._spot_at(event.position().toPoint())
-            if self._spot is None:
+            self.spot = self._spot_at(event.position().toPoint())
+            if self.spot is None:
                 event.ignore()
             else:
                 event.acceptProposedAction()
@@ -139,8 +140,8 @@ class TourneyTree(QTreeWidget):
 
     def dropEvent(self, event):
         if self._own_drag(event.mimeData()):
-            spot, nodes = self._spot, list(self._dragged or ())
-            self._spot = None
+            spot, nodes = self.spot, list(self.dragged or ())
+            self.spot = None
             self.setState(QAbstractItemView.State.NoState)   # Qt's own drop would re-file the rows itself
             self.viewport().update()
             if spot is None:
@@ -186,17 +187,17 @@ class TourneyTree(QTreeWidget):
         if paths:
             mime.setUrls([QUrl.fromLocalFile(p) for p in paths])
             mime.setText("\n".join(paths))
-        mime.setData(_NODES_MIME, b"1")
-        mime.setData(_QT_ITEMS_MIME, b"")
-        self._dragged = nodes
+        mime.setData(NODES_MIME, b"1")
+        mime.setData(QT_ITEMS_MIME, b"")
+        self.dragged = nodes
         try:
             drag = QDrag(self)
             drag.setMimeData(mime)
             drag.exec(Qt.DropAction.CopyAction | Qt.DropAction.LinkAction,
                       Qt.DropAction.CopyAction)
         finally:
-            self._dragged = None
-            self._spot = None
+            self.dragged = None
+            self.spot = None
 
 
 class _SlotTile(QFrame):
@@ -216,44 +217,44 @@ class _SlotTile(QFrame):
 
     def __init__(self, key: str, meta: dict, parent=None):
         super().__init__(parent)
-        self._key = key
-        self._m3u = meta["m3u"]
+        self.key = key
+        self.m3u = meta["m3u"]
         self._missing = meta["missing"]
         self._style = meta["style"]
-        self._press = None
-        self._selected = False
+        self.press = None
+        self.selected = False
         # What a drag from here carries — set by the board, so a tile among
         # several marked ones takes them all along.
-        self.drag_paths = lambda: [self._m3u]
+        self.drag_paths = lambda: [self.m3u]
         self.setObjectName("slot")
-        self.setFixedSize(_SLOT_W, _SLOT_H)
+        self.setFixedSize(SLOT_W, SLOT_H)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.customContextMenuRequested.connect(
-            lambda pos: self.menuRequested.emit(self._key,
+            lambda pos: self.menuRequested.emit(self.key,
                                                 self.mapToGlobal(pos)))
 
         box = QVBoxLayout(self)
         box.setContentsMargins(7, 4, 7, 4)
         box.setSpacing(0)
-        self._name_lbl = QLabel()
-        self._name_lbl.setStyleSheet("font-weight:600; font-size:11px;")
-        self._sub_lbl = QLabel(meta["subtitle"])
-        self._sub_lbl.setStyleSheet("color:#6b7480; font-size:10px;")
+        self.name_lbl = QLabel()
+        self.name_lbl.setStyleSheet("font-weight:600; font-size:11px;")
+        self.sub_lbl = QLabel(meta["subtitle"])
+        self.sub_lbl.setStyleSheet("color:#6b7480; font-size:10px;")
         # How far the tournament runs. Its own line and a shade darker than the
         # song count: which rounds are in the file is what says whether this is
         # the whole event or one round of it.
-        self._round_lbl = QLabel()
-        self._round_lbl.setStyleSheet("color:#4c5563; font-size:10px;")
-        for lbl in (self._name_lbl, self._sub_lbl, self._round_lbl):
+        self.round_lbl = QLabel()
+        self.round_lbl.setStyleSheet("color:#4c5563; font-size:10px;")
+        for lbl in (self.name_lbl, self.sub_lbl, self.round_lbl):
             lbl.setTextFormat(Qt.TextFormat.PlainText)    # names come from files
             box.addWidget(lbl)
         # Elided by hand: a QLabel would just clip, and the tail of "Turnier 3
         # Sen I S" is the half that says which tournament it is.
-        self._name_lbl.setText(self._name_lbl.fontMetrics().elidedText(
-            meta["name"], Qt.TextElideMode.ElideRight, _SLOT_W - 20))
-        self._round_lbl.setText(self._round_lbl.fontMetrics().elidedText(
-            meta.get("rounds", ""), Qt.TextElideMode.ElideRight, _SLOT_W - 20))
+        self.name_lbl.setText(self.name_lbl.fontMetrics().elidedText(
+            meta["name"], Qt.TextElideMode.ElideRight, SLOT_W - 20))
+        self.round_lbl.setText(self.round_lbl.fontMetrics().elidedText(
+            meta.get("rounds", ""), Qt.TextElideMode.ElideRight, SLOT_W - 20))
         self.setToolTip(meta["tip"])
         self._paint()
 
@@ -261,36 +262,36 @@ class _SlotTile(QFrame):
         """The tile's own look. Written as a stylesheet rather than painted so
         the hover state comes for free — a slot has to answer the mouse, or
         nobody believes it can be picked up."""
-        tint = "#e08a2e" if self._missing else _SLOT_TINTS[self._style]
-        bg = "#fff5e6" if self._missing else ("#eaf1fb" if self._selected
+        tint = "#e08a2e" if self._missing else SLOT_TINTS[self._style]
+        bg = "#fff5e6" if self._missing else ("#eaf1fb" if self.selected
                                               else "#ffffff")
         self.setStyleSheet(
             f"QFrame#slot {{ background:{bg}; border:1px solid "
-            f"{'#7aa0d0' if self._selected else '#d3dae3'}; "
+            f"{'#7aa0d0' if self.selected else '#d3dae3'}; "
             f"border-left:4px solid {tint}; border-radius:6px; }}"
             f"QFrame#slot:hover {{ background:#f2f7ff; border-color:#7aa0d0; "
             f"border-left:4px solid {tint}; }}")
 
     def set_selected(self, on: bool):
-        if on != self._selected:
-            self._selected = on
+        if on != self.selected:
+            self.selected = on
             self._paint()
 
     # ── the grab ──
 
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
-            self._press = event.position().toPoint()
-            self.picked.emit(self._key)
+            self.press = event.position().toPoint()
+            self.picked.emit(self.key)
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event):
-        if self._press is None:
+        if self.press is None:
             return
-        if ((event.position().toPoint() - self._press).manhattanLength()
+        if ((event.position().toPoint() - self.press).manhattanLength()
                 < QApplication.startDragDistance()):
             return
-        self._press = None
+        self.press = None
         paths = self.drag_paths()
         mime = QMimeData()
         mime.setUrls([QUrl.fromLocalFile(p) for p in paths])
@@ -302,13 +303,13 @@ class _SlotTile(QFrame):
                   Qt.DropAction.CopyAction)
 
     def mouseReleaseEvent(self, event):
-        if self._press is not None:
-            self.released.emit(self._key)
-        self._press = None
+        if self.press is not None:
+            self.released.emit(self.key)
+        self.press = None
         super().mouseReleaseEvent(event)
 
     def mouseDoubleClickEvent(self, event):
-        self.activated.emit(self._key)
+        self.activated.emit(self.key)
 
 
 class SlotBoard(QScrollArea):
@@ -324,54 +325,54 @@ class SlotBoard(QScrollArea):
         self.setFrameShape(QFrame.Shape.NoFrame)
         self.setHorizontalScrollBarPolicy(
             Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self._inner = QWidget()
-        self._flow = FlowLayout(self._inner, spacing=6)
-        self.setWidget(self._inner)
-        self._tiles: dict[str, _SlotTile] = {}
+        self.inner = QWidget()
+        self.flow = FlowLayout(self.inner, spacing=6)
+        self.setWidget(self.inner)
+        self.tiles: dict[str, _SlotTile] = {}
         self.selected_keys: list[str] = []   # the marked tiles, in filed order
-        self._empty = QLabel("", self._inner)
-        self._empty.setStyleSheet("color:#8a929c; font-size:11px;")
+        self.empty = QLabel("", self.inner)
+        self.empty.setStyleSheet("color:#8a929c; font-size:11px;")
 
     def set_slots(self, slots: list[dict], hint: str):
         """slots: one meta dict per playlist, in the order they are filed."""
-        while self._flow.count():
-            item = self._flow.takeAt(0)
+        while self.flow.count():
+            item = self.flow.takeAt(0)
             w = item.widget() if item is not None else None
             if w is not None:
                 # Never setParent(None) on a tile that is showing: for that moment
                 # it is a top-level window, a little blank "python" one on screen.
                 w.hide()
                 w.deleteLater()
-        self._tiles.clear()
+        self.tiles.clear()
         self.selected_keys = []
         for meta in slots:
             tile = _SlotTile(meta["key"], meta)
-            tile.drag_paths = lambda k=meta["key"]: self.drag_paths_of(k)
+            tile.drag_paths = lambda k=meta["key"]: self._drag_paths_of(k)
             tile.picked.connect(self.picked)
             tile.released.connect(self.select)
             tile.activated.connect(self.activated)
             tile.menuRequested.connect(self.menuRequested)
-            self._tiles[meta["key"]] = tile
-            self._flow.addWidget(tile)
-        self._empty.setVisible(not slots)
-        self._empty.setText(hint)
+            self.tiles[meta["key"]] = tile
+            self.flow.addWidget(tile)
+        self.empty.setVisible(not slots)
+        self.empty.setText(hint)
         if not slots:
-            self._empty.adjustSize()
-            self._empty.move(4, 4)
+            self.empty.adjustSize()
+            self.empty.move(4, 4)
 
     def select(self, key: str):
-        self._mark([key] if key in self._tiles else [])
+        self._mark([key] if key in self.tiles else [])
 
     def select_all(self):
-        self._mark(list(self._tiles))
+        self._mark(list(self.tiles))
 
     def _mark(self, keys: list[str]):
         self.selected_keys = keys
-        for k, tile in self._tiles.items():
+        for k, tile in self.tiles.items():
             tile.set_selected(k in keys)
 
-    def drag_paths_of(self, key: str) -> list[str]:
+    def _drag_paths_of(self, key: str) -> list[str]:
         """The playlists a drag from tile `key` carries: every marked one when
         it is among them, else just its own."""
         keys = self.selected_keys if key in self.selected_keys else [key]
-        return [self._tiles[k]._m3u for k in keys]
+        return [self.tiles[k].m3u for k in keys]

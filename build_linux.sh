@@ -64,6 +64,14 @@ EOF
 # by Chrome, Chromium or Edge). Without one the build goes on, only without a manual.
 "$PY" -m tools.docs.build_manual_pdf || echo "NOTE: no manual PDF printed, see above"
 
+# The Whisper model the lyrics analysis runs on, bundled by the spec so the app
+# never downloads it at first use. The player build downloads it after asking. A failed
+# download stops the build (set -e): a planner build without it would ship
+# without the lyrics analysis.
+if [ "${DANCESPORT_BUILD:-}" != "player" ]; then
+    "$PY" -m tools.assets.fetch_whisper_model
+fi
+
 # Signalsmith Stretch, the tempo of a tapped player (the EQ, a channel pair).
 # Without it the numpy stretch stands in, so a failed compile is only a note.
 sh player/audio/native/build_sstretch.sh || echo "NOTE: no Signalsmith library built, see above"

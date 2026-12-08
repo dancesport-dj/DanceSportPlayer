@@ -14,8 +14,8 @@ contains.
 
 | Component | Version | License |
 |---|---|---|
-| [Python](https://www.python.org/) and its standard library | 3.14 | PSF-2.0. It ships OpenSSL (Apache-2.0, only in builds that send error reports), libffi, expat and mimalloc (MIT), mpdecimal, bzip2 and Zstandard (BSD), and SQLite and liblzma (public domain) |
-| [Qt](https://www.qt.io/) with [PySide6](https://pypi.org/project/PySide6/) and shiboken6 | 6.12.0 | LGPL-3.0 (also offered under GPL-2.0 / GPL-3.0). Qt Multimedia's FFmpeg libraries are LGPL-2.1-or-later |
+| [Python](https://www.python.org/) and its standard library | 3.14 | PSF-2.0. It ships OpenSSL (Apache-2.0), libffi, expat and mimalloc (MIT), mpdecimal, bzip2 and Zstandard (BSD), and SQLite and liblzma (public domain) |
+| [Qt](https://www.qt.io/) with [PySide6](https://pypi.org/project/PySide6/) (PySide6-Essentials, PySide6-Addons) and shiboken6 | 6.12.0 | LGPL-3.0 (also offered under GPL-2.0 / GPL-3.0). Qt Multimedia's FFmpeg libraries are LGPL-2.1-or-later |
 | [numpy](https://numpy.org/) | 2.5.3 | BSD-3-Clause, with parts under 0BSD, MIT, Zlib and CC0-1.0. Its OpenBLAS is BSD-3-Clause |
 | [mutagen](https://github.com/quodlibet/mutagen) | 1.48.1 | GPL-2.0-or-later |
 | [sentry-sdk](https://github.com/getsentry/sentry-python) | 2.71.0 | MIT |
@@ -27,8 +27,27 @@ contains.
 | [colorama](https://github.com/tartley/colorama) | as required by loguru on Windows | BSD-3-Clause (notice below) |
 | [hidapi](https://github.com/trezor/cython-hidapi) | 0.15.0 | Offered under GPL-3.0, a BSD-style license or the original cython-hidapi license; used here under the original one (notice below). It contains the [HIDAPI](https://github.com/libusb/hidapi) C library, offered on the same three terms and used under its original license |
 | [Signalsmith Stretch](https://signalsmith-audio.co.uk/code/stretch/) with the Signalsmith DSP library | 1.1.0, the copy Qt Multimedia 6.12 bundles | MIT (notice below). Built into `sstretch.dll` (Windows), the tempo of a player whose sound goes through the equalizer or a channel pair |
+| [faster-whisper](https://github.com/SYSTRAN/faster-whisper) | 1.2.1 | MIT. The 📝 lyrics analysis (Windows, Linux) |
+| [pywhispercpp](https://github.com/absadiki/pywhispercpp) with [whisper.cpp](https://github.com/ggml-org/whisper.cpp) and [ggml](https://github.com/ggml-org/ggml) | 1.5.1 | MIT. The 📝 lyrics analysis on macOS, on the GPU (Metal) |
+| [CTranslate2](https://github.com/OpenNMT/CTranslate2) | as required by faster-whisper | MIT |
+| [av](https://github.com/PyAV-Org/PyAV) (PyAV) | 18.1.1 | BSD-3-Clause. Its wheel bundles FFmpeg's libraries together with libx264 and libx265, which makes that FFmpeg build GPL-2.0-or-later |
+| [tokenizers](https://github.com/huggingface/tokenizers) | as required by faster-whisper | Apache-2.0 |
+| [huggingface_hub](https://github.com/huggingface/huggingface_hub) | as required by faster-whisper | Apache-2.0 |
+| [filelock](https://github.com/tox-dev/filelock), [PyYAML](https://pyyaml.org/), [anyio](https://github.com/agronholm/anyio), [h11](https://github.com/python-hyper/h11) | as required by huggingface_hub | MIT |
+| [httpx](https://www.python-httpx.org/), [httpcore](https://github.com/encode/httpcore), [click](https://click.palletsprojects.com/), [fsspec](https://github.com/fsspec/filesystem_spec), [idna](https://github.com/kjd/idna) | as required by huggingface_hub | BSD-3-Clause |
+| [tqdm](https://github.com/tqdm/tqdm) | as required by huggingface_hub | MPL-2.0 AND MIT |
+| [httpx2](https://github.com/pydantic/httpx2), httpcore2 | as required by huggingface_hub (Windows, Linux) | BSD-3-Clause |
+| [packaging](https://github.com/pypa/packaging) | as required by huggingface_hub | Apache-2.0 OR BSD-2-Clause |
+| [typing_extensions](https://github.com/python/typing_extensions) | as required by huggingface_hub and anyio | PSF-2.0 |
+| [platformdirs](https://github.com/tox-dev/platformdirs) | as required by pywhispercpp (macOS) | MIT |
+| [Whisper small](https://github.com/openai/whisper) model weights, converted by SYSTRAN ([faster-whisper-small](https://huggingface.co/Systran/faster-whisper-small)) | revision 536b066 | MIT, by OpenAI. Shipped in `models/whisper-small/` of the planner builds; the player build downloads it after asking |
+| [Whisper small](https://github.com/openai/whisper) model weights in ggml format ([ggerganov/whisper.cpp](https://huggingface.co/ggerganov/whisper.cpp), `ggml-small.bin`) | revision 5359861 | MIT, by OpenAI. macOS: shipped in `models/whisper-small-ggml/` of the planner builds; the player build downloads it after asking |
+| [List of Dirty, Naughty, Obscene, and Otherwise Bad Words](https://github.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words) (en, de, es, ru) | as of 2026-11 | CC-BY-4.0, by Shutterstock. Shipped in `planner/lyrics/wordlists/`, with a few ordinary words left out by `ignored.txt` and Cyrillic stems added in `ru_extra.txt` |
 | [PyInstaller](https://pyinstaller.org/) bootloader | 6.22.0 | GPL-2.0-or-later with the bootloader exception, which allows the bundled app to be distributed under its own license |
 | Microsoft Visual C++ runtime (Windows) | | Microsoft Visual C++ Redistributable license |
+| [deep-translator](https://github.com/nidhaloff/deep_translator) | 1.11.4 | MIT. The lyrics dialog's 🌐 Online translate → EN |
+| [Beautiful Soup](https://www.crummy.com/software/BeautifulSoup/) (beautifulsoup4), [soupsieve](https://github.com/facelessuser/soupsieve) | as required by deep-translator | MIT |
+| [requests](https://requests.readthedocs.io/), [charset-normalizer](https://github.com/jawah/charset_normalizer) | as required by deep-translator | Apache-2.0 (requests), MIT (charset-normalizer) |
 
 The Windows folder also contains `ffmpeg.exe`: the essentials build
 of [FFmpeg](https://ffmpeg.org/) 9.0.2 from [gyan.dev](https://www.gyan.dev/ffmpeg/builds/).
@@ -82,6 +101,13 @@ and the full test suite. None of it is in the player build.
 | [llvmlite](https://github.com/numba/llvmlite) | as required by numba | BSD-2-Clause and Apache-2.0 with LLVM exception |
 | [soundfile](https://github.com/bastibe/python-soundfile) | as required by librosa | BSD-3-Clause |
 | [audioread](https://github.com/beetbox/audioread) | as required by librosa | MIT |
+| [pooch](https://github.com/fatiando/pooch), [lazy_loader](https://github.com/scientific-python/lazy-loader), [joblib](https://github.com/joblib/joblib) | as required by librosa | BSD-3-Clause |
+| [decorator](https://github.com/micheles/decorator) | as required by librosa | BSD-2-Clause |
+| [msgpack](https://github.com/msgpack/msgpack-python) | as required by librosa | Apache-2.0 |
+| [cloudpickle](https://github.com/cloudpipe/cloudpickle) | as required by joblib | BSD-3-Clause |
+| [threadpoolctl](https://github.com/joblib/threadpoolctl) | bundled with the librosa stack | BSD-3-Clause |
+| [cffi](https://github.com/python-cffi/cffi), [pycparser](https://github.com/eliben/pycparser) | as required by soundfile | MIT-0 (cffi), BSD-3-Clause (pycparser) |
+| [platformdirs](https://github.com/tox-dev/platformdirs) | as required by pooch | MIT |
 
 ## Only in the FULL build
 
@@ -109,6 +135,7 @@ the player and lite builds leave it out.
 | [shellingham](https://github.com/sarugaku/shellingham) | as required by typer | ISC |
 | [pygments](https://pygments.org/) | as required by rich | BSD-2-Clause |
 | [colorama](https://github.com/tartley/colorama) | as required by tqdm, click and typer on Windows | BSD-3-Clause |
+| [Pillow](https://github.com/python-pillow/Pillow) | 12.3.0 | MIT-CMU (notice below). Its wheel bundles brotli, FreeType, HarfBuzz, lcms2, libavif, libjpeg-turbo, libpng, libwebp, OpenJPEG, libtiff, xz and zlib-ng, each under its own license; their texts are in `PILLOW-LICENSE.txt` next to this file |
 
 The model weights are not part of any build. The app downloads them on first
 use, and they come with their own terms:
@@ -1880,4 +1907,39 @@ DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
 THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+### Pillow
+
+```
+The Python Imaging Library (PIL) is
+
+    Copyright © 1997-2011 by Secret Labs AB
+    Copyright © 1995-2011 by Fredrik Lundh and contributors
+
+Pillow is the friendly PIL fork. It is
+
+    Copyright © 2010 by Jeffrey 'Alex' Clark and contributors
+
+Like PIL, Pillow is licensed under the open source MIT-CMU License:
+
+By obtaining, using, and/or copying this software and/or its associated
+documentation, you agree that you have read, understood, and will comply
+with the following terms and conditions:
+
+Permission to use, copy, modify and distribute this software and its
+documentation for any purpose and without fee is hereby granted,
+provided that the above copyright notice appears in all copies, and that
+both that copyright notice and this permission notice appear in supporting
+documentation, and that the name of Secret Labs AB or the author not be
+used in advertising or publicity pertaining to distribution of the software
+without specific, written prior permission.
+
+SECRET LABS AB AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS
+SOFTWARE, INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS.
+IN NO EVENT SHALL SECRET LABS AB OR THE AUTHOR BE LIABLE FOR ANY SPECIAL,
+INDIRECT OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM
+LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE
+OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
+PERFORMANCE OF THIS SOFTWARE.
 ```

@@ -77,6 +77,27 @@ class AboutTextTest(unittest.TestCase):
                      "THIRD_PARTY_LICENSES.md'"):
             self.assertIn(part, text)
 
+    def test_it_credits_what_the_lyrics_analysis_ships(self):
+        # Marcel, 2026-12-01: "make sure you updated the licences under about
+        # dialog". The lyrics analysis came with the Whisper weights and its
+        # engines (MIT), PyAV, whose FFmpeg is GPL-2.0+, and the LDNOOBW word
+        # lists, CC BY 4.0, whose licence asks for the credit.
+        text = about.about_html("DanceSport Player", "1.3.0")
+        for part in ("Lyrics", "Whisper small (OpenAI)", "faster-whisper",
+                     "whisper.cpp (MIT)", "PyAV with FFmpeg (GPL-2.0+)",
+                     "LDNOOBW", "Shutterstock, CC BY 4.0", f"href='{about.LDNOOBW_URL}'"):
+            self.assertIn(part, text)
+        listed = (ROOT / "THIRD_PARTY_LICENSES.md").read_text(encoding="utf-8")
+        for part in ("faster-whisper", "whisper.cpp", "PyAV", "GPL-2.0-or-later",
+                     "Whisper small", "CC-BY-4.0, by Shutterstock", about.LDNOOBW_URL):
+            self.assertIn(part, listed)
+
+    def test_the_lyrics_credits_follow_the_language(self):
+        i18n.set_active("de")
+        text = about.about_html("DanceSport Player", "1.3.0")
+        self.assertIn("<b>Liedtext</b>", text)
+        self.assertIn("Wortlisten: ", text)
+
     def test_it_says_where_bugs_and_ideas_go(self):
         # Marcel: "explain how to submit reports via GitHub Issues (link directly
         # to the new-issue page). For users without an account, offer email".
@@ -207,7 +228,7 @@ class HelpButtonTest(unittest.TestCase):
 
     def setUp(self):
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()
+        self.win.loading_dlg.accept()
         self.addCleanup(reap_widget, self.win)
         # No PDF unless a test makes one: a checkout may hold a built manual.
         tmp = tempfile.TemporaryDirectory()
@@ -293,23 +314,23 @@ class HelpButtonTest(unittest.TestCase):
     def test_about_opens_with_the_app_name(self):
         about_action = next(a for a in self.win._help_menu().actions()
                             if a.text() == "ℹ  About…")
-        with mock.patch.object(self.gui, "show_about") as show:
+        with mock.patch("gui.window.main_menus.show_about") as show:
             about_action.trigger()
         show.assert_called_once_with(self.win, "DanceSport Player")
 
     def test_the_button_is_there_on_the_player_side(self):
-        self.assertFalse(self.win._help_btn.isHidden())
+        self.assertFalse(self.win.help_btn.isHidden())
 
     def test_the_splash_carries_the_version(self):
-        label = self.win._loading_dlg.findChild(QLabel, "splashVersion")
+        label = self.win.loading_dlg.findChild(QLabel, "splashVersion")
         self.assertEqual(label.text(), "Version dev")
 
     def test_the_splash_shows_a_build_version(self):
         with mock.patch.object(self.gui, "app_version", return_value="1.2.0"):
             win = self.gui.MainWindow()
-        win._loading_dlg.accept()
+        win.loading_dlg.accept()
         self.addCleanup(reap_widget, win)
-        label = win._loading_dlg.findChild(QLabel, "splashVersion")
+        label = win.loading_dlg.findChild(QLabel, "splashVersion")
         self.assertEqual(label.text(), "Version 1.2.0")
 
 

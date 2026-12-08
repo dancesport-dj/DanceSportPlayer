@@ -18,7 +18,7 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 
 from PySide6.QtWidgets import QApplication
 
-from gui.workers import EmbeddingIndexWorker
+from gui.analysis_workers import EmbeddingIndexWorker
 from planner.music import embeddings as ae
 
 
@@ -31,7 +31,7 @@ class EmbeddingIndexWorkerTest(unittest.TestCase):
     def test_the_model_download_shows_in_megabytes(self):
         """Marcel: "show it in the progress dialog so he user can note if
         download happens or analysis"."""
-        def build(entries, model, store, progress_cb, should_cancel, download_cb):
+        def build(entries, model, store, progress_cb, should_cancel, download_cb, scan_cb):
             for done, total in ((0, 0), (0, 380_000_000), (100_000, 380_000_000),
                                 (2_500_000, 380_000_000), (2_600_000, 380_000_000),
                                 (380_000_000, 380_000_000)):

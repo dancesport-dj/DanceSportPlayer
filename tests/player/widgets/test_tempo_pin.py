@@ -38,26 +38,26 @@ class TsoGreysThePinTest(unittest.TestCase):
         self.card.resize(900, 420)
 
     def test_the_pin_can_be_pressed_without_tso(self):
-        self.assertTrue(self.card._tempo_pin.isEnabled())
+        self.assertTrue(self.card.tempo_pin.isEnabled())
 
     def test_tso_takes_the_pin_off_and_disables_it(self):
-        self.card._tempo_pin.setChecked(True)
-        self.card._tso_btn.click()
-        self.assertFalse(self.card._tempo_pin.isChecked())
-        self.assertFalse(self.card._tempo_pin.isEnabled())
+        self.card.tempo_pin.setChecked(True)
+        self.card.tso_btn.click()
+        self.assertFalse(self.card.tempo_pin.isChecked())
+        self.assertFalse(self.card.tempo_pin.isEnabled())
 
     def test_the_disabled_pin_really_looks_grey(self):
         """Qt's own disabled icon came out lighter on the dark card, not dimmer."""
-        lit = brightest(self.card._tempo_pin)
+        lit = brightest(self.card.tempo_pin)
         self.card.set_tso_mode(True)
-        self.assertLess(brightest(self.card._tempo_pin), lit * 0.7)
+        self.assertLess(brightest(self.card.tempo_pin), lit * 0.7)
 
     def test_tso_off_brings_the_pin_back(self):
-        lit = brightest(self.card._tempo_pin)
+        lit = brightest(self.card.tempo_pin)
         self.card.set_tso_mode(True)
         self.card.set_tso_mode(False)
-        self.assertTrue(self.card._tempo_pin.isEnabled())
-        self.assertEqual(brightest(self.card._tempo_pin), lit)
+        self.assertTrue(self.card.tempo_pin.isEnabled())
+        self.assertEqual(brightest(self.card.tempo_pin), lit)
 
 
 class PinFitsItsRowTest(unittest.TestCase):
@@ -73,8 +73,8 @@ class PinFitsItsRowTest(unittest.TestCase):
         card.resize(900, 420)
         card.show()
         self.app.processEvents()
-        pin = card._tempo_pin.geometry()
-        tap = card._tools_btn.geometry()
+        pin = card.tempo_pin.geometry()
+        tap = card.tools_btn.geometry()
         self.assertEqual((pin.top(), pin.height()), (tap.top(), tap.height()))
 
 

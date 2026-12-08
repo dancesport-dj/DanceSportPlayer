@@ -18,12 +18,15 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_export_ref_"))
 
-from dancesport_planner import MusicEntry, MusicLibrary
+from planner.models import MusicEntry
+from planner.music.library import MusicLibrary
+from shared import ask
+from tests.gui.save_all_support import EverythingToThePlaylistFolder
 from tests.qt_test_support import reap_widget, stub_window_startup
 
-_TMP = Path(tempfile.mkdtemp(prefix="dp_export_ref_files_"))
-_C = _TMP / "C" / "my music" / "tanzcds"      # the Referenzpfad
-_F = _TMP / "F" / "my music" / "tanzcds"      # the second copy
+TMP = Path(tempfile.mkdtemp(prefix="dp_export_ref_files_"))
+C = TMP / "C" / "my music" / "tanzcds"      # the Referenzpfad
+F = TMP / "F" / "my music" / "tanzcds"      # the second copy
 
 
 def _file(root: Path, rel: str) -> Path:
@@ -58,18 +61,18 @@ class ExportReferencePathTest(unittest.TestCase):
 
     def setUp(self):
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()
+        self.win.loading_dlg.accept()
         self.addCleanup(reap_widget, self.win)
-        self.win._settings["reference_path"] = str(_C)
+        self.win._settings["reference_path"] = str(C)
         # A C: title, the F: copy of a title that also sits on C:, and an F:
         # title that has no C: copy at all.
-        self.on_c = _file(_C, r"lateincd\c1.mp3")
-        _file(_C, r"lateincd\both.mp3")
-        self.on_f = _file(_F, r"lateincd\both.mp3")
-        self.only_f = _file(_F, r"lateincd\only_f.mp3")
+        self.on_c = _file(C, r"lateincd\c1.mp3")
+        _file(C, r"lateincd\both.mp3")
+        self.on_f = _file(F, r"lateincd\both.mp3")
+        self.only_f = _file(F, r"lateincd\only_f.mp3")
         tracks = [_entry(self.on_c), _entry(self.on_f), _entry(self.only_f)]
-        self.win._library.lib = MusicLibrary()
-        self.win._library.lib.entries = tracks
+        self.win.library.lib = MusicLibrary()
+        self.win.library.lib.entries = tracks
         self.table = self.win._deckset.tableB
         self.table.load_player_list(tracks, "Party", play_cb=None)
 
@@ -77,11 +80,11 @@ class ExportReferencePathTest(unittest.TestCase):
         """Save the deck as `name`; the ⚠ warning it raised (a mock) is in
         `self.warning`."""
         from gui.window import main_export
-        out = _TMP / name
-        with mock.patch.object(main_export.QFileDialog, "getSaveFileName",
-                               return_value=(str(out), "")), \
+        out = TMP / name
+        with mock.patch.object(ask, "save_file",
+                               return_value=str(out)), \
                 mock.patch.object(main_export, "save_settings"), \
-                mock.patch.object(main_export.QMessageBox, "warning") as warning:
+                mock.patch.object(ask, "warn") as warning:
             self.win._on_table_save_requested(self.table)
         self.warning = warning
         return out
@@ -89,14 +92,15 @@ class ExportReferencePathTest(unittest.TestCase):
     def save_all(self) -> tuple[Path, str]:
         """Save all decks; (the one written file, the summary box's text)."""
         from gui.window import main_export
-        out_dir = _TMP / "all"
+        out_dir = TMP / "all"
         for old in out_dir.glob("*.m3u"):
             old.unlink()
         box = mock.MagicMock()
         box.clickedButton.return_value = None
         with mock.patch.object(main_export, "OUTPUT_DIR", out_dir), \
                 mock.patch("planner.playlist.m3u.OUTPUT_DIR", out_dir), \
-                mock.patch.object(main_export, "QMessageBox", return_value=box):
+                mock.patch.object(main_export, "QMessageBox", return_value=box), \
+                mock.patch.object(main_export, "SaveAllDialog", EverythingToThePlaylistFolder):
             self.win._save_all_playlists()
         written = list(out_dir.glob("*.m3u"))
         self.assertEqual(len(written), 1, written)
@@ -104,7 +108,7 @@ class ExportReferencePathTest(unittest.TestCase):
 
     def test_save_as_moves_the_second_copy_onto_the_referenzpfad(self):
         lines = _track_lines(self.save_as("party.m3u"))
-        self.assertEqual(lines, [str(self.on_c), str(_C / "lateincd" / "both.mp3"),
+        self.assertEqual(lines, [str(self.on_c), str(C / "lateincd" / "both.mp3"),
                                  str(self.only_f)])
 
     def test_no_referenzpfad_writes_the_paths_as_they_are(self):
@@ -114,7 +118,7 @@ class ExportReferencePathTest(unittest.TestCase):
 
     def test_save_all_moves_them_too(self):
         written, _text = self.save_all()
-        self.assertIn(str(_C / "lateincd" / "both.mp3"), _track_lines(written))
+        self.assertIn(str(C / "lateincd" / "both.mp3"), _track_lines(written))
         self.assertNotIn(str(self.on_f), _track_lines(written))
 
     # ── ⚠ a title with no copy under the Referenzpfad ─────────────────────────
@@ -145,7 +149,7 @@ class ExportReferencePathTest(unittest.TestCase):
     # ── ⚠ a title that is on no disk at all ───────────────────────────────────
     def test_a_title_gone_from_disk_is_not_blamed_on_the_referenzpfad(self):
         """Its path names the Referenzpfad itself: the file is simply gone."""
-        gone = _C / "salsa" / "gone.mp3"
+        gone = C / "salsa" / "gone.mp3"
         self.table.load_player_list([_entry(self.on_c), _entry(gone)], "Party", play_cb=None)
         self.save_as("gone.m3u")
         text = self.warning.call_args.args[2]
@@ -154,7 +158,7 @@ class ExportReferencePathTest(unittest.TestCase):
         self.assertNotIn("not on the Reference path", text)
 
     def test_each_title_is_listed_under_what_is_wrong_with_it(self):
-        gone = _C / "salsa" / "gone.mp3"
+        gone = C / "salsa" / "gone.mp3"
         self.table.load_player_list([_entry(self.only_f), _entry(gone)], "Party", play_cb=None)
         self.save_as("both_kinds.m3u")
         text = self.warning.call_args.args[2]

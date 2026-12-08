@@ -27,7 +27,7 @@ skipped.
 The second half is the other way round: a literal is only German once it HAS
 an entry. Every English literal a sink gets, and every literal handed to
 i18n.t, must be a catalog key. A text that reads the same in German
-("Cartwall", "⏭  Auto") goes into _SAME_IN_GERMAN instead — the catalog may
+("Cartwall", "⏭  Auto") goes into SAME_IN_GERMAN instead — the catalog may
 not hold an entry that translates to itself (test_i18n).
 """
 
@@ -36,14 +36,14 @@ import re
 import unittest
 from pathlib import Path
 
-_ROOT = Path(__file__).resolve().parents[2]
-_SOURCES = [*sorted((_ROOT / "gui").rglob("*.py")),
-            *sorted((_ROOT / "player").rglob("*.py")),
-            *sorted((_ROOT / "shared").rglob("*.py")),
-            _ROOT / "dancesport_gui.py"]
+ROOT = Path(__file__).resolve().parents[2]
+SOURCES = [*sorted((ROOT / "gui").rglob("*.py")),
+            *sorted((ROOT / "player").rglob("*.py")),
+            *sorted((ROOT / "shared").rglob("*.py")),
+            ROOT / "dancesport_gui.py"]
 
 # Every call whose text the hook translates → the positions that carry text.
-_SINKS = {
+SINKS = {
     "setText": (0,), "setWindowTitle": (0,), "setToolTip": (0,),
     "setStatusTip": (0,), "setTitle": (0,), "setPlaceholderText": (0,),
     "addAction": (0, 1), "addMenu": (0, 1), "addTab": (1,), "setTabText": (1,),
@@ -54,37 +54,38 @@ _SINKS = {
     "QLabel": (0,), "QPushButton": (0,), "QCheckBox": (0,),
     "QRadioButton": (0,), "QGroupBox": (0,), "QToolButton": (0,),
     "QMenu": (0,), "QAction": (0, 1),
-    "show_toast": (1,), "_confirm_delete": (0, 1),
+    "show_toast": (1,), "confirm_delete": (0, 1),
     # The app's own helpers that end in a label.
     "BusyDialog": (1,), "set_message": (0,), "_finish_ai_log": (0,),
     "add_step": (1, 2), "_set_countdown": (0,), "_run_export": (0,),
     "finish": (0,), "set_countdown": (0,), "set_status": (0,), "show_status": (0,),
     "_show_hints": (0,), "_reset_playback_ui": (0,), "mark_done": (1,),
-    "_lbl": (0,), "_b": (0,), "_section": (0,), "_section_heading": (0,),
+    "lbl": (0,), "_b": (0,), "_section": (0,), "_section_heading": (0,),
     "_col_header": (0,), "_foot_btn": (0,), "_set_btn": (1,), "chk": (1, 3),
     "spin_row": (0, 2), "_tempo_step_btn": (0, 2), "_run_library_pass": (1, 3),
 }
 # Keyword arguments that carry the text, wherever the sink takes them.
-_TEXT_KWARGS = ("message", "text")
-_MARKER = "# i18n: data"
+TEXT_KWARGS = ("message", "text")
+MARKER = "# i18n: data"
 # Texts that read the same in German: names, and words German borrowed. The
 # catalog may not map them to themselves, so they are listed here instead.
-_SAME_IN_GERMAN = {
+SAME_IN_GERMAN = {
     "Chromaprint",
+    "%g LUFS",
     "DanceSport Planner & Player",
     "Cartwall", "🎛  Cartwall", "🎛 Cartwall", "🏷  Tags", "Slot %d", "Pool", "TSO",
-    "🎚 Equalizer", "Name:", "⏭  Auto", "🔈  Test", "♪ Takt", "≈ Takt", "— Standard —",
+    "Equalizer", "Name:", "⏭  Auto", "🔈  Test", "♪ Takt", "≈ Takt", "— Standard —",
     "🎻 Instrumental", "🎚️ librosa: %s", "🎼 Chroma: %s", "🧠 MERT: %s",
     "Social Modetänze (Discofox, Salsa, Bachata, WCS, …)", "Tags", "Frame",
     "Custom:", "Version", "Looks (*.json)", "A  ·  Playlist 1",
     "B  ·  Playlist 2", "Standard", "cloudflared", "Cloudflare",
 }
-_TAG = re.compile(r"<[^>]*>|&\w+;|\w*_\w*")   # tags, entities, file_name_parts
-_WORD = re.compile(r"[A-Za-z]{3,}")
+TAG = re.compile(r"<[^>]*>|&\w+;|\w*_\w*")   # tags, entities, file_name_parts
+WORD = re.compile(r"[A-Za-z]{3,}")
 
 
 def _english(text: str) -> bool:
-    return bool(_WORD.search(_TAG.sub(" ", text)))
+    return bool(WORD.search(TAG.sub(" ", text)))
 
 
 def _call_name(call: ast.Call):
@@ -171,7 +172,7 @@ def _built(node, scope: _Scope, dyn: bool, seen: frozenset = frozenset()) -> boo
 
 def _untranslated() -> list[str]:
     found = []
-    for path in _SOURCES:
+    for path in SOURCES:
         source = path.read_text(encoding="utf-8")
         lines = source.splitlines()
         tree = ast.parse(source)
@@ -182,16 +183,16 @@ def _untranslated() -> list[str]:
             for call in ast.walk(fn):
                 if not isinstance(call, ast.Call):
                     continue
-                positions = _SINKS.get(_call_name(call))
+                positions = SINKS.get(_call_name(call))
                 if positions is None:
                     continue
                 span = lines[call.lineno - 2:call.end_lineno]   # + the line above
-                if any(_MARKER in line for line in span):
+                if any(MARKER in line for line in span):
                     continue
                 texts = [call.args[i] for i in positions if i < len(call.args)]
-                texts += [k.value for k in call.keywords if k.arg in _TEXT_KWARGS]
+                texts += [k.value for k in call.keywords if k.arg in TEXT_KWARGS]
                 if any(_built(t, scope, False) for t in texts):
-                    found.append(f"{path.relative_to(_ROOT).as_posix()}:{call.lineno}")
+                    found.append(f"{path.relative_to(ROOT).as_posix()}:{call.lineno}")
     return sorted(set(found), key=lambda s: (s.split(":")[0], int(s.split(":")[1])))
 
 
@@ -211,7 +212,7 @@ def _literals(node):
 def _uncataloged() -> list[str]:
     from planner.i18n.lang_de import CATALOG
     found = []
-    for path in [*_SOURCES, *sorted((_ROOT / "planner").rglob("*.py"))]:
+    for path in [*SOURCES, *sorted((ROOT / "planner").rglob("*.py"))]:
         source = path.read_text(encoding="utf-8")
         lines = source.splitlines()
         in_planner = path.parent.name == "planner"
@@ -220,20 +221,20 @@ def _uncataloged() -> list[str]:
                 continue
             if _is_t(call):
                 texts = call.args[:1]
-            elif _call_name(call) in _SINKS and not in_planner:
-                texts = [call.args[i] for i in _SINKS[_call_name(call)]
+            elif _call_name(call) in SINKS and not in_planner:
+                texts = [call.args[i] for i in SINKS[_call_name(call)]
                          if i < len(call.args)]
-                texts += [k.value for k in call.keywords if k.arg in _TEXT_KWARGS]
+                texts += [k.value for k in call.keywords if k.arg in TEXT_KWARGS]
             else:
                 continue
             span = lines[call.lineno - 2:call.end_lineno]
-            if any(_MARKER in line for line in span):
+            if any(MARKER in line for line in span):
                 continue
-            found.extend(f"{path.relative_to(_ROOT).as_posix()}:{lit.lineno}"
+            found.extend(f"{path.relative_to(ROOT).as_posix()}:{lit.lineno}"
                          f"  {lit.value[:60]!r}"
                          for arg in texts for lit in _literals(arg)
                          if _english(lit.value) and lit.value not in CATALOG
-                         and lit.value not in _SAME_IN_GERMAN)
+                         and lit.value not in SAME_IN_GERMAN)
     return sorted(set(found))
 
 

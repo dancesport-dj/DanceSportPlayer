@@ -8,7 +8,7 @@ from planner import config
 
 class ConfiguredDirTests(unittest.TestCase):
     def dirOf(self, value):
-        with mock.patch.dict(config._PATH_CFG, {"x_dir": value}), \
+        with mock.patch.dict(config.PATH_CFG, {"x_dir": value}), \
                 mock.patch.dict("os.environ", {}, clear=False):
             return config._configured_dir("DANCEPLAYLIST_TEST_UNSET", "x_dir", Path("dflt"))
 

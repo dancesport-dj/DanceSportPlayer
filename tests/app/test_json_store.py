@@ -72,6 +72,20 @@ class ReadTest(_StoreCase):
         self.assertEqual(sorted(p.read_text(encoding="utf-8") for p in self._kept()),
                          ["{one", "{two"])
 
+    def test_reading_the_same_broken_file_again_keeps_no_second_copy(self):
+        """Review 2026-11-29: a load reads some files twice, and every read
+        copied the file aside again. The identical copies pushed the older,
+        different ones out of the KEEP_UNREADABLE that are left."""
+        self.store.path.write_text("{old", encoding="utf-8")
+        with self.assertLogs("dancesport.store", "WARNING"):
+            self.store.read()
+        self.store.path.write_text("{new", encoding="utf-8")
+        for _ in range(planner_store.KEEP_UNREADABLE + 1):
+            with self.assertLogs("dancesport.store", "WARNING"):
+                self.store.read()
+        self.assertEqual(sorted(p.read_text(encoding="utf-8") for p in self._kept()),
+                         ["{new", "{old"])
+
     def test_only_the_newest_kept_copies_are_left(self):
         """Every failed read leaves a copy aside and nothing removed them: a
         file that broke on every start filled the folder one copy at a time."""
@@ -195,14 +209,14 @@ class RootTest(unittest.TestCase):
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp(prefix="dp_root_"))
         self.addCleanup(shutil.rmtree, self.dir, True)
-        self._orig = os.environ.get("DANCEPLAYLIST_STATE_DIR")
+        self.orig = os.environ.get("DANCEPLAYLIST_STATE_DIR")
         self.addCleanup(self._restore)
 
     def _restore(self):
-        if self._orig is None:
+        if self.orig is None:
             os.environ.pop("DANCEPLAYLIST_STATE_DIR", None)
         else:
-            os.environ["DANCEPLAYLIST_STATE_DIR"] = self._orig
+            os.environ["DANCEPLAYLIST_STATE_DIR"] = self.orig
 
     def test_a_store_follows_a_redirect_set_after_it_was_built(self):
         """The trap the module-level Paths fell into: a test that imported a

@@ -38,28 +38,28 @@ class LookTabTest(unittest.TestCase):
 
     def test_defaults_to_light_and_the_app_blue(self):
         dlg = self._dlg({})
-        self.assertEqual(dlg.selected_theme(), "light")
-        self.assertEqual(dlg._accent, theme.ACCENT_DEFAULT)
+        self.assertEqual(dlg._selected_theme(), "light")
+        self.assertEqual(dlg.accent, theme.ACCENT_DEFAULT)
         vals = dlg.values()
         self.assertEqual(vals["theme"], "light")
         self.assertEqual(vals["accent_color"], theme.ACCENT_DEFAULT)
 
     def test_the_stored_theme_comes_back_into_the_list(self):
         dlg = self._dlg({"theme": "dark"})
-        self.assertEqual(dlg.selected_theme(), "dark")
+        self.assertEqual(dlg._selected_theme(), "dark")
         self.assertEqual(dlg.values()["theme"], "dark")
 
     def test_a_look_round_trips(self):
         dlg = self._dlg({"theme": "graphite"})
-        self.assertEqual(dlg.selected_theme(), "graphite")
+        self.assertEqual(dlg._selected_theme(), "graphite")
         self.assertEqual(dlg.values()["theme"], "graphite")
 
     def test_the_section_headers_cannot_be_picked(self):
         from PySide6.QtCore import Qt
 
         dlg = self._dlg({})
-        heads = [dlg._theme_list.item(i) for i in range(dlg._theme_list.count())
-                 if dlg._theme_list.item(i).data(Qt.ItemDataRole.UserRole) is None]
+        heads = [dlg.theme_list.item(i) for i in range(dlg.theme_list.count())
+                 if dlg.theme_list.item(i).data(Qt.ItemDataRole.UserRole) is None]
         # Five sections, and the line under "Own looks" while there is none.
         self.assertEqual(len(heads), 6)
         for head in heads:
@@ -67,31 +67,31 @@ class LookTabTest(unittest.TestCase):
 
     def test_the_accent_row_is_for_the_classic_pair_only(self):
         dlg = self._dlg({"theme": "midnight"})
-        self.assertFalse(dlg._accent_btn.isEnabled())
-        self.assertFalse(dlg._accent_reset.isEnabled())
-        self.assertFalse(dlg._accent_note.isHidden())
+        self.assertFalse(dlg.accent_btn.isEnabled())
+        self.assertFalse(dlg.accent_reset.isEnabled())
+        self.assertFalse(dlg.accent_note.isHidden())
         dlg._select_theme("dark")
-        self.assertTrue(dlg._accent_btn.isEnabled())
-        self.assertTrue(dlg._accent_note.isHidden())
+        self.assertTrue(dlg.accent_btn.isEnabled())
+        self.assertTrue(dlg.accent_note.isHidden())
 
     def test_picking_a_theme_shows_its_picture_and_blurb(self):
         dlg = self._dlg({})
         dlg._select_theme("contrast_dark")
-        self.assertFalse(dlg._theme_preview._pix.isNull())
-        self.assertIn("yellow", dlg._theme_blurb.text())
+        self.assertFalse(dlg.theme_preview.pix.isNull())
+        self.assertIn("yellow", dlg.theme_blurb.text())
 
     def test_the_stored_accent_comes_back_and_is_normalised(self):
         dlg = self._dlg({"accent_color": "#B8006E"})
-        self.assertEqual(dlg._accent, "#b8006e")
+        self.assertEqual(dlg.accent, "#b8006e")
         self.assertEqual(dlg.values()["accent_color"], "#b8006e")
 
     def test_an_unreadable_accent_falls_back_to_the_app_blue(self):
         dlg = self._dlg({"accent_color": "rebeccapurple"})
-        self.assertEqual(dlg._accent, theme.ACCENT_DEFAULT)
+        self.assertEqual(dlg.accent, theme.ACCENT_DEFAULT)
 
     def test_the_reset_button_puts_the_blue_back(self):
         dlg = self._dlg({"accent_color": "#b8006e"})
-        dlg._accent_reset.click()
+        dlg.accent_reset.click()
         self.assertEqual(dlg.values()["accent_color"], theme.ACCENT_DEFAULT)
 
     def test_the_swatch_shows_the_colour_that_was_picked(self):
@@ -115,9 +115,9 @@ class LookTabTest(unittest.TestCase):
 
         dlg = self._dlg({})
         dlg._set_accent("#b8006e")
-        self.assertIn("#b8006e", dlg._accent_btn.styleSheet(),
+        self.assertIn("#b8006e", dlg.accent_btn.styleSheet(),
                       "the swatch must survive the hook unshaded")
-        self.assertIn("#b8006e", dlg._accent_btn.text())
+        self.assertIn("#b8006e", dlg.accent_btn.text())
 
     def test_other_settings_ride_along(self):
         dlg = self._dlg({"theme": "dark", "wish_state": 2, "compact": 3})

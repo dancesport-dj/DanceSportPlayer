@@ -24,7 +24,7 @@ from PySide6.QtWidgets import QApplication, QMenu
 from gui.dialogs.shortcuts import shortcut_rows
 from gui.table import table_menu
 from gui.table.playlist_table import PlaylistTable
-from gui.window import main_decks
+from gui.window import main_deck_box
 from planner.models import MusicEntry
 from planner.playing import controller as pctl
 from tests.qt_test_support import reap_widget, stub_window_startup
@@ -45,10 +45,10 @@ class _Base(unittest.TestCase):
     def setUpClass(cls):
         from PySide6.QtCore import QSettings
 
-        cls._qs_dir = tempfile.mkdtemp(prefix="dp_wish_expand_qs_")
+        cls.qs_dir = tempfile.mkdtemp(prefix="dp_wish_expand_qs_")
         QSettings.setDefaultFormat(QSettings.Format.IniFormat)
         QSettings.setPath(QSettings.Format.IniFormat,
-                          QSettings.Scope.UserScope, cls._qs_dir)
+                          QSettings.Scope.UserScope, cls.qs_dir)
         cls.app = QApplication.instance() or QApplication([])
         cls.gui = stub_window_startup(cls, {"app_mode": "both"})
 
@@ -60,7 +60,7 @@ class _Base(unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
         win = self.gui.MainWindow()
-        win._loading_dlg.accept()   # closeEvent blocks a plain close()
+        win.loading_dlg.accept()   # closeEvent blocks a plain close()
         self.addCleanup(reap_widget, win)
         win.resize(1400, 1000)
         win.show()
@@ -161,7 +161,7 @@ class MenuTest(_Base):
                 seen.extend(a.text() for a in self.actions())
                 return next((a for a in self.actions() if a.text() == pick), None)
 
-        pos = QPoint(5, t.rowViewportPosition(t._row_meta.song_rows()[0]) + 2)
+        pos = QPoint(5, t.rowViewportPosition(t.row_meta.song_rows()[0]) + 2)
         with mock.patch.object(table_menu, "QMenu", _Menu):
             t.contextMenuEvent(QContextMenuEvent(
                 QContextMenuEvent.Reason.Mouse, pos, t.mapToGlobal(pos)))
@@ -180,7 +180,7 @@ class MenuTest(_Base):
         press = QMouseEvent(QEvent.Type.MouseButtonPress, QPointF(5, 5), QPointF(5, 5),
                             Qt.MouseButton.RightButton, Qt.MouseButton.RightButton,
                             Qt.KeyboardModifier.NoModifier)
-        with mock.patch.object(main_decks, "QMenu", _Menu):
+        with mock.patch.object(main_deck_box, "QMenu", _Menu):
             win._on_header_press(press, wl)
         return seen
 
@@ -228,14 +228,14 @@ class ShortcutTest(_Base):
     def test_it_works_on_the_focused_wishlist(self):
         win = self.window()
         a, b, c = self.wishes(win)
-        win._focused_table = b
+        win.focused_table = b
         self.shortcut(win).activated.emit()
         self.assertEqual(self.folded(win, a, b, c), [True, False, True])
 
     def test_a_deck_in_focus_leaves_the_wishlists_alone(self):
         win = self.window()
         a, b, c = self.wishes(win)
-        win._focused_table = win._deckset.table
+        win.focused_table = win._deckset.table
         self.shortcut(win).activated.emit()
         self.assertEqual(self.folded(win, a, b, c), [False, False, False])
 

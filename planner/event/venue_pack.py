@@ -2,7 +2,7 @@
 
 Home is where the playlists are built; the venue laptop is where they are
 played. A pack carries what the desk is made of — the settings, the decks of
-the autosave, the 🎛 cartwall with its pads and keys — and, when asked, the
+the autosave, the 🎛 cartwall with its pads and keys, the 📝 notes — and, when asked, the
 music those name, so the laptop needs nothing else.
 
 It is a zip: the JSON documents deflated, the music stored (an MP3 does not
@@ -14,6 +14,7 @@ app ran would be gone after the restart that is meant to load it. The import is
 staged next to them instead and applied at the next start, before anything
 reads them — with a copy of what it replaces kept aside.
 """
+import contextlib
 import json
 import logging
 import os
@@ -27,7 +28,13 @@ from pathlib import Path, PurePath, PureWindowsPath
 from typing import Any
 
 from planner.config import write_json_atomic
-from planner.music.paths import PathRemapper, home_search_roots, is_local_file
+from planner.music.parsing import AUDIO_EXTS  # the tracks a pack may bring
+from planner.music.paths import (
+    PathRemapper,
+    home_search_roots,
+    is_local_file,
+    parse_remap_paths,
+)
 
 log = logging.getLogger("dancesport.venue_pack")
 
@@ -38,17 +45,14 @@ SUFFIX = ".dpvenue"
 STAGE_DIR = "venue_import"
 STAGE_DONE = ".complete"   # written last: a stage without it was interrupted
 BACKUP_PREFIX = "before-venue-import-"
+BACKUPS_KEPT = 5   # older copies aside are pruned after a successful import
 SETTINGS_FILE = "gui_settings.json"
 # Limits on what a pack may declare: the sizes and counts come from the pack.
 MAX_DOC_BYTES = 64 << 20    # one JSON document (the manifest included)
 MAX_TRACKS = 50_000
 # The only documents a pack may bring: the names come from the pack itself,
 # and the app folder also holds the AI key and the planner config.
-PACK_FILES = (SETTINGS_FILE, "autosave_playlist.json", "cartwall.json")
-
-# Tracks: the same list shared/audio/audio_files.py plays.
-AUDIO_EXTS = (".mp3", ".m4a", ".m4b", ".flac", ".wav", ".ogg",
-              ".oga", ".opus", ".aac", ".wma", ".aiff", ".aif")
+PACK_FILES = (SETTINGS_FILE, "autosave_playlist.json", "cartwall.json", "notepad.json")
 
 # Who may reach this desk from a phone: the remote PIN and whether the remote
 # and the guest page are on. A pack never carries them, and one that does
@@ -71,8 +75,64 @@ MACHINE_KEYS = ("library_dir", "global_dir", "save_dir", "playlist_dir",
                 "reference_path", "remap_paths", "open_dir", "import_dir",
                 "ai_claude_config_dir", "presenter_screen",
                 "presenter_screen_name", "media_backend",
-                "audio_outputs", "audio_profiles", "audio_profile"
+                "audio_outputs", "audio_profiles", "audio_profile",
+                # what the 🔕 mute must put back on THIS machine after a crash
+                "system_sounds_muted",
+                # the 📚 library view names this machine's folder and files
+                "library_view",
+                # 📝 the operator's own notes beside the decks
+                "notepad_pane",
                 ) + LOCAL_ONLY_KEYS + ACCESS_KEYS
+
+# The only settings a pack carries, on writing and on importing: those of the
+# evening and the venue (play values, cartwall, announcer, party and tournament
+# sets, the room EQ, layout and looks). A setting not named here stays on the
+# machine it was made on, so a new one is left out until it is added — the safe
+# side, since a block list let every new setting through, a machine-bound one
+# too. Every key with a default must be here or in MACHINE_KEYS
+# (tests/gui/test_venue_pack_settings_keys.py).
+PACK_KEYS = frozenset({
+    "accent_color", "ai_brief", "ai_event_ai_check", "ai_event_new_share",
+    "ai_event_rare_share", "ai_event_schedule", "ai_event_series",
+    "ai_event_use_class", "ai_event_use_event", "ai_event_variants",
+    "ai_event_variants_offered", "ai_flat_count", "ai_flat_kind", "ai_flat_prompts",
+    "ai_mode_prompts", "ai_rules", "ai_wishes", "announce_advanced", "announce_heat",
+    "announce_heat_only", "announce_lead", "announce_next", "announce_takt",
+    "announce_voice", "announce_wait", "app_mode", "ask_ai_history", "ask_ai_rules",
+    "auto_advance", "button_scale", "cart_bg_fade_in_ms", "cart_bg_fade_out_ms",
+    "cart_bg_fire_fade_ms", "cart_bg_hold_ms", "cart_bg_mode", "cart_bg_overlap",
+    "cart_bg_pd_quiet", "cart_bg_volume_pct", "cart_cross_ms", "cart_duck_pct",
+    "cart_fade_ms", "cart_loop_mode", "cart_pad_duck_pct", "cart_wall_colour",
+    "cartwall_pane", "cartwall_volume", "celebrate_dip_pct", "celebrate_down_secs",
+    "celebrate_hold_secs", "celebrate_mode", "celebrate_pct", "celebrate_up_secs",
+    "ceremony_folders", "ceremony_words", "check_max_play_secs", "check_min_play_secs",
+    "check_noise_floor_db", "check_tempo_dev_pct", "clock_time_only", "closing_song",
+    "column_order", "column_widths", "columns_version", "compact", "controller",
+    "dblclick_action", "dblclick_ask", "dblclick_plays", "desk_fade_ms", "desk_keys",
+    "duck_down_ms", "duck_pct", "duck_up_ms", "eq_pitch_ok", "equalizer",
+    "exclude_no_class", "fade_in_secs", "fade_inside", "fade_secs", "font_scale",
+    "fullscreen_clock", "gemuetlich_max", "german_dance_terms", "global_search", "guest_qr_presenter",
+    "hand_fade_secs", "hard_end_fade_secs", "hidden_columns", "hidden_folders",
+    "keep_awake", "language", "library_col_widths", "library_columns",
+    "library_date_only", "library_folded", "library_folder_view",
+    "library_hidden_columns", "library_numbers", "library_pane", "library_pane_folded",
+    "library_short_dances", "loudness_eq", "loudness_target", "m3u_format",
+    "master_volume", "mute_system_sounds", "party_on", "party_prev",
+    "party_round_presets", "party_set", "party_shuffle_dialog", "pause_enabled",
+    "pause_fade_secs", "pause_music", "pause_music_vol", "pause_secs",
+    "pause_to_title", "pd_call_voice", "pd_highlight_n", "pd_highlight_stop",
+    "pd_start_delay", "play_mode", "play_panel_folded", "play_secs",
+    "play_sets_version", "player_layout", "pre_roll_secs", "presenter_controls",
+    "presenter_last_played", "presenter_theme", "preview_player", "release_audio_idle",
+    "remember_pos", "repeat_list", "resume_fade_secs", "screen_mode", "short_dances",
+    "show_artwork", "show_waveform", "single_set_button", "sound_advanced_open",
+    "stop_all_button", "stop_at_mode", "tapped_tempo_engine", "tempo_reset_per_track",
+    "theme", "time_format", "timed_enabled", "totals_by_dance",
+    "tournament_dance_secs", "tournament_on", "tournament_round_dance_secs",
+    "tournament_round_pd_n", "tournament_set", "training_set", "tso_band",
+    "tso_equalize", "vol_buttons", "warmup_dialog", "wish_grid", "wish_state",
+    "xfade_curve", "xfade_on", "xfade_secs",
+})
 
 
 class VenuePackError(Exception):
@@ -82,8 +142,11 @@ class VenuePackError(Exception):
 # What zipfile raises on a pack it cannot read, besides OSError: damaged bytes
 # or CRC, a member it cannot unpack (newer zip version, unknown compression:
 # NotImplementedError), a name flagged UTF-8 that is not (UnicodeDecodeError).
-_UNREADABLE_ZIP = (zipfile.BadZipFile, zlib.error, NotImplementedError,
+# A member flagged encrypted would raise RuntimeError, which is far too broad to
+# catch (RecursionError is one): `_open_member` refuses it before opening.
+UNREADABLE_ZIP = (zipfile.BadZipFile, zlib.error, NotImplementedError,
                    UnicodeDecodeError)
+ENCRYPTED = 0x1     # general purpose flag bit 0
 
 
 class VenuePackCancelled(Exception):
@@ -173,20 +236,46 @@ def relink(docs: dict, settings: dict) -> tuple[dict, int]:
 
 
 def merge_settings(local: dict, imported: dict) -> dict:
-    """The imported settings, with this machine's own keys kept as they are."""
-    out = {k: v for k, v in imported.items() if k not in MACHINE_KEYS}
-    for k, v in local.items():
-        if k in MACHINE_KEYS or k not in out:
-            out[k] = v
-    return out
+    """This machine's settings with the pack's values for PACK_KEYS on top;
+    whatever else the pack holds is left out."""
+    return {**local, **pack_settings(imported)}
+
+
+def pack_settings(settings: dict) -> dict:
+    """The part of `settings` a pack may carry."""
+    return {k: v for k, v in settings.items() if k in PACK_KEYS}
 
 
 # ── Writing ──────────────────────────────────────────────────────────────────
 
-def _arcname(path: str, taken: set) -> str:
-    """music/<folder>/<file>: the folder kept, since a dance can be told by it."""
-    p = PureWindowsPath(path) if "\\" in path else PurePath(path)
-    folder = p.parent.name or "music"
+def _pure(path: str) -> PurePath:
+    return PureWindowsPath(path) if "\\" in path or ":" in path[:2] else PurePath(path)
+
+
+def _pack_roots(settings) -> list[PurePath]:
+    """The folders the music sits under: the Reference path, then the search folders."""
+    if not isinstance(settings, dict):
+        return []
+    roots = [settings.get("reference_path") or "",
+             *parse_remap_paths(settings.get("remap_paths"))]
+    return [_pure(r) for r in parse_remap_paths(roots)]
+
+
+def _folders(p: PurePath, roots: list[PurePath]) -> str:
+    """The folders kept for one track: from a root's own folder on (`tanzcds/
+    lateincd/vlt`), so the other PC can join a path back onto that root;
+    outside every root its own folder only, since a dance can be told by it.
+    One folder for all once lost the chain: `vlt/x.mp3` matched nothing here."""
+    for root in roots:
+        if root.name and type(p) is type(root) and p.is_relative_to(root):
+            return "/".join(p.parent.relative_to(root.parent).parts)
+    return p.parent.name or "music"
+
+
+def _arcname(path: str, taken: set, roots: list[PurePath]) -> str:
+    """music/<folders>/<file>, numbered when two tracks would share a name."""
+    p = _pure(path)
+    folder = _folders(p, roots)
     stem, ext = PurePath(p.name).stem, PurePath(p.name).suffix
     name, n = f"music/{folder}/{p.name}", 2
     while name.lower() in taken:
@@ -201,9 +290,9 @@ def write_pack(dest: Path, docs: dict, include_music: bool,
     """Write `docs` (file name -> JSON object) and, if asked, their music to
     `dest`. The file appears only when complete; cancelling removes it."""
     dest = Path(dest)
+    roots = _pack_roots(docs.get(SETTINGS_FILE))   # before pack_settings drops them
     if isinstance(docs.get(SETTINGS_FILE), dict):
-        docs = {**docs, SETTINGS_FILE: {k: v for k, v in docs[SETTINGS_FILE].items()
-                                        if k not in ACCESS_KEYS + LOCAL_ONLY_KEYS}}
+        docs = {**docs, SETTINGS_FILE: pack_settings(docs[SETTINGS_FILE])}
     res = PackResult()
     music: dict[str, str] = {}
     tracks = track_paths(*docs.values()) if include_music else []
@@ -225,7 +314,7 @@ def write_pack(dest: Path, docs: dict, include_music: bool,
             for i, t in enumerate(present, 1):
                 if cancelled and cancelled():
                     raise VenuePackCancelled()
-                arc = _arcname(t, taken)
+                arc = _arcname(t, taken, roots)
                 try:
                     z.write(t, arc, compress_type=zipfile.ZIP_STORED)
                 except OSError:
@@ -253,13 +342,21 @@ def write_pack(dest: Path, docs: dict, include_music: bool,
 
 # ── Reading ──────────────────────────────────────────────────────────────────
 
+def _open_member(z: zipfile.ZipFile, info: zipfile.ZipInfo):
+    """A member for reading; a pack never encrypts one, so a member flagged
+    so is a damaged or foreign pack (zipfile would ask for a password)."""
+    if info.flag_bits & ENCRYPTED:
+        raise VenuePackError(f"encrypted entry: {info.filename}")
+    return z.open(info)
+
+
 def _read_json(z: zipfile.ZipFile, name: str):
     """One JSON member, read only when its declared size is sane: the size
     comes from the pack, so it is checked before anything is inflated."""
     info = z.getinfo(name)
     if info.file_size > MAX_DOC_BYTES:
         raise VenuePackError(f"entry too large: {name}")
-    with z.open(info) as f:
+    with _open_member(z, info) as f:
         data = f.read(MAX_DOC_BYTES + 1)
     if len(data) > MAX_DOC_BYTES:
         raise VenuePackError(f"entry too large: {name}")
@@ -305,7 +402,7 @@ def read_pack(src: Path) -> Pack:
                     raise VenuePackError(f"damaged entry: {name}") from exc
                 if name == SETTINGS_FILE and not isinstance(docs[name], dict):
                     raise VenuePackError(f"damaged entry: {name}")
-    except (*_UNREADABLE_ZIP, OSError) as exc:
+    except (*UNREADABLE_ZIP, OSError) as exc:
         raise VenuePackError(str(exc)) from exc
     return Pack(docs=docs, music=dict(m.get("music") or {}),
                 created=str(m.get("created", "")))
@@ -384,7 +481,7 @@ def extract_music(src: Path, dest_dir: Path, progress=None, cancelled=None) -> d
                 target = _landing(target, info)
                 if not target.is_file():
                     target.parent.mkdir(parents=True, exist_ok=True)
-                    with z.open(info) as fsrc, open(target, "wb") as fdst:
+                    with _open_member(z, info) as fsrc, open(target, "wb") as fdst:
                         written.append(target)
                         shutil.copyfileobj(fsrc, fdst, 1 << 20)
                 mapping[orig] = str(target)
@@ -402,7 +499,7 @@ def extract_music(src: Path, dest_dir: Path, progress=None, cancelled=None) -> d
         # Damaged compressed bytes, a bad CRC, a member zipfile cannot unpack:
         # the dialogs know only VenuePackError (and OSError) as "this pack
         # cannot be read".
-        if isinstance(err, _UNREADABLE_ZIP):
+        if isinstance(err, UNREADABLE_ZIP):
             raise VenuePackError(f"damaged pack: {err}") from err
         raise
     return mapping
@@ -439,12 +536,21 @@ def stage_import(src: Path, state_dir: Path, music_dir: Path | None,
             (building / PurePath(name).name).write_text(
                 json.dumps(obj, indent=2, ensure_ascii=False), encoding="utf-8")
         (building / STAGE_DONE).write_text("", encoding="utf-8")
-        shutil.rmtree(stage, ignore_errors=True)
+        _drop_stage(stage)
         building.rename(stage)
     except BaseException:
         shutil.rmtree(building, ignore_errors=True)
         raise
     return pack
+
+
+def _drop_stage(stage: Path) -> None:
+    """Remove a stage, its done marker first: a file a virus scanner holds
+    may keep the folder, and a marker left in it would apply the pack again
+    at every start, over whatever the user changed since."""
+    with contextlib.suppress(OSError):
+        (stage / STAGE_DONE).unlink()
+    shutil.rmtree(stage, ignore_errors=True)
 
 
 def apply_pending(state_dir: Path) -> list[str]:
@@ -519,12 +625,20 @@ def apply_pending(state_dir: Path) -> list[str]:
         log.warning("⚠️ Venue pack not applied, tried again next start\n"
                     "error: %s", exc)
         return []
-    shutil.rmtree(stage, ignore_errors=True)
+    _drop_stage(stage)
+    _prune_backups(state_dir)
     log.info("📥 Venue pack applied\n"
              "files: %s\n"
              "paths relinked: %d\n"
              "backup: %s", ", ".join(applied) or "none", relinked, backup.name)
     return applied
+
+
+def _prune_backups(state_dir: Path) -> None:
+    """Keep only the newest BACKUPS_KEPT folders of replaced files; the time
+    stamp in the name sorts like the time itself."""
+    for old in sorted(state_dir.glob(BACKUP_PREFIX + "*"))[:-BACKUPS_KEPT]:
+        shutil.rmtree(old, ignore_errors=True)
 
 
 def _roll_back(state_dir: Path, backup: Path, written: list[str]) -> None:

@@ -27,12 +27,12 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 
 from PySide6.QtWidgets import QApplication
 
-from dancesport_planner import MusicEntry
 from gui import common
 from gui.decks.deck_set import DeckSet
 from gui.decks.running_order import Row, RunningOrder
-from gui.table import playlist_table as gpt
+from gui.table import table_play_start as gpt
 from gui.table.playlist_table import PlaylistTable
+from planner.models import MusicEntry
 from player.audio.between_dances import BetweenDances
 from player.audio.playback_state import PlaybackState
 from player.audio.resume_marks import ResumeMarks
@@ -54,15 +54,15 @@ class _Desk(PlayerControlMixin):
     """The player desk stripped to the cue decision; `_play_or_stop` records."""
 
     def __init__(self, playing: Path = None, tables=()):
-        self._player = object()          # only tested for truthiness
+        self.player = object()          # only tested for truthiness
         self._playback = PlaybackState()
         self._playback.path = playing
         # An armed pause into some other deck: the reload stop takes it too.
         self._between = BetweenDances()
-        self._resume = ResumeMarks()   # ↩ the advance clears a title's marker
+        self.resume = ResumeMarks()   # ↩ the advance clears a title's marker
         self._between.pending = (None, 0, playing) if playing else None
         self._between.round_start = None
-        self._announcer = _Silent()
+        self.announcer = _Silent()
         self._deckset = DeckSet()
         self._deckset.all_tables = tuple(tables)
         self.calls = []
@@ -97,10 +97,10 @@ class _Table(unittest.TestCase):
         # value; the cue-only half has its own case below.
         self.t._settings = {"dblclick_plays": True}
         self.t.setRowCount(2)
-        self.t._row_meta = RunningOrder([Row(entry=_entry("first")),
+        self.t.row_meta = RunningOrder([Row(entry=_entry("first")),
                                          Row(entry=_entry("second"))])
         self.played = []
-        self.t._play_cb = self.played.append
+        self.t.play_cb = self.played.append
         # The C:\music files do not exist; a missing file is refused before it
         # plays (test_row_buttons) — here every file counts as present.
         self.t._start_refused = lambda row, path: False
@@ -132,7 +132,7 @@ class DoubleClickTest(_Table):
         self.t._on_row_double_clicked(1, 0)
         self.assertEqual(self.opened, [])
         self.assertEqual(self.played, [Path(r"C:\music\second.mp3")])
-        self.assertEqual(self.t._current_play_row, 1)
+        self.assertEqual(self.t.current_play_row, 1)
 
     def test_planning_mode_does_not_stop_the_playing_title(self):
         """Like ▶ it plays — unlike ▶ it never toggles the title off again."""
@@ -140,14 +140,14 @@ class DoubleClickTest(_Table):
         self.t._on_row_double_clicked(1, 0)
         self.t._on_row_double_clicked(1, 0)
         self.assertEqual(self.played, [Path(r"C:\music\second.mp3")])
-        self.assertEqual(self.t._current_play_row, 1)
+        self.assertEqual(self.t.current_play_row, 1)
 
     def test_playing_mode_plays_the_row(self):
         self.t.set_play_highlight_enabled(True)
         self.t._on_row_double_clicked(1, 0)
         self.assertEqual(self.played, [Path(r"C:\music\second.mp3")])
         self.assertEqual(self.opened, [])            # nothing handed to the OS
-        self.assertEqual(self.t._current_play_row, 1)
+        self.assertEqual(self.t.current_play_row, 1)
 
     def test_the_running_row_is_not_stopped_by_a_double_click(self):
         """No stray double-click may silence the hall mid-heat."""
@@ -155,7 +155,7 @@ class DoubleClickTest(_Table):
         self.t._on_row_double_clicked(0, 0)
         self.t._on_row_double_clicked(0, 0)
         self.assertEqual(self.played, [Path(r"C:\music\first.mp3")])
-        self.assertEqual(self.t._current_play_row, 0)
+        self.assertEqual(self.t.current_play_row, 0)
 
     def test_nothing_configured_yet_cues(self):
         """The desk is a tournament until a party list says otherwise, and there
@@ -164,7 +164,7 @@ class DoubleClickTest(_Table):
         self.assertFalse(self.t.dblclick_plays())
 
     def test_a_header_row_does_nothing_in_either_mode(self):
-        self.t._row_meta[0] = None
+        self.t.row_meta[0] = None
         self.t._on_row_double_clicked(0, 0)
         self.t.set_play_highlight_enabled(True)
         self.t._on_row_double_clicked(0, 0)
@@ -201,7 +201,7 @@ class DoubleClickCuesTest(_Table):
     def test_the_running_title_is_not_cued_over_itself(self):
         """Re-loading it would stop the music — the very thing a double-click
         may not do mid-heat."""
-        self.t._current_play_row = 1
+        self.t.current_play_row = 1
         self.t._on_row_double_clicked(1, 0)
         self.assertEqual(self.cued, [])
 
@@ -291,7 +291,7 @@ class ResumeMarkQuestionTest(_Table):
         super().setUp()
         self.t.set_play_highlight_enabled(True)
         self.t._is_player_running = lambda: True
-        self.t._resume_marks = {str(self.PATH): 65_000}
+        self.t.resume_marks = {str(self.PATH): 65_000}
         self.cued = []
         self.t._on_player_drop = self.cued.append
         self.cleared = []
@@ -308,7 +308,7 @@ class ResumeMarkQuestionTest(_Table):
         def ask_mark(title, ms):
             self.mark_asked.append((title, ms))
             return self.answer
-        self.t._ask_resume_mark = ask_mark
+        self.t.ask_resume_mark = ask_mark
 
     def test_it_starts_at_the_marker(self):
         self.answer = "mark"
@@ -322,7 +322,7 @@ class ResumeMarkQuestionTest(_Table):
         self.answer = "top"
         order = []
         self.t._clear_resume = lambda p: order.append(("clear", p))
-        self.t._play_cb = lambda p: order.append(("play", p))
+        self.t.play_cb = lambda p: order.append(("play", p))
         self.t._on_row_double_clicked(1, 0)
         self.assertEqual(order, [("clear", self.PATH), ("play", self.PATH)])
 
@@ -334,7 +334,7 @@ class ResumeMarkQuestionTest(_Table):
         self.assertEqual(self.played, [])
 
     def test_a_title_without_a_marker_gets_the_stop_question(self):
-        self.t._resume_marks = {}
+        self.t.resume_marks = {}
         self.t._on_row_double_clicked(1, 0)
         self.assertEqual(self.mark_asked, [])
         self.assertEqual(self.stop_asked, ["second"])
@@ -380,7 +380,7 @@ class ResumeMarkDialogTest(_Table):
             next(b for b in buttons if box.buttonRole(b) == role
                  and (text is None or b.text() == text)).click()
         QTimer.singleShot(0, go)
-        return self.t._ask_resume_mark("second", 65_000), seen
+        return self.t.ask_resume_mark("second", 65_000), seen
 
     def test_the_default_is_the_marker_and_escape_cancels(self):
         # Marcel: Enter should mean "at the marker", not Cancel.
@@ -481,11 +481,11 @@ class FirstTrackTest(_Table):
         self.assertEqual(self.t.first_track_path(), Path(r"C:\music\first.mp3"))
 
     def test_it_skips_round_and_dance_headers(self):
-        self.t._row_meta = RunningOrder([None, Row(), Row(entry=_entry("second"))])
+        self.t.row_meta = RunningOrder([None, Row(), Row(entry=_entry("second"))])
         self.assertEqual(self.t.first_track_path(), Path(r"C:\music\second.mp3"))
 
     def test_an_empty_deck_has_none(self):
-        self.t._row_meta = RunningOrder()
+        self.t.row_meta = RunningOrder()
         self.assertIsNone(self.t.first_track_path())
 
     def test_loading_a_playlist_announces_it(self):
@@ -515,14 +515,14 @@ class CueFirstTrackTest(_Table):
         self.assertEqual(desk.calls, [])
 
     def test_an_empty_deck_cues_nothing(self):
-        self.t._row_meta = RunningOrder()
+        self.t.row_meta = RunningOrder()
         desk = _Desk()
         desk._cue_first_track(self.t)
         self.assertEqual(desk.calls, [])
 
     def test_no_multimedia_is_harmless(self):
         desk = _Desk()
-        desk._player = None
+        desk.player = None
         desk._cue_first_track(self.t)
         self.assertEqual(desk.calls, [])
 
@@ -531,7 +531,7 @@ class CueFirstTrackTest(_Table):
         the same marker a drop onto the card leaves, and what ⏭ walks on from."""
         desk = _Desk(tables=(self.t,))
         desk._cue_first_track(self.t)
-        self.assertEqual(self.t._current_play_row, 0)
+        self.assertEqual(self.t.current_play_row, 0)
 
     def test_the_cued_row_is_selected(self):
         """At startup the cued title is the row the operator sees picked."""
@@ -549,10 +549,10 @@ class CueFirstTrackTest(_Table):
         self.assertFalse(self.t.selectionModel().isRowSelected(0))
 
     def test_a_deck_that_cues_nothing_marks_nothing(self):
-        self.t._row_meta = RunningOrder()
+        self.t.row_meta = RunningOrder()
         desk = _Desk(tables=(self.t,))
         desk._cue_first_track(self.t)
-        self.assertEqual(self.t._current_play_row, -1)
+        self.assertEqual(self.t.current_play_row, -1)
 
 
 class StopOnReloadTest(_Table):
@@ -560,7 +560,7 @@ class StopOnReloadTest(_Table):
     a re-render of the same tracks never does."""
 
     def desk_for(self, playing: str, play_row: int = 0):
-        self.t._current_play_row = play_row
+        self.t.current_play_row = play_row
         return _Desk(playing=Path(rf"C:\music\{playing}.mp3"))
 
     def test_a_new_list_in_the_playing_deck_stops_the_music(self):
@@ -588,14 +588,14 @@ class StopOnReloadTest(_Table):
         self.assertEqual(desk.calls, [])
 
     def test_an_idle_player_has_nothing_to_stop(self):
-        self.t._current_play_row = 0
+        self.t.current_play_row = 0
         desk = _Desk()
         desk._stop_if_playing_from(self.t)
         self.assertEqual(desk.calls, [])
 
     def test_no_multimedia_is_harmless(self):
         desk = self.desk_for("gone")
-        desk._player = None
+        desk.player = None
         desk._stop_if_playing_from(self.t)
         self.assertEqual(desk.calls, [])
 
@@ -610,14 +610,14 @@ class StopOnReloadTest(_Table):
                     use_timbre=False)
 
     def _song_row(self, name):
-        return next(r for r, m in self.t._row_meta.numbered()
+        return next(r for r, m in self.t.row_meta.numbered()
                     if m.entry.title == name)
 
     def test_a_real_load_of_a_new_list_into_the_playing_deck_stops_the_music(self):
         """load() drops the ■ marker when the title is gone; the deck must
         still count as the one the music came from."""
         self._reload("first", "second")
-        self.t._current_play_row = self._song_row("first")
+        self.t.current_play_row = self._song_row("first")
         desk = _Desk(playing=_entry("first").path)
         self.t.loaded.connect(desk._stop_if_playing_from)   # as MainWindow wires it
         self._reload("new one", "new two")
@@ -625,7 +625,7 @@ class StopOnReloadTest(_Table):
 
     def test_a_real_re_render_keeps_playing(self):
         self._reload("first", "second")
-        self.t._current_play_row = self._song_row("first")
+        self.t.current_play_row = self._song_row("first")
         desk = _Desk(playing=_entry("first").path)
         self.t.loaded.connect(desk._stop_if_playing_from)
         self._reload("second", "first")
@@ -684,7 +684,7 @@ class AdvanceTargetFollowsTheTitleTest(_Table):
         self._reload("first", "second", "third")
         desk = _Desk(playing=_entry("first").path)
         desk._big_player = None
-        desk._play_panel = _NoHeat()
+        desk.play_panel = _NoHeat()
         target = (self.t, self._song_row(name), _entry(name).path)
         return desk, target
 
@@ -692,25 +692,25 @@ class AdvanceTargetFollowsTheTitleTest(_Table):
         desk, desk._between.pending = self._armed("second")
         self._reload("third", "first", "second")
         desk._fire_pending_advance()
-        self.assertEqual(self.t._current_play_row, self._song_row("second"))
+        self.assertEqual(self.t.current_play_row, self._song_row("second"))
 
     def test_a_title_gone_from_the_deck_starts_nothing(self):
         desk, desk._between.pending = self._armed("second")
         self._reload("new one", "new two", "new three")
         desk._fire_pending_advance()
-        self.assertEqual(self.t._current_play_row, -1)
+        self.assertEqual(self.t.current_play_row, -1)
         self.assertIsNone(desk._between.pending)
 
     def test_the_next_round_starts_on_its_own_title(self):
         desk, desk._between.round_start = self._armed("third")
         self._reload("third", "first", "second")
         self.assertTrue(desk._start_next_round())
-        self.assertEqual(self.t._current_play_row, self._song_row("third"))
+        self.assertEqual(self.t.current_play_row, self._song_row("third"))
 
     def test_the_announcement_names_the_moved_title(self):
         desk, target = self._armed("second")
         self._reload("third", "first", "second")
-        self.t._row_meta[self._song_row("second")].dance = "QS"
+        self.t.row_meta[self._song_row("second")].dance = "QS"
         code, _heat = desk._announce_dance_of(target)
         self.assertEqual(code, "QS")
 
@@ -734,8 +734,8 @@ class MarkedTitleOnSkipAndNextRoundTest(_Table):
         super().setUp()
         self.t.set_play_highlight_enabled(True)
         self.t._is_player_running = lambda: True
-        self.t._resume_marks = {str(self.PATH): 65_000}
-        self.t._current_play_row = 0
+        self.t.resume_marks = {str(self.PATH): 65_000}
+        self.t.current_play_row = 0
         self.cleared = []
         self.t._clear_resume = self.cleared.append
         self.asked = []
@@ -744,10 +744,10 @@ class MarkedTitleOnSkipAndNextRoundTest(_Table):
         def ask_mark(title, ms, running=True):
             self.asked.append((title, ms))
             return self.answer
-        self.t._ask_resume_mark = ask_mark
+        self.t.ask_resume_mark = ask_mark
         self.announcer_stops = []
         self.desk = _Desk(playing=_entry("first").path, tables=[self.t])
-        self.desk._announcer = SimpleNamespace(
+        self.desk.announcer = SimpleNamespace(
             stop=lambda: self.announcer_stops.append(1))
 
     def test_a_skip_to_a_marked_title_asks_and_starts_at_the_marker(self):
@@ -770,14 +770,14 @@ class MarkedTitleOnSkipAndNextRoundTest(_Table):
         self.assertEqual(self.cleared, [])
 
     def test_a_skip_to_a_title_without_a_marker_asks_nothing(self):
-        self.t._resume_marks = {}
+        self.t.resume_marks = {}
         self.desk._preview_skip(+1)
         self.assertEqual(self.asked, [])
         self.assertEqual(self.played, [self.PATH])
         self.assertEqual(self.announcer_stops, [1])
 
     def test_the_next_round_asks_and_starts_at_the_marker(self):
-        self.t._current_play_row = -1
+        self.t.current_play_row = -1
         self.desk._between.round_start = (self.t, 1, self.PATH)
         self.assertTrue(self.desk._start_next_round())
         self.assertEqual(self.asked, [("second", 65_000)])
@@ -785,7 +785,7 @@ class MarkedTitleOnSkipAndNextRoundTest(_Table):
         self.assertIsNone(self.desk._between.round_start)
 
     def test_cancelling_the_next_round_keeps_it_armed(self):
-        self.t._current_play_row = -1
+        self.t.current_play_row = -1
         self.answer = None
         target = (self.t, 1, self.PATH)
         self.desk._between.round_start = target

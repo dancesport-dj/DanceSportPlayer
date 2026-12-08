@@ -3,7 +3,7 @@ up under its row, the ↩ place a title was left at, and what happens when a
 title won't play.
 
 ↩ One player serves every deck, so stepping away from a half-heard title is
-the normal way to lose your place in it. self._resume
+the normal way to lose your place in it. self.resume
 (player.audio.resume_marks) keeps the place, in memory, for as long as the
 app runs; the methods here wire it to the switch, the player and the row
 badges.
@@ -16,12 +16,15 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QTimer, QUrl
+from PySide6.QtMultimedia import QMediaPlayer
 from PySide6.QtWidgets import QMessageBox
 
 import planner.generate.warmup
 from planner import i18n, terms
+from planner.dances import Dance
 from planner.music.paths import is_network_path, is_own_share, resolve_file
 from planner.playing import cartwall as pc
+from planner.settings_defaults import setting
 from planner.terms import dance_name
 from player.audio.mp3_repair import cached_copy
 from player.audio.on_air_note import NOTE
@@ -54,6 +57,11 @@ log = logging.getLogger("dancesport.gui.player")
 # Foundation a teardown per keypress, short enough that a single press still
 # feels immediate.
 LOAD_MIN_GAP_MS = 250.0
+
+# A play held back by a question in front of play() sets one of these while
+# it waits (player.window.main_audio, player.window.main_quiet_volume).
+PLAY_QUESTION_FLAGS = ("_headset_asking", "_headset_dialog",
+                       "_quiet_asking", "_quiet_dialog")
 
 
 class TrackLoadMixin(MainWindowHost):
@@ -95,10 +103,10 @@ class TrackLoadMixin(MainWindowHost):
         """The title the player is on, or about to load: a load held back by
         the rate limit or by the loudness wait already counts. A preview
         window asks before it stops the shared player."""
-        if self._pending_load is not None:
-            return self._pending_load[0]
-        if self._lufs_pending is not None:
-            return self._lufs_pending
+        if self.pending_load is not None:
+            return self.pending_load[0]
+        if self.lufs_pending is not None:
+            return self.lufs_pending
         return self._playback.path
 
     def _play_or_stop(self, path: Path | None, start: bool = True):
@@ -112,71 +120,69 @@ class TrackLoadMixin(MainWindowHost):
         the backend immediately, but hammering ⏭ only moves the target and one
         load follows when the burst settles. Stopping is never delayed.
         """
-        if not self._player:
+        if not self.player:
             return
-        gap_left = LOAD_MIN_GAP_MS - 1000.0 * (time.monotonic() - self._last_load_at)
+        gap_left = LOAD_MIN_GAP_MS - 1000.0 * (time.monotonic() - self.last_load_at)
         if path is not None and gap_left > 0:
             # A newer title supersedes one still waiting for its loudness:
             # that wait would otherwise start the old title when its level
             # lands, before this one loads.
-            self._lufs_pending = None
-            self._pending_load = (path, start)
-            self._load_timer.start(int(gap_left))
+            self.lufs_pending = None
+            self.pending_load = (path, start)
+            self.load_timer.start(int(gap_left))
             return
-        self._pending_load = None
-        self._load_timer.stop()
+        self.pending_load = None
+        self.load_timer.stop()
         self._load_track(path, start)
 
     def _flush_pending_load(self):
         """The skip burst is over — load whatever the last press landed on."""
-        pending = self._pending_load
-        self._pending_load = None
+        pending = self.pending_load
+        self.pending_load = None
         if pending is not None:
             self._load_track(*pending)
 
     def _load_track(self, path: Path | None, start: bool = True):
         """The real work of `_play_or_stop` — everything that touches the media
         backend. Only ever entered through the rate limit above."""
-        if not self._player:
+        if not self.player:
             return
         if path is not None and start:
             # 🔬 Before anything is loaded, not when the music is already playing:
             # a show must not hear the machine at work under its first note.
             self._stop_background_analysis()
-        self._last_load_at = time.monotonic()
+        self.last_load_at = time.monotonic()
         t0 = time.perf_counter()
         self._playback.token += 1
-        self._cued = path is not None and not start   # ⏯ starts it (_start_cued)
-        if path != self._playback.path and self._play_panel.pd_editing():
+        self.cued = path is not None and not start   # ⏯ starts it (_start_cued)
+        if path != self._playback.path and self.play_panel.pd_editing():
             # A new title cancels hand-marking — otherwise its highlight stop
             # would stay suspended on a track nobody is editing any more.
-            self._play_panel.set_pd_edit(False)
+            self.play_panel.set_pd_edit(False)
             self._pd_verify_stop = False
         self._remember_stop_point()   # ↩ before the stop takes the position away
-        self._player.stop()
+        # Before the stop: the wall hears the stop as it happens.
+        self._playback.paused_unload = (
+            path is None
+            and self.player.playbackState() == QMediaPlayer.PlaybackState.PausedState)
+        self.player.stop()
         self._stop_play_timer()
         self._crossfade_takes(path)   # 🔀 its incoming title, or the end of it
         if path is not None and self._await_loudness(path, start):
             return      # …re-enters here the moment the level is known
         if path is None:
-            self._unload_track(self._player)
+            self._unload_track(self.player)
         else:
             ent = self._adopt_track(path)
-            if self._playback.dance == "PD" and self._pd_highlight()[0]:
+            if self._playback.dance == Dance.PD and self._pd_highlight()[0]:
                 self._ensure_pd_highlights(path)
             self._ensure_silences(path)   # arm the 🔇 stillness skip
             self._arm_fade_in(path)
-            self._mix.load_gain(self._loudness_gain(path))
+            self._mix.load_gain(self._title_gain(path))
             self._apply_volume()
             url = self._source_url(path)
-            if self._player.source() != url:
-                # Errors the backend queued before this source belong to the
-                # title it replaces. The timer is posted first, so it runs
-                # after all of them and before anything about the new title.
-                QTimer.singleShot(0, lambda t=self._playback.token:
-                                  self._end_stale_errors(t))
-                self._player.setSource(url)
-                self._playback.stale_error_token = self._playback.token
+            if self.player.source() != url:
+                self._set_deck_source(url)
             else:
                 self._seek_preloaded()
             pitched = self._pitch_before_play(ent, start)
@@ -198,7 +204,7 @@ class TrackLoadMixin(MainWindowHost):
             if waiting:
                 self._hold_bed_for_call()
             if start and not hold and not waiting and not bed:
-                self._player.play()
+                self.player.play()
             if self._big_player:
                 # Qt may drop a rate set while the player was idle — re-assert.
                 # Free when the early set stuck: apply_tempo skips a no-op.
@@ -208,7 +214,7 @@ class TrackLoadMixin(MainWindowHost):
                 # After play(): the announcement ducks what is running, so the
                 # music has to be on its way already.
                 self._maybe_announce_start(ent)
-            self._now_playing.setText(
+            self.now_playing.setText(
                 (f"▶  {path.stem[:80]}") if start else (i18n.t("⏸  cued: %s") % path.stem[:74]))
             self._show_big_now(path, ent, start, pitched)
             self._sync_big_player_limit()
@@ -224,19 +230,19 @@ class TrackLoadMixin(MainWindowHost):
                      "file: %s\n"
                      "blocking: %.0f ms", "Play" if start else "Cue", path.name,
                      1000 * (time.perf_counter() - t0))
-        if getattr(self, "_cart_voices", None) is not None:
+        if getattr(self, "cart_voices", None) is not None:
             # 🎶 A cue or an unload changes no playback state, so the wall
             # would not hear that a Paso Doble now waits for ⏯, or no longer
             # does (see _cart_follow_deck).
             self._cart_follow_deck(None)
-        self._preview_src = None
+        self.preview_src = None
 
     def _unload_track(self, player):
         """Nothing on the deck: drop the source and every display of a title."""
         # Clear the source too: the Windows (WMF) backend keeps the file open
         # otherwise, and a stale source can wedge the NEXT load.
         player.setSource(QUrl())
-        self._now_playing.setText("No song selected")
+        self.now_playing.setText("No song selected")
         if self._big_player:
             self._big_player.set_now("")
             self._big_player.set_artwork(None)
@@ -244,17 +250,17 @@ class TrackLoadMixin(MainWindowHost):
             self._big_player.set_current_dance(None)
         self._playback.dance = ""
         self._playback.path = None
-        self._play_panel.set_pd_loaded(False)
+        self.play_panel.set_pd_loaded(False)
         self._sync_celebrate_btn()
-        self._played_marked = False
+        self.played_marked = False
         self._playback.offset_ms = 0
         self._playback.tempo_shift_secs = 0.0
         self._playback.tempo_marks = []
         self._playback.runs_to_end = False
         self._sync_dance_len()        # 🏆 the panel's length: the picked row's again
         self._sync_taskbar_title()    # 🪟 nothing loaded → the window's name
-        if self._preview:
-            self._preview.hide()
+        if self.preview:
+            self.preview.hide()
 
     def _adopt_track(self, path):
         """`path` becomes the deck's title; returns its library entry."""
@@ -262,7 +268,8 @@ class TrackLoadMixin(MainWindowHost):
         # only when something else really takes over: a restart of the same
         # file must not make a title its own predecessor.
         if self._playback.path is not None and self._playback.path != path:
-            self._last_played = (
+            self._playback.cut_back_db = 0.0    # its own cut again
+            self.last_played = (
                 dance_name(self._playback.dance, self._playback.dance),
                 self._playback.path.stem)
         self._between.round_start = None   # a song starts — round-end resume done
@@ -282,19 +289,18 @@ class TrackLoadMixin(MainWindowHost):
                 (planner.generate.warmup.warmup_code(ent) or "")
                 if ent is not None else ""))
         self._playback.path = path
-        self._play_panel.set_pd_loaded(self._playback.dance == "PD")   # 🎯 ✖ ✏️
+        self.play_panel.set_pd_loaded(self._playback.dance == Dance.PD)   # 🎯 ✖ ✏️
         self._sync_celebrate_btn()
-        self._played_marked = False   # fresh track — re-arm the 10 s rule
+        self.played_marked = False   # fresh track — re-arm the 10 s rule
         self._playback.offset_ms = 0      # …and no silence skipped on it yet
         self._playback.tempo_shift_secs = 0.0
         self._playback.tempo_marks = []
         self._playback.runs_to_end = False
-        self._playback.called_in_pause = self._between.leads_in
-        self._between.leads_in = False
+        self._playback.called_in_pause = self._between.take_lead_in()
         self._sync_dance_len()        # 🏆 this dance's own length, where it has one
         # ↩ Seeking here would be thrown away — the media is not open yet.
         # `_on_media_status` performs it the moment it is.
-        self._resume_seek_ms = self._start_seek_for(path)
+        self.resume_seek_ms = self._start_seek_for(path)
         self._playback.pre_roll_ms = self._pre_roll_ms_for(path)   # ⏩ …or this
         self._refresh_resume_marks(path)   # the row badges follow the deck
         # 🪟 The taskbar caption names the title, and a new one has to reach
@@ -308,7 +314,7 @@ class TrackLoadMixin(MainWindowHost):
         or the marked one still holds the title before (a drop onto the card
         cues without marking one)."""
         table, row = self._playing_row()
-        meta = table._row_meta.at(row) if table is not None else None
+        meta = table.row_meta.at(row) if table is not None else None
         if meta is None or meta.path_str != str(path):
             return ""
         return meta.dance
@@ -366,13 +372,13 @@ class TrackLoadMixin(MainWindowHost):
         """🎶 How long a starting title waits for a background pad to fade
         out: the rest of its dip by default, nothing when ⚙ Settings ▸
         🎛 Cartwall lets the two overlap. A wait starts the dip right away."""
-        voices = getattr(self, "_cart_voices", None)
+        voices = getattr(self, "cart_voices", None)
         if voices is None or pc.background_overlaps(self._settings):
             return 0
         ms = voices.background_down_in_ms()
         if ms > 0:
             self._playback.bed_wait = self._playback.token
-            voices.set_music_playing(True)
+            voices.set_music_playing(True, reason="bed fading out for a title")
         return ms
 
     def _hold_bed_for_call(self):
@@ -381,11 +387,11 @@ class TrackLoadMixin(MainWindowHost):
         silence, then the music. Held down like a bed that is still dipping;
         `_release_after_call` lets go. A cartwall that lets the title start over
         the bed lets the call run over it too."""
-        voices = getattr(self, "_cart_voices", None)
+        voices = getattr(self, "cart_voices", None)
         if voices is None or pc.background_overlaps(self._settings):
             return
         self._playback.bed_wait = self._playback.token
-        voices.set_music_playing(True)
+        voices.set_music_playing(True, reason="dance call")
 
     def _release_after_bed(self, token: int, path: Path, ent):
         """The bed is down: start the title, named over its first bars as
@@ -434,26 +440,32 @@ class TrackLoadMixin(MainWindowHost):
     def _check_playback(self, token: int, path: Path, retried: bool = False):
         """Watchdog for `_play_or_stop`: verify playback really started; one
         retry, then a clean stop + status message. Stale tokens no-op."""
-        if not self._player or token != self._playback.token:
+        if not self.player or token != self._playback.token:
             return
-        if vars(self).get("_headset_asking") or vars(self).get("_headset_dialog"):
-            # A play held for the loud-headset question is waiting, not stuck:
-            # reloading it would only issue a second play() into the question.
+        if any(vars(self).get(flag) for flag in PLAY_QUESTION_FLAGS):
+            # A play held for the 🎧 headset or the 🔈 quiet-volume question is
+            # waiting, not stuck: reloading it would only issue a second play()
+            # into the question, and giving it up skips the title.
             QTimer.singleShot(2000, self, lambda: self._check_playback(token, path, retried))
             return
-        if self._player.playbackState() != QMediaPlayer.PlaybackState.StoppedState:
+        if self.player.playbackState() != QMediaPlayer.PlaybackState.StoppedState:
             return   # playing — or deliberately paused by the user
-        status = self._player.mediaStatus()
+        status = self.player.mediaStatus()
         if status in (QMediaPlayer.MediaStatus.EndOfMedia,
                       QMediaPlayer.MediaStatus.NoMedia):
             return   # finished or stopped meanwhile — nothing to rescue
         if not retried:
             log.warning("🔁 Playback stuck (status %s) — reloading\n"
                         "file: %s", status, path)
-            self._player.stop()
-            self._player.setSource(QUrl())
-            self._player.setSource(self._source_url(path))
-            self._player.play()
+            self.player.stop()
+            self.player.setSource(QUrl())
+            # ↩⏩ A start seek the media already took is lost with the reload:
+            # arm it again, and take back the ground it booked as skipped.
+            if self.resume_seek_ms is None and self._playback.offset_ms > 0:
+                self.resume_seek_ms = self._playback.offset_ms
+                self._playback.offset_ms = 0
+            self._set_deck_source(self._source_url(path))
+            self.player.play()
             QTimer.singleShot(2500, self, lambda: self._check_playback(token, path, True))
             return
         log.error("🔇 Playback did not start (status %s)\nfile: %s", status, path)
@@ -465,18 +477,31 @@ class TrackLoadMixin(MainWindowHost):
         idle — shared by the playback-error handler and the watchdog."""
         self._playback.token += 1
         self._stop_play_timer()
-        if self._player:
-            self._player.stop()
-            self._player.setSource(QUrl())
+        if self.player:
+            self.player.stop()
+            self.player.setSource(QUrl())
         for t in self._deckset.all_tables:
             t.on_playback_stopped()
         self._reset_aux_play_markers()
-        if self._preview:
-            self._preview.hide()
-        self._now_playing.setText("No song selected")
+        if self.preview:
+            self.preview.hide()
+        self.now_playing.setText("No song selected")
         if self._big_player:
             self._big_player.set_now("")
         self.statusBar().showMessage(message, 8000)
+
+    def _set_deck_source(self, url: QUrl):
+        """Hand `url` to the deck. Errors the backend queued before it belong
+        to the source it replaces, and would fail this one for nothing: the
+        timer is posted first, so it runs after all of them and before
+        anything about the new source."""
+        player = self.player
+        if player is None:
+            return
+        QTimer.singleShot(0, self, lambda t=self._playback.token:
+                          self._end_stale_errors(t))
+        player.setSource(url)
+        self._playback.stale_error_token = self._playback.token
 
     def _end_stale_errors(self, token: int):
         """Every error queued before the load's setSource has been seen."""
@@ -492,11 +517,13 @@ class TrackLoadMixin(MainWindowHost):
             log.info("🔇 Previous title's playback error ignored\n"
                      "error: %s", error_string or "unknown")
             return
-        src = self._player.source().toLocalFile() if self._player else ""
+        src = self.player.source().toLocalFile() if self.player else ""
         log.error("🔇 Playback error\n"
                   "error: %s\n"
                   "file: %s", error_string or "unknown", src)
         reason = error_string or i18n.t("unknown error")
+        if self._pending_failover(src, reason):
+            return
         # The backend may have opened a repaired copy or the file on another
         # drive; the rows and the "would not play" mark know the stored path (3.B).
         row_path = self._playback.path
@@ -531,6 +558,7 @@ class TrackLoadMixin(MainWindowHost):
             t.refresh_issue_marks()      # → its rows turn red, reason in the tooltip
         if nxt is None:
             return
+        self._crossfade_hands_on(path, nxt[2])   # 🔀 no hard cut of the tail
         log.warning("⏭ Skipped a title that would not play\n"
                     "failed: %s\n"
                     "next: %s", path.name, Path(nxt[2]).name)
@@ -552,13 +580,39 @@ class TrackLoadMixin(MainWindowHost):
         if nxt is None:
             return None
         t, nrow, _npath = nxt
-        row = t._current_play_row
-        if row is None or nrow <= row:
-            return None
-        cur, nmeta = t._row_meta.at(row), t._row_meta.at(nrow)
-        if cur is None or nmeta is None or cur.round_name != nmeta.round_name:
+        row = t.current_play_row
+        if row is None or nrow <= row or not t.row_meta.same_round(row, nrow):
             return None
         return nxt
+
+    def _pending_failover(self, src: str, reason: str) -> bool:
+        """The pause opened the next title ahead and that file would not
+        play. No row plays any more, so the ordinary failover finds nothing
+        to hand over from and the reset would end the pause in silence —
+        instead the pause runs on into the title after it, in the same round.
+        False when the error is not the preload's, or nothing follows."""
+        pending = self._between.pending
+        if pending is None or not src or self._looping() or self.player is None:
+            return False
+        t, nrow, npath = pending
+        if self._source_url(Path(npath)).toLocalFile() != src:
+            return False
+        frow, fpath = t.next_song_row(nrow, +1)
+        if fpath is None or not t.row_meta.same_round(nrow, frow):
+            return False     # the round ends here: a stop, as after its last title
+        self._playback.failed[str(npath)] = reason
+        for table in self._deckset.all_tables:
+            table.refresh_issue_marks()      # → its rows turn red
+        log.warning("⏭ The next title would not play — the pause runs on to the one after\n"
+                    "failed: %s\n"
+                    "next: %s", Path(npath).name, Path(fpath).name)
+        show_toast(self, i18n.t("⚠ “%s” would not play — skipped to the next title.")
+                   % Path(npath).stem, error=True)
+        self._between.retarget((t, frow, fpath))
+        # The broken file may still have errors queued: not the new one's.
+        self._set_deck_source(self._source_url(fpath))
+        self._await_loudness(Path(fpath), False)
+        return True
 
     def _start_failover(self, nxt):
         """Start the title a failed one handed over to, if it is still there."""
@@ -567,7 +621,7 @@ class TrackLoadMixin(MainWindowHost):
             return
         t, nrow, npath = nxt
         self._clear_resume(npath)   # ↩ nobody to ask: from the top, like an advance
-        t._on_play_click(nrow, npath)
+        t.on_play_click(nrow, npath)
         t.scroll_row_into_play_view(nrow)
 
     def _show_preview(self, path: Path):
@@ -575,46 +629,46 @@ class TrackLoadMixin(MainWindowHost):
         Skipped when disabled in ⚙ Settings, in Playing mode (the big player
         already shows everything) or when playback didn't start from a deck
         (e.g. the Similar-Tracks dialog — its own window covers the decks)."""
-        if (not self._preview or not self._settings.get("preview_player", True)
+        if (not self.preview or not setting(self._settings, "preview_player")
                 or self._is_playing_mode()):
             return
-        src = self._preview_src
-        if src is None or src._current_play_row < 0:
+        src = self.preview_src
+        if src is None or src.current_play_row < 0:
             # Playback isn't anchored to a deck row (Similar-Tracks dialog, library
             # pane…). The overlay's slider stays wired to the shared player, so a
             # leftover overlay would keep ticking on the new track while its title
             # is frozen on the old one — hide it instead of leaving it stale.
             # One that already names this title isn't stale: the library pane
             # opens it itself, before a rate-limited load has caught up.
-            if (self._preview.isVisible()
-                    and self._preview.title() != path.stem):
-                self._preview.hide()
+            if (self.preview.isVisible()
+                    and self.preview.title() != path.stem):
+                self.preview.hide()
             return
-        self._preview.show_for(src, src._current_play_row, path.stem)
+        self.preview.show_for(src, src.current_play_row, path.stem)
 
     def _sync_preview_to_playback(self):
         """Pop the overlay for the song that's already playing — used when the
         preview player gets re-enabled in ⚙ Settings mid-playback."""
-        if (not self._preview or not self._settings.get("preview_player", True)
+        if (not self.preview or not setting(self._settings, "preview_player")
                 or self._is_playing_mode()
-                or not self._player
-                or self._player.playbackState()
+                or not self.player
+                or self.player.playbackState()
                 != QMediaPlayer.PlaybackState.PlayingState):
             return
         for t in self._deckset.all_tables:
-            row = t._current_play_row
-            if 0 <= row < len(t._row_meta) and t._row_meta[row]:
-                entry = t._row_meta[row].entry
+            row = t.current_play_row
+            if 0 <= row < len(t.row_meta) and t.row_meta[row]:
+                entry = t.row_meta[row].entry
                 if entry is not None:
-                    self._preview.show_for(t, row, entry.path.stem)
+                    self.preview.show_for(t, row, entry.path.stem)
                 return
 
     def _disable_preview(self):
         """⚙ menu on the overlay: turn the preview player off and persist it."""
         self._settings["preview_player"] = False
         save_settings(self._settings)
-        if self._preview:
-            self._preview.hide()
+        if self.preview:
+            self.preview.hide()
         cue = self._cue_player()
         if cue is not None:
             cue.view.hide()   # the pre-listen plays on, without its mini player
@@ -623,12 +677,12 @@ class TrackLoadMixin(MainWindowHost):
 
     def remember_pos(self) -> bool:
         """Whether the ↩ switch on the Playing panel is on."""
-        return bool(self._settings.get("remember_pos", False))
+        return bool(setting(self._settings, "remember_pos"))
 
     def _set_remember_pos(self, on: bool):
         """The ↩ switch moved. Switching it off drops every mark: a tick left
         on a bar by a switch that is now off is a promise nothing will keep."""
-        if not on and self._resume.clear_all():
+        if not on and self.resume.clear_all():
             self._refresh_resume_marks()
 
     def _resume_mark_for(self, path: Path) -> int | None:
@@ -641,7 +695,7 @@ class TrackLoadMixin(MainWindowHost):
         """
         if not self.remember_pos() or not self._is_playing_mode():
             return None
-        return self._resume.get(path)
+        return self.resume.get(path)
 
     def _start_seek_for(self, path: Path) -> int | None:
         """↩ Where this load picks `path` up: the spot ⏯ was told to start a
@@ -654,20 +708,20 @@ class TrackLoadMixin(MainWindowHost):
         wins, a title a 🔀 crossfade brings in is running already, and the
         floating overlay's pre-listen starts at the top."""
         xf = self._between.xfade
-        if (self._resume_seek_ms is not None or not self._is_playing_mode()
-                or (xf.state == "fading" and path == xf.incoming)):
+        if (self.resume_seek_ms is not None or not self._is_playing_mode()
+                or (xf.fading and path == xf.incoming)):
             return 0
         return 1000 * pre_roll_secs(self._settings)
 
     def _note_resume(self, path: Path, pos_ms: int, dur_ms: int):
         """Keep (or drop) the mark for `path` at `pos_ms` (ResumeMarks.note
         decides which) and repaint the badges."""
-        self._resume.note(path, pos_ms, dur_ms)
+        self.resume.note(path, pos_ms, dur_ms)
         self._refresh_resume_marks(path)
 
     def _clear_resume(self, path: Path | None):
         """Forget where `path` stood — it has just been heard to the end."""
-        if path is not None and self._resume.clear(path):
+        if path is not None and self.resume.clear(path):
             self._refresh_resume_marks(path)
 
     def _on_back_to_start(self):
@@ -678,7 +732,7 @@ class TrackLoadMixin(MainWindowHost):
         🥇 final's title playing on starts over too: cut at its length again."""
         self._playback.celebrate = None
         self._playback.celebrate_at_ms = None
-        self._resume_seek_ms = None
+        self.resume_seek_ms = None
         self._clear_resume(self._playback.path)
         self._playback.offset_ms = 0
         self._playback.tempo_shift_secs = 0.0
@@ -695,7 +749,7 @@ class TrackLoadMixin(MainWindowHost):
         position() reads 0 — recording that would wipe the mark instead of
         setting it.
         """
-        if not self.remember_pos() or self._player is None:
+        if not self.remember_pos() or self.player is None:
             return
         if not self._is_playing_mode():
             # Only the big player keeps a place. The floating overlay is for a
@@ -711,14 +765,14 @@ class TrackLoadMixin(MainWindowHost):
             # on and run past the file's end — the card spanned all of it.
             self._clear_resume(path)
             return
-        if self._player.playbackState() == QMediaPlayer.PlaybackState.StoppedState:
+        if self.player.playbackState() == QMediaPlayer.PlaybackState.StoppedState:
             return
-        if self._resume_seek_ms is not None:
+        if self.resume_seek_ms is not None:
             # The pick-up seek has not run yet (the media is still opening), so
             # position() reads 0 - noting that would wipe the mark we came in
             # with. The title never moved off it: the mark stands.
             return
-        self._note_resume(path, self._player.position(), self._player.duration())
+        self._note_resume(path, self.player.position(), self.player.duration())
 
     def _refresh_resume_marks(self, path: Path | None = None):
         """Repaint the ↩ badges on the deck rows.
@@ -730,7 +784,7 @@ class TrackLoadMixin(MainWindowHost):
         repaints the rows whose badge actually changed.
         """
         for t in self._deckset.all_tables:
-            t.set_resume_marks(self._resume.at)
+            t.set_resume_marks(self.resume.at)
 
     # ── 🆘 Picking up after a crash ───────────────────────────────────────────
 
@@ -761,7 +815,7 @@ class TrackLoadMixin(MainWindowHost):
             row, path = int(note["row"]), Path(note["path"])
         except (TypeError, KeyError, ValueError, IndexError, OverflowError):
             return None   # OverflowError: an Infinity, which parses as JSON
-        rows = [r for r, m in table._row_meta.numbered()
+        rows = [r for r, m in table.row_meta.numbered()
                 if str(getattr(m.entry, "path", "")) == str(path)]
         if not rows:
             return None
@@ -811,6 +865,6 @@ class TrackLoadMixin(MainWindowHost):
         self._set_play_mode(True)
         self._load_track(path, False)   # straight to the load, past the rate limit
         for t in self._deckset.all_tables:
-            if t is not table and t._current_play_row >= 0:
+            if t is not table and t.current_play_row >= 0:
                 t.on_playback_stopped()
         table.cue_row(row)

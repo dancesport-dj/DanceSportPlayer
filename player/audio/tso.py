@@ -45,7 +45,7 @@ def tso_band_of(settings: dict, dance: str) -> planner.models.TsoBand:
 def round_strip(deck, row: int) -> int | None:
     """The ─── strip a running order's row hangs under, or None on a planned
     grid, whose rows name their round themselves."""
-    return deck._row_round_hdr.get(row, -1) if deck._player_list else None
+    return deck.row_round_hdr.get(row, -1) if deck.player_list else None
 
 
 def round_takte(deck, row: int, dance: str) -> list:
@@ -62,13 +62,13 @@ def round_takte(deck, row: int, dance: str) -> list:
 
     A "?" title counts with its measured takt (`pitch_takt`), unless that is
     too far outside the band to be believed."""
-    rname = deck._row_meta[row].round_name
+    rname = deck.row_meta[row].round_name
     hdr = round_strip(deck, row)
-    return [t for r, m in enumerate(deck._row_meta) if m
+    return [t for r, m in enumerate(deck.row_meta) if m
             for e in (m.entry,)
             if e is not None and e.dance == dance
             and m.round_name == rname
-            and (hdr is None or deck._row_round_hdr.get(r, -1) == hdr)
+            and (hdr is None or deck.row_round_hdr.get(r, -1) == hdr)
             for t in (pitch_takt(e),)
             # A "?" title counts with its measured takt, unless that is too
             # far off the band to be believed (see `doubtful_for_tso`).
@@ -91,6 +91,9 @@ def pitch_takt(ent, dance: str | None = None) -> int:
 # label in the file name is trusted and never judged.
 MEASURE_TSO_MARGIN = 2
 MEASURE_GEMUETLICH_MARGIN = 3
+# How far under its TSO band a title may stay once pitched: half a takt, so it
+# rounds to the band's lowest takt.
+UNDER_BAND_SLACK = 0.5
 
 
 def tso_range_of(dance: str) -> tuple | None:
@@ -147,4 +150,9 @@ def tso_target(bpms: list, dance: str, own_bpm: float,
         # pitched that far: the T22 Rumba the measure found goes to 24.
         step = MEASURE_TSO_MARGIN if measured else 1
         target = min(max(target, own_bpm - step), own_bpm + step)
+        if lo is not None and own_bpm < lo:
+            # …but a title under the band comes at least to half a takt
+            # below it, which reads as the floor: a T48 Quickstep to 49.5 (the
+            # T50 it must be), a T22 Rumba to 23.5. Marcel, 2026-12-03.
+            target = max(target, lo - UNDER_BAND_SLACK)
     return TsoTarget(counts, danced_at, target)

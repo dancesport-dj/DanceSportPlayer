@@ -17,12 +17,15 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_aifree_"))
 
-from dancesport_planner import MusicEntry, MusicLibrary
+from planner.models import MusicEntry
+from planner.music.library import MusicLibrary
+from shared import ask
 from tests.qt_test_support import reap_widget, stub_window_startup
 
 
@@ -39,17 +42,17 @@ class AiFreeOrderTest(unittest.TestCase):
         from PySide6.QtCore import QSettings
         from PySide6.QtWidgets import QApplication
 
-        cls._settings_dir = tempfile.mkdtemp(prefix="dp_aifree_qs_")
+        cls.settings_dir = tempfile.mkdtemp(prefix="dp_aifree_qs_")
         QSettings.setDefaultFormat(QSettings.Format.IniFormat)
         QSettings.setPath(QSettings.Format.IniFormat,
-                          QSettings.Scope.UserScope, cls._settings_dir)
+                          QSettings.Scope.UserScope, cls.settings_dir)
         cls.app = QApplication.instance() or QApplication([])
 
         cls.gui = stub_window_startup(cls)
 
     def setUp(self):
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()   # closeEvent blocks a plain close()
+        self.win.loading_dlg.accept()   # closeEvent blocks a plain close()
         self.addCleanup(reap_widget, self.win)
 
         self.tracks = [_entry("Cha One (CC 30)", "CC"),
@@ -57,11 +60,11 @@ class AiFreeOrderTest(unittest.TestCase):
                        _entry("Sam One (SA 50)", "SA")]
         lib = MusicLibrary()
         lib.entries.extend(self.tracks)
-        self.win._library.lib = lib
+        self.win.library.lib = lib
 
     def _finish_a_wish_run(self):
         """The done-handler with the picks a wish run would have produced."""
-        self.win._ai_ctx = dict(mode="flat", label="📝 Wish list",
+        self.win.ai_ctx = dict(mode="flat", label="📝 Wish list",
                                 candidates=list(self.tracks))
         self.win._on_ai_playlist_done(
             [{"n": i + 1, "why": "wished for"} for i in range(len(self.tracks))],
@@ -75,14 +78,14 @@ class AiFreeOrderTest(unittest.TestCase):
     def test_every_wish_is_still_there_in_the_order_it_was_picked(self):
         """Free order re-renders the list — it must not lose or re-sort it."""
         self._finish_a_wish_run()
-        self.assertEqual([e.title for e in self.win._deckset.table._row_meta.entries()],
+        self.assertEqual([e.title for e in self.win._deckset.table.row_meta.entries()],
                          [t.title for t in self.tracks])
 
     def test_a_dropped_title_is_added_not_swapped_in(self):
         """The whole point of free order: a new wish joins the list."""
         self._finish_a_wish_run()
         self.assertTrue(self.win._deckset.table._deck_adds_on_drop()
-                        or self.win._deckset.table._player_list)
+                        or self.win._deckset.table.player_list)
 
     def test_the_deck_is_named_after_the_list(self):
         self._finish_a_wish_run()
@@ -92,20 +95,43 @@ class AiFreeOrderTest(unittest.TestCase):
         """A run takes minutes and the active deck follows the focus. Clicking
         another deck meanwhile must not get that deck's playlist overwritten."""
         asked, other = self.win._deckset.decks[0], self.win._deckset.decks[1]
-        self.win._set_active_table(asked)
-        self.win._ai_ctx = dict(mode="flat", label="📝 Wish list",
+        self.win.set_active_table(asked)
+        self.win.ai_ctx = dict(mode="flat", label="📝 Wish list",
                                 candidates=list(self.tracks), table=asked)
-        self.win._set_active_table(other)      # the operator clicks deck 2
+        self.win.set_active_table(other)      # the operator clicks deck 2
         self.win._on_ai_playlist_done(
             [{"n": i + 1} for i in range(len(self.tracks))], "", "claude")
-        self.assertEqual([e.title for e in asked._row_meta.entries()],
+        self.assertEqual([e.title for e in asked.row_meta.entries()],
                          [t.title for t in self.tracks])
-        self.assertEqual(list(other._row_meta.entries()), [])
+        self.assertEqual(list(other.row_meta.entries()), [])
+
+    def test_the_deck_clicked_meanwhile_keeps_its_suggester(self):
+        asked, other = self.win._deckset.decks[0], self.win._deckset.decks[1]
+        self.win.set_active_table(asked)
+        self.win.ai_ctx = dict(mode="flat", label="📝 Wish list",
+                                candidates=list(self.tracks), table=asked)
+        self.win.set_active_table(other)
+        own = object()
+        self.win.suggester = own
+        self.win._on_ai_playlist_done(
+            [{"n": i + 1} for i in range(len(self.tracks))], "", "claude")
+        self.assertIs(self.win.deck(other).ctx.suggester, own)
+        self.assertIsNotNone(self.win.deck(asked).ctx.suggester)
+        self.assertIsNot(self.win.deck(asked).ctx.suggester, own)
+
+    def test_an_answer_with_nothing_usable_leaves_the_suggester_alone(self):
+        own = object()
+        self.win.suggester = own
+        self.win.ai_ctx = dict(mode="flat", label="📝 Wish list",
+                                candidates=list(self.tracks))
+        with mock.patch.object(ask, "inform"):
+            self.win._on_ai_playlist_done([{"n": 99}], "", "claude")
+        self.assertIs(self.win.suggester, own)
 
     def test_a_competition_run_still_builds_a_grid(self):
         """Only the flat list changes: a draw is still a draw."""
-        from dancesport_planner import RoundConfig
-        self.win._ai_ctx = dict(
+        from planner.models import RoundConfig
+        self.win.ai_ctx = dict(
             mode="competition", style="Latin", age="Hgr", dance_class="D",
             dances=["CC", "RB"],
             rounds=[RoundConfig(name="Runde 1", heats=1, tier="final")],

@@ -24,18 +24,17 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 from PySide6.QtWidgets import QApplication, QMessageBox, QWidget
 
 from gui import dialogs
-from gui.dialogs import (
+from gui.dialogs import first_run, settings_dialog, update_notice
+from gui.dialogs.first_run import (
     ErrorReportsQuestion,
     UpdateCheckQuestion,
     ensure_error_reports_choice,
     ensure_update_check_choice,
-    settings_dialog,
-    update_notice,
 )
 from shared import error_reports, update_check
 from tests.qt_test_support import reap_widget
 
-_LANGS = ("de", "es", "nl", "ru")
+LANGS = ("de", "es", "nl", "ru")
 
 
 class _Patched(unittest.TestCase):
@@ -44,8 +43,8 @@ class _Patched(unittest.TestCase):
         self.saved = []
         for name, repl in (("load_settings", lambda: dict(self.settings)),
                            ("save_settings", self.saved.append)):
-            self.addCleanup(setattr, dialogs, name, getattr(dialogs, name))
-            setattr(dialogs, name, repl)
+            self.addCleanup(setattr, first_run, name, getattr(first_run, name))
+            setattr(first_run, name, repl)
         for target, name, value in ((update_check, "available", True),
                                     (error_reports, "available", True)):
             patcher = mock.patch.object(target, name, return_value=value)
@@ -60,9 +59,9 @@ class ErrorReportsQuestionIsOnlyAboutReportsTest(_Patched):
         def make(*_a, **kw):
             self.made.append(kw)
             return type("_Stub", (), {"ask": lambda s: answer})()
-        self.addCleanup(setattr, dialogs, "ErrorReportsQuestion",
-                        dialogs.ErrorReportsQuestion)
-        dialogs.ErrorReportsQuestion = make
+        self.addCleanup(setattr, first_run, "ErrorReportsQuestion",
+                        first_run.ErrorReportsQuestion)
+        first_run.ErrorReportsQuestion = make
 
     def test_it_is_asked_without_an_update_box_and_decides_no_update_check(self):
         self._question(answer=False)
@@ -88,9 +87,9 @@ class OwnQuestionTest(_Patched):
             self.asked.append(True)
             answer = self.answer
             return type("_Stub", (), {"ask": lambda s: answer})()
-        self.addCleanup(setattr, dialogs, "UpdateCheckQuestion",
-                        dialogs.UpdateCheckQuestion)
-        dialogs.UpdateCheckQuestion = make
+        self.addCleanup(setattr, first_run, "UpdateCheckQuestion",
+                        first_run.UpdateCheckQuestion)
+        first_run.UpdateCheckQuestion = make
 
     def test_asked_once_where_nothing_asked_it(self):
         self.settings = {"error_reports": False}     # answered before the check came
@@ -163,8 +162,8 @@ class QuestionWidgetsTest(unittest.TestCase):
                  "You are running %s. The download page lists what changed.",
                  "Open download page", "Later"]
         dlg = self._own(settings_dialog.SettingsDialog(dict(dialogs.load_settings())))
-        texts += [dlg._update_check_chk.text(), dlg._update_check_chk.toolTip()]
-        for lang in _LANGS:
+        texts += [dlg.update_check_chk.text(), dlg.update_check_chk.toolTip()]
+        for lang in LANGS:
             catalog = __import__(f"planner.i18n.lang_{lang}", fromlist=["CATALOG"]).CATALOG
             for text in texts:
                 if lang == "nl" and text == "Later":
@@ -183,8 +182,8 @@ class SettingsCheckboxTest(unittest.TestCase):
             settings[update_check.SETTING] = value
             dlg = settings_dialog.SettingsDialog(settings)
             self.addCleanup(reap_widget, dlg)
-            self.assertIs(dlg._update_check_chk.isChecked(), value)
-            dlg._update_check_chk.setChecked(not value)
+            self.assertIs(dlg.update_check_chk.isChecked(), value)
+            dlg.update_check_chk.setChecked(not value)
             self.assertIs(dlg.values()[update_check.SETTING], not value)
 
 
@@ -210,7 +209,7 @@ class NoticeTest(unittest.TestCase):
     def test_the_notice_waits_for_the_window(self):
         notice = update_notice.UpdateNotice(self.window)
         with mock.patch.object(update_notice.QTimer, "singleShot") as later:
-            notice.show_notice("1.3.0", "https://x")
+            notice._show_notice("1.3.0", "https://x")
         later.assert_called_once()
         self.assertEqual(self.opened, [])
 
@@ -220,7 +219,7 @@ class NoticeTest(unittest.TestCase):
         again."""
         self.window.show()
         notice = update_notice.UpdateNotice(self.window)
-        notice.show_notice("1.3.0", "https://x")
+        notice._show_notice("1.3.0", "https://x")
         self.assertEqual(self.window._settings[update_check.SEEN_SETTING], "1.3.0")
         self.assertIs(self.saved[0], self.window._settings)
         self.assertEqual(len(self.opened), 1)
@@ -230,7 +229,7 @@ class NoticeTest(unittest.TestCase):
     def test_a_find_from_the_check_thread_reaches_the_notice(self):
         notice = update_notice.UpdateNotice(self.window)
         heard = []
-        with mock.patch.object(update_notice.UpdateNotice, "show_notice",
+        with mock.patch.object(update_notice.UpdateNotice, "_show_notice",
                                lambda s, v, u: heard.append((v, u))):
             notice = update_notice.UpdateNotice(self.window)
             with mock.patch.object(update_check, "check_in_background",

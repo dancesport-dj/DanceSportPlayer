@@ -4,7 +4,7 @@
 Run:  py -m unittest tests.gui.test_import_button_confirm -v
 
 A dropped .m3u (table_dnd) and the tournament double-click both go through
-`_confirm_m3u_replaces`; the button picked the file and wiped the deck without
+`confirm_m3u_replaces`; the button picked the file and wiped the deck without
 a word. A "No" has to leave the deck alone on every replacing path: deck,
 flat player list and the Eintanzen panel.
 """
@@ -38,21 +38,21 @@ class ImportButtonConfirmTest(unittest.TestCase):
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp(prefix="dp_impbtn_m3u_"))
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()
+        self.win.loading_dlg.accept()
         self.addCleanup(reap_widget, self.win)
-        self.win._library.lib = MusicLibrary()
+        self.win.library.lib = MusicLibrary()
         self.m3u = self.dir / "incoming.m3u"
         self.m3u.write_text("#EXTM3U\n", encoding="utf-8")
         self.table = self.win._deckset.table
         # The deck "holds tracks" — the confirm only reads the count.
-        self.table._row_meta.song_count = lambda: 3
+        self.table.row_meta.song_count = lambda: 3
         self.asked = []
         self.answer = False
 
         def _ask(m3u):
             self.asked.append(m3u)
             return self.answer
-        self.table._confirm_m3u_replaces = _ask
+        self.table.confirm_m3u_replaces = _ask
         self.calls = []
         self.win._import_playlist_path = lambda p, report=True: self.calls.append(
             ("deck", p))
@@ -92,14 +92,14 @@ class ImportButtonConfirmTest(unittest.TestCase):
     def test_a_no_leaves_the_warmup_panel_alone(self):
         self.answer = False
         warm = self.win._deckset.warmup_table
-        warm._confirm_m3u_replaces = self.table._confirm_m3u_replaces
-        warm._warmup = True
+        warm.confirm_m3u_replaces = self.table.confirm_m3u_replaces
+        warm.warmup = True
         self._pick(warm)
         self.assertEqual(self.calls, [])
 
     def test_a_wishlist_appends_so_it_never_asks(self):
         wish = self.win._deckset.wishlists[0]
-        wish._insert_drop_files = lambda files, row: 0
+        wish.insert_drop_files = lambda files, row: 0
         self._pick(wish)
         self.assertEqual(self.asked, [])
 

@@ -21,7 +21,7 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 
 from PySide6.QtWidgets import QApplication
 
-import dancesport_gui as dg
+from gui import app_start
 
 
 class CtrlCTest(unittest.TestCase):
@@ -35,7 +35,7 @@ class CtrlCTest(unittest.TestCase):
 
     def test_ctrl_c_closes_the_window_from_the_event_loop(self):
         window = mock.Mock()
-        dg._quit_on_ctrl_c(window)
+        app_start.quit_on_ctrl_c(window)
         handler = signal.getsignal(signal.SIGINT)
         self.assertTrue(callable(handler))
         handler(signal.SIGINT, None)   # raises nothing

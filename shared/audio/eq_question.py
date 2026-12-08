@@ -15,13 +15,13 @@ from PySide6.QtWidgets import QCheckBox, QMessageBox
 from planner import i18n
 from planner.playing.equalizer import PITCH_OK_KEY
 
-_ENGINE_NAMES = {"rubberband": "Rubber Band", "signalsmith": "Signalsmith"}
+ENGINE_NAMES = {"rubberband": "Rubber Band", "signalsmith": "Signalsmith"}
 
 
 def engine_name(settings: dict) -> str:
     """The tempo engine a tapped player uses, as the texts name it: Qt's own
     (the default) is Signalsmith there."""
-    return _ENGINE_NAMES.get(settings.get("tapped_tempo_engine") or "", "Signalsmith")
+    return ENGINE_NAMES.get(settings.get("tapped_tempo_engine") or "", "Signalsmith")
 
 
 class MusicEqQuestion(QMessageBox):

@@ -37,13 +37,13 @@ class CompactDensityTest(unittest.TestCase):
         with mock.patch.object(screen_mode, "is_compact", return_value=compact), \
                 mock.patch.object(gui, "load_settings", lambda *_a, **_k: dict(loaded)):
             win = gui.MainWindow()
-        win._loading_dlg.accept()
+        win.loading_dlg.accept()
         self.addCleanup(reap_widget, win)
         return win
 
     # ===== Acceptance criteria =====
     def test_compact_starts_on_the_compact_header_view(self):
-        self.assertEqual(self.window(compact=True)._compact_state, 1)
+        self.assertEqual(self.window(compact=True).compact_state, 1)
 
     def test_compact_song_rows_are_22_px(self):
         table = self.window(compact=True)._deckset.tableA
@@ -51,18 +51,18 @@ class CompactDensityTest(unittest.TestCase):
 
     def test_compact_closes_up_the_setup_fields(self):
         win = self.window(compact=True)
-        self.assertLess(win._cfg.layout().spacing(), 5)
+        self.assertLess(win.cfg.layout().spacing(), 5)
 
     # ===== Core behavior =====
     def test_a_header_view_picked_before_is_kept(self):
         win = self.window(compact=True, settings={"compact": 0})
-        self.assertEqual(win._compact_state, 0)
+        self.assertEqual(win.compact_state, 0)
 
     def test_normal_is_left_as_it_was(self):
         win = self.window(compact=False)
-        self.assertEqual(win._compact_state, 0)
+        self.assertEqual(win.compact_state, 0)
         self.assertEqual(win._deckset.tableA.song_row_height, 24)
-        self.assertEqual(win._cfg.layout().spacing(), 5)
+        self.assertEqual(win.cfg.layout().spacing(), 5)
 
 
 if __name__ == "__main__":

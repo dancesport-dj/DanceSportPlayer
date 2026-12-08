@@ -13,13 +13,12 @@ import time
 import zipfile
 from pathlib import Path
 
-from PySide6.QtWidgets import QFileDialog, QMessageBox
-
 import planner.config
 from gui.dialogs import user_docs_dir
 from planner import i18n
+from shared import ask
 
-LOG_FILES = ("session.log", "session.prev.log", "crash.log")
+LOG_FILES = ("session.log", "session.prev.log", "crash.log", "update.log")
 
 
 def existing_logs(source: Path) -> list[Path]:
@@ -43,11 +42,11 @@ def zip_logs(source: Path, target: Path) -> list[str]:
 def export_log(parent):
     """Ask where to save the zip, write the logs there and say what went in."""
     if not existing_logs(planner.config.APP_DIR):
-        QMessageBox.information(parent, i18n.t("Export log"),
-                                i18n.t("There is no log to export yet."))
+        ask.inform(parent, i18n.t("Export log"),
+                   i18n.t("There is no log to export yet."))
         return
     proposed = Path(user_docs_dir()) / time.strftime("dancesport-log_%Y-%m-%d_%H%M%S.zip")
-    chosen, _ = QFileDialog.getSaveFileName(
+    chosen = ask.save_file(
         parent, i18n.t("Export log"), str(proposed), i18n.t("Zip archive (*.zip)"))
     if not chosen:
         return
@@ -57,9 +56,9 @@ def export_log(parent):
     try:
         written = zip_logs(planner.config.APP_DIR, target)
     except OSError as exc:
-        QMessageBox.warning(parent, i18n.t("Export log"),
-                            i18n.t("The log could not be exported:\n%s") % exc)
+        ask.warn(parent, i18n.t("Export log"),
+                 i18n.t("The log could not be exported:\n%s") % exc)
         return
-    QMessageBox.information(
+    ask.inform(
         parent, i18n.t("Export log"),
         i18n.t("Log exported to:\n%s") % target + "\n\n" + "\n".join(written))

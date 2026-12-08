@@ -22,6 +22,7 @@ from PySide6.QtCore import QTimer
 from PySide6.QtMultimedia import QMediaPlayer
 from PySide6.QtWidgets import QApplication, QMessageBox, QWidget
 
+from planner.playing.play_sets import PlayValues
 from player.widgets.play_mode_panel import PlayModePanel
 from player.widgets.player import BigPlayerWidget
 from player.window.main_play_values import PlayValuesMixin
@@ -41,11 +42,11 @@ class _Desk(QWidget):
     def __init__(self):
         super().__init__()
         self._big_player = BigPlayerWidget(QMediaPlayer())
-        self._play_panel = PlayModePanel({"auto_advance": False})
+        self.play_panel = PlayModePanel({"auto_advance": False})
         self.table = self.list_of()
         self.other = self.list_of()
-        self.vals = {id(self.table): {"advance": False},
-                     id(self.other): {"advance": False}}
+        self.vals = {id(self.table): PlayValues({"advance": False}),
+                     id(self.other): PlayValues({"advance": False})}
         self.playing = self.table
         self._wire_advance_switch()
 
@@ -78,9 +79,9 @@ class ReloopWarningTest(unittest.TestCase):
     def setUp(self):
         self.desk = _Desk()
         self.addCleanup(reap_widget, self.desk._big_player)
-        self.addCleanup(reap_widget, self.desk._play_panel)
+        self.addCleanup(reap_widget, self.desk.play_panel)
         self.addCleanup(reap_widget, self.desk)
-        self.switch = self.desk._play_panel.advance_check
+        self.switch = self.desk.play_panel.advance_check
         self.shown = []
 
     def answer(self, button):
@@ -145,7 +146,7 @@ class ReloopWarningTest(unittest.TestCase):
         self.assertEqual(self.shown, [])
 
     def test_going_to_manual_asks_nothing(self):
-        self.desk._play_panel.advance_check.setChecked(True)
+        self.desk.play_panel.advance_check.setChecked(True)
         self.looping()
         self.switch.click()
         self.assertFalse(self.switch.isChecked())

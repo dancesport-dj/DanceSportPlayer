@@ -24,11 +24,11 @@ from player.audio import cart_voices
 from shared.audio import audio_probes
 from tests.player.test_cartwall_voices import _factory, _pad
 
-_app = QApplication.instance() or QApplication(sys.argv)
+app = QApplication.instance() or QApplication(sys.argv)
 
 KEY = (0, 0, 0)
-RELEASE = cart_voices._TAIL_RELEASE_MS
-PREROLL = cart_voices._LEAD_PREROLL_MS
+RELEASE = cart_voices.TAIL_RELEASE_MS
+PREROLL = cart_voices.LEAD_PREROLL_MS
 TAIL = [6.0, 10.0]          # the music of the 10 s stub file stops at 6 s
 MUSIC_END = 6000 + RELEASE
 

@@ -12,12 +12,12 @@ log = logging.getLogger("dancesport.gui.pd")
 # at 0:45, highlight 2 at 1:18. Both scale with the takt (see `pd_position`).
 # They are TWO things at once: the stand-in when detection pinned nothing down,
 # and the zone (± tolerance) a detected mark has to land in to be believed.
-_PD_FALLBACK = {1: 45.0, 2: 78.0}
-_PD_TOL = 10.0
+PD_FALLBACK = {1: 45.0, 2: 78.0}
+PD_TOL = 10.0
 # The shortest PD that can still carry a highlight 2 at all.
-_PD_H2_FROM = 70.0
+PD_H2_FROM = 70.0
 # Measured highlight-2 position per takt (bars per minute).
-_PD_H2_BY_TAKT = {58: 82.0, 59: 80.0, 60: 78.0, 62: 76.0}
+PD_H2_BY_TAKT = {58: 82.0, 59: 80.0, 60: 78.0, 62: 76.0}
 
 
 def pd_position(n: int, takt: float) -> float:
@@ -29,7 +29,7 @@ def pd_position(n: int, takt: float) -> float:
     """
     if n == 2:
         return pd_h2_position(takt)
-    return _PD_FALLBACK[1] * (60.0 / takt if takt and takt > 0 else 1.0)
+    return PD_FALLBACK[1] * (60.0 / takt if takt and takt > 0 else 1.0)
 
 
 def pd_h2_position(takt: float) -> float:
@@ -41,15 +41,15 @@ def pd_h2_position(takt: float) -> float:
     reached in inverse proportion to the tempo. Unknown takt → the T60 position.
     """
     if not takt or takt <= 0:
-        return _PD_FALLBACK[2]
-    tks = sorted(_PD_H2_BY_TAKT)
+        return PD_FALLBACK[2]
+    tks = sorted(PD_H2_BY_TAKT)
     # Neighbouring pairs: one fewer than the list.
     for lo, hi in zip(tks, tks[1:], strict=False):
         if lo <= takt <= hi:
             f = (takt - lo) / (hi - lo)
-            return _PD_H2_BY_TAKT[lo] + f * (_PD_H2_BY_TAKT[hi] - _PD_H2_BY_TAKT[lo])
+            return PD_H2_BY_TAKT[lo] + f * (PD_H2_BY_TAKT[hi] - PD_H2_BY_TAKT[lo])
     edge = tks[0] if takt < tks[0] else tks[-1]
-    return _PD_H2_BY_TAKT[edge] * edge / takt
+    return PD_H2_BY_TAKT[edge] * edge / takt
 
 
 def distinct_pd_highlights(raw: list, min_gap: float = 15.0) -> list:
@@ -92,14 +92,14 @@ def pd_stop_at(raw: list, n: int, manual: bool, duration: float, takt: float,
     n_eff = n
     # A track that ends before the typical highlight-2 zone (~1:10,
     # minus tolerance) can only carry highlight 1 → stop there.
-    if n >= 2 and 0 < duration <= _PD_H2_FROM - _PD_TOL:
+    if n >= 2 and 0 < duration <= PD_H2_FROM - PD_TOL:
         n_eff = 1
         log.info("🐂 Track too short for highlight %d (%.0f s) — "
                  "stopping at highlight 1\n"
                  "file: %s", n, duration, name)
     mark = distinct[n_eff - 1] if n_eff <= len(distinct) else None
     # Second instance against wrong marks: the choreography lands on a
-    # fixed bar, so highlight n belongs within ±_PD_TOL of its phrase
+    # fixed bar, so highlight n belongs within ±PD_TOL of its phrase
     # position for THIS tempo — 0:45 and 1:18 at T60, later at T58.
     # A mark outside that zone is a crash the detector mistook for the
     # rung (the run of España Cañí edits shows both: an h1 picked ~9 s
@@ -110,7 +110,7 @@ def pd_stop_at(raw: list, n: int, manual: bool, duration: float, takt: float,
     # file.
     if n_eff in (1, 2):
         fb = pd_position(n_eff, takt)
-        lo, hi = fb - _PD_TOL, fb + _PD_TOL
+        lo, hi = fb - PD_TOL, fb + PD_TOL
         if mark is None or not (lo <= mark <= hi):
             in_zone = [t for t in distinct if lo <= t <= hi]
             if in_zone:

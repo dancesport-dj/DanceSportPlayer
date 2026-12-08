@@ -116,6 +116,8 @@ aus jeder Datei, die es hat.
   **📋 Kopieren**.
 - Rechtsklick auf eine Zeile ▸ **🏷 Custom aus diesem Tag füllen** ordnet das
   Feld Custom diesem Frame zu, siehe unten.
+  Das Formular zeigt den Wert sofort; die Zuordnung gilt beim
+  **Speichern**, **Abbrechen** verwirft sie.
 
 Alles wird beim **Speichern** in die Datei geschrieben. Die Datei behält ihre
 Tag-Version, ein ID3v2.3-Tag bleibt also v2.3.

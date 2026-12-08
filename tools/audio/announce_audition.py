@@ -81,14 +81,14 @@ def build_tts(ann: DanceAnnouncer, engine_name):
     """The announcer's own engine, or a named one set to its German voice —
     engines clip short words differently, so which one speaks is a lever."""
     if not engine_name:
-        return ann._engine()
+        return ann.engine()
     from PySide6.QtTextToSpeech import QTextToSpeech, QVoice
     tts = QTextToSpeech(engine_name)
-    de = ann._find_voice(tts, QLocale, QVoice, QLocale.Language.German)
+    de = ann.find_voice(tts, QLocale, QVoice, QLocale.Language.German)
     if de is not None:
         tts.setLocale(de[0])
         tts.setVoice(de[1])
-        ann._voices = {"de": de}
+        ann.voices = {"de": de}
     return tts
 
 
@@ -145,7 +145,7 @@ def main():
         if tts is None:
             print("no speech engine")
             return 1
-        pair = ann._voices.get("de")
+        pair = ann.voices.get("de")
         voices = [(tts.engine(), tts, tts.locale(),
                    pair[1] if pair else tts.voice())]
 

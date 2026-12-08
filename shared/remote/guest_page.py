@@ -35,7 +35,7 @@ DEFAULT_LABELS = {
     "offline": "No connection to the DJ — try again in a moment",
 }
 
-_PAGE = """<!doctype html>
+PAGE = """<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -286,5 +286,5 @@ def guest_page_html(labels: dict) -> str:
     blob = json.dumps(words, ensure_ascii=False).replace("</", "<\\/")
     title = (words["title"].replace("&", "&amp;").replace("<", "&lt;")
              .replace(">", "&gt;"))
-    return (_PAGE.replace("__TITLE__", title).replace("__LABELS__", blob)
+    return (PAGE.replace("__TITLE__", title).replace("__LABELS__", blob)
             .replace("__HEADER__", GUEST_CODE_HEADER).replace("__MAX__", str(MAX_WISH)))

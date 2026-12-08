@@ -14,6 +14,7 @@ The module is deliberately Qt-free below `TimetableModel` — the file format an
 need a QApplication to ask.
 """
 import logging
+import re
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
@@ -34,7 +35,13 @@ DEFAULT_ROTATE_SECS = 10
 MIN_ROTATE_SECS = 5
 MAX_ROTATE_SECS = 600
 # One day in minutes — what a programme adds when it runs past midnight.
-_DAY = 24 * 60
+DAY = 24 * 60
+# A length typed into "until": "20", "20 min", "2h", "1h30", "1 h 30 min",
+# "2 Std". ASCII digits only: "²" is a digit to str.isdigit but not to int.
+LENGTH = re.compile(
+    r"(?:(?P<h>[0-9]+)\s*(?:h|std|stunden?)\s*)?"
+    r"(?:(?P<m>[0-9]+)\s*(?:m|min|minuten?|minutes?)?)?",
+    re.IGNORECASE)
 
 
 def _clock(text: str) -> int | None:
@@ -85,8 +92,10 @@ class Entry:
             return None
         if ":" in self.until or "." in self.until:
             return None   # a clock spelling that is no time ("25:00"), not a length
-        digits = "".join(c for c in self.until if c.isascii() and c.isdigit())
-        return int(digits) if digits else None
+        hit = LENGTH.fullmatch(self.until.strip())
+        if hit is None or not (hit["h"] or hit["m"]):
+            return None   # "ca 23 Uhr" is an end the clock cannot read
+        return int(hit["h"] or 0) * 60 + int(hit["m"] or 0)
 
     def as_dict(self) -> dict:
         return {"time": self.time, "what": self.what, "note": self.note,
@@ -148,7 +157,7 @@ class Timetable:
         secs = d.get("rotate_secs", DEFAULT_ROTATE_SECS)
         try:
             secs = int(secs)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):   # Infinity in the JSON
             secs = DEFAULT_ROTATE_SECS
         return cls(
             title=str(d.get("title", DEFAULT_TITLE)) or DEFAULT_TITLE,
@@ -172,7 +181,7 @@ class Timetable:
                 out.append(None)
                 continue
             if prev is not None and m < prev:
-                day += _DAY
+                day += DAY
             prev = m
             out.append(m + day)
         return out
@@ -195,8 +204,8 @@ class Timetable:
             def off(t):
                 return max(first - t, t - last, 0)
 
-            if off(minutes + _DAY) < off(minutes):
-                minutes += _DAY
+            if off(minutes + DAY) < off(minutes):
+                minutes += DAY
         return times, minutes
 
     def _spans(self, now=None) -> tuple:
@@ -214,9 +223,9 @@ class Timetable:
                 continue
             clock = entry.until_minutes()
             if clock is not None:
-                end = clock + start // _DAY * _DAY
+                end = clock + start // DAY * DAY
                 if end < start:
-                    end += _DAY
+                    end += DAY
             else:
                 length = entry.length()
                 end = start + length if length is not None else None
@@ -230,7 +239,9 @@ class Timetable:
         so while the opening dance runs it is on the dance, and the minute the
         dance is over it is back on the party the dance stands in. A row
         without an end never ends, which is the old behaviour of a programme
-        that gives no ends at all: the last row reached keeps it.
+        that gives no ends at all: the last row reached keeps it. The accent is
+        -1 before the first clock time and for a programme with no clock times
+        at all: then nothing is highlighted, which is the honest answer.
 
         Behind us is every row whose own time has passed and that is not the
         accent — by its time, not by its place in the list, or the dance that
@@ -253,23 +264,6 @@ class Timetable:
             elif cur >= 0 and i < cur:
                 spent.add(i)
         return cur, spent
-
-    def current_index(self, now=None) -> int:
-        """Which row the evening is standing on: the last one that has begun
-        and has not ended, so a party that starts at 18:00 is still the
-        current line at 19:15 even with "01:00 Ende" written under it.
-
-        -1 before the first clock time, and -1 for a programme that gives no
-        clock times at all — then nothing is highlighted and every line reads
-        the same, which is the honest answer.
-
-        There was once a second reading beside this one, which let a point go
-        done half an hour on when the next was more than an hour away. It is
-        gone: what tells "Hochzeitstanz 19:00 with the party behind it" from
-        "Hochzeitstanz 20:00 with nothing behind it" is not in the times —
-        it is in whether the party was given an end, which is now a column
-        somebody can type."""
-        return self.state(now)[0]
 
 
 def load_timetable() -> Timetable:

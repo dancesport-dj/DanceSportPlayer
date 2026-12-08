@@ -8,15 +8,15 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from planner.generate import llm
+from planner.generate import llm_backend
 
 
 class ResolveClaudeBinCwdTests(unittest.TestCase):
     def resolve(self, found):
         with mock.patch.dict(os.environ, {"CLAUDE_BIN": ""}), \
-                mock.patch.object(llm.shutil, "which", return_value=found), \
-                mock.patch.object(llm, "_CLAUDE_BIN_FALLBACKS", ()):
-            return llm.resolve_claude_bin()
+                mock.patch.object(llm_backend.shutil, "which", return_value=found), \
+                mock.patch.object(llm_backend, "CLAUDE_BIN_FALLBACKS", ()):
+            return llm_backend.resolve_claude_bin()
 
     def test_a_copy_in_the_current_folder_is_skipped(self):
         self.assertIsNone(self.resolve(str(Path.cwd() / "claude.exe")))

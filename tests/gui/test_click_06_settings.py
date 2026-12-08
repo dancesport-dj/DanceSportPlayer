@@ -17,6 +17,8 @@ from unittest import mock
 from PySide6.QtCore import QTime
 from PySide6.QtWidgets import QAbstractButton, QDialogButtonBox, QGroupBox, QMessageBox, QTableWidget
 
+from shared import ask
+
 # First: it points the app's state files at a temp folder before any app
 # module is imported.
 from tests.gui.monkey_support import ClickThrough, printable
@@ -29,9 +31,9 @@ class SettingsClickTest(ClickThrough):
                         party_secs: int | None = None):
         """⚙ on `gear`, a new app mode (and language, 🎉 play length), OK."""
         def act(dlg):
-            for combo, value in ((dlg._app_mode_combo, mode),
-                                 (dlg._language_combo, language),
-                                 (dlg._set_widgets["party"]["length"], party_secs)):
+            for combo, value in ((dlg.app_mode_combo, mode),
+                                 (dlg.language_combo, language),
+                                 (dlg.set_widgets["party"]["length"], party_secs)):
                 if value is not None:
                     combo.setCurrentIndex(combo.findData(value))
             self.click(dlg.findChild(QDialogButtonBox).button(
@@ -43,8 +45,8 @@ class SettingsClickTest(ClickThrough):
     def check_music(self, op):
         """🎵 Check Music: (length in s, issues) per suspect, and the report."""
         op.pick("🎵  Check music")
-        self.click(self.win._check_btn)
-        report = self.win._bpm_dlg
+        self.click(self.win.check_btn)
+        report = self.win.bpm_dlg
         self.assertTrue(report.isVisible())
         [suspects] = report.findChildren(QTableWidget)
         rows = []
@@ -67,8 +69,8 @@ class SettingsClickTest(ClickThrough):
             report.close()
 
             def loosen(dlg):
-                dlg._min_time.setTime(QTime(0, 0, 35))
-                dlg._dev_spin.setValue(25)
+                dlg.min_time.setTime(QTime(0, 0, 35))
+                dlg.dev_spin.setValue(25)
             self.edit_settings(op, loosen)
             saved = SETTINGS.read() or {}
             self.assertEqual((saved.get("check_min_play_secs"),
@@ -79,7 +81,7 @@ class SettingsClickTest(ClickThrough):
                 self.assertNotIn("⚡", issues)
                 self.assertLessEqual(secs, 35, issues)
                 self.assertIn("⏱", issues)
-            self.assertIn("off > 25%", report._info.text())
+            self.assertIn("off > 25%", report.info.text())
             report.close()
 
     def test_library_gaps_double_click_opens_the_library_on_that_row(self):
@@ -95,49 +97,50 @@ class SettingsClickTest(ClickThrough):
             self.click_cell(table, row, 3)
             self.click_cell(table, row, 3, double=True)
         with self.clicking() as op:
-            if win._lib_btn.isChecked():
-                self.click(win._lib_btn)
-            self.assertFalse(win._lib_btn.isChecked())
+            if win.lib_btn.isChecked():
+                self.click(win.lib_btn)
+            self.assertFalse(win.lib_btn.isChecked())
             op.answer(self.titled("📊 Library gaps"), gaps)
             def edit_then_gaps(dlg):
-                dlg._dev_spin.setValue(20)
-                self.click(dlg._gaps_btn)
+                dlg.dev_spin.setValue(20)
+                self.click(dlg.gaps_btn)
             self.edit_settings(op, edit_then_gaps, ok=False)
             # The double-click closed both dialogs, kept what was edited…
-            self.assertIsNone(win._settings_dlg)
+            self.assertIsNone(win.settings_dlg)
             self.assertEqual((SETTINGS.read() or {}).get("check_tempo_dev_pct"), 20)
             # …and opened 📚 on that row.
-            self.assertTrue(self.wait_until(win._lib_btn.isChecked))
-            browser = win._lib_browser
+            self.assertTrue(self.wait_until(win.lib_btn.isChecked))
+            browser = win.lib_browser
             [(dance, cls)] = picked
-            self.assertEqual((browser._dance_combo.currentData(),
-                              browser._class_combo.classes(),
-                              browser._plays_combo.currentData()),
+            self.assertEqual((browser.dance_combo.currentData(),
+                              browser.class_combo.classes(),
+                              browser.plays_combo.currentData()),
                              (dance, [cls], "never"))
-            self.assertIs(win._lib_tabs.currentWidget(), browser)
+            self.assertIs(win.lib_tabs.currentWidget(), browser)
 
     def test_the_play_sets_are_what_the_two_buttons_apply(self):
         from shared.stores import SETTINGS
-        win, panel = self.win, self.win._play_panel
+        win, panel = self.win, self.win.play_panel
 
         def sets(dlg):
-            t = dlg._set_widgets["tournament"]
+            t = dlg.set_widgets["tournament"]
             t["length"].setCurrentIndex(t["length"].findData(135))
             t["fade"].setValue(3.5)
             t["boxes"]["announce"].setChecked(True)
-            dlg._set_widgets["party"]["fade"].setValue(1.0)
+            dlg.set_widgets["party"]["fade"].setValue(1.0)
         with self.clicking() as op:
             self.edit_settings(op, sets)
             saved = (SETTINGS.read() or {}).get("tournament_set") or {}
             self.assertEqual((saved.get("secs"), saved.get("fade"), saved.get("announce")),
                              (135, 3.5, True))
-            self.click(win._mode_play_btn)
-            panel.pd_check.setChecked(True)
+            self.click(win.mode_play_btn)
+            panel.pd_check.setChecked(False)
             self.click(panel.tournament_btn)
             self.assertEqual((panel.play_secs(), panel.fade_spin.value(),
                               panel.announce_check.isChecked()), (135, 3.5, True))
             self.assertTrue(panel.tournament_btn.isChecked())
-            self.assertFalse(panel.pd_check.isChecked(), "🏆 left the 🐂 stop on")
+            # The 🏆 set stops after the 2nd highlight by default (2026-12-06).
+            self.assertTrue(panel.pd_check.isChecked(), "🏆 left the 🐂 stop off")
             # 🎉 leaves the 🐂 stop wherever it stands.
             panel.pd_check.setChecked(True)
             self.click(panel.party_btn)
@@ -148,30 +151,30 @@ class SettingsClickTest(ClickThrough):
         win = self.win
 
         def upper(dlg):
-            combo = dlg._band_combos["CC"]
+            combo = dlg.band_combos["CC"]
             combo.setCurrentIndex(combo.findData("upper"))
         with self.clicking() as op:
             self.edit_settings(op, upper)
             self.generate(rounds="1")
-            self.click(win._mode_play_btn)
+            self.click(win.mode_play_btn)
             row = next(r for r in self.song_rows() if self.entry_at(r).dance == "CC")
             self.assertEqual(self.entry_at(row).bpm, 30)
             self.play_row(row)
             card = win._big_player
-            if not card._tso_btn.isChecked():
-                self.click(card._tso_btn)
+            if not card.tso_btn.isChecked():
+                self.click(card.tso_btn)
             # T30 → T32, the top of the 30–32 band: +6.7 %, 67 fader steps.
             # The round's own takt (Middle of the round) would leave it at 0.
-            self.assertTrue(self.wait_until(lambda: card._tempo.value() == 67),
-                            card._tempo.value())
+            self.assertTrue(self.wait_until(lambda: card.tempo.value() == 67),
+                            card.tempo.value())
             table = win._deckset.table
             win._on_stop_btn()
-            self.assertTrue(self.wait_until(lambda: table._current_play_row < 0),
+            self.assertTrue(self.wait_until(lambda: table.current_play_row < 0),
                             "■ did not stop the pitched title")
 
     def test_clean_up_refuses_when_the_music_drive_looks_unmounted(self):
-        from planner.music.db import _db
-        conn = _db()
+        from planner.music.db import db
+        conn = db()
         # The guard wants most of the library gone, and earlier tests in the
         # same process leave their own (present) files registered.
         known = conn.execute("SELECT COUNT(*) FROM files").fetchone()[0]
@@ -189,8 +192,8 @@ class SettingsClickTest(ClickThrough):
         def warning(_parent, title, text, *_a, **_kw):
             warned.append((title, text))
             return QMessageBox.StandardButton.Ok
-        with self.clicking() as op, mock.patch.object(QMessageBox, "warning", warning):
-            self.edit_settings(op, lambda dlg: self.click(dlg._maint_btn), ok=False)
+        with self.clicking() as op, mock.patch.object(ask, "warn", warning):
+            self.edit_settings(op, lambda dlg: self.click(dlg.maint_btn), ok=False)
             self.assertTrue(self.wait_until(lambda: warned, 10000), "no answer")
             [(title, text)] = warned
             self.assertEqual(title, "Clean up database")
@@ -249,13 +252,13 @@ class SettingsClickTest(ClickThrough):
             planned = self.titles()
             with mock.patch.object(QFileDialog, "getSaveFileName",
                                    lambda *_a, **_kw: (str(pack), "")):
-                self.edit_settings(op, lambda dlg: self.click(dlg._venue_export_btn), ok=False)
+                self.edit_settings(op, lambda dlg: self.click(dlg.venue_export_btn), ok=False)
             self.assertTrue(self.wait_until(pack.is_file), "no venue pack written")
             with mock.patch.object(QFileDialog, "getOpenFileName",
                                    lambda *_a, **_kw: (str(pack), "")), \
                     mock.patch.object(QFileDialog, "getExistingDirectory",
                                       lambda *_a, **_kw: str(music)):
-                self.edit_settings(op, lambda dlg: self.click(dlg._venue_import_btn), ok=False)
+                self.edit_settings(op, lambda dlg: self.click(dlg.venue_import_btn), ok=False)
             self.assertTrue(self.wait_until(
                 lambda: venue_pack.has_pending(state_dir()) and "Import venue pack" in asked[-1:]),
                 f"nothing staged, asked {printable(asked)}")
@@ -268,21 +271,21 @@ class SettingsClickTest(ClickThrough):
                             f"not played from the unpacked music: {printable(paths[:3])}")
             self.play_row(self.song_rows()[0])
             self.assertTrue(self.wait_until(
-                lambda: self.win._player.playbackState()
+                lambda: self.win.player.playbackState()
                 == QMediaPlayer.PlaybackState.PlayingState), "the first title did not play")
             self.win._on_stop_btn()
 
     def test_settings_switch_the_mode_at_once_and_the_language_after_a_restart(self):
         from planner import i18n
         from shared.stores import SETTINGS
-        win, play = self.win, self.win._play_panel
+        win, play = self.win, self.win.play_panel
         asked = []
 
         def later(_parent, title, *_a, **_kw):
             asked.append(title)
             return QMessageBox.StandardButton.No
         with self.clicking() as op, mock.patch.object(QMessageBox, "question", later):
-            self.settings_dialog(op, win._cfg.settings_btn, "player",
+            self.settings_dialog(op, win.cfg.settings_btn, "player",
                                  language="de", party_secs=120)
             self.assertTrue(SETTINGS.path.is_relative_to(
                 os.environ["DANCEPLAYLIST_STATE_DIR"]), "the real settings file")
@@ -297,23 +300,23 @@ class SettingsClickTest(ClickThrough):
                 "Saved — it takes effect"), printable(win.statusBar().currentMessage()))
             # The mode does not: player only, now.
             self.assertTrue(win.windowTitle().startswith("DanceSport Player"))
-            self.assertTrue(win._mode_play_btn.isChecked())
-            self.assertTrue(win._mode_row_w.isHidden(), "the 📝 / ▶ switch shows")
-            for b in win._planner_btns:
+            self.assertTrue(win.mode_play_btn.isChecked())
+            self.assertTrue(win.mode_row_w.isHidden(), "the 📝 / ▶ switch shows")
+            for b in win.planner_btns:
                 self.assertTrue(b.isHidden(), f"{printable(b.text())} shows")
-            self.assertFalse(play._gear_box.isHidden(), "no ⚙ on the Playing panel")
+            self.assertFalse(play.gear_box.isHidden(), "no ⚙ on the Playing panel")
             # 🎉 plays the party set at its new length.
             self.assertFalse(play.party_btn.isChecked())
             self.click(play.party_btn)
             self.assertEqual(play._secs, 120)
             # …and from the Playing panel's ⚙ back to both sides, no restart.
-            self.settings_dialog(op, play._gear_box.findChild(QAbstractButton), "both")
+            self.settings_dialog(op, play.gear_box.findChild(QAbstractButton), "both")
             self.assertEqual(len(asked), 1, "a mode change asked for a restart")
             self.assertTrue(win.windowTitle().startswith("DanceSport Planner & Player"))
-            self.assertFalse(win._mode_row_w.isHidden(), "no 📝 / ▶ switch")
-            for b in win._planner_btns:
+            self.assertFalse(win.mode_row_w.isHidden(), "no 📝 / ▶ switch")
+            for b in win.planner_btns:
                 self.assertFalse(b.isHidden(), f"{printable(b.text())} stays hidden")
-            self.click(win._mode_plan_btn)
+            self.click(win.mode_plan_btn)
             self.generate(rounds="1")
 
     def test_a_german_start_plans_plays_and_saves(self):
@@ -330,24 +333,67 @@ class SettingsClickTest(ClickThrough):
         self.restart()
         win = self.win
         with self.clicking():
-            for btn, text in ((win._cfg.generate_btn, "⚡  Wiedergabeliste erzeugen"),
-                              (win._cfg.save_btn, "💾  M3U speichern"),
-                              (win._mode_plan_btn, "📝  Planung"),
-                              (win._mode_play_btn, "▶  Wiedergabe")):
+            for btn, text in ((win.cfg.generate_btn, "⚡  Wiedergabeliste erzeugen"),
+                              (win.cfg.save_btn, "💾  M3U speichern"),
+                              (win.mode_plan_btn, "📝  Planung"),
+                              (win.mode_play_btn, "▶  Wiedergabe")):
                 self.assertEqual(btn.text(), text)
             self.generate(rounds="1")
-            self.click(win._mode_play_btn)
+            self.click(win.mode_play_btn)
             row = self.song_rows()[0]
             self.play_row(row)
             win._on_stop_btn()
-            self.assertTrue(self.wait_until(lambda: win._deckset.table._current_play_row < 0),
+            self.assertTrue(self.wait_until(lambda: win._deckset.table.current_play_row < 0),
                             "the title kept playing")
-            self.click(win._mode_plan_btn)
+            self.click(win.mode_plan_btn)
             known = set(self.saved_files())
-            self.click(win._cfg.save_btn)
+            self.click(win.cfg.save_btn)
             self.assertEqual(len(set(self.saved_files()) - known), 1, "nothing saved")
             self.assertTrue(win.statusBar().currentMessage().startswith("Gespeichert → "),
                             printable(win.statusBar().currentMessage()))
+
+    def test_an_exported_database_is_what_merge_reads(self):
+        """⚗ Analysis → 📤 Export database writes the whole database to a
+        file; 🔀 Merge another database shows that file's tables, takes every
+        part it offers, and finds nothing new."""
+        import sqlite3
+
+        from gui.dialogs.db_merge_dialog import MergeDbDialog
+        from planner.music.db import db
+        shown = {}
+
+        def take_all(dlg):
+            shown["tables"] = [dlg.findChild(QTableWidget).item(r, 0).text()
+                               for r in range(dlg.findChild(QTableWidget).rowCount())]
+            shown["parts"] = dlg.chosen()
+            dlg.box.button(QDialogButtonBox.StandardButton.Ok).click()
+        exported = self.out / "dancesport-export.db"
+        told = []
+
+        def inform(_parent, title, text):
+            told.append((title, text))
+        with self.clicking() as op, mock.patch.object(ask, "inform", inform), \
+                mock.patch.object(ask, "save_file", lambda *_a, **_kw: str(exported)), \
+                mock.patch.object(ask, "open_file", lambda *_a, **_kw: str(exported)):
+            self.edit_settings(op, lambda dlg: self.click(dlg.export_db_btn), ok=False)
+            self.assertTrue(self.wait_until(lambda: told, 10000), "the export never finished")
+            [(title, text)] = told
+            self.assertEqual(printable(title), printable("📤 Export database"))
+            self.assertIn(str(exported), text)
+            self.assertFalse(exported.with_name(exported.name + ".part").exists(),
+                             "the half-written file was left behind")
+            with sqlite3.connect(exported) as copy:
+                copied = copy.execute("SELECT COUNT(*) FROM files").fetchone()[0]
+            self.assertEqual(copied, db().execute("SELECT COUNT(*) FROM files").fetchone()[0])
+            self.assertGreater(copied, 0)
+            # On "another PC" the merge reads the file: here it is the same data.
+            op.answer(lambda w: isinstance(w, MergeDbDialog), take_all)
+            self.edit_settings(op, lambda dlg: self.click(dlg.merge_db_btn), ok=False)
+            self.assertTrue(self.wait_until(lambda: len(told) == 2, 10000),
+                            "the merge never finished")
+            self.assertIn("files", shown["tables"])
+            self.assertIn("analysis", shown["parts"])
+            self.assertIn("Nothing to add", told[1][1])
 
 
 if __name__ == "__main__":

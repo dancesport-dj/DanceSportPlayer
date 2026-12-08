@@ -37,12 +37,14 @@ def setupLogging(level: int = logging.INFO) -> None:
     (sys.stdout is None), so then only the bridge and the file sink exist."""
     logger.remove()
     if sys.stdout is not None:
-        logger.add(sys.stdout, format=LOG_FORMAT, level=level, colorize=False)
+        logger.add(sys.stdout, format=LOG_FORMAT, level=level, colorize=False,
+                   diagnose=False)
     logging.basicConfig(handlers=[InterceptHandler()], level=level, force=True)
 
 
 def addFileSink(path) -> int:
     """session.log: rewritten from scratch on every start, one line at a time so a
-    crash leaves its last entries in the file. Returns the sink's id."""
+    crash leaves its last entries in the file. Returns the sink's id. diagnose=False:
+    "Export log" hands this file out, so a traceback must not print variable values."""
     return logger.add(path, format=LOG_FORMAT, level=logging.INFO, mode="w",
-                      encoding="utf-8", colorize=False)
+                      encoding="utf-8", colorize=False, diagnose=False)

@@ -19,7 +19,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtWidgets import QApplication, QDialog, QRadioButton
 
 from gui.dialogs import UsbExportDialog
-from gui.window import main_export
+from gui.window import main_bundle, main_export
 from planner.models import MusicEntry
 
 SONG = MusicEntry(path=Path("C:/music/a.mp3"), title="A")
@@ -57,24 +57,24 @@ class DialogTest(unittest.TestCase):
 
     def test_playlist_and_wishlist(self):
         dlg = self.dialog(n_decks=2, n_wish=1)
-        dlg._cb_wish.setChecked(True)
+        dlg.cb_wish.setChecked(True)
         self.assertEqual(self.picked(dlg), ["decks", "wish"])
 
     def test_party_and_wishlist(self):
         dlg = self.dialog(n_decks=2, n_party=9, n_wish=1)
-        dlg._cb_decks.setChecked(False)
-        dlg._cb_party.setChecked(True)
-        dlg._cb_wish.setChecked(True)
+        dlg.cb_decks.setChecked(False)
+        dlg.cb_party.setChecked(True)
+        dlg.cb_wish.setChecked(True)
         self.assertEqual(self.picked(dlg), ["party", "wish"])
 
     def test_a_lone_party_list_is_ticked_at_once(self):
         dlg = self.dialog(n_party=9)
         self.assertEqual(self.picked(dlg), ["party"])
-        self.assertTrue(dlg._ok.isEnabled())
+        self.assertTrue(dlg.ok.isEnabled())
 
     def test_each_playlist_with_titles_has_its_own_tick(self):
         dlg = self.dialog(n_decks=3, deck_names=["A", "B", "C"])
-        ticks = dlg._deck_ticks
+        ticks = dlg.deck_ticks
         self.assertEqual([t.text() for t in ticks], ["A", "B", "C"])
         ticks[1].setChecked(False)
         self.assertEqual(dlg.deck_picks(), [0, 2])
@@ -84,45 +84,45 @@ class DialogTest(unittest.TestCase):
 
     def test_wishlists_can_be_picked_too(self):
         dlg = self.dialog(n_wish=2, wish_names=["W1", "W2"])
-        dlg._cb_wish.setChecked(True)
-        dlg._wish_ticks[0].setChecked(False)
+        dlg.cb_wish.setChecked(True)
+        dlg.wish_ticks[0].setChecked(False)
         self.assertEqual(dlg.wish_picks(), [1])
         self.assertTrue(dlg.include_wishlists())
 
     def test_what_is_empty_cannot_be_ticked(self):
         dlg = self.dialog(n_decks=1)
-        for box in (dlg._cb_day, dlg._cb_party, dlg._cb_wish):
+        for box in (dlg.cb_day, dlg.cb_party, dlg.cb_wish):
             self.assertFalse(box.isEnabled())
 
     def test_the_party_caption_counts_its_titles(self):
-        self.assertIn("(1 title)", self.dialog(n_party=1)._cb_party.text())
-        self.assertIn("(9 titles)", self.dialog(n_party=9)._cb_party.text())
+        self.assertIn("(1 title)", self.dialog(n_party=1).cb_party.text())
+        self.assertIn("(9 titles)", self.dialog(n_party=9).cb_party.text())
 
     def test_nothing_ticked_exports_nothing(self):
         dlg = self.dialog(n_decks=1)
-        self.assertTrue(dlg._ok.isEnabled())
-        dlg._cb_decks.setChecked(False)
-        self.assertFalse(dlg._ok.isEnabled())
+        self.assertTrue(dlg.ok.isEnabled())
+        dlg.cb_decks.setChecked(False)
+        self.assertFalse(dlg.ok.isEnabled())
 
     def test_the_dragged_in_box_alone_needs_files(self):
         dlg = self.dialog(n_decks=1)
-        dlg._cb_decks.setChecked(False)
-        dlg._cb_dropped.setChecked(True)
-        self.assertFalse(dlg._ok.isEnabled())
-        dlg._files.add_paths(["C:/lists/a.m3u"])
-        self.assertTrue(dlg._ok.isEnabled())
+        dlg.cb_decks.setChecked(False)
+        dlg.cb_dropped.setChecked(True)
+        self.assertFalse(dlg.ok.isEnabled())
+        dlg.files.add_paths(["C:/lists/a.m3u"])
+        self.assertTrue(dlg.ok.isEnabled())
 
     def test_dropped_files_join_the_ticks_they_find(self):
         dlg = self.dialog(n_decks=1)
-        dlg._files.add_paths(["C:/lists/a.m3u"])
-        self.assertTrue(dlg._cb_dropped.isChecked())
+        dlg.files.add_paths(["C:/lists/a.m3u"])
+        self.assertTrue(dlg.cb_dropped.isChecked())
         self.assertEqual(dlg.dropped_paths(), [Path("C:/lists/a.m3u")])
         self.assertEqual(self.picked(dlg), ["decks"])
 
     def test_files_of_an_unticked_box_stay_home(self):
         dlg = self.dialog(n_decks=1)
-        dlg._files.add_paths(["C:/lists/a.m3u"])
-        dlg._cb_dropped.setChecked(False)
+        dlg.files.add_paths(["C:/lists/a.m3u"])
+        dlg.cb_dropped.setChecked(False)
         self.assertEqual(dlg.dropped_paths(), [])
 
 
@@ -130,17 +130,17 @@ class ExportTest(unittest.TestCase):
     """The bundle holds exactly what was ticked."""
 
     def host(self):
-        deck = mock.Mock(_m3u_path=None)
+        deck = mock.Mock(m3u_path=None)
         deck.rowCount.return_value = 1
         deck.wishlist_entries.return_value = [SONG]
-        day = mock.Mock(_m3u_path=None)
+        day = mock.Mock(m3u_path=None)
         day.rowCount.return_value = 1
         day.wishlist_entries.return_value = [SONG]
-        wish = mock.Mock(_m3u_path=None)
+        wish = mock.Mock(m3u_path=None)
         wish.wishlist_entries.return_value = [SONG]
         wish.deck.name = "Wishes"
-        party = mock.Mock(_m3u_path=Path("D:/Gala/Party night.m3u"))
-        party._row_meta.entries.return_value = [SONG]
+        party = mock.Mock(m3u_path=Path("D:/Gala/Party night.m3u"))
+        party.row_meta.entries.return_value = [SONG]
         party.deck.name = "Party · night"
         host = mock.Mock()
         host._deckset.decks = [deck]
@@ -165,7 +165,7 @@ class ExportTest(unittest.TestCase):
         ask.dropped_paths.return_value = list(dropped)
         ask.deck_picks.return_value = []
         ask.wish_picks.return_value = []
-        with mock.patch.object(main_export, "UsbExportDialog", return_value=ask) as cls:
+        with mock.patch.object(main_bundle, "UsbExportDialog", return_value=ask) as cls:
             main_export.ExportMixin._export_bundle(host)
         return cls
 
@@ -219,9 +219,26 @@ class ExportTest(unittest.TestCase):
         self.assertEqual(write(out), out)
         self.assertEqual(out.read_text(encoding="utf-8"), "#EXTM3U\n")
 
+    def test_an_earlier_bundle_dragged_in_takes_its_tracks_along(self):
+        """A bundle's M3U names bare files next to it. Copied as it was, its
+        lines were read against the NEW folder: 0 audio files exported."""
+        old = Path(tempfile.mkdtemp(prefix="dp_usb_oldbundle_"))
+        (old / "0_0_1 - Waltz SW29.mp3").write_bytes(b"ID3 waltz")
+        saved = old / "Gala.m3u"
+        saved.write_text("#EXTM3U\n#EXTINF:90,Waltz\n0_0_1 - Waltz SW29.mp3\n",
+                         encoding="utf-8")
+        host = self.host()
+        self.run_export(host, dropped=[saved])
+        _title, write = host._write_bundle.call_args.args[1][-1]
+        new = Path(tempfile.mkdtemp(prefix="dp_usb_newbundle_"))
+        copied, missing = main_bundle.numbered_folder_m3u(write(new / "Gala.m3u"))
+        self.assertEqual((len(copied), missing), (1, 0))
+        self.assertEqual(copied[0].read_bytes(), b"ID3 waltz")
+        self.assertEqual(copied[0].parent, new)
+
     def test_the_bundle_name_looks_at_the_party_list_too(self):
         host = self.host()
-        with mock.patch.object(main_export, "bundle_name_guess",
+        with mock.patch.object(main_bundle, "bundle_name_guess",
                                return_value="Gala") as guess:
             self.run_export(host, party=True, dropped=[Path("C:/lists/Saved.m3u")])
         self.assertEqual(guess.call_args.args[0],

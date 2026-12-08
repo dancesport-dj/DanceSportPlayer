@@ -38,20 +38,20 @@ class PartyDropRowsTest(unittest.TestCase):
     def setUpClass(cls):
         from PySide6.QtCore import QSettings
 
-        cls._qs_dir = tempfile.mkdtemp(prefix="dp_pdrop_qs_")
+        cls.qs_dir = tempfile.mkdtemp(prefix="dp_pdrop_qs_")
         QSettings.setDefaultFormat(QSettings.Format.IniFormat)
         QSettings.setPath(QSettings.Format.IniFormat,
-                          QSettings.Scope.UserScope, cls._qs_dir)
+                          QSettings.Scope.UserScope, cls.qs_dir)
         cls.app = QApplication.instance() or QApplication([])
         cls.gui = stub_window_startup(cls)
         cls.dir = Path(tempfile.mkdtemp(prefix="dp_pdrop_music_"))
 
     def setUp(self):
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()   # closeEvent blocks a plain close()
+        self.win.loading_dlg.accept()   # closeEvent blocks a plain close()
         self.addCleanup(reap_widget, self.win)
         self.lib = MusicLibrary()
-        self.win._library.lib = self.lib
+        self.win.library.lib = self.lib
         self.win.resize(1600, 1000)
         self.win.show()
         self.app.processEvents()
@@ -74,10 +74,10 @@ class PartyDropRowsTest(unittest.TestCase):
         self.app.processEvents()
 
     def _titles(self, table):
-        return [m.entry.title for m in table._row_meta if m and m.entry is not None]
+        return [m.entry.title for m in table.row_meta if m and m.entry is not None]
 
     def _row(self, table, title):
-        return next(r for r, m in enumerate(table._row_meta)
+        return next(r for r, m in enumerate(table.row_meta)
                     if m and m.entry is not None and m.entry.title == title)
 
     def test_the_rows_arrive_in_the_order_they_were_dragged(self):
@@ -87,13 +87,13 @@ class PartyDropRowsTest(unittest.TestCase):
 
     def test_the_panel_holds_a_party_list_not_a_grid(self):
         self._drop_all()
-        self.assertTrue(self.party._warmup, "the panel did not become a party list")
-        self.assertFalse(self.party._dynamic, "the panel became a competition grid")
+        self.assertTrue(self.party.warmup, "the panel did not become a party list")
+        self.assertFalse(self.party.dynamic, "the panel became a competition grid")
 
     def test_the_hand_button_shows(self):
         self._drop_all()
         # The panel's own, in its header next to 🩺: a deck has one too.
-        header = self.win._warmup_check_btn.parentWidget()
+        header = self.win.warmup_check_btn.parentWidget()
         hands = [b for b in header.findChildren(QToolButton)
                  if b.isCheckable() and b.text() in ("✋", "🔒")]
         self.assertEqual(len(hands), 1, "no ✋ button on the panel")
@@ -115,8 +115,8 @@ class PartyDropRowsTest(unittest.TestCase):
         drag_rows(self.deck, self.party, self._row(self.party, "SA 2"))
         self.app.processEvents()
         self.assertEqual(sorted(self._titles(self.party)), ["LW 4", "SA 2"])
-        self.assertTrue(self.party._warmup)
-        self.assertFalse(self.party._dynamic)
+        self.assertTrue(self.party.warmup)
+        self.assertFalse(self.party.dynamic)
 
 
 if __name__ == "__main__":

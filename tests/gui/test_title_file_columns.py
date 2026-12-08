@@ -22,23 +22,23 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 
 from PySide6.QtWidgets import QApplication
 
-from dancesport_planner import RoundConfig
 from gui.common import DEFAULT_HIDDEN_COLUMNS, display_title
 from gui.dialogs import COLUMNS_VERSION, migrate_column_settings
-from gui.library_browser import LIB_COL_FILE, LIB_COL_TITLE, LibraryBrowser
+from gui.library_browser import LibraryBrowser
+from gui.library_columns import LIB_COL_FILE, LIB_COL_TITLE
 from gui.table.playlist_table import PlaylistTable
 from gui.table.table_actions import TableActionsMixin
-from planner.models import MusicEntry
-from shared.columns import _COL_ALBUM, _COL_COMMENT, _COL_CUSTOM, _COL_FILE, _COL_PLAYS, _COL_TITLE, COL_REGEN
+from planner.models import MusicEntry, RoundConfig
+from shared.columns import COL_ALBUM, COL_COMMENT, COL_CUSTOM, COL_FILE, COL_KIDS, COL_PLAYS, COL_REGEN, COL_TITLE
 from tests.qt_test_support import reap_widget
 
-_app = QApplication.instance() or QApplication([])
+app = QApplication.instance() or QApplication([])
 
-_PATH = Path(r"C:\music\tanzcds\standardcd\07 Moon River (LW 29) remaster.mp3")
+PATH = Path(r"C:\music\tanzcds\standardcd\07 Moon River (LW 29) remaster.mp3")
 
 
 def _entry(tag_title="Moon River", **kw):
-    return MusicEntry(path=_PATH, title="Moon River remaster", dance="LW",
+    return MusicEntry(path=PATH, title="Moon River remaster", dance="LW",
                       bpm=29, tag_title=tag_title, **kw)
 
 
@@ -52,7 +52,7 @@ class DisplayTitleTest(unittest.TestCase):
         self.assertEqual(display_title(_entry("  ")), "Moon River remaster")
 
     def test_the_title_sort_follows_what_is_shown(self):
-        key = TableActionsMixin._FLAT_SORT_KEYS[_COL_TITLE]
+        key = TableActionsMixin.FLAT_SORT_KEYS[COL_TITLE]
         self.assertEqual(key(_entry("Zebra")), "zebra")
 
 
@@ -66,27 +66,27 @@ class DeckColumnsTest(unittest.TestCase):
                         [RoundConfig(name="Final", heats=1, tier="final")], "S",
                         play_cb=lambda *_: None, suggester=None,
                         use_timbre=False, style="Standard")
-        self.row = next(r for r, m in enumerate(self.table._row_meta)
+        self.row = next(r for r, m in enumerate(self.table.row_meta)
                         if m and m.entry is self.entry)
 
     def test_file_name_sits_behind_custom(self):
-        self.assertEqual((_COL_CUSTOM, _COL_FILE, _COL_ALBUM), (10, 11, 12))
-        self.assertEqual(self.table.horizontalHeaderItem(_COL_FILE).text(),
+        self.assertEqual((COL_CUSTOM, COL_FILE, COL_ALBUM), (10, 11, 12))
+        self.assertEqual(self.table.horizontalHeaderItem(COL_FILE).text(),
                          "Filename")
 
     def test_the_cells(self):
-        self.assertEqual(self.table.item(self.row, _COL_TITLE).text(), "Moon River")
-        cell = self.table.item(self.row, _COL_FILE)
+        self.assertEqual(self.table.item(self.row, COL_TITLE).text(), "Moon River")
+        cell = self.table.item(self.row, COL_FILE)
         self.assertEqual(cell.text(), "Moon River remaster")
-        self.assertEqual(cell.toolTip(), str(_PATH))
+        self.assertEqual(cell.toolTip(), str(PATH))
 
     def test_every_kind_starts_with_it_hidden(self):
         for kind, cols in DEFAULT_HIDDEN_COLUMNS.items():
-            self.assertIn(_COL_FILE, cols, kind)
+            self.assertIn(COL_FILE, cols, kind)
 
     def test_the_header_menu_offers_it(self):
         menu = self.table.build_column_menu()
-        self.assertIn(_COL_FILE, [a.data() for a in menu.actions() if a.isCheckable()])
+        self.assertIn(COL_FILE, [a.data() for a in menu.actions() if a.isCheckable()])
 
 
 class LibraryColumnsTest(unittest.TestCase):
@@ -97,20 +97,20 @@ class LibraryColumnsTest(unittest.TestCase):
         self.pane.set_entries([_entry()])
 
     def test_the_cells(self):
-        t = self.pane._table
+        t = self.pane.table
         self.assertEqual(t.item(0, LIB_COL_TITLE).text(), "Moon River")
         self.assertEqual(LIB_COL_FILE, 12)
         self.assertEqual(t.horizontalHeaderItem(LIB_COL_FILE).text(), "Filename")
         self.assertEqual(t.item(0, LIB_COL_FILE).text(), "Moon River remaster")
-        self.assertEqual(self.pane.cell_tooltip(0, LIB_COL_FILE), str(_PATH))
+        self.assertEqual(self.pane._cell_tooltip(0, LIB_COL_FILE), str(PATH))
 
     def test_the_twin_tooltip_is_rich_text(self):
         # Review 10.A: a plain first line made Qt show the rest as raw markup.
         from PySide6.QtGui import Qt as QtGui_Qt
 
         from planner.playlist.planned import path_key
-        self.pane._marked = frozenset({path_key(_PATH)})
-        tip = self.pane.cell_tooltip(0, LIB_COL_TITLE)
+        self.pane.marked = frozenset({path_key(PATH)})
+        tip = self.pane._cell_tooltip(0, LIB_COL_TITLE)
         self.assertIn("♊", tip)
         self.assertIn("<b>Moon River remaster</b>", tip)
         self.assertTrue(QtGui_Qt.mightBeRichText(tip))
@@ -131,8 +131,8 @@ class MigrationTest(unittest.TestCase):
              "column_widths": {"playlist": {"10": 90, "11": 30}}}
         migrate_column_settings(s)
         self.assertEqual(s["hidden_columns"],
-                         {"playlist": [9, 10, _COL_FILE, _COL_ALBUM, _COL_COMMENT, _COL_PLAYS],
-                          "wishlist": [1, _COL_FILE, _COL_ALBUM, _COL_COMMENT, _COL_PLAYS, COL_REGEN]})
+                         {"playlist": [9, 10, COL_FILE, COL_ALBUM, COL_COMMENT, COL_PLAYS, COL_KIDS],
+                          "wishlist": [1, COL_FILE, COL_ALBUM, COL_COMMENT, COL_PLAYS, COL_KIDS, COL_REGEN]})
         self.assertEqual(s["column_widths"]["playlist"],
                          {"10": 90, str(COL_REGEN): 30})
         self.assertEqual(s["columns_version"], COLUMNS_VERSION)
@@ -142,8 +142,8 @@ class MigrationTest(unittest.TestCase):
         s = {"columns_version": 3, "library_columns": list(order),
              "library_hidden_columns": [10, 11]}
         migrate_column_settings(s)
-        self.assertEqual(s["library_columns"], order + [12, 13, 14, 15, 16, 17, 18])
-        self.assertEqual(s["library_hidden_columns"], [10, 11, 12, 13, 14, 15, 16, 17, 18])
+        self.assertEqual(s["library_columns"], order + [12, 13, 14, 15, 16, 17, 18, 19])
+        self.assertEqual(s["library_hidden_columns"], [10, 11, 12, 13, 14, 15, 16, 17, 18, 19])
 
 
 if __name__ == "__main__":

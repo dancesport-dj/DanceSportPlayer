@@ -97,22 +97,22 @@ class ButtonTest(_Test):
         self.card.show()
 
     def lit(self) -> bool:
-        return bool(self.card._tools_btn.property("lit"))
+        return bool(self.card.tools_btn.property("lit"))
 
     # ===== Acceptance criteria =====
 
     def test_the_eq_on_lights_the_button_in_the_tso_blue(self):
         self.card.set_eq_on(True)
         self.assertTrue(self.lit())
-        self.assertIn("#1565c0", self.card._tools_btn.styleSheet())
-        self.assertIn("#1565c0", self.card._tso_btn.styleSheet())
+        self.assertIn("#1565c0", self.card.tools_btn.styleSheet())
+        self.assertIn("#1565c0", self.card.tso_btn.styleSheet())
 
     # ===== Core behavior =====
 
     def test_closing_the_tempo_check_keeps_it_lit_while_the_eq_is_on(self):
         self.card.set_eq_on(True)
-        self.card._takt_act.setChecked(True)
-        self.card._takt_act.setChecked(False)
+        self.card.takt_act.setChecked(True)
+        self.card.takt_act.setChecked(False)
         self.assertTrue(self.lit())
 
     def test_the_eq_off_puts_it_out(self):

@@ -85,15 +85,16 @@ class _Desk(PdStopMixin):
         self._playback = PlaybackState()
         self._playback.path = PATH
         self._playback.dance = "PD"
-        self._play_panel = _Panel()
-        self._library = _Library()
-        self._player = _Player()
-        self._pd_highlights = {}
-        self._pd_stop_at = None
+        self.play_panel = _Panel()
+        self.library = _Library()
+        self.player = _Player()
+        self.pd_highlights = {}
+        self.pd_stop_at = None
+        self._pd_verify_stop = False
 
     def _pd_highlight(self):
         # No round in play: the panel's highlight stop is the one.
-        return self._play_panel.pd_highlight_stop(), self._play_panel.pd_highlight_n()
+        return self.play_panel.pd_highlight_stop(), self.play_panel.pd_highlight_n()
 
     def statusBar(self):
         return _Status()
@@ -110,22 +111,25 @@ class HandMarkKeptTest(unittest.TestCase):
     def setUp(self):
         self.desk = _Desk()
         self.desk._learn_pd_highlight()   # 🎯 at 0:06
-        self.assertEqual(self.desk._pd_highlights[str(PATH)], [6.0])
-        self.assertEqual(self.desk._pd_stop_at, 6.0)
+        self.assertEqual(self.desk.pd_highlights[str(PATH)], [6.0])
+        # A mark at the playhead arms no stop there: the title plays on.
+        self.assertIsNone(self.desk.pd_stop_at)
 
     def test_a_detection_landing_later_keeps_the_hand_mark(self):
         self.desk._on_pd_highlights(str(PATH), [])
-        self.assertEqual(self.desk._pd_highlights[str(PATH)], [6.0])
-        self.assertEqual(self.desk._pd_stop_at, 6.0)
+        self.assertEqual(self.desk.pd_highlights[str(PATH)], [6.0])
+        self.assertTrue(self.desk.library.cache.is_pd_manual(PATH))
+        # The detection's own guess would arm the 0:45 phrase position.
+        self.assertIsNone(self.desk.pd_stop_at)
 
     def test_a_detection_failing_later_keeps_the_hand_mark(self):
         self.desk._on_pd_error(str(PATH), "ffmpeg died")
-        self.assertEqual(self.desk._pd_highlights[str(PATH)], [6.0])
+        self.assertEqual(self.desk.pd_highlights[str(PATH)], [6.0])
 
     def test_a_detection_without_a_hand_mark_still_lands(self):
         other = r"C:\music\other.mp3"
         self.desk._on_pd_highlights(other, [12.0, 40.0])
-        self.assertEqual(self.desk._pd_highlights[other], [12.0, 40.0])
+        self.assertEqual(self.desk.pd_highlights[other], [12.0, 40.0])
 
 
 if __name__ == "__main__":

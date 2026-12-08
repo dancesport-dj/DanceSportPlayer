@@ -50,10 +50,10 @@ class FloatingCard(QFrame):
     def __init__(self):
         super().__init__(None)   # reparented into the anchor's window on show_near()
         self.setObjectName("FloatingCard")
-        self._drag_off: QPoint | None = None
-        self._user_pos: QPoint | None = None
+        self.drag_off: QPoint | None = None
+        self.user_pos: QPoint | None = None
         self._anchor: QWidget | None = None
-        self._last_press: tuple | None = None
+        self.last_press: tuple | None = None
         self._title: QWidget | None = None
 
     # ── Placement ──
@@ -66,8 +66,8 @@ class FloatingCard(QFrame):
         if self.parentWidget() is not par:
             self.setParent(par)
         self.adjustSize()
-        if self._user_pos is not None:
-            self.move(self._clamped(self._user_pos, par))
+        if self.user_pos is not None:
+            self.move(self._clamped(self.user_pos, par))
         else:
             top_right = par.mapFromGlobal(anchor.mapToGlobal(
                 QPoint(anchor.width() + 4, 0)))
@@ -118,8 +118,8 @@ class FloatingCard(QFrame):
                 and self.isVisible()
                 and isinstance(event, QMouseEvent)):
             press = (event.timestamp(), event.globalPosition().toPoint())
-            if press != self._last_press:
-                self._last_press = press
+            if press != self.last_press:
+                self.last_press = press
                 if not (self._covers(self, press[1])
                         or self._covers(self._anchor, press[1])
                         or QApplication.activePopupWidget() is not None
@@ -139,20 +139,20 @@ class FloatingCard(QFrame):
         pos = event.position().toPoint()
         if (event.button() == Qt.MouseButton.LeftButton and self._title is not None
                 and pos.y() <= self._title.geometry().bottom() + 2):
-            self._drag_off = pos
+            self.drag_off = pos
             self.setCursor(Qt.CursorShape.ClosedHandCursor)
         event.accept()
 
     def mouseMoveEvent(self, event):
         par = self.parentWidget()
-        if self._drag_off is not None and par is not None:
+        if self.drag_off is not None and par is not None:
             self.move(self._clamped(
-                self.pos() + event.position().toPoint() - self._drag_off, par))
+                self.pos() + event.position().toPoint() - self.drag_off, par))
         event.accept()
 
     def mouseReleaseEvent(self, event):
-        if self._drag_off is not None:
-            self._drag_off = None
-            self._user_pos = self.pos()
+        if self.drag_off is not None:
+            self.drag_off = None
+            self.user_pos = self.pos()
             self.unsetCursor()
         event.accept()

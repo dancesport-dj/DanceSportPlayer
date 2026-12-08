@@ -31,15 +31,16 @@ from PySide6.QtWidgets import (
 
 from planner import config, i18n
 from player.window.main_remote import qr_url
+from shared import ask
 from shared.remote import tunnel as tn
 
 CLOUDFLARED_PAGE = "https://github.com/cloudflare/cloudflared/releases"
-_QR_SIZE = 220
-_QR_BORDER = 4          # the quiet zone a scanner needs, in modules
-_LOG_BLOCKS = 500
+QR_SIZE = 220
+QR_BORDER = 4          # the quiet zone a scanner needs, in modules
+LOG_BLOCKS = 500
 
 
-def qr_pixmap(text: str, size: int = _QR_SIZE) -> QPixmap | None:
+def qr_pixmap(text: str, size: int = QR_SIZE) -> QPixmap | None:
     """`text` as a QR code, black on white, about `size` pixels square.
     None without segno — the window then shows the address only."""
     try:
@@ -47,14 +48,14 @@ def qr_pixmap(text: str, size: int = _QR_SIZE) -> QPixmap | None:
     except ImportError:
         return None
     matrix = segno.make(text, error="m").matrix
-    cells = len(matrix) + 2 * _QR_BORDER
+    cells = len(matrix) + 2 * QR_BORDER
     img = QImage(cells, cells, QImage.Format.Format_RGB32)
     img.fill(QColor("white"))
     black = QColor("black").rgb()
     for y, row in enumerate(matrix):
         for x, dark in enumerate(row):
             if dark:
-                img.setPixel(x + _QR_BORDER, y + _QR_BORDER, black)
+                img.setPixel(x + QR_BORDER, y + QR_BORDER, black)
     # Whole pixels per module, or the scaled code blurs at its edges.
     side = cells * max(1, size // cells)
     return QPixmap.fromImage(img.scaled(side, side, Qt.AspectRatioMode.IgnoreAspectRatio,
@@ -69,19 +70,35 @@ def server_program() -> str:
     return getattr(sys, "_base_executable", sys.executable)
 
 
+def add_reach_row(lyt, label: str, tooltip: str, current: str, on_change) -> QComboBox:
+    """The "reach it by" row of the 📱 remote and the 📨 guest window: Wi-Fi
+    only, or the Cloudflare tunnel too. Starts on `current` ("wifi" /
+    "tunnel") and hands every pick to `on_change`."""
+    row = QHBoxLayout()
+    row.addWidget(QLabel(label))
+    mode = QComboBox()
+    mode.addItem("Wi-Fi only", "wifi")
+    mode.addItem("Wi-Fi and mobile data (Cloudflare tunnel)", "tunnel")
+    mode.setToolTip(tooltip)
+    mode.setCurrentIndex(max(0, mode.findData(current)))
+    mode.currentIndexChanged.connect(lambda _i: on_change(mode.currentData()))
+    row.addWidget(mode, stretch=1)
+    lyt.addLayout(row)
+    return mode
+
+
 def ask_cloudflared(parent, fetcher, then):
     """No cloudflared yet: fetch it now, or say where to put it. `fetcher`
     downloads it (the 📨 guest desk: fetch_cloudflared, fetch_progress,
     fetch_done); `then()` runs once it is there."""
-    answer = QMessageBox.question(
-        parent, "cloudflared",
+    answer = ask.confirm(parent, "cloudflared",
         i18n.t("The tunnel needs Cloudflare's free cloudflared program (about "
                "55 MB). Download it now from Cloudflare's releases on GitHub?\n\n"
                "It goes to: %s") % config.APP_DIR)
-    if answer == QMessageBox.StandardButton.Yes:
+    if answer:
         _fetch_cloudflared(parent, fetcher, then)
         return
-    QMessageBox.information(
+    ask.inform(
         parent, "cloudflared",
         i18n.t("Then download cloudflared yourself from\n%s\nand put it next to "
                "the program, as %s in:\n%s\n\nUntil then choose Wi-Fi only.")
@@ -157,113 +174,105 @@ class RemoteDialog(QDialog):
 
     def __init__(self, host, parent=None):
         super().__init__(parent)
-        self._host = host
-        self._public_seen = ""
+        self.host = host
+        self.public_seen = ""
         self.setWindowTitle("📱  Phone remote")
         self.setMinimumWidth(560)
         lyt = QVBoxLayout(self)
 
         top = QHBoxLayout()
-        self._status = QLabel()
-        self._status.setStyleSheet("font-weight:bold; font-size:14px;")
-        top.addWidget(self._status, stretch=1)
-        self._toggle_btn = QPushButton()
-        self._toggle_btn.setMinimumWidth(110)
-        self._toggle_btn.clicked.connect(self._on_toggle)
-        top.addWidget(self._toggle_btn)
+        self.status = QLabel()
+        self.status.setStyleSheet("font-weight:bold; font-size:14px;")
+        top.addWidget(self.status, stretch=1)
+        self.toggle_btn = QPushButton()
+        self.toggle_btn.setMinimumWidth(110)
+        self.toggle_btn.clicked.connect(self._on_toggle)
+        top.addWidget(self.toggle_btn)
         lyt.addLayout(top)
         self._add_mode_row(lyt)
 
         mid = QHBoxLayout()
-        self._qr = QLabel()
-        self._qr.setFixedSize(_QR_SIZE + 12, _QR_SIZE + 12)
-        self._qr.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._qr.setWordWrap(True)
-        self._qr.setStyleSheet("background:white; color:#666; border:1px solid #ccc;")
-        mid.addWidget(self._qr)
+        self.qr = QLabel()
+        self.qr.setFixedSize(QR_SIZE + 12, QR_SIZE + 12)
+        self.qr.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.qr.setWordWrap(True)
+        self.qr.setStyleSheet("background:white; color:#666; border:1px solid #ccc;")
+        mid.addWidget(self.qr)
         side = QVBoxLayout()
         scan = QLabel("Scan the code with the phone's camera — it opens "
                       "the remote, logged in. Or type the address:")
         scan.setWordWrap(True)
         side.addWidget(scan)
-        self._addr = QComboBox()
-        self._addr.setToolTip(
+        self.addr = QComboBox()
+        self.addr.setToolTip(
             "This PC is on more than one network. The first one is the way to\n"
             "the internet, usually the Wi-Fi the phone is on as well.")
-        self._addr.currentIndexChanged.connect(lambda _i: self._show_code())
-        side.addWidget(self._addr)
-        self._link = QLabel()
-        self._link.setOpenExternalLinks(True)
-        self._link.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
-        self._link.setToolTip("Opens the remote in this PC's browser — a quick test "
+        self.addr.currentIndexChanged.connect(lambda _i: self._show_code())
+        side.addWidget(self.addr)
+        self.link = QLabel()
+        self.link.setOpenExternalLinks(True)
+        self.link.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
+        self.link.setToolTip("Opens the remote in this PC's browser — a quick test "
                               "that the server answers.")
-        side.addWidget(self._link)
+        side.addWidget(self.link)
         pin_row = QHBoxLayout()
-        self._pin = QLabel()
-        self._pin.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self._pin.setStyleSheet("font-size:14px;")
-        pin_row.addWidget(self._pin, stretch=1)
-        self._new_pin_btn = QPushButton("New PIN")
-        self._new_pin_btn.setToolTip(
+        self.pin = QLabel()
+        self.pin.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.pin.setStyleSheet("font-size:14px;")
+        pin_row.addWidget(self.pin, stretch=1)
+        self.new_pin_btn = QPushButton("New PIN")
+        self.new_pin_btn.setToolTip(
             "Make up a new PIN — phones that know the old one have to enter it again.")
-        self._new_pin_btn.clicked.connect(self._host.new_remote_pin)
-        pin_row.addWidget(self._new_pin_btn)
+        self.new_pin_btn.clicked.connect(self.host.new_remote_pin)
+        pin_row.addWidget(self.new_pin_btn)
         side.addLayout(pin_row)
         side.addStretch(1)
         mid.addLayout(side, stretch=1)
         lyt.addLayout(mid)
 
-        self._hint = QLabel()
-        self._hint.setWordWrap(True)
-        self._hint.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self._hint.setStyleSheet("color:#666; font-size:11px;")
-        lyt.addWidget(self._hint)
+        self.hint = QLabel()
+        self.hint.setWordWrap(True)
+        self.hint.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.hint.setStyleSheet("color:#666; font-size:11px;")
+        lyt.addWidget(self.hint)
 
         lyt.addWidget(QLabel("Log"))
-        self._log = QPlainTextEdit()
-        self._log.setReadOnly(True)
-        self._log.setMaximumBlockCount(_LOG_BLOCKS)
-        self._log.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
-        self._log.setMinimumHeight(160)
-        lyt.addWidget(self._log, stretch=1)
+        self.log = QPlainTextEdit()
+        self.log.setReadOnly(True)
+        self.log.setMaximumBlockCount(LOG_BLOCKS)
+        self.log.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
+        self.log.setMinimumHeight(160)
+        lyt.addWidget(self.log, stretch=1)
 
         box = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         box.rejected.connect(self.close)
         lyt.addWidget(box)
 
         for line in host.remote_log():
-            self._log.appendPlainText(line)
+            self.log.appendPlainText(line)
         hub = host.remote_hub()
-        hub.line.connect(self._log.appendPlainText)
+        hub.line.connect(self.log.appendPlainText)
         hub.changed.connect(self.refresh)
         self.refresh()
 
     def _add_mode_row(self, lyt):
         """How the phone reaches the desk: this PC's Wi-Fi, or from anywhere."""
-        row = QHBoxLayout()
-        row.addWidget(QLabel("The phone reaches the desk:"))
-        self._mode = QComboBox()
-        self._mode.addItem("Wi-Fi only", "wifi")
-        self._mode.addItem("Wi-Fi and mobile data (Cloudflare tunnel)", "tunnel")
-        self._mode.setToolTip(
+        self.mode = add_reach_row(
+            lyt, "The phone reaches the desk:",
             "Wi-Fi only: the phone must be on the same Wi-Fi as this PC, or on its hotspot.\n"
             "Cloudflare tunnel: a public https address leads to this PC as well —\n"
             "no account and no router setup; it changes with every start, and\n"
-            "the PIN grows to 8 digits. Needs the free cloudflared program.")
-        self._mode.setCurrentIndex(max(0, self._mode.findData(self._host.remote_mode())))
-        self._mode.currentIndexChanged.connect(
-            lambda _i: self._host.set_remote_mode(self._mode.currentData()))
-        row.addWidget(self._mode, stretch=1)
-        lyt.addLayout(row)
+            "the PIN grows to 8 digits. Needs the free cloudflared program.",
+            self.host.remote_mode(), self.host.set_remote_mode)
 
     def _on_toggle(self):
-        running = self._host.remote_status()["running"]
-        if (not running and self._host.remote_mode() == "tunnel"
+        running = self.host.remote_status()["running"]
+        if (not running and self.host.remote_mode() == "tunnel"
                 and tn.find_cloudflared() is None):
-            ask_cloudflared(self, self._host.guest_desk(),
-                            lambda: self._host.set_remote_running(True))
+            ask_cloudflared(self, self.host.guest_desk(),
+                            lambda: self.host.set_remote_running(True))
             return
-        self._host.set_remote_running(not running)
+        self.host.set_remote_running(not running)
 
     def _hint_text(self, mode: str) -> str:
         """The grey line under the code: who can reach the remote, and the firewall."""
@@ -283,59 +292,59 @@ class RemoteDialog(QDialog):
 
     def refresh(self):
         """Running or not, the addresses and the PIN — from the host, afresh."""
-        st = self._host.remote_status()
+        st = self.host.remote_status()
         running = st["running"]
         if running:
-            self._status.setText(
+            self.status.setText(
                 (i18n.t("● Running — port %d, waiting for Cloudflare…") if st["waiting"]
                  else i18n.t("● Running — port %d")) % st["port"])
-            self._status.setStyleSheet("font-weight:bold; font-size:14px; color:#2e7d32;")
-            self._toggle_btn.setText("■  Stop")
+            self.status.setStyleSheet("font-weight:bold; font-size:14px; color:#2e7d32;")
+            self.toggle_btn.setText("■  Stop")
         else:
-            self._status.setText("○ Stopped")
-            self._status.setStyleSheet("font-weight:bold; font-size:14px; color:#666;")
-            self._toggle_btn.setText("▶  Start")
-        self._hint.setText(self._hint_text(st["mode"]))
-        keep = self._addr.currentText()
-        if st["public"] != self._public_seen:   # a new public address: show it first
-            self._public_seen = st["public"]
+            self.status.setText("○ Stopped")
+            self.status.setStyleSheet("font-weight:bold; font-size:14px; color:#666;")
+            self.toggle_btn.setText("▶  Start")
+        self.hint.setText(self._hint_text(st["mode"]))
+        keep = self.addr.currentText()
+        if st["public"] != self.public_seen:   # a new public address: show it first
+            self.public_seen = st["public"]
             keep = st["public"] or keep
-        self._addr.blockSignals(True)
-        self._addr.clear()
+        self.addr.blockSignals(True)
+        self.addr.clear()
         for url in st["urls"]:
-            self._addr.addItem(url)  # i18n: data — an address
-        self._addr.setCurrentIndex(max(0, self._addr.findText(keep)))
-        self._addr.blockSignals(False)
-        self._addr.setVisible(len(st["urls"]) > 1)
+            self.addr.addItem(url)  # i18n: data — an address
+        self.addr.setCurrentIndex(max(0, self.addr.findText(keep)))
+        self.addr.blockSignals(False)
+        self.addr.setVisible(len(st["urls"]) > 1)
         # i18n: data — "PIN" reads the same in German
-        self._pin.setText(f"PIN: {st['pin']}")
-        self._new_pin_btn.setEnabled(running)
+        self.pin.setText(f"PIN: {st['pin']}")
+        self.new_pin_btn.setEnabled(running)
         self._show_code()
 
     def _show_code(self):
-        st = self._host.remote_status()
-        url = self._addr.currentText()
+        st = self.host.remote_status()
+        url = self.addr.currentText()
         if not url:
-            self._link.setText("No network found — is this PC on the Wi-Fi?")
-            self._qr.setPixmap(QPixmap())
-            self._qr.setText("")
+            self.link.setText("No network found — is this PC on the Wi-Fi?")
+            self.qr.setPixmap(QPixmap())
+            self.qr.setText("")
             return
-        self._link.setText(f'<a href="{url}">{url}</a>')  # i18n: data — a link
+        self.link.setText(f'<a href="{url}">{url}</a>')  # i18n: data — a link
         if not st["running"]:
-            self._qr.setPixmap(QPixmap())
-            self._qr.setText("Press Start — the code to scan shows up here.")
+            self.qr.setPixmap(QPixmap())
+            self.qr.setText("Press Start — the code to scan shows up here.")
             return
         if st["waiting"]:   # the tunnel is connecting: no address to scan yet
-            self._link.setText("")
-            self._qr.setPixmap(QPixmap())
-            self._qr.setText("Connecting… the code to scan shows up as soon as "
+            self.link.setText("")
+            self.qr.setPixmap(QPixmap())
+            self.qr.setText("Connecting… the code to scan shows up as soon as "
                              "the phone can reach the desk.")
             return
         pix = qr_pixmap(qr_url(url, st["pin"]))
         if pix is None:
-            self._qr.setPixmap(QPixmap())
-            self._qr.setText("No QR code: the segno package is missing. "
+            self.qr.setPixmap(QPixmap())
+            self.qr.setText("No QR code: the segno package is missing. "
                              "Type the address instead.")
             return
-        self._qr.setText("")
-        self._qr.setPixmap(pix)
+        self.qr.setText("")
+        self.qr.setPixmap(pix)

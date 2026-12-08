@@ -28,7 +28,7 @@ from planner import config as planner_config
 from planner.generate.suggester import PlaylistSuggester
 from planner.models import MusicEntry, RoundConfig
 from planner.music.library import MusicLibrary
-from planner.music.parsing import song_title_key
+from planner.music.song_titles import song_title_key
 from tests.qt_test_support import reap_widget
 
 
@@ -38,10 +38,10 @@ def _tango(i: int, name: str | None = None) -> MusicEntry:
                       title=name, dance="TG", bpm=32)
 
 
-_SOURCE = _tango(0, "The Source")
+SOURCE = _tango(0, "The Source")
 # 150 tangos, best match first — more than the window's usual top 100.
-_POOL = [_tango(i) for i in range(1, 151)]
-_POOL[11] = _tango(12, "Blue Moon")      # a title with a key: "Tango 012" has none
+POOL = [_tango(i) for i in range(1, 151)]
+POOL[11] = _tango(12, "Blue Moon")      # a title with a key: "Tango 012" has none
 
 
 class _Lib:
@@ -49,7 +49,7 @@ class _Lib:
 
     def similar_tracks(self, entry, n=10, same_dance=True, min_display=0.0,
                        method=None):
-        scored = [(1.0 - i / 200, e) for i, e in enumerate(_POOL)]
+        scored = [(1.0 - i / 200, e) for i, e in enumerate(POOL)]
         return [(s, e) for s, e in scored if s >= min_display][:n]
 
 
@@ -66,46 +66,46 @@ class DialogTest(unittest.TestCase):
             self.calls += 1
             return history
         lib = _Lib()
-        dlg = SimilarTracksDialog(_SOURCE, lib.similar_tracks(_SOURCE, 100, min_display=0.5),
+        dlg = SimilarTracksDialog(SOURCE, lib.similar_tracks(SOURCE, 100, min_display=0.5),
                                   lib=lib, round_history_cb=cb if history else None,
                                   round_name="Endrunde", **kw)
         self.addCleanup(reap_widget, dlg)
         return dlg
 
     def test_no_checkbox_without_a_round(self):
-        self.assertIsNone(self._dialog()._round_chk)
+        self.assertIsNone(self._dialog().round_chk)
 
     def test_no_checkbox_in_history_mode(self):
         dlg = self._dialog(({"x"}, set()), history_title="📜  Planned before")
-        self.assertIsNone(dlg._round_chk)
+        self.assertIsNone(dlg.round_chk)
 
     def test_off_by_default_and_asks_for_nothing(self):
-        dlg = self._dialog(({str(_POOL[3].path)}, set()))
-        self.assertFalse(dlg._round_chk.isChecked())
-        self.assertEqual(len(dlg._row_entries), 100)
+        dlg = self._dialog(({str(POOL[3].path)}, set()))
+        self.assertFalse(dlg.round_chk.isChecked())
+        self.assertEqual(len(dlg.row_entries), 100)
         self.assertEqual(self.calls, 0, "the history is looked up on the first tick")
 
     def test_on_it_keeps_the_round_history_ranked_by_similarity(self):
-        late = _POOL[140]                   # below 50 % and past the top 100
-        dlg = self._dialog(({str(late.path), str(_POOL[7].path)}, set()))
-        dlg._round_chk.setChecked(True)
-        self.assertEqual(dlg._row_entries, [_POOL[7], late])
-        self.assertIn("📜", dlg._head.text())
-        dlg._round_chk.setChecked(False)
-        dlg._round_chk.setChecked(True)
+        late = POOL[140]                   # below 50 % and past the top 100
+        dlg = self._dialog(({str(late.path), str(POOL[7].path)}, set()))
+        dlg.round_chk.setChecked(True)
+        self.assertEqual(dlg.row_entries, [POOL[7], late])
+        self.assertIn("📜", dlg.head.text())
+        dlg.round_chk.setChecked(False)
+        dlg.round_chk.setChecked(True)
         self.assertEqual(self.calls, 1)
 
     def test_another_copy_of_the_song_counts(self):
         copy = r"D:\Turniere\2024\Blue Moon DJ Ice.mp3"
         dlg = self._dialog(({copy}, {song_title_key(copy)}))
-        dlg._round_chk.setChecked(True)
-        self.assertEqual(dlg._row_entries, [_POOL[11]])
+        dlg.round_chk.setChecked(True)
+        self.assertEqual(dlg.row_entries, [POOL[11]])
 
     def test_off_again_it_is_the_top_100(self):
-        dlg = self._dialog(({str(_POOL[3].path)}, set()))
-        dlg._round_chk.setChecked(True)
-        dlg._round_chk.setChecked(False)
-        self.assertEqual(len(dlg._row_entries), 100)
+        dlg = self._dialog(({str(POOL[3].path)}, set()))
+        dlg.round_chk.setChecked(True)
+        dlg.round_chk.setChecked(False)
+        self.assertEqual(len(dlg.row_entries), 100)
 
 
 class _Win(QWidget):

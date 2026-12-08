@@ -14,7 +14,7 @@ from unittest import mock
 from PySide6.QtWidgets import QApplication, QDialog, QDialogButtonBox, QPushButton
 
 from gui.dialogs import UsbExportDialog
-from gui.window import main_export
+from gui.window import main_bundle, main_export
 
 
 class UsbExportVenuePackTest(unittest.TestCase):
@@ -35,25 +35,25 @@ class UsbExportVenuePackTest(unittest.TestCase):
         left = lambda b: b.mapTo(dlg, b.rect().topLeft()).x()
         add = next(b for b in dlg.findChildren(QPushButton)
                    if b.text().endswith("Add files…"))
-        self.assertEqual(left(dlg._ok), left(add))
+        self.assertEqual(left(dlg.ok), left(add))
         self.assertEqual(dlg.findChildren(QDialogButtonBox), [])
 
     def test_the_dialog_offers_the_venue_pack(self):
         dlg = self.dialog(n_decks=2)
         self.assertFalse(dlg.venue_pack())
-        dlg._venue.click()
+        dlg.venue.click()
         self.assertTrue(dlg.venue_pack())
         self.assertEqual(dlg.result(), QDialog.DialogCode.Accepted)
 
     def test_it_needs_no_open_playlist(self):
         """The pack carries the settings and the cartwall even with every deck empty."""
         dlg = self.dialog()
-        self.assertFalse(dlg._ok.isEnabled())
-        self.assertTrue(dlg._venue.isEnabled())
+        self.assertFalse(dlg.ok.isEnabled())
+        self.assertTrue(dlg.venue.isEnabled())
 
     def test_a_plain_export_is_no_venue_pack(self):
         dlg = self.dialog(n_decks=2)
-        dlg._ok.click()
+        dlg.ok.click()
         self.assertEqual(dlg.result(), QDialog.DialogCode.Accepted)
         self.assertFalse(dlg.venue_pack())
 
@@ -62,11 +62,11 @@ class UsbExportVenuePackTest(unittest.TestCase):
         host._deckset.decks = []
         host._deckset.day_decks = []
         host._deckset.wishlists = []
-        host._deckset.warmup_table._row_meta.entries.return_value = []
+        host._deckset.warmup_table.row_meta.entries.return_value = []
         ask = mock.Mock()
         ask.exec.return_value = QDialog.DialogCode.Accepted
         ask.venue_pack.return_value = True
-        with mock.patch.object(main_export, "UsbExportDialog", return_value=ask):
+        with mock.patch.object(main_bundle, "UsbExportDialog", return_value=ask):
             main_export.ExportMixin._export_bundle(host)
         host._export_venue_pack.assert_called_once_with()
         host._pick_bundle_dir.assert_not_called()

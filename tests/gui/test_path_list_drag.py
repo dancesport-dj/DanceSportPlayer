@@ -11,18 +11,18 @@ from unittest import mock
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QListWidgetItem
 
-from gui import common
+from gui import drop_widgets
 from tests.qt_test_support import reap_widget
 
-_app = QApplication.instance() or QApplication([])
+app = QApplication.instance() or QApplication([])
 
-_COPY = Qt.DropAction.CopyAction
-_IGNORE = Qt.DropAction.IgnoreAction
+COPY = Qt.DropAction.CopyAction
+IGNORE = Qt.DropAction.IgnoreAction
 
 
 class _FakeDrag:
     """Stands in for QDrag: records the offered actions, answers exec()."""
-    result = _COPY
+    result = COPY
     target_obj = object()
     last = None
 
@@ -44,7 +44,7 @@ class _FakeDrag:
 class PathListDragTest(unittest.TestCase):
 
     def setUp(self):
-        self.lst = common.PathListWidget()
+        self.lst = drop_widgets.PathListWidget()
         self.addCleanup(reap_widget, self.lst)
         it = QListWidgetItem("a.mp3")
         it.setToolTip(r"C:\music\a.mp3")
@@ -52,10 +52,10 @@ class PathListDragTest(unittest.TestCase):
         it.setSelected(True)
         self.out = []
         self.lst.draggedOut.connect(self.out.append)
-        p = mock.patch.object(common, "QDrag", _FakeDrag)
+        p = mock.patch.object(drop_widgets, "QDrag", _FakeDrag)
         p.start()
         self.addCleanup(p.stop)
-        _FakeDrag.result = _COPY
+        _FakeDrag.result = COPY
         _FakeDrag.target_obj = object()
 
     def test_the_real_file_is_never_offered_for_a_move(self):
@@ -63,7 +63,7 @@ class PathListDragTest(unittest.TestCase):
         self.assertFalse(_FakeDrag.last.offered & Qt.DropAction.MoveAction)
 
     def test_a_cancelled_drag_keeps_the_item(self):
-        _FakeDrag.result = _IGNORE
+        _FakeDrag.result = IGNORE
         self.lst.startDrag(Qt.DropAction.MoveAction)
         self.assertEqual(self.out, [])
 

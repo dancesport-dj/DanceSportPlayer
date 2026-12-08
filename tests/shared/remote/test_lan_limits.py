@@ -67,7 +67,7 @@ class PerAddressCapTest(unittest.TestCase):
                         data = b""
                     self.assertEqual(data, b"")     # refused: closed unanswered
 
-    def test_the_tunnel_side_is_not_counted(self):
+    def test_the_tunnel_side_is_not_held_to_the_per_address_cap(self):
         """The tunnel's connections all come from the loopback address."""
         for name, srv in _servers():
             with self.subTest(server=name):
@@ -83,6 +83,30 @@ class PerAddressCapTest(unittest.TestCase):
                     self.addCleanup(second.close)
                     second.sendall(b"GET / HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n")
                     self.assertTrue(second.recv(20).startswith(b"HTTP/1."))
+
+    def test_the_tunnel_cannot_take_the_slots_of_the_lan_phones(self):
+        """Review 2026-11-29: uncounted, the public tunnel could hold every
+        slot and lock the desk's own phone on the LAN out."""
+        for name, srv in _servers():
+            with self.subTest(server=name):
+                with mock.patch.object(rs, "MAX_TUNNEL_CONNECTIONS", 2):
+                    srv.start()
+                    self.addCleanup(srv.stop)
+                    srv.tunnel_host = "x.trycloudflare.com"
+                    held = [socket.create_connection(("127.0.0.1", srv.port))
+                            for _ in range(2)]
+                    for s in held:
+                        self.addCleanup(s.close)
+                    time.sleep(0.2)
+                    third = socket.create_connection(("127.0.0.1", srv.port),
+                                                     timeout=2)
+                    self.addCleanup(third.close)
+                    third.sendall(b"GET / HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n")
+                    try:
+                        data = third.recv(10)
+                    except OSError:
+                        data = b""
+                    self.assertEqual(data, b"")     # refused: closed unanswered
 
 
 class WrongCodeBucketTest(unittest.TestCase):

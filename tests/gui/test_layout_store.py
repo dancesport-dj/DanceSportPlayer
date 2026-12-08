@@ -33,7 +33,7 @@ from PySide6.QtWidgets import QApplication
 from gui.window.main_persist import layout_settings
 from planner.store import state_dir
 
-_app = QApplication.instance() or QApplication(sys.argv)
+app = QApplication.instance() or QApplication(sys.argv)
 
 
 class LayoutStoreTest(unittest.TestCase):

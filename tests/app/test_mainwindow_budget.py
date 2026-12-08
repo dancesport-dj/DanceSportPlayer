@@ -27,7 +27,14 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 
-BUDGET = 226
+# 226: PendingAutosave (review P1/W2), the grid edits' debounced write; no
+# composed object owns a QTimer for the session write.
+# 227: play_log_writer (review P2), the plays' own thread, drained by the
+# window's closeEvent. A module-level writer would deliver `logged` to every
+# window alive and bump the module-level play counts once per window.
+# 228: notepad_dock, the 📝 notepad; the dock owns its sheet, toggle, timer
+# and write (gui.window.main_notepad.NotepadDock).
+BUDGET = 228
 
 
 def ownClasses() -> list[tuple[type, Path]]:
@@ -90,9 +97,9 @@ class MainWindowBudgetTest(unittest.TestCase):
         # Guards the counter itself: a scan that finds nothing passes any budget.
         names = windowNames()
         self.assertIn("DeckLayoutMixin", [c.__name__ for c, _ in ownClasses()])
-        self.assertIn("_resume", names)            # set in MainWindow.__init__
-        self.assertIn("_space_at", names)          # a class-level assignment
-        self.assertIn("GenerateMixin", names["_suggester"])  # set in a mixin
+        self.assertIn("resume", names)            # set in MainWindow.__init__
+        self.assertIn("space_at", names)          # a class-level assignment
+        self.assertIn("GenerateMixin", names["suggester"])  # set in a mixin
 
 
 if __name__ == "__main__":

@@ -39,14 +39,30 @@ from typing import IO, cast
 
 import numpy as np
 
+from player.audio.tcp_peer import parent_pid, peer_pid
+
 log = logging.getLogger("dancesport.gui.audio")
 
 # Held back at most, in seconds of the title (measured 0.19; margin on top).
-_LOOKAHEAD_S = 0.25
-_CONNECT_TIMEOUT_S = 5.0
+LOOKAHEAD_S = 0.25
+CONNECT_TIMEOUT_S = 5.0
 # The tail drains in ~12 ms (measured); a hung ffmpeg must not hold the
 # audio thread for long.
-_DRAIN_TIMEOUT_S = 0.5
+DRAIN_TIMEOUT_S = 0.5
+# An ffmpeg that stops reading must not hold the audio thread, which feeds
+# every tapped output: past this the stand-in takes over (one dropout, not
+# silence for good). A healthy one holds a send back up to ~260 ms (measured,
+# at its start and when fed faster than real time), more on a busy machine:
+# at 0.5 s a loaded test run lost Rubber Band titles. A false alarm costs it
+# for the evening; any hold past the 200 ms prebuffer is a dropout anyway.
+SEND_TIMEOUT_S = 1.0
+# An ffmpeg that takes the title but sends nothing back (its filter stuck)
+# leaves the output silent: once this much wall time AND this much of the
+# title have gone in without a frame back, the stand-in takes over. Both, so
+# neither a burst at a title's start (a healthy ffmpeg is behind on the wall
+# clock) nor a pause (no title goes in) is taken for it. A healthy one
+# answers after ~150 ms of the title.
+FIRST_OUTPUT_S = 1.0
 
 def _ffmpeg() -> str | None:
     from shared.audio.audio_probes import find_ffmpeg
@@ -70,16 +86,16 @@ class _Process:
     def __init__(self, exe: str, name: str, sample_rate: int, channels: int, rate: float):
         self.rate = rate
         self.width = 4 * channels
-        self._out = bytearray()
-        self._lock = threading.Lock()
+        self.out = bytearray()
+        self.lock = threading.Lock()
         self.closed = threading.Event()
         self.output_started = False
         self.conn: socket.socket | None = None
-        self._connected = threading.Event()
+        self.connected = threading.Event()
         server = socket.socket()
         server.bind(("127.0.0.1", 0))
         server.listen(1)
-        server.settimeout(_CONNECT_TIMEOUT_S)
+        server.settimeout(CONNECT_TIMEOUT_S)
         raw = ["-f", "f32le", "-ar", str(sample_rate), "-ac", str(channels)]
         cmd = [exe, "-hide_banner", "-loglevel", "error", "-nostats", "-stats_period", "0.05",
                "-fflags", "nobuffer", "-probesize", "32", "-analyzeduration", "0",
@@ -93,37 +109,53 @@ class _Process:
             server.close()
             raise
         # Both are PIPE above.
-        self._stdin = cast(IO[bytes], self.proc.stdin)
-        self._stdout = cast(IO[bytes], self.proc.stdout)
-        self._server = server
-        self._name = name
+        self.stdin = cast(IO[bytes], self.proc.stdin)
+        self.stdout = cast(IO[bytes], self.proc.stdout)
+        self.server = server
+        self.name = name
         threading.Thread(target=self._accept, daemon=True).start()
         threading.Thread(target=self._read, daemon=True).start()
 
     def _accept(self):
         try:
-            conn, _ = self._server.accept()
+            conn = self._accept_ours()
             conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            conn.settimeout(SEND_TIMEOUT_S)   # a timeout is an OSError: see process()
             self.conn = conn
         except OSError:
             self.conn = None
         finally:
-            self._server.close()
-            self._connected.set()
+            self.server.close()
+            self.connected.set()
+
+    def _accept_ours(self) -> socket.socket:
+        """The connection of the ffmpeg we started: any program on the machine
+        can reach the port, and one that came first would get the title while
+        ffmpeg found nobody listening. Its child counts too (an ffmpeg behind a
+        shim). Where the far end can't be told (not
+        Windows), the first one is taken, as before."""
+        while True:
+            conn, _ = self.server.accept()
+            pid = peer_pid(conn)
+            if pid is None or self.proc.pid in (pid, parent_pid(pid)):
+                return conn
+            log.warning("⏩ A program other than ffmpeg connected to the stretch\n"
+                        "process id: %s", pid)
+            conn.close()
 
     def _read(self):
         while True:
-            chunk = self._stdout.read(16384)
+            chunk = self.stdout.read(16384)
             if not chunk:
                 break
-            with self._lock:
-                self._out += chunk
+            with self.lock:
+                self.out += chunk
             self.output_started = True
         self.closed.set()
 
     def ready(self, timeout: float = 0) -> bool:
         """Connected and running (waits up to `timeout` seconds)."""
-        self._connected.wait(timeout)
+        self.connected.wait(timeout)
         return self.conn is not None and self.alive()
 
     def alive(self) -> bool:
@@ -135,15 +167,15 @@ class _Process:
         self.conn.sendall(frames.tobytes())
 
     def tempo(self, rate: float) -> None:
-        self._stdin.write(b"c")
-        self._stdin.write(b"%s -1 tempo %.6f\n" % (self._name.encode(), rate))
-        self._stdin.flush()
+        self.stdin.write(b"c")
+        self.stdin.write(b"%s -1 tempo %.6f\n" % (self.name.encode(), rate))
+        self.stdin.flush()
 
     def take(self) -> bytes:
-        with self._lock:
-            n = len(self._out) // self.width * self.width
-            data = bytes(self._out[:n])
-            del self._out[:n]
+        with self.lock:
+            n = len(self.out) // self.width * self.width
+            data = bytes(self.out[:n])
+            del self.out[:n]
         return data
 
     def finish(self) -> bytes:
@@ -151,24 +183,30 @@ class _Process:
         if self.conn is not None:
             with contextlib.suppress(OSError):
                 self.conn.shutdown(socket.SHUT_WR)
-        self.closed.wait(_DRAIN_TIMEOUT_S)
+        self.closed.wait(DRAIN_TIMEOUT_S)
         rest = self.take()
         self.kill()
         return rest
 
     def kill(self) -> None:
+        """Ends the process at once. Waiting for it to go happens aside: the
+        caller is the audio-tap thread every tapped route shares, and a second
+        spent waiting there is a dropout on the others."""
         if self.conn is not None:
             with contextlib.suppress(OSError):
                 self.conn.close()
         with contextlib.suppress(OSError):
-            self._stdin.close()
+            self.stdin.close()
         if self.proc.poll() is None:
             with contextlib.suppress(OSError):
                 self.proc.kill()
+        threading.Thread(target=self._reap, name="ffmpeg-stretch-reap", daemon=True).start()
+
+    def _reap(self) -> None:
         with contextlib.suppress(OSError, subprocess.TimeoutExpired):
             self.proc.wait(1)
         with contextlib.suppress(OSError):
-            self._stdout.close()
+            self.stdout.close()
 
 
 class FfmpegStretch:
@@ -185,20 +223,23 @@ class FfmpegStretch:
         exe = _ffmpeg()
         if not exe or not available(name):
             raise RuntimeError("ffmpeg with the %s filter is not available" % name)
-        self._exe, self._name = exe, name
-        self._sample_rate, self._channels = sample_rate, channels
-        self._make_standin = standin or self._numpy_standin
+        self.exe, self.name = exe, name
+        self.sample_rate, self.channels = sample_rate, channels
+        self.make_standin = standin or self._numpy_standin
         self._rate = 1.0
-        self._sent_rate = 1.0
-        self._started = False
+        self.sent_rate = 1.0
+        self.started = False
         self.failed = False
-        self._closed = False
-        self._proc: _Process | None = None
-        self._standin = None
+        self.closed = False
+        self.proc: _Process | None = None
+        # The running title's frames sent, and when the first went: see _silent.
+        self.fed = 0
+        self.first_sent: float | None = None
+        self.standin = None
         # The spare and its spawning are shared with the spawn thread.
-        self._lock = threading.Lock()
-        self._spare: _Process | None = None
-        self._spawning = False
+        self.lock = threading.Lock()
+        self.spare: _Process | None = None
+        self.spawning = False
         self._want_spare()
 
     def __del__(self):
@@ -206,48 +247,48 @@ class FfmpegStretch:
 
     def close(self) -> None:
         """Every process gone; a spawn still under way is killed when done."""
-        self._closed = True
-        lock = getattr(self, "_lock", None)
+        self.closed = True
+        lock = getattr(self, "lock", None)
         if lock is None:   # __init__ stopped before anything was started
             return
         with lock:
-            spare, self._spare = self._spare, None
-        for proc in (self._proc, spare):
+            spare, self.spare = self.spare, None
+        for proc in (self.proc, spare):
             if proc is not None:
                 proc.kill()
 
     def _numpy_standin(self):
         from player.audio.stretch import TimeStretch
-        return TimeStretch(self._sample_rate, self._channels)
+        return TimeStretch(self.sample_rate, self.channels)
 
     # ── the spare ────────────────────────────────────────────────────────────
 
     def _want_spare(self) -> None:
         """A spare at the current tempo, started unless one is (one spawn at a
         time: a fader drag spawns once more at its end, not on every step)."""
-        with self._lock:
-            if self._closed or self.failed or self._spawning:
+        with self.lock:
+            if self.closed or self.failed or self.spawning:
                 return
-            if self._spare is not None and self._spare.rate == self._rate:
+            if self.spare is not None and self.spare.rate == self._rate:
                 return
-            self._spawning = True
+            self.spawning = True
         threading.Thread(target=self._spawn, args=(self._rate,), daemon=True,
                          name="ffmpeg-stretch-spawn").start()
 
     def _spawn(self, rate: float) -> None:
         try:
-            proc = _Process(self._exe, self._name, self._sample_rate, self._channels, rate)
+            proc = _Process(self.exe, self.name, self.sample_rate, self.channels, rate)
         except OSError as exc:
             proc = None
             self._fail("could not start ffmpeg: %s" % exc)
-        with self._lock:
-            self._spawning = False
-            old, self._spare = self._spare, proc
-            if self._closed:
-                self._spare, old = None, proc
+        with self.lock:
+            self.spawning = False
+            old, self.spare = self.spare, proc
+            if self.closed:
+                self.spare, old = None, proc
         if old is not None:
             old.kill()
-        if proc is not None and not self._closed and rate != self._rate:
+        if proc is not None and not self.closed and rate != self._rate:
             self._want_spare()
 
     def ready(self, timeout: float = 0) -> bool:
@@ -255,8 +296,8 @@ class FfmpegStretch:
         connected (waits up to `timeout` seconds for it)."""
         deadline = time.monotonic() + timeout
         while True:
-            with self._lock:
-                spare = self._spare
+            with self.lock:
+                spare = self.spare
             if spare is not None and spare.rate == self._rate:
                 return spare.ready(max(0.0, deadline - time.monotonic()))
             if time.monotonic() >= deadline:
@@ -268,7 +309,7 @@ class FfmpegStretch:
     def _fail(self, why: str) -> None:
         if not self.failed:
             log.warning("⏩ %s stretch stopped, Signalsmith takes over\n"
-                        "reason: %s", self._name, why)
+                        "reason: %s", self.name, why)
         self.failed = True
 
     @property
@@ -279,88 +320,100 @@ class FfmpegStretch:
         """The tempo: 1.04 plays 4 % faster. A running title gets it on its
         next piece; the spare is replaced to start the next title right."""
         self._rate = float(rate) if rate and rate > 0 else 1.0
-        if self._standin is not None:
-            self._standin.set_rate(self._rate)
+        if self.standin is not None:
+            self.standin.set_rate(self._rate)
         self._want_spare()
 
     @property
     def lookahead(self) -> int:
         """Title frames it holds back at most before they are heard."""
-        return int(_LOOKAHEAD_S * self._sample_rate)
+        return int(LOOKAHEAD_S * self.sample_rate)
 
     @property
     def holding(self) -> bool:
-        return self._started or (self._standin is not None and self._standin.holding)
+        return self.started or (self.standin is not None and self.standin.holding)
 
     def reset(self) -> None:
         """Start afresh: the running process is dropped, the spare takes over."""
-        if self._proc is not None:
-            self._proc.kill()
-            self._proc = None
-        self._standin = None
-        self._started = False
+        if self.proc is not None:
+            self.proc.kill()
+            self.proc = None
+        self.standin = None
+        self.started = False
         self._want_spare()
 
     def process(self, frames: np.ndarray) -> np.ndarray:
         frames = np.ascontiguousarray(frames, dtype=np.float32)
-        if self._standin is not None:
-            return self._standin.process(frames)
-        proc = self._proc
+        if self.standin is not None:
+            return self.standin.process(frames)
+        proc = self.proc
         if proc is None:
-            with self._lock:
-                proc = self._spare
+            with self.lock:
+                proc = self.spare
                 if (proc is None or proc.rate != self._rate or not proc.ready()
                         or self.failed):
                     proc = None
                 else:
-                    self._spare = None
+                    self.spare = None
             if proc is None:
                 if not self.failed:
                     log.info("⏩ %s not ready at tempo %.3f, Signalsmith takes this title",
-                             self._name, self._rate)
+                             self.name, self._rate)
                 return self._stand_in(frames)
-            self._proc, self._sent_rate = proc, proc.rate
+            self.proc, self.sent_rate = proc, proc.rate
+            self.fed, self.first_sent = 0, None
             self._want_spare()
         try:
-            if self._sent_rate != self._rate and proc.output_started:
+            if self.sent_rate != self._rate and proc.output_started:
                 proc.tempo(self._rate)
-                self._sent_rate = self._rate
+                self.sent_rate = self._rate
             if len(frames):
                 proc.send(frames)
-                self._started = True
+                self.started = True
         except OSError as exc:
             return self._hand_over(proc, frames, str(exc))
         if not proc.alive():
             return self._hand_over(proc, frames, "ffmpeg exited")
+        if not proc.output_started and self._silent(len(frames)):
+            return self._hand_over(proc, frames, "no output from ffmpeg")
         return self._frames(proc.take())
 
+    def _silent(self, sent: int) -> bool:
+        """Past the first-output deadline without a frame back."""
+        now = time.monotonic()
+        if self.first_sent is None:
+            self.first_sent = now
+        self.fed += sent
+        return (self.fed >= FIRST_OUTPUT_S * self.sample_rate
+                and now - self.first_sent >= FIRST_OUTPUT_S)
+
     def _stand_in(self, frames: np.ndarray) -> np.ndarray:
-        self._standin = self._make_standin()
-        self._standin.set_rate(self._rate)
-        return self._standin.process(frames)
+        self.standin = self.make_standin()
+        self.standin.set_rate(self._rate)
+        return self.standin.process(frames)
 
     def _hand_over(self, proc: _Process, frames: np.ndarray, why: str) -> np.ndarray:
         """The process died mid-title: the rest of it through the stand-in
         (what ffmpeg still held is lost, a short skip). Passing the title on
         unstretched would pile up `rate` × real time on the card."""
         self._fail(why)
-        self._proc = None
+        self.proc = None
         rest = self._frames(proc.take())
         proc.kill()
-        self._started = False
+        self.started = False
         return np.vstack([rest, self._stand_in(frames)])
 
     def flush(self) -> np.ndarray:
         """The title ran out: what is still held, and a spare for the next."""
-        if self._standin is not None:
-            rest = self._standin.flush()
-            self._standin = None
+        if self.standin is not None:
+            rest = self.standin.flush()
+            self.standin = None
         else:
-            proc, self._proc = self._proc, None
+            proc, self.proc = self.proc, None
             rest = self._frames(proc.finish()) if proc is not None else self._frames(b"")
-        self._started = False
+        self.started = False
         self._want_spare()
         return rest
 
     def _frames(self, data: bytes) -> np.ndarray:
-        return np.frombuffer(data, dtype=np.float32).reshape(-1, self._channels).copy()
+        return np.frombuffer(data, dtype=np.float32).reshape(-1, self.channels).copy()

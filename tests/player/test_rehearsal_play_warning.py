@@ -33,7 +33,7 @@ class RehearsalPlayWarningTest(unittest.TestCase):
 
     def setUp(self):
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()
+        self.win.loading_dlg.accept()
         self.addCleanup(reap_widget, self.win)
         profiles.save_profile(self.win._settings, "Tournament", HALL)
         profiles.save_profile(self.win._settings, "Rehearsal", HOME, private=True)

@@ -14,8 +14,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from dancesport_planner import MusicEntry, MusicLibrary
-from planner.playlist.m3u import resolve_import_path
+from planner.models import MusicEntry
+from planner.music.library import MusicLibrary
+from planner.playlist.m3u_import import resolve_import_path
 
 TANGO = r"C:\music\tanzcds\standardcd\TG\Tanguera (TG 32).mp3"
 
@@ -38,7 +39,7 @@ class M3uImportLookupTest(unittest.TestCase):
         lib = _library(TANGO)
         tango = lib.entries[0]
         lib.entry_for(TANGO)                      # builds the index
-        lib._entries = _Loud(lib.entries)         # under the setter, as in test_entry_for
+        lib._entries = _Loud(lib._entries)         # under the setter, as in test_entry_for
 
         entry, found, _ = resolve_import_path(TANGO, lib, None, "Tanguera")
 

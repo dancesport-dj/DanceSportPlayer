@@ -282,7 +282,7 @@ class PersistTest(unittest.TestCase):
 
         from gui import dialogs
         self.store.write({"audio_outputs": copy.deepcopy(HALL)})
-        with mock.patch.object(dialogs, "SETTINGS", self.store):
+        with mock.patch("shared.stores.SETTINGS", self.store):
             s = dialogs.load_settings()
             self.assertTrue(profiles.ensure_builtin(s))
             self.store.write(s)

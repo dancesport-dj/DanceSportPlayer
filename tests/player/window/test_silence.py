@@ -101,14 +101,14 @@ class ParseTitleSilencesTest(unittest.TestCase):
 class _FakePlayer:
     def __init__(self, pos_secs: float, dur_secs: float):
         self._pos = int(pos_secs * 1000)
-        self._dur = int(dur_secs * 1000)
+        self.dur = int(dur_secs * 1000)
         self.seeks = []
 
     def position(self):
         return self._pos
 
     def duration(self):
-        return self._dur
+        return self.dur
 
     def source(self):
         # The window's one track is open in it.
@@ -140,10 +140,10 @@ class _FakeWindow:
     """Just enough MainWindow for _maybe_skip_silence."""
 
     def __init__(self, pos_secs, dur_secs, spans):
-        self._player = _FakePlayer(pos_secs, dur_secs)
+        self.player = _FakePlayer(pos_secs, dur_secs)
         self._playback = PlaybackState()
         self._playback.path = Path(r"C:\music\track.mp3")
-        self._silences = {str(self._playback.path): spans}
+        self.silences = {str(self._playback.path): spans}
         self._playback.offset_ms = 0
         self.ended = False
 
@@ -168,7 +168,7 @@ class SilenceSkipTest(unittest.TestCase):
     def test_leading_silence_is_skipped(self):
         w = self.Win(pos_secs=1.0, dur_secs=180.0, spans=[[0.0, 8.0]])
         self.assertTrue(w._maybe_skip_silence())
-        self.assertEqual(w._player.seeks, [8_000 - 200])
+        self.assertEqual(w.player.seeks, [8_000 - 200])
         self.assertFalse(w.ended)
         # The jumped-over dead air is booked as "not danced to", so the timed
         # cut still gives a full play length of music.
@@ -183,7 +183,7 @@ class SilenceSkipTest(unittest.TestCase):
         # Only the EDGES are skipped — a break in the middle may be deliberate.
         w = self.Win(pos_secs=31.0, dur_secs=180.0, spans=[[30.0, 40.0]])
         self.assertFalse(w._maybe_skip_silence())
-        self.assertEqual(w._player.seeks, [])
+        self.assertEqual(w.player.seeks, [])
         self.assertFalse(w.ended)
 
     def test_trailing_silence_ends_the_song(self):
@@ -192,7 +192,7 @@ class SilenceSkipTest(unittest.TestCase):
                      spans=[[105.0, 110.76]])
         self.assertTrue(w._maybe_skip_silence())
         self.assertTrue(w.ended)
-        self.assertEqual(w._player.seeks, [])
+        self.assertEqual(w.player.seeks, [])
 
     def test_short_gap_is_musical_not_skipped(self):
         # A Paso Doble stop pose (~3 s) must never be skipped.
@@ -206,7 +206,7 @@ class SilenceSkipTest(unittest.TestCase):
         w = self.Win(pos_secs=1.0, dur_secs=159.81,
                      spans=[[0.0, 3.801429], [152.194014, 159.805147]])
         self.assertTrue(w._maybe_skip_silence())
-        self.assertEqual(w._player.seeks, [3_801 - 200])
+        self.assertEqual(w.player.seeks, [3_801 - 200])
         self.assertFalse(w.ended)
 
     def test_short_silent_outro_ends_the_song(self):

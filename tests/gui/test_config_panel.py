@@ -61,7 +61,7 @@ class DanceSelectionTest(unittest.TestCase):
         panel = self._panel()
         panel.show()
         panel.apply_config(mode="Theme")
-        self.assertFalse(panel._comp.isVisible())
+        self.assertFalse(panel.comp.isVisible())
 
     def test_no_dance_set_at_all_keeps_the_defaults(self):
         panel = self._panel()
@@ -154,11 +154,11 @@ class SourceSelectorTest(unittest.TestCase):
     def test_the_m3u_path_row_only_shows_for_the_m3u_source(self):
         panel = self._panel()
         panel.show()
-        self.assertFalse(panel._source_m3u_row.isVisible())
+        self.assertFalse(panel.source_m3u_row.isVisible())
         panel.source_combo.setCurrentIndex(panel.source_combo.findData("m3u"))
-        self.assertTrue(panel._source_m3u_row.isVisible())
+        self.assertTrue(panel.source_m3u_row.isVisible())
         panel.source_combo.setCurrentIndex(panel.source_combo.findData("wishlists"))
-        self.assertFalse(panel._source_m3u_row.isVisible())
+        self.assertFalse(panel.source_m3u_row.isVisible())
 
     def test_a_browsed_file_selects_the_m3u_source(self):
         panel = self._panel()
@@ -175,7 +175,7 @@ class SourceSelectorTest(unittest.TestCase):
         panel = self._panel()
         seen = []
         panel.m3u_source_requested.connect(lambda: seen.append(True))
-        panel._source_m3u_row.findChild(QPushButton).click()
+        panel.source_m3u_row.findChild(QPushButton).click()
         self.assertEqual(seen, [True])
 
     def test_chosen_folders_select_the_folder_source(self):
@@ -187,15 +187,15 @@ class SourceSelectorTest(unittest.TestCase):
     def test_the_folder_row_only_shows_for_the_folder_source(self):
         panel = self._panel()
         panel.show()
-        self.assertFalse(panel._source_folders_row.isVisible())
+        self.assertFalse(panel.source_folders_row.isVisible())
         panel.source_combo.setCurrentIndex(panel.source_combo.findData("folders"))
-        self.assertTrue(panel._source_folders_row.isVisible())
+        self.assertTrue(panel.source_folders_row.isVisible())
 
     def test_the_choose_button_asks_the_window_for_folders(self):
         panel = self._panel()
         seen = []
         panel.folders_source_requested.connect(lambda: seen.append(True))
-        panel._source_folders_row.findChild(QPushButton).click()
+        panel.source_folders_row.findChild(QPushButton).click()
         self.assertEqual(seen, [True])
 
     def test_clearing_a_deck_forgets_the_chosen_folders(self):

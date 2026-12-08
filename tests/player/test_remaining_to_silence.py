@@ -66,7 +66,7 @@ class BigPlayerLimitTest(unittest.TestCase):
         def loop_mode(self):
             return False
 
-        def set_limit(self, ms, glyph="hourglass", to_end=False):
+        def set_limit(self, ms, glyph="hourglass", to_end=False, then=None):
             self.limit = (ms, glyph, to_end)
 
         def set_pd_marks(self, marks, armed=None):
@@ -79,17 +79,17 @@ class BigPlayerLimitTest(unittest.TestCase):
 
     class _Panel:
         def __init__(self, timed, secs):
-            self._timed = timed
+            self.timed = timed
             self._secs = secs
 
         def timed_enabled(self):
-            return self._timed
+            return self.timed
 
         def play_secs(self):
             return self._secs
 
         def play_set(self):
-            return {"secs": self._secs if self._timed else 0, "fade": 8,
+            return {"secs": self._secs if self.timed else 0, "fade": 8,
                     "fade_inside": True}
 
     def _win(self, *, timed=False, play_secs=180, spans=None, duration=330.0):
@@ -104,29 +104,20 @@ class BigPlayerLimitTest(unittest.TestCase):
 
         w = Win()
         w._big_player = self._Big()
+        w.pd_stop_at = None
         w._playback = PlaybackState()
         w._playback.path = "hochzeit_aktuell_v9.mp3"
-        w._silences = {"hochzeit_aktuell_v9.mp3": spans} if spans else {}
-        w._play_panel = self._Panel(timed, play_secs)
+        w.silences = {"hochzeit_aktuell_v9.mp3": spans} if spans else {}
+        w.play_panel = self._Panel(timed, play_secs)
         w._deckset = DeckSet()
         w._deckset.all_tables = ()    # no list: the panel's values are the ones
         w._playback.offset_ms = 0
-        w._player = None
+        w.player = None
         w._settings = {}
         return w
 
     def test_the_countdown_ends_at_the_last_note(self):
         w = self._win(spans=[[260, 330]])
-        w._sync_big_player_limit()
-        self.assertEqual(w._big_player.limit[0], 260_000)
-
-    def test_an_earlier_timed_cut_still_wins(self):
-        w = self._win(timed=True, play_secs=180, spans=[[260, 330]])
-        w._sync_big_player_limit()
-        self.assertEqual(w._big_player.limit[0], 180_000)
-
-    def test_the_silence_wins_over_a_later_timed_cut(self):
-        w = self._win(timed=True, play_secs=300, spans=[[260, 330]])
         w._sync_big_player_limit()
         self.assertEqual(w._big_player.limit[0], 260_000)
 

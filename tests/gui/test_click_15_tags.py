@@ -18,13 +18,13 @@ from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QDialogButtonBox
 
-from shared.columns import _COL_CUSTOM, _COL_RATING, _COL_TITLE
+from shared.columns import COL_CUSTOM, COL_RATING, COL_TITLE
 
 # First: it points the app's state files at a temp folder before any app
 # module is imported.
 from tests.gui.monkey_support import ClickThrough, printable
 
-_RAW_DESC, _RAW_VALUE = 1, 2      # the Extended tab's columns (gui.dialogs.tag_edit_dialog)
+RAW_DESC, RAW_VALUE = 1, 2      # the Extended tab's columns (gui.dialogs.tag_edit_dialog)
 
 
 class TagsClickTest(ClickThrough):
@@ -64,7 +64,7 @@ class TagsClickTest(ClickThrough):
 
     def click_star(self, table, row: int, star: int, double=False):
         from gui.table.star_rating import star_rects
-        idx = table.model().index(row, _COL_RATING)
+        idx = table.model().index(row, COL_RATING)
         table.scrollTo(idx)
         at = star_rects(table.visualRect(idx), table.fontMetrics())[star - 1].center()
         click = QTest.mouseDClick if double else QTest.mouseClick
@@ -83,9 +83,9 @@ class TagsClickTest(ClickThrough):
         self.click(dlg.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Save))
 
     def raw_row(self, dlg, desc: str) -> int:
-        raw = dlg._raw
+        raw = dlg.raw
         return next(r for r in range(raw.rowCount())
-                    if raw.item(r, _RAW_DESC).text() == desc)
+                    if raw.item(r, RAW_DESC).text() == desc)
 
     def type_cell(self, table, row: int, col: int, text: str):
         """Open the cell's editor, type, Return. QTest's double-click alone
@@ -99,9 +99,9 @@ class TagsClickTest(ClickThrough):
         from planner.music import id3_frames
 
         def edit(dlg):
-            dlg._form["title"].setEditText("Retitled")
-            dlg._stars.setCurrentIndex(dlg._stars.findData(4))
-            self.click(dlg._write_app)   # "Also write these into the MP3 file"
+            dlg.form["title"].setEditText("Retitled")
+            dlg.stars.setCurrentIndex(dlg.stars.findData(4))
+            self.click(dlg.write_app)   # "Also write these into the MP3 file"
             self.save(dlg)
 
         with self.clicking() as op:
@@ -124,37 +124,37 @@ class TagsClickTest(ClickThrough):
             self.assertTrue(self.wait_until(lambda: entry.title == "Retitled"),
                             f"re-read gave {printable(entry.title)!r}")
             self.assertEqual(entry.rating, 4)
-            self.assertIn("Retitled", self.win._deckset.table.item(row, _COL_TITLE).text())
+            self.assertIn("Retitled", self.win._deckset.table.item(row, COL_TITLE).text())
 
     def test_the_extended_tab_edits_adds_and_removes_frames_in_the_file(self):
         from planner.music import id3_frames
         seen = {}
 
         def edit(dlg):
-            raw = dlg._raw
-            dlg._tabs.setCurrentIndex(1)
+            raw = dlg.raw
+            dlg.tabs.setCurrentIndex(1)
             # The form's frame can't be typed here; it follows the form.
             title = next(r for r in range(raw.rowCount())
                          if raw.item(r, 0).data(Qt.ItemDataRole.UserRole) == "TIT2")
-            seen["title locked"] = not (raw.item(title, _RAW_VALUE).flags()
+            seen["title locked"] = not (raw.item(title, RAW_VALUE).flags()
                                         & Qt.ItemFlag.ItemIsEditable)
-            dlg._form["title"].setEditText("New title")
-            seen["title mirrored"] = raw.item(title, _RAW_VALUE).text()
+            dlg.form["title"].setEditText("New title")
+            seen["title mirrored"] = raw.item(title, RAW_VALUE).text()
             # 📋 Copy: a description is copied, not edited.
             op.pick("📋  Copy")
             r = self.raw_row(dlg, "ultramixer_last_played")
-            op._context_menu(raw, self.cell_pos(raw, r, _RAW_DESC), "")
+            op._context_menu(raw, self.cell_pos(raw, r, RAW_DESC), "")
             QTest.qWait(5)
             seen["copied"] = QApplication.clipboard().text()
-            self.type_cell(raw, r, _RAW_VALUE, "2026-10-11")
+            self.type_cell(raw, r, RAW_VALUE, "2026-10-11")
             raw.selectRow(self.raw_row(dlg, "junk"))
-            self.click(dlg._raw_remove_btn)
-            self.click(dlg._raw_add_btn)
+            self.click(dlg.raw_remove_btn)
+            self.click(dlg.raw_add_btn)
             new = raw.rowCount() - 1
             combo = raw.cellWidget(new, 0)
             combo.setCurrentIndex(combo.findData("TXXX"))
-            self.type_cell(raw, new, _RAW_DESC, "mood")
-            self.type_cell(raw, new, _RAW_VALUE, "calm")
+            self.type_cell(raw, new, RAW_DESC, "mood")
+            self.type_cell(raw, new, RAW_VALUE, "calm")
             self.save(dlg)
 
         with self.clicking() as op:
@@ -177,9 +177,9 @@ class TagsClickTest(ClickThrough):
         with self.clicking() as op:
             self.generate(rounds="1")
             table = self.win._deckset.table
-            self.assertTrue(table.isColumnHidden(_COL_RATING), "★ shown before it was asked for")
+            self.assertTrue(table.isColumnHidden(COL_RATING), "★ shown before it was asked for")
             self.show_column(op, "★  Rating")
-            self.assertFalse(table.isColumnHidden(_COL_RATING))
+            self.assertFalse(table.isColumnHidden(COL_RATING))
             row = self.song_rows()[0]
             entry = self.entry_at(row)
             path = Path(entry.path)
@@ -193,7 +193,7 @@ class TagsClickTest(ClickThrough):
             self.click_star(table, row, 3)
             started, opened_files = [], []
             table.playRequested.connect(started.append)
-            with mock.patch("gui.table.playlist_table.open_in_default_player",
+            with mock.patch("gui.table.table_play_start.open_in_default_player",
                             lambda path, _parent: opened_files.append(path)):
                 self.click_star(table, row, 3, double=True)
             self.assertEqual(started, [], "a double-click on ★ played the title")
@@ -215,28 +215,28 @@ class TagsClickTest(ClickThrough):
 
     def test_custom_typed_in_the_editor_shows_in_its_column_until_reset(self):
         def type_custom(dlg):
-            self.type_into(dlg._custom, "warm-up")
+            self.type_into(dlg.custom, "warm-up")
             if dlg.isVisible():
                 self.save(dlg)
 
         def reset(dlg):
-            self.click(dlg._reset_btn)
+            self.click(dlg.reset_btn)
 
         with self.clicking() as op:
             self.generate(rounds="1")
             table = self.win._deckset.table
-            self.assertTrue(table.isColumnHidden(_COL_CUSTOM), "Custom shown before it was asked for")
+            self.assertTrue(table.isColumnHidden(COL_CUSTOM), "Custom shown before it was asked for")
             self.show_column(op, "Custom")
             row = self.song_rows()[0]
             path = Path(self.entry_at(row).path)
             before = path.read_bytes()
             self.edit_tags(op, row, type_custom)
-            self.assertEqual(table.item(row, _COL_CUSTOM).text(), "warm-up")
+            self.assertEqual(table.item(row, COL_CUSTOM).text(), "warm-up")
             self.assertEqual(path.read_bytes(), before, "an unmapped Custom wrote into the MP3")
 
             # ↺ Back to the file's tags forgets it again.
             self.edit_tags(op, row, reset)
-            self.assertEqual(table.item(row, _COL_CUSTOM).text(), "")
+            self.assertEqual(table.item(row, COL_CUSTOM).text(), "")
             self.assertIsNone(self.entry_at(row).custom or None)
 
     def test_fill_custom_from_an_extended_tag_maps_the_column(self):
@@ -245,13 +245,14 @@ class TagsClickTest(ClickThrough):
         seen = {}
 
         def fill(dlg):
-            dlg._tabs.setCurrentIndex(1)
+            dlg.tabs.setCurrentIndex(1)
             op.pick("🏷  Fill Custom from this tag")
-            op._context_menu(dlg._raw, self.cell_pos(
-                dlg._raw, self.raw_row(dlg, "ultramixer_last_played"), _RAW_VALUE), "")
+            op._context_menu(dlg.raw, self.cell_pos(
+                dlg.raw, self.raw_row(dlg, "ultramixer_last_played"), RAW_VALUE), "")
             QTest.qWait(5)
-            seen["custom"] = dlg._custom.text()
-            dlg.reject()
+            seen["custom"] = dlg.custom.text()
+            seen["mapped_before_save"] = custom_field.source()
+            dlg.accept()   # Save: only now is the column mapped
 
         with self.clicking() as op:
             self.generate(rounds="1")
@@ -262,28 +263,29 @@ class TagsClickTest(ClickThrough):
                           ultramixer_last_played="2026-05-01")
             self.edit_tags(op, row, fill)
             self.assertEqual(seen["custom"], "2026-05-01", "the editor's Custom stayed empty")
+            self.assertIsNone(seen["mapped_before_save"])
             self.assertEqual(custom_field.source(), ("TXXX", "ultramixer_last_played"))
             self.assertTrue(self.wait_until(
-                lambda: table.item(row, _COL_CUSTOM).text() == "2026-05-01"),
-                f"the column reads {table.item(row, _COL_CUSTOM).text()!r}")
-            self.assertEqual(table.item(other, _COL_CUSTOM).text(), "")
+                lambda: table.item(row, COL_CUSTOM).text() == "2026-05-01"),
+                f"the column reads {table.item(row, COL_CUSTOM).text()!r}")
+            self.assertEqual(table.item(other, COL_CUSTOM).text(), "")
 
     def test_map_custom_from_the_header_reads_the_tag_and_back(self):
-        from gui.dialogs.tag_edit_dialog import CustomSourceDialog
+        from gui.dialogs.custom_source_dialog import CustomSourceDialog
         from planner.music import custom_field
         self.addCleanup(custom_field.set_source, None)
         seen = {}
 
         def map_to(dlg):
-            dlg._frame.setCurrentIndex(dlg._frame.findData("TXXX"))
-            seen["offered"] = [dlg._desc.itemText(i) for i in range(dlg._desc.count())]
-            dlg._desc.setEditText("ultramixer_last_played")
-            seen["sampled"] = dlg._seen.text()
-            self.click(dlg._ok)
+            dlg.frame.setCurrentIndex(dlg.frame.findData("TXXX"))
+            seen["offered"] = [dlg.desc.itemText(i) for i in range(dlg.desc.count())]
+            dlg.desc.setEditText("ultramixer_last_played")
+            seen["sampled"] = dlg.seen.text()
+            self.click(dlg.ok)
 
         def app_only(dlg):
-            dlg._frame.setCurrentIndex(dlg._frame.findData(None))
-            self.click(dlg._ok)
+            dlg.frame.setCurrentIndex(dlg.frame.findData(None))
+            self.click(dlg.ok)
 
         def map_custom(op, act):
             op.pick("Map Custom to an MP3 tag")
@@ -303,12 +305,12 @@ class TagsClickTest(ClickThrough):
             self.assertIn("ultramixer_last_played", seen["offered"])
             self.assertIn("2026-05-01", seen["sampled"])
             self.assertTrue(self.wait_until(
-                lambda: table.item(row, _COL_CUSTOM).text() == "2026-05-01"),
-                f"the column reads {table.item(row, _COL_CUSTOM).text()!r}")
+                lambda: table.item(row, COL_CUSTOM).text() == "2026-05-01"),
+                f"the column reads {table.item(row, COL_CUSTOM).text()!r}")
 
             map_custom(op, app_only)
             self.assertIsNone(custom_field.source())
-            self.assertTrue(self.wait_until(lambda: table.item(row, _COL_CUSTOM).text() == ""),
+            self.assertTrue(self.wait_until(lambda: table.item(row, COL_CUSTOM).text() == ""),
                             "the column kept the tag's value")
 
 

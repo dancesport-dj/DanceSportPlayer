@@ -28,9 +28,14 @@ from tests.qt_test_support import reap_widget
 
 REPO = Path(__file__).resolve().parents[3]
 TABLE_MODULES = ("gui/table/playlist_table.py", "gui/table/table_actions.py",
-                 "gui/table/table_dnd.py", "gui/table/table_dynamic.py",
+                 "gui/table/table_dnd.py", "gui/table/table_drop_rows.py",
+                 "gui/table/table_dynamic.py", "gui/table/table_dynamic_rounds.py",
+                 "gui/table/table_dupes.py", "gui/table/table_find.py",
+                 "gui/table/table_remove.py", "gui/table/table_play_start.py",
+                 "gui/table/table_play_marks.py", "gui/table/table_row_fill.py",
                  "gui/table/table_load.py", "gui/table/table_menu.py",
-                 "gui/table/table_regen.py", "gui/table/table_columns.py")
+                 "gui/table/table_regen.py", "gui/table/table_columns.py",
+                 "gui/table/table_drop_resolve.py")
 
 app = QApplication.instance() or QApplication([])
 

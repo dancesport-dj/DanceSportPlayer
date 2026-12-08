@@ -15,27 +15,27 @@ from unittest import mock
 from planner import config
 from shared import error_reports
 
-_DSN = "https://key@errors.example.invalid/1"
+DSN = "https://key@errors.example.invalid/1"
 
 
 class DsnTest(unittest.TestCase):
 
     def setUp(self):
-        self._base = config.INSTALL_DIR
-        self._bundle = Path(tempfile.mkdtemp(prefix="dp_dsn_"))
-        config.INSTALL_DIR = self._bundle
+        self.base = config.INSTALL_DIR
+        self.bundle = Path(tempfile.mkdtemp(prefix="dp_dsn_"))
+        config.INSTALL_DIR = self.bundle
         env = mock.patch.dict(os.environ)
         env.start()
         self.addCleanup(env.stop)
         os.environ.pop(error_reports.DSN_ENV, None)
         # Not the repo's own .env, which may hold the real address.
         env_file = mock.patch.object(error_reports, "ENV_FILE",
-                                     self._bundle / ".env")
+                                     self.bundle / ".env")
         env_file.start()
         self.addCleanup(env_file.stop)
 
     def tearDown(self):
-        config.INSTALL_DIR = self._base
+        config.INSTALL_DIR = self.base
         for attr in ("frozen", "_MEIPASS"):
             if hasattr(sys, attr):
                 delattr(sys, attr)
@@ -45,43 +45,43 @@ class DsnTest(unittest.TestCase):
         self.assertFalse(error_reports.available())
 
     def test_the_variable_names_it(self):
-        os.environ[error_reports.DSN_ENV] = f"  {_DSN}\n"
-        self.assertEqual(error_reports.dsn(), _DSN)
+        os.environ[error_reports.DSN_ENV] = f"  {DSN}\n"
+        self.assertEqual(error_reports.dsn(), DSN)
 
     def test_a_build_reads_the_file_it_bundled(self):
         sys.frozen = True
-        sys._MEIPASS = str(self._bundle)
-        (self._bundle / error_reports.DSN_FILE).write_text(_DSN + "\n",
+        sys._MEIPASS = str(self.bundle)
+        (self.bundle / error_reports.DSN_FILE).write_text(DSN + "\n",
                                                            encoding="utf-8")
-        self.assertEqual(error_reports.dsn(), _DSN)
+        self.assertEqual(error_reports.dsn(), DSN)
 
     def test_a_source_run_ignores_a_stray_file(self):
-        (self._bundle / error_reports.DSN_FILE).write_text(_DSN, encoding="utf-8")
+        (self.bundle / error_reports.DSN_FILE).write_text(DSN, encoding="utf-8")
         self.assertEqual(error_reports.dsn(), "")
 
     def test_a_source_run_reads_the_env_file(self):
         error_reports.ENV_FILE.write_text(
-            "OTHER=1\n# comment\n" f'{error_reports.DSN_ENV} = "{_DSN}"\n',
+            "OTHER=1\n# comment\n" f'{error_reports.DSN_ENV} = "{DSN}"\n',
             encoding="utf-8")
-        self.assertEqual(error_reports.dsn(), _DSN)
+        self.assertEqual(error_reports.dsn(), DSN)
 
     def test_the_variable_wins_over_the_env_file(self):
         error_reports.ENV_FILE.write_text(f"{error_reports.DSN_ENV}=https://other@x/2",
                                           encoding="utf-8")
-        os.environ[error_reports.DSN_ENV] = _DSN
-        self.assertEqual(error_reports.dsn(), _DSN)
+        os.environ[error_reports.DSN_ENV] = DSN
+        self.assertEqual(error_reports.dsn(), DSN)
 
     def test_a_build_ignores_the_env_file(self):
         sys.frozen = True
-        sys._MEIPASS = str(self._bundle)
-        error_reports.ENV_FILE.write_text(f"{error_reports.DSN_ENV}={_DSN}",
+        sys._MEIPASS = str(self.bundle)
+        error_reports.ENV_FILE.write_text(f"{error_reports.DSN_ENV}={DSN}",
                                           encoding="utf-8")
         self.assertEqual(error_reports.dsn(), "")
 
     def test_an_address_without_the_client_offers_nothing(self):
         # A player venv built from requirements-player.txt before it named
         # sentry-sdk: the switch would be there and do nothing.
-        os.environ[error_reports.DSN_ENV] = _DSN
+        os.environ[error_reports.DSN_ENV] = DSN
         # Only this one entry: patch.dict(sys.modules) clears the whole table
         # on the way out, under whatever thread is importing at that moment.
         saved = sys.modules.get("sentry_sdk")
@@ -98,12 +98,12 @@ class DsnTest(unittest.TestCase):
 class ApplyTest(unittest.TestCase):
 
     def setUp(self):
-        dsn = mock.patch.object(error_reports, "dsn", return_value=_DSN)
+        dsn = mock.patch.object(error_reports, "dsn", return_value=DSN)
         dsn.start()
         self.addCleanup(dsn.stop)
         self.init = mock.patch("sentry_sdk.init").start()
         self.addCleanup(mock.patch.stopall)
-        error_reports._active = False
+        error_reports.active = False
 
     def test_off_unless_the_user_switched_it_on(self):
         self.assertFalse(error_reports.apply_settings({}))
@@ -117,7 +117,7 @@ class ApplyTest(unittest.TestCase):
     def test_on_with_an_address_starts_the_client(self):
         self.assertTrue(error_reports.apply_settings({"error_reports": True}))
         kw = self.init.call_args.kwargs
-        self.assertEqual(kw["dsn"], _DSN)
+        self.assertEqual(kw["dsn"], DSN)
         self.assertFalse(kw["send_default_pii"])
         self.assertFalse(kw["include_local_variables"])
         self.assertEqual(kw["server_name"], "")
@@ -245,8 +245,8 @@ class RealClientTest(unittest.TestCase):
                             if i.headers.get("type") == "event")
 
         real_init = sentry_sdk.init
-        error_reports._active = False
-        with mock.patch.object(error_reports, "dsn", return_value=_DSN), \
+        error_reports.active = False
+        with mock.patch.object(error_reports, "dsn", return_value=DSN), \
                 mock.patch("sentry_sdk.init",
                            lambda **kw: real_init(**{**kw, "transport": _Keep})):
             self.assertTrue(error_reports.apply_settings({"error_reports": True}))
@@ -272,8 +272,8 @@ class TrustTest(unittest.TestCase):
 
         import sentry_sdk
 
-        error_reports._active = False
-        with mock.patch.object(error_reports, "dsn", return_value=_DSN):
+        error_reports.active = False
+        with mock.patch.object(error_reports, "dsn", return_value=DSN):
             error_reports.apply_settings({"error_reports": True})
             try:
                 options = sentry_sdk.get_client().transport._get_pool_options()
@@ -290,13 +290,13 @@ class TrustTest(unittest.TestCase):
 
 # The real address, from the variable (the GitHub secret in CI) or the repo's
 # git-ignored .env — read before any test above patches either.
-_LIVE_DSN = error_reports.dsn()
+LIVE_DSN = error_reports.dsn()
 # Every run of it is one event in GlitchTip, so it runs only when asked for.
 LIVE_SWITCH = "DANCEPLAYLIST_LIVE_TESTS"
 
 
 @unittest.skipUnless(os.environ.get(LIVE_SWITCH) == "1", f"{LIVE_SWITCH}=1 not set")
-@unittest.skipUnless(_LIVE_DSN, f"no {error_reports.DSN_ENV} in the environment or .env")
+@unittest.skipUnless(LIVE_DSN, f"no {error_reports.DSN_ENV} in the environment or .env")
 class LiveServerTest(unittest.TestCase):
     """One real event to the real GlitchTip project, through the same apply()
     the app calls. Tagged test=unittest so it can be told apart there."""
@@ -313,8 +313,8 @@ class LiveServerTest(unittest.TestCase):
             statuses.append(response.status)
             return response
 
-        error_reports._active = False
-        with mock.patch.object(error_reports, "dsn", return_value=_LIVE_DSN), \
+        error_reports.active = False
+        with mock.patch.object(error_reports, "dsn", return_value=LIVE_DSN), \
                 mock.patch.object(HttpTransport, "_request", _request):
             self.assertTrue(error_reports.apply_settings({"error_reports": True}))
             try:

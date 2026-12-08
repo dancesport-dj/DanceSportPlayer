@@ -39,6 +39,8 @@ class _Worker:
         self.key = key if key is not None else str(path)
         self.done = self._Sig()
         self.error = self._Sig()
+        self.finished = self._Sig()
+        self.deleteLater = lambda: None
         self.cancelled = False
 
     def start(self):
@@ -69,19 +71,19 @@ class SkipReprobesTest(unittest.TestCase):
         from PySide6.QtCore import QSettings
         from PySide6.QtWidgets import QApplication
 
-        cls._settings_dir = tempfile.mkdtemp(prefix="dp_skip_reprobe_qs_")
+        cls.settings_dir = tempfile.mkdtemp(prefix="dp_skip_reprobe_qs_")
         QSettings.setDefaultFormat(QSettings.Format.IniFormat)
         QSettings.setPath(QSettings.Format.IniFormat,
-                          QSettings.Scope.UserScope, cls._settings_dir)
+                          QSettings.Scope.UserScope, cls.settings_dir)
         cls.app = QApplication.instance() or QApplication([])
 
         cls.gui = stub_window_startup(cls)
 
     def setUp(self):
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()   # closeEvent blocks a plain close()
+        self.win.loading_dlg.accept()   # closeEvent blocks a plain close()
         self.addCleanup(reap_widget, self.win)
-        self.win._library.cache = _Cache()
+        self.win.library.cache = _Cache()
         self.win._pv = lambda key: True if key == "loudness" else 0
         _Worker.started = []
         patches = [
@@ -97,10 +99,10 @@ class SkipReprobesTest(unittest.TestCase):
 
     def test_the_next_title_gets_its_own_silence_probe(self):
         self.win._ensure_silences(self.skipped)
-        first = self.win._silence_worker
+        first = self.win.silence_worker
         self.win._ensure_silences(self.next)
         self.assertTrue(first.cancelled)
-        self.assertEqual(self.win._silence_worker.path, self.next)
+        self.assertEqual(self.win.silence_worker.path, self.next)
         self.assertEqual(len(_Worker.started), 2)
 
     def test_the_same_title_again_is_not_probed_twice(self):
@@ -114,7 +116,7 @@ class SkipReprobesTest(unittest.TestCase):
         skip until the app restarted."""
         key = str(self.skipped)
         self.win._on_silence_error(key, "Permission denied")
-        self.assertIsNone(self.win._silences.get(key))
+        self.assertIsNone(self.win.silences.get(key))
         self.win._ensure_silences(self.skipped)
         self.assertEqual(len(_Worker.started), 1)
 
@@ -122,19 +124,19 @@ class SkipReprobesTest(unittest.TestCase):
         key = str(self.skipped)
         self.win._on_silence_error(key, "Invalid data found")
         self.win._on_silence_error(key, "Invalid data found")
-        self.assertEqual(self.win._silences[key], [])
+        self.assertEqual(self.win.silences[key], [])
         self.win._ensure_silences(self.skipped)
         self.assertEqual(_Worker.started, [])
 
     def test_the_next_title_gets_its_own_level(self):
         self.win._await_loudness(self.skipped, False)
-        first = self.win._lufs_worker
+        first = self.win.lufs_worker
         self.assertTrue(self.win._await_loudness(self.next, True))
         self.assertTrue(first.cancelled)
-        self.assertEqual(self.win._lufs_worker.path, self.next)
-        self.assertEqual(self.win._lufs_pending, self.next)
+        self.assertEqual(self.win.lufs_worker.path, self.next)
+        self.assertEqual(self.win.lufs_pending, self.next)
         # Drop the wait, or its timer fires into a torn-down window later.
-        self.win._lufs_pending = None
+        self.win.lufs_pending = None
 
     def test_a_measurement_already_running_for_it_is_kept(self):
         self.win._await_loudness(self.next, False)     # the pause's preload
@@ -142,7 +144,7 @@ class SkipReprobesTest(unittest.TestCase):
         self.assertTrue(self.win._await_loudness(self.next, True))
         self.assertFalse(_Worker.started[0].cancelled)
         self.assertEqual(len(_Worker.started), 1)
-        self.win._lufs_pending = None   # or its timer fires into a torn-down window
+        self.win.lufs_pending = None   # or its timer fires into a torn-down window
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 """Tests for which Paso Dobles the 🐂 batch analysis actually decodes
-(gui.workers.PdHighlightAnalyzer.select_todo)."""
+(gui.workers.PdHighlightAnalyzer._select_todo)."""
 import os
 import tempfile
 import unittest
@@ -12,7 +12,7 @@ def _analyzer():
     # that resolve the GUI state files at import time.
     os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                           tempfile.mkdtemp(prefix="dp_pda_"))
-    from gui.workers import PdHighlightAnalyzer
+    from gui.analysis_workers import PdHighlightAnalyzer
     return PdHighlightAnalyzer
 
 
@@ -35,7 +35,7 @@ class PdAnalyzeSelectionTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.select = staticmethod(_analyzer().select_todo)
+        cls.select = staticmethod(_analyzer()._select_todo)
         cls.cache = _FakeCache()
 
     def test_normal_run_only_fills_the_gaps(self):
@@ -60,7 +60,7 @@ class PdAnalyzeFailureTest(unittest.TestCase):
     def test_a_failed_decode_is_not_stored(self):
         cache = mock.Mock()
         pass_ = _analyzer()(cache, [_FakeCache.NEW])
-        with mock.patch("gui.workers.detect_pd_highlights", return_value=None):
+        with mock.patch("gui.analysis_workers.detect_pd_highlights", return_value=None):
             self.assertFalse(pass_.measure(_FakeCache.NEW))
         cache.put_pd_highlights.assert_not_called()
 

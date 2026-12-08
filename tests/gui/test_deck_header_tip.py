@@ -31,16 +31,16 @@ class DeckHeaderTipTest(unittest.TestCase):
     def setUpClass(cls):
         from PySide6.QtCore import QSettings
 
-        cls._qs_dir = tempfile.mkdtemp(prefix="dp_header_tip_qs_")
+        cls.qs_dir = tempfile.mkdtemp(prefix="dp_header_tip_qs_")
         QSettings.setDefaultFormat(QSettings.Format.IniFormat)
         QSettings.setPath(QSettings.Format.IniFormat,
-                          QSettings.Scope.UserScope, cls._qs_dir)
+                          QSettings.Scope.UserScope, cls.qs_dir)
         cls.app = QApplication.instance() or QApplication([])
         cls.gui = stub_window_startup(cls, {"app_mode": "both"})
 
     def setUp(self):
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()   # closeEvent blocks a plain close()
+        self.win.loading_dlg.accept()   # closeEvent blocks a plain close()
         self.addCleanup(reap_widget, self.win)
         self.win.show()
         self.win._on_table_focused(self.win._deckset.tableA)

@@ -8,10 +8,12 @@ were two copies of the same forty lines. They are one method now, so what one
 of them can do the other can too, and a piece of the session that comes back in
 a fresh start comes back in an undo. Both are asked here, over the same env.
 """
+import json
 import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 # Offscreen BEFORE any QApplication exists, and state files into a temp dir (the
 # gui modules resolve those at import time — see test_gui_smoke.py).
@@ -25,6 +27,7 @@ import dancesport_gui as gui
 from gui import dialogs
 from gui.window import main_restore
 from planner.models import MusicEntry
+from planner.music import paths
 from tests.qt_test_support import reap_widget, stub_window_startup
 
 # A session with no tracks in it: everything below is about the state AROUND the
@@ -51,7 +54,7 @@ class _WindowCase(unittest.TestCase):
 
     def _win(self):
         win = gui.MainWindow()
-        win._loading_dlg.accept()      # closeEvent blocks a plain close()
+        win.loading_dlg.accept()      # closeEvent blocks a plain close()
         self.addCleanup(reap_widget, win)
         return win
 
@@ -67,10 +70,10 @@ class RestoreEnvTest(_WindowCase):
         self.assertEqual(self.win._deckset.deck_count, 4)
 
     def test_the_wishlist_view_comes_back(self):
-        self.assertEqual(self.win._wish_state, 2)
+        self.assertEqual(self.win.wish_state, 2)
 
     def test_the_competition_name_on_the_day_tab_comes_back(self):
-        self.assertEqual(self.win._day_tab_title, "Herbstpokal")
+        self.assertEqual(self.win.day_tab_title, "Herbstpokal")
 
     def test_every_renamed_list_comes_back_named(self):
         """A deck, a 📅 day deck and a wishlist — three different lists reached
@@ -101,7 +104,7 @@ class ReaderParityTest(_WindowCase):
         self.addCleanup(setattr, main_restore, "load_autosave",
                         main_restore.load_autosave)
         main_restore.load_autosave = lambda: dict(ENV)
-        win._library.lib = win._library.lib or object()   # the restore is skipped without one
+        win.library.lib = win.library.lib or object()   # the restore is skipped without one
         win._restore_playlist()
         return win
 
@@ -119,8 +122,8 @@ class ReaderParityTest(_WindowCase):
     def test_both_readers_bring_back_the_same_views(self):
         for win in (self._restored(), self._applied()):
             self.assertEqual(win._deckset.deck_count, 4)
-            self.assertEqual(win._wish_state, 2)
-            self.assertEqual(win._day_tab_title, "Herbstpokal")
+            self.assertEqual(win.wish_state, 2)
+            self.assertEqual(win.day_tab_title, "Herbstpokal")
 
     def test_an_undo_to_a_session_without_wishlists_shows_one(self):
         """The undo reader has no "unsaid means unchanged": an env that says
@@ -128,7 +131,7 @@ class ReaderParityTest(_WindowCase):
         win = self._win()
         win._set_wish_state(3)
         win._apply_env({"deck_count": 1})
-        self.assertEqual(win._wish_state, 1)
+        self.assertEqual(win.wish_state, 1)
 
     def test_a_startup_from_a_file_that_says_nothing_leaves_the_view_alone(self):
         """A pre-wish_state autosave must not blow the wishlists away."""
@@ -137,9 +140,9 @@ class ReaderParityTest(_WindowCase):
         self.addCleanup(setattr, main_restore, "load_autosave",
                         main_restore.load_autosave)
         main_restore.load_autosave = lambda: {"deck_count": 1}
-        win._library.lib = win._library.lib or object()
+        win.library.lib = win.library.lib or object()
         win._restore_playlist()
-        self.assertEqual(win._wish_state, 3)
+        self.assertEqual(win.wish_state, 3)
 
 
 class EmptyDayTabTest(_WindowCase):
@@ -151,7 +154,7 @@ class EmptyDayTabTest(_WindowCase):
         win = self._win()
         win._deckset.deck_count = 4
         win._set_day_tab_title("Herbstpokal")
-        win._day_tab_keep = True
+        win.day_tab_keep = True
         win._apply_deck_view()
         return win
 
@@ -173,19 +176,19 @@ class EmptyDayTabTest(_WindowCase):
                         main_restore.load_autosave)
         main_restore.load_autosave = lambda: dict(env)
         started = self._win()
-        started._library.lib = started._library.lib or object()
+        started.library.lib = started.library.lib or object()
         started._restore_playlist()
         undone = self._win()
         undone._apply_env(dict(env))
         for win in (started, undone):
-            self.assertTrue(win._grid.deck_tabs.isTabVisible(2))
-            self.assertEqual(win._grid.deck_tabs.tabText(2), "📅 Herbstpokal")
+            self.assertTrue(win.grid.deck_tabs.isTabVisible(2))
+            self.assertEqual(win.grid.deck_tabs.tabText(2), "📅 Herbstpokal")
 
     def test_a_snapshot_without_it_closes_the_tab(self):
         """An undo to a moment before the tab was opened takes it away again."""
         win = self._opened()
         win._apply_env(dict(ENV))
-        self.assertFalse(win._grid.deck_tabs.isTabVisible(2))
+        self.assertFalse(win.grid.deck_tabs.isTabVisible(2))
 
 
 HERE = r"F:\my music\tanzcds\WW\Mondschein.mp3"
@@ -214,7 +217,7 @@ class IncompleteRestoreTest(_WindowCase):
         dialogs.AUTOSAVE.write(env)
         self.before = dialogs.AUTOSAVE.path.read_bytes()
         win = self._win()
-        win._library.lib = win._library.lib or object()
+        win.library.lib = win.library.lib or object()
         win._resolve_entry = resolve
         win._restore_playlist()
         return win
@@ -223,6 +226,73 @@ class IncompleteRestoreTest(_WindowCase):
         win = self._launch({"version": 4, "wishlist": [HERE, GONE]})
         win._autosave_playlist()          # the first edit after the launch
         self.assertEqual(self.kept.read_bytes(), self.before)
+
+    def test_tracks_found_in_the_moved_library_are_not_called_lost(self):
+        """Review 2026-12-07: the check compared the saved paths with the
+        paths they came back under, so after a library move every track was
+        "not found" and the session was kept aside for nothing."""
+        moved = r"Q:\new home\WW\Mondschein.mp3"
+
+        class _Lib:
+            def entry_for(self, path, cache, require_file=True):
+                return (MusicEntry(path=Path(path), title="Mondschein", dance="WW", bpm=None)
+                        if str(path) == moved else None)
+
+        dialogs.AUTOSAVE.write({"version": 4, "wishlist": [HERE]})
+        win = self._win()
+        win.library.lib = win.library.lib or object()
+        win.library.resolver = _Lib
+        with mock.patch.object(main_restore, "resolve_file",
+                               lambda path, _settings: Path(moved) if path == HERE else None):
+            win._restore_playlist()
+        self.assertEqual(win._build_env()["wishlist"], [moved])
+        self.assertFalse(self.kept.exists())
+
+    def _message_for_lost(self, lost):
+        def resolve(path):
+            return None if path == lost else _found_unless_gone(path)
+        win = self._launch({"version": 4, "wishlist": [HERE, lost]}, resolve=resolve)
+        return win.statusBar().currentMessage()
+
+    def test_tracks_lost_on_a_drive_that_is_there_are_not_blamed_on_the_drive(self):
+        """Deleted files and another PC's paths were all put down to an
+        unplugged music drive."""
+        lost = str(Path(tempfile.gettempdir()) / "deleted since" / "Weg.mp3")
+        message = self._message_for_lost(lost)
+        self.assertIn("1 saved track", message)
+        self.assertNotIn("drive", message)
+
+    def test_tracks_lost_on_a_drive_that_is_gone_ask_for_the_drive(self):
+        letter = next(c for c in "QRSTUVWXYZ" if not Path(f"{c}:\\").exists())
+        message = self._message_for_lost(f"{letter}:\\music\\Weg.mp3")
+        self.assertIn("1 saved track", message)
+        self.assertIn("drive", message)
+
+    def test_a_number_where_a_track_was_saved_does_not_stop_the_start(self):
+        """A damaged autosave with a number in place of a path: the lost-track
+        message took it for a path, raised outside the restore's guard, and
+        the window stayed behind the splash (test_state_files_fuzz).
+
+        Version 1 is the one-playlist file, so deck_a does not come back and
+        both of its entries count as lost."""
+        grid = {"0": {"0": HERE, "1": -3.8e184}}
+        win = self._launch({"version": 1, "deck_a": {
+            "mode": "Favorites", "style": "Standard", "dances": ["LW", "WW"],
+            "rounds": [{"name": "Vorrunde", "heats": 1, "grid": grid}]}})
+        self.assertIn("2 saved track", win.statusBar().currentMessage())
+        self.assertEqual(self.kept.read_bytes(), self.before)
+
+    def test_a_number_where_the_mode_was_saved_does_not_stop_the_start(self):
+        """A damaged autosave with a huge number as the deck's mode: the mode
+        combo's findData raised OverflowError and the window stayed behind
+        the splash (test_state_files_fuzz)."""
+        win = self._launch({"version": 4, "deck_a": {
+            "mode": "Favorites", "ui_mode": 9_223_388_746_743_283_712,
+            "style": "Latin", "dance_class": "S", "age": "Hauptgruppe",
+            "dances": ["SA", "CC"],
+            "rounds": [{"name": "Vorrunde", "heats": 1, "grid": {"0": {"0": HERE}}}]}})
+        win._show_deck_ctx(win._deckset.table)
+        self.assertEqual(win.cfg.mode_combo.currentData(), "Favorites")
 
     def test_a_second_incomplete_restore_does_not_overwrite_the_first_copy(self):
         """The first copy is the full session. The desk the first launch wrote
@@ -250,12 +320,69 @@ class IncompleteRestoreTest(_WindowCase):
         self.assertEqual(list(self.kept.parent.glob(self.kept.stem + "*.json")),
                          [self.kept])
 
+    def test_only_the_newest_kept_sessions_stay(self):
+        """Every launch with tracks missing kept one more copy, and none was
+        ever removed: they piled up beside the autosave."""
+        pattern = self.kept.stem + "*.json"
+        self.addCleanup(lambda: [p.unlink(missing_ok=True)
+                                 for p in self.kept.parent.glob(pattern)])
+        sessions = [{"version": 4, "note": n} for n in range(dialogs.KEPT_RESTORE_COPIES + 3)]
+        for age, env in enumerate(sessions):
+            dialogs.AUTOSAVE.write(env)
+            stamp = 1_700_000_000 + age * 60      # copy2 carries the autosave's time
+            os.utime(dialogs.AUTOSAVE.path, (stamp, stamp))
+            dialogs.keep_autosave_copy()
+        left = sorted(json.loads(p.read_text(encoding="utf-8"))["note"]
+                      for p in self.kept.parent.glob(pattern))
+        newest = [env["note"] for env in sessions[-dialogs.KEPT_RESTORE_COPIES:]]
+        self.assertEqual(left, newest)
+
     def test_an_autosave_of_an_unknown_version_is_kept_aside(self):
         """A newer build's file is not restored, and the first edit would write
         the default desk over it."""
         win = self._launch({"version": 99, "wishlist": [HERE]})
         win._autosave_playlist()
         self.assertEqual(self.kept.read_bytes(), self.before)
+
+    def test_one_bad_part_does_not_cost_the_rest_of_the_desk(self):
+        """Review 2026-11-29: a round without a name raised out of deck A's
+        restore and everything after it (the wishlists, the names, the views)
+        stayed empty; the next edit then wrote the thinned desk."""
+        win = self._launch({
+            "version": 4,
+            "deck_a": {"mode": "Favorites", "style": "Standard", "dances": ["LW"],
+                       "rounds": [{"heats": 1, "grid": {}}]},
+            "wishlist": [HERE],
+            "names": {"deck_b": 5, "wishlist": "Wünsche"},
+            "m3u_paths": {"deck_a": 5},
+            "wish_state": "x"})
+        self.assertEqual(win._build_env()["wishlist"], [HERE])
+        self.assertEqual(win.deck(win._deckset.wishlists[0]).name, "Wünsche")
+        self.assertEqual(self.kept.read_bytes(), self.before)
+
+    def test_a_saved_playlist_file_must_be_a_local_m3u(self):
+        """Review 2026-11-29: a deck's file is where "save to its file"
+        writes, and a hand-edited or foreign autosave could point it at any
+        file, or at someone else's share."""
+        win = self._launch({
+            "version": 4, "wishlist": [HERE],
+            "m3u_paths": {"deck_a": r"C:\lists\a.m3u", "deck_b": r"C:\app\run.py",
+                          "deck_c": r"\\evil\share\c.m3u", "deck_d": 5,
+                          "wishlist": r"C:\lists\w.m3u8"}})
+        decks = win._deckset.decks
+        self.assertEqual(decks[0].m3u_path, Path(r"C:\lists\a.m3u"))
+        self.assertEqual([t.m3u_path for t in decks[1:4]], [None, None, None])
+        self.assertEqual(win._deckset.wishlists[0].m3u_path, Path(r"C:\lists\w.m3u8"))
+        self.assertEqual(win._build_env()["wishlist"], [HERE])
+
+    def test_a_playlist_file_on_the_users_own_share_is_kept(self):
+        own = r"\\nas\music\lists\a.m3u"
+        self.addCleanup(setattr, paths, "own_shares", paths.own_shares)
+        with mock.patch.object(gui, "set_own_shares", lambda settings: paths.set_own_shares(
+                {**settings, "library_dir": r"\\nas\music"})):
+            win = self._launch({"version": 4, "wishlist": [HERE],
+                                "m3u_paths": {"deck_a": own}})
+        self.assertEqual(win._deckset.decks[0].m3u_path, Path(own))
 
     def test_a_complete_restore_keeps_no_copy(self):
         win = self._launch({"version": 4, "wishlist": [HERE]})
@@ -284,20 +411,20 @@ class DamagedRestoreTest(_WindowCase):
     def _launch(self, env):
         dialogs.AUTOSAVE.write(env)
         win = self._win()
-        win._library.lib = win._library.lib or object()
+        win.library.lib = win.library.lib or object()
         win._resolve_entry = _found_unless_gone
         win._restore_playlist()
         return win
 
     def test_a_file_with_wrong_containers_does_not_stop_the_start(self):
-        win = self._launch({"version": 4, "deck_a": {"rounds": "oops"},
+        win = self._launch({"version": 1, "deck_a": {"rounds": "oops"},
                             "warmup": ["a"], "wishlist": "abc"})
-        self.assertFalse(win._restoring)
+        self.assertFalse(win.restoring)
 
     def test_a_desk_that_cannot_be_written_down_is_not_blamed_on_the_drive(self):
         dialogs.AUTOSAVE.write({"version": 4, "wishlist": [HERE]})
         win = self._win()
-        win._library.lib = win._library.lib or object()
+        win.library.lib = win.library.lib or object()
         win._resolve_entry = _found_unless_gone
         win._build_env = lambda: None
         win._restore_playlist()
@@ -330,6 +457,19 @@ class DamagedRestoreTest(_WindowCase):
         self.assertEqual(self.kept.read_bytes(), on_disk)
         self.assertIn(self.kept.name, win.statusBar().currentMessage())
 
+    def test_a_snapshot_that_came_back_in_part_says_so_and_keeps_the_file(self):
+        """A part the undo could not bring back was dropped without a word,
+        the good snapshot went to disk and the next edit wrote the thinned
+        desk over it."""
+        win = self._win()
+        dialogs.AUTOSAVE.write({"version": 4, "wishlist": [HERE]})
+        on_disk = dialogs.AUTOSAVE.path.read_bytes()
+        win._restore_env = lambda *a, **k: ["deck_b"]
+        self.assertFalse(win._apply_env({"version": 4, "wishlist": [GONE]}))
+        self.assertEqual(dialogs.AUTOSAVE.path.read_bytes(), on_disk)
+        self.assertEqual(self.kept.read_bytes(), on_disk)
+        self.assertIn("deck_b", win.statusBar().currentMessage())
+
     def test_a_snapshot_that_applies_keeps_nothing_aside(self):
         self.assertTrue(self._win()._apply_env(dict(ENV)))
         self.assertFalse(self.kept.exists())
@@ -339,11 +479,11 @@ class DamagedRestoreTest(_WindowCase):
 
     def test_a_failed_undo_steps_the_timeline_back_and_toasts_no_success(self):
         win = self._win()
-        win._undo_timeline.seed({"v": 1})
-        win._undo_timeline.push({"v": 2})
+        win.undo_timeline.seed({"v": 1})
+        win.undo_timeline.push({"v": 2})
         win._apply_env = lambda env: False
         win._undo()
-        self.assertEqual(win._undo_timeline.current, {"v": 2})
+        self.assertEqual(win.undo_timeline.current, {"v": 2})
         self.assertNotIn("Undo", win.statusBar().currentMessage())
 
 
@@ -367,7 +507,7 @@ class ResolveOnceTest(_WindowCase):
     def test_a_path_named_twice_in_one_env_is_resolved_once(self):
         win = self._win()
         lib = _CountingLibrary()
-        win._library.lib = lib
+        win.library.lib = lib
         win._restore_env({"wishlist": [HERE, GONE], "wishlist2": [HERE, GONE],
                           "warmup": {"paths": [HERE]}})
         self.assertEqual(sorted(lib.asked), sorted([HERE, GONE]))
@@ -376,12 +516,38 @@ class ResolveOnceTest(_WindowCase):
         """Only within one restore: a file re-tagged in between must show it."""
         win = self._win()
         lib = _CountingLibrary()
-        win._library.lib = lib
+        win.library.lib = lib
         win._restore_env({"wishlist": [HERE]})
         win._restore_env({"wishlist": [HERE]})
         self.assertEqual(lib.asked, [HERE, HERE])
         win._resolve_entry(HERE)
         self.assertEqual(lib.asked, [HERE, HERE, HERE])
+
+
+class UndoDeckModeTest(_WindowCase):
+
+    def test_an_empty_deck_keeps_its_mode_through_an_undo(self):
+        """Review 2026-11-29: an undo blanks every deck back to 🔒 static and
+        only the startup replayed the 🔓/✋ of a deck that holds nothing, so
+        any Ctrl+Z, and the undo of the toggle itself, lost it."""
+        win = self._win()
+        deck_c = win._deckset.decks[2]
+        deck_c.enter_dynamic(win._current_capacity())
+        env = win._build_env()
+        self.assertEqual(env["deck_modes"]["deck_c"], "dynamic")
+        win._apply_env(env)
+        self.assertEqual(win._deck_own_mode(deck_c), "dynamic")
+
+    def test_the_deck_in_focus_stays_the_one_worked_on(self):
+        """Review 2026-11-29: every undo made deck A the deck Generate and the
+        settings work on, while Ctrl+S and Clear still went to the list in
+        focus: two decks answered to "this one"."""
+        win = self._win()
+        deck_c = win._deckset.decks[2]
+        win._on_table_focused(deck_c)
+        win._apply_env(win._build_env())
+        self.assertIs(win._deckset.table, deck_c)
+        self.assertIs(win.focused_table, deck_c)
 
 
 def _song(name, dance="CC"):
@@ -406,18 +572,18 @@ class UndoKeepsPlayingTest(_WindowCase):
         # Cha Two plays from deck A; then deck B gets the edit that is undone.
         self.playing = Path(r"C:\music\CC\Cha Two.mp3")
         win._playback.path = self.playing
-        self.a._current_play_row = self._row_of(self.a, "Cha Two")
+        self.a.current_play_row = self._row_of(self.a, "Cha Two")
         self.b.load_player_list([_song("Samba", "SA")], "Next", play_cb=None)
         self.calls = []
         win._play_or_stop = lambda path, *a, **kw: self.calls.append(path)
 
     @staticmethod
     def _row_of(table, title):
-        return next(r for r, m in table._row_meta.numbered()
+        return next(r for r, m in table.row_meta.numbered()
                     if m.entry is not None and m.entry.title == title)
 
     def _marked(self, table):
-        m = table._row_meta.at(table._current_play_row)
+        m = table.row_meta.at(table.current_play_row)
         return m.entry.title if m is not None and m.entry else None
 
     def test_the_music_is_not_stopped(self):
@@ -431,7 +597,7 @@ class UndoKeepsPlayingTest(_WindowCase):
 
     def test_the_undo_brought_back_the_other_deck(self):
         self.win._apply_env(self.env)
-        self.assertEqual([m.entry.title for _, m in self.b._row_meta.numbered()
+        self.assertEqual([m.entry.title for _, m in self.b.row_meta.numbered()
                           if m.entry is not None], ["Rumba"])
 
     def test_a_wishlist_keeps_its_marker_too(self):
@@ -441,11 +607,27 @@ class UndoKeepsPlayingTest(_WindowCase):
         env = win._build_env()
         # Jive now plays from the wishlist: the player is on it, deck A is idle.
         win._playback.path = Path(r"C:\music\JV\Jive.mp3")
-        self.a._current_play_row = -1
-        wl._current_play_row = self._row_of(wl, "Jive")
+        self.a.current_play_row = -1
+        wl.current_play_row = self._row_of(wl, "Jive")
         win._apply_env(env)
         self.assertEqual(self.calls, [])
         self.assertEqual(self._marked(wl), "Jive")
+
+    def test_swapping_two_wishlists_keeps_the_music_and_its_marker(self):
+        """Review 2026-11-29: the swap reloaded the playing wishlist with the
+        other one's titles, the title left its list and the music stopped;
+        the list it moved to had no marker on it."""
+        win = self.win
+        one, two = win._deckset.wishlists[:2]
+        one.load_wishlist([_song("Jive", "JV")], play_cb=None, suggester=None)
+        two.load_wishlist([_song("Samba", "SA")], play_cb=None, suggester=None)
+        win._playback.path = Path(r"C:\music\JV\Jive.mp3")
+        self.a.current_play_row = -1
+        one.current_play_row = self._row_of(one, "Jive")
+        win._swap_wishlists(one, two)
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self._marked(two), "Jive")
+        self.assertEqual(self._marked(one), None)
 
     def test_a_snapshot_without_the_title_stops_it(self):
         """The rule of every other reload: a title gone from its deck stops."""
@@ -457,9 +639,9 @@ class UndoKeepsPlayingTest(_WindowCase):
         """Del on a deck without a play callback empties the slot but keeps the
         cursor on it: the row is there, its title is not."""
         row = self._row_of(self.a, "Cha Two")
-        self.a._row_meta.at(row).entry = None
+        self.a.row_meta.at(row).entry = None
         self.win._apply_env(self.env)
-        self.assertEqual([m.entry.title for _, m in self.b._row_meta.numbered()
+        self.assertEqual([m.entry.title for _, m in self.b.row_meta.numbered()
                           if m.entry is not None], ["Rumba"])
 
 

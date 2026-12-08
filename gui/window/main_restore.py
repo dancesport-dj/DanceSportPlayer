@@ -4,10 +4,13 @@ Split off gui/window/main_persist.py as a MainWindow mixin — the reading half 
 serialize/restore pair, one deck kind at a time (grid, favorites, running order,
 theme list).
 """
+import logging
+from collections import Counter
 from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from gui.decks.deck_snapshot import grid_columns
 from gui.dialogs import (  # auto-resolved
     keep_autosave_copy,
     load_autosave,
@@ -18,6 +21,7 @@ from gui.dialogs import (  # auto-resolved
 from gui.table.playlist_table import (  # auto-resolved
     PlaylistTable,
 )
+from gui.table.table_load import DeckCarry, HeatGrid
 from gui.window.session_env import (
     ALL_DECK_KEYS,
     WISH_KEYS,
@@ -26,18 +30,54 @@ from gui.window.session_env import (
 from planner import i18n
 from planner.generate.suggester import PlaylistSuggester
 from planner.models import MusicEntry, RoundConfig, RoundTier, Strategy
-from planner.music.paths import resolve_file
+from planner.music.paths import is_foreign_network, resolve_file
+from planner.playlist.playlist_text import PLAYLIST_SUFFIXES
 
 if TYPE_CHECKING:
     from gui.window.hosts import MainWindowHost
 else:
     MainWindowHost = object
 
+log = logging.getLogger("dancesport.gui.restore")
+
+
+def _lost_tracks_message(lost) -> str:
+    """How many saved tracks did not come back. The drive is named only when
+    every one of them sits on a drive that is not there: deleted files and
+    another PC's paths are lost for reasons of their own. A damaged file can
+    hold a number where a path was: it counts, but names no drive."""
+    message = i18n.t("⚠  %d saved track(s) not found.") % sum(lost.values())
+    anchors = {Path(p).anchor for p in lost if isinstance(p, str)}
+    if anchors and all(a and not Path(a).exists() for a in anchors):
+        message += " " + i18n.t("Is the music drive plugged in?")
+    return message
+
+
+def _as_resolved(saved: Counter, memo: dict) -> Counter:
+    """The saved tracks under the paths the restore found them at: a library
+    that moved brings a track back under a new path, which is no lost track."""
+    out: Counter = Counter()
+    for path, count in saved.items():
+        entry = memo.get(path) if isinstance(path, str) else None
+        out[str(entry.path) if entry is not None else path] += count
+    return out
+
+
+def _saved_m3u_path(value) -> Path | None:
+    """A list's own playlist file from the autosave, or None. It is where
+    "save to its file" writes, so a hand-edited or foreign autosave must not
+    aim it at another kind of file or at someone else's share."""
+    if not isinstance(value, str) or is_foreign_network(value):
+        return None
+    path = Path(value)
+    return path if path.suffix.lower() in PLAYLIST_SUFFIXES else None
+
+
 class RestoreMixin(MainWindowHost):
     """📥 Putting a saved environment back into the decks."""
 
     def _restore_env(self, data: dict, *, deck_modes: bool = False,
-                     wish_default: bool = False):
+                     wish_default: bool = False) -> list[str]:
         """Put one saved env back on the desk: sixteen decks, the 📅 tab title,
         four wishlists, the Eintanzen panel, every custom title, the deck view
         and the wishlist view.
@@ -50,66 +90,103 @@ class RestoreMixin(MainWindowHost):
         🔒/🔓/✋ toggle of a deck that came back empty is replayed by hand
         (`deck_modes`). An undo step is the whole truth about one moment, so a
         missing wishlist view there means "one wishlist" (`wish_default`), not
-        "keep whatever is on screen"."""
+        "keep whatever is on screen".
+
+        Returns the names of the parts that could not come back."""
         # The Eintanzen panel and the wishlists name a deck's titles again, and
         # a title outside the library is rebuilt from its file on every resolve.
-        self._library.restore_memo = {}
+        # A caller that set a memo of its own keeps it, to read afterwards.
+        if self.library.restore_memo is not None:
+            return self._restore_env_body(data, deck_modes, wish_default)
+        self.library.restore_memo = {}
         try:
-            self._restore_env_body(data, deck_modes, wish_default)
+            return self._restore_env_body(data, deck_modes, wish_default)
         finally:
-            self._library.restore_memo = None
+            self.library.restore_memo = None
 
-    def _restore_env_body(self, data: dict, deck_modes: bool, wish_default: bool):
-        for key, table in zip(ALL_DECK_KEYS, self._deckset.decks + self._deckset.day_decks, strict=True):
+    def _restore_env_body(self, data: dict, deck_modes: bool,
+                          wish_default: bool) -> list[str]:
+        """Each part of the env comes back on its own: a damaged part is
+        logged and named in the result, and the parts after it still come
+        back. One bad round used to cost every wishlist, name and view."""
+        skipped = []
+
+        def part(name, restore, *args):
+            try:
+                restore(*args)
+            except Exception:
+                log.exception("📥 Saved part not restored: %s", name)
+                skipped.append(name)
+
+        all_decks = self._deckset.decks + self._deckset.day_decks
+        for key, table in zip(ALL_DECK_KEYS, all_decks, strict=True):
             if data.get(key):
-                self._restore_into_deck(table, data[key])
+                part(key, self._restore_into_deck, table, data[key])
         if deck_modes:
-            self._restore_deck_modes(data.get("deck_modes") or {})
-            self._restore_list_play(data.get("list_play") or {},
-                                    data.get("deck_advance") or {})
+            part("deck_modes", self._restore_deck_modes, data.get("deck_modes") or {})
+            part("list_play", self._restore_list_play, data.get("list_play") or {},
+                 data.get("deck_advance") or {})
+        part("tab titles", self._restore_tab_titles, data)
+        for key, tbl in zip(WISH_KEYS, self._deckset.wishlists, strict=True):
+            part(key, self._restore_wishlist, tbl, data.get(key) or [])
+        part("warmup", self._restore_warmup_state, data.get("warmup"))
+
+        self._restore_names(data.get("names") or {}, part)
+        self._restore_m3u_paths(data.get("m3u_paths") or {})
+
+        part("deck_count", self._restore_deck_view, data)
+        part("wish_state", self._restore_wish_view, data, wish_default)
+        self.set_active_table(self._deckset.tableA)
+        return skipped
+
+    def _restore_names(self, names: dict, part) -> None:
+        """Every custom deck and wishlist title, each as its own `part`."""
+        all_decks = self._deckset.decks + self._deckset.day_decks
+        for n, (key, table) in enumerate(zip(ALL_DECK_KEYS, all_decks, strict=True), start=1):
+            if names.get(key):
+                localize = localized_deck_name if table in self._deckset.decks else None
+                part(f"names.{key}", self._restore_name, table, n, names[key], localize)
+        for n, (key, table) in enumerate(zip(WISH_KEYS, self._deckset.wishlists,
+                                             strict=True), start=1):
+            if names.get(key):
+                part(f"names.{key}", self._restore_name, table, n, names[key],
+                     localized_wishlist_name)
+
+    def _restore_m3u_paths(self, files: dict) -> None:
+        """The playlist file each list was loaded from or saved to."""
+        tables = self._deckset.decks + self._deckset.day_decks + self._deckset.wishlists
+        for key, table in zip(ALL_DECK_KEYS + WISH_KEYS, tables, strict=True):
+            table.m3u_path = _saved_m3u_path(files.get(key))
+
+    def _restore_tab_titles(self, data: dict):
         self._set_day_tab_title(data.get("day_tab") or "")
         groups = data.get("group_tabs") or ["", ""]
         for second, title in enumerate(groups[:2]):
             self._set_group_tab_title(bool(second), title if isinstance(title, str) else "")
-        self._day_tab_keep = bool(data.get("day_tab_keep"))
+        self.day_tab_keep = bool(data.get("day_tab_keep"))
 
-        for key, tbl in zip(WISH_KEYS, self._deckset.wishlists, strict=True):
-            ents = [e for e in (self._resolve_entry(p)
-                                for p in (data.get(key) or [])) if e]
-            if ents:
-                tbl.load_wishlist(ents, play_cb=self._play_or_stop,
-                                  suggester=PlaylistSuggester(self._library.lib))
-        self._restore_warmup_state(data.get("warmup"))
+    def _restore_wishlist(self, table: PlaylistTable, paths: list):
+        ents = [e for e in (self._resolve_entry(p) for p in paths) if e]
+        if ents:
+            table.load_wishlist(ents, play_cb=self._play_or_stop,
+                                suggester=PlaylistSuggester(self.library.lib))
 
-        names = data.get("names") or {}
-        for n, (key, table) in enumerate(zip(ALL_DECK_KEYS,
-                                             self._deckset.decks + self._deckset.day_decks,
-                                             strict=True), start=1):
-            if names.get(key):
-                name = names[key]
-                if table in self._deckset.decks:
-                    name = localized_deck_name(n, name)
-                self._set_deck_name(table, name)
-        for n, (key, table) in enumerate(zip(WISH_KEYS, self._deckset.wishlists,
-                                             strict=True), start=1):
-            if names.get(key):
-                self._set_deck_name(table, localized_wishlist_name(n, names[key]))
-        files = data.get("m3u_paths") or {}
-        for key, table in zip(ALL_DECK_KEYS + WISH_KEYS,
-                              self._deckset.decks + self._deckset.day_decks + self._deckset.wishlists, strict=True):
-            table._m3u_path = Path(files[key]) if files.get(key) else None
+    def _restore_name(self, table: PlaylistTable, n: int, name: str, localize):
+        self.set_deck_name(table, localize(n, name) if localize else name)
 
+    def _restore_deck_view(self, data: dict):
         self._deckset.deck_count = self._env_deck_count(data)
         self._apply_deck_view()
+
+    def _restore_wish_view(self, data: dict, wish_default: bool):
+        grid = bool(data.get("wish_grid"))
         if "wish_state" in data:
-            self._set_wish_state(int(data.get("wish_state") or 0),
-                                 grid=bool(data.get("wish_grid")))
+            self._set_wish_state(int(data.get("wish_state") or 0), grid=grid)
         elif data.get("dual_wish") or data.get("wishlist2"):
             # Legacy snapshot: the boolean flag, or a 2nd wishlist's tracks.
-            self._set_wish_state(2, grid=bool(data.get("wish_grid")))
+            self._set_wish_state(2, grid=grid)
         elif wish_default:
-            self._set_wish_state(1, grid=bool(data.get("wish_grid")))
-        self._set_active_table(self._deckset.tableA)
+            self._set_wish_state(1, grid=grid)
 
     @staticmethod
     def _env_deck_count(data: dict) -> int:
@@ -135,40 +212,50 @@ class RestoreMixin(MainWindowHost):
 
         An undo mid-heat must not stop the floor: the title playing from a deck
         keeps running through the wipe, and the marker goes back onto it."""
+        # An edit's write still waiting goes first: run after the restore, it
+        # would put the state from before the restore back on disk.
+        self._flush_autosave()
         decks = self._deckset.decks + self._deckset.day_decks
         held = next((t for t in decks + self._deckset.wishlists
-                     if t._current_play_row >= 0), None)
+                     if t.current_play_row >= 0), None)
         if held is not None:
-            near = held._current_play_row
-            entry = held._row_meta.entry_at(near)
+            near = held.current_play_row
+            entry = held.row_meta.entry_at(near)
             if entry is None:   # a cursor left on a header or an emptied slot
                 held = None
             else:
                 path = entry.path
-        self._restoring = True
-        applied = True
+        focused = self.focused_table
+        self.restoring = True
         try:
             for table in decks:
                 self._blank_deck(table, keep_playing=True)
             for wl in self._deckset.wishlists:
                 # Off the marker first, as _blank_deck(keep_playing=True) does:
                 # an emptied list still marked reads as its title dropped.
-                wl._current_play_row = -1
+                wl.current_play_row = -1
                 wl.load_wishlist([], play_cb=self._play_or_stop, suggester=None)
-            self._restore_env(data, wish_default=True)
+            skipped = self._restore_env(data, wish_default=True)
+            # The blank above dropped every deck to 🔒 static; a deck that
+            # holds nothing carries its 🔓/✋ only in the snapshot's list.
+            self._restore_deck_modes(data.get("deck_modes") or {})
+            failed = ", ".join(skipped) or None
         except Exception as exc:
-            applied = False
+            failed = exc
+        finally:
+            self.restoring = False
+        applied = failed is None
+        if not applied:
             # The next edit autosaves the half-wiped desk over the file, so the
             # file as it is now goes aside first, as at a startup restore.
             kept = keep_autosave_copy()
-            msg = i18n.t("Could not apply snapshot: %s") % exc
+            msg = i18n.t("Could not apply snapshot: %s") % failed
             if kept:
                 msg += " " + i18n.t("The saved session is kept as %s.") % kept.name
             self.statusBar().showMessage(msg)
-        finally:
-            self._restoring = False
         if held is not None:
             self._readopt_playing(held, path, near)
+        self._refocus(focused)
         self._update_wish_counts()
         # A snapshot that did not come back must not replace the file: the
         # desk is half-wiped, and the file is the one honest copy left.
@@ -176,36 +263,46 @@ class RestoreMixin(MainWindowHost):
             save_autosave(data)
         return applied
 
+    def _refocus(self, table):
+        """Give the focus back to the list worked on before `_apply_env`: the
+        restore makes deck A active, while Ctrl+S and Clear follow
+        focused_table, so both must name the same list again. A list the
+        snapshot no longer has hands the focus to deck A."""
+        lists = self._deckset.decks + self._deckset.day_decks + self._deckset.wishlists
+        if not any(t is table for t in lists):
+            table = self._deckset.tableA
+        self._on_table_focused(table)
+
     def _readopt_playing(self, table, path, near: int):
         """Put the marker back on the title still playing after `_apply_env`
         rebuilt its deck: the copy of it nearest its old row. A title the
         snapshot no longer has in that deck stops, as on any other reload."""
         target = str(path)
-        rows = [r for r, m in table._row_meta.numbered()
+        rows = [r for r, m in table.row_meta.numbered()
                 if m.entry is not None and str(m.entry.path) == target]
         if not rows:
             self._play_or_stop(None)
             return
-        table._current_play_row = min(rows, key=lambda r: abs(r - near))
+        table.current_play_row = min(rows, key=lambda r: abs(r - near))
         table.sync_play_glyph()
-        table._update_play_row_hl()
+        table.update_play_row_hl()
 
     def _resolve_entry(self, path: str) -> MusicEntry | None:
         """Find a saved path in the library, else rebuild it as an external entry,
         else None (file gone). Asked twice within one restore, it answers once."""
-        lib = self._library.resolver()
+        lib = self.library.resolver()
         if lib is None:
             return None
-        memo = self._library.restore_memo
+        memo = self.library.restore_memo
         if memo is not None and path in memo:
             return memo[path]
-        entry = lib.entry_for(path, self._library.cache, require_file=True)
+        entry = lib.entry_for(path, self.library.cache, require_file=True)
         if entry is None:
             # Written on another PC, or the stick came back under another
             # letter: the copy under the Reference path / search folders.
             hit = resolve_file(path, self._settings)
             if hit is not None and str(hit) != str(path):
-                entry = lib.entry_for(hit, self._library.cache, require_file=True)
+                entry = lib.entry_for(hit, self.library.cache, require_file=True)
         if memo is not None:
             memo[path] = entry
         return entry
@@ -230,12 +327,12 @@ class RestoreMixin(MainWindowHost):
         for t in self._deckset.all_tables:
             t.reset_played_marks()
         data = load_autosave()
-        if not data or self._library.resolver() is None:
+        if not data or self.library.resolver() is None:
             return
         # Guard the whole restore: each table.load() fires the change-callback
         # autosave, which would otherwise re-save the file with the still-default
         # deck names (applied only at the end) and clobber the real titles.
-        self._restoring = True
+        self.restoring = True
         failed = None
         lost = {}
         unreadable = False
@@ -245,27 +342,32 @@ class RestoreMixin(MainWindowHost):
                 self._restore_into_deck(self._deckset.tableA, data)
                 # Front the primary deck's context again (a deck B restore
                 # leaves the globals stale) — _restore_env does this itself.
-                self._set_active_table(self._deckset.tableA)
+                self.set_active_table(self._deckset.tableA)
             else:
-                self._restore_env(data, deck_modes=True)
+                self.library.restore_memo = {}
+                skipped = self._restore_env(data, deck_modes=True)
+                if skipped:
+                    failed = ", ".join(skipped)
             # Whatever did not come back would be gone from the file with the
             # first edit, so the file as it was is kept aside first. Inside
             # the guard: a damaged file must not crash the start a second time.
             now = self._build_env()
             unreadable = now is None   # _build_env already said why
             if not unreadable:
-                lost = SessionEnv(data).all_paths() - SessionEnv(now).all_paths()
+                saved = _as_resolved(SessionEnv(data).all_paths(),
+                                     self.library.restore_memo or {})
+                lost = saved - SessionEnv(now).all_paths()
         except Exception as exc:
             failed = exc
         finally:
-            self._restoring = False
+            self.restoring = False
+            self.library.restore_memo = None
         if unreadable:
             return
         if failed is not None or lost:
             kept = keep_autosave_copy()
             why = (i18n.t("Could not restore saved playlist: %s") % failed if failed is not None
-                   else i18n.t("⚠  %d saved track(s) not found — is the music drive plugged in?")
-                   % sum(lost.values()))
+                   else _lost_tracks_message(lost))
             self.statusBar().showMessage(
                 why + (" " + i18n.t("The saved session is kept as %s.") % kept.name if kept else ""))
 
@@ -275,7 +377,7 @@ class RestoreMixin(MainWindowHost):
         if self.deck(table).ctx is None:
             # The restore sets what the file holds; the rest starts as the
             # focused deck has it, as the combos did when restores swapped them.
-            self.deck(table).ctx = replace(self._focused_ctx())
+            self.deck(table).ctx = replace(self.focused_ctx())
         prev = self._deckset.table
         self._deckset.table = table
         try:
@@ -316,12 +418,15 @@ class RestoreMixin(MainWindowHost):
         dynamic = bool(data.get("dynamic"))
         capacity = data.get("dynamic_capacity") or []
         backups: dict[tuple[str, int, int], list[MusicEntry]] = {}
+        # Backups sit under a grid column, so a gapped old grid moves them up too.
+        columns = grid_columns(rounds_data, n_dances)
         for r in rounds_data:
             for key, paths in (r.get("backups") or {}).items():
                 try:
                     h, d = (int(x) for x in str(key).split("/"))
                 except ValueError:
                     continue
+                d = columns.get(d, d)
                 for p in paths:
                     ent = self._resolve_entry(p)
                     if ent is not None:
@@ -336,28 +441,32 @@ class RestoreMixin(MainWindowHost):
         round_ctx = {r["name"]: r["ctx"] for r in rounds_data if r.get("ctx")}
 
         seed = data.get("seed")
-        suggester = PlaylistSuggester(self._library.lib, seed=seed if isinstance(seed, int) else None)
-        self._suggester = suggester
-        self._playlist = playlist
-        self._mode = "Favorites"
-        self._ui_mode = data.get("ui_mode", "Favorites")
-        self._theme_entries = []
+        suggester = PlaylistSuggester(self.library.lib, seed=seed if isinstance(seed, int) else None)
+        self.suggester = suggester
+        self.playlist = playlist
+        self.mode = "Favorites"
+        # A damaged file's number here overflowed the mode combo's findData.
+        ui_mode = data.get("ui_mode")
+        self.ui_mode = ui_mode if isinstance(ui_mode, str) else "Favorites"
+        self.theme_entries = []
         self._style = style
-        self._dance_class = dance_class
-        self._dances = dances
-        self._age = data.get("age", self._age)
+        self.dance_class = dance_class
+        self.dances = dances
+        self.age = data.get("age", self.age)
 
         self._deckset.table.load(
             playlist, dances, rounds, dance_class,
             play_cb=self._play_or_stop, suggester=suggester,
             use_timbre=use_timbre, style=style,
-            dynamic=dynamic, capacity=capacity, backups=backups,
-            round_skip_dances=round_skip_dances,
-            round_ctx=round_ctx,
-            marked={str(p) for p in (data.get("marked") or [])},
-            pinned={str(p) for p in (data.get("pinned") or [])},
+            grid=HeatGrid(dynamic, capacity, backups),
+            carry=DeckCarry(
+                round_skip_dances=round_skip_dances,
+                round_ctx=round_ctx,
+                marked={str(p) for p in (data.get("marked") or [])},
+                pinned={str(p) for p in (data.get("pinned") or [])},
+            ),
         )
-        self._cfg.save_btn.setEnabled(True)
+        self.cfg.save_btn.setEnabled(True)
         total = sum(1 for hl in playlist.values()
                     for h in hl for e in h if e is not None)
         self.statusBar().showMessage(
@@ -372,12 +481,12 @@ class RestoreMixin(MainWindowHost):
                                for p in (data.get("theme_entries") or [])) if e]
         if not entries:
             return
-        suggester = PlaylistSuggester(self._library.lib)
-        self._suggester = suggester
-        self._playlist = None
+        suggester = PlaylistSuggester(self.library.lib)
+        self.suggester = suggester
+        self.playlist = None
         # Set before the load, not after: the rows read the mark set as they are
         # filled, so this way they come back orange in one pass with no re-render.
-        self._deckset.table._marked_paths = {str(p) for p in (data.get("marked") or [])}
+        self._deckset.table.marked_paths = {str(p) for p in (data.get("marked") or [])}
         self._deckset.table.load_player_list(
             entries, data.get("theme_label") or "",
             play_cb=self._play_or_stop, suggester=suggester,
@@ -394,21 +503,21 @@ class RestoreMixin(MainWindowHost):
                 entries.append(e)
         if not entries:
             return
-        suggester = PlaylistSuggester(self._library.lib)
-        self._suggester = suggester
-        self._mode = "Theme"
-        self._ui_mode = "Theme"
-        self._theme_entries = entries
-        self._theme_label = data.get("theme_label", "")
-        self._playlist = None
+        suggester = PlaylistSuggester(self.library.lib)
+        self.suggester = suggester
+        self.mode = "Theme"
+        self.ui_mode = "Theme"
+        self.theme_entries = entries
+        self.theme_label = data.get("theme_label", "")
+        self.playlist = None
         self._style = data.get("style", self._style)
-        self._dance_class = data.get("dance_class", self._dance_class)
+        self.dance_class = data.get("dance_class", self.dance_class)
 
         self._deckset.table.load_theme(
-            entries, self._theme_label or "Theme",
+            entries, self.theme_label or "Theme",
             play_cb=self._play_or_stop, suggester=suggester,
         )
-        self._cfg.save_btn.setEnabled(True)
+        self.cfg.save_btn.setEnabled(True)
         self.statusBar().showMessage(
             i18n.t("↩  Restored your themed playlist — %d tracks") % len(entries)
         )
@@ -418,30 +527,32 @@ class RestoreMixin(MainWindowHost):
         hide it otherwise."""
         state = state or {}
         entries = [e for e in (self._resolve_entry(p) for p in state.get("paths", [])) if e]
+        m3u = state.get("m3u_path")
         if not entries:
-            self._deckset.warmup_table._warmup = False
-            self._deckset.warmup_table.setRowCount(0)
-            self._deckset.warmup_table._row_meta.clear()
-            self._warmup_folded = False
-            self._warmup_closed = False
-            self._grid.warmup_box.setVisible(False)
+            self._deckset.warmup_table.m3u_path = None
+            self._deckset.warmup_table.warmup = False
+            self._deckset.warmup_table.clear_rows()
+            self.warmup_folded = False
+            self.warmup_closed = False
+            self.grid.warmup_box.setVisible(False)
             self._sync_warmup_toggle()
             return
         label = self._warmup_title(state.get("label") or "")
         if state.get("player_list"):
             self._deckset.warmup_table.load_player_list(
                 entries, label, play_cb=self._play_or_stop,
-                suggester=PlaylistSuggester(self._library.lib),
+                suggester=PlaylistSuggester(self.library.lib),
                 sections=state.get("player_sections") or None)
         else:
             self._deckset.warmup_table.load_warmup(
                 entries, label, state.get("style", "") or "",
                 state.get("dance_class", "S"), bool(state.get("relax", True)),
-                play_cb=self._play_or_stop, suggester=PlaylistSuggester(self._library.lib),
+                play_cb=self._play_or_stop, suggester=PlaylistSuggester(self.library.lib),
                 heat_plan=[tuple(r) for r in state.get("heat_plan") or []])
-        self._set_deck_name(self._deckset.warmup_table, label)
-        self._warmup_closed = bool(state.get("closed", False))
-        self._grid.warmup_box.setVisible(not self._warmup_closed)
-        if not self._warmup_closed:
+        self._deckset.warmup_table.m3u_path = _saved_m3u_path(m3u)
+        self.set_deck_name(self._deckset.warmup_table, label)
+        self.warmup_closed = bool(state.get("closed", False))
+        self.grid.warmup_box.setVisible(not self.warmup_closed)
+        if not self.warmup_closed:
             self._toggle_warmup_fold(bool(state.get("folded", False)))
         self._sync_warmup_toggle()

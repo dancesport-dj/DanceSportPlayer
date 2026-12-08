@@ -35,7 +35,8 @@ class ProbeOutputFuzzTest(unittest.TestCase):
     @fuzz(150)
     @given(texts)
     def test_fingerprint_parser(self, s):
-        chromaprint.parse_output(s)
+        chroma = chromaprint.parse_output(s)
+        self.assertTrue(chroma is None or isinstance(chroma, chromaprint.Chroma))
 
 
 if __name__ == "__main__":

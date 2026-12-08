@@ -11,50 +11,63 @@ Qt-free on purpose: what a level IS, and how it ramps towards a new one, is
 arithmetic. The mixin that owns the QAudioOutputs asks here for a number and
 pushes it.
 """
+import math
+
+from planner.settings_defaults import DEFAULTS, setting
+
 ANNOUNCE_DUCK = 0.3     # the music and the 🎶 beds while the announcement runs
-CART_DUCK_PCT = 10        # …and while a 🎛 cartwall pad plays: ≈ −20 dB, not −10
+CART_DUCK_PCT = DEFAULTS["cart_duck_pct"]  # …and while a 🎛 cartwall pad plays: ≈ −20 dB, not −10
 CART_DUCK = CART_DUCK_PCT / 100
 DUCK_DOWN_MS = 2000      # how long the music takes to get out of the way…
 DUCK_UP_MS = 2000        # …and how long it takes to come back, unhurried
-_DUCK_RAMP_MAX_MS = 5000  # ⚙ either set longer is no duck, it is a fade
-DESK_DUCK_PCT = 10        # 🔉 what the desk's duck button pulls everything to…
+DUCK_RAMP_MAX_MS = 5000  # ⚙ either set longer is no duck, it is a fade
+DESK_DUCK_PCT = DEFAULTS["duck_pct"]  # 🔉 what the desk's duck button pulls everything to…
 DESK_DUCK = DESK_DUCK_PCT / 100
-_DESK_DUCK_MAX_PCT = 90   # …at most: a duck to full is no duck, and "full" means "not ducked"
+DESK_DUCK_MAX_PCT = 90   # …at most: a duck to full is no duck, and "full" means "not ducked"
 
-_GAIN_RAMP_MS = 500       # a late loudness correction is a swell, not a step
+GAIN_RAMP_MS = 500       # a late loudness correction is a swell, not a step
 # 🌅 The longest fade-in a title gets: past that it is an intro nobody hears.
 FADE_IN_MAX_SECS = 10.0
 # ↩ What a title picked up at its time marker fades in over, out of the box.
-RESUME_FADE_SECS = 2.0
+RESUME_FADE_SECS = DEFAULTS["resume_fade_secs"]
 # 🔉↓ 🛑 ⏹ ✕ The longest fade by hand, as long as the playlist's own may be.
 HAND_FADE_MAX_SECS = 10.0
 
 # Level changes that ride a ramp step every this many ms. Setting a level in one
 # go is an audible click, and the ear reads the click as damage to the music;
 # 25 ms is under its resolution for a level change.
-_RAMP_STEP_MS = 25
+RAMP_STEP_MS = 25
 
 # Gain differences below these are not worth acting on: the first for a snap
 # (the music is silent at that moment, so it may be finer), the second for a
 # ramp under running music.
-_GAIN_SNAP_EPS = 0.005
-_GAIN_RAMP_EPS = 0.01
+GAIN_SNAP_EPS = 0.005
+GAIN_RAMP_EPS = 0.01
 
 
 def _clamped(v: float) -> float:
     """A level Qt will accept. Five factors multiplied can leave the range only
-    through a broken measurement, and a blast is worse than a wrong level."""
+    through a broken measurement, and a blast is worse than a wrong level.
+    NaN is silence: min(1.0, nan) would be full scale."""
+    if math.isnan(v):
+        return 0.0
     return max(0.0, min(1.0, v))
+
+
+def _bounded_int(settings: dict, key: str, default: int, top: int) -> int:
+    """An int setting kept within 0..top; a broken value is `default`, never
+    silence or a blast."""
+    try:
+        value = int(setting(settings, key))
+    except (TypeError, ValueError):
+        return default
+    return max(0, min(top, value))
 
 
 def desk_duck_pct(settings: dict) -> int:
     """🔉 The duck level set under ⚙ Settings ▸ Sound & player, in percent.
     A broken value falls back to the default rather than to silence."""
-    try:
-        pct = int(settings.get("duck_pct", DESK_DUCK_PCT))
-    except (TypeError, ValueError):
-        return DESK_DUCK_PCT
-    return max(0, min(_DESK_DUCK_MAX_PCT, pct))
+    return _bounded_int(settings, "duck_pct", DESK_DUCK_PCT, DESK_DUCK_MAX_PCT)
 
 
 def desk_duck_level(settings: dict) -> float:
@@ -65,11 +78,7 @@ def desk_duck_level(settings: dict) -> float:
 def cart_duck_pct(settings: dict) -> int:
     """🎛 How far a pad pulls the music down, set under ⚙ Settings ▸ Sound &
     player, in percent. Bounded like the desk duck, for the same reasons."""
-    try:
-        pct = int(settings.get("cart_duck_pct", CART_DUCK_PCT))
-    except (TypeError, ValueError):
-        return CART_DUCK_PCT
-    return max(0, min(_DESK_DUCK_MAX_PCT, pct))
+    return _bounded_int(settings, "cart_duck_pct", CART_DUCK_PCT, DESK_DUCK_MAX_PCT)
 
 
 def cart_duck_level(settings: dict) -> float:
@@ -80,11 +89,7 @@ def cart_duck_level(settings: dict) -> float:
 def cart_pad_duck_pct(settings: dict) -> int:
     """🎛 How far a pad set to pull the OTHER PADS down pulls them, in percent
     of their own volume. Its own setting, apart from `cart_duck_pct`."""
-    try:
-        pct = int(settings.get("cart_pad_duck_pct", CART_DUCK_PCT))
-    except (TypeError, ValueError):
-        return CART_DUCK_PCT
-    return max(0, min(_DESK_DUCK_MAX_PCT, pct))
+    return _bounded_int(settings, "cart_pad_duck_pct", CART_DUCK_PCT, DESK_DUCK_MAX_PCT)
 
 
 def cart_pad_duck_level(settings: dict) -> float:
@@ -96,7 +101,7 @@ def fade_in_secs(settings: dict) -> float:
     """🌅 How long the big player fades each title in from silence, set under
     ⚙ Settings ▸ Sound & player; 0 = off. A broken value counts as off."""
     try:
-        secs = float(settings.get("fade_in_secs", 0) or 0)
+        secs = float(setting(settings, "fade_in_secs") or 0)
     except (TypeError, ValueError):
         return 0.0
     return max(0.0, min(FADE_IN_MAX_SECS, secs))
@@ -106,7 +111,7 @@ def resume_fade_secs(settings: dict) -> float:
     """↩ How long a title picked up at its time marker fades in, set under
     ⚙ Settings ▸ Sound & player; 0 = off. A broken value is the default."""
     try:
-        secs = float(settings.get("resume_fade_secs", RESUME_FADE_SECS))
+        secs = float(setting(settings, "resume_fade_secs"))
     except (TypeError, ValueError):
         return RESUME_FADE_SECS
     return max(0.0, min(FADE_IN_MAX_SECS, secs))
@@ -117,7 +122,7 @@ def hand_fade_secs(settings: dict, list_fade: float) -> float:
     ▸ Sound & player. 0 — or a broken value — is the playlist's own fade-out,
     as before the setting existed."""
     try:
-        secs = float(settings.get("hand_fade_secs", 0) or 0)
+        secs = float(setting(settings, "hand_fade_secs") or 0)
     except (TypeError, ValueError):
         return list_fade
     if secs <= 0:
@@ -125,7 +130,7 @@ def hand_fade_secs(settings: dict, list_fade: float) -> float:
     return min(HAND_FADE_MAX_SECS, secs)
 
 
-HARD_END_FADE_DEFAULT_SECS = 2.0
+HARD_END_FADE_DEFAULT_SECS = DEFAULTS["hard_end_fade_secs"]
 HARD_END_FADE_MIN_SECS = 0.5
 HARD_END_FADE_MAX_SECS = 5.0
 
@@ -136,7 +141,7 @@ def hard_end_fade_secs(settings: dict) -> float:
     default; the range keeps it a fade, never a jump or a missing ending.
     0 (or less) is off: 0.0, the title is left as its file ends."""
     try:
-        secs = float(settings.get("hard_end_fade_secs", HARD_END_FADE_DEFAULT_SECS))
+        secs = float(setting(settings, "hard_end_fade_secs"))
     except (TypeError, ValueError):
         return HARD_END_FADE_DEFAULT_SECS
     if secs <= 0:
@@ -144,7 +149,7 @@ def hard_end_fade_secs(settings: dict) -> float:
     return max(HARD_END_FADE_MIN_SECS, min(HARD_END_FADE_MAX_SECS, secs))
 
 
-DESK_FADE_DEFAULT_MS = 300
+DESK_FADE_DEFAULT_MS = DEFAULTS["desk_fade_ms"]
 DESK_FADE_MAX_MS = 2000
 
 
@@ -152,11 +157,7 @@ def desk_fade_ms(settings: dict) -> int:
     """🔇 How long the desk duck, the desk mute and the cartwall's 🔊 take to
     get there, set under ⚙ Settings ▸ Sound & player. 0 is the old instant cut;
     a broken value is the default."""
-    try:
-        ms = int(settings.get("desk_fade_ms", DESK_FADE_DEFAULT_MS))
-    except (TypeError, ValueError):
-        return DESK_FADE_DEFAULT_MS
-    return max(0, min(DESK_FADE_MAX_MS, ms))
+    return _bounded_int(settings, "desk_fade_ms", DESK_FADE_DEFAULT_MS, DESK_FADE_MAX_MS)
 
 
 def duck_ramp_ms(settings: dict) -> tuple[int, int]:
@@ -168,7 +169,7 @@ def duck_ramp_ms(settings: dict) -> tuple[int, int]:
             ms = int(settings.get(key, default))
         except (TypeError, ValueError):
             return default
-        return max(_RAMP_STEP_MS, min(_DUCK_RAMP_MAX_MS, ms))
+        return max(RAMP_STEP_MS, min(DUCK_RAMP_MAX_MS, ms))
     return read("duck_down_ms", DUCK_DOWN_MS), read("duck_up_ms", DUCK_UP_MS)
 
 
@@ -179,7 +180,7 @@ class OutputMix:
     test at whatever tick length the assertion needs.
     """
 
-    step_ms = _RAMP_STEP_MS
+    step_ms = RAMP_STEP_MS
 
     def __init__(self, base: float = 1.0, cart: float = 1.0):
         self.base = _clamped(base)   # the music fader, persisted
@@ -195,6 +196,9 @@ class OutputMix:
         # a level that walks there over `desk_fade_ms`. 0 = no walk, the cut.
         self.desk_fade_ms = 0
         self.desk_now = 1.0
+        # The clock time (time.monotonic) of the last ramp step; None while
+        # the ramps rest, so the first step after a rest counts one tick.
+        self.stepped_at: float | None = None
         self.cart_gate = 1.0
         # 🔀 A crossfade: the incoming title's ramp up from silence, and the
         # gain × fade the outgoing one had when it moved to the tail player.
@@ -226,7 +230,7 @@ class OutputMix:
     def deck(self) -> float:
         """The round's own music: every factor applies to it."""
         return _clamped(self.base * self.gain * self.fade * self.fade_in
-                        * self.duck * self.desk_level())
+                        * self.duck * self._desk_level())
 
     def heard_gain(self) -> float:
         """The loudness gain as far as it gets past the 1.0 clamp in `deck`:
@@ -243,13 +247,13 @@ class OutputMix:
         pull it down too. (`fade` is back at 1 from the handover on: the
         title's own fade went into `tail_gain`.)"""
         return _clamped(self.base * self.tail_gain * out * self.fade
-                        * self.duck * self.desk_level())
+                        * self.duck * self._desk_level())
 
     def mini(self) -> float:
         """The mini players (the library's pre-listen) follow the music fader
         and the desk duck: the main slider is the master for them. Not the
         deck track's fade or loudness gain, which belong to its title."""
-        return _clamped(self.base * self.desk_level())
+        return _clamped(self.base * self._desk_level())
 
     @property
     def pad_pull(self) -> float:
@@ -269,14 +273,14 @@ class OutputMix:
         or loudness gain — those belong to a title the pad is not part of — and
         not `duck`, which is the duck the pads themselves cause.
         """
-        return _clamped(self.cart * self.cart_gate_level() * self.desk_level())
+        return _clamped(self.cart * self._cart_gate_level() * self._desk_level())
 
-    def desk_level(self) -> float:
+    def _desk_level(self) -> float:
         """🔉 The desk duck / mute as heard: its target with no fade set, else
         where the walk to it has got."""
         return self.desk_now if self.desk_fade_ms > 0 else self.desk
 
-    def cart_gate_level(self) -> float:
+    def _cart_gate_level(self) -> float:
         """🔇 The cartwall's 🔊 as heard, the same way."""
         if self.desk_fade_ms > 0:
             return self.cart_gate
@@ -385,20 +389,20 @@ class OutputMix:
     def snap_gain(self, target: float) -> bool:
         """Put the loudness gain at `target` with no ramp, for the moment the
         music is not audible anyway (a resume). False when it is already there."""
-        if abs(target - self.gain) < _GAIN_SNAP_EPS:
+        if abs(target - self.gain) < GAIN_SNAP_EPS:
             return False
         self.gain = self.gain_target = target
         return True
 
     def ramp_gain_to(self, target: float) -> bool:
-        """Aim the loudness gain at `target`, reached over _GAIN_RAMP_MS — for a
+        """Aim the loudness gain at `target`, reached over GAIN_RAMP_MS — for a
         measurement that landed after the title already started. False when it is
         close enough that a correction under running music would only be heard
         as a wobble."""
-        if abs(target - self.gain) < _GAIN_RAMP_EPS:
+        if abs(target - self.gain) < GAIN_RAMP_EPS:
             return False
         self.gain_target = target
-        self.gain_step = abs(target - self.gain) * self.step_ms / _GAIN_RAMP_MS
+        self.gain_step = abs(target - self.gain) * self.step_ms / GAIN_RAMP_MS
         return True
 
     @property
@@ -419,17 +423,27 @@ class OutputMix:
             return target
         return now + step if target > now else now - step
 
-    def step(self) -> bool:
-        """Advance both ramps by one tick.
+    def step_at(self, now: float) -> bool:
+        """Advance the ramps to clock time `now` (time.monotonic): by the time
+        since the last step, or one tick for the first step after a rest. The
+        idle time before it was no ramp. Returns what `step` returns."""
+        last, self.stepped_at = self.stepped_at, now
+        return self.step(None if last is None else 1000 * (now - last))
+
+    def step(self, elapsed_ms: float | None = None) -> bool:
+        """Advance the ramps by `elapsed_ms` of clock time (one tick when not
+        given): a step that comes late goes as far as the time that passed,
+        like the crossfades (Marcel's decision).
 
         Returns True when the loudness gain LANDED on its target in this very
         step: the player card shows the gain as a dB readout, and it wants
         telling once, when the number stops moving.
         """
+        ms = self.step_ms if elapsed_ms is None else max(0.0, elapsed_ms)
         if self.duck != self.duck_target:
             span = (self.duck_down_ms if self.duck_target < self.duck
                     else self.duck_up_ms)
-            step = self.duck_depth * self.step_ms / span
+            step = self.duck_depth * ms / span
             if abs(self.duck_target - self.duck) <= step:
                 self.duck = self.duck_target
                 if self.duck >= 1.0:
@@ -437,16 +451,17 @@ class OutputMix:
             else:
                 self.duck += step if self.duck_target > self.duck else -step
         if self.desk_fade_ms > 0:
-            full = self.step_ms / self.desk_fade_ms   # 0 → 1 takes the span
+            full = ms / self.desk_fade_ms   # 0 → 1 takes the span
             self.desk_now = self._walk(self.desk_now, self.desk, full)
             self.cart_gate = self._walk(
                 self.cart_gate, 0.0 if self.cart_muted else 1.0, full)
         landed = False
         if self.gain != self.gain_target:
-            if self.gain_step <= 0 or abs(self.gain_target - self.gain) <= self.gain_step:
+            gain_step = self.gain_step * ms / self.step_ms   # gain_step is per tick
+            if self.gain_step <= 0 or abs(self.gain_target - self.gain) <= gain_step:
                 self.gain = self.gain_target
                 landed = True
             else:
-                self.gain += (self.gain_step if self.gain_target > self.gain
-                              else -self.gain_step)
+                self.gain += (gain_step if self.gain_target > self.gain
+                              else -gain_step)
         return landed

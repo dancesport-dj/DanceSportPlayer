@@ -22,8 +22,9 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 from PySide6.QtCore import QPoint
 from PySide6.QtWidgets import QMenu
 
-from dancesport_planner import MusicLibrary
-from tests.gui.window.test_deck_file_reveal import _DIR, _entry, _RightClick
+from planner.music.library import MusicLibrary
+from tests.gui.save_all_support import EverythingToThePlaylistFolder
+from tests.gui.window.test_deck_file_reveal import DIR, _entry, _RightClick
 from tests.qt_test_support import reap_widget, stub_window_startup
 
 
@@ -56,24 +57,24 @@ class HeaderSaveM3uTest(unittest.TestCase):
 
     def setUp(self):
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()
+        self.win.loading_dlg.accept()
         self.addCleanup(reap_widget, self.win)
-        self.win._library.lib = MusicLibrary()
+        self.win.library.lib = MusicLibrary()
         self.table = self.win._deckset.tableB
         self.table.load_player_list([_entry("c1"), _entry("r1", "RB")],
                                     "Party", play_cb=None)
 
     def header_menu(self, table, pick=None) -> dict:
-        from gui.window import main_decks
+        from gui.window import main_deck_box
         seen = {}
-        with mock.patch.object(main_decks, "QMenu", _menu_class(seen, pick)):
+        with mock.patch.object(main_deck_box, "QMenu", _menu_class(seen, pick)):
             self.win._on_header_press(_RightClick(), table)
         return seen
 
     def tab_menu(self, page, pick=None) -> dict:
-        from gui.window import main_decks
+        from gui.window import main_deck_tabs
         seen = {}
-        with mock.patch.object(main_decks, "QMenu", _menu_class(seen, pick)):
+        with mock.patch.object(main_deck_tabs, "QMenu", _menu_class(seen, pick)):
             self.win._group_tab_menu(page, QPoint(10, 10))
         return seen
 
@@ -90,20 +91,20 @@ class HeaderSaveM3uTest(unittest.TestCase):
     def test_the_wishlist_header_saves_it(self):
         wish = self.win._deckset.wishlists[0]
         tracks = [_entry("w1")]
-        self.win._library.lib.entries = tracks
+        self.win.library.lib.entries = tracks
         wish.load_wishlist(tracks, play_cb=None, suggester=None)
         with mock.patch.object(self.win, "_on_table_save_requested") as save:
             self.header_menu(wish, pick="💾")
         save.assert_called_once_with(wish)
 
     def test_with_tournaments_it_can_file_it_too(self):
-        with mock.patch.object(self.win, "_tourney_tree", mock.Mock()), \
+        with mock.patch.object(self.win, "tourney_tree", mock.Mock()), \
                 mock.patch.object(self.win, "_on_table_save_requested") as save:
             self.header_menu(self.table, pick="🏆")
         save.assert_called_once_with(self.table, file_in_tree=True)
 
     def test_without_tournaments_there_is_no_filing(self):
-        with mock.patch.object(self.win, "_tourney_tree", None):
+        with mock.patch.object(self.win, "tourney_tree", None):
             menu = self.header_menu(self.table)
         self.assertFalse(any(t.startswith("🏆") for t in menu))
 
@@ -117,21 +118,22 @@ class HeaderSaveM3uTest(unittest.TestCase):
         wish = self.win._deckset.wishlists[0]
         wish.load_wishlist(wish_tracks, play_cb=None, suggester=None)
         # A saved list names its titles through the library.
-        self.win._library.lib.entries = [*self.table._row_meta.entries(),
+        self.win.library.lib.entries = [*self.table.row_meta.entries(),
                                  *other_tracks, *wish_tracks]
         from gui.window import main_export
-        out_dir = _DIR / "grouptab"
+        out_dir = DIR / "grouptab"
         box = mock.MagicMock()
         box.clickedButton.return_value = None
         with mock.patch.object(main_export, "OUTPUT_DIR", out_dir), \
                 mock.patch("planner.playlist.m3u.OUTPUT_DIR", out_dir), \
-                mock.patch.object(main_export, "QMessageBox", return_value=box):
+                mock.patch.object(main_export, "QMessageBox", return_value=box),                 mock.patch.object(main_export, "SaveAllDialog",
+                                  EverythingToThePlaylistFolder):
             menu = self.tab_menu(page, pick="💾")
         self.assertTrue(menu["💾  Save all playlists as M3U"])
-        self.assertIsNotNone(self.table._m3u_path)
-        self.assertTrue(self.table._m3u_path.exists())
-        self.assertIsNone(other._m3u_path, "the other page stays unsaved")
-        self.assertIsNone(wish._m3u_path, "the wishlists are not on a Group tab")
+        self.assertIsNotNone(self.table.m3u_path)
+        self.assertTrue(self.table.m3u_path.exists())
+        self.assertIsNone(other.m3u_path, "the other page stays unsaved")
+        self.assertIsNone(wish.m3u_path, "the wishlists are not on a Group tab")
 
     def test_an_empty_group_tab_offers_it_greyed_out(self):
         page = self.win._deck_tab_index(self.table)

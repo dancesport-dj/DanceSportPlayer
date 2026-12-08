@@ -8,7 +8,7 @@ caller treats an unreadable value (None) as "full".
 
 import subprocess
 
-_SCRIPT = "output volume of (get volume settings)"
+SCRIPT = "output volume of (get volume settings)"
 
 
 def parse_volume(text: str) -> float | None:
@@ -22,7 +22,7 @@ def parse_volume(text: str) -> float | None:
 
 def master_volume() -> float | None:
     try:
-        done = subprocess.run(["osascript", "-e", _SCRIPT], capture_output=True,
+        done = subprocess.run(["osascript", "-e", SCRIPT], capture_output=True,
                               text=True, timeout=2, check=False)
     except (OSError, subprocess.SubprocessError):
         return None

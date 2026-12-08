@@ -24,14 +24,15 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication
 
+from gui import tournament_edit as te
 from gui import tournament_tree as gt
 from planner.store import JsonStore
 from tests.qt_test_support import reap_widget
 
-_app = QApplication.instance() or QApplication(sys.argv)
+app = QApplication.instance() or QApplication(sys.argv)
 
 
-class _Busy(gt.BusyDialog):
+class _Busy(te.BusyDialog):
     """The real dialog, remembering whether it ever came on screen."""
     shown = []
 
@@ -52,7 +53,7 @@ class FolderWalkTest(unittest.TestCase):
         for i in range(8):
             (self.day / f"T{i}.m3u").write_text("#EXTM3U\n", encoding="utf-8")
         _Busy.shown = []
-        patch = mock.patch.object(gt, "BusyDialog", _Busy)
+        patch = mock.patch.object(te, "BusyDialog", _Busy)
         patch.start()
         self.addCleanup(patch.stop)
 
@@ -62,7 +63,7 @@ class FolderWalkTest(unittest.TestCase):
     def test_a_quick_folder_raises_no_dialog(self):
         self.add()
         self.assertEqual(_Busy.shown, [])
-        self.assertEqual(len(self.pane._nodes[0]["children"]), 8)
+        self.assertEqual(len(self.pane.nodes[0]["children"]), 8)
 
     def test_the_window_keeps_running_while_a_slow_folder_is_listed(self):
         real = Path.iterdir
@@ -82,7 +83,7 @@ class FolderWalkTest(unittest.TestCase):
         self.assertLess(fired[0], 0.6, "the event loop stood still during the listing")
         self.assertEqual(len(_Busy.shown), 1, "a slow walk gets its dialog")
         self.assertFalse(_Busy.shown[0].isVisible(), "and it is closed afterwards")
-        self.assertEqual(len(self.pane._nodes[0]["children"]), 8)
+        self.assertEqual(len(self.pane.nodes[0]["children"]), 8)
 
 
 if __name__ == "__main__":

@@ -20,10 +20,11 @@ the harshness of pure black. Pass a colour for anything tinted — the presenter
 white-on-black, a red warning, an amber duck.
 """
 
+from collections.abc import Callable
 from functools import lru_cache
 
-from PySide6.QtCore import QBuffer, QIODevice, QRectF, QSize, Qt
-from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
+from PySide6.QtCore import QBuffer, QIODevice, QPointF, QRectF, QSize, Qt
+from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 
 from shared.appearance import theme
@@ -42,7 +43,7 @@ GREEN = "#2e7d32"        # Eintanzen / practice
 TEAL = "#00838f"         # the tournament day, the venue bundle
 PURPLE = "#7b1fa2"       # party mode
 
-_DEFAULT_PX = 16
+DEFAULT_PX = 16
 
 
 def _disc_ink(fill: str) -> str:
@@ -60,7 +61,7 @@ def names() -> list:
 
 
 @lru_cache(maxsize=512)
-def pixmap(name: str, px: int = _DEFAULT_PX, color: str = INK) -> QPixmap:
+def pixmap(name: str, px: int = DEFAULT_PX, color: str = INK) -> QPixmap:
     """The icon as a transparent QPixmap of px × px, painted in `color`.
 
     An icon carries its colour in the pixels, so the theme's stylesheet hook
@@ -94,7 +95,7 @@ def raw_pixmap(name: str, px: int, fill: str) -> QPixmap:
 
 
 @lru_cache(maxsize=512)
-def icon(name: str, px: int = _DEFAULT_PX, color: str = INK) -> QIcon:
+def icon(name: str, px: int = DEFAULT_PX, color: str = INK) -> QIcon:
     """The icon as a QIcon — for buttons, menu actions, tabs and table cells.
 
     Rendered at 2× as well, so it stays sharp on a high-dpi screen and when a
@@ -106,7 +107,7 @@ def icon(name: str, px: int = _DEFAULT_PX, color: str = INK) -> QIcon:
 
 
 @lru_cache(maxsize=256)
-def html(name: str, px: int = _DEFAULT_PX, color: str = INK) -> str:
+def html(name: str, px: int = DEFAULT_PX, color: str = INK) -> str:
     """The icon as an `<img>` tag for a rich-text QLabel.
 
     For the badge labels that used to start with an emoji and are one string,
@@ -120,7 +121,7 @@ def html(name: str, px: int = _DEFAULT_PX, color: str = INK) -> str:
 
 
 @lru_cache(maxsize=64)
-def letter_pixmap(ch: str, px: int = _DEFAULT_PX, color: str = ACCENT) -> QPixmap:
+def letter_pixmap(ch: str, px: int = DEFAULT_PX, color: str = ACCENT) -> QPixmap:
     """A filled disc with a letter on it — the A–H deck badges.
 
     Bootstrap has no lettered circles (its `a-circle` / `b-circle` slots simply
@@ -147,6 +148,43 @@ def letter_pixmap(ch: str, px: int = _DEFAULT_PX, color: str = ACCENT) -> QPixma
     return pm
 
 
+@lru_cache(maxsize=64)
+def glyph_pixmap(ch: str, px: int = DEFAULT_PX, color: str = INK) -> QPixmap:
+    """A text character painted like an icon, px × px in `color`: for a symbol
+    the app keeps as its own character (the player's ♪) where icons line up.
+
+    Drawn at a font size of px, as big as in text of that size, with its ink
+    centred: a font draws ♪ off to one side of its em square."""
+    pm = QPixmap(px, px)
+    pm.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+    font = p.font()
+    font.setPixelSize(px)
+    outline = QPainterPath()
+    outline.addText(0, 0, font, ch)
+    p.translate(QPointF(px / 2, px / 2) - outline.boundingRect().center())
+    p.fillPath(outline, QColor(theme.shade(color, "ink")))
+    p.end()
+    return pm
+
+
+def boxed_icon(draw: Callable[[int], QPixmap], px: int, box: int) -> QIcon:
+    """`draw(size)` centred in an empty `box` px square, and at 2× for a
+    high-dpi screen. A QMenu scales every icon to its own slot (16 px), so an
+    icon is drawn smaller there only with the margin around it."""
+    ic = QIcon()
+    for scale in (1, 2):
+        pm = QPixmap(box * scale, box * scale)
+        pm.fill(Qt.GlobalColor.transparent)
+        p = QPainter(pm)
+        inset = (box - px) * scale // 2
+        p.drawPixmap(inset, inset, draw(px * scale))
+        p.end()
+        ic.addPixmap(pm)
+    return ic
+
+
 def _stamp_count(p: QPainter, big: int, count, badge: str):
     """Draw the count disc into the bottom-right corner of a `big`² pixmap."""
     d = round(big * 0.58)            # badge diameter
@@ -164,7 +202,7 @@ def _stamp_count(p: QPainter, big: int, count, badge: str):
 
 
 @lru_cache(maxsize=64)
-def counted_emoji(ch: str, count, px: int = _DEFAULT_PX,
+def counted_emoji(ch: str, count, px: int = DEFAULT_PX,
                   badge: str = ACCENT) -> QIcon:
     """The emoji `ch` with a small count disc in its bottom-right corner.
 
@@ -205,7 +243,7 @@ def counted_emoji(ch: str, count, px: int = _DEFAULT_PX,
     return QIcon(pm)
 
 
-def button(btn, name: str, px: int = _DEFAULT_PX, color: str = INK):
+def button(btn, name: str, px: int = DEFAULT_PX, color: str = INK):
     """Give a QToolButton / QPushButton its icon at a matching size.
 
     A convenience over setIcon + setIconSize, because Qt's default icon size

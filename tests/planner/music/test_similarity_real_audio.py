@@ -21,8 +21,8 @@ import numpy as np
 from planner.models import MusicEntry
 from tests.db_support import use_scratch_db
 
-_SR = 22050
-_SECONDS = 30
+SR = 22050
+SECONDS = 30
 
 
 def _write_wav(path: Path, y) -> None:
@@ -30,13 +30,13 @@ def _write_wav(path: Path, y) -> None:
     with wave.open(str(path), "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)
-        w.setframerate(_SR)
+        w.setframerate(SR)
         w.writeframes(pcm.tobytes())
 
 
 def _pulsed_tone(seed: int):
     """A 220 Hz tone with two harmonics, swelling twice a second (120 BPM)."""
-    t = np.arange(_SR * _SECONDS) / _SR
+    t = np.arange(SR * SECONDS) / SR
     pulse = 0.5 + 0.5 * (np.sin(2 * np.pi * 2.0 * t) > 0.6)
     y = sum(a * np.sin(2 * np.pi * f * t) for f, a in ((220, .5), (440, .25), (660, .12)))
     noise = np.random.default_rng(seed).standard_normal(t.size)
@@ -45,7 +45,7 @@ def _pulsed_tone(seed: int):
 
 def _noise_bursts(seed: int):
     """White noise in short bursts, three a second (180 BPM)."""
-    t = np.arange(_SR * _SECONDS) / _SR
+    t = np.arange(SR * SECONDS) / SR
     env = (np.mod(t * 3.0, 1.0) < 0.15).astype(float)
     return 0.5 * np.random.default_rng(seed).standard_normal(t.size) * env
 
@@ -69,13 +69,13 @@ class RealAudioSimilarityTest(unittest.TestCase):
     def stored(self) -> dict:
         """The analyses put into a scratch DB and read back by a new cache,
         as the next start of the app reads them."""
-        import planner.music.db as pdb
+        from planner.music import audio_cache
         use_scratch_db(self, self.dir / f"{self._testMethodName}.db")
-        cache = pdb.AudioCache()
+        cache = audio_cache.AudioCache()
         for name, path in self.paths.items():
             cache.put(path, self.fresh[name])
         cache.save()
-        again = pdb.AudioCache()
+        again = audio_cache.AudioCache()
         return {name: again.get(path) for name, path in self.paths.items()}
 
     def entries(self, feats: dict) -> list[MusicEntry]:

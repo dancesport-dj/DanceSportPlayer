@@ -11,7 +11,7 @@ chosen the preview took over the hall's player. Everything else around it
 expects pre-listen: `release_play_markers` left the deck's ■ standing (the deck
 "plays on"), and the close asked the pre-listen player whether the preview
 was still on — it was not, so the preview kept running on the main player
-under a stale ■. The window has to preview through `_prehear`, like the
+under a stale ■. The window has to preview through `prehear`, like the
 library pane's Similar window does.
 """
 
@@ -48,8 +48,8 @@ class _Win(QWidget):
         self.prehears: list = []
         self.seeks: list = []
         if prehear:
-            self._prehear = self.prehears.append
-            self._prehear_seek = self.seeks.append
+            self.prehear = self.prehears.append
+            self.prehear_seek = self.seeks.append
 
 
 class _FakeDialog:
@@ -117,7 +117,7 @@ class _PrehearPickWin(_PickWin):
         super().__init__()
         self.prehears: list = []
 
-    def _prehear(self, path):
+    def prehear(self, path):
         self.prehears.append(path)
 
 
@@ -132,7 +132,7 @@ class DuplicatePickRouteTest(unittest.TestCase):
         self.addCleanup(reap_widget, win)
         a = _waltz("Alpha")
         win.fill_deck(win._deckset.decks[0], [a])
-        win._library.lib.similar_tracks = lambda *a, **k: [(0.6, _waltz("Zeta"))]
+        win.library.lib.similar_tracks = lambda *a, **k: [(0.6, _waltz("Zeta"))]
         seen = {}
 
         def capture(entry, res, *a, **k):
@@ -144,7 +144,7 @@ class DuplicatePickRouteTest(unittest.TestCase):
             win._pick_dup_replacement(a)
         seen["play_cb"](Path("x.mp3"))
         self.assertEqual(win.prehears, [Path("x.mp3")])
-        self.assertEqual(seen["seek_cb"], win._prehear_seek)
+        self.assertEqual(seen["seek_cb"], win.prehear_seek)
 
 
 if __name__ == "__main__":

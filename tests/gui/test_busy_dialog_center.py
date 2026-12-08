@@ -22,7 +22,7 @@ from PySide6.QtWidgets import QApplication, QWidget
 from gui.common import BusyDialog
 from tests.qt_test_support import reap_widget
 
-_app = QApplication.instance() or QApplication(sys.argv)
+app = QApplication.instance() or QApplication(sys.argv)
 
 
 class BusyCenterTest(unittest.TestCase):
@@ -35,7 +35,7 @@ class BusyCenterTest(unittest.TestCase):
         dlg = BusyDialog(win, message="📁 Reading the dropped folder…")
         dlg.show_after(0)
         for _ in range(3):
-            _app.processEvents()
+            app.processEvents()
         self.assertTrue(dlg.isVisible())
         mid, want = dlg.geometry().center(), win.geometry().center()
         self.assertLessEqual(abs(mid.x() - want.x()), 2, (mid, want))

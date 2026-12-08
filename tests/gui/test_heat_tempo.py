@@ -24,7 +24,7 @@ def _import_mixin():
 
 
 class _FakeWindow:
-    _BEATS_PER_BAR = {"LW": 3, "WW": 3, "QS": 4}
+    BEATS_PER_BAR = {"LW": 3, "WW": 3, "QS": 4}
 
     def deck(self, table):
         """A bare Deck is enough here: the checks only read name and folded."""
@@ -39,7 +39,7 @@ def _e(dance, takt=None, measured=None):
 
 
 def _table(playlist, dances):
-    return SimpleNamespace(_playlist=playlist,
+    return SimpleNamespace(playlist=playlist,
                            current_dances=lambda: list(dances))
 
 
@@ -170,15 +170,15 @@ class SuspectProgressTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         class Win(_FakeWindow, _import_mixin()):
-            _library = SimpleNamespace(cache=None)   # no probes to start
+            library = SimpleNamespace(cache=None)   # no probes to start
 
             def __init__(self, tables):
-                self._tables = tables
+                self.tables = tables
 
             def _checkable_deck_tables(self):
-                return self._tables
+                return self.tables
 
-            def _track_issues(self, e, probe_silence=True, in_final=False):
+            def track_issues(self, e, probe_silence=True, in_final=False):
                 return []
 
             def _playlist_structure_findings(self, table):
@@ -188,7 +188,7 @@ class SuspectProgressTest(unittest.TestCase):
     def test_ticks_once_per_unique_track(self):
         class T:
             def __init__(self, row_meta):
-                self._row_meta = row_meta
+                self.row_meta = row_meta
         e1, e2 = _e("WW", 58), _e("WW", 59)
         t1 = T(RunningOrder([None, Row(entry=e1), Row(entry=e2)]))
         t2 = T(RunningOrder([Row(entry=e1)]))   # same track, a second deck
@@ -206,11 +206,11 @@ class SuspectProgressTest(unittest.TestCase):
         and the final's warning never appeared."""
         class T:
             def __init__(self, row_meta):
-                self._row_meta = row_meta
+                self.row_meta = row_meta
         seen_finals = []
 
         class Win(self.Win):
-            def _track_issues(self, e, probe_silence=True, in_final=False):
+            def track_issues(self, e, probe_silence=True, in_final=False):
                 seen_finals.append(in_final)
                 return []
 
@@ -243,7 +243,7 @@ class FocusSlotTest(unittest.TestCase):
                    backup=backup)
 
     def test_finds_the_slot_row(self):
-        table = SimpleNamespace(_row_meta=RunningOrder([
+        table = SimpleNamespace(row_meta=RunningOrder([
             None,                                     # header span row
             self._slot_meta("Finale", 0, 0),          # row 1
             self._slot_meta("Finale", 0, 0, backup=True),
@@ -256,7 +256,7 @@ class FocusSlotTest(unittest.TestCase):
 
     def test_unknown_slot_returns_false(self):
         table = SimpleNamespace(
-            _row_meta=RunningOrder([self._slot_meta("Finale", 0, 0)]))
+            row_meta=RunningOrder([self._slot_meta("Finale", 0, 0)]))
         win = self.Win()
         self.assertFalse(win._focus_slot_in_deck(table, "Vorrunde", 0, 0))
         self.assertEqual(win.revealed, [])

@@ -39,17 +39,17 @@ from shared.widgets import app_icon, hsep
 
 log = logging.getLogger("dancesport.gui.timetable")
 
-_COL_TIME = 0
+COL_TIME = 0
 COL_UNTIL = 1
 COL_WHAT = 2
-_COL_NOTE = 3
+COL_NOTE = 3
 
 # What a first-time timetable is pre-filled with. Not empty: an empty grid
 # hides what the four columns are for, and a wedding evening really does look
 # roughly like this. The ends are part of the lesson: "Tanz frei" runs to 01:00
 # and the snack happens inside it, which is the shape the Until column is for.
 # Field order, not column order — Entry is (time, what, note, until).
-_EXAMPLE = [
+EXAMPLE = [
     ("18:00", "Sektempfang", "", "19:00"),
     ("19:00", "Dinner", "Buffet im Saal", "20:30"),
     ("20:30", "Eröffnungstanz", "", "20:45"),
@@ -106,17 +106,17 @@ class TimetableDialog(QDialog):
         self.table.setSelectionMode(
             QAbstractItemView.SelectionMode.SingleSelection)
         head = self.table.horizontalHeader()
-        head.setSectionResizeMode(_COL_TIME, QHeaderView.ResizeMode.Fixed)
-        self.table.setColumnWidth(_COL_TIME, 90)
+        head.setSectionResizeMode(COL_TIME, QHeaderView.ResizeMode.Fixed)
+        self.table.setColumnWidth(COL_TIME, 90)
         head.setSectionResizeMode(COL_UNTIL, QHeaderView.ResizeMode.Fixed)
         self.table.setColumnWidth(COL_UNTIL, 90)
         head.setSectionResizeMode(COL_WHAT, QHeaderView.ResizeMode.Stretch)
-        head.setSectionResizeMode(_COL_NOTE, QHeaderView.ResizeMode.Stretch)
+        head.setSectionResizeMode(COL_NOTE, QHeaderView.ResizeMode.Stretch)
         lay.addWidget(self.table, 1)
 
         # the examples are for a first start only: a programme somebody saved
         # empty stays empty (#66)
-        for entry in ([Entry(*e) for e in _EXAMPLE] if no_programme else table.entries):
+        for entry in ([Entry(*e) for e in EXAMPLE] if no_programme else table.entries):
             self._add_row(entry)
 
         btn_row = QHBoxLayout()
@@ -198,8 +198,8 @@ class TimetableDialog(QDialog):
         self.now_check.toggled.connect(self.now_time.setEnabled)
         # The field shows whole minutes of the moment the dialog opened, so a
         # shift is recomputed from it only once somebody touches the clock.
-        self._now_given = now_offset
-        self._now_touched = False
+        self.now_given = now_offset
+        self.now_touched = False
         self.now_time.timeChanged.connect(self._touch_clock)
         now_row.addWidget(self.now_check)
         now_row.addWidget(self.now_time)
@@ -210,10 +210,10 @@ class TimetableDialog(QDialog):
         entry = entry if isinstance(entry, Entry) else Entry()
         row = self.table.rowCount()
         self.table.insertRow(row)
-        for col, text in ((_COL_TIME, entry.time), (COL_UNTIL, entry.until),
-                          (COL_WHAT, entry.what), (_COL_NOTE, entry.note)):
+        for col, text in ((COL_TIME, entry.time), (COL_UNTIL, entry.until),
+                          (COL_WHAT, entry.what), (COL_NOTE, entry.note)):
             self.table.setItem(row, col, QTableWidgetItem(text))
-        self.table.setCurrentCell(row, _COL_TIME)
+        self.table.setCurrentCell(row, COL_TIME)
 
     def _remove_row(self):
         row = self.table.currentRow()
@@ -244,9 +244,9 @@ class TimetableDialog(QDialog):
         instead of removing is not an entry, and it would print as a gap."""
         entries = []
         for row in range(self.table.rowCount()):
-            entry = Entry(time=self._cell(row, _COL_TIME),
+            entry = Entry(time=self._cell(row, COL_TIME),
                           what=self._cell(row, COL_WHAT),
-                          note=self._cell(row, _COL_NOTE),
+                          note=self._cell(row, COL_NOTE),
                           until=self._cell(row, COL_UNTIL))
             if entry.time or entry.what or entry.until or entry.note:
                 entries.append(entry)
@@ -262,10 +262,10 @@ class TimetableDialog(QDialog):
         forgotten test time must not be waiting in the file on the night."""
         if not self.now_check.isChecked():
             return None
-        if not self._now_touched:
-            return self._now_given if self._now_given is not None else timedelta()
+        if not self.now_touched:
+            return self.now_given if self.now_given is not None else timedelta()
         t = self.now_time.time()
         return offset_for(time(t.hour(), t.minute()))
 
     def _touch_clock(self, *_args):
-        self._now_touched = True
+        self.now_touched = True

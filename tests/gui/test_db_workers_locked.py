@@ -15,7 +15,7 @@ from PySide6.QtWidgets import QApplication
 
 from gui import workers
 
-_app = QApplication.instance() or QApplication([])
+app = QApplication.instance() or QApplication([])
 
 
 class LockedDatabaseTest(unittest.TestCase):

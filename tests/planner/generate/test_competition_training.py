@@ -5,12 +5,15 @@ Run:  .venv/Scripts/python.exe -m unittest tests.planner.generate.test_competiti
 One heat is one pass through the dances (a track each); a competition has a
 number of heats per dance and a final that may have a different number.
 """
+import random
 import time
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from planner.generate.warmup import (
+from planner.generate.training import (
+    CompetitionTraining,
+    build_class_warmup,
     build_competition_training,
     competition_plan,
     competition_rounds,
@@ -29,8 +32,8 @@ class CompetitionTrainingTest(unittest.TestCase):
 
     def build(self, heats, final, rounds=2, n=10, dances=None, **kw):
         return build_competition_training(
-            _pool(self.DANCES, n), "Latin", "S", dances or self.DANCES,
-            heats, rounds, final, **kw)
+            _pool(self.DANCES, n), CompetitionTraining(
+                "Latin", "S", dances or self.DANCES, heats, rounds, final, **kw))
 
     def test_the_heats_of_a_dance_are_played_together_in_each_round(self):
         res = self.build(3, 2)
@@ -55,9 +58,23 @@ class CompetitionTrainingTest(unittest.TestCase):
         self.assertEqual(competition_plan(self.DANCES, 2, 2, 1, 9),
                          [("Runde 1", 2, 6), ("Finale", 1, 3)])
 
-    def test_the_plan_stops_on_the_last_whole_heat(self):
+    def test_the_plan_stops_on_the_last_whole_heat_and_keeps_the_final(self):
+        """A pool that ran dry used to cut the plan from the end: the Finale
+        went, and the round left over was given the final's titles."""
         self.assertEqual(competition_plan(self.DANCES, 3, 2, 1, 7),
-                         [("Runde 1", 2, 6)])
+                         [("Runde 1", 1, 3), ("Finale", 1, 3)])
+
+    def test_a_dry_pool_drops_the_early_rounds_first(self):
+        self.assertEqual(competition_plan(self.DANCES, 2, 3, 1, 6),
+                         [("Runde 2", 1, 3), ("Finale", 1, 3)])
+
+    def test_a_dry_pool_still_gives_the_final_its_finals_titles(self):
+        pool = _pool(["SA"], 3)
+        for e in pool:
+            e.final_plays = 3 if e.title == "SA2" else 0
+        res = build_competition_training(pool, CompetitionTraining("Latin", "S", ["SA"], 3, 2, 1,
+                                         use_timbre=False))
+        self.assertEqual([e.title for e in res], ["SA0", "SA1", "SA2"])
 
     def test_a_track_is_used_once(self):
         res = self.build(3, 2)
@@ -79,43 +96,51 @@ class CompetitionTrainingTest(unittest.TestCase):
 
         def sims(anchor, entries):
             return {str(e.path): like.get(e.title, 0.1) for e in entries}
-        with mock.patch("planner.generate.warmup.timbre_similarity", sims):
-            res = build_competition_training(pool, "Latin", "S", ["SA"], 3, 1, 3)
+        with mock.patch("planner.generate.training.timbre_similarity", sims):
+            res = build_competition_training(pool, CompetitionTraining("Latin", "S", ["SA"], 3, 1, 3))
         self.assertEqual([e.title for e in res[:3]], ["SA0", "SA7", "SA5"])
 
     def test_without_timbre_the_most_played_come_first(self):
         pool = _pool(["SA"], 10)
         for e in pool:
             e.features = object()
-        with mock.patch("planner.generate.warmup.timbre_similarity",
+        with mock.patch("planner.generate.training.timbre_similarity",
                         side_effect=AssertionError("not asked")):
-            res = build_competition_training(pool, "Latin", "S", ["SA"], 3, 1, 3,
-                                             use_timbre=False)
+            res = build_competition_training(pool, CompetitionTraining("Latin", "S", ["SA"], 3, 1, 3,
+                                             use_timbre=False))
         self.assertEqual([e.title for e in res[:3]], ["SA0", "SA1", "SA2"])
 
     def test_the_final_takes_the_titles_played_in_finals(self):
         pool = _pool(["SA"], 10)
         for e in pool:
             e.final_plays = 3 if e.title in ("SA8", "SA9") else 0
-        res = build_competition_training(pool, "Latin", "S", ["SA"], 2, 2, 1)
+        res = build_competition_training(pool, CompetitionTraining("Latin", "S", ["SA"], 2, 2, 1))
         self.assertEqual(res[-1].title, "SA8")
 
     def test_the_semifinal_takes_the_titles_played_in_semifinals(self):
         pool = _pool(["SA"], 10)
         for e in pool:
             e.semi_plays = 3 if e.title == "SA6" else 0
-        res = build_competition_training(pool, "Latin", "S", ["SA"], 1, 3, 1)
+        res = build_competition_training(pool, CompetitionTraining("Latin", "S", ["SA"], 1, 3, 1))
         self.assertEqual([e.title for e in res][1], "SA6")
 
     def test_early_rounds_can_take_fresh_titles_but_not_the_final(self):
         pool = _pool(["SA"], 10)
-        res = build_competition_training(pool, "Latin", "S", ["SA"], 2, 2, 2,
+        res = build_competition_training(pool, CompetitionTraining("Latin", "S", ["SA"], 2, 2, 2,
                                          use_timbre=False, fresh_ratio=0.5,
-                                         fresh_mode="rarely")
+                                         fresh_mode="rarely"))
         early, final = [e.title for e in res[:2]], [e.title for e in res[2:]]
         self.assertEqual(final, ["SA0", "SA1"])
         self.assertEqual(early[0], "SA2")
         self.assertEqual(early[1], "SA9")
+
+    def test_half_a_fresh_heat_rounds_up(self):
+        """Marcel: half up, not to the even number — 2 heats × 25 % is one."""
+        pool = _pool(["SA"], 10)
+        res = build_competition_training(pool, CompetitionTraining("Latin", "S", ["SA"], 2, 2, 2,
+                                         use_timbre=False, fresh_ratio=0.25,
+                                         fresh_mode="rarely"))
+        self.assertEqual([e.title for e in res[:2]], ["SA2", "SA9"])
 
     def test_fresh_means_new_in_the_library_and_rarely_means_any_age(self):
         now = time.time()
@@ -124,18 +149,18 @@ class CompetitionTrainingTest(unittest.TestCase):
             e.added = now - 5 * 365 * 86400
         pool[8].added = now - 30 * 86400          # SA8: new, not much played
         def heats(mode):
-            res = build_competition_training(pool, "Latin", "S", ["SA"], 2, 2, 2,
+            res = build_competition_training(pool, CompetitionTraining("Latin", "S", ["SA"], 2, 2, 2,
                                              use_timbre=False, fresh_ratio=0.5,
-                                             fresh_mode=mode)
+                                             fresh_mode=mode))
             return [e.title for e in res[:2]]
         self.assertEqual(heats("fresh"), ["SA2", "SA8"])
         self.assertEqual(heats("rarely"), ["SA2", "SA9"])
 
     def test_a_full_fresh_share_has_no_proven_title_in_the_early_rounds(self):
         pool = _pool(["SA"], 10)
-        res = build_competition_training(pool, "Latin", "S", ["SA"], 3, 2, 1,
+        res = build_competition_training(pool, CompetitionTraining("Latin", "S", ["SA"], 3, 2, 1,
                                          use_timbre=False, fresh_ratio=1.0,
-                                         fresh_mode="rarely")
+                                         fresh_mode="rarely"))
         self.assertEqual([e.title for e in res[:3]], ["SA9", "SA8", "SA7"])
         self.assertEqual(res[3].title, "SA0")
 
@@ -157,7 +182,8 @@ class OneRecordingPerSongTest(unittest.TestCase):
                            popularity=20 - i) for i, n in enumerate(names)]
 
     def build(self, pool, **kw):
-        return build_competition_training(pool, "Latin", "S", ["SA"], 2, 1, 2, **kw)
+        return build_competition_training(
+            pool, CompetitionTraining("Latin", "S", ["SA"], 2, 1, 2), **kw)
 
     def test_two_recordings_of_one_title_are_not_in_one_heat(self):
         pool = self.pool("1-04 La Cintura (SB 50)cut", "1-04 La Cintura (SB 50)",
@@ -178,6 +204,26 @@ class OneRecordingPerSongTest(unittest.TestCase):
         pool = self.pool("Alpha Song", "Zulu Tune")
         self.assertEqual(len(self.build(pool)), 2)
 
+
+
+class SeededTrainingTest(unittest.TestCase):
+    """Both training builders draw from the rng they are given, so a seed
+    reproduces the list and the global `random` stays untouched."""
+
+    def builds(self, seed):
+        pool = _pool(["SA", "CC", "RB"], 10)
+        return (build_class_warmup(pool, "Latin", "S", rng=random.Random(seed)),
+                build_competition_training(pool, CompetitionTraining(
+                    "Latin", "S", ["SA", "CC", "RB"], 2, 2, 1), rng=random.Random(seed)))
+
+    # ===== Acceptance criteria =====
+    def test_the_same_seed_builds_the_same_lists(self):
+        self.assertEqual(self.builds(3), self.builds(3))
+
+    def test_the_global_random_is_not_drawn_from(self):
+        state = random.getstate()
+        self.builds(3)
+        self.assertEqual(random.getstate(), state)
 
 if __name__ == "__main__":
     unittest.main()

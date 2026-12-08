@@ -15,8 +15,8 @@ from unittest import mock
 
 import numpy as np
 
-from planner.generate.suggester import PlaylistSuggester
-from planner.models import MusicEntry
+from planner.generate.suggester import PlaylistSuggester, PoolQuery
+from planner.models import MusicEntry, Strategy
 from planner.music.analysis import AudioFeatures
 
 TRIALS = 50
@@ -47,8 +47,8 @@ class ReplaceUnanalysedTest(unittest.TestCase):
                                   return_value=[self.measured, self.unanalysed])
         patch.start()
         self.addCleanup(patch.stop)
-        self.picks = [sugg._pick("TG", "D", "Final", set(), anchor=self.anchor,
-                                 strategy="all", timbre_first=True)
+        query = PoolQuery("TG", "D", "Final", Strategy.ALL)
+        self.picks = [sugg._pick_closest(query, set(), anchor=self.anchor)
                       for _ in range(TRIALS)]
 
     def test_the_measured_title_is_picked(self):

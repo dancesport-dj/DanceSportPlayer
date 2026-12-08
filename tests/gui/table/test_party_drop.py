@@ -22,10 +22,10 @@ def _list_mixins():
 
 class _Event:
     def __init__(self, shift=False):
-        self._shift = shift
+        self.shift = shift
 
     def modifiers(self):
-        return (Qt.KeyboardModifier.ShiftModifier if self._shift
+        return (Qt.KeyboardModifier.ShiftModifier if self.shift
                 else Qt.KeyboardModifier.NoModifier)
 
 
@@ -43,7 +43,7 @@ class _PartyList:
     def __init__(self):
         def song():
             return Row(dance="LW", entry=object(), warmup=True)
-        self._row_meta = RunningOrder(
+        self.row_meta = RunningOrder(
             [None, song(), song(), None, song(), song()])
 
 

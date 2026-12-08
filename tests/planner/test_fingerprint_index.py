@@ -35,18 +35,18 @@ class FingerprintIndexTest(unittest.TestCase):
         return " ".join(r[-1] for r in rows)
 
     def test_a_new_database_looks_fingerprints_up_by_index(self):
-        self.assertIn("idx_fingerprints_fp", self._plan(pdb._db()))
+        self.assertIn("idx_fingerprints_fp", self._plan(pdb.db()))
 
     def test_a_database_from_before_gets_the_index(self):
         raw = sqlite3.connect(str(planner_config.AUDIO_DB_FILE))
         raw.execute("CREATE TABLE files (id INTEGER PRIMARY KEY, path TEXT UNIQUE NOT NULL)")
         raw.execute("CREATE TABLE fingerprints ("
                     "file_id INTEGER PRIMARY KEY REFERENCES files(id), mtime INTEGER, fp TEXT)")
-        raw.execute(f"PRAGMA user_version = {pdb._SCHEMA_VERSION}")
+        raw.execute(f"PRAGMA user_version = {pdb.SCHEMA_VERSION}")
         raw.commit()
         raw.close()
 
-        self.assertIn("idx_fingerprints_fp", self._plan(pdb._db()))
+        self.assertIn("idx_fingerprints_fp", self._plan(pdb.db()))
 
 
 if __name__ == "__main__":

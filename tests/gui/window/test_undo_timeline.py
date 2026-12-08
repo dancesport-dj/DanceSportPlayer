@@ -45,6 +45,17 @@ class PushTest(unittest.TestCase):
         self.assertFalse(t.push(env(1)))
         self.assertEqual(t.undo_count, 0)
 
+    def test_a_change_of_play_values_alone_is_not_a_step(self):
+        """Review 2026-11-29: every nudge of the pause or fade spinner was a
+        step that an undo cannot bring back (play values are never undone):
+        Ctrl+Z rebuilt every deck, changed nothing, and the real edit was
+        presses further back."""
+        t = UndoTimeline()
+        t.push(dict(env(1), list_play={"deck_a": {"pause": 5}}))
+        self.assertFalse(t.push(dict(env(1), list_play={"deck_a": {"pause": 8}})))
+        self.assertEqual(t.undo_count, 0)
+        self.assertEqual(t.current["list_play"], {"deck_a": {"pause": 8}})
+
     def test_a_push_drops_the_redo_branch(self):
         t = UndoTimeline()
         t.push(env(1))
@@ -144,7 +155,7 @@ class WindowTest(unittest.TestCase):
     def window(self):
         from tests.qt_test_support import reap_widget
         win = self.gui.MainWindow()
-        win._loading_dlg.accept()
+        win.loading_dlg.accept()
         self.addCleanup(reap_widget, win)
         win._seed_undo_baseline()
         self.applied = []
@@ -153,19 +164,19 @@ class WindowTest(unittest.TestCase):
 
     def test_undo_applies_the_step_before_and_redo_the_one_after(self):
         win = self.window()
-        base = win._undo_timeline.current
+        base = win.undo_timeline.current
         edited = dict(base or {}, marker="edited")
         win._push_undo(edited)
-        self.assertEqual(win._undo_btn.text(), "↶ 1")
+        self.assertEqual(win.undo_btn.text(), "↶ 1")
 
         win._undo()
         self.assertEqual(self.applied, [base])
-        self.assertEqual(win._undo_btn.text(), "↶")
-        self.assertEqual(win._redo_btn.text(), "↷ 1")
+        self.assertEqual(win.undo_btn.text(), "↶")
+        self.assertEqual(win.redo_btn.text(), "↷ 1")
 
         win._redo()
         self.assertEqual(self.applied, [base, edited])
-        self.assertEqual(win._redo_btn.text(), "↷")
+        self.assertEqual(win.redo_btn.text(), "↷")
 
     def test_nothing_to_undo_applies_nothing(self):
         win = self.window()

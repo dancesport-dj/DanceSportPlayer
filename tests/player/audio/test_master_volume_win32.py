@@ -37,15 +37,15 @@ class _Com:
             if (ptr, slot) in self.fail_on:
                 raise OSError("refused")
             out = args[-1]._obj   # the byref'd c_void_p / c_float, or an address
-            if (ptr, slot) == (DEV, mv._ACTIVATE):
+            if (ptr, slot) == (DEV, mv.ACTIVATE):
                 out.value = ENDPOINT
-            elif (ptr, slot) == (DEV, mv._OPEN_PROPERTY_STORE):
+            elif (ptr, slot) == (DEV, mv.OPEN_PROPERTY_STORE):
                 out.value = STORE
-            elif (ptr, slot) == (ENDPOINT, mv._GET_MASTER_SCALAR):
+            elif (ptr, slot) == (ENDPOINT, mv.GET_MASTER_SCALAR):
                 out.value = self.level
-            elif (ptr, slot) == (ENUM, mv._GET_DEVICE):
+            elif (ptr, slot) == (ENUM, mv.GET_DEVICE):
                 out.value = DEV
-            elif (ptr, slot) == (ENUM, mv._GET_DEFAULT_ENDPOINT):
+            elif (ptr, slot) == (ENUM, mv.GET_DEFAULT_ENDPOINT):
                 out.value = DEV
         return call
 
@@ -55,7 +55,7 @@ def _fake_value(com):
     real = com.method
 
     def method(ptr, slot, *argtypes):
-        if (ptr, slot) != (STORE, mv._GET_VALUE):
+        if (ptr, slot) != (STORE, mv.GET_VALUE):
             return real(ptr, slot, *argtypes)
 
         def call(store, _key, address):
@@ -87,7 +87,7 @@ class MasterTest(unittest.TestCase):
         real = com.method
 
         def method(ptr, slot, *argtypes):
-            if (ptr, slot) == (DEV, mv._ACTIVATE):
+            if (ptr, slot) == (DEV, mv.ACTIVATE):
                 return lambda *_a: None   # leaves the out pointer empty
             return real(ptr, slot, *argtypes)
         with mock.patch.object(mv, "method", method), mock.patch.object(mv, "release", com.release):
@@ -106,7 +106,7 @@ class MasterTest(unittest.TestCase):
         real = com.method
 
         def method(ptr, slot, *argtypes):
-            if (ptr, slot) == (DEV, mv._OPEN_PROPERTY_STORE):
+            if (ptr, slot) == (DEV, mv.OPEN_PROPERTY_STORE):
                 return lambda *_a: None
             return real(ptr, slot, *argtypes)
         with mock.patch.object(mv, "method", method), mock.patch.object(mv, "release", com.release):
@@ -120,7 +120,7 @@ class EndpointInfoTest(unittest.TestCase):
             return hr
         ole = mock.Mock()
         ole.CoCreateInstance.side_effect = create
-        with mock.patch.object(mv, "_ole32", ole), \
+        with mock.patch.object(mv, "ole32", ole), \
                 mock.patch.object(mv, "method", _fake_value(com)), \
                 mock.patch.object(mv, "release", com.release):
             return mv.endpoint_info(endpoint_id)
@@ -128,19 +128,19 @@ class EndpointInfoTest(unittest.TestCase):
     def test_the_default_output_reports_its_slider_and_form(self):
         com = _Com(level=0.25, form=3)
         self.assertEqual(self.info(com), (0.25, 3))
-        self.assertIn((ENUM, mv._GET_DEFAULT_ENDPOINT), com.calls)
+        self.assertIn((ENUM, mv.GET_DEFAULT_ENDPOINT), com.calls)
         self.assertEqual(com.released, [ENDPOINT, STORE, DEV, ENUM])
 
     def test_a_named_device_is_asked_for_by_id(self):
         com = _Com()
         self.info(com, endpoint_id="{0.0.0.00000000}.{abc}")
-        self.assertIn((ENUM, mv._GET_DEVICE), com.calls)
-        self.assertNotIn((ENUM, mv._GET_DEFAULT_ENDPOINT), com.calls)
+        self.assertIn((ENUM, mv.GET_DEVICE), com.calls)
+        self.assertNotIn((ENUM, mv.GET_DEFAULT_ENDPOINT), com.calls)
 
     def test_an_unknown_id_falls_back_to_the_default_output(self):
-        com = _Com(fail_on=[(ENUM, mv._GET_DEVICE)])
+        com = _Com(fail_on=[(ENUM, mv.GET_DEVICE)])
         self.assertEqual(self.info(com, endpoint_id="gone"), (0.5, 3))
-        self.assertIn((ENUM, mv._GET_DEFAULT_ENDPOINT), com.calls)
+        self.assertIn((ENUM, mv.GET_DEFAULT_ENDPOINT), com.calls)
 
     def test_no_enumerator_says_nothing(self):
         self.assertEqual(self.info(_Com(), hr=-1), (None, None))
@@ -151,19 +151,19 @@ class EndpointInfoTest(unittest.TestCase):
         real = com.method
 
         def method(ptr, slot, *argtypes):
-            if (ptr, slot) == (ENUM, mv._GET_DEFAULT_ENDPOINT):
+            if (ptr, slot) == (ENUM, mv.GET_DEFAULT_ENDPOINT):
                 return lambda *_a: None
             return real(ptr, slot, *argtypes)
         com.method = method
         self.assertEqual(self.info(com), (None, None))
 
     def test_a_device_that_refuses_both_questions_still_answers(self):
-        com = _Com(fail_on=[(DEV, mv._ACTIVATE), (DEV, mv._OPEN_PROPERTY_STORE)])
+        com = _Com(fail_on=[(DEV, mv.ACTIVATE), (DEV, mv.OPEN_PROPERTY_STORE)])
         self.assertEqual(self.info(com), (None, None))
         self.assertIn(DEV, com.released)
 
     def test_a_failing_default_lookup_says_nothing(self):
-        com = _Com(fail_on=[(ENUM, mv._GET_DEFAULT_ENDPOINT)])
+        com = _Com(fail_on=[(ENUM, mv.GET_DEFAULT_ENDPOINT)])
         self.assertEqual(self.info(com), (None, None))
         self.assertEqual(com.released, [ENUM])
 

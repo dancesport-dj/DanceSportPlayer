@@ -55,7 +55,7 @@ class KeyboardClickTest(ClickThrough):
             table.selectRow(first)
             wanted = self.entry_at(last).title
             self.key(Qt.Key.Key_F, Qt.KeyboardModifier.ControlModifier)
-            bar = table._find_bar
+            bar = table.find_bar
             bar._title.setText(wanted)
             QTest.keyClick(bar._title, Qt.Key.Key_Return)
             self.assertEqual(table.currentRow(), last)
@@ -70,13 +70,13 @@ class KeyboardClickTest(ClickThrough):
             # processing of a wait between the taps outlasted the interval.
             QTest.keyClick(table, Qt.Key.Key_Space)
             self.key(Qt.Key.Key_Space)
-            self.assertTrue(self.wait_until(lambda: table._current_play_row == row),
-                            f"playing row {table._current_play_row}, not {row}")
+            self.assertTrue(self.wait_until(lambda: table.current_play_row == row),
+                            f"playing row {table.current_play_row}, not {row}")
             self.assertTrue(self.wait_until(lambda: not table._player_stopped()))
             QTest.qWait(QApplication.doubleClickInterval() + 50)
-            self.assertEqual(table._current_play_row, row, "the double tap stopped it")
+            self.assertEqual(table.current_play_row, row, "the double tap stopped it")
             self.key(Qt.Key.Key_Space)
-            self.assertTrue(self.wait_until(lambda: table._current_play_row < 0),
+            self.assertTrue(self.wait_until(lambda: table.current_play_row < 0),
                             "Space did not stop it")
 
     def test_ctrl_del_takes_a_heat_out_of_a_dynamic_deck(self):
@@ -84,10 +84,10 @@ class KeyboardClickTest(ClickThrough):
             self.generate(rounds="2-1")
             table = self.win._deckset.table
             self.click(self.button("Static deck"))
-            self.assertTrue(table._dynamic)
+            self.assertTrue(table.dynamic)
             row = self.song_rows()[0]
-            meta = table._row_meta[row]
-            heat = [m.entry for m in table._row_meta
+            meta = table.row_meta[row]
+            heat = [m.entry for m in table.row_meta
                     if m and m.entry and m.round_name == meta.round_name
                     and m.h_idx == meta.h_idx]
             n = len(self.titles())
@@ -101,7 +101,7 @@ class KeyboardClickTest(ClickThrough):
         with self.clicking():
             self.generate(rounds="2-1")
             table = self.win._deckset.table
-            first, second = sorted(table._round_hdr_rows)
+            first, second = sorted(table.round_hdr_rows)
 
             def under(hdr, by) -> list[int]:
                 return [r for r in self.song_rows() if by.get(r) == hdr]
@@ -109,7 +109,7 @@ class KeyboardClickTest(ClickThrough):
             def hidden(rows) -> list[bool]:
                 return [table.isRowHidden(r) for r in rows]
 
-            round1, round2 = (under(h, table._row_round_hdr) for h in (first, second))
+            round1, round2 = (under(h, table.row_round_hdr) for h in (first, second))
             self.assertTrue(round1 and round2)
             self.click_cell(table, first, 0)
             self.assertEqual(hidden(round1), [True] * len(round1))
@@ -120,9 +120,9 @@ class KeyboardClickTest(ClickThrough):
             self.assertTrue(table.item(first, 0).text().startswith("▼"))
 
             # A dance header folds its own titles; the round's others stay.
-            dance = min(h for h in table._dance_hdr_rows
-                        if table._row_round_hdr.get(h) == second)
-            mine = under(dance, table._row_dance_hdr)
+            dance = min(h for h in table.dance_hdr_rows
+                        if table.row_round_hdr.get(h) == second)
+            mine = under(dance, table.row_dance_hdr)
             rest = [r for r in round2 if r not in mine]
             self.assertTrue(mine and rest)
             self.click_cell(table, dance, 0)
@@ -137,11 +137,11 @@ class KeyboardClickTest(ClickThrough):
             self.generate(rounds="1")
             table = self.win._deckset.table
             self.click(self.button("Static deck"))
-            self.assertTrue(table._dynamic)
+            self.assertTrue(table.dynamic)
             row = self.song_rows()[0]
             old = self.entry_at(row)
-            planned = {str(m.entry.path) for m in table._row_meta if m and m.entry}
-            spare = [e for e in self.win._library.lib.entries
+            planned = {str(m.entry.path) for m in table.row_meta if m and m.entry}
+            spare = [e for e in self.win.library.lib.entries
                      if e.dance == old.dance and str(e.path) not in planned]
             self.assertGreaterEqual(len(spare), 2, "no spare title of the dance")
             n = len(self.titles())
@@ -172,7 +172,7 @@ class KeyboardClickTest(ClickThrough):
 
             def rename(text, key):
                 QTest.mouseDClick(deck.header, Qt.MouseButton.LeftButton)
-                edit = self.win._rename_edit
+                edit = self.win.rename_edit
                 self.assertIsNotNone(edit, "a double-click opened no editor")
                 QTest.keyClick(edit, Qt.Key.Key_A, Qt.KeyboardModifier.ControlModifier)
                 QTest.keyClicks(edit, text)
@@ -197,10 +197,10 @@ class KeyboardClickTest(ClickThrough):
         from planner.playing import cartwall as pc
         win = self.win
         with self.clicking():
-            self.click(win._mode_play_btn)
-            if not win._cart_btn.isChecked():
-                self.click(win._cart_btn)
-            wall = win._cartwall
+            self.click(win.mode_play_btn)
+            if not win.cart_btn.isChecked():
+                self.click(win.cart_btn)
+            wall = win.cartwall
             self.assertTrue(wall.isVisible(), "🎛 shows no wall")
             page = wall.current_page()
             k0, k1, k2, k3 = [(page, *c) for c in list(pc.cells_in_order(wall.grid()))[:4]]
@@ -208,7 +208,7 @@ class KeyboardClickTest(ClickThrough):
 
             def on(key):
                 # Assigning a sample builds the grid anew: never keep a button.
-                return wall._buttons[key]
+                return wall.buttons[key]
 
             def path(key):
                 pad = wall.pad_at(key)
@@ -221,7 +221,7 @@ class KeyboardClickTest(ClickThrough):
 
             drop(k1, a)
             self.assertIsNone(wall.pad_at(k1), "a drop landed with ✏ off")
-            self.click(wall._edit_btn)
+            self.click(wall.edit_btn)
             drop(k1, a)
             self.assertEqual(path(k1), a)
             # Three at once: the first where aimed, the rest skip the set pad.
@@ -237,7 +237,7 @@ class KeyboardClickTest(ClickThrough):
                 QTest.mouseMove(src, QPoint(5 + 3 * QApplication.startDragDistance(), 5))
             QTest.qWait(5)
             self.assertEqual([path(k) for k in (k0, k1)], [a, b], "the pads did not swap")
-            self.click(wall._edit_btn)
+            self.click(wall.edit_btn)
 
 
 if __name__ == "__main__":

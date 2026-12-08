@@ -26,10 +26,11 @@ from PySide6.QtWidgets import QApplication, QMenu, QMessageBox
 
 from gui.table import table_menu
 from gui.table.playlist_table import PlaylistTable
+from gui.table.table_load import HeatGrid
 from planner.models import MusicEntry, RoundConfig
 from tests.qt_test_support import reap_widget
 
-_app = QApplication.instance() or QApplication([])
+app = QApplication.instance() or QApplication([])
 
 ONE = "🗑  Remove this title and its slot"
 MANY = "🗑  Remove 2 selected titles and their slots"
@@ -65,12 +66,12 @@ class _Base(unittest.TestCase):
         rounds = [RoundConfig(name=n, heats=len(h), tier="final")
                   for n, h in playlist.items()]
         t.load(playlist, ["LW", "TG"], rounds, "S", mock.Mock(), suggester=None,
-               use_timbre=False, style="Standard", dynamic=True, capacity=[1, 1])
+               use_timbre=False, style="Standard", grid=HeatGrid(dynamic=True, capacity=[1, 1]))
         return t
 
     @staticmethod
     def row_of(t, title):
-        return next(r for r, m in t._row_meta.numbered() if m.entry.title == title)
+        return next(r for r, m in t.row_meta.numbered() if m.entry.title == title)
 
     def menu(self, t, row, pick=None):
         """The menu's texts on `row`; `pick` is chosen from it."""
@@ -99,9 +100,9 @@ class PartyListTest(_Base):
     def test_the_row_goes(self):
         t = self.party("A", "B", "C")
         self.menu(t, self.row_of(t, "B"), pick=ONE)
-        self.assertEqual([e.title for e in t._row_meta.entries()], ["A", "C"])
-        self.assertEqual(len(t._row_meta.song_rows()), 2)
-        self.assertFalse([r for r, m in enumerate(t._row_meta)
+        self.assertEqual([e.title for e in t.row_meta.entries()], ["A", "C"])
+        self.assertEqual(len(t.row_meta.song_rows()), 2)
+        self.assertFalse([r for r, m in enumerate(t.row_meta)
                           if m and not m.theme and m.entry is None])
 
     def test_keep_slot_still_keeps_it(self):
@@ -114,7 +115,7 @@ class PartyListTest(_Base):
         self.ask.return_value = QMessageBox.StandardButton.No
         t = self.party("A", "B")
         self.menu(t, self.row_of(t, "A"), pick=ONE)
-        self.assertEqual(len(t._row_meta.song_rows()), 2)
+        self.assertEqual(len(t.row_meta.song_rows()), 2)
 
     def test_the_prompt_says_the_slot_goes_too(self):
         t = self.party("A", "B")
@@ -128,20 +129,20 @@ class PartyListTest(_Base):
         t.selectRow(self.row_of(t, "A"))
         t.selectRow(self.row_of(t, "B"))
         self.menu(t, self.row_of(t, "A"), pick=MANY)
-        self.assertEqual([e.title for e in t._row_meta.entries()], ["C"])
+        self.assertEqual([e.title for e in t.row_meta.entries()], ["C"])
 
     def test_the_title_on_air_stops_like_any_removal(self):
         t = self.party("A", "B")
-        t._current_play_row = self.row_of(t, "A")
+        t.current_play_row = self.row_of(t, "A")
         self.menu(t, self.row_of(t, "A"), pick=ONE)
-        t._play_cb.assert_called_once_with(None)
+        t.play_cb.assert_called_once_with(None)
 
     def test_a_title_behind_it_keeps_its_marker(self):
         t = self.party("A", "B")
-        t._current_play_row = self.row_of(t, "B")
+        t.current_play_row = self.row_of(t, "B")
         self.menu(t, self.row_of(t, "A"), pick=ONE)
-        t._play_cb.assert_not_called()
-        self.assertEqual(t._current_play_row, self.row_of(t, "B"))
+        t.play_cb.assert_not_called()
+        self.assertEqual(t.current_play_row, self.row_of(t, "B"))
 
 
 class DeleteKeyTest(_Base):
@@ -158,20 +159,20 @@ class DeleteKeyTest(_Base):
         t = self.party("A", "B", "C")
         ask = self.press_del(t, "B", "slots")
         ask.assert_called_once_with(1)
-        self.assertEqual([e.title for e in t._row_meta.entries()], ["A", "C"])
-        self.assertEqual(len(t._row_meta.song_rows()), 2)
+        self.assertEqual([e.title for e in t.row_meta.entries()], ["A", "C"])
+        self.assertEqual(len(t.row_meta.song_rows()), 2)
 
     def test_or_stay_empty(self):
         t = self.party("A", "B", "C")
         rows = t.rowCount()
         self.press_del(t, "B", "keep")
         self.assertEqual(t.rowCount(), rows)
-        self.assertEqual([e.title for e in t._row_meta.entries()], ["A", "C"])
+        self.assertEqual([e.title for e in t.row_meta.entries()], ["A", "C"])
 
     def test_cancel_removes_nothing(self):
         t = self.party("A", "B", "C")
         self.press_del(t, "B", None)
-        self.assertEqual(len(t._row_meta.entries()), 3)
+        self.assertEqual(len(t.row_meta.entries()), 3)
 
     def test_a_deck_still_just_asks_yes_or_no(self):
         t = self.deck({"R": [[_e("A"), _e("B", "TG")]]})
@@ -189,7 +190,7 @@ class FocusStaysTest(_Base):
     def selected_titles(self, t):
         rows = {ix.row() for ix in t.selectedIndexes()}
         return [m.entry.title if m.entry else None
-                for r, m in t._row_meta.numbered() if r in rows]
+                for r, m in t.row_meta.numbered() if r in rows]
 
     def test_del_with_the_slot_lands_on_the_next_title(self):
         t = self.party("A", "B", "C")
@@ -236,8 +237,8 @@ class EmptySlotTest(_Base):
 
     def emptied(self, *titles, gone):
         t = self.party(*titles)
-        t._clear_slots_at({self.row_of(t, gone)})
-        row = next(r for r, m in enumerate(t._row_meta) if m and m.entry is None)
+        t.clear_slots_at({self.row_of(t, gone)})
+        row = next(r for r, m in enumerate(t.row_meta) if m and m.entry is None)
         return t, row
 
     def test_the_empty_slot_offers_to_go(self):
@@ -254,9 +255,9 @@ class EmptySlotTest(_Base):
         self.menu(t, row, pick=self.EMPTY)
         # The slot's own ─── strip goes with it, as in any redraw of the list.
         self.assertLess(t.rowCount(), rows)
-        self.assertEqual([e.title for e in t._row_meta.entries()], ["A", "C"])
-        self.assertEqual(len(t._row_meta.song_rows()), 2)
-        self.assertFalse([m for m in t._row_meta if m and m.entry is None])
+        self.assertEqual([e.title for e in t.row_meta.entries()], ["A", "C"])
+        self.assertEqual(len(t.row_meta.song_rows()), 2)
+        self.assertFalse([m for m in t.row_meta if m and m.entry is None])
 
     def test_no_question_is_asked_for_a_slot_with_nothing_in_it(self):
         t, row = self.emptied("A", "B", "C", gone="B")
@@ -273,8 +274,8 @@ class GridTest(_Base):
     def test_the_only_title_of_its_dance_in_the_round_can_go(self):
         t = self.deck({"Finale": [[_e("LW 1"), _e("TG 1", "TG")]]})
         self.menu(t, self.row_of(t, "LW 1"), pick=ONE)
-        self.assertIn("LW", t._round_skip_dances["Finale"])
-        self.assertEqual([e.title for e in t._row_meta.entries()], ["TG 1"])
+        self.assertIn("LW", t.round_skip_dances["Finale"])
+        self.assertEqual([e.title for e in t.row_meta.entries()], ["TG 1"])
 
     def test_a_dance_with_more_titles_in_the_round_keeps_its_rows(self):
         t = self.deck({"Finale": [[_e("LW 1"), _e("TG 1", "TG")],
@@ -283,7 +284,7 @@ class GridTest(_Base):
 
     def test_a_backup_under_it_is_not_thrown_away(self):
         t = self.deck({"Finale": [[_e("LW 1"), _e("TG 1", "TG")]]})
-        t._dynamic_backups[("Finale", 0, 0)] = [_e("LW 9")]
+        t.dynamic_backups[("Finale", 0, 0)] = [_e("LW 9")]
         self.assertNotIn(ONE, self.menu(t, self.row_of(t, "LW 1")))
 
     def test_a_selection_is_not_offered(self):

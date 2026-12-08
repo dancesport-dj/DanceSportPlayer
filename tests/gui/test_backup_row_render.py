@@ -22,6 +22,7 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 from PySide6.QtWidgets import QApplication, QWidget
 
 from gui.table.playlist_table import PlaylistTable
+from gui.table.table_load import HeatGrid
 from planner.generate.suggester import PlaylistSuggester
 from planner.models import MusicEntry, RoundConfig
 from planner.music.library import MusicLibrary
@@ -58,8 +59,7 @@ class BackupRowTest(unittest.TestCase):
         t.load({"Endrunde": [[slot]]}, ["LW"],
                [RoundConfig(name="Endrunde", heats=1, tier="final")],
                "A", play_cb=None, suggester=PlaylistSuggester(lib),
-               use_timbre=False, dynamic=True, capacity=[6],
-               backups={("Endrunde", 0, 0): [spare1, spare2]})
+               use_timbre=False, grid=HeatGrid(dynamic=True, capacity=[6], backups={("Endrunde", 0, 0): [spare1, spare2]}))
 
         heats = [t.item(r, COL_HEAT).text() for r in range(t.rowCount())
                  if t.item(r, COL_HEAT) is not None]

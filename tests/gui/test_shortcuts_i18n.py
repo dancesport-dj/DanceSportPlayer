@@ -29,7 +29,7 @@ from gui.dialogs.shortcuts import shortcut_rows, shortcut_sheet_html
 from planner import i18n
 
 # Left halves that read the same on a German keyboard as on an English one.
-_SAME_IN_BOTH = {"F1", "F11", "Esc", "🎛  Cartwall",
+SAME_IN_BOTH = {"F1", "F11", "Esc", "🎛  Cartwall",
                  *(f"Alt + {k}" for k in "12345678QWERLPASD↑↓")}
 
 
@@ -67,7 +67,7 @@ class ShortcutRowsI18nTest(unittest.TestCase):
     def test_every_key_name_is_translated(self):
         i18n.set_active("de")
         for left, _right in self.rows():
-            if left in _SAME_IN_BOTH:
+            if left in SAME_IN_BOTH:
                 continue
             self.assertNotEqual(i18n.t(left), left,
                                 f"{left!r} stayed English")

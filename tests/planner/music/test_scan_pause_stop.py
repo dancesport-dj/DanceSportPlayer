@@ -18,10 +18,11 @@ from unittest import mock
 
 import planner.music.db as pdb
 import planner.music.library as library
-from planner.music.library import MusicLibrary, ScanCancelled
+from planner.music import audio_cache
+from planner.music.library import MusicLibrary, ScanCancelled, ScanHooks
 from tests.db_support import use_scratch_db
 
-_FILES = 12
+FILES = 12
 
 
 class ScanPauseStopTest(unittest.TestCase):
@@ -31,16 +32,16 @@ class ScanPauseStopTest(unittest.TestCase):
         self.db_path = use_scratch_db(self, self.dir / "scratch.db")
         self.root = self.dir / "music" / "standardcd"
         self.root.mkdir(parents=True)
-        for i in range(_FILES):
+        for i in range(FILES):
             (self.root / f"Waltz {i:02d} LW 29.mp3").write_bytes(bytes([i]) * 64)
-        patcher = mock.patch.object(library, "_PAUSE_POLL_SECS", 0.001, create=True)
+        patcher = mock.patch.object(library, "PAUSE_POLL_SECS", 0.001, create=True)
         patcher.start()
         self.addCleanup(patcher.stop)
 
     def scan(self, **kw):
         lib = MusicLibrary()
-        lib.scan(pdb.AudioCache(), music_dir=self.root.parent,
-                 learn=False, interactive=False, **kw)
+        lib.scan(audio_cache.AudioCache(), music_dir=self.root.parent,
+                 learn=False, interactive=False, hooks=ScanHooks(**kw))
         return lib
 
     def another_writer_gets_the_lock(self) -> bool:
@@ -63,7 +64,7 @@ class ScanPauseStopTest(unittest.TestCase):
 
         lib = self.scan(should_stop=stop)
         self.assertEqual(len(lib.entries), 5)
-        self.assertFalse(pdb._db().in_transaction)
+        self.assertFalse(pdb.db().in_transaction)
 
     def test_a_paused_scan_lets_go_of_the_write_lock(self):
         polls = []
@@ -81,20 +82,20 @@ class ScanPauseStopTest(unittest.TestCase):
             return False
 
         lib = self.scan(should_pause=pause)
-        self.assertEqual(len(lib.entries), _FILES, "it went on after the pause")
+        self.assertEqual(len(lib.entries), FILES, "it went on after the pause")
         self.assertTrue(lock_free)
         self.assertTrue(all(lock_free), "the paused scan held the write lock")
 
     def test_a_pause_still_ends_when_the_window_closes(self):
         with self.assertRaises(ScanCancelled):
             self.scan(should_pause=lambda: True, should_cancel=lambda: True)
-        self.assertFalse(pdb._db().in_transaction)
+        self.assertFalse(pdb.db().in_transaction)
 
     def test_a_stop_while_paused_ends_the_pause(self):
         stop = []
         lib = self.scan(should_pause=lambda: stop.append(1) or len(stop) >= 3,
                         should_stop=lambda: len(stop) >= 5)
-        self.assertLess(len(lib.entries), _FILES)
+        self.assertLess(len(lib.entries), FILES)
 
 
 if __name__ == "__main__":

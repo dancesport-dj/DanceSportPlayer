@@ -41,7 +41,7 @@ class DuplicateWishlistTakeTest(unittest.TestCase):
 
     def _slot(self, table, entry) -> int:
         self.win._deck_dup_report()
-        return next(i for i, (t, _r, e) in enumerate(self.win._dup_slots)
+        return next(i for i, (t, _r, e) in enumerate(self.win.dup_slots)
                     if t is table and e is entry)
 
     def test_a_wishlist_title_taken_into_a_deck_leaves_the_wishlist(self):
@@ -74,15 +74,15 @@ class DuplicateWishlistTakeTest(unittest.TestCase):
         cursor stays on the slot so the evening continues from it."""
         self.win.fill_deck(self.deck_e, [self.c, self.a])
         calls = []
-        self.deck_e._play_cb = calls.append
+        self.deck_e.play_cb = calls.append
         slot = self._slot(self.deck_e, self.a)
-        row = self.win._dup_slots[slot][1]
-        self.deck_e._current_play_row = row
+        row = self.win.dup_slots[slot][1]
+        self.deck_e.current_play_row = row
         self.deck_e.sync_play_glyph(True)
         self.win._apply_dup_resolutions([(slot, _waltz("Omega"))])
-        self.assertEqual(self.deck_e._current_play_row, row)
-        self.assertEqual(self.deck_e._row_meta[row].entry.title, "Omega")
-        self.assertEqual(self.deck_e.play_glyph(row), "■")
+        self.assertEqual(self.deck_e.current_play_row, row)
+        self.assertEqual(self.deck_e.row_meta[row].entry.title, "Omega")
+        self.assertEqual(self.deck_e._play_glyph(row), "■")
         self.assertEqual(calls, [])
 
 

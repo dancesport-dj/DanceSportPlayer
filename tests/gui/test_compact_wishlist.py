@@ -34,13 +34,18 @@ class CompactWishlistTest(unittest.TestCase):
         stub_window_startup(cls, {"app_mode": "both"})
 
     def setUp(self):
+        # A closing window writes its layout to layout.ini in the state dir, and
+        # the next window, also in another module of the batch, starts from it:
+        # a saved wishlist fold, or wish_state 0, which hides the wishlist area.
+        env = mock.patch.dict(os.environ, {
+            "DANCEPLAYLIST_STATE_DIR": tempfile.mkdtemp(prefix="dp_compactwish_")})
+        env.start()
+        self.addCleanup(env.stop)
         self.win = gui.MainWindow()
-        self.win._loading_dlg.accept()      # closeEvent blocks a plain close()
+        self.win.loading_dlg.accept()      # closeEvent blocks a plain close()
         self.addCleanup(reap_widget, self.win)
         self.addCleanup(setattr, screen_mode, "_compact", screen_mode._compact)
         self.wish = self.win._deckset.wishlist
-        # The layout an earlier window saved on its way out folds it again.
-        self.win._toggle_deck_fold(self.wish, False)
 
     def _folded(self):
         return bool(self.win.deck(self.wish).folded)
@@ -78,9 +83,9 @@ class CompactLibraryTest(unittest.TestCase):
         # The window decides it itself, from the settings and the screen.
         with mock.patch.object(screen_mode, "is_compact", return_value=compact):
             win = gui.MainWindow()
-        win._loading_dlg.accept()
+        win.loading_dlg.accept()
         self.addCleanup(reap_widget, win)
-        return win._lib_browser._table
+        return win.lib_browser.table
 
     def _six_rows(self, table):
         return 6 * table.verticalHeader().defaultSectionSize()

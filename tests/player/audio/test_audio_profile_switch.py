@@ -28,7 +28,7 @@ def _desk_with_two_profiles():
     return desk
 
 
-@mock.patch("player.audio.audio_device.save_settings", return_value=True)
+@mock.patch("player.audio.audio_device.save_settings_now", return_value=True)
 class SwitchTest(_Test):
 
     def test_the_music_and_the_sources_following_it_move_to_the_new_output(self, _save):

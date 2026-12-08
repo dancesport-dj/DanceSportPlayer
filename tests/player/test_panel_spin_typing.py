@@ -23,9 +23,9 @@ from PySide6.QtWidgets import QApplication
 from player.widgets.play_mode_panel import PlayModePanel
 from tests.qt_test_support import reap_widget
 
-_app = QApplication.instance() or QApplication(sys.argv)
+app = QApplication.instance() or QApplication(sys.argv)
 
-_BOXES = ("pause_spin", "pd_delay_spin", "fade_spin", "stop_count_spin", "pd_spin")
+BOXES = ("pause_spin", "pd_delay_spin", "fade_spin", "stop_count_spin", "pd_spin")
 
 
 class SpinTypingTest(unittest.TestCase):
@@ -36,14 +36,14 @@ class SpinTypingTest(unittest.TestCase):
         self.addCleanup(reap_widget, self.panel)
         self.panel.resize(500, 900)
         self.panel.show()
-        _app.processEvents()
+        app.processEvents()
 
     def show_box(self, box):
         if box is self.panel.stop_count_spin:   # only there while "after N titles" is picked
             self.panel.stop_combo.setCurrentIndex(
                 self.panel.stop_combo.findData("count"))
         box.setEnabled(True)
-        _app.processEvents()
+        app.processEvents()
         self.assertTrue(box.isVisible())
 
     def click_in(self, box):
@@ -51,11 +51,11 @@ class SpinTypingTest(unittest.TestCase):
         QTest.mouseClick(edit, Qt.MouseButton.LeftButton,
                          Qt.KeyboardModifier.NoModifier,
                          QPoint(edit.width() - 4, edit.height() // 2))
-        _app.processEvents()   # the marking lands on the next tick
+        app.processEvents()   # the marking lands on the next tick
         return edit
 
     def test_a_click_marks_the_whole_value(self):
-        for name in _BOXES:
+        for name in BOXES:
             box = getattr(self.panel, name)
             self.show_box(box)
             box.setValue(box.minimum() + 1)

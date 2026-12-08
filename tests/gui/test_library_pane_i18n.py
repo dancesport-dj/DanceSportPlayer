@@ -40,7 +40,7 @@ from planner import i18n
 from planner.models import LIBRARY_CATEGORIES, MusicEntry
 from tests.qt_test_support import reap_widget
 
-_app = QApplication.instance() or QApplication(sys.argv)
+app = QApplication.instance() or QApplication(sys.argv)
 
 # One of each kind the cells describe: a track with class tags and a play
 # history, one nobody has played, and one played only in undated lists.
@@ -77,24 +77,24 @@ class FilterComboTest(_GermanPane):
 
     def test_the_class_filter(self):
         """"Class D" is an f-string, so it is not a key — the template is."""
-        said = self.items(self.b._class_combo)
+        said = self.items(self.b.class_combo)
         self.assertIn("Klasse D", said, said)
         self.assertIn("Klasse S", said, said)
 
     def test_the_plays_filter(self):
-        said = self.items(self.b._plays_combo)
+        said = self.items(self.b.plays_combo)
         self.assertIn("★ Selten (1–%d)" % (PROVEN_MIN_PLAYS - 1), said, said)
         self.assertIn("★ Bewährt (≥%d)" % PROVEN_MIN_PLAYS, said, said)
 
     def test_the_plays_filter_tooltip(self):
-        tip = self.b._plays_combo.toolTip()
+        tip = self.b.plays_combo.toolTip()
         self.assertIn("Filtern danach, wie der Titel bisher benutzt wurde",
                       tip, tip)
         self.assertIn("★ selten / bewährt", tip, tip)
 
     def test_the_library_categories(self):
         """The five non-tournament folders, named in the combo."""
-        said = self.items(self.b._cat_combo)
+        said = self.items(self.b.cat_combo)
         for cid in LIBRARY_CATEGORIES:
             self.assertNotIn(LIBRARY_CATEGORIES[cid][0], said,
                              "%s is still English:\n%s" % (cid, said))
@@ -107,7 +107,7 @@ class CountLabelTest(_GermanPane):
 
     def test_the_count_beside_the_header(self):
         self.b.set_entries([TAGGED, FRESH, UNDATED])
-        said = self.b._count_lbl.text()
+        said = self.b.count_lbl.text()
         self.assertEqual("(3/3 Titel)", said)
 
 
@@ -129,7 +129,7 @@ class CellTooltipTest(_GermanPane):
         self.b.set_entries([TAGGED, FRESH, UNDATED])
 
     def tip(self, row, col):
-        return self.b.cell_tooltip(row, col)
+        return self.b._cell_tooltip(row, col)
 
     def test_the_play_cell(self):
         self.assertEqual("Diesen Titel abspielen / stoppen", self.tip(0, 0))
@@ -162,15 +162,15 @@ class EnglishIsUnchangedTest(unittest.TestCase):
         self.addCleanup(reap_widget, self.b)
 
     def test_the_filters_and_the_count_read_the_way_they_did(self):
-        said = [self.b._class_combo.itemText(i)
-                for i in range(self.b._class_combo.count())]
+        said = [self.b.class_combo.itemText(i)
+                for i in range(self.b.class_combo.count())]
         self.assertIn("Class D", said, said)
-        said = [self.b._plays_combo.itemText(i)
-                for i in range(self.b._plays_combo.count())]
+        said = [self.b.plays_combo.itemText(i)
+                for i in range(self.b.plays_combo.count())]
         self.assertIn("★ Rarely (1–%d)" % (PROVEN_MIN_PLAYS - 1), said, said)
         self.assertIn("★ Proven (≥%d)" % PROVEN_MIN_PLAYS, said, said)
         self.b.set_entries([TAGGED, FRESH])
-        self.assertEqual("(2/2 tracks)", self.b._count_lbl.text())
+        self.assertEqual("(2/2 tracks)", self.b.count_lbl.text())
 
 
 if __name__ == "__main__":

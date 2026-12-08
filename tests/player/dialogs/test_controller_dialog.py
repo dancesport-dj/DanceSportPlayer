@@ -13,8 +13,9 @@ from planner.playing import controller as pctl
 from player.dialogs import controller_dialog
 from player.dialogs.controller_dialog import ControllerDialog
 from player.window.main_controller import ControllerHub
+from shared import ask
 
-_DEVICES = [("midi", "nanoKONTROL2", "nanoKONTROL2"),
+DEVICES = [("midi", "nanoKONTROL2", "nanoKONTROL2"),
             ("hid", "17cc:1234", "Native Instruments Traktor (HID)")]
 
 
@@ -52,7 +53,7 @@ class ControllerDialogTest(unittest.TestCase):
 
     def setUp(self):
         patcher = mock.patch.object(controller_dialog, "controller_devices",
-                                    return_value=list(_DEVICES))
+                                    return_value=list(DEVICES))
         patcher.start()
         self.addCleanup(patcher.stop)
         self.dir = Path(tempfile.mkdtemp())
@@ -69,29 +70,38 @@ class ControllerDialogTest(unittest.TestCase):
         return pctl.ACTION_IDS.index(action)
 
     def _control_text(self, dlg, action):
-        return dlg._table.item(self._row(action), 1).text()
+        return dlg.table.item(self._row(action), 1).text()
 
     def test_every_action_has_a_row(self):
         dlg = self._dlg(_Host())
-        self.assertEqual(dlg._table.rowCount(), len(pctl.ACTIONS))
-        self.assertEqual(dlg._table.item(self._row("pad:16"), 0).text(),
+        self.assertEqual(dlg.table.rowCount(), len(pctl.ACTIONS))
+        self.assertEqual(dlg.table.item(self._row("pad:16"), 0).text(),
                          "🎛  Cartwall pad 16")
-        self.assertEqual(dlg._table.item(self._row("deck:3"), 0).text(),
+        self.assertEqual(dlg.table.item(self._row("deck:3"), 0).text(),
                          "🎯  Focus playlist 3")
-        self.assertEqual(dlg._table.item(self._row("wish:2"), 0).text(),
+        self.assertEqual(dlg.table.item(self._row("wish:2"), 0).text(),
                          "🎯  Focus wishlist 2")
+
+    def test_the_tso_row_names_the_rule_book_of_the_screen(self):
+        """English dance terms say WDSF CR, as the card's own button does."""
+        from planner import terms
+        with mock.patch.object(terms, "english_terms", True):
+            label = controller_dialog.action_label("tso")
+        self.assertIn("WDSF CR", label)
+        self.assertNotIn("TSO", label)
+        self.assertIn("TSO", controller_dialog.action_label("tso"))
 
     def test_choosing_a_device_applies_it(self):
         host = _Host()
         dlg = self._dlg(host)
         dlg._on_device_chosen(2)        # 0 is "— none —"
         self.assertEqual((host.cfg["kind"], host.cfg["device"]), ("hid", "17cc:1234"))
-        self.assertIn("Connected", dlg._status.text())
+        self.assertIn("Connected", dlg.status.text())
 
     def test_a_chosen_device_not_plugged_in_is_still_listed(self):
         dlg = self._dlg(_Host({"kind": "midi", "device": "Old box"}))
-        self.assertIn("Old box", dlg._device.currentText())
-        self.assertIn("not plugged in", dlg._device.currentText())
+        self.assertIn("Old box", dlg.device.currentText())
+        self.assertIn("not plugged in", dlg.device.currentText())
 
     def test_the_nano_preset_binds_and_picks_its_device(self):
         host = _Host()
@@ -101,12 +111,12 @@ class ControllerDialogTest(unittest.TestCase):
         self.assertEqual(host.cfg["device"], "nanoKONTROL2")
         self.assertEqual(host.cfg["bindings"]["toggle"], "cc:0:41")
         self.assertEqual(self._control_text(dlg, "toggle"), "CC 41 · ch 1")
-        self.assertEqual(dlg._device.currentText(), "nanoKONTROL2")
+        self.assertEqual(dlg.device.currentText(), "nanoKONTROL2")
 
     def test_learn_waits_for_the_press_then_binds(self):
         host = _Host({"bindings": {"toggle": "cc:0:41"}, "profile": "Korg nanoKONTROL2"})
         dlg = self._dlg(host)
-        dlg._learn_btns["next"].click()
+        dlg.learn_btns["next"].click()
         self.assertIsNotNone(host.listener)
         self.assertIn("Press", self._control_text(dlg, "next"))
         host.listener("cc:0:44", 0.0)               # a release: not yet
@@ -115,12 +125,12 @@ class ControllerDialogTest(unittest.TestCase):
         self.assertEqual(host.cfg["bindings"]["next"], "cc:0:44")
         self.assertIsNone(host.listener)
         self.assertEqual(host.cfg["profile"], "")   # edited: no longer the preset
-        self.assertFalse(dlg._learn_btns["next"].isChecked())
+        self.assertFalse(dlg.learn_btns["next"].isChecked())
 
     def test_learning_a_taken_control_moves_it(self):
         host = _Host({"bindings": {"toggle": "cc:0:41"}})
         dlg = self._dlg(host)
-        dlg._learn_btns["fade"].click()
+        dlg.learn_btns["fade"].click()
         host.listener("cc:0:41", 1.0)
         self.assertEqual(host.cfg["bindings"], {"fade": "cc:0:41"})
         # Said, not silent: the row that lost the control names who has it.
@@ -130,23 +140,23 @@ class ControllerDialogTest(unittest.TestCase):
     def test_the_moved_note_goes_when_its_row_learns_again(self):
         host = _Host({"bindings": {"toggle": "cc:0:41"}})
         dlg = self._dlg(host)
-        dlg._learn_btns["fade"].click()
+        dlg.learn_btns["fade"].click()
         host.listener("cc:0:41", 1.0)
-        dlg._learn_btns["toggle"].click()
+        dlg.learn_btns["toggle"].click()
         host.listener("cc:0:42", 1.0)
         self.assertEqual(self._control_text(dlg, "toggle"), "CC 42 · ch 1")
 
     def test_a_fader_learns_even_from_its_bottom(self):
         host = _Host()
         dlg = self._dlg(host)
-        dlg._learn_btns["volume"].click()
+        dlg.learn_btns["volume"].click()
         host.listener("cc:0:0", 0.1)
         self.assertEqual(host.cfg["bindings"], {"volume": "cc:0:0"})
 
     def test_a_knob_turned_for_a_button_is_not_learned(self):
         host = _Host()
         dlg = self._dlg(host)
-        dlg._learn_btns["next"].click()
+        dlg.learn_btns["next"].click()
         for step in range(60, 128, 4):
             host.listener("cc:0:16", step / 127)
         host.listener("cc:0:16", 1.0)
@@ -157,7 +167,7 @@ class ControllerDialogTest(unittest.TestCase):
     def test_a_button_pressed_for_the_volume_is_not_learned(self):
         host = _Host()
         dlg = self._dlg(host)
-        dlg._learn_btns["volume"].click()
+        dlg.learn_btns["volume"].click()
         host.listener("cc:0:41", 1.0)
         host.listener("cc:0:41", 0.0)
         self.assertEqual(host.cfg["bindings"], {})
@@ -167,7 +177,7 @@ class ControllerDialogTest(unittest.TestCase):
     def test_hid_a_button_learns_a_bit_not_the_byte(self):
         host = _Host()
         dlg = self._dlg(host)
-        dlg._learn_btns["next"].click()
+        dlg.learn_btns["next"].click()
         host.listener("hid:1:4", 1.0)
         self.assertEqual(host.cfg["bindings"], {})
         host.listener("hid:1:4:3", 1.0)
@@ -176,10 +186,10 @@ class ControllerDialogTest(unittest.TestCase):
     def test_learn_again_or_closing_cancels(self):
         host = _Host()
         dlg = self._dlg(host)
-        dlg._learn_btns["next"].click()
-        dlg._learn_btns["next"].click()
+        dlg.learn_btns["next"].click()
+        dlg.learn_btns["next"].click()
         self.assertIsNone(host.listener)
-        dlg._learn_btns["prev"].click()
+        dlg.learn_btns["prev"].click()
         dlg.reject()
         self.assertIsNone(host.listener)
         self.assertEqual(host.cfg["bindings"], {})
@@ -194,7 +204,7 @@ class ControllerDialogTest(unittest.TestCase):
         settings = QDialog()
         dlg = ControllerDialog(host, parent=settings)
         dlg.show()
-        dlg._learn_btns["next"].click()
+        dlg.learn_btns["next"].click()
         self.assertIsNotNone(host.listener)
         settings.deleteLater()
         QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
@@ -211,25 +221,37 @@ class ControllerDialogTest(unittest.TestCase):
                       "bindings": {"toggle": "cc:0:41"}})
         dlg = self._dlg(host)
         path = str(self.dir / "Evening.json")
-        with mock.patch.object(controller_dialog.QFileDialog, "getSaveFileName",
-                               return_value=(path, "")):
+        with mock.patch.object(ask, "save_file",
+                               return_value=path):
             dlg._save_profile()
         self.assertEqual(host.cfg["profile"], "Evening")
         dlg._clear("toggle")
-        with mock.patch.object(controller_dialog.QFileDialog, "getOpenFileName",
-                               return_value=(path, "")):
+        with mock.patch.object(ask, "open_file",
+                               return_value=path):
             dlg._load_profile()
         self.assertEqual(host.cfg["bindings"], {"toggle": "cc:0:41"})
         self.assertEqual(host.cfg["profile"], "Evening")
+
+    def test_the_suggested_file_name_is_one_windows_can_save(self):
+        """Review 2026-11-29: a HID name like "Pult: MIDI" went into the
+        suggested name, and Windows writes "a:b.json" into a hidden stream
+        of a file "a" instead."""
+        host = _Host({"device": 'DJ Pult: MIDI 1/2 "rot"?', "kind": "midi",
+                      "bindings": {}})
+        dlg = self._dlg(host)
+        with mock.patch.object(ask, "save_file", return_value="") as asked:
+            dlg._save_profile()
+        self.assertEqual(Path(asked.call_args.args[2]).name,
+                         "DJ Pult_ MIDI 1_2 _rot__.json")
 
     def test_a_broken_profile_file_is_refused_with_a_message(self):
         host = _Host({"bindings": {"toggle": "cc:0:41"}})
         dlg = self._dlg(host)
         bad = self.dir / "bad.json"
         bad.write_text("nope", encoding="utf-8")
-        with mock.patch.object(controller_dialog.QFileDialog, "getOpenFileName",
-                               return_value=(str(bad), "")), \
-             mock.patch.object(controller_dialog.QMessageBox, "warning") as warn:
+        with mock.patch.object(ask, "open_file",
+                               return_value=str(bad)), \
+             mock.patch.object(ask, "warn") as warn:
             dlg._load_profile()
         warn.assert_called_once()
         self.assertEqual(host.cfg["bindings"], {"toggle": "cc:0:41"})
@@ -238,9 +260,9 @@ class ControllerDialogTest(unittest.TestCase):
         host = _Host({"bindings": {"next": "cc:0:44"}})
         dlg = self._dlg(host)
         host.hub.control.emit("cc:0:44", 1.0)
-        self.assertIn("Next title", dlg._last.text())
+        self.assertIn("Next title", dlg.last.text())
         host.hub.control.emit("cc:0:9", 0.5)
-        self.assertIn("not bound", dlg._last.text())
+        self.assertIn("not bound", dlg.last.text())
 
 
     def test_a_reopened_window_hears_the_desk_again(self):
@@ -253,10 +275,10 @@ class ControllerDialogTest(unittest.TestCase):
         dlg.close()
         dlg.show()
         host.hub.control.emit("cc:0:44", 1.0)
-        self.assertIn("Next title", dlg._last.text())
+        self.assertIn("Next title", dlg.last.text())
         host.cfg["device"] = "nanoKONTROL2"
         host.hub.changed.emit()
-        self.assertIn("Connected", dlg._status.text())
+        self.assertIn("Connected", dlg.status.text())
 
     def test_a_closed_window_listens_to_nothing(self):
         host = _Host({"bindings": {"next": "cc:0:44"}})
@@ -264,11 +286,11 @@ class ControllerDialogTest(unittest.TestCase):
         dlg.show()
         dlg.close()
         host.hub.control.emit("cc:0:44", 1.0)
-        self.assertNotIn("Next title", dlg._last.text())
+        self.assertNotIn("Next title", dlg.last.text())
 
     def test_a_learning_button_says_how_to_stop(self):
         dlg = self._dlg(_Host())
-        btn = dlg._learn_btns["next"]
+        btn = dlg.learn_btns["next"]
         btn.click()
         self.assertEqual(btn.text(), "Cancel")
         btn.click()
@@ -277,18 +299,18 @@ class ControllerDialogTest(unittest.TestCase):
     def test_x_while_learning_stops_it_and_keeps_the_binding(self):
         host = _Host({"bindings": {"next": "cc:0:44"}})
         dlg = self._dlg(host)
-        dlg._learn_btns["next"].click()
-        dlg._clear_btns["next"].click()
+        dlg.learn_btns["next"].click()
+        dlg.clear_btns["next"].click()
         self.assertIsNone(host.listener)
-        self.assertFalse(dlg._learn_btns["next"].isChecked())
+        self.assertFalse(dlg.learn_btns["next"].isChecked())
         self.assertEqual(host.cfg["bindings"], {"next": "cc:0:44"})
         self.assertEqual(self._control_text(dlg, "next"), "CC 44 · ch 1")
 
     def test_x_on_another_row_stops_learning_too(self):
         host = _Host({"bindings": {"toggle": "cc:0:41"}})
         dlg = self._dlg(host)
-        dlg._learn_btns["next"].click()
-        dlg._clear_btns["toggle"].click()
+        dlg.learn_btns["next"].click()
+        dlg.clear_btns["toggle"].click()
         self.assertIsNone(host.listener)
         self.assertEqual(host.cfg["bindings"], {})
 

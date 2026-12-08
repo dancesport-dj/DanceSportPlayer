@@ -23,16 +23,16 @@ from gui.dialogs.drop_check import FileDropCheckPanel
 from gui.window.main_music import MusicCheckMixin
 from tests.qt_test_support import reap_widget
 
-_app = QApplication.instance() or QApplication([])
+app = QApplication.instance() or QApplication([])
 
 
 class _Host(QWidget, MusicCheckMixin):
-    _library = SimpleNamespace(lib=object(), cache=object())
+    library = SimpleNamespace(lib=object(), cache=object())
 
     def _external_entry(self, path):
         return object()
 
-    def _track_issues(self, e, probe_silence=True, in_final=False):
+    def track_issues(self, e, probe_silence=True, in_final=False):
         return []
 
 
@@ -54,8 +54,8 @@ class DropPanelCancelTest(unittest.TestCase):
         # Adding a file runs a check at once; the one under test runs on refresh().
         panel = FileDropCheckPanel("info", run_fn=lambda ps, cb: QLabel(""))
         self.addCleanup(reap_widget, panel)
-        panel._files.add_paths(["C:/t/a.m3u"])
-        panel._run_fn = run_fn
+        panel.files.add_paths(["C:/t/a.m3u"])
+        panel.run_fn = run_fn
         return panel
 
     def test_cancel_stops_the_pass(self):
@@ -65,8 +65,8 @@ class DropPanelCancelTest(unittest.TestCase):
             for done in range(1, 41):
                 if done == 3:
                     # The click a tick's processEvents delivers.
-                    self.assertFalse(panel._cancel_btn.isHidden())
-                    panel._cancel_btn.click()
+                    self.assertFalse(panel.cancel_btn.isHidden())
+                    panel.cancel_btn.click()
                 progress_cb(done, 40)
                 seen.append(done)
             return QLabel("all done")
@@ -76,8 +76,8 @@ class DropPanelCancelTest(unittest.TestCase):
         panel.resultsReady.connect(summaries.append)
         panel.refresh()
         self.assertEqual(seen, [1, 2])
-        self.assertIn("cancelled", panel._results.widget().text())
-        self.assertTrue(panel._cancel_btn.isHidden())
+        self.assertIn("cancelled", panel.results.widget().text())
+        self.assertTrue(panel.cancel_btn.isHidden())
         self.assertEqual(summaries[-1], {"files": 1})
 
     def test_a_check_that_fails_does_not_leave_the_old_results_up(self):
@@ -86,22 +86,22 @@ class DropPanelCancelTest(unittest.TestCase):
         heard that the pass had ended."""
         panel = self._panel(lambda paths, cb: QLabel("old results"))
         panel.refresh()
-        self.assertEqual(panel._results.widget().text(), "old results")
+        self.assertEqual(panel.results.widget().text(), "old results")
 
         def broken(paths, progress_cb):
             raise OSError("share went away")
 
-        panel._run_fn = broken
+        panel.run_fn = broken
         summaries = []
         panel.resultsReady.connect(summaries.append)
         with self.assertLogs("dancesport.gui.drop_check", "ERROR"):
             panel.refresh()
-        text = panel._results.widget().text()
+        text = panel.results.widget().text()
         self.assertNotIn("old results", text)
         self.assertIn("share went away", text)
         self.assertEqual(summaries, [{"files": 1}])
         self.assertFalse(panel._busy)
-        self.assertTrue(panel._cancel_btn.isHidden())
+        self.assertTrue(panel.cancel_btn.isHidden())
 
     def test_the_next_drop_runs_again(self):
         runs = []
@@ -109,14 +109,14 @@ class DropPanelCancelTest(unittest.TestCase):
         def run(paths, progress_cb):
             runs.append(1)
             if len(runs) == 1:
-                panel._cancel_btn.click()
+                panel.cancel_btn.click()
             progress_cb(1, 40)
             return QLabel("all done")
 
         panel = self._panel(run)
         panel.refresh()
         panel.refresh()
-        self.assertEqual(panel._results.widget().text(), "all done")
+        self.assertEqual(panel.results.widget().text(), "all done")
 
     def test_a_short_check_still_pumps_events(self):
         fired = []
@@ -136,9 +136,9 @@ class DropPanelCancelTest(unittest.TestCase):
 
         def run(paths, progress_cb):
             progress_cb(1, 3)
-            visible.append(not panel._cancel_btn.isHidden())
+            visible.append(not panel.cancel_btn.isHidden())
             progress_cb(2, 3)
-            visible.append(not panel._cancel_btn.isHidden())
+            visible.append(not panel.cancel_btn.isHidden())
             return QLabel("ok")
 
         panel = self._panel(run)
@@ -153,15 +153,16 @@ class CloseDuringPassTest(unittest.TestCase):
     a tick's processEvents took the panel away under the running pass: the next
     tick raised, the check logged a failure and _refresh raised into the slot."""
 
-    def _run_closing(self, how):
+    def _run_closing(self, how) -> bool:
+        """Close the window mid-pass via `how`; is it still alive once the pass ended?"""
         from PySide6.QtCore import QEvent, Qt
 
-        from gui.window.main_music import _MusicReportDialog
-        dlg = _MusicReportDialog()
+        from gui.window.main_music import MusicReportDialog
+        dlg = MusicReportDialog()
         dlg.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         panel = FileDropCheckPanel("info", run_fn=lambda ps, cb: QLabel(""), parent=dlg)
-        dlg._music_panel = panel
-        panel._files.add_paths(["C:/t/a.m3u"])
+        dlg.music_panel = panel
+        panel.files.add_paths(["C:/t/a.m3u"])
         dlg.show()
         seen = []
 
@@ -172,20 +173,22 @@ class CloseDuringPassTest(unittest.TestCase):
                 seen.append(done)
             return QLabel("all done")
 
-        panel._run_fn = run
+        panel.run_fn = run
         with self.assertNoLogs("dancesport.gui.drop_check", "ERROR"):
             panel.refresh()
         self.assertLess(len(seen), 40, "the close stopped the pass")
         QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete.value)
         QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete.value)
         import shiboken6
-        self.assertFalse(shiboken6.isValid(dlg), "the window closed once the pass ended")
+        return shiboken6.isValid(dlg)
 
     def test_close_waits_for_the_pass(self):
-        self._run_closing(lambda dlg: dlg.close())
+        self.assertFalse(self._run_closing(lambda dlg: dlg.close()),
+                         "the window closed once the pass ended")
 
     def test_escape_waits_for_the_pass(self):
-        self._run_closing(lambda dlg: dlg.reject())
+        self.assertFalse(self._run_closing(lambda dlg: dlg.reject()),
+                         "the window closed once the pass ended")
 
 
 if __name__ == "__main__":

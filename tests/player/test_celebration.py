@@ -44,6 +44,7 @@ from planner.playing.celebration import (
     celebrate_up_secs,
     celebrates,
 )
+from planner.playing.play_sets import PlayValues
 from player.audio.between_dances import BetweenDances
 from player.audio.fade_now import FadeNow
 from player.audio.mix import OutputMix
@@ -153,19 +154,19 @@ class _Rows:
 
 class _Table:
     def __init__(self, rounds, row):
-        self._row_meta = _Rows(rounds)
-        self._current_play_row = row
+        self.row_meta = _Rows(rounds)
+        self.current_play_row = row
 
     def currentRow(self):
-        return self._current_play_row
+        return self.current_play_row
 
     def round_at(self, row):
-        m = self._row_meta.at(row)
+        m = self.row_meta.at(row)
         return m.round_name if m is not None else ""
 
     def next_song_row(self, row, step):
         r = row + step
-        m = self._row_meta.at(r)
+        m = self.row_meta.at(r)
         return (r, m.entry.path) if m is not None else (-1, None)
 
 
@@ -206,6 +207,9 @@ class _Desk:
     _celebration_of = PlayerControlMixin._celebration_of
     _cut_fade_floor = PlayerControlMixin._cut_fade_floor
     _sync_big_player_limit = PlayerControlMixin._sync_big_player_limit
+    _title_end = PlayerControlMixin._title_end
+    _title_clock = PlayerControlMixin._title_clock
+    pd_stop_at = None
     _fade_out_now = PlayerControlMixin._fade_out_now
     _playing_row = PauseMusicMixin._playing_row
 
@@ -213,9 +217,9 @@ class _Desk:
         self._settings = settings
         self._deckset = SimpleNamespace(all_tables=[_Table(rounds, row)])
         # 🥇 The list's own switch; the old settings word only seeds it here.
-        self._vals = {"celebrate": settings.get("celebrate_mode", "off") != "off"}
+        self.vals = PlayValues({"celebrate": settings.get("celebrate_mode", "off") != "off"})
         self._advance = advance
-        self._player = _Media()
+        self.player = _Media()
         self._playback = PlaybackState()
         self._playback.path = Path("C:/m/WW.mp3")
         self._playback.token = 7
@@ -224,7 +228,7 @@ class _Desk:
         self._fade_now = FadeNow()
         self._big_player = None
         self._fade_timer = SimpleNamespace(start=lambda: None)
-        self._countdown = ""
+        self.countdown = ""
 
     def _engine_list(self):
         return self._deckset.all_tables[0]
@@ -235,7 +239,7 @@ class _Desk:
     _panel_list = _engine_list
 
     def _list_vals(self, table):
-        return self._vals
+        return self.vals
 
     def _autosave_playlist(self):
         pass
@@ -253,7 +257,7 @@ class _Desk:
         pass
 
     def _set_countdown(self, text):
-        self._countdown = text
+        self.countdown = text
 
     def _set_fade_indicator(self, on):
         pass
@@ -285,19 +289,19 @@ class SwitchTest(unittest.TestCase):
     def test_on_makes_every_title_play_on(self):
         d = _Desk({}, SEMI_THEN_FINAL, 2)
         self.assertFalse(d._celebration_due())
-        d._vals["celebrate"] = True
+        d.vals.set("celebrate", True)
         self.assertTrue(d._celebration_due())
         self.assertTrue(d._begin_celebration())
 
     def test_off_beats_nothing_else_it_is_just_off(self):
         d = _Desk({"celebrate_mode": "all"}, FINAL, 2)
         self.assertTrue(d._celebration_due())
-        d._vals["celebrate"] = False
+        d.vals.set("celebrate", False)
         self.assertFalse(d._celebration_due())
 
     def test_auto_still_wins(self):
         d = _Desk({}, FINAL, 2, advance=True)
-        d._vals["celebrate"] = True
+        d.vals.set("celebrate", True)
         self.assertFalse(d._celebration_due())
 
 
@@ -330,12 +334,12 @@ class _LoadingDesk(_Desk):
 
     def __init__(self, settings, rounds, row):
         super().__init__(settings, rounds, row)
-        self._play_panel = _Panel()
-        self._play_panel.desk = self
+        self.play_panel = _Panel()
+        self.play_panel.desk = self
         self._playback.path = None
         self._playback.closing = None
         self._between = BetweenDances()
-        self._last_played = None
+        self.last_played = None
 
     def _resolve_entry(self, path):
         return None
@@ -360,7 +364,7 @@ class _LoadingDesk(_Desk):
 
     def load(self, row):
         """Mark the row, then load its title — as a click on the row does."""
-        self._deckset.all_tables[0]._current_play_row = row
+        self._deckset.all_tables[0].current_play_row = row
         self._adopt_track(Path(f"C:/m/{row}.mp3"))
 
 
@@ -370,22 +374,22 @@ class ShownTest(unittest.TestCase):
     def test_it_shows_the_lists_value(self):
         d = _LoadingDesk({"celebrate_mode": "all"}, FINAL, 2)
         d._sync_celebrate_btn()
-        self.assertTrue(d._play_panel.on)
-        d._vals["celebrate"] = False
+        self.assertTrue(d.play_panel.on)
+        d.vals.set("celebrate", False)
         d._sync_celebrate_btn()
-        self.assertFalse(d._play_panel.on)
+        self.assertFalse(d.play_panel.on)
 
     def test_a_click_is_for_the_whole_list(self):
         d = _LoadingDesk({}, SEMI_THEN_FINAL, 2)
         d.load(2)
-        d._play_panel.click()
-        self.assertTrue(d._vals["celebrate"])
+        d.play_panel.click()
+        self.assertTrue(d.vals["celebrate"])
         self.assertTrue(d._celebration_due())
         d.load(7)   # another round, same list: still on
-        self.assertTrue(d._play_panel.on)
+        self.assertTrue(d.play_panel.on)
         self.assertTrue(d._celebration_due())
-        d._play_panel.click()
-        self.assertFalse(d._vals["celebrate"])
+        d.play_panel.click()
+        self.assertFalse(d.vals["celebrate"])
         self.assertFalse(d._celebration_due())
 
 
@@ -413,7 +417,7 @@ class AutoTest(unittest.TestCase):
         d._playback.celebrate = (d._playback.token, time.monotonic() - 2.0)
         self.assertTrue(d._celebration_tick())
         self.assertAlmostEqual(d._mix.fade, 0.25, places=2)
-        self.assertEqual(d._countdown, "🥇  2:00")
+        self.assertEqual(d.countdown, "🥇  2:00")
         d._playback.celebrate = (d._playback.token, time.monotonic() - 9.0)
         d._celebration_tick()
         self.assertAlmostEqual(d._mix.fade, 0.5)
@@ -493,7 +497,7 @@ class _CardDesk(_Desk):
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
         self._big_player = _Big()
-        self._silences = {}
+        self.silences = {}
 
     def _pd_runs_to_its_highlight(self):
         return False
@@ -540,7 +544,7 @@ class CardTest(unittest.TestCase):
 
     def test_the_card_is_told_where_it_went_to_the_celebration(self):
         d = _CardDesk({"celebrate_mode": "last"}, FINAL, 4)
-        d._player.position = lambda: 88_000
+        d.player.position = lambda: 88_000
         self.assertTrue(d._begin_celebration())
         self.assertEqual(d._playback.celebrate_at_ms, 88_000)
         self.assertEqual(d._big_player.mark, 88_000)
@@ -565,8 +569,8 @@ class _ReplayDesk(_CardDesk):
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
         self._settings["remember_pos"] = True
-        self._resume = ResumeMarks()
-        self._resume_seek_ms = None
+        self.resume = ResumeMarks()
+        self.resume_seek_ms = None
 
     def _is_playing_mode(self):
         return True
@@ -584,25 +588,25 @@ class ReplayTest(unittest.TestCase):
     def playing_on(self):
         d = _ReplayDesk({"celebrate_mode": "last"}, FINAL, 4)
         self.assertTrue(d._begin_celebration())
-        d._player.pos = 130_000
+        d.player.pos = 130_000
         return d
 
     def test_a_title_stopped_while_it_plays_on_keeps_no_mark(self):
         d = self.playing_on()
         d._remember_stop_point()
-        self.assertIsNone(d._resume.get(d._playback.path))
+        self.assertIsNone(d.resume.get(d._playback.path))
 
     def test_nor_an_older_one(self):
         d = self.playing_on()
-        d._resume.note(d._playback.path, 40_000, 215_000)
+        d.resume.note(d._playback.path, 40_000, 215_000)
         d._remember_stop_point()
-        self.assertIsNone(d._resume.get(d._playback.path))
+        self.assertIsNone(d.resume.get(d._playback.path))
 
     def test_stopped_before_its_cut_it_still_keeps_one(self):
         d = _ReplayDesk({"celebrate_mode": "last"}, FINAL, 4)
-        d._player.pos = 40_000
+        d.player.pos = 40_000
         d._remember_stop_point()
-        self.assertEqual(d._resume.get(d._playback.path), 40_000)
+        self.assertEqual(d.resume.get(d._playback.path), 40_000)
 
     def test_rewound_it_is_cut_at_its_length_again(self):
         """⏮ 0:00 starts the title over: the celebration is over with it."""
@@ -622,23 +626,23 @@ class PlayerCardTest(unittest.TestCase):
         from player.widgets.player import BigPlayerWidget
         self.card = BigPlayerWidget(QMediaPlayer())
         self.addCleanup(reap_widget, self.card)
-        self.card._dur = 215_000
+        self.card.dur = 215_000
 
     def test_the_cut_shows_the_trophy_after_it(self):
         from shared.appearance.icons import WARN
         from shared.appearance.icons import html as icon_html
         self.card.set_limit(90_000, then="trophy")
-        text = self.card._limit_lbl.text()
+        text = self.card.limit_lbl.text()
         self.assertIn(icon_html("trophy", 11, WARN), text)
         self.assertLess(text.index(icon_html("hourglass", 11, WARN)),
                         text.index(icon_html("trophy", 11, WARN)))
-        self.assertEqual(self.card._wave._span, 90_000)
+        self.assertEqual(self.card.wave.span, 90_000)
 
     def test_playing_on_spans_the_whole_file(self):
         self.card.set_limit(90_000, then="trophy")
         self.card.set_limit(None, "trophy", to_end=True)
-        self.assertEqual(self.card._wave._span, 215_000)
-        self.assertEqual(self.card._slider.maximum(), 215_000)
+        self.assertEqual(self.card.wave.span, 215_000)
+        self.assertEqual(self.card.slider.maximum(), 215_000)
 
 
 class PanelTest(_WindowCase):
@@ -647,29 +651,29 @@ class PanelTest(_WindowCase):
 
     def setUp(self):
         super().setUp()
-        self.win._list_vals(self.b)["celebrate"] = True
+        self.win._list_vals(self.b).set("celebrate", True)
 
     def test_the_last_dance_of_the_final_plays_on(self):
-        self.b._row_meta.append(Row(dance="WW", round_name="Endrunde"))
+        self.b.row_meta.append(Row(dance="WW", round_name="Endrunde"))
         self.play(self.b, "WW")
         self.assertFalse(self.panel.len_dance_lbl.isHidden())
         self.assertIn("then plays on", self.panel.len_dance_lbl.text())
 
     def test_without_a_length_of_its_own_it_still_says_so(self):
-        self.b._row_meta.append(Row(dance="LW", round_name="Endrunde"))
+        self.b.row_meta.append(Row(dance="LW", round_name="Endrunde"))
         self.play(self.b, "LW")
         self.assertFalse(self.panel.len_dance_lbl.isHidden())
         self.assertEqual(self.panel.len_dance_lbl.text(),
                          "Plays on after its length")
 
     def test_another_round_plays_on_too(self):
-        self.b._row_meta.append(Row(dance="WW", round_name="Semifinal"))
+        self.b.row_meta.append(Row(dance="WW", round_name="Semifinal"))
         self.play(self.b, "WW")
         self.assertIn("then plays on", self.panel.len_dance_lbl.text())
 
     def test_a_list_with_the_switch_off_says_nothing_of_it(self):
-        self.win._list_vals(self.b)["celebrate"] = False
-        self.b._row_meta.append(Row(dance="WW", round_name="Endrunde"))
+        self.win._list_vals(self.b).set("celebrate", False)
+        self.b.row_meta.append(Row(dance="WW", round_name="Endrunde"))
         self.play(self.b, "WW")
         self.assertNotIn("plays on", self.panel.len_dance_lbl.text())
 
@@ -697,7 +701,7 @@ class PanelTest(_WindowCase):
     def test_untouched_the_tournament_set_follows_settings_in_a_final(self):
         """Like a dance's own length: the set decides until the hand does."""
         self.win._settings["celebrate_mode"] = "last"
-        self.win._list_vals(self.b)["celebrate"] = None
+        self.win._list_vals(self.b).set("celebrate", None)
         places = {0: ("Endrunde", False), 1: ("Endrunde", True)}
         self.win._round_place_at = lambda t, row: places[row]
         self.assertFalse(self.win._celebration_of(self.b, 0))
@@ -706,20 +710,20 @@ class PanelTest(_WindowCase):
     def test_the_hand_overrides_the_set_either_way(self):
         self.win._settings["celebrate_mode"] = "all"
         self.win._round_place_at = lambda t, row: ("Endrunde", False)
-        self.win._list_vals(self.b)["celebrate"] = None
+        self.win._list_vals(self.b).set("celebrate", None)
         self.assertTrue(self.win._celebration_of(self.b, 0))
-        self.win._list_vals(self.b)["celebrate"] = False
+        self.win._list_vals(self.b).set("celebrate", False)
         self.assertFalse(self.win._celebration_of(self.b, 0))
-        self.win._list_vals(self.b)["celebrate"] = True
+        self.win._list_vals(self.b).set("celebrate", True)
         self.assertTrue(self.win._celebration_of(self.b, 2))
 
     def test_off_the_tournament_set_only_the_switch_counts(self):
         self.win._settings["celebrate_mode"] = "all"
-        self.b._row_meta.append(Row(dance="LW", round_name="Endrunde"))
-        self.win._list_vals(self.b)["secs"] = 61   # a length of its own
-        self.win._list_vals(self.b)["celebrate"] = None
+        self.b.row_meta.append(Row(dance="LW", round_name="Endrunde"))
+        self.win._list_vals(self.b).set("secs", 61)   # a length of its own
+        self.win._list_vals(self.b).set("celebrate", None)
         self.assertFalse(self.win._celebration_of(self.b, 0))
-        self.win._list_vals(self.b)["celebrate"] = True
+        self.win._list_vals(self.b).set("celebrate", True)
         self.assertTrue(self.win._celebration_of(self.b, 0))
 
     def test_the_switch_follows_the_list_clicked(self):
@@ -755,15 +759,15 @@ class DialogTest(unittest.TestCase):
 
     def test_the_mode_is_saved(self):
         dlg = self._dialog({"celebrate_mode": "last"})
-        self.assertEqual(dlg._celebrate_mode.currentData(), "last")
-        dlg._celebrate_mode.setCurrentIndex(dlg._celebrate_mode.findData("all"))
+        self.assertEqual(dlg.celebrate_mode.currentData(), "last")
+        dlg.celebrate_mode.setCurrentIndex(dlg.celebrate_mode.findData("all"))
         self.assertEqual(dlg.values()["celebrate_mode"], "all")
 
     def test_it_sits_in_the_tournament_set(self):
         """F20: the final plays on in a competition; the 🎉 party set has no
         final, so the box belongs under 🏆 and nowhere near 🎉."""
         dlg = self._dialog({})
-        holder = dlg._celebrate_box.parentWidget()
+        holder = dlg.celebrate_box.parentWidget()
         while holder is not None and not isinstance(holder, QGroupBox):
             holder = holder.parentWidget()
         self.assertIsNotNone(holder)
@@ -772,11 +776,11 @@ class DialogTest(unittest.TestCase):
     def test_its_text_is_translated(self):
         from planner.i18n.lang_de import CATALOG
         dlg = self._dialog({})
-        texts = [dlg._celebrate_box.title(), dlg._celebrate_hint.text(),
-                 dlg._celebrate_mode.toolTip(),
+        texts = [dlg.celebrate_box.title(), dlg.celebrate_hint.text(),
+                 dlg.celebrate_mode.toolTip(),
                  "Level, dip and times: 🔊 Sound & player."]
-        texts += [dlg._celebrate_mode.itemText(i)
-                  for i in range(dlg._celebrate_mode.count())]
+        texts += [dlg.celebrate_mode.itemText(i)
+                  for i in range(dlg.celebrate_mode.count())]
         for text in texts:
             with self.subTest(text=text[:20]):
                 self.assertIn(text, CATALOG)
@@ -807,11 +811,11 @@ class SoundTabTest(unittest.TestCase):
         dlg = self._dialog({"celebrate_pct": 55, "celebrate_dip_pct": 15,
                             "celebrate_hold_secs": 1.5, "celebrate_up_secs": 4,
                             "celebrate_down_secs": 2})
-        self.assertEqual(dlg._celebrate_pct.value(), 55)
-        self.assertEqual(dlg._celebrate_dip.value(), 15)
-        self.assertEqual(dlg._celebrate_hold.value(), 1.5)
-        dlg._celebrate_hold.setValue(4.0)
-        dlg._celebrate_down.setValue(6.0)
+        self.assertEqual(dlg.celebrate_pct.value(), 55)
+        self.assertEqual(dlg.celebrate_dip.value(), 15)
+        self.assertEqual(dlg.celebrate_hold.value(), 1.5)
+        dlg.celebrate_hold.setValue(4.0)
+        dlg.celebrate_down.setValue(6.0)
         vals = dlg.values()
         self.assertEqual(vals["celebrate_pct"], 55)
         self.assertEqual(vals["celebrate_hold_secs"], 4.0)
@@ -821,8 +825,8 @@ class SoundTabTest(unittest.TestCase):
     def test_reset_puts_them_back(self):
         dlg = self._dialog({"celebrate_pct": 55, "celebrate_hold_secs": 5})
         dlg._reset_sound_numbers()
-        self.assertEqual(dlg._celebrate_pct.value(), CELEBRATE_PCT)
-        self.assertEqual(dlg._celebrate_hold.value(), CELEBRATE_HOLD_SECS)
+        self.assertEqual(dlg.celebrate_pct.value(), CELEBRATE_PCT)
+        self.assertEqual(dlg.celebrate_hold.value(), CELEBRATE_HOLD_SECS)
 
     def test_its_text_is_translated(self):
         from planner.i18n.lang_de import CATALOG

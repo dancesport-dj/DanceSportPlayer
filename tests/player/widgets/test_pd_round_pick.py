@@ -25,6 +25,7 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 
 from PySide6.QtWidgets import QApplication
 
+from planner.playing.play_sets import PlayValues
 from player.widgets.play_mode_panel import PlayModePanel
 
 app = QApplication.instance() or QApplication([])
@@ -115,7 +116,7 @@ class _Panel:
 
 class _List:
     def __init__(self, rnd="Finale"):
-        self.vals = {}
+        self.vals = PlayValues()
         self.rnd = rnd
 
     def round_at(self, _row):
@@ -145,7 +146,7 @@ def _win(on_set_length=True, picks=None):
             pass
 
     w = Win()
-    w._play_panel = _Panel()
+    w.play_panel = _Panel()
     w.panel_list = None
     w._settings = {"tournament_round_pd_n":
                    picks if picks is not None else {"first": 2, "final": 0}}
@@ -157,22 +158,22 @@ class WindowSyncsTheRoundsPick(unittest.TestCase):
     def test_a_final_pd_shows_its_pick(self):
         w = _win()
         w._sync_round_pd(None, "PD", "Finale")
-        self.assertEqual(w._play_panel.round_pd[0], 0)
+        self.assertEqual(w.play_panel.round_pd[0], 0)
 
     def test_a_round_without_a_pick_shows_the_panels_own(self):
         w = _win(picks={"final": 0})
         w._sync_round_pd(None, "PD", "Vorrunde")
-        self.assertEqual(w._play_panel.round_pd, (None, ""))
+        self.assertEqual(w.play_panel.round_pd, (None, ""))
 
     def test_off_the_sets_length_the_panel_decides(self):
         w = _win(on_set_length=False)
         w._sync_round_pd(None, "PD", "Finale")
-        self.assertEqual(w._play_panel.round_pd, (None, ""))
+        self.assertEqual(w.play_panel.round_pd, (None, ""))
 
     def test_another_dance_leaves_the_spin_to_the_panel(self):
         w = _win()
         w._sync_round_pd(None, "SA", "Finale")
-        self.assertEqual(w._play_panel.round_pd, (None, ""))
+        self.assertEqual(w.play_panel.round_pd, (None, ""))
 
 
 class ThePanelOverridesTheRoundForItsList(unittest.TestCase):
@@ -188,7 +189,7 @@ class ThePanelOverridesTheRoundForItsList(unittest.TestCase):
     def test_the_spin_shows_the_lists_own_pick(self):
         self.w._on_round_pd_picked(1)
         self.w._sync_round_pd(self.final, "PD", "Finale")
-        self.assertEqual(self.w._play_panel.round_pd, (1, "Finale"))
+        self.assertEqual(self.w.play_panel.round_pd, (1, "Finale"))
 
     def test_another_list_keeps_the_rounds_pick(self):
         self.w._on_round_pd_picked(2)

@@ -11,11 +11,15 @@ and ⌨ already sits in the toolbar next to ✏.
 """
 
 import unittest
+from unittest import mock
 
-from PySide6.QtCore import QPoint
+from PySide6.QtCore import QCoreApplication, QEvent, QPoint
+from PySide6.QtWidgets import QMenu
 
 from planner.playing import cartwall as pc
+from player.widgets import cart_pad as cp
 from player.widgets import cartwall as gc
+from shared import ask
 from tests.player.test_cartwall_i18n import _OpenedMenu, _PadMenu
 from tests.qt_test_support import reap_widget
 
@@ -23,9 +27,9 @@ from tests.qt_test_support import reap_widget
 class PadMenuModeTest(_PadMenu):
 
     def pad(self, *, editable, filled=True):
-        pad = gc.CartPadButton((0, 0, 0))
+        pad = cp.CartPadButton((0, 0, 0))
         self.addCleanup(reap_widget, pad)
-        pad._editable = editable
+        pad.editable = editable
         if filled:
             pad.set_pad(pc.CartPad(path="fanfare.mp3"))
         return pad
@@ -62,6 +66,17 @@ class PadMenuModeTest(_PadMenu):
         self.assertEqual(captions, ["⚙  Settings…", "🎨  Colour",
                                     "📄  Move to page", "🗑  Clear pad"])
 
+    def test_a_right_click_leaves_no_menu_behind(self):
+        """Each right-click built a QMenu owned by the pad and none was ever
+        deleted: an evening of right-clicks piled them up on every pad."""
+        for editable in (False, True):
+            with self.subTest(editable=editable):
+                pad = self.pad(editable=editable)
+                for _ in range(3):
+                    self.open(pad)
+                QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+                self.assertEqual(pad.findChildren(QMenu), [])
+
     def test_an_empty_pad_while_building_only_takes_files(self):
         captions = self.captions(self.open(self.pad(editable=True,
                                                     filled=False)))
@@ -72,9 +87,9 @@ class MoveToPageMenuTest(_PadMenu):
     """📄 Move to page lists the wall's OTHER pages, by their names."""
 
     def move_menu(self, names, page=0):
-        pad = gc.CartPadButton((page, 0, 0))
+        pad = cp.CartPadButton((page, 0, 0))
         self.addCleanup(reap_widget, pad)
-        pad._editable = True
+        pad.editable = True
         pad.set_pad(pc.CartPad(path="fanfare.mp3"))
         pad.set_page_names(names)
         _OpenedMenu.built = []
@@ -129,19 +144,19 @@ class MoveToPageWallTest(unittest.TestCase):
 
     def test_the_selection_moves_together_and_is_dropped(self):
         w = self.wall([(0, 0), (0, 1)], [])
-        w._selected = {(0, 0, 0), (0, 0, 1)}
+        w.selected = {(0, 0, 0), (0, 0, 1)}
         w._on_move_to_page((0, 0, 0), 1)
         self.assertEqual(pc.pad_count(w.pages()[:1]), 0)
         self.assertEqual(pc.pad_count(w.pages()[1:]), 2)
-        self.assertEqual(w._selected, set())
+        self.assertEqual(w.selected, set())
 
     def test_a_full_page_says_how_many_made_it(self):
         w = self.wall([(0, 0), (0, 1)], [(0, 0), (0, 1), (1, 0)])
-        w._selected = {(0, 0, 0), (0, 0, 1)}
+        w.selected = {(0, 0, 0), (0, 0, 1)}
         said = []
-        real = gc.QMessageBox.information
-        gc.QMessageBox.information = lambda *a: said.append(a[2])
-        self.addCleanup(setattr, gc.QMessageBox, "information", real)
+        patcher = mock.patch.object(ask, "inform", lambda *a: said.append(a[2]))
+        patcher.start()
+        self.addCleanup(patcher.stop)
         w._on_move_to_page((0, 0, 0), 1)
         self.assertEqual(pc.pad_count(w.pages()), 5)
         self.assertEqual(len(said), 1)
@@ -161,7 +176,7 @@ class WallSettingsSignalTest(unittest.TestCase):
         self.addCleanup(reap_widget, w)
         seen = []
         w.settingsRequested.connect(lambda: seen.append(True))
-        w._buttons[(0, 0, 0)].wall_settings_requested.emit()
+        w.buttons[(0, 0, 0)].wall_settings_requested.emit()
         self.assertEqual(seen, [True])
 
 

@@ -25,16 +25,16 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QWidget
 
 from gui.table.playlist_table import PlaylistTable
-from gui.table.table_actions import _C_FIND_BG
+from gui.table.table_find import C_FIND_BG
 from planner.models import MusicEntry
-from shared.columns import _COL_DANCE
+from shared.columns import COL_DANCE
 from tests.qt_test_support import reap_widget
 
-_DIR = Path(tempfile.mkdtemp(prefix="dp_findgenre_m_"))
+DIR = Path(tempfile.mkdtemp(prefix="dp_findgenre_m_"))
 
 
 def _e(title, dance=None, other_genre=None):
-    path = _DIR / f"{title}.mp3"
+    path = DIR / f"{title}.mp3"
     path.write_bytes(b"x")
     return MusicEntry(path=path, title=title, dance=dance, duration=150,
                       other_genre=other_genre)
@@ -65,7 +65,7 @@ class GenreRowTest(unittest.TestCase):
         return t
 
     def titles_of(self, t, rows):
-        return [t._row_meta[r].entry.title for r in rows]
+        return [t.row_meta[r].entry.title for r in rows]
 
     def test_paso_doble_finds_both_pasos(self):
         t = self.table()
@@ -88,8 +88,8 @@ class GenreRowTest(unittest.TestCase):
 
     def test_a_social_genre_is_found_by_its_label(self):
         t = self.table()
-        t._row_meta[t._row_meta.song_rows()[1]].entry.other_genre = "Boogie Woogie"
-        self.assertIn(t._row_meta.song_rows()[1],
+        t.row_meta[t.row_meta.song_rows()[1]].entry.other_genre = "Boogie Woogie"
+        self.assertIn(t.row_meta.song_rows()[1],
                       t._genre_match_rows("boogie"))
 
     def test_chacha_finds_the_cha_cha_dance_without_its_hyphen(self):
@@ -117,7 +117,7 @@ class SearchTest(unittest.TestCase):
     def search(self, t, title="", genre="", seen=None, accept=True):
         """Ctrl+F, type `title`/`genre`, then Enter - or Esc with `accept` False."""
         t._search_title()
-        bar = t._find_bar
+        bar = t.find_bar
         if seen is not None:
             seen.append((bar.title(), bar.genre()))
         bar._title.setText(title)
@@ -125,25 +125,25 @@ class SearchTest(unittest.TestCase):
         QTest.keyClick(bar._title, Qt.Key.Key_Return if accept else Qt.Key.Key_Escape)
 
     def row_of(self, t, title):
-        return next(r for r, m in t._row_meta.numbered()
+        return next(r for r, m in t.row_meta.numbered()
                     if m.entry is not None and m.entry.title == title)
 
     def dance_bg(self, t, row):
-        return t.item(row, _COL_DANCE).background().color()
+        return t.item(row, COL_DANCE).background().color()
 
     def test_chacha_finds_a_cha_cha_title(self):
         t = self.table([_e("Cha-Cha One", "CC"), _e("Rumba One", "RB")])
         self.search(t, title="chacha")
         cha = self.row_of(t, "Cha-Cha One")
         self.assertEqual(t.currentRow(), cha)
-        self.assertEqual(t._find_rows, [cha])
+        self.assertEqual(t.find_rows, [cha])
 
     def test_cc_in_the_title_field_finds_the_cha_chas(self):
         t = self.table([_e("First", "CC"), _e("Second", "RB"),
                         _e("Third", "CC")])
         self.search(t, title="CC")
         first, third = self.row_of(t, "First"), self.row_of(t, "Third")
-        self.assertEqual(t._find_rows, [first, third])
+        self.assertEqual(t.find_rows, [first, third])
         self.assertEqual(t.currentRow(), first, "jumped to the first match")
 
     def test_every_title_match_is_tinted(self):
@@ -151,16 +151,16 @@ class SearchTest(unittest.TestCase):
                         _e("Topic Two", "PD")])
         self.search(t, title="topic")
         one, two = self.row_of(t, "Topic One"), self.row_of(t, "Topic Two")
-        self.assertEqual(t._find_rows, [one, two])
-        self.assertEqual(self.dance_bg(t, one), _C_FIND_BG)
-        self.assertEqual(self.dance_bg(t, two), _C_FIND_BG)
-        self.assertNotEqual(self.dance_bg(t, self.row_of(t, "Other")), _C_FIND_BG)
+        self.assertEqual(t.find_rows, [one, two])
+        self.assertEqual(self.dance_bg(t, one), C_FIND_BG)
+        self.assertEqual(self.dance_bg(t, two), C_FIND_BG)
+        self.assertNotEqual(self.dance_bg(t, self.row_of(t, "Other")), C_FIND_BG)
 
     def test_a_genre_search_jumps_to_the_first_match(self):
         t = self.table([_e("PD 1", "PD"), _e("CC 1", "CC"), _e("PD 2", "PD")])
         self.search(t, genre="PD")
         first = self.row_of(t, "PD 1")
-        self.assertEqual(t._find_rows, [first, self.row_of(t, "PD 2")])
+        self.assertEqual(t.find_rows, [first, self.row_of(t, "PD 2")])
         self.assertEqual(t.currentRow(), first)
 
     def test_a_fresh_genre_search_starts_at_the_first_match_not_after_it(self):
@@ -168,7 +168,7 @@ class SearchTest(unittest.TestCase):
         own genre must land on the first PD, not the second."""
         t = self.table([_e("PD 1", "PD"), _e("CC 1", "CC"), _e("PD 2", "PD")])
         first, second = self.row_of(t, "PD 1"), self.row_of(t, "PD 2")
-        t.setCurrentCell(first, _COL_DANCE)
+        t.setCurrentCell(first, COL_DANCE)
         self.search(t, genre="PD")
         self.assertEqual(t.currentRow(), first)
         self.assertNotEqual(t.currentRow(), second)
@@ -177,7 +177,7 @@ class SearchTest(unittest.TestCase):
         t = self.table([_e("Topic One", "PD"), _e("Other", "RB"),
                         _e("Topic Two", "PD")])
         first = self.row_of(t, "Topic One")
-        t.setCurrentCell(first, _COL_DANCE)
+        t.setCurrentCell(first, COL_DANCE)
         self.search(t, title="topic")
         self.assertEqual(t.currentRow(), first)
 
@@ -207,10 +207,10 @@ class SearchTest(unittest.TestCase):
         t = self.table([_e("Topic One", "PD")])
         one = self.row_of(t, "Topic One")
         self.search(t, title="topic")
-        self.assertEqual(t._find_rows, [one])
+        self.assertEqual(t.find_rows, [one])
         self.search(t, title="no such title")
-        self.assertEqual(t._find_rows, [])
-        self.assertNotEqual(self.dance_bg(t, one), _C_FIND_BG)
+        self.assertEqual(t.find_rows, [])
+        self.assertNotEqual(self.dance_bg(t, one), C_FIND_BG)
 
     def test_the_last_search_comes_back_and_a_cleared_title_stays_clear(self):
         t = self.table([_e("PD 1", "PD")])

@@ -65,6 +65,15 @@ class RepairTest(unittest.TestCase):
     def test_a_missing_file_is_not_repaired(self):
         self.assertIsNone(mp3_repair.repaired_copy(self.dir / "gone.mp3"))
 
+    def test_a_frame_too_small_for_the_marker_is_not_repaired(self):
+        """MPEG-2 stereo at 8 kbps / 24 kHz: a 24-byte frame whose Info marker
+        would sit at 21..25. Written anyway, the bytearray grew to 25 bytes and
+        every frame behind it was off by one."""
+        tiny = bytes([0xFF, 0xF3, 0x14, 0x00])   # 72 * 8000 / 24000 = 24 bytes
+        self.assertEqual(mp3_repair.frame_at(tiny + bytes(20), 0), (24, 21))
+        src = self.make(b"".join(tiny + bytes([i + 1]) * 20 for i in range(4)))
+        self.assertIsNone(mp3_repair.repaired_copy(src))
+
     def test_a_second_call_reuses_the_copy(self):
         src = self.make(audio())
         a = mp3_repair.repaired_copy(src)

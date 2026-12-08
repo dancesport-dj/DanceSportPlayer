@@ -32,7 +32,7 @@ from gui.table import table_menu
 from planner.models import MusicEntry
 from tests.qt_test_support import reap_widget
 
-_C = Qt.CheckState
+C = Qt.CheckState
 
 
 def _e(name="x", **kw) -> MusicEntry:
@@ -56,11 +56,11 @@ class OneTrackTest(_DlgTest):
     def test_it_opens_on_the_tracks_own_tags(self):
         dlg = self.dialog(_e(rating=3, classes_ok=["B", "A", "S"],
                              is_instrumental=True, comment_tags=["classic", "remix"]))
-        self.assertEqual(dlg._stars.currentData(), 3)
-        self.assertEqual([c for c, b in dlg._cls.items() if b.checkState() == _C.Checked],
+        self.assertEqual(dlg.stars.currentData(), 3)
+        self.assertEqual([c for c, b in dlg._cls.items() if b.checkState() == C.Checked],
                          ["B", "A", "S"])
-        self.assertEqual(dlg._instr.checkState(), _C.Checked)
-        self.assertEqual(dlg._markers.text(), "classic, remix")
+        self.assertEqual(dlg.instr.checkState(), C.Checked)
+        self.assertEqual(dlg.markers.text(), "classic, remix")
 
     def test_nothing_changed_changes_nothing(self):
         e = _e(rating=3, classes_ok=["S"], comment_tags=["classic"])
@@ -69,42 +69,42 @@ class OneTrackTest(_DlgTest):
     def test_only_what_was_changed_is_returned(self):
         e = _e(rating=3, classes_ok=["S"])
         dlg = self.dialog(e)
-        dlg._stars.setCurrentIndex(dlg._stars.findData(5))
+        dlg.stars.setCurrentIndex(dlg.stars.findData(5))
         self.assertEqual(dlg.changes_for(e), {"rating": 5})
 
     def test_classes_are_written_in_class_order(self):
         e = _e(classes_ok=["S"])
         dlg = self.dialog(e)
-        dlg._cls["B"].setCheckState(_C.Checked)
-        dlg._cls["A"].setCheckState(_C.Checked)
+        dlg._cls["B"].setCheckState(C.Checked)
+        dlg._cls["A"].setCheckState(C.Checked)
         self.assertEqual(dlg.changes_for(e), {"classes_ok": ["B", "A", "S"]})
 
     def test_unticking_every_class_means_every_class(self):
         e = _e(classes_ok=["S"])
         dlg = self.dialog(e)
-        dlg._cls["S"].setCheckState(_C.Unchecked)
+        dlg._cls["S"].setCheckState(C.Unchecked)
         self.assertEqual(dlg.changes_for(e), {"classes_ok": []})
 
     def test_the_instrumental_flag(self):
         e = _e()
         dlg = self.dialog(e)
-        dlg._instr.setCheckState(_C.Checked)
+        dlg.instr.setCheckState(C.Checked)
         self.assertEqual(dlg.changes_for(e), {"is_instrumental": True})
 
     def test_a_suggestion_click_adds_the_marker_and_a_second_takes_it_out(self):
         e = _e(comment_tags=["classic"])
         dlg = self.dialog(e, suggestions=["remix"])
-        dlg.toggle_marker("remix")
+        dlg._toggle_marker("remix")
         self.assertEqual(dlg.changes_for(e), {"comment_tags": ["classic", "remix"]})
-        dlg.toggle_marker("remix")
+        dlg._toggle_marker("remix")
         self.assertEqual(dlg.changes_for(e), {})
 
     def test_a_suggestion_shows_whether_the_marker_is_set(self):
         dlg = self.dialog(_e(comment_tags=["classic"]), suggestions=["classic", "remix"])
-        self.assertEqual({m: b.isChecked() for m, b in dlg._chips.items()},
+        self.assertEqual({m: b.isChecked() for m, b in dlg.chips.items()},
                          {"classic": True, "remix": False})
-        dlg._markers.setText("remix")
-        self.assertEqual({m: b.isChecked() for m, b in dlg._chips.items()},
+        dlg.markers.setText("remix")
+        self.assertEqual({m: b.isChecked() for m, b in dlg.chips.items()},
                          {"classic": False, "remix": True})
 
     def test_typed_markers_are_read_like_the_files(self):
@@ -113,11 +113,11 @@ class OneTrackTest(_DlgTest):
 
     def test_reset_is_offered_only_when_there_is_an_edit(self):
         plain = _e()
-        self.assertFalse(self.dialog(plain)._reset_btn.isEnabled())
+        self.assertFalse(self.dialog(plain).reset_btn.isEnabled())
         edited = _e(tag_edits={"rating": None})
         dlg = self.dialog(edited)
-        self.assertTrue(dlg._reset_btn.isEnabled())
-        dlg._reset_btn.click()
+        self.assertTrue(dlg.reset_btn.isEnabled())
+        dlg.reset_btn.click()
         self.assertTrue(dlg.reset_requested)
         self.assertEqual(dlg.result(), dlg.DialogCode.Accepted)
 
@@ -130,36 +130,52 @@ class SeveralTracksTest(_DlgTest):
         self.dlg = self.dialog(self.a, self.b)
 
     def test_fields_they_differ_in_start_as_keep(self):
-        self.assertEqual(self.dlg._stars.currentData(), -1)
-        self.assertEqual(self.dlg._cls["B"].checkState(), _C.Checked)
-        self.assertEqual(self.dlg._cls["C"].checkState(), _C.PartiallyChecked)
-        self.assertEqual(self.dlg._cls["S"].checkState(), _C.Unchecked)
-        self.assertEqual(self.dlg._instr.checkState(), _C.PartiallyChecked)
-        self.assertEqual(self.dlg._markers.text(), "")
+        self.assertEqual(self.dlg.stars.currentData(), -1)
+        self.assertEqual(self.dlg._cls["B"].checkState(), C.Checked)
+        self.assertEqual(self.dlg._cls["C"].checkState(), C.PartiallyChecked)
+        self.assertEqual(self.dlg._cls["S"].checkState(), C.Unchecked)
+        self.assertEqual(self.dlg.instr.checkState(), C.PartiallyChecked)
+        self.assertEqual(self.dlg.markers.text(), "")
 
     def test_untouched_keeps_every_track_as_it_is(self):
         self.assertEqual(self.dlg.changes_for(self.a), {})
         self.assertEqual(self.dlg.changes_for(self.b), {})
 
     def test_a_ticked_class_joins_each_tracks_own(self):
-        self.dlg._cls["S"].setCheckState(_C.Checked)
+        self.dlg._cls["S"].setCheckState(C.Checked)
         self.assertEqual(self.dlg.changes_for(self.a), {"classes_ok": ["C", "B", "S"]})
         self.assertEqual(self.dlg.changes_for(self.b), {"classes_ok": ["B", "A", "S"]})
 
     def test_a_class_they_all_had_can_go(self):
-        self.dlg._cls["B"].setCheckState(_C.Unchecked)
+        self.dlg._cls["B"].setCheckState(C.Unchecked)
         self.assertEqual(self.dlg.changes_for(self.a), {"classes_ok": ["C"]})
         self.assertEqual(self.dlg.changes_for(self.b), {"classes_ok": ["A"]})
 
     def test_one_rating_for_all(self):
-        self.dlg._stars.setCurrentIndex(self.dlg._stars.findData(5))
+        self.dlg.stars.setCurrentIndex(self.dlg.stars.findData(5))
         self.assertEqual(self.dlg.changes_for(self.a), {"rating": 5})
         self.assertEqual(self.dlg.changes_for(self.b), {"rating": 5})
 
     def test_typed_markers_replace_them_all(self):
-        self.dlg._markers.setText("remix")
+        self.dlg.markers.setText("remix")
         self.assertEqual(self.dlg.changes_for(self.a), {"comment_tags": ["remix"]})
         self.assertEqual(self.dlg.changes_for(self.b), {"comment_tags": ["remix"]})
+
+    def test_markers_that_differ_can_be_blanked_for_all(self):
+        from PySide6.QtTest import QTest
+        QTest.keyClicks(self.dlg.markers, "x")
+        QTest.keyClick(self.dlg.markers, Qt.Key.Key_Backspace)
+        self.assertEqual(self.dlg.changes_for(self.a), {"comment_tags": []})
+        self.assertEqual(self.dlg.changes_for(self.b), {"comment_tags": []})
+
+    def test_a_custom_value_that_differs_can_be_blanked_for_all(self):
+        from PySide6.QtTest import QTest
+        a, b = _e("a", custom="one"), _e("b", custom="two")
+        dlg = self.dialog(a, b)
+        QTest.keyClicks(dlg.custom, "x")
+        QTest.keyClick(dlg.custom, Qt.Key.Key_Backspace)
+        self.assertEqual(dlg.changes_for(a).get("custom"), "")
+        self.assertEqual(dlg.changes_for(b).get("custom"), "")
 
 
 class RawTabTest(_DlgTest):
@@ -181,36 +197,36 @@ class RawTabTest(_DlgTest):
         self.entry = MusicEntry(path=self.path, title="Cha", dance="CC")
 
     def row(self, dlg, key) -> int:
-        return next(r for r in range(dlg._raw.rowCount())
-                    if dlg._raw.item(r, 0).data(Qt.ItemDataRole.UserRole) == key)
+        return next(r for r in range(dlg.raw.rowCount())
+                    if dlg.raw.item(r, 0).data(Qt.ItemDataRole.UserRole) == key)
 
     def test_one_mp3_gets_the_tab_with_every_frame(self):
         dlg = self.dialog(self.entry)
-        self.assertTrue(dlg._tabs.isTabEnabled(1))
-        self.assertEqual(dlg._raw.rowCount(), 4)
+        self.assertTrue(dlg.tabs.isTabEnabled(1))
+        self.assertEqual(dlg.raw.rowCount(), 4)
         r = self.row(dlg, "TXXX:ultramixer_meter")
-        self.assertEqual(dlg._raw.item(r, 1).text(), "ultramixer_meter")
-        self.assertEqual(dlg._raw.item(r, 2).text(), "4/4")
+        self.assertEqual(dlg.raw.item(r, 1).text(), "ultramixer_meter")
+        self.assertEqual(dlg.raw.item(r, 2).text(), "4/4")
 
     def test_only_the_value_of_a_text_frame_is_editable(self):
         dlg = self.dialog(self.entry)
         editable = Qt.ItemFlag.ItemIsEditable
         r = self.row(dlg, "TXXX:ultramixer_meter")
-        self.assertTrue(dlg._raw.item(r, 2).flags() & editable)
-        self.assertFalse(dlg._raw.item(r, 0).flags() & editable)
-        self.assertFalse(dlg._raw.item(self.row(dlg, "APIC:cover"), 2).flags() & editable)
+        self.assertTrue(dlg.raw.item(r, 2).flags() & editable)
+        self.assertFalse(dlg.raw.item(r, 0).flags() & editable)
+        self.assertFalse(dlg.raw.item(self.row(dlg, "APIC:cover"), 2).flags() & editable)
         # The description opens as text to copy, but takes nothing typed.
         editor = self.open_editor(dlg, r, 1)
         self.assertTrue(editor.isReadOnly())
         editor.setText("changed")
-        dlg._raw.itemDelegateForColumn(1).setModelData(
-            editor, dlg._raw.model(), dlg._raw.model().index(r, 1))
-        self.assertEqual(dlg._raw.item(r, 1).text(), "ultramixer_meter")
+        dlg.raw.itemDelegateForColumn(1).setModelData(
+            editor, dlg.raw.model(), dlg.raw.model().index(r, 1))
+        self.assertEqual(dlg.raw.item(r, 1).text(), "ultramixer_meter")
 
     def open_editor(self, dlg, r, c):
         from PySide6.QtWidgets import QLineEdit
-        dlg._raw.editItem(dlg._raw.item(r, c))
-        editor = dlg._raw.viewport().findChild(QLineEdit)
+        dlg.raw.editItem(dlg.raw.item(r, c))
+        editor = dlg.raw.viewport().findChild(QLineEdit)
         self.assertIsNotNone(editor, "a double-click opened no text field")
         return editor
 
@@ -229,15 +245,15 @@ class RawTabTest(_DlgTest):
 
     def test_a_new_rows_description_is_still_typed(self):
         dlg = self.dialog(self.entry)
-        dlg._raw_add_btn.click()
-        r = dlg._raw.rowCount() - 1
+        dlg.raw_add_btn.click()
+        r = dlg.raw.rowCount() - 1
         self.assertFalse(self.open_editor(dlg, r, 1).isReadOnly())
 
     def test_no_file_has_it_switched_off(self):
         for entries in ([_e("gone")], [_e("gone"), _e("lost")]):
             dlg = self.dialog(*entries)
-            self.assertFalse(dlg._tabs.isTabEnabled(1))
-            self.assertTrue(dlg._tabs.tabToolTip(1))
+            self.assertFalse(dlg.tabs.isTabEnabled(1))
+            self.assertTrue(dlg.tabs.tabToolTip(1))
             self.assertIsNone(dlg.raw_edits(entries[0]))
 
     def test_untouched_writes_nothing(self):
@@ -245,38 +261,38 @@ class RawTabTest(_DlgTest):
 
     def test_an_edited_value(self):
         dlg = self.dialog(self.entry)
-        dlg._raw.item(self.row(dlg, "TXXX:ultramixer_meter"), 2).setText("3/4")
+        dlg.raw.item(self.row(dlg, "TXXX:ultramixer_meter"), 2).setText("3/4")
         self.assertEqual(dlg.raw_edits(), {"sets": {"TXXX:ultramixer_meter": "3/4"},
                                            "deletes": [], "adds": []})
 
     def test_remove_selected(self):
         dlg = self.dialog(self.entry)
-        dlg._raw.selectRow(self.row(dlg, "APIC:cover"))
-        dlg._raw_remove_btn.click()
-        self.assertEqual(dlg._raw.rowCount(), 3)
+        dlg.raw.selectRow(self.row(dlg, "APIC:cover"))
+        dlg.raw_remove_btn.click()
+        self.assertEqual(dlg.raw.rowCount(), 3)
         self.assertEqual(dlg.raw_edits(), {"sets": {}, "deletes": ["APIC:cover"], "adds": []})
 
     def test_add_a_custom_field(self):
         dlg = self.dialog(self.entry)
-        dlg._raw_add_btn.click()
-        r = dlg._raw.rowCount() - 1
-        combo = dlg._raw.cellWidget(r, 0)
+        dlg.raw_add_btn.click()
+        r = dlg.raw.rowCount() - 1
+        combo = dlg.raw.cellWidget(r, 0)
         self.assertEqual(combo.currentData(), "TXXX")
         self.assertEqual(combo.findData("TIT2"), -1, "TIT2 is already there")
-        dlg._raw.item(r, 1).setText("my_note")
-        dlg._raw.item(r, 2).setText("slow intro")
+        dlg.raw.item(r, 1).setText("my_note")
+        dlg.raw.item(r, 2).setText("slow intro")
         self.assertEqual(dlg.raw_edits(), {"sets": {}, "deletes": [],
                                            "adds": [("TXXX", "my_note", "slow intro")]})
 
     def test_a_standard_frame_has_no_description(self):
         dlg = self.dialog(self.entry)
-        dlg._raw_add_btn.click()
-        r = dlg._raw.rowCount() - 1
-        dlg._raw.item(r, 1).setText("typed first")
-        combo = dlg._raw.cellWidget(r, 0)
+        dlg.raw_add_btn.click()
+        r = dlg.raw.rowCount() - 1
+        dlg.raw.item(r, 1).setText("typed first")
+        combo = dlg.raw.cellWidget(r, 0)
         combo.setCurrentIndex(combo.findData("TBPM"))
-        self.assertFalse(dlg._raw.item(r, 1).flags() & Qt.ItemFlag.ItemIsEditable)
-        dlg._raw.item(r, 2).setText("30")
+        self.assertFalse(dlg.raw.item(r, 1).flags() & Qt.ItemFlag.ItemIsEditable)
+        dlg.raw.item(r, 2).setText("30")
         self.assertEqual(dlg.raw_edits()["adds"], [("TBPM", "", "30")])
 
     def test_the_forms_fields_are_left_to_the_form(self):
@@ -285,29 +301,50 @@ class RawTabTest(_DlgTest):
         dlg = self.dialog(self.entry)
         editable = Qt.ItemFlag.ItemIsEditable
         for key in ("TIT2", "COMM::eng"):
-            self.assertFalse(dlg._raw.item(self.row(dlg, key), 2).flags() & editable)
-        dlg._form["title"].setEditText("Cha Cha")
-        self.assertEqual(dlg._raw.item(self.row(dlg, "TIT2"), 2).text(), "Cha Cha")
+            self.assertFalse(dlg.raw.item(self.row(dlg, key), 2).flags() & editable)
+        dlg.form["title"].setEditText("Cha Cha")
+        self.assertEqual(dlg.raw.item(self.row(dlg, "TIT2"), 2).text(), "Cha Cha")
         self.assertIsNone(dlg.raw_edits())
-        dlg._raw.selectRow(self.row(dlg, "TIT2"))
-        dlg._raw_remove_btn.click()
-        self.assertEqual(dlg._raw.rowCount(), 4)
-        dlg._raw_add_btn.click()
-        combo = dlg._raw.cellWidget(dlg._raw.rowCount() - 1, 0)
+        dlg.raw.selectRow(self.row(dlg, "TIT2"))
+        dlg.raw_remove_btn.click()
+        self.assertEqual(dlg.raw.rowCount(), 4)
+        dlg.raw_add_btn.click()
+        combo = dlg.raw.cellWidget(dlg.raw.rowCount() - 1, 0)
         for fid in ("TALB", "TYER", "TPOS", "TCON"):
             self.assertEqual(combo.findData(fid), -1, fid)
 
 
     def test_an_added_row_left_empty_or_removed_again_is_dropped(self):
         dlg = self.dialog(self.entry)
-        dlg._raw_add_btn.click()
+        dlg.raw_add_btn.click()
         self.assertIsNone(dlg.raw_edits())
-        dlg._raw_add_btn.click()
-        r = dlg._raw.rowCount() - 1
-        dlg._raw.item(r, 2).setText("x")
-        dlg._raw.selectRow(r)
-        dlg._raw_remove_btn.click()
+        dlg.raw_add_btn.click()
+        r = dlg.raw.rowCount() - 1
+        dlg.raw.item(r, 2).setText("x")
+        dlg.raw.selectRow(r)
+        dlg.raw_remove_btn.click()
         self.assertIsNone(dlg.raw_edits())
+
+    def test_a_foreign_share_is_never_opened(self):
+        """A title from someone else's playlist on `\\\\host\\share`: a stat or a
+        mutagen read of it would open an SMB session (NTLM hash to the host)."""
+        seen: list[str] = []
+
+        def spy(real):
+            def check(path, *a, **kw):
+                seen.append(str(path))
+                return real(path, *a, **kw)
+            return check
+
+        foreign = MusicEntry(path=Path("\\\\host\\s\\a.mp3"), title="a", dance="LW")
+        with mock.patch.object(Path, "is_file", autospec=True,
+                               side_effect=spy(Path.is_file)), \
+             mock.patch.object(os.path, "isfile", side_effect=spy(os.path.isfile)), \
+             mock.patch("gui.dialogs.tag_edit_dialog.id3_frames.read_all",
+                        side_effect=spy(lambda p: ({}, None, [], 3))):
+            dlg = self.dialog(foreign)
+        self.assertEqual([p for p in seen if "host" in p], [])
+        self.assertFalse(dlg.tabs.isTabEnabled(1))
 
 
 class SeveralRawTest(_DlgTest):
@@ -342,17 +379,17 @@ class SeveralRawTest(_DlgTest):
         self.a, self.b = self.entries
 
     def row(self, dlg, key) -> int:
-        return next(r for r in range(dlg._raw.rowCount())
-                    if dlg._raw.item(r, 0).data(Qt.ItemDataRole.UserRole) == key)
+        return next(r for r in range(dlg.raw.rowCount())
+                    if dlg.raw.item(r, 0).data(Qt.ItemDataRole.UserRole) == key)
 
     def value(self, dlg, key) -> str:
-        return dlg._raw.item(self.row(dlg, key), 2).text()
+        return dlg.raw.item(self.row(dlg, key), 2).text()
 
     def test_every_frame_of_the_selection_is_listed(self):
         dlg = self.dialog(self.a, self.b)
-        self.assertTrue(dlg._tabs.isTabEnabled(1))
-        keys = {dlg._raw.item(r, 0).data(Qt.ItemDataRole.UserRole)
-                for r in range(dlg._raw.rowCount())}
+        self.assertTrue(dlg.tabs.isTabEnabled(1))
+        keys = {dlg.raw.item(r, 0).data(Qt.ItemDataRole.UserRole)
+                for r in range(dlg.raw.rowCount())}
         self.assertEqual(keys, {"TIT2", "TXXX:ultramixer_meter", "TXXX:um_dance",
                                 "TXXX:only_b", "COMM::eng"})
         self.assertEqual(self.value(dlg, "TXXX:ultramixer_meter"), "4/4")
@@ -366,8 +403,8 @@ class SeveralRawTest(_DlgTest):
 
     def test_a_typed_value_reaches_each_file(self):
         dlg = self.dialog(self.a, self.b)
-        dlg._raw.item(self.row(dlg, "TXXX:um_dance"), 2).setText("CC")
-        dlg._raw.item(self.row(dlg, "TXXX:only_b"), 2).setText("y")
+        dlg.raw.item(self.row(dlg, "TXXX:um_dance"), 2).setText("CC")
+        dlg.raw.item(self.row(dlg, "TXXX:only_b"), 2).setText("y")
         # a has um_dance "CC" already: nothing to write there; it lacks only_b.
         self.assertEqual(dlg.raw_edits(self.a), {
             "sets": {}, "deletes": [], "adds": [("TXXX", "only_b", "y")]})
@@ -377,18 +414,18 @@ class SeveralRawTest(_DlgTest):
 
     def test_remove_drops_it_where_it_is(self):
         dlg = self.dialog(self.a, self.b)
-        dlg._raw.selectRow(self.row(dlg, "TXXX:only_b"))
-        dlg._raw_remove_btn.click()
+        dlg.raw.selectRow(self.row(dlg, "TXXX:only_b"))
+        dlg.raw_remove_btn.click()
         self.assertIsNone(dlg.raw_edits(self.a))
         self.assertEqual(dlg.raw_edits(self.b),
                          {"sets": {}, "deletes": ["TXXX:only_b"], "adds": []})
 
     def test_an_added_field_goes_into_each(self):
         dlg = self.dialog(self.a, self.b)
-        dlg._raw_add_btn.click()
-        r = dlg._raw.rowCount() - 1
-        dlg._raw.item(r, 1).setText("only_b")
-        dlg._raw.item(r, 2).setText("z")
+        dlg.raw_add_btn.click()
+        r = dlg.raw.rowCount() - 1
+        dlg.raw.item(r, 1).setText("only_b")
+        dlg.raw.item(r, 2).setText("z")
         # b has that frame already: it gets the value instead of a second one.
         self.assertEqual(dlg.raw_edits(self.a), {
             "sets": {}, "deletes": [], "adds": [("TXXX", "only_b", "z")]})
@@ -399,15 +436,15 @@ class SeveralRawTest(_DlgTest):
         dlg = self.dialog(self.a, self.b)
         editable = Qt.ItemFlag.ItemIsEditable
         for key in ("TIT2", "COMM::eng"):
-            self.assertFalse(dlg._raw.item(self.row(dlg, key), 2).flags() & editable)
-        dlg._form["title"].setEditText("Same")
+            self.assertFalse(dlg.raw.item(self.row(dlg, key), 2).flags() & editable)
+        dlg.form["title"].setEditText("Same")
         self.assertIsNone(dlg.raw_edits(self.a))
 
     def test_a_track_without_an_mp3_gets_nothing(self):
         gone = _e("gone")
         dlg = self.dialog(self.a, gone)
-        self.assertTrue(dlg._tabs.isTabEnabled(1))
-        dlg._raw.item(self.row(dlg, "TXXX:um_dance"), 2).setText("SA")
+        self.assertTrue(dlg.tabs.isTabEnabled(1))
+        dlg.raw.item(self.row(dlg, "TXXX:um_dance"), 2).setText("SA")
         self.assertIsNone(dlg.raw_edits(gone))
         self.assertEqual(dlg.raw_edits(self.a)["sets"], {"TXXX:um_dance": "SA"})
 
@@ -451,11 +488,11 @@ class FormTest(_DlgTest):
                      COMM(encoding=1, lang="eng", desc="", text="classic"),
                      APIC(encoding=0, mime="image/png", type=3, desc="", data=_png()))
         dlg = self.dialog(e)
-        self.assertEqual(dlg._form["title"].currentText(), "Cha")
-        self.assertEqual(dlg._form["year"].currentText(), "2019")
-        self.assertEqual(dlg._form["comment"].currentText(), "classic")
-        self.assertEqual(dlg._form["album"].currentText(), "")
-        self.assertFalse(dlg._cover.pixmap().isNull())
+        self.assertEqual(dlg.form["title"].currentText(), "Cha")
+        self.assertEqual(dlg.form["year"].currentText(), "2019")
+        self.assertEqual(dlg.form["comment"].currentText(), "classic")
+        self.assertEqual(dlg.form["album"].currentText(), "")
+        self.assertFalse(dlg.cover.pixmap().isNull())
         self.assertEqual(dlg.form_changes(), {})
 
     def test_typed_and_blanked(self):
@@ -463,9 +500,9 @@ class FormTest(_DlgTest):
         e = self.mp3("a", TIT2(encoding=1, text="Cha"),
                      COMM(encoding=1, lang="eng", desc="", text="classic"))
         dlg = self.dialog(e)
-        dlg._form["title"].setEditText("Cha Cha")
-        dlg._form["album"].setEditText("Latin")
-        combo = dlg._form["comment"]
+        dlg.form["title"].setEditText("Cha Cha")
+        dlg.form["album"].setEditText("Latin")
+        combo = dlg.form["comment"]
         combo.setCurrentIndex(combo.findText("< blank >"))
         self.assertEqual(dlg.form_changes(),
                          {"title": "Cha Cha", "album": "Latin", "comment": ""})
@@ -473,55 +510,83 @@ class FormTest(_DlgTest):
     def test_several_tracks_keep_what_they_differ_in(self):
         a, b = self.two()
         dlg = self.dialog(a, b)
-        self.assertEqual(dlg._form["title"].currentText(), "< keep >")
-        self.assertEqual(dlg._form["artist"].currentText(), "Band")
+        self.assertEqual(dlg.form["title"].currentText(), "< keep >")
+        self.assertEqual(dlg.form["artist"].currentText(), "Band")
         self.assertEqual(dlg.form_changes(), {})
-        dlg._form["title"].setEditText("Cha")
-        dlg._form["artist"].setEditText("Other")
+        dlg.form["title"].setEditText("Cha")
+        dlg.form["artist"].setEditText("Other")
         self.assertEqual(dlg.form_changes(), {"title": "Cha", "artist": "Other"})
 
     def test_the_title_arrow_offers_the_file_name(self):
         """F12: beside blank and keep, "< filename >" — each track's own."""
         a, b = self.two()
         dlg = self.dialog(a, b)
-        combo = dlg._form["title"]
+        combo = dlg.form["title"]
         combo.setCurrentIndex(combo.findText("< filename >"))
         changes = dlg.form_changes()
         self.assertEqual(with_filename_title(changes, a.path), {"title": "a"})
         self.assertEqual(with_filename_title(changes, b.path), {"title": "b"})
-        self.assertLess(dlg._form["artist"].findText("< filename >"), 0)
+        self.assertLess(dlg.form["artist"].findText("< filename >"), 0)
         self.assertEqual(combo.currentText(), "< filename >")   # one each
 
     def test_for_one_track_the_file_name_itself_is_shown(self):
         """Marcel: picking "< filename >" for one track shows its name."""
         a, _b = self.two()
         dlg = self.dialog(a)
-        combo = dlg._form["title"]
+        combo = dlg.form["title"]
         combo.setCurrentIndex(combo.findText("< filename >"))
         self.assertEqual(combo.currentText(), "a")
         self.assertEqual(dlg.form_changes(), {"title": "a"})
 
     def test_a_differing_field_offers_its_values(self):
         a, b = self.two()
-        combo = self.dialog(a, b)._form["title"]
+        combo = self.dialog(a, b).form["title"]
         self.assertGreaterEqual(combo.findText("Cha A"), 0)
         combo.setCurrentIndex(combo.findText("Cha B"))
         self.assertEqual(combo.currentText(), "Cha B")
 
     def test_unreadable_tags_have_the_form_switched_off(self):
         a, _b = self.two()
-        with mock.patch("gui.dialogs.tag_edit_dialog.id3_frames.read_form",
+        with mock.patch("gui.dialogs.tag_edit_dialog.id3_frames.read_all",
                         side_effect=OSError("locked")):
             dlg = self.dialog(a)
-        self.assertFalse(dlg._file_box.isEnabled())
-        self.assertIn("locked", dlg._file_box.toolTip())
+        self.assertFalse(dlg.file_box.isEnabled())
+        self.assertIn("locked", dlg.file_box.toolTip())
         self.assertEqual(dlg.form_changes(), {})
+
+    def test_one_unreadable_file_is_left_out_and_named_once(self):
+        """Marcel D2 (review 2026-12-03): one locked file of a selection no
+        longer switches the form off for all the others."""
+        from PySide6.QtWidgets import QLabel
+
+        from planner.music import id3_frames
+        a, b = self.two()
+        real = id3_frames.read_all
+
+        def locked_b(path):
+            if Path(path).stem == "b":
+                raise OSError("locked")
+            return real(path)
+
+        with mock.patch("gui.dialogs.tag_edit_dialog.id3_frames.read_all",
+                        side_effect=locked_b), \
+                self.assertLogs("dancesport", level="WARNING") as logs:
+            dlg = self.dialog(a, b)
+        self.assertTrue(dlg.file_box.isEnabled())
+        self.assertEqual(dlg.form["title"].currentText(), "Cha A")
+        self.assertEqual(dlg.form_mp3s(), [a])
+        self.assertTrue(dlg.tabs.isTabEnabled(1))
+        self.assertEqual(list(dlg.raw_files), [str(a.path)])
+        self.assertIn("b.mp3", "\n".join(logs.output))
+        named = [lbl.text() for lbl in dlg.findChildren(QLabel) if "b.mp3" in lbl.text()]
+        self.assertEqual(len(named), 1)
+        self.assertIn("locked", named[0])
 
     def test_only_the_mp3s_of_a_mixed_selection(self):
         a, _b = self.two()
         dlg = self.dialog(a, _e("gone"))
-        self.assertTrue(dlg._file_box.isEnabled())
-        self.assertEqual(dlg._form["title"].currentText(), "Cha A")
+        self.assertTrue(dlg.file_box.isEnabled())
+        self.assertEqual(dlg.form["title"].currentText(), "Cha A")
         self.assertEqual(dlg.form_mp3s(), [a])
 
 
@@ -535,13 +600,13 @@ class NoMp3Test(_DlgTest):
 
     def test_it_shows_the_apps_values_instead_of_the_mp3_form(self):
         dlg = self.dialog(self.flac(tag_artist="Band", year=2001))
-        self.assertEqual(dlg._db["title"].currentText(), "x")
-        self.assertEqual(dlg._db["tag_artist"].currentText(), "Band")
-        self.assertEqual(dlg._db["year"].currentText(), "2001")
-        self.assertEqual(dlg._db["genre"].currentText(), "LW")
-        self.assertFalse(hasattr(dlg, "_file_box"))
+        self.assertEqual(dlg.db["title"].currentText(), "x")
+        self.assertEqual(dlg.db["tag_artist"].currentText(), "Band")
+        self.assertEqual(dlg.db["year"].currentText(), "2001")
+        self.assertEqual(dlg.db["genre"].currentText(), "LW")
+        self.assertFalse(hasattr(dlg, "file_box"))
         self.assertEqual(dlg.form_changes(), {})
-        self.assertFalse(dlg._write_app.isEnabled())
+        self.assertFalse(dlg.write_app.isEnabled())
 
     def test_untouched_changes_nothing(self):
         e = self.flac(tag_artist="Band")
@@ -550,7 +615,7 @@ class NoMp3Test(_DlgTest):
     def test_the_file_name_as_title(self):
         a, b = self.flac("a"), self.flac("b")
         dlg = self.dialog(a, b)
-        combo = dlg._db["title"]
+        combo = dlg.db["title"]
         combo.setCurrentIndex(combo.findText("< filename >"))
         self.assertEqual(dlg.changes_for(a), {"title": "a"})
         self.assertEqual(dlg.changes_for(b), {"title": "b"})
@@ -559,7 +624,7 @@ class NoMp3Test(_DlgTest):
     def test_for_one_track_the_db_title_shows_the_file_name(self):
         e = MusicEntry(path=Path(r"C:\m\Tango 31 (LT).flac"), title="Old", dance="LW")
         dlg = self.dialog(e)
-        combo = dlg._db["title"]
+        combo = dlg.db["title"]
         combo.setCurrentIndex(combo.findText("< filename >"))
         self.assertEqual(combo.currentText(), "Tango 31 (LT)")
         self.assertEqual(dlg.changes_for(e), {"title": "Tango 31 (LT)"})
@@ -567,20 +632,28 @@ class NoMp3Test(_DlgTest):
     def test_typed_values_are_returned(self):
         e = self.flac(tag_artist="Band", year=2001)
         dlg = self.dialog(e)
-        dlg._db["title"].setEditText("New Title")
-        dlg._db["tag_artist"].setEditText("New Band")
-        dlg._db["genre"].setEditText("Slowfox")
-        dlg._db["year"].setEditText(dlg._blank)
-        dlg._stars.setCurrentIndex(dlg._stars.findData(4))
+        dlg.db["title"].setEditText("New Title")
+        dlg.db["tag_artist"].setEditText("New Band")
+        dlg.db["genre"].setEditText("Slowfox")
+        dlg.db["year"].setEditText(dlg.blank)
+        dlg.stars.setCurrentIndex(dlg.stars.findData(4))
         self.assertEqual(dlg.changes_for(e),
                          {"title": "New Title", "tag_artist": "New Band",
                           "genre": "Slowfox", "year": 0, "rating": 4})
 
+    def test_a_year_with_a_superscript_digit_is_ignored(self):
+        """Review 2026-11-29: "²" passes str.isdigit() but int() refuses it,
+        so OK raised instead of leaving the year alone."""
+        e = self.flac(year=2001)
+        dlg = self.dialog(e)
+        dlg.db["year"].setEditText("19²")
+        self.assertEqual(dlg.changes_for(e), {})
+
     def test_several_tracks_differing_start_as_keep(self):
         a, b = self.flac("a", tag_artist="A"), self.flac("b", tag_artist="B")
         dlg = self.dialog(a, b)
-        self.assertEqual(dlg._db["tag_artist"].currentText(), dlg._keep)
-        self.assertEqual(dlg._db["genre"].currentText(), "LW")
+        self.assertEqual(dlg.db["tag_artist"].currentText(), dlg.keep)
+        self.assertEqual(dlg.db["genre"].currentText(), "LW")
         self.assertEqual(dlg.changes_for(a), {})
 
     mp3 = FormTest.mp3
@@ -590,20 +663,20 @@ class NoMp3Test(_DlgTest):
         FormTest.setUp(self)
         a, _b = self.two()
         dlg = self.dialog(a)
-        self.assertEqual(dlg._db, {})
-        self.assertTrue(dlg._file_box.isEnabled())
+        self.assertEqual(dlg.db, {})
+        self.assertTrue(dlg.file_box.isEnabled())
 
     def test_a_double_click_lands_on_the_columns_field(self):
         dlg = TagEditDialog([self.flac(tag_artist="Band")], focus="artist")
         self.addCleanup(reap_widget, dlg)
-        combo = dlg._db["tag_artist"]
-        self.assertIs(dlg._focused, combo)
+        combo = dlg.db["tag_artist"]
+        self.assertIs(dlg.focused, combo)
         self.assertIn(dlg.focusWidget(), (combo, combo.lineEdit()))
 
     def test_its_text_is_translated(self):
         from planner.i18n.lang_de import CATALOG
         dlg = self.dialog(self.flac())
-        for text in (dlg._db_box.title(), dlg._db_box.toolTip()):
+        for text in (dlg.db_box.title(), dlg.db_box.toolTip()):
             with self.subTest(text=text):
                 self.assertIn(text, CATALOG)
 
@@ -623,33 +696,33 @@ class CustomFieldTest(_DlgTest):
 
     def test_it_shows_the_tracks_value(self):
         e = _e(custom="-1")
-        self.assertEqual(self.custom_dialog(e)._custom.text(), "-1")
+        self.assertEqual(self.custom_dialog(e).custom.text(), "-1")
 
     def test_typing_changes_it(self):
         e = _e(custom="-1")
         dlg = self.custom_dialog(e)
-        dlg._custom.setText("Gala")
+        dlg.custom.setText("Gala")
         self.assertEqual(dlg.changes_for(e), {"custom": "Gala"})
 
     def test_emptying_it_is_a_change(self):
         e = _e(custom="-1")
         dlg = self.custom_dialog(e)
-        dlg._custom.setText("")
+        dlg.custom.setText("")
         self.assertEqual(dlg.changes_for(e), {"custom": ""})
 
     def test_tracks_that_differ_keep_theirs_until_typed(self):
         a, b = _e("a", custom="1"), _e("b", custom="2")
         dlg = self.custom_dialog(a, b)
-        self.assertEqual(dlg._custom.text(), "")
-        self.assertIn("differs", dlg._custom.placeholderText())
+        self.assertEqual(dlg.custom.text(), "")
+        self.assertIn("differs", dlg.custom.placeholderText())
         self.assertEqual(dlg.changes_for(a), {})
-        dlg._custom.setText("Gala")
+        dlg.custom.setText("Gala")
         self.assertEqual(dlg.changes_for(b), {"custom": "Gala"})
 
     def test_the_tooltip_names_the_mapped_tag(self):
         self.assertIn("ultramixer_last_played",
-                      self.custom_dialog(_e(), source=self.UM)._custom.toolTip())
-        self.assertIn("app only", self.custom_dialog(_e())._custom.toolTip())
+                      self.custom_dialog(_e(), source=self.UM).custom.toolTip())
+        self.assertIn("app only", self.custom_dialog(_e()).custom.toolTip())
 
     def _with_um(self):
         from mutagen.id3 import TIT2, TXXX
@@ -658,27 +731,27 @@ class CustomFieldTest(_DlgTest):
                         TXXX(encoding=1, desc="ultramixer_meter", text="4/4"))
 
     def _raw_row(self, dlg, key) -> int:
-        return next(r for r in range(dlg._raw.rowCount())
-                    if dlg._raw.item(r, 0).data(Qt.ItemDataRole.UserRole) == key)
+        return next(r for r in range(dlg.raw.rowCount())
+                    if dlg.raw.item(r, 0).data(Qt.ItemDataRole.UserRole) == key)
 
     def test_the_mapped_frame_is_read_only_on_the_extended_tab(self):
         dlg = self.custom_dialog(self._with_um(), source=("TXXX", "ULTRAMIXER_last_played"))
         r = self._raw_row(dlg, "TXXX:ultramixer_last_played")
-        self.assertFalse(dlg._raw.item(r, 2).flags() & Qt.ItemFlag.ItemIsEditable)
-        self.assertIn("Custom", dlg._raw.item(r, 2).toolTip())
+        self.assertFalse(dlg.raw.item(r, 2).flags() & Qt.ItemFlag.ItemIsEditable)
+        self.assertIn("Custom", dlg.raw.item(r, 2).toolTip())
         other = self._raw_row(dlg, "TXXX:ultramixer_meter")
-        self.assertTrue(dlg._raw.item(other, 2).flags() & Qt.ItemFlag.ItemIsEditable)
+        self.assertTrue(dlg.raw.item(other, 2).flags() & Qt.ItemFlag.ItemIsEditable)
 
     def test_the_mapped_frame_cannot_be_removed_there(self):
         dlg = self.custom_dialog(self._with_um(), source=self.UM)
-        dlg._raw.selectRow(self._raw_row(dlg, "TXXX:ultramixer_last_played"))
+        dlg.raw.selectRow(self._raw_row(dlg, "TXXX:ultramixer_last_played"))
         dlg._raw_remove()
         self.assertIsNone(dlg.raw_edits())
 
     def test_without_a_mapping_it_is_an_ordinary_frame(self):
         dlg = self.custom_dialog(self._with_um())
         r = self._raw_row(dlg, "TXXX:ultramixer_last_played")
-        self.assertTrue(dlg._raw.item(r, 2).flags() & Qt.ItemFlag.ItemIsEditable)
+        self.assertTrue(dlg.raw.item(r, 2).flags() & Qt.ItemFlag.ItemIsEditable)
 
     # ----- 🏷 Fill Custom from this tag (a right-click on the Extended tab) ---
 
@@ -694,42 +767,63 @@ class CustomFieldTest(_DlgTest):
         self.addCleanup(menu.deleteLater)
         return next((a for a in menu.actions() if "Fill Custom" in a.text()), None)
 
-    def test_a_row_maps_custom_to_its_frame(self):
+    def test_a_row_maps_custom_to_its_frame_on_save(self):
         dlg = self.mapping_dialog(self._with_um())
         self.fill_action(dlg, "TXXX:ultramixer_meter").trigger()
+        self.assertEqual(self.mapped, [], "only the form is filled until Save")
+        dlg.accept()
         self.assertEqual(self.mapped, [("TXXX", "ultramixer_meter")])
+
+    def test_a_refused_mapping_keeps_the_editor_open_to_save_again(self):
+        """The window refuses while a reading still runs, and says so."""
+        dlg = self.mapping_dialog(self._with_um(), answer=False)
+        self.fill_action(dlg, "TXXX:ultramixer_meter").trigger()
+        dlg.open()
+        dlg.accept()
+        self.assertTrue(dlg.isVisible())
+        self.assertEqual(dlg.result(), 0)
+
+    def test_cancel_forgets_the_mapping(self):
+        dlg = self.mapping_dialog(self._with_um())
+        self.fill_action(dlg, "TXXX:ultramixer_meter").trigger()
+        dlg.reject()
+        self.assertEqual(self.mapped, [])
+
+    def test_back_to_the_files_tags_forgets_the_mapping(self):
+        dlg = self.mapping_dialog(self._with_um())
+        self.fill_action(dlg, "TXXX:ultramixer_meter").trigger()
+        dlg.reset_requested = True
+        dlg.accept()
+        self.assertEqual(self.mapped, [])
+
+    def test_a_filled_row_shows_the_mapping_in_the_form(self):
+        dlg = self.mapping_dialog(self._with_um())
+        self.fill_action(dlg, "TXXX:ultramixer_meter").trigger()
         r = self._raw_row(dlg, "TXXX:ultramixer_meter")
-        self.assertFalse(dlg._raw.item(r, 2).flags() & Qt.ItemFlag.ItemIsEditable)
-        self.assertEqual(dlg._custom.text(), "4/4")
-        self.assertIn("ultramixer_meter", dlg._custom.toolTip())
+        self.assertFalse(dlg.raw.item(r, 2).flags() & Qt.ItemFlag.ItemIsEditable)
+        self.assertEqual(dlg.custom.text(), "4/4")
+        self.assertIn("ultramixer_meter", dlg.custom.toolTip())
 
     def test_a_value_typed_into_the_row_goes_back_to_the_files(self):
         dlg = self.mapping_dialog(self._with_um())
         r = self._raw_row(dlg, "TXXX:ultramixer_meter")
-        dlg._raw.item(r, 2).setText("3/4")
+        dlg.raw.item(r, 2).setText("3/4")
         self.fill_action(dlg, "TXXX:ultramixer_meter").trigger()
-        self.assertEqual(dlg._raw.item(r, 2).text(), "4/4")
-        self.assertEqual(dlg._custom.text(), "4/4")
+        self.assertEqual(dlg.raw.item(r, 2).text(), "4/4")
+        self.assertEqual(dlg.custom.text(), "4/4")
 
     def test_the_row_mapped_before_is_editable_again(self):
         dlg = self.mapping_dialog(self._with_um(), source=self.UM)
         self.fill_action(dlg, "TXXX:ultramixer_meter").trigger()
         old = self._raw_row(dlg, "TXXX:ultramixer_last_played")
-        self.assertTrue(dlg._raw.item(old, 2).flags() & Qt.ItemFlag.ItemIsEditable)
+        self.assertTrue(dlg.raw.item(old, 2).flags() & Qt.ItemFlag.ItemIsEditable)
 
     def test_a_value_typed_in_the_app_stays(self):
         e = self._with_um()
         e.custom, e.tag_edits = "Gala", {"custom": "Gala"}
         dlg = self.mapping_dialog(e)
         self.fill_action(dlg, "TXXX:ultramixer_meter").trigger()
-        self.assertEqual(dlg._custom.text(), "Gala")
-
-    def test_a_refused_mapping_changes_nothing(self):
-        dlg = self.mapping_dialog(self._with_um(), answer=False)
-        self.fill_action(dlg, "TXXX:ultramixer_meter").trigger()
-        r = self._raw_row(dlg, "TXXX:ultramixer_meter")
-        self.assertTrue(dlg._raw.item(r, 2).flags() & Qt.ItemFlag.ItemIsEditable)
-        self.assertIn("app only", dlg._custom.toolTip())
+        self.assertEqual(dlg.custom.text(), "Gala")
 
     def test_frames_that_cannot_fill_it_are_not_offered(self):
         from mutagen.id3 import COMM, TIT2
@@ -737,9 +831,9 @@ class CustomFieldTest(_DlgTest):
                      COMM(encoding=1, lang="eng", desc="", text="classic"))
         dlg = self.mapping_dialog(e)
         self.assertFalse(self.fill_action(dlg, "TIT2").isEnabled())
-        comm = next(dlg._raw.item(r, 0).data(Qt.ItemDataRole.UserRole)
-                    for r in range(dlg._raw.rowCount())
-                    if dlg._raw.item(r, 0).data(Qt.ItemDataRole.UserRole).startswith("COMM"))
+        comm = next(dlg.raw.item(r, 0).data(Qt.ItemDataRole.UserRole)
+                    for r in range(dlg.raw.rowCount())
+                    if dlg.raw.item(r, 0).data(Qt.ItemDataRole.UserRole).startswith("COMM"))
         self.assertFalse(self.fill_action(dlg, comm).isEnabled())
 
     def test_without_the_window_it_is_not_offered(self):
@@ -755,7 +849,7 @@ class CustomSourceDialogTest(_DlgTest):
                     ("COMM", "Songs-DB_Custom1"): (5, "classic")})
 
     def source_dialog(self, current=None, samples=(0, {})):
-        from gui.dialogs.tag_edit_dialog import CustomSourceDialog
+        from gui.dialogs.custom_source_dialog import CustomSourceDialog
         dlg = CustomSourceDialog(current, samples=samples)
         self.addCleanup(reap_widget, dlg)
         return dlg
@@ -763,80 +857,80 @@ class CustomSourceDialogTest(_DlgTest):
     def test_it_opens_on_app_only(self):
         dlg = self.source_dialog()
         self.assertEqual(dlg.source(), (None, ""))
-        self.assertFalse(dlg._desc.isEnabled())
+        self.assertFalse(dlg.desc.isEnabled())
 
     def test_it_opens_on_the_current_mapping(self):
         dlg = self.source_dialog(("TXXX", "ultramixer_last_played"))
         self.assertEqual(dlg.source(), ("TXXX", "ultramixer_last_played"))
-        self.assertIn("(TXXX)", dlg._frame.currentText())
+        self.assertIn("(TXXX)", dlg.frame.currentText())
 
     def test_a_custom_text_needs_a_description(self):
         dlg = self.source_dialog()
-        dlg._frame.setCurrentIndex(dlg._frame.findData("TXXX"))
-        ok = dlg._ok
-        self.assertTrue(dlg._desc.isEnabled())
+        dlg.frame.setCurrentIndex(dlg.frame.findData("TXXX"))
+        ok = dlg.ok
+        self.assertTrue(dlg.desc.isEnabled())
         self.assertFalse(ok.isEnabled())
-        dlg._desc.setEditText("  ultramixer_meter ")
+        dlg.desc.setEditText("  ultramixer_meter ")
         self.assertTrue(ok.isEnabled())
         self.assertEqual(dlg.source(), ("TXXX", "ultramixer_meter"))
 
     def test_a_standard_frame_has_no_description(self):
         dlg = self.source_dialog(("TXXX", "x"))
-        dlg._frame.setCurrentIndex(dlg._frame.findData("TIT1"))
-        self.assertFalse(dlg._desc.isEnabled())
+        dlg.frame.setCurrentIndex(dlg.frame.findData("TIT1"))
+        self.assertFalse(dlg.desc.isEnabled())
         self.assertEqual(dlg.source(), ("TIT1", ""))
 
     def test_the_forms_own_frames_are_not_offered(self):
         dlg = self.source_dialog()
-        offered = [dlg._frame.itemData(i) for i in range(dlg._frame.count())]
+        offered = [dlg.frame.itemData(i) for i in range(dlg.frame.count())]
         self.assertNotIn("TIT2", offered)
         self.assertIn("COMM", offered)
 
     def offered(self, dlg):
-        return [dlg._desc.itemText(i) for i in range(dlg._desc.count())]
+        return [dlg.desc.itemText(i) for i in range(dlg.desc.count())]
 
     def test_the_sampled_descriptions_are_offered_most_common_first(self):
         dlg = self.source_dialog(samples=self.SAMPLES)
-        dlg._frame.setCurrentIndex(dlg._frame.findData("TXXX"))
+        dlg.frame.setCurrentIndex(dlg.frame.findData("TXXX"))
         self.assertEqual(self.offered(dlg), ["ultramixer_last_played", "ultramixer_meter"])
-        self.assertEqual(dlg._desc.currentText(), "")
-        dlg._frame.setCurrentIndex(dlg._frame.findData("COMM"))
+        self.assertEqual(dlg.desc.currentText(), "")
+        dlg.frame.setCurrentIndex(dlg.frame.findData("COMM"))
         self.assertEqual(self.offered(dlg), ["Songs-DB_Custom1"])
 
     def test_the_old_tags_comment_needs_no_description_and_is_read_only(self):
         from planner.music.custom_field import V1
         dlg = self.source_dialog(samples=(40, {(V1, ""): (9, "vocal AS")}))
-        dlg._frame.setCurrentIndex(dlg._frame.findData(V1))
-        self.assertFalse(dlg._desc.isEnabled())
-        self.assertTrue(dlg._ok.isEnabled())
+        dlg.frame.setCurrentIndex(dlg.frame.findData(V1))
+        self.assertFalse(dlg.desc.isEnabled())
+        self.assertTrue(dlg.ok.isEnabled())
         self.assertEqual(dlg.source(), (V1, ""))
-        self.assertIn("9 of 40", dlg._seen.text())
-        self.assertIn("read only", dlg._seen.text())
+        self.assertIn("9 of 40", dlg.seen.text())
+        self.assertIn("read only", dlg.seen.text())
 
     def test_picking_one_shows_how_often_and_a_value(self):
         dlg = self.source_dialog(samples=self.SAMPLES)
-        dlg._frame.setCurrentIndex(dlg._frame.findData("TXXX"))
-        dlg._desc.setCurrentIndex(dlg._desc.findText("ultramixer_meter"))
+        dlg.frame.setCurrentIndex(dlg.frame.findData("TXXX"))
+        dlg.desc.setCurrentIndex(dlg.desc.findText("ultramixer_meter"))
         self.assertEqual(dlg.source(), ("TXXX", "ultramixer_meter"))
-        self.assertIn("12 of 40", dlg._seen.text())
-        self.assertIn("4/4", dlg._seen.text())
+        self.assertIn("12 of 40", dlg.seen.text())
+        self.assertIn("4/4", dlg.seen.text())
 
     def test_a_typed_description_is_matched_in_any_case(self):
         dlg = self.source_dialog(samples=self.SAMPLES)
-        dlg._frame.setCurrentIndex(dlg._frame.findData("TXXX"))
-        dlg._desc.setEditText("UltraMixer_Meter")
-        self.assertIn("12 of 40", dlg._seen.text())
-        dlg._desc.setEditText("nowhere")
-        self.assertIn("none of the 40", dlg._seen.text())
+        dlg.frame.setCurrentIndex(dlg.frame.findData("TXXX"))
+        dlg.desc.setEditText("UltraMixer_Meter")
+        self.assertIn("12 of 40", dlg.seen.text())
+        dlg.desc.setEditText("nowhere")
+        self.assertIn("none of the 40", dlg.seen.text())
 
     def test_the_current_mapping_stays_chosen(self):
         dlg = self.source_dialog(("TXXX", "ultramixer_meter"), samples=self.SAMPLES)
         self.assertEqual(dlg.source(), ("TXXX", "ultramixer_meter"))
-        self.assertIn("12 of 40", dlg._seen.text())
+        self.assertIn("12 of 40", dlg.seen.text())
 
     def test_without_samples_or_for_the_app_nothing_is_said(self):
-        self.assertEqual(self.source_dialog(("TXXX", "x"))._seen.text(), "")
-        self.assertEqual(self.source_dialog(samples=self.SAMPLES)._seen.text(), "")
+        self.assertEqual(self.source_dialog(("TXXX", "x")).seen.text(), "")
+        self.assertEqual(self.source_dialog(samples=self.SAMPLES).seen.text(), "")
 
 
 SONGS =[MusicEntry(path=Path(rf"C:\music\tanzcds\LW{i}.mp3"),
@@ -878,21 +972,21 @@ class DeckMenuTest(_DlgTest):
 
     def test_a_row_offers_it_and_edits_that_track(self):
         t, win = self._table()
-        row = t._row_meta.song_rows()[1]
+        row = t.row_meta.song_rows()[1]
         self.assertIn("🏷  Edit tags…	Ctrl+T", self._menu(t, row))
         self._menu(t, row, choose="🏷  Edit tags…	Ctrl+T")
-        self.assertEqual(win.edited, [[t._row_meta.entry_at(row)]])
+        self.assertEqual(win.edited, [[t.row_meta.entry_at(row)]])
 
     def test_inside_a_selection_it_edits_the_selection(self):
         t, win = self._table()
-        rows = t._row_meta.song_rows()
+        rows = t.row_meta.song_rows()
         t.setSelectionMode(t.SelectionMode.MultiSelection)
         for r in rows:
             t.selectRow(r)
         caption = f"🏷  Edit tags of {len(rows)} tracks…	Ctrl+T"
         self.assertIn(caption, self._menu(t, rows[0]))
         self._menu(t, rows[0], choose=caption)
-        self.assertEqual(win.edited, [[t._row_meta.entry_at(r) for r in rows]])
+        self.assertEqual(win.edited, [[t.row_meta.entry_at(r) for r in rows]])
 
 
 class SuggestionsTest(unittest.TestCase):
@@ -929,39 +1023,39 @@ class TagsDialogTest(_DlgTest):
 
     def test_it_holds_the_file_the_app_and_the_extended_tab(self):
         dlg = self.dialog(self.mp3("a"))
-        self.assertTrue(dlg._file_box.isEnabled())
-        self.assertEqual(dlg._tabs.count(), 2)
+        self.assertTrue(dlg.file_box.isEnabled())
+        self.assertEqual(dlg.tabs.count(), 2)
 
     def test_the_app_fields_stay_in_the_app_unless_ticked(self):
         dlg = self.dialog(self.mp3("a"))
-        self.assertTrue(dlg._write_app.isEnabled())
+        self.assertTrue(dlg.write_app.isEnabled())
         self.assertFalse(dlg.write_app_to_mp3())
-        dlg._write_app.setChecked(True)
+        dlg.write_app.setChecked(True)
         self.assertTrue(dlg.write_app_to_mp3())
 
     def test_the_tick_sits_in_the_app_box(self):
         dlg = self.dialog(self.mp3("a"))
-        self.assertTrue(dlg._app_box.isAncestorOf(dlg._write_app))
+        self.assertTrue(dlg.app_box.isAncestorOf(dlg.write_app))
 
     def test_without_an_mp3_on_disk_there_is_nothing_to_tick(self):
         dlg = self.dialog(_e("gone"))
-        self.assertFalse(dlg._write_app.isEnabled())
-        dlg._write_app.setChecked(True)
+        self.assertFalse(dlg.write_app.isEnabled())
+        dlg.write_app.setChecked(True)
         self.assertFalse(dlg.write_app_to_mp3())
 
     def test_the_tick_says_where_custom_goes_only_while_mapped(self):
-        tip = self.dialog(self.mp3("a"))._write_app.toolTip()
+        tip = self.dialog(self.mp3("a")).write_app.toolTip()
         self.assertIn("Windows rating", tip)
         self.assertNotIn("Custom", tip)
         dlg = TagEditDialog([self.mp3("b")], custom_source=("TXXX", "x"))
         self.addCleanup(reap_widget, dlg)
-        self.assertIn("Custom", dlg._write_app.toolTip())
+        self.assertIn("Custom", dlg.write_app.toolTip())
 
     def test_its_text_is_translated(self):
         from planner.i18n.lang_de import CATALOG
         dlg = self.dialog(self.mp3("a"))
         # "🏷  Tags" reads the same in German, so it has no entry.
-        for text in (dlg._write_app.text(), dlg._write_app.toolTip(),
+        for text in (dlg.write_app.text(), dlg.write_app.toolTip(),
                      "🏷  Tags of %d tracks"):
             with self.subTest(text=text):
                 self.assertIn(text, CATALOG)
@@ -983,36 +1077,36 @@ class FocusTest(_DlgTest):
 
     def test_the_double_clicked_field_has_the_focus(self):
         dlg = self.focused(self.mp3("a"), "artist")
-        combo = dlg._form["artist"]
+        combo = dlg.form["artist"]
         self.assertIn(dlg.focusWidget(), (combo, combo.lineEdit()))
 
     def test_it_is_framed_and_nothing_else_is(self):
         dlg = self.focused(self.mp3("a"), "artist")
-        self.assertIs(dlg._focused, dlg._form["artist"])
-        self.assertIn("highlight", dlg._form["artist"].styleSheet())
-        self.assertEqual(dlg._form["title"].styleSheet(), "")
+        self.assertIs(dlg.focused, dlg.form["artist"])
+        self.assertIn("highlight", dlg.form["artist"].styleSheet())
+        self.assertEqual(dlg.form["title"].styleSheet(), "")
 
     def test_an_app_field_too(self):
         dlg = self.focused(self.mp3("a"), "custom")
-        self.assertIs(dlg.focusWidget(), dlg._custom)
-        self.assertIn("highlight", dlg._custom.styleSheet())
+        self.assertIs(dlg.focusWidget(), dlg.custom)
+        self.assertIn("highlight", dlg.custom.styleSheet())
 
     def test_the_classes_row_is_framed_and_its_first_box_focused(self):
         dlg = self.focused(self.mp3("a"), "classes")
-        self.assertIs(dlg._focused, dlg._cls_row)
+        self.assertIs(dlg.focused, dlg.cls_row)
         self.assertIs(dlg.focusWidget(), dlg._cls[CLASSES[0]])
 
     def test_a_disabled_field_is_framed_but_not_focused(self):
-        with mock.patch("gui.dialogs.tag_edit_dialog.id3_frames.read_form",
+        with mock.patch("gui.dialogs.tag_edit_dialog.id3_frames.read_all",
                         side_effect=OSError("locked")):
             dlg = self.focused(self.mp3("a"), "title")
-        self.assertIs(dlg._focused, dlg._form["title"])
-        self.assertNotIn(dlg.focusWidget(), (dlg._form["title"], dlg._form["title"].lineEdit()))
+        self.assertIs(dlg.focused, dlg.form["title"])
+        self.assertNotIn(dlg.focusWidget(), (dlg.form["title"], dlg.form["title"].lineEdit()))
 
     def test_without_a_field_nothing_is_framed(self):
         for field in (None, "bpm"):
             with self.subTest(field=field):
-                self.assertIsNone(self.focused(self.mp3("a"), field)._focused)
+                self.assertIsNone(self.focused(self.mp3("a"), field).focused)
 
 
 if __name__ == "__main__":

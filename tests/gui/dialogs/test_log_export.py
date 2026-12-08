@@ -16,6 +16,7 @@ from unittest import mock
 from PySide6.QtWidgets import QApplication
 
 from gui.dialogs import log_export
+from shared import ask
 
 
 class ZipLogsTest(unittest.TestCase):
@@ -68,13 +69,13 @@ class ExportLogDialogTest(unittest.TestCase):
         self.addCleanup(patcher.stop)
 
     def save_to(self, path):
-        return mock.patch.object(log_export.QFileDialog, "getSaveFileName",
-                                 return_value=(str(path), ""))
+        return mock.patch.object(ask, "save_file",
+                                 return_value=str(path))
 
     def test_the_chosen_file_gets_the_logs(self):
         out = self.target / "mine.zip"
         with self.save_to(out), \
-                mock.patch.object(log_export.QMessageBox, "information") as told:
+                mock.patch.object(ask, "inform") as told:
             log_export.export_log(None)
         with zipfile.ZipFile(out) as z:
             self.assertEqual(z.namelist(), ["session.log"])
@@ -82,38 +83,38 @@ class ExportLogDialogTest(unittest.TestCase):
 
     def test_a_name_without_zip_gets_the_extension(self):
         with self.save_to(self.target / "mine"), \
-                mock.patch.object(log_export.QMessageBox, "information"):
+                mock.patch.object(ask, "inform"):
             log_export.export_log(None)
         self.assertEqual([p.name for p in self.target.iterdir()], ["mine.zip"])
 
     def test_the_dialog_proposes_a_dated_zip_name(self):
-        with self.save_to(""), mock.patch.object(log_export.QMessageBox, "information"):
-            with mock.patch.object(log_export.QFileDialog, "getSaveFileName",
-                                   return_value=("", "")) as ask:
+        with self.save_to(""), mock.patch.object(ask, "inform"):
+            with mock.patch.object(ask, "save_file",
+                                   return_value="") as asked:
                 log_export.export_log(None)
-        proposed = Path(ask.call_args.args[2])
+        proposed = Path(asked.call_args.args[2])
         self.assertRegex(proposed.name, r"^dancesport-log_\d{4}-\d{2}-\d{2}_\d{6}\.zip$")
 
     def test_cancelling_the_dialog_writes_nothing(self):
         with self.save_to(""), \
-                mock.patch.object(log_export.QMessageBox, "information") as told:
+                mock.patch.object(ask, "inform") as told:
             log_export.export_log(None)
         self.assertEqual(list(self.target.iterdir()), [])
         told.assert_not_called()
 
     def test_with_no_log_it_says_so_without_asking_for_a_file(self):
         (self.app_dir / "session.log").unlink()
-        with mock.patch.object(log_export.QFileDialog, "getSaveFileName") as ask, \
-                mock.patch.object(log_export.QMessageBox, "information") as told:
+        with mock.patch.object(ask, "save_file") as asked, \
+                mock.patch.object(ask, "inform") as told:
             log_export.export_log(None)
-        ask.assert_not_called()
+        asked.assert_not_called()
         self.assertIn("no log", told.call_args.args[2])
 
     def test_a_failed_write_is_reported(self):
         with self.save_to(self.target / "mine.zip"), \
                 mock.patch.object(log_export.zipfile, "ZipFile",
                                   side_effect=PermissionError("denied")), \
-                mock.patch.object(log_export.QMessageBox, "warning") as warned:
+                mock.patch.object(ask, "warn") as warned:
             log_export.export_log(None)
         self.assertIn("denied", warned.call_args.args[2])
 

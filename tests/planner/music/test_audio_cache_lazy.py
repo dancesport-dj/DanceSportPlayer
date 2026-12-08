@@ -12,6 +12,7 @@ import unittest
 from pathlib import Path
 
 import planner.music.db as pdb
+from planner.music import audio_cache
 from planner.music.analysis import AUDIO_FEAT_DIM
 from tests.db_support import use_scratch_db
 
@@ -21,8 +22,8 @@ class LazyFeaturesTest(unittest.TestCase):
         self.dir = Path(tempfile.mkdtemp(prefix="dp_lazy_feat_"))
         self.addCleanup(shutil.rmtree, self.dir, ignore_errors=True)
         use_scratch_db(self, self.dir / "scratch.db")
-        pack = pdb.AudioCache._pack_mfcc
-        conn = pdb._db()
+        pack = audio_cache.AudioCache._pack_mfcc
+        conn = pdb.db()
         for fp, bpm in (("fp1", 120.0), ("fp2", 96.0)):
             conn.execute(
                 "INSERT INTO features (fp, bpm, centroid, rms, mfcc, mfcc_mean, mfcc_cov) "
@@ -34,21 +35,21 @@ class LazyFeaturesTest(unittest.TestCase):
         self.song.write_bytes(b"x")
 
     def test_nothing_is_unpacked_at_start(self):
-        self.assertEqual(pdb.AudioCache()._data, {})
+        self.assertEqual(audio_cache.AudioCache().data, {})
 
     def test_a_title_is_read_on_first_use(self):
-        cache = pdb.AudioCache()
-        cache._fp[cache._key(self.song)] = "fp1"
+        cache = audio_cache.AudioCache()
+        cache.fp[cache._key(self.song)] = "fp1"
         feat = cache.get(self.song, hash_if_missing=False)
         self.assertEqual(feat.bpm, 120.0)
         self.assertEqual(len(feat.mfcc), AUDIO_FEAT_DIM)
-        self.assertEqual(set(cache._data), {"fp1"})
+        self.assertEqual(set(cache.data), {"fp1"})
 
     def test_a_title_without_analysis_has_none(self):
-        cache = pdb.AudioCache()
-        cache._fp[cache._key(self.song)] = "fp9"
+        cache = audio_cache.AudioCache()
+        cache.fp[cache._key(self.song)] = "fp9"
         self.assertIsNone(cache.get(self.song, hash_if_missing=False))
-        self.assertEqual(cache._data, {})
+        self.assertEqual(cache.data, {})
 
 
 if __name__ == "__main__":

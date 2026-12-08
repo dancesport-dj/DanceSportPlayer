@@ -54,7 +54,7 @@ class SwallowedErrorsLoggedTest(unittest.TestCase):
             lambda: self.assertEqual(parsing.detect_year("Tanguera 2019", SONG, tags), 2019))
 
     def test_counting_the_global_index(self):
-        with mock.patch.object(scan_caches, "_db", _boom):
+        with mock.patch.object(scan_caches, "db", _boom):
             self.assertLoggedWithTraceback(
                 "dancesport.db",
                 lambda: self.assertEqual(scan_caches.global_index_count(), 0))
@@ -62,7 +62,7 @@ class SwallowedErrorsLoggedTest(unittest.TestCase):
     def test_fingerprinting_for_the_reference_clean(self):
         from gui.workers import ReferenceCleanWorker
         worker = ReferenceCleanWorker.__new__(ReferenceCleanWorker)
-        worker._cache = mock.Mock(fingerprint=_boom)
+        worker.cache = mock.Mock(fingerprint=_boom)
         self.assertLoggedWithTraceback(
             "dancesport.workers",
             lambda: self.assertTrue(worker._hard_key(SONG).startswith("p:")))

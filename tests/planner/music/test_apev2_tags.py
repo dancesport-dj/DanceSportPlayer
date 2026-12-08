@@ -11,17 +11,18 @@ from pathlib import Path
 from mutagen.apev2 import APEBinaryValue, APEv2
 from mutagen.id3 import ID3, TIT2
 
-from dancesport_planner import AudioCache, MusicLibrary
 from planner.music import parsing
+from planner.music.audio_cache import AudioCache
 from planner.music.foreign_tags import as_id3
+from planner.music.library import MusicLibrary
 
 # One 417-byte MPEG frame (128 kbit/s, 44.1 kHz): mutagen reads a real length.
-_FRAME = b"\xff\xfb\x90\x64" + b"\x00" * 413
+FRAME = b"\xff\xfb\x90\x64" + b"\x00" * 413
 
 
 def _mp3(folder: Path, seconds: int) -> Path:
     path = folder / "sway.mp3"
-    path.write_bytes(_FRAME * int(seconds * 44100 / 1152))
+    path.write_bytes(FRAME * int(seconds * 44100 / 1152))
     return path
 
 

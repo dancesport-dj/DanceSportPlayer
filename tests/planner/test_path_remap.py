@@ -185,5 +185,70 @@ class PathRemapperTest(unittest.TestCase):
         self.assertTrue(PathRemapper([self.root]))
 
 
+class PathRemapperByNameTest(unittest.TestCase):
+    """A path that lost folders on the way: the 📦 venue pack keeps only a
+    track's own folder (`music/vlt/x.mp3`), so a list saved on the Mac names
+    `/Users/<user>/vlt/x.mp3` for what lives in `tanzcds\\lateincd\\vlt` here.
+    No tail of that path joins onto the root; the filename still finds it."""
+
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp(prefix="dp_byname_")) / "tanzcds"
+        self.name = "13-Orchestra Alec Medina _ Warwick Avenue (RB 24).mp3"
+        self.track = self._put("lateincd", "vlt", self.name)
+
+    def _put(self, *parts) -> Path:
+        p = self.root.joinpath(*parts)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(b"x")
+        return p
+
+    # ===== Acceptance criteria =====
+
+    def test_a_mac_venue_path_finds_the_file_deeper_in_the_root(self):
+        for foreign in (rf"\Users\maxmuster\vlt\{self.name}",
+                        f"/Users/maxmuster/vlt/{self.name}"):
+            with self.subTest(foreign=foreign):
+                self.assertEqual(PathRemapper([self.root]).remap(foreign), self.track)
+
+    # ===== Core behavior =====
+
+    def test_the_folder_the_path_still_names_settles_two_of_a_name(self):
+        """`lateincd\\x.mp3` and `lateincd\\vlt\\x.mp3`: the Mac path says vlt."""
+        self._put("lateincd", self.name)
+        foreign = f"/Users/maxmuster/vlt/{self.name}"
+        self.assertEqual(PathRemapper([self.root]).remap(foreign), self.track)
+
+    def test_two_of_a_name_and_no_folder_to_tell_them_apart_is_no_answer(self):
+        """Fix paths writes the answer into the .m3u: never a guess."""
+        self._put("standardcd", "solala", self.name)
+        foreign = f"/Users/maxmuster/gute remixe/{self.name}"
+        self.assertIsNone(PathRemapper([self.root]).remap(foreign))
+
+    def test_the_packs_copy_number_is_dropped_when_only_that_finds_the_file(self):
+        """Two paths of one track (C:\\...\\datein and F:\\) both went into the
+        pack; the second came out as `x (2).mp3` (Boston Club m3u, 2026-12-06)."""
+        foreign = "/Users/maxmuster/vlt/13-Orchestra Alec Medina _ Warwick Avenue (RB 24) (2).mp3"
+        self.assertEqual(PathRemapper([self.root]).remap(foreign), self.track)
+
+    def test_a_real_file_with_a_number_in_brackets_is_found_as_it_is(self):
+        own = self._put("lateincd", "vlt", "Mambo No. 5 (2).mp3")
+        self._put("lateincd", "vlt", "Mambo No. 5.mp3")
+        self.assertEqual(PathRemapper([self.root]).remap("/Users/m/vlt/Mambo No. 5 (2).mp3"),
+                         own)
+
+    def test_the_name_is_matched_whatever_its_case(self):
+        foreign = f"/Users/maxmuster/vlt/{self.name.upper()}"
+        self.assertEqual(PathRemapper([self.root]).remap(foreign), self.track)
+
+    # ===== Coverage and null checks =====
+
+    def test_the_home_folder_is_not_searched_by_name(self):
+        """On a Mac the home folder is a fallback root, and walking all of it
+        for one name would stall an import."""
+        with mock.patch.object(Path, "home", return_value=self.root):
+            foreign = f"/Users/maxmuster/vlt/{self.name}"
+            self.assertIsNone(PathRemapper([self.root]).remap(foreign))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -17,15 +17,15 @@ def use_scratch_db(test, path):
     migrations. The cleanup closes the connection this thread made, so
     Windows can delete the test's temp folder.
     """
-    saved = (planner_config.AUDIO_DB_FILE, pdb._DB_LOCAL, pdb._DB_INITIALIZED)
+    saved = (planner_config.AUDIO_DB_FILE, pdb.DB_LOCAL, pdb.DB_INITIALIZED)
     planner_config.AUDIO_DB_FILE = path
-    pdb._DB_LOCAL = threading.local()
-    pdb._DB_INITIALIZED = False
+    pdb.DB_LOCAL = threading.local()
+    pdb.DB_INITIALIZED = False
 
     def restore():
-        conn = getattr(pdb._DB_LOCAL, "conn", None)
+        conn = getattr(pdb.DB_LOCAL, "conn", None)
         if conn is not None:
             conn.close()
-        planner_config.AUDIO_DB_FILE, pdb._DB_LOCAL, pdb._DB_INITIALIZED = saved
+        planner_config.AUDIO_DB_FILE, pdb.DB_LOCAL, pdb.DB_INITIALIZED = saved
     test.addCleanup(restore)
     return path

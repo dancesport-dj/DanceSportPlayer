@@ -19,10 +19,10 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 
 from PySide6.QtWidgets import QApplication
 
-from player.audio import cart_voices
+from player.audio import cart_levels, cart_voices
 from tests.player.test_cartwall_voices import _factory, _pad
 
-_app = QApplication.instance() or QApplication(sys.argv)
+app = QApplication.instance() or QApplication(sys.argv)
 
 KEY = (0, 0, 0)
 
@@ -50,7 +50,7 @@ class LoopCrossoverTest(unittest.TestCase):
             self.v._step_fades()
 
     def _live(self):
-        return [x for x in self.v._pool if x.busy]
+        return [x for x in self.v.pool if x.busy]
 
     def test_near_the_end_the_next_round_starts_on_a_second_voice(self):
         self.v.fire(KEY, _pad("bed.mp3", loop=True, duck=False))
@@ -214,7 +214,7 @@ class LoopFadeRestartTest(unittest.TestCase):
         self._near_the_end()
         self.v._step_fades()
         self.assertIs(self.v._voice_for(KEY), self.voice)
-        self.assertEqual(len([x for x in self.v._pool if x.busy]), 1)
+        self.assertEqual(len([x for x in self.v.pool if x.busy]), 1)
         self.assertLess(self.voice.out.volume(), 0.8)
         self.assertGreater(self.voice.out.volume(), 0.0)
 
@@ -322,7 +322,7 @@ class LoopModeTest(unittest.TestCase):
         from tests.qt_test_support import reap_widget
         dlg = SettingsDialog({}, None)
         self.addCleanup(reap_widget, dlg)
-        box = dlg._cart_loop_mode_combo
+        box = dlg.cart_loop_mode_combo
         self.assertEqual([box.itemData(i) for i in range(box.count())],
                          ["crossover", "fade", "hard"])
         self.assertEqual([box.itemText(i) for i in range(box.count())],
@@ -337,9 +337,9 @@ class LoopModeTest(unittest.TestCase):
         from tests.qt_test_support import reap_widget
         dlg = SettingsDialog({"cart_loop_mode": "fade"}, None)
         self.addCleanup(reap_widget, dlg)
-        self.assertEqual(dlg._cart_loop_mode_combo.currentData(), "fade")
+        self.assertEqual(dlg.cart_loop_mode_combo.currentData(), "fade")
         dlg._reset_cartwall_values()
-        self.assertEqual(dlg._cart_loop_mode_combo.currentData(), "crossover")
+        self.assertEqual(dlg.cart_loop_mode_combo.currentData(), "crossover")
 
     def test_the_window_hands_it_to_the_wall(self):
         from types import SimpleNamespace
@@ -351,13 +351,13 @@ class LoopModeTest(unittest.TestCase):
         self.addCleanup(voices.shutdown)
         host = cast(Any, SimpleNamespace(
             _settings={"cart_loop_mode": "hard"},
-            _mix=OutputMix(), _cart_voices=voices,
+            _mix=OutputMix(), cart_voices=voices,
             _set_duck_reason=lambda r, on: None))
         CartwallMixin.apply_cart_settings(host)
-        self.assertEqual(voices._loop_mode, "hard")
+        self.assertEqual(voices.loop_mode, "hard")
         host._settings = {}
         CartwallMixin.apply_cart_settings(host)
-        self.assertEqual(voices._loop_mode, "crossover")
+        self.assertEqual(voices.loop_mode, "crossover")
 
 
 class CrossoverLengthTest(unittest.TestCase):
@@ -402,15 +402,15 @@ class CrossoverLengthTest(unittest.TestCase):
         from tests.qt_test_support import reap_widget
         dlg = SettingsDialog({}, None)
         self.addCleanup(reap_widget, dlg)
-        combo = dlg._cart_loop_mode_combo
-        self.assertAlmostEqual(dlg._cart_cross_spin.value(), 3.0)
+        combo = dlg.cart_loop_mode_combo
+        self.assertAlmostEqual(dlg.cart_cross_spin.value(), 3.0)
         combo.setCurrentIndex(combo.findData("fade"))
-        self.assertAlmostEqual(dlg._cart_cross_spin.value(), 1.0)
+        self.assertAlmostEqual(dlg.cart_cross_spin.value(), 1.0)
         combo.setCurrentIndex(combo.findData("crossover"))
-        self.assertAlmostEqual(dlg._cart_cross_spin.value(), 3.0)
-        dlg._cart_cross_spin.setValue(2.5)
+        self.assertAlmostEqual(dlg.cart_cross_spin.value(), 3.0)
+        dlg.cart_cross_spin.setValue(2.5)
         combo.setCurrentIndex(combo.findData("fade"))
-        self.assertAlmostEqual(dlg._cart_cross_spin.value(), 2.5, msg="own value stays")
+        self.assertAlmostEqual(dlg.cart_cross_spin.value(), 2.5, msg="own value stays")
 
     def test_the_settings_open_on_the_modes_default(self):
         from gui.dialogs.settings_dialog import SettingsDialog
@@ -418,7 +418,7 @@ class CrossoverLengthTest(unittest.TestCase):
         from tests.qt_test_support import reap_widget
         dlg = SettingsDialog({"cart_loop_mode": "fade"}, None)
         self.addCleanup(reap_widget, dlg)
-        self.assertAlmostEqual(dlg._cart_cross_spin.value(), 1.0)
+        self.assertAlmostEqual(dlg.cart_cross_spin.value(), 1.0)
         dlg._reset_cartwall_values()
         self.assertEqual(dlg.values()["cart_loop_mode"], "crossover")
         self.assertEqual(dlg.values()["cart_cross_ms"], pc.default_cross_ms("crossover"))
@@ -504,7 +504,7 @@ class CrossoverLengthTest(unittest.TestCase):
         self._tick_at(v, first, 2900)
         self.assertGreater(first.dip_step, 0)
         # 100 ms inside the span by the tick: it dips over what is left.
-        self.assertAlmostEqual(first.dip_step, cart_voices._RAMP_MS / 2900.0)
+        self.assertAlmostEqual(first.dip_step, cart_levels.RAMP_MS / 2900.0)
 
     def test_a_late_crossover_blends_in_the_time_left(self):
         """Review F4: a tick that came late still rose over the full span, so
@@ -515,9 +515,9 @@ class CrossoverLengthTest(unittest.TestCase):
         self._tick_at(v, first, 1500)            # 3 s span, 1.5 s left
         second = v._voice_for(KEY)
         self.assertIsNot(second, first)
-        self.assertAlmostEqual(second.rise_step, cart_voices._RAMP_MS / 1500.0)
-        self.assertAlmostEqual(first.fade_step, cart_voices._RAMP_MS / 1500.0)
-        for _ in range(1500 // cart_voices._RAMP_MS):
+        self.assertAlmostEqual(second.rise_step, cart_levels.RAMP_MS / 1500.0)
+        self.assertAlmostEqual(first.fade_step, cart_levels.RAMP_MS / 1500.0)
+        for _ in range(1500 // cart_levels.RAMP_MS):
             v._step_fades()
         self.assertAlmostEqual(second.out.volume(), 0.8)
         self.assertFalse(first.busy)
@@ -528,7 +528,7 @@ class CrossoverLengthTest(unittest.TestCase):
         v.fire(KEY, _pad("bed.mp3", loop=True, duck=False))
         first = v._voice_for(KEY)
         self._tick_at(v, first, 1500)
-        self.assertAlmostEqual(first.dip_step, cart_voices._RAMP_MS / 1500.0)
+        self.assertAlmostEqual(first.dip_step, cart_levels.RAMP_MS / 1500.0)
 
     def test_the_pad_dialog_follows_the_wall_until_given_its_own(self):
         from planner.playing import cartwall as pc
@@ -536,26 +536,26 @@ class CrossoverLengthTest(unittest.TestCase):
         dlg = cpd.CartPadDialog(pc.CartPad(path="a.mp3", loop=True),
                                 wall_cross_ms=2000)
         self.addCleanup(dlg.deleteLater)
-        self.assertFalse(dlg._cross_own.isChecked())
-        self.assertFalse(dlg._cross.isEnabled())
-        self.assertEqual(dlg._cross.value(), 2000)
-        self.assertIn("(wall)", dlg._cross_lbl.text())
+        self.assertFalse(dlg.cross_own.isChecked())
+        self.assertFalse(dlg.cross.isEnabled())
+        self.assertEqual(dlg.cross.value(), 2000)
+        self.assertIn("(wall)", dlg.cross_lbl.text())
         self.assertIsNone(dlg.pad().cross_ms)
-        dlg._cross_own.setChecked(True)
-        dlg._cross.setValue(4500)
+        dlg.cross_own.setChecked(True)
+        dlg.cross.setValue(4500)
         self.assertEqual(dlg.pad().cross_ms, 4500)
-        self.assertNotIn("(wall)", dlg._cross_lbl.text())
-        dlg._cross_own.setChecked(False)
+        self.assertNotIn("(wall)", dlg.cross_lbl.text())
+        dlg.cross_own.setChecked(False)
         self.assertIsNone(dlg.pad().cross_ms)
-        self.assertEqual(dlg._cross.value(), 2000)
+        self.assertEqual(dlg.cross.value(), 2000)
 
     def test_a_pad_dialog_keeps_an_own_zero(self):
         from planner.playing import cartwall as pc
         from player.dialogs import cart_pad_dialog as cpd
         dlg = cpd.CartPadDialog(pc.CartPad(path="a.mp3", loop=True, cross_ms=0))
         self.addCleanup(dlg.deleteLater)
-        self.assertTrue(dlg._cross_own.isChecked())
-        self.assertEqual(dlg._cross_lbl.text(), "0.0 s")
+        self.assertTrue(dlg.cross_own.isChecked())
+        self.assertEqual(dlg.cross_lbl.text(), "0.0 s")
         self.assertEqual(dlg.pad().cross_ms, 0)
 
     def test_the_settings_tab_has_a_spin_for_it(self):
@@ -564,7 +564,7 @@ class CrossoverLengthTest(unittest.TestCase):
         from tests.qt_test_support import reap_widget
         dlg = SettingsDialog({"cart_cross_ms": 2500}, None)
         self.addCleanup(reap_widget, dlg)
-        self.assertAlmostEqual(dlg._cart_cross_spin.value(), 2.5)
+        self.assertAlmostEqual(dlg.cart_cross_spin.value(), 2.5)
         self.assertEqual(dlg.values()["cart_cross_ms"], 2500)
         dlg._reset_cartwall_values()
         self.assertEqual(dlg.values()["cart_cross_ms"], pc.DEFAULT_CROSS_MS)
@@ -583,23 +583,24 @@ class CrossoverLengthTest(unittest.TestCase):
         self.addCleanup(reap_widget, wall)
         host = cast(Any, SimpleNamespace(
             _settings={"cart_cross_ms": 3000},
-            _mix=OutputMix(), _cart_voices=voices, _cartwall=wall,
+            _mix=OutputMix(), cart_voices=voices, cartwall=wall,
             _set_duck_reason=lambda r, on: None))
         CartwallMixin.apply_cart_settings(host)
-        self.assertEqual(voices._wall_cross, 3000)
-        self.assertEqual(wall._cross_ms, 3000)
+        self.assertEqual(voices.wall_cross, 3000)
+        self.assertEqual(wall.cross_ms, 3000)
 
     def test_the_wall_hands_its_length_to_the_dialog(self):
         from unittest import mock
 
         from planner.playing import cartwall as pc
+        from player.widgets import cart_edit
         from player.widgets import cartwall as gc
         from tests.qt_test_support import reap_widget
         w = gc.CartwallWidget()
         self.addCleanup(reap_widget, w)
         w.set_wall(pc.DEFAULT_GRID, [pc.Page(pads={(0, 0): pc.CartPad(path="a.mp3")})])
         w.set_cross_ms(2500)
-        with mock.patch.object(gc, "CartPadDialog") as dialog:
+        with mock.patch.object(cart_edit, "CartPadDialog") as dialog:
             dialog.return_value.exec.return_value = 0   # Cancel
             w._on_edit((0, 0, 0))
         self.assertEqual(dialog.call_args.kwargs["wall_cross_ms"], 2500)
@@ -698,10 +699,10 @@ class PadSilenceCutTest(unittest.TestCase):
         self.addCleanup(voices.shutdown)
         cache = SimpleNamespace(get_silences=lambda p: [[8.0, 10.0]])
         host = cast(Any, SimpleNamespace(
-            _cart_voices=voices,
-            _library=SimpleNamespace(cache=cache)))
+            cart_voices=voices,
+            library=SimpleNamespace(cache=cache)))
         CartwallMixin._arm_pad_silences(host, Path(self.PATH))
-        self.assertEqual(voices._silences[self.PATH], [(8.0, 10.0)])
+        self.assertEqual(voices.silences[self.PATH], [(8.0, 10.0)])
 
 
 if __name__ == "__main__":

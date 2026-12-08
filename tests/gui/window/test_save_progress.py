@@ -28,7 +28,7 @@ from gui.window.main_persist import PersistenceMixin
 from planner.models import MusicEntry
 from tests.qt_test_support import reap_widget
 
-_app = QApplication.instance() or QApplication([])
+app = QApplication.instance() or QApplication([])
 
 
 class _Resolver(PersistenceMixin):
@@ -133,12 +133,12 @@ class _spy_on_progress:
     """Record what reaches BusyDialog.set_progress during the block."""
 
     def __init__(self, sink):
-        self._sink = sink
+        self.sink = sink
 
     def __enter__(self):
         from gui import common
-        self._real = common.BusyDialog.set_progress
-        sink = self._sink
+        self.real = common.BusyDialog.set_progress
+        sink = self.sink
 
         def spy(dlg, done, total, detail="", eta_seconds=-1.0):
             sink.append((done, total, detail))
@@ -147,7 +147,7 @@ class _spy_on_progress:
 
     def __exit__(self, *exc):
         from gui import common
-        common.BusyDialog.set_progress = self._real
+        common.BusyDialog.set_progress = self.real
         return False
 
 

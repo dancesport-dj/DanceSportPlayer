@@ -20,7 +20,7 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_claude_sandbox_"))
 
 from planner.config import INSTALL_DIR
-from planner.generate import llm
+from planner.generate import llm_backend
 
 
 class ClaudeCliSandboxTest(unittest.TestCase):
@@ -43,13 +43,13 @@ class ClaudeCliSandboxTest(unittest.TestCase):
             def communicate(self, input=None, timeout=None):
                 return "OK", ""
 
-        patches = (mock.patch.object(llm, "resolve_claude_bin",
+        patches = (mock.patch.object(llm_backend, "resolve_claude_bin",
                                      return_value="claude.exe"),
-                   mock.patch.object(llm.subprocess, "Popen", FakePopen))
+                   mock.patch.object(llm_backend.subprocess, "Popen", FakePopen))
         for patch in patches:
             patch.start()
             self.addCleanup(patch.stop)
-        llm.call_claude_cli("hi")
+        llm_backend.call_claude_cli("hi")
         self.cmd = self.seen["cmd"]
 
     def _value_of(self, flag):

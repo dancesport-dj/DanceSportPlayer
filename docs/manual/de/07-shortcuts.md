@@ -14,10 +14,13 @@ Auf dem Mac gilt unten **Cmd** statt **Strg**: **Cmd + F** sucht einen Titel. Di
 | **Strg + ← / →** | Beim Abspielen 30 s zurück / vor springen. |
 | **Strg + Umschalt + ← / →** | Voriger / nächster Titel, wie ⏮ / ⏭ im Player. ⏭ beendet auch eine laufende Pause. |
 | **Strg + Umschalt + P / F / H** | Abspielen / Pause, jetzt ausblenden, ausblenden und halten. |
-| **Strg + Umschalt + D / A** | Musik absenken an / aus, nächsten Tanz ansagen an / aus. |
+| **Strg + Umschalt + D / A** | Absenken, stumm, wieder voll (ein Schritt pro Druck), nächsten Tanz ansagen an / aus. |
+| **Strg + Umschalt + W** | 🔀 Jetzt in den nächsten Titel überblenden: über die Länge der Überblendung, oder über die Ausblendzeit, wenn die Überblendung aus ist. |
 | **Strg + Umschalt + ↑ / ↓** | Musik um 5 % lauter / leiser. |
 | **Strg + Umschalt + X** | Alle Cartwall-Pads stoppen. |
-| **Strg + S** | Die aktive Wiedergabeliste oder Wunschliste als M3U speichern. |
+| **Alt + 1 … 8**, **Alt + Q / W / E / R**, **Alt + L** | Wiedergabeliste 1–8, Wunschliste 1–4 oder die 📚 Bibliothek nach vorn holen und zur aktiven Liste machen. |
+| **Alt + ↑ / ↓**, **Alt + P / A / D** | Die Auswahl in der aktiven Liste bewegen; den gewählten Titel abspielen, an die aktive Wiedergabeliste hängen, in die Wunschliste legen. |
+| **Strg + S** | Die aktive Wiedergabeliste oder Wunschliste als M3U speichern. In den 📝 Notizen stattdessen die Notizen exportieren. |
 | **Strg + Umschalt + S** | Die ganze Sitzung speichern: Decks, Wunschlisten, Layout. |
 | **Strg + Z / Strg + Y** | Rückgängig / Wiederholen. **Strg + Umschalt + Z** wiederholt auch. |
 | **Strg + X** oder **Strg + W** | Den aktiven Dialog schließen. |
@@ -26,6 +29,7 @@ Auf dem Mac gilt unten **Cmd** statt **Strg**: **Cmd + F** sucht einen Titel. Di
 | **Entf** ohne Markierung | Die ganze Wiedergabeliste oder Wunschliste nach einer Rückfrage leeren. Genauso, wenn jeder Titel markiert ist. |
 | **Strg + Umschalt + Entf** | Die aktive Wiedergabeliste oder Wunschliste nach einer Rückfrage leeren, egal wo der Cursor steht. |
 | **Strg + Umschalt + E** | Die aktive Wunschliste bekommt den ganzen Bereich, die anderen klappen zu Reitern ein; noch einmal gedrückt: alle offen. |
+| **Strg + Umschalt + N** | Deine Notizen: öffnet das 📝 Notizblatt, die Tastatur schreibt gleich hinein; ist es schon offen, springt der Cursor hinein, und im Blatt selbst schließt es. Im Blatt setzen **Strg + B** / **Strg + I** fett / kursiv, **Esc** verlässt es. |
 | **Strg + M** | Die markierten Titel kennzeichnen oder die Kennzeichnung entfernen (orange Zeile), zum Beispiel als Titel, die später getauscht werden sollen. **Strg + 1** macht dasselbe, solange die Cartwall ausgeblendet ist. |
 | **Alt + S** | Die zwei markierten Titel desselben Tanzes im Party-Bereich tauschen. |
 | **Alt + Ende** | Die markierten Titel ans Ende der Liste schicken, wie der Eintrag im Kontextmenü. |
@@ -36,6 +40,7 @@ Auf dem Mac gilt unten **Cmd** statt **Strg**: **Cmd + F** sucht einen Titel. Di
 | **Strg + E** | Den markierten Titel im Explorer zeigen. |
 | **Strg + T** | Die Tags der markierten Titel bearbeiten. |
 | **Strg + Umschalt + C** | Den Dateipfad des markierten Titels kopieren. |
+| **Strg + L** in der 📚 Bibliothek | 📝 Den Liedtext des markierten Titels zeigen, wie der Eintrag im Kontextmenü. |
 | **T** in der 🖥 Präsentation | Zwischen den Titeln und der Seite mit dem Zeitplan umschalten. |
 | **Esc** in der 🖥 Präsentation | Den Präsentationsbildschirm schließen. |
 | **F12** / **Strg + Alt + S** | ⚙ Einstellungen öffnen, auch unter ❔ am Ende der Werkzeugleiste. |

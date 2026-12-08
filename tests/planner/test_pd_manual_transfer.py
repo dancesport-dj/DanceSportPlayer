@@ -21,40 +21,41 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 
 import planner.music.db as pdb
 from planner import config as planner_config
+from planner.music import audio_cache
 
-_AUDIO = b"ID3 a paso doble, as far as the hash can tell"
+AUDIO = b"ID3 a paso doble, as far as the hash can tell"
 
 
 class ManualPdTransferTest(unittest.TestCase):
 
     def setUp(self):
-        self._saved = (planner_config.AUDIO_DB_FILE, pdb._DB_LOCAL, pdb._DB_INITIALIZED)
+        self._saved = (planner_config.AUDIO_DB_FILE, pdb.DB_LOCAL, pdb.DB_INITIALIZED)
         self.addCleanup(self._restore)
 
     def _restore(self):
         self._close()
-        planner_config.AUDIO_DB_FILE, pdb._DB_LOCAL, pdb._DB_INITIALIZED = self._saved
+        planner_config.AUDIO_DB_FILE, pdb.DB_LOCAL, pdb.DB_INITIALIZED = self._saved
 
     def _close(self):
         """Close a scratch PC's connection — never the one the saved state owns."""
-        if pdb._DB_LOCAL is self._saved[1]:
+        if pdb.DB_LOCAL is self._saved[1]:
             return
         with contextlib.suppress(Exception):
-            pdb._DB_LOCAL.conn.close()
+            pdb.DB_LOCAL.conn.close()
 
-    def _pc(self) -> tuple[Path, pdb.AudioCache]:
+    def _pc(self) -> tuple[Path, audio_cache.AudioCache]:
         """A fresh machine: its own folder and database."""
         self._close()
         d = Path(tempfile.mkdtemp(prefix="dp_pdx_pc_"))
         planner_config.AUDIO_DB_FILE = d / "scratch.db"
-        pdb._DB_LOCAL = threading.local()
-        pdb._DB_INITIALIZED = False
-        return d, pdb.AudioCache()
+        pdb.DB_LOCAL = threading.local()
+        pdb.DB_INITIALIZED = False
+        return d, audio_cache.AudioCache()
 
     def _marked_export(self) -> list[dict]:
         d, cache = self._pc()
         marked = d / "Espana Cani PD60.mp3"
-        marked.write_bytes(_AUDIO)
+        marked.write_bytes(AUDIO)
         auto = d / "El Gato Montes PD59.mp3"
         auto.write_bytes(b"another paso")
         cache.put_pd_highlights(marked, [47.2, 75.65], manual=True)
@@ -72,21 +73,21 @@ class ManualPdTransferTest(unittest.TestCase):
         marks = self._marked_export()
         d, cache = self._pc()
         here = d / "other folder name.mp3"
-        here.write_bytes(_AUDIO)
+        here.write_bytes(AUDIO)
         cache.fingerprint(here)                     # the library load saw it
         self.assertEqual(cache.import_manual_pd(marks), (1, 1))
         self.assertEqual(cache.get_pd_highlights(here), [47.2, 75.65])
         self.assertTrue(cache.is_pd_manual(here))
         # …and it is stored, not only in memory.
-        self.assertTrue(pdb.AudioCache().is_pd_manual(here))
+        self.assertTrue(audio_cache.AudioCache().is_pd_manual(here))
 
     def test_a_retagged_copy_gets_them_through_the_audio_fingerprint(self):
         marks = self._marked_export()
         _, cache = self._pc()
-        pdb._db().execute("INSERT INTO audio_fps (fp, afp) VALUES (?, ?)",
+        pdb.db().execute("INSERT INTO audio_fps (fp, afp) VALUES (?, ?)",
                           ("999_retagged", marks[0]["afp"]))
         cache.import_manual_pd(marks)
-        row = pdb._db().execute("SELECT times, manual FROM pd_highlights WHERE fp = ?",
+        row = pdb.db().execute("SELECT times, manual FROM pd_highlights WHERE fp = ?",
                                 ("999_retagged",)).fetchone()
         self.assertEqual(row, ("[47.2, 75.65]", 1))
 
@@ -112,9 +113,9 @@ class ManualPdTransferTest(unittest.TestCase):
         ]
         good = {"fp": "g1", "times": [10.5, 20]}
         self.assertEqual(cache.import_manual_pd(bad + [good]), (1, 0))
-        stored = {r[0] for r in pdb._db().execute("SELECT fp FROM pd_highlights")}
+        stored = {r[0] for r in pdb.db().execute("SELECT fp FROM pd_highlights")}
         self.assertEqual(stored, {"g1"})
-        self.assertEqual(pdb._db().execute("SELECT COUNT(*) FROM audio_fps").fetchone()[0], 0)
+        self.assertEqual(pdb.db().execute("SELECT COUNT(*) FROM audio_fps").fetchone()[0], 0)
 
     def test_marks_that_are_not_a_list_import_nothing(self):
         _, cache = self._pc()

@@ -16,14 +16,10 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 from PySide6.QtGui import QFontMetrics
 from PySide6.QtWidgets import QApplication, QToolTip
 
-from player.widgets.play_mode_panel import (
-    LEN_TYPED_MAX,
-    LEN_TYPED_MIN,
-    PlayModePanel,
-    parse_play_length,
-)
+from planner.playing.play_sets import LEN_TYPED_MAX, LEN_TYPED_MIN, parse_play_length
+from player.widgets.play_mode_panel import PlayModePanel
 
-_app = QApplication.instance() or QApplication([])
+app = QApplication.instance() or QApplication([])
 
 
 class ParsePlayLengthTest(unittest.TestCase):
@@ -105,14 +101,14 @@ class TypeInPlaceTest(unittest.TestCase):
     def _type(self, text):
         """Open the editor, put `text` in it and press Enter."""
         self.panel._on_len_typed()
-        self.panel._len_edit.setText(text)
+        self.panel.len_edit.setText(text)
         self.panel._commit_len_typed()
 
     def test_the_editor_opens_over_the_readout_showing_what_is_set(self):
         """It has to start from the current value — the desk is nudging 1:45 to
         1:37, not entering a length from nothing."""
         self.panel._on_len_typed()
-        edit = self.panel._len_edit
+        edit = self.panel.len_edit
         self.assertEqual(edit.text(), "1:45")
         self.assertEqual(edit.parent(), self.panel.len_lbl)
         self.assertEqual(edit.geometry(), self.panel.len_lbl.rect())
@@ -131,20 +127,20 @@ class TypeInPlaceTest(unittest.TestCase):
         big if not in edit mode it is correct". A tooltip takes its widget's
         style sheet, so the editor's big type must be scoped to the editor."""
         self.panel.show()
-        _app.processEvents()
+        app.processEvents()
         self.panel._on_len_typed()
-        edit = self.panel._len_edit
+        edit = self.panel.len_edit
         heights = {}
         for name, widget in (("readout", self.panel.len_lbl), ("editor", edit)):
             QToolTip.showText(widget.mapToGlobal(widget.rect().center()),
                               widget.toolTip(), widget)
-            _app.processEvents()
+            app.processEvents()
             tip = next(w for w in QApplication.topLevelWidgets()
                        if w.objectName() == "qtooltip_label" and w.isVisible())
             # Line height, as the font may come in px (the style sheet's) or pt.
             heights[name] = QFontMetrics(tip.font()).height()
             QToolTip.hideText()
-            _app.processEvents()
+            app.processEvents()
         self.assertEqual(heights["editor"], heights["readout"])
         # …while the digits being typed keep the readout's size.
         edit.ensurePolished()
@@ -152,17 +148,17 @@ class TypeInPlaceTest(unittest.TestCase):
 
     def test_committing_puts_the_readout_back(self):
         self._type("1:37")
-        self.assertTrue(self.panel._len_edit.isHidden())
+        self.assertTrue(self.panel.len_edit.isHidden())
 
     def test_escape_abandons_the_edit(self):
         seen = []
         self.panel.settingsChanged.connect(lambda: seen.append(1))
         self.panel._on_len_typed()
-        self.panel._len_edit.setText("0:30")
+        self.panel.len_edit.setText("0:30")
         self.panel._close_len_edit()
         self.assertEqual(self.panel.play_secs(), 105)
         self.assertEqual(seen, [])
-        self.assertTrue(self.panel._len_edit.isHidden())
+        self.assertTrue(self.panel.len_edit.isHidden())
 
     def test_escape_really_reaches_the_cancel(self):
         """A QLineEdit swallows Esc, which is the whole reason for _InlineEdit —
@@ -170,10 +166,10 @@ class TypeInPlaceTest(unittest.TestCase):
         from PySide6.QtCore import QEvent, Qt
         from PySide6.QtGui import QKeyEvent
         self.panel._on_len_typed()
-        self.panel._len_edit.keyPressEvent(
+        self.panel.len_edit.keyPressEvent(
             QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Escape,
                       Qt.KeyboardModifier.NoModifier))
-        self.assertTrue(self.panel._len_edit.isHidden())
+        self.assertTrue(self.panel.len_edit.isHidden())
 
     def test_a_second_commit_does_not_fire_twice(self):
         """editingFinished arrives on Enter AND again on the focus-out."""
@@ -182,6 +178,29 @@ class TypeInPlaceTest(unittest.TestCase):
         self._type("1:37")
         self.panel._commit_len_typed()
         self.assertEqual(len(seen), 1)
+
+    def test_the_length_goes_to_the_dance_it_was_typed_for(self):
+        """F70: the next title, another dance, arrives while the editor is
+        open. Enter wrote the Waltz's new length onto the Tango."""
+        got = []
+        self.panel.danceLenChanged.connect(lambda code, secs: got.append((code, secs)))
+        self.panel.set_dance_len("WW", "Viennese Waltz", 90)
+        self.panel._on_len_typed()
+        self.panel.set_dance_len("TG", "Tango", 97)
+        self.panel.len_edit.setText("1:35")
+        self.panel._commit_len_typed()
+        self.assertEqual(got, [("WW", 95)])
+        self.assertEqual(self.panel.dance_len, ("TG", "Tango", 97))
+
+    def test_the_length_goes_to_the_list_it_was_typed_for(self):
+        got = []
+        self.panel.danceLenChanged.connect(lambda code, secs: got.append((code, secs)))
+        self.panel._on_len_typed()
+        self.panel.set_dance_len("TG", "Tango", 97)
+        self.panel.len_edit.setText("1:35")
+        self.panel._commit_len_typed()
+        self.assertEqual(got, [])
+        self.assertEqual(self.panel.play_secs(), 95)
 
     def test_nonsense_leaves_the_length_standing(self):
         self._type("half past three")
@@ -201,10 +220,10 @@ class TypeInPlaceTest(unittest.TestCase):
 
     def test_the_editor_is_built_once_and_reused(self):
         self.panel._on_len_typed()
-        first = self.panel._len_edit
+        first = self.panel.len_edit
         self.panel._close_len_edit()
         self.panel._on_len_typed()
-        self.assertIs(self.panel._len_edit, first)
+        self.assertIs(self.panel.len_edit, first)
 
     def test_the_readout_takes_a_double_click_at_all(self):
         """The handler is hung on the label itself — if that wiring is lost the

@@ -22,10 +22,11 @@ from PySide6.QtWidgets import QApplication, QMenu
 
 from gui.table import table_menu
 from gui.table.playlist_table import PlaylistTable
+from gui.table.table_load import HeatGrid
 from planner.models import MusicEntry, RoundConfig
 from tests.qt_test_support import reap_widget
 
-_app = QApplication.instance() or QApplication([])
+app = QApplication.instance() or QApplication([])
 
 ONE = "⬇  Move to the end of the list"
 TWO = "⬇  Move 2 selected titles to the end"
@@ -57,11 +58,11 @@ class _Base(unittest.TestCase):
 
     @staticmethod
     def titles(t):
-        return [e.title for e in t._row_meta.entries()]
+        return [e.title for e in t.row_meta.entries()]
 
     @staticmethod
     def row_of(t, title):
-        return next(r for r, m in t._row_meta.numbered() if m.entry.title == title)
+        return next(r for r, m in t.row_meta.numbered() if m.entry.title == title)
 
     def menu(self, t, row, pick=None):
         """The menu's texts on `row`; `pick` is chosen from it."""
@@ -123,14 +124,14 @@ class ListsWithAnOrderTest(_Base):
             QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows)
         self.menu(t, self.row_of(t, "C"), pick=TWO)
         self.assertEqual({ix.row() for ix in t.selectedIndexes()}, {first})
-        self.assertEqual(t._row_meta[first].entry.title, "B")
+        self.assertEqual(t.row_meta[first].entry.title, "B")
 
     def test_the_play_marker_goes_along(self):
         t = self.party("A", "B", "C")
-        t._current_play_row = self.row_of(t, "A")
+        t.current_play_row = self.row_of(t, "A")
         self.menu(t, self.row_of(t, "A"), pick=ONE)
         self.assertEqual(self.titles(t), ["B", "C", "A"])
-        self.assertEqual(t._current_play_row, self.row_of(t, "A"))
+        self.assertEqual(t.current_play_row, self.row_of(t, "A"))
 
     def test_the_title_already_last_has_no_entry(self):
         t = self.party("A", "B")
@@ -203,7 +204,7 @@ class GridTest(_Base):
         playlist = {"Final": [[_e("A"), _e("B", "TG")]]}
         rounds = [RoundConfig(name="Final", heats=1, tier="final")]
         t.load(playlist, ["LW", "TG"], rounds, "S", mock.Mock(), suggester=None,
-               use_timbre=False, style="Standard", dynamic=True, capacity=[1, 1])
+               use_timbre=False, style="Standard", grid=HeatGrid(dynamic=True, capacity=[1, 1]))
         self.assertNotIn(ONE, self.menu(t, self.row_of(t, "A")))
 
 

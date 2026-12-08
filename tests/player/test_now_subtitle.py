@@ -37,14 +37,14 @@ class NowSubtitleTest(unittest.TestCase):
         table.load_warmup([_entry(dance, 1, bpm), _entry(dance, 2, bpm)],
                           "🤸 Eintanzen", "both", "S", False,
                           lambda *a: None, None)
-        row = next(r for r, m in enumerate(table._row_meta)
+        row = next(r for r, m in enumerate(table.row_meta)
                    if m and m.entry is not None)
         desk = _Desk(table, tso=False)
         self.addCleanup(reap_widget, desk)
         seen = []
         desk._big_player.set_now = lambda title, sub="", **kw: seen.append(sub)
-        table._current_play_row = row
-        desk._load_track(table._row_meta[row].entry.path)
+        table.current_play_row = row
+        desk._load_track(table.row_meta[row].entry.path)
         return seen[-1]
 
     def test_samba_is_written_sb(self):

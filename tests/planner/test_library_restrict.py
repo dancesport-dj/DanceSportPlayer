@@ -82,9 +82,9 @@ class RestrictedToTest(unittest.TestCase):
 
     def test_learned_playlist_data_stays_shared(self):
         lib = self._lib()
-        lib._track_playlists["a.mp3"].add("some.m3u")
+        lib.track_playlists["a.mp3"].add("some.m3u")
         view = lib.restricted_to(lib.entries)
-        self.assertEqual(view._track_playlists["a.mp3"], {"some.m3u"})
+        self.assertEqual(view.track_playlists["a.mp3"], {"some.m3u"})
 
 
 if __name__ == "__main__":

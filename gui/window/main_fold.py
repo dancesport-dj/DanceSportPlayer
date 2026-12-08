@@ -49,7 +49,7 @@ class FoldMixin(MainWindowHost):
         b = self.deck(table).box
         if b is None:
             return False
-        root = self._grid.right_split
+        root = self.grid.right_split
         if root is None:   # during construction: only explicit hides exist yet
             return not b.isHidden()
         return b.isVisibleTo(root)
@@ -85,7 +85,7 @@ class FoldMixin(MainWindowHost):
 
     def _deck_hdr_style(self, table: PlaylistTable, active: bool) -> str:
         """The header's style: focused or not, slim while folded sideways."""
-        style = self._DECK_HDR_ACTIVE if active else self._DECK_HDR_IDLE
+        style = self.DECK_HDR_ACTIVE if active else self.DECK_HDR_IDLE
         if self.deck(table).folded and self._folded_tab_is_sideways(table):
             style += SLIM_HDR
         return style
@@ -160,7 +160,7 @@ class FoldMixin(MainWindowHost):
             # A folded deck shouldn't stay the Generate/Save/↺ target.
             for t in (*self._deckset.decks, *self._deckset.day_decks):
                 if not self.deck(t).folded and self._box_shown(t):
-                    self._set_active_table(t)
+                    self.set_active_table(t)
                     break
         if is_wish:
             self._sync_wish_fold_constraints()
@@ -184,15 +184,15 @@ class FoldMixin(MainWindowHost):
     def _section_strip(self, is_wish: bool) -> int:
         """The height of the decks (or the wishlist area) folded to tab rows."""
         if is_wish:
-            return self._grid.wish_split.sizeHint().height()
+            return self.grid.wish_split.sizeHint().height()
         return self._folded_decks_height()
 
     def _spare_height_pane(self) -> int:
         """Where in the right splitter the height goes that neither section can
         use while both are folded to tab rows: the library pane, else the 🤸
         warm-up panel, if shown and not folded itself; -1 when neither is."""
-        split = self._grid.right_split
-        for pane in (self._lib_tabs, self._grid.warmup_box):
+        split = self.grid.right_split
+        for pane in (self.lib_tabs, self.grid.warmup_box):
             if pane.isVisibleTo(split) and pane.maximumHeight() >= 16777215:
                 return split.indexOf(pane)
         return -1
@@ -219,7 +219,7 @@ class FoldMixin(MainWindowHost):
             sizes[mine], sizes[other] = strip, other_strip
         else:
             sizes[mine], sizes[other] = strip, rt - strip
-        self._grid.right_split.setSizes(sizes)
+        self.grid.right_split.setSizes(sizes)
 
     def _unpin_section(self, is_wish: bool):
         """Give a section that was folded to tab rows its room back: 3/4 of the
@@ -239,14 +239,14 @@ class FoldMixin(MainWindowHost):
             if rt <= 0:
                 return
             sizes[d], sizes[w] = int(rt * 0.75), rt - int(rt * 0.75)
-        self._grid.right_split.setSizes(sizes)
+        self.grid.right_split.setSizes(sizes)
 
     def _folded_decks_height(self) -> int:
         """The deck section's height once every shown deck is folded: the page
         on show plus the Group tab bar when it is shown. The tab widget's own
         sizeHint counts the hidden tab bar (two or four playlists) and the open
         decks of the pages not on show, which left a gap above the wishlists."""
-        tabs = self._grid.deck_tabs
+        tabs = self.grid.deck_tabs
         page = tabs.currentWidget()
         height = page.sizeHint().height() if page is not None else 0
         if not tabs.tabBar().isHidden():
@@ -257,7 +257,7 @@ class FoldMixin(MainWindowHost):
         """After a group tab switch the page now on show decides whether the
         deck section stays collapsed to tab rows: pin it to the new strip, or
         give it its room back when this page has open decks."""
-        was_collapsed = self._grid.deck_tabs.minimumHeight() > 0
+        was_collapsed = self.grid.deck_tabs.minimumHeight() > 0
         self._sync_col_fold_constraints()
         self._refresh_fold_splitters()
         if self._all_decks_folded():
@@ -268,18 +268,18 @@ class FoldMixin(MainWindowHost):
     def _deck_and_wish_sizes(self) -> tuple[list[int], int, int]:
         """The right splitter's pane heights, and where the decks and the
         wishlist area sit in them — the 🤸 warm-up panel is between the two."""
-        split = self._grid.right_split
-        return (split.sizes(), split.indexOf(self._grid.deck_tabs),
-                split.indexOf(self._grid.wish_split))
+        split = self.grid.right_split
+        return (split.sizes(), split.indexOf(self.grid.deck_tabs),
+                split.indexOf(self.grid.wish_split))
 
     def _refresh_fold_splitters(self):
         """Re-derive every deck/wishlist splitter's max size right now."""
-        for s in (self._grid.decks_col1, self._grid.decks_col2, self._grid.decks_split,
-                  self._grid.decks_col3, self._grid.decks_col4, self._grid.decks_split2,
-                  self._grid.day_col1, self._grid.day_col2, self._grid.day_split,
-                  self._grid.day_col3, self._grid.day_col4, self._grid.day_split2,
-                  self._grid.wish_col1, self._grid.wish_col2,
-                  self._grid.wish_split, self._grid.right_split):
+        for s in (self.grid.decks_col1, self.grid.decks_col2, self.grid.decks_split,
+                  self.grid.decks_col3, self.grid.decks_col4, self.grid.decks_split2,
+                  self.grid.day_col1, self.grid.day_col2, self.grid.day_split,
+                  self.grid.day_col3, self.grid.day_col4, self.grid.day_split2,
+                  self.grid.wish_col1, self.grid.wish_col2,
+                  self.grid.wish_split, self.grid.right_split):
             # QSplitter re-derives its own max size from its children on a
             # DEFERRED event — force it now so the setSizes below aren't
             # clamped by the pre-fold constraints.
@@ -333,14 +333,14 @@ class FoldMixin(MainWindowHost):
         # The tab widget's minimum is the tallest of ALL its pages — the hidden
         # Group E–H and 📅 pages with their open decks too — so it held a
         # collapsed deck section far above its tab strip.
-        self._grid.deck_tabs.setMinimumHeight(
+        self.grid.deck_tabs.setMinimumHeight(
             self._folded_decks_height() if all_decks_folded else 0)
         if rebalance:
             # Rebalance each grid's two columns (the hidden grids are inert).
-            for grid, right_col in ((self._grid.decks_split, self._grid.decks_col2),
-                                    (self._grid.decks_split2, self._grid.decks_col4),
-                                    (self._grid.day_split, self._grid.day_col2),
-                                    (self._grid.day_split2, self._grid.day_col4)):
+            for grid, right_col in ((self.grid.decks_split, self.grid.decks_col2),
+                                    (self.grid.decks_split2, self.grid.decks_col4),
+                                    (self.grid.day_split, self.grid.day_col2),
+                                    (self.grid.day_split2, self.grid.day_col4)):
                 vt = sum(grid.sizes())
                 if vt > 0 and right_col.isVisible():
                     grid.setSizes([vt // 2, vt - vt // 2])
@@ -416,13 +416,13 @@ class FoldMixin(MainWindowHost):
         The 🤸 Eintanzen / ETDS party list is a playlist like any other here: it
         has rounds and dance headers to collapse, and leaving it out made the
         button look broken in the no-playlist view, where it is the only list."""
-        collapse = not getattr(self, "_all_collapsed", False)
-        self._all_collapsed = collapse
+        collapse = not getattr(self, "all_collapsed", False)
+        self.all_collapsed = collapse
         tables = [*self._deckset.decks, *self._deckset.day_decks, self._deckset.warmup_table]
         for t in tables:
             (t.collapse_all if collapse else t.expand_all)()
         self._set_toolbar_btn_text(
-            self._collapse_btn, "⊞  Expand all" if collapse else "⊟  Collapse all")
+            self.collapse_btn, "⊞  Expand all" if collapse else "⊟  Collapse all")
 
     def _toggle_fold_all_decks(self):
         """▴ / ▾ in one button: fold every visible playlist to its header tab,
@@ -431,7 +431,7 @@ class FoldMixin(MainWindowHost):
         vis = [t for t in (*self._deckset.decks, *self._deckset.day_decks, *self._deckset.wishlists)
                if self._box_shown(t)]
         folded_now = (any(self.deck(t).folded for t in vis)
-                      or self._warmup_folded)
+                      or self.warmup_folded)
         self._fold_all_decks(not folded_now)
 
     def _fold_all_decks(self, folded: bool):
@@ -446,7 +446,7 @@ class FoldMixin(MainWindowHost):
                 self._toggle_deck_fold(t, folded)
         self._toggle_warmup_fold(folded)   # no-ops while the panel is hidden
         self._set_toolbar_btn_text(
-            self._fold_decks_btn,
+            self.fold_decks_btn,
             "▾  Unfold decks" if folded else "▴  Fold decks")
         self.statusBar().showMessage(
             "▴ All playlists folded to tabs — click a tab to open one"
@@ -496,22 +496,22 @@ class FoldMixin(MainWindowHost):
         again), handing the freed vertical height to the decks. Mirrors the deck /
         wishlist fold, but the warm-up panel is one full-width box in the right
         splitter, so the bookkeeping is far simpler."""
-        box = self._grid.warmup_box
-        if not box.isVisibleTo(self._grid.right_split):   # as _box_shown, ancestors included
+        box = self.grid.warmup_box
+        if not box.isVisibleTo(self.grid.right_split):   # as _box_shown, ancestors included
             return
         if folded is None:
-            folded = not self._warmup_folded
+            folded = not self.warmup_folded
         folded = bool(folded)
-        changed = (folded != self._warmup_folded)
+        changed = (folded != self.warmup_folded)
         self._commit_inline_rename()   # never fold a header mid-rename
-        self._warmup_folded = folded
+        self.warmup_folded = folded
         self._deckset.warmup_table.setVisible(not folded)
         # Σ badge goes with the table (before the height clamp below reads sizeHint).
         tot = self.deck(self._deckset.warmup_table).total_lbl
         if tot is not None:
             tot.setVisible(not folded and bool(tot.text()))
         name = self._warmup_default_name()
-        btn = getattr(self, "_warmup_fold_btn", None)
+        btn = getattr(self, "warmup_fold_btn", None)
         if btn is not None:
             btn.setText("▸" if folded else "▾")
             btn.setToolTip(i18n.t("Open the %s panel.") % name if folded else
@@ -529,9 +529,9 @@ class FoldMixin(MainWindowHost):
         if lyt is not None:
             lyt.activate()
         box.setMaximumHeight(box.sizeHint().height() + 4 if folded else 16777215)
-        self._grid.right_split.refresh()
-        idx = self._grid.right_split.indexOf(box)
-        sizes = self._grid.right_split.sizes()
+        self.grid.right_split.refresh()
+        idx = self.grid.right_split.indexOf(box)
+        sizes = self.grid.right_split.sizes()
         if changed and idx > 0 and len(sizes) > idx and sum(sizes) > 0:
             if folded:
                 strip = box.sizeHint().height() + 4
@@ -543,14 +543,14 @@ class FoldMixin(MainWindowHost):
                 grow = min(max(0, want - sizes[idx]), max(0, sizes[0] - 200))
                 sizes[idx] += grow
                 sizes[0]   -= grow
-            self._grid.right_split.setSizes(sizes)
+            self.grid.right_split.setSizes(sizes)
         self._autosave_playlist()
 
     def _folded_lib_height(self) -> int:
         """What the library pane shrinks to when folded: its header strip plus
         the tab bar it hangs under."""
-        return (self._lib_browser._hdr.sizeHint().height()
-                + self._lib_tabs.tabBar().sizeHint().height() + 8)
+        return (self.lib_browser.hdr.sizeHint().height()
+                + self.lib_tabs.tabBar().sizeHint().height() + 8)
 
     def _on_lib_fold_toggled(self, folded: bool):
         self._settings["library_folded"] = folded
@@ -561,14 +561,14 @@ class FoldMixin(MainWindowHost):
         # The library shares its pane with the 🏆 tournament tree, so the clamp
         # has to sit on the TAB widget — the browser's own max height would let
         # the splitter keep the space around it.
-        self._lib_tabs.setMaximumHeight(
+        self.lib_tabs.setMaximumHeight(
             self._folded_lib_height() if folded else 16777215)
         self._hand_lib_pane_height(folded, self._folded_lib_height())
 
     def _hand_lib_pane_height(self, folded: bool, folded_height: int):
         """Give the library pane `folded_height` (or a quarter of the splitter
         when opening) and share what is left among the panes above it."""
-        sizes = self._grid.right_split.sizes()
+        sizes = self.grid.right_split.sizes()
         if len(sizes) < 2:
             return
         total = sum(sizes)
@@ -585,7 +585,7 @@ class FoldMixin(MainWindowHost):
             new_head[0] += rest - sum(new_head)   # absorb rounding into the decks
         else:
             new_head = [rest] + [0] * (len(head) - 1)
-        self._grid.right_split.setSizes(new_head + [lib])
+        self.grid.right_split.setSizes(new_head + [lib])
 
     # ── Fold the WHOLE pane — both tabs — from the tab bar's corner ──────────────
 
@@ -594,8 +594,8 @@ class FoldMixin(MainWindowHost):
         The corner arrow rides that bar, which is what keeps it clickable — so
         the clamp has to clear the arrow too, not just the tabs, or the one
         control that opens the pane again is the one the fold cuts off."""
-        bar = self._lib_tabs.tabBar().sizeHint().height()
-        btn = getattr(self, "_lib_pane_fold_btn", None)
+        bar = self.lib_tabs.tabBar().sizeHint().height()
+        btn = getattr(self, "lib_pane_fold_btn", None)
         if btn is not None:
             bar = max(bar, btn.sizeHint().height())
         return bar + 6
@@ -608,22 +608,22 @@ class FoldMixin(MainWindowHost):
         browser. This one belongs to the bar both tabs hang under, so it
         collapses the pane as a whole — and survives doing it, which is the
         only way back short of the toolbar button."""
-        self._lib_pane_folded = False
+        self.lib_pane_folded = False
         # The tab bar draws a base line across its whole width. On the left the
         # tabs sit on top of it, so it never showed; the corner is bare, so the
         # arrow ended up with a stray line hanging over it. The tabs carry their
         # own outline in document mode and look the same without the base.
-        self._lib_tabs.tabBar().setDrawBase(False)
+        self.lib_tabs.tabBar().setDrawBase(False)
         btn = QToolButton()
         btn.setAutoRaise(True)
         btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         btn.clicked.connect(lambda: self._toggle_lib_pane_fold())
-        self._lib_pane_fold_btn = btn
-        self._lib_tabs.setCornerWidget(btn, Qt.Corner.TopRightCorner)
+        self.lib_pane_fold_btn = btn
+        self.lib_tabs.setCornerWidget(btn, Qt.Corner.TopRightCorner)
         # Picking a tab on a collapsed pane means "show me that one", not
         # "switch the tab I cannot see".
-        self._lib_tabs.tabBarClicked.connect(
-            lambda _i: self._lib_pane_folded
+        self.lib_tabs.tabBarClicked.connect(
+            lambda _i: self.lib_pane_folded
             and self._toggle_lib_pane_fold(False))
         if self._settings.get("library_pane_folded"):
             self._toggle_lib_pane_fold(True, save=False)
@@ -632,9 +632,9 @@ class FoldMixin(MainWindowHost):
 
     def _refresh_lib_pane_fold_btn(self):
         """The arrow points where the pane's edge will go when clicked."""
-        folded = self._lib_pane_folded
-        self._lib_pane_fold_btn.setText("▴" if folded else "▾")
-        self._lib_pane_fold_btn.setToolTip(
+        folded = self.lib_pane_folded
+        self.lib_pane_fold_btn.setText("▴" if folded else "▾")
+        self.lib_pane_fold_btn.setToolTip(
             "Open the library pane back up" if folded
             else "Collapse the whole pane —\n"
                  "📚 Library and 🏆 Tournaments together")
@@ -642,9 +642,9 @@ class FoldMixin(MainWindowHost):
     def _toggle_lib_pane_fold(self, folded: bool | None = None, save: bool = True):
         """Collapse the library pane to its tab bar, or give it its height back."""
         if folded is None:
-            folded = not self._lib_pane_folded
-        self._lib_pane_folded = folded
-        self._lib_tabs.setMaximumHeight(
+            folded = not self.lib_pane_folded
+        self.lib_pane_folded = folded
+        self.lib_tabs.setMaximumHeight(
             self._folded_lib_pane_height() if folded else 16777215)
         self._refresh_lib_pane_fold_btn()
         self._settings["library_pane_folded"] = folded

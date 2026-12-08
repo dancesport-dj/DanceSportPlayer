@@ -18,15 +18,17 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_tree_load_into_"))
 
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtWidgets import QApplication
 
+from gui import tournament_edit as te
 from gui import tournament_tree as gt
 from planner.store import JsonStore
+from shared import ask
 from tests.qt_test_support import reap_widget
 
-_app = QApplication.instance() or QApplication(sys.argv)
+app = QApplication.instance() or QApplication(sys.argv)
 
-_WANTED = ["Playlist 1", "Playlist 2", "Playlist 3", "Playlist 4",
+WANTED = ["Playlist 1", "Playlist 2", "Playlist 3", "Playlist 4",
            "Wishlist 1", "Wishlist 2", "Party"]
 
 
@@ -38,7 +40,7 @@ class LoadIntoMenuTest(unittest.TestCase):
         self.m3u.write_text("#EXTM3U\n", encoding="utf-8")
         self.pane = gt.TournamentTree(JsonStore.at(self.dir / "t.json"))
         self.addCleanup(reap_widget, self.pane)
-        self.pane._nodes.append({"name": "Freitag", "children": [
+        self.pane.nodes.append({"name": "Freitag", "children": [
             {"name": "T1", "m3u": str(self.m3u)}]})
         self.pane._rebuild()
         self.requests = []
@@ -62,7 +64,8 @@ class LoadIntoMenuTest(unittest.TestCase):
                 return chosen
 
         with mock.patch.object(gt, "QMenu", _Menu), \
-                mock.patch.object(QMessageBox, "warning"):
+                mock.patch.object(te, "QMenu", _Menu), \
+                mock.patch.object(ask, "warn"):
             show()
         return seen
 
@@ -72,7 +75,7 @@ class LoadIntoMenuTest(unittest.TestCase):
 
     def test_a_tile_offers_every_list(self):
         seen = self.tile_menu("")
-        self.assertEqual(seen["sub"], _WANTED)
+        self.assertEqual(seen["sub"], WANTED)
 
     def test_choosing_a_list_asks_for_that_list(self):
         self.tile_menu("Wishlist 2")
@@ -86,16 +89,16 @@ class LoadIntoMenuTest(unittest.TestCase):
 
     def test_a_row_in_the_list_view_offers_it_too(self):
         self.pane._toggle_view()
-        tree = self.pane._tree
+        tree = self.pane.tree
         folder = tree.topLevelItem(0)
         leaf = folder.child(0)
         pos = tree.visualItemRect(leaf).center()
         seen = self.pick(lambda: self.pane._on_context_menu(pos), "Playlist 3")
-        self.assertEqual(seen["sub"], _WANTED)
+        self.assertEqual(seen["sub"], WANTED)
         self.assertEqual(self.requests, [(str(self.m3u), "deck", 3)])
 
     def test_a_folder_row_does_not(self):
-        tree = self.pane._tree
+        tree = self.pane.tree
         pos = tree.visualItemRect(tree.topLevelItem(0)).center()
         seen = self.pick(lambda: self.pane._on_context_menu(pos), "Party")
         self.assertEqual(seen["sub"], [])

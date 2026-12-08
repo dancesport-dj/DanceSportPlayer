@@ -27,7 +27,7 @@ from gui.table.table_host import TableHost
 from planner.models import MusicEntry
 from tests.qt_test_support import reap_widget
 
-_app = QApplication.instance() or QApplication([])
+app = QApplication.instance() or QApplication([])
 
 RESET = "↩  Reset time marker"
 
@@ -48,11 +48,11 @@ class WishlistResumeMarkerTest(unittest.TestCase):
 
     @staticmethod
     def title_cell(t, title):
-        row = next(r for r, m in t._row_meta.numbered() if m.entry.title == title)
+        row = next(r for r, m in t.row_meta.numbered() if m.entry.title == title)
         return t.item(row, 4).text()
 
     def menu(self, t, title, pick=None):
-        row = next(r for r, m in t._row_meta.numbered() if m.entry.title == title)
+        row = next(r for r, m in t.row_meta.numbered() if m.entry.title == title)
         seen = []
 
         class _Menu(QMenu):

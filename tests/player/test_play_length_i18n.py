@@ -21,7 +21,8 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 from PySide6.QtWidgets import QApplication
 
 from planner import i18n
-from player.widgets.play_mode_panel import PlayModePanel, parse_play_length
+from planner.playing.play_sets import parse_play_length
+from player.widgets.play_mode_panel import PlayModePanel
 from tests.qt_test_support import reap_widget
 
 
@@ -56,7 +57,7 @@ class PlayLengthReadoutTest(unittest.TestCase):
     def test_typing_komplett_into_the_readout_stops_the_cut(self):
         p = self.panel("de", 90)
         p._on_len_typed()
-        p._len_edit.setText("komplett")
+        p.len_edit.setText("komplett")
         p._commit_len_typed()
         self.assertEqual(p.play_secs(), 0)
         self.assertEqual(p.len_lbl.text(), "komplett")

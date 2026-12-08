@@ -15,9 +15,10 @@ from mutagen.flac import FLAC, VCFLACDict
 from mutagen.id3 import ID3
 from mutagen.mp4 import MP4FreeForm, MP4Tags
 
-from dancesport_planner import AudioCache, MusicLibrary
 from planner.music import parsing
+from planner.music.audio_cache import AudioCache
 from planner.music.foreign_tags import as_id3
+from planner.music.library import MusicLibrary
 
 
 def _id3(tags) -> ID3:

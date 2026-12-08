@@ -6,6 +6,8 @@ import tempfile
 import unittest
 from unittest import mock
 
+from shared import ask
+
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_padinput_"))
@@ -15,10 +17,12 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from planner.playing import cartwall as pc
+from player.widgets import cart_edit
+from player.widgets import cart_pad as cp
 from player.widgets import cartwall as gc
 from tests.qt_test_support import settle_wall_checks
 
-_app = QApplication.instance() or QApplication(sys.argv)
+app = QApplication.instance() or QApplication(sys.argv)
 
 KEY = (0, 0, 0)
 
@@ -34,7 +38,7 @@ class PadInputTest(unittest.TestCase):
         self.w.show()
         self.fired = []
         self.w.padClicked.connect(self.fired.append)
-        self.b = self.w._buttons[KEY]
+        self.b = self.w.buttons[KEY]
         self.addCleanup(self.w.deleteLater)
 
     def test_a_release_outside_the_pad_does_not_fire_it(self):
@@ -49,8 +53,8 @@ class PadInputTest(unittest.TestCase):
 
     def test_the_drag_out_of_a_pad_only_offers_a_copy(self):
         """#121: a Move dropped on Explorer took the sample off the disk."""
-        self.w.set_edit(True)
-        with mock.patch.object(gc, "QDrag") as drag:
+        self.w._set_edit(True)
+        with mock.patch.object(cp, "QDrag") as drag:
             QTest.mousePress(self.b, Qt.MouseButton.LeftButton, pos=QPoint(5, 5))
             QTest.mouseMove(self.b, QPoint(60, 40))
             QTest.mouseMove(self.b, QPoint(90, 60))
@@ -58,9 +62,9 @@ class PadInputTest(unittest.TestCase):
 
     def test_the_x_clears_only_its_own_pad(self):
         """#124: it used to clear the whole selection with no warning."""
-        self.w.set_edit(True)
-        self.w._selected = {(0, 0, 0), (0, 0, 1)}
-        self.w._buttons[KEY]._del_btn.click()
+        self.w._set_edit(True)
+        self.w.selected = {(0, 0, 0), (0, 0, 1)}
+        self.w.buttons[KEY].del_btn.click()
         self.assertIsNone(self.w.pad_at((0, 0, 0)))
         self.assertIsNotNone(self.w.pad_at((0, 0, 1)))
 
@@ -68,7 +72,7 @@ class PadInputTest(unittest.TestCase):
         self.w.set_wall(pc.DEFAULT_GRID,
                         [pc.Page(pads={(0, 0): pc.CartPad(path=r"C:\s\a.mp3",
                                                           label="Q&A <b>live</b>")})])
-        tip = self.w._buttons[KEY].toolTip()
+        tip = self.w.buttons[KEY].toolTip()
         self.assertNotIn("<b>live</b>", tip)      # escaped: shown as given
         self.assertIn("&lt;b&gt;live", tip)
 
@@ -78,20 +82,20 @@ class PadInputTest(unittest.TestCase):
                         [pc.Page(pads={(0, 0): pc.CartPad(path=r"C:\s\a.mp3", duck=True),
                                        (0, 1): pc.CartPad(path=r"C:\s\b.mp3",
                                                           duck=False)})])
-        self.assertNotIn("muted", self.w._buttons[KEY].toolTip())
+        self.assertNotIn("muted", self.w.buttons[KEY].toolTip())
         self.w.set_muted(True)
-        self.assertIn("🔇 Cartwall is muted", self.w._buttons[KEY].toolTip())
-        self.assertIn("does not duck", self.w._buttons[KEY].toolTip())
-        self.assertIn("🔇 Cartwall is muted", self.w._buttons[(0, 0, 1)].toolTip())
-        self.assertNotIn("does not duck", self.w._buttons[(0, 0, 1)].toolTip())
+        self.assertIn("🔇 Cartwall is muted", self.w.buttons[KEY].toolTip())
+        self.assertIn("does not duck", self.w.buttons[KEY].toolTip())
+        self.assertIn("🔇 Cartwall is muted", self.w.buttons[(0, 0, 1)].toolTip())
+        self.assertNotIn("does not duck", self.w.buttons[(0, 0, 1)].toolTip())
         self.w.set_muted(False)
-        self.assertNotIn("muted", self.w._buttons[KEY].toolTip())
+        self.assertNotIn("muted", self.w.buttons[KEY].toolTip())
 
     def test_a_pad_built_on_a_muted_wall_says_so_too(self):
         self.w.set_muted(True)
         self.w.set_wall(pc.DEFAULT_GRID, [pc.Page(
             pads={(0, 0): pc.CartPad(path=r"C:\s\a.mp3")})])
-        self.assertIn("🔇 Cartwall is muted", self.w._buttons[KEY].toolTip())
+        self.assertIn("🔇 Cartwall is muted", self.w.buttons[KEY].toolTip())
 
 
 class PageAndSelectionTest(unittest.TestCase):
@@ -111,16 +115,16 @@ class PageAndSelectionTest(unittest.TestCase):
         found nothing to stop."""
         moved = []
         self.w.padsMoved.connect(moved.append)
-        self.w._page = 1
-        with mock.patch.object(gc.QMessageBox, "question",
-                               return_value=gc.QMessageBox.StandardButton.Yes):
+        self.w.page = 1
+        with mock.patch.object(ask.QMessageBox, "question",
+                               return_value=ask.QMessageBox.StandardButton.Yes):
             self.w._remove_page()
         self.assertEqual(moved, [{(2, 0, 0): (1, 0, 0)}])
 
     def test_the_selection_follows_the_pads_when_the_grid_is_turned(self):
         """#128: it kept the old cells and pointed at empty ones."""
-        self.w.set_edit(True)
-        self.w._selected = {(0, 0, 1)}
+        self.w._set_edit(True)
+        self.w.selected = {(0, 0, 1)}
         self.w.set_portrait(not pc.is_portrait(self.w._grid))
         now = next(k for k, in_ in ((k, self.w.pad_at(k)) for k in
                                     [(0, r, c) for r in range(9) for c in range(9)])
@@ -139,17 +143,17 @@ class ButtonStateTest(unittest.TestCase):
                         [pc.Page(pads={(0, 0): pc.CartPad(path=r"C:\s\a.mp3")})])
         self.w.show()
         self.addCleanup(self.w.deleteLater)
-        self.b = self.w._buttons[KEY]
+        self.b = self.w.buttons[KEY]
 
     def test_an_emptied_pad_forgets_hold_band_and_scrub(self):
-        self.b._held, self.b._frac, self.b._scrub = True, 0.5, 0.7
+        self.b.held, self.b.frac, self.b.scrub = True, 0.5, 0.7
         self.b.set_pad(None)
-        self.assertEqual((self.b._held, self.b._frac, self.b._scrub), (False, 0.0, None))
+        self.assertEqual((self.b.held, self.b.frac, self.b.scrub), (False, 0.0, None))
 
     def test_switching_to_edit_mid_scrub_drops_the_scrub(self):
-        self.b._scrub = 0.7
+        self.b.scrub = 0.7
         self.b.set_editable(True)
-        self.assertIsNone(self.b._scrub)
+        self.assertIsNone(self.b.scrub)
 
 
 class FileCheckCacheTest(unittest.TestCase):
@@ -187,9 +191,9 @@ class StaleStateTest(PageAndSelectionTest):
         key = (0, 0, 1)
         dlg = mock.Mock()
         dlg.exec.side_effect = lambda: (pc.clear_pad(self.w._pages, 0, (0, 1)),
-                                        gc.QDialog.DialogCode.Accepted)[1]
+                                        cart_edit.QDialog.DialogCode.Accepted)[1]
         dlg.pad.return_value = pc.CartPad(path=r"C:\s\z.mp3")
-        with mock.patch.object(gc, "CartPadDialog", return_value=dlg):
+        with mock.patch.object(cart_edit, "CartPadDialog", return_value=dlg):
             self.w._on_edit(key)
         self.assertIsNone(self.w.pad_at(key))
 

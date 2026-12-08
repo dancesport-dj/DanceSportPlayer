@@ -3,7 +3,7 @@
 
 Run:  py -m unittest tests.gui.test_play_row_follows_rerender -v
 
-`_current_play_row` is a row number. Toggling the grouping, rebuilding a
+`current_play_row` is a row number. Toggling the grouping, rebuilding a
 dynamic deck or reordering a dance re-renders the table through `load()`, and
 the row numbers move under the title that is playing. The marker then sat on
 whatever slid into that row, and auto-advance continued from the wrong place.
@@ -22,10 +22,11 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 from PySide6.QtWidgets import QApplication
 
 from gui.table.playlist_table import PlaylistTable
+from gui.table.table_load import HeatGrid
 from planner.models import MusicEntry, RoundConfig
 from tests.qt_test_support import reap_widget
 
-_app = QApplication.instance() or QApplication(sys.argv)
+app = QApplication.instance() or QApplication(sys.argv)
 
 
 def _e(dance: str, n: int) -> MusicEntry:
@@ -46,20 +47,20 @@ class PlayRowFollowsRerenderTest(unittest.TestCase):
             "Finale": [[self.playing, _e("TG", 4)]],
         }
         rounds = [RoundConfig(name=n, heats=1, tier="final") for n in playlist]
-        kw = {"dynamic": True, "capacity": [1, 1]} if dynamic else {}
+        kw = {"grid": HeatGrid(dynamic=True, capacity=[1, 1])} if dynamic else {}
         self.t.load(playlist, list(dances), rounds, "S",
                     play_cb=lambda *a: None, suggester=None, use_timbre=False,
                     **kw)
 
     def _row_of(self, title: str) -> int:
-        return next(r for r, m in self.t._row_meta.numbered()
+        return next(r for r, m in self.t.row_meta.numbered()
                     if m.entry.title == title)
 
     def _start(self):
-        self.t._current_play_row = self._row_of(self.playing.title)
+        self.t.current_play_row = self._row_of(self.playing.title)
 
     def _marked_title(self):
-        m = self.t._row_meta.at(self.t._current_play_row)
+        m = self.t.row_meta.at(self.t.current_play_row)
         return m.entry.title if m is not None and m.entry else None
 
     def test_dropping_the_headers_keeps_the_marker_on_the_title(self):
@@ -92,11 +93,11 @@ class PlayRowFollowsRerenderTest(unittest.TestCase):
         self._load()
         self._start()
         self._load(playlist={"Finale": [[_e("LW", 7), _e("TG", 8)]]})
-        self.assertEqual(self.t._current_play_row, -1)
+        self.assertEqual(self.t.current_play_row, -1)
 
     def _move_block(self, title: str, onto: str):
         self.t._move_rows_block([self._row_of(title)], self._row_of(onto))
-        _app.processEvents()             # the rows are redrawn in a 0 ms timer
+        app.processEvents()             # the rows are redrawn in a 0 ms timer
 
     def test_a_block_move_elsewhere_keeps_the_marker(self):
         """Moving rows the playing title is not part of must leave it alone."""
@@ -119,15 +120,15 @@ class RemovingThePlayingTitleStopsItTest(unittest.TestCase):
 
     _load = PlayRowFollowsRerenderTest._load
     _row_of = PlayRowFollowsRerenderTest._row_of
-    _start = PlayRowFollowsRerenderTest._start
+    start = PlayRowFollowsRerenderTest._start
     _marked_title = PlayRowFollowsRerenderTest._marked_title
 
     def setUp(self):
         PlayRowFollowsRerenderTest.setUp(self)
         from tests.player.test_double_click_play import _Desk
         self._load(dynamic=True)
-        self._start()
-        self.t._confirm_delete = lambda *_a: True
+        self.start()
+        self.t.confirm_delete = lambda *_a: True
         self.desk = _Desk(playing=self.playing.path)
         self.desk._between.pending = None
         self.t.loaded.connect(self.desk._stop_if_playing_from)  # as MainWindow wires it
@@ -135,12 +136,12 @@ class RemovingThePlayingTitleStopsItTest(unittest.TestCase):
     def test_removing_its_heat_stops_the_music(self):
         self.t._remove_dynamic_heat(self._row_of("TG 4"))
         self.assertIn((None, True), self.desk.calls)
-        self.assertEqual(self.t._current_play_row, -1)
+        self.assertEqual(self.t.current_play_row, -1)
 
     def test_removing_its_round_stops_the_music(self):
         self.t._remove_dynamic_round(self._row_of("TG 4"))
         self.assertIn((None, True), self.desk.calls)
-        self.assertEqual(self.t._current_play_row, -1)
+        self.assertEqual(self.t.current_play_row, -1)
 
     def test_removing_another_heat_keeps_playing(self):
         self.t._remove_dynamic_heat(self._row_of("TG 2"))
@@ -155,7 +156,7 @@ class LoadingAnotherFlatListStopsItTest(unittest.TestCase):
     ■ anywhere, and ⏭ / auto-advance with nowhere to go on from."""
 
     _row_of = PlayRowFollowsRerenderTest._row_of
-    _start = PlayRowFollowsRerenderTest._start
+    start = PlayRowFollowsRerenderTest._start
 
     def setUp(self):
         PlayRowFollowsRerenderTest.setUp(self)
@@ -167,7 +168,7 @@ class LoadingAnotherFlatListStopsItTest(unittest.TestCase):
 
     def _play_in(self, load):
         load(self.first)
-        self._start()
+        self.start()
         self.t.loaded.connect(self.desk._stop_if_playing_from)  # as MainWindow wires it
 
     def _theme(self, entries):
@@ -192,7 +193,7 @@ class LoadingAnotherFlatListStopsItTest(unittest.TestCase):
                 load(self.other)
                 self.t.loaded.disconnect(self.desk._stop_if_playing_from)
                 self.assertIn((None, True), self.desk.calls)
-                self.assertEqual(self.t._current_play_row, -1)
+                self.assertEqual(self.t.current_play_row, -1)
 
     def test_each_loader_keeps_a_title_it_still_holds(self):
         for load in (self._theme, self._warmup, self._player_list, self._wishlist):
@@ -207,17 +208,17 @@ class LoadingAnotherFlatListStopsItTest(unittest.TestCase):
         self._play_in(self._warmup)
         with mock.patch.object(self.t, "load_warmup",
                                side_effect=AssertionError("not edited in place")):
-            self.t._reload_warmup([e for e in self.first if e is not self.playing])
+            self.t.reload_warmup([e for e in self.first if e is not self.playing])
         self.assertIn((None, True), self.desk.calls)
-        self.assertEqual(self.t._current_play_row, -1)
+        self.assertEqual(self.t.current_play_row, -1)
 
     def test_a_warmup_edit_elsewhere_keeps_playing(self):
         self._play_in(self._warmup)
         with mock.patch.object(self.t, "load_warmup",
                                side_effect=AssertionError("not edited in place")):
-            self.t._reload_warmup(self.first[:3])
+            self.t.reload_warmup(self.first[:3])
         self.assertEqual(self.desk.calls, [])
-        self.assertEqual(self.t._row_meta.at(self.t._current_play_row).entry, self.playing)
+        self.assertEqual(self.t.row_meta.at(self.t.current_play_row).entry, self.playing)
 
 
 if __name__ == "__main__":

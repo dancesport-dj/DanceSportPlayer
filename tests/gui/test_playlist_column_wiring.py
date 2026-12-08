@@ -20,15 +20,16 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 from PySide6.QtWidgets import QApplication
 
 from shared.columns import (
-    _COL_ALBUM,
-    _COL_ARTIST,
-    _COL_COMMENT,
-    _COL_CUSTOM,
-    _COL_FILE,
-    _COL_PLAYS,
-    _COL_POP,
-    _COL_RATING,
+    COL_ALBUM,
+    COL_ARTIST,
+    COL_COMMENT,
+    COL_CUSTOM,
+    COL_FILE,
     COL_HEAT,
+    COL_KIDS,
+    COL_PLAYS,
+    COL_POP,
+    COL_RATING,
     COL_REGEN,
 )
 from tests.qt_test_support import reap_widget, stub_window_startup
@@ -49,7 +50,7 @@ class ColumnWiringTest(unittest.TestCase):
         """A MainWindow whose settings are ours, and which saves nowhere real."""
         self.gui.load_settings = lambda *_a, **_kw: dict(settings or {})
         win = self.gui.MainWindow()
-        win._loading_dlg.accept()
+        win.loading_dlg.accept()
         self.addCleanup(reap_widget, win)
         return win
 
@@ -80,16 +81,16 @@ class ColumnWiringTest(unittest.TestCase):
 
     def test_the_decks_are_left_alone(self):
         win = self.window()
-        win._deckset.wishlist._toggle_column(_COL_POP, False)
+        win._deckset.wishlist._toggle_column(COL_POP, False)
         for t in win._deckset.decks + win._deckset.day_decks + [win._deckset.warmup_table]:
-            self.assertFalse(t.isColumnHidden(_COL_POP))
+            self.assertFalse(t.isColumnHidden(COL_POP))
 
     def test_the_tick_is_written_to_the_settings(self):
         win = self.window()
-        win._deckset.wishlist._toggle_column(_COL_POP, False)
+        win._deckset.wishlist._toggle_column(COL_POP, False)
         # Heat, Rating and Custom were already off
         self.assertEqual(win._settings["hidden_columns"]["wishlist"],
-                         [COL_HEAT, _COL_POP, _COL_RATING, _COL_CUSTOM, _COL_FILE, _COL_ALBUM, _COL_COMMENT, _COL_PLAYS])
+                         [COL_HEAT, COL_POP, COL_RATING, COL_CUSTOM, COL_FILE, COL_ALBUM, COL_COMMENT, COL_PLAYS, COL_KIDS])
         self.assertTrue(self.written, "nothing was saved")
 
     def test_a_saved_tick_comes_back_on_the_next_start(self):
@@ -107,33 +108,33 @@ class ColumnWiringTest(unittest.TestCase):
         and File name are off everywhere until asked for."""
         win = self.window()
         for t in win._deckset.all_tables:
-            self.assertEqual(t.hidden_columns(), [COL_HEAT, _COL_RATING, _COL_CUSTOM, _COL_FILE, _COL_ALBUM, _COL_COMMENT, _COL_PLAYS])
+            self.assertEqual(t.hidden_columns(), [COL_HEAT, COL_RATING, COL_CUSTOM, COL_FILE, COL_ALBUM, COL_COMMENT, COL_PLAYS, COL_KIDS])
 
     def test_a_saved_numbers_view_reaches_the_wishlists_too(self):
         """The 🔢 state is restored per table at startup, and the wishlists were
         missing from that list exactly as they were missing from the button."""
         win = self.window({"compact": 3})
         for t in win._deckset.all_tables:
-            self.assertTrue(t._numbered, "a list came back unnumbered")
+            self.assertTrue(t.numbered, "a list came back unnumbered")
 
     def test_a_dragged_width_is_saved_and_shared_by_the_kind(self):
         win = self.window()
         t = win._deckset.wishlist2
-        t.setColumnWidth(_COL_ARTIST, 275)
-        t._width_timer.stop()
-        t._width_timer.timeout.emit()
+        t.setColumnWidth(COL_ARTIST, 275)
+        t.width_timer.stop()
+        t.width_timer.timeout.emit()
         for other in win._deckset.wishlists:
-            self.assertEqual(other.columnWidth(_COL_ARTIST), 275)
+            self.assertEqual(other.columnWidth(COL_ARTIST), 275)
         self.assertEqual(
-            win._settings["column_widths"]["wishlist"][str(_COL_ARTIST)], 275)
+            win._settings["column_widths"]["wishlist"][str(COL_ARTIST)], 275)
         self.assertTrue(self.written, "nothing was saved")
-        self.assertNotEqual(win._deckset.tableA.columnWidth(_COL_ARTIST), 275)
+        self.assertNotEqual(win._deckset.tableA.columnWidth(COL_ARTIST), 275)
 
     def test_saved_widths_come_back_on_the_next_start(self):
         win = self.window({"column_widths": {"wishlist": {"3": 265, "5": 71}}})
         for t in win._deckset.wishlists:
-            self.assertEqual(t.columnWidth(_COL_ARTIST), 265)
-        self.assertNotEqual(win._deckset.tableA.columnWidth(_COL_ARTIST), 265)
+            self.assertEqual(t.columnWidth(COL_ARTIST), 265)
+        self.assertNotEqual(win._deckset.tableA.columnWidth(COL_ARTIST), 265)
 
     def test_a_width_for_a_hidden_column_does_not_unhide_it(self):
         """Heat is off by default in a wishlist; a saved width is for when it
@@ -164,7 +165,7 @@ class ColumnWiringTest(unittest.TestCase):
         win = self.window()
         t = win._deckset.wishlist2
         hh = t.horizontalHeader()
-        hh.moveSection(hh.visualIndex(_COL_POP), hh.visualIndex(_COL_ARTIST))
+        hh.moveSection(hh.visualIndex(COL_POP), hh.visualIndex(COL_ARTIST))
         order = t.column_order()
         for other in win._deckset.wishlists:
             self.assertEqual(other.column_order(), order)
@@ -174,8 +175,8 @@ class ColumnWiringTest(unittest.TestCase):
 
     def test_a_saved_order_comes_back_on_the_next_start(self):
         win_order = list(self.window()._deckset.wishlist.column_order())
-        win_order.remove(_COL_POP)
-        win_order.insert(1, _COL_POP)
+        win_order.remove(COL_POP)
+        win_order.insert(1, COL_POP)
         win = self.window({"column_order": {"wishlist": win_order}})
         for t in win._deckset.wishlists:
             self.assertEqual(t.column_order(), win_order)
@@ -187,7 +188,7 @@ class ColumnWiringTest(unittest.TestCase):
         for t in win._deckset.wishlists:
             self.assertEqual(t.hidden_columns(), [])
         self.assertEqual(win._deckset.warmup_table.hidden_columns(),
-                         [COL_HEAT, _COL_RATING, _COL_CUSTOM, _COL_FILE, _COL_ALBUM, _COL_COMMENT, _COL_PLAYS])
+                         [COL_HEAT, COL_RATING, COL_CUSTOM, COL_FILE, COL_ALBUM, COL_COMMENT, COL_PLAYS, COL_KIDS])
 
 
 if __name__ == "__main__":

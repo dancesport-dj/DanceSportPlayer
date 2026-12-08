@@ -117,10 +117,10 @@ class _IdleTest(unittest.TestCase):
 
     def idle_out(self, desk: _Desk):
         """Let the watchdog see silence for longer than the idle window."""
-        desk.device.watch_idle()                 # first tick: starts the clock
+        desk.device._watch_idle()                 # first tick: starts the clock
         if desk.device.idle_since is not None:
             desk.device.idle_since -= AUDIO_IDLE_S + 1
-        desk.device.watch_idle()                 # second tick: past the window
+        desk.device._watch_idle()                 # second tick: past the window
         return desk
 
     def held(self, desk: _Desk) -> bool:
@@ -154,7 +154,7 @@ class ReleaseTest(_IdleTest):
         """The gap between an announcement and the music must not close and
         re-open the card."""
         desk = _Desk()
-        desk.device.watch_idle()
+        desk.device._watch_idle()
         self.assertTrue(self.held(desk))
 
     def test_switched_off_it_never_lets_go(self):
@@ -164,7 +164,7 @@ class ReleaseTest(_IdleTest):
     def test_switching_it_off_takes_the_device_straight_back(self):
         desk = self.idle_out(_Desk(voices=_Voices()))
         desk.settings["release_audio_idle"] = False
-        desk.device.watch_idle()
+        desk.device._watch_idle()
         self.assertTrue(self.held(desk))
         self.assertTrue(desk.voices.held)
 
@@ -214,10 +214,10 @@ class TakeBackTest(_IdleTest):
 
         window = mock.Mock()
         AudioLevelMixin._on_announcer_speaking(window, True)
-        window._audio_device.ensure.assert_called_once_with()
+        window.audio_device.ensure.assert_called_once_with()
         window.reset_mock()
         AudioLevelMixin._on_announcer_speaking(window, False)
-        window._audio_device.ensure.assert_not_called()
+        window.audio_device.ensure.assert_not_called()
 
     def test_stopping_does_not_take_it_back(self):
         desk = self.idle_out(_Desk())
@@ -247,10 +247,10 @@ class ClockTest(_IdleTest):
 
     def test_the_clock_restarts_when_something_plays(self):
         desk = _Desk(voices=_Voices())
-        desk.device.watch_idle()
+        desk.device._watch_idle()
         self.assertIsNotNone(desk.device.idle_since)
         desk.voices.playing = ["A1"]
-        desk.device.watch_idle()
+        desk.device._watch_idle()
         self.assertIsNone(desk.device.idle_since)
 
 
@@ -260,8 +260,8 @@ class WakeTest(_IdleTest):
 
     def test_the_clock_looks_again_when_the_window_is_over(self):
         desk = _Desk()
-        desk.device.watch_idle()
-        timer = desk.device._idle_timer
+        desk.device._watch_idle()
+        timer = desk.device.idle_timer
         self.assertTrue(timer.isActive())
         self.assertGreater(timer.remainingTime(), AUDIO_IDLE_S * 1000 - 500)
         desk.device.idle_since -= AUDIO_IDLE_S + 1
@@ -270,30 +270,30 @@ class WakeTest(_IdleTest):
 
     def test_a_timer_that_fires_early_looks_again_later(self):
         desk = _Desk()
-        desk.device.watch_idle()
+        desk.device._watch_idle()
         desk.device.idle_since -= AUDIO_IDLE_S - 1
-        desk.device._idle_timer.timeout.emit()
+        desk.device.idle_timer.timeout.emit()
         self.assertFalse(desk.device.released)
-        self.assertTrue(desk.device._idle_timer.isActive())
-        self.assertLessEqual(desk.device._idle_timer.remainingTime(), 1100)
+        self.assertTrue(desk.device.idle_timer.isActive())
+        self.assertLessEqual(desk.device.idle_timer.remainingTime(), 1100)
 
     def test_something_playing_stops_the_clock(self):
         desk = _Desk(voices=_Voices())
-        desk.device.watch_idle()
+        desk.device._watch_idle()
         desk.voices.playing = ["A1"]
         desk.device.on_activity()
-        self.assertFalse(desk.device._idle_timer.isActive())
+        self.assertFalse(desk.device.idle_timer.isActive())
 
     def test_a_title_stopping_starts_the_clock(self):
         desk = _Desk()
         desk.device.on_playback_state(QMediaPlayer.PlaybackState.StoppedState)
         self.assertIsNotNone(desk.device.idle_since)
-        self.assertTrue(desk.device._idle_timer.isActive())
+        self.assertTrue(desk.device.idle_timer.isActive())
 
     def test_switched_off_no_clock_runs(self):
         desk = _Desk(release=False)
         desk.device.on_activity()
-        self.assertFalse(desk.device._idle_timer.isActive())
+        self.assertFalse(desk.device.idle_timer.isActive())
 
 
 class CartwallTest(unittest.TestCase):
@@ -319,9 +319,9 @@ class CartwallTest(unittest.TestCase):
     def test_it_lets_go_and_takes_back(self):
         v = self.voices()
         v.release_outputs()
-        self.assertTrue(all(x.player.audioOutput() is None for x in v._pool))
+        self.assertTrue(all(x.player.audioOutput() is None for x in v.pool))
         v.restore_outputs()
-        self.assertTrue(all(x.player.audioOutput() is x.out for x in v._pool))
+        self.assertTrue(all(x.player.audioOutput() is x.out for x in v.pool))
 
     def test_firing_a_pad_hands_the_WHOLE_desk_the_device_back(self):
         """The wall takes its own voices back inside `fire`. Doing that behind
@@ -355,9 +355,9 @@ class AnnouncerTest(unittest.TestCase):
         ann.restore_outputs()
         self.assertIsNotNone(ann._clip_engine())
         ann.release_outputs()
-        self.assertIsNone(ann._clip_player.audioOutput())
+        self.assertIsNone(ann.clip_player.audioOutput())
         ann.restore_outputs()
-        self.assertIs(ann._clip_player.audioOutput(), ann._clip_out)
+        self.assertIs(ann.clip_player.audioOutput(), ann.clip_out)
 
 
 if __name__ == "__main__":

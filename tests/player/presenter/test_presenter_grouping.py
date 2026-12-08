@@ -17,6 +17,7 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 
 from gui.decks.deck_set import DeckSet
 from planner.models import MusicEntry, RoundConfig
+from planner.playing.play_sets import PlaySet
 from player.audio.between_dances import BetweenDances
 from player.audio.playback_state import PlaybackState
 from player.presenter.presenter import PAUSE_TEXT
@@ -44,7 +45,7 @@ def _deck():
 
 def _rows(table):
     """(song rows, header rows) of a rendered table."""
-    songs = [r for r, m in enumerate(table._row_meta)
+    songs = [r for r, m in enumerate(table.row_meta)
              if m and m.entry is not None]
     return songs, [r for r in range(table.rowCount()) if r not in songs]
 
@@ -62,8 +63,8 @@ class GroupingViewTest(unittest.TestCase):
         self.assertEqual(len(songs), 4)
         # 2 round headers + 2 dance headers per round.
         self.assertEqual(len(headers), 6)
-        self.assertEqual(len(t._round_hdr_rows), 2)
-        self.assertEqual(len(t._dance_hdr_rows), 4)
+        self.assertEqual(len(t.round_hdr_rows), 2)
+        self.assertEqual(len(t.dance_hdr_rows), 4)
 
     def test_compact_drops_only_the_dance_headers(self):
         t = _deck()
@@ -71,8 +72,8 @@ class GroupingViewTest(unittest.TestCase):
         songs, headers = _rows(t)
         self.assertEqual(len(songs), 4)
         self.assertEqual(len(headers), 2)
-        self.assertEqual(len(t._round_hdr_rows), 2)
-        self.assertEqual(t._dance_hdr_rows, set())
+        self.assertEqual(len(t.round_hdr_rows), 2)
+        self.assertEqual(t.dance_hdr_rows, set())
 
     def test_no_grouping_leaves_a_flat_song_list(self):
         t = _deck()
@@ -80,9 +81,9 @@ class GroupingViewTest(unittest.TestCase):
         songs, headers = _rows(t)
         self.assertEqual(len(songs), 4)
         self.assertEqual(headers, [])
-        self.assertEqual(t._round_hdr_rows, set())
+        self.assertEqual(t.round_hdr_rows, set())
         # The songs still know their round — only the header row is gone.
-        self.assertEqual([t._row_meta[r].round_name for r in songs],
+        self.assertEqual([t.row_meta[r].round_name for r in songs],
                          ["Vorrunde", "Vorrunde", "Finale", "Finale"])
 
     def test_back_to_full_restores_every_header(self):
@@ -117,7 +118,7 @@ class GroupingViewTest(unittest.TestCase):
         t.load_warmup(entries, "Party", "standard", "S", True,
                       play_cb=lambda *a: None, suggester=None)
         songs, headers = _rows(t)
-        self.assertEqual(t._round_hdr_rows, set(headers))
+        self.assertEqual(t.round_hdr_rows, set(headers))
         t.collapse_all()
         self.assertTrue(all(t.isRowHidden(r) for r in songs))
         self.assertFalse(any(t.isRowHidden(r) for r in headers))
@@ -138,7 +139,7 @@ class GroupingSelectionTest(unittest.TestCase):
 
     @staticmethod
     def _path_at(table, row):
-        m = table._row_meta.at(row)
+        m = table.row_meta.at(row)
         return m.path_str if m is not None else ""
 
     def test_the_selected_song_is_still_selected_after_the_cycle(self):
@@ -197,13 +198,13 @@ class PresenterStateTest(unittest.TestCase):
                 self._playback = PlaybackState()
                 self._playback.path = None
                 self._playback.dance = ""
-                self._player = None          # no media backend in the test
+                self.player = None          # no media backend in the test
                 self._big_player = None      # no player card, so no 🔁 either
                 self._playback.offset_ms = 0
-                self._pd_stop_at = None
-                self._silences = {}    # 🔇 no probed dead air
+                self.pd_stop_at = None
+                self.silences = {}    # 🔇 no probed dead air
                 self._between.advance_at = time.monotonic() + 12.4
-                self._last_played = None     # 🕘 nothing played before
+                self.last_played = None     # 🕘 nothing played before
                 # No 🏆 per-dance lengths: the list's one length applies.
                 self._settings = {"tournament_dance_secs": {}}
         cls.Win = Win
@@ -213,15 +214,15 @@ class PresenterStateTest(unittest.TestCase):
         self.win = self.Win(self.t)
 
     def _play(self, row):
-        self.t._current_play_row = row
-        meta = self.t._row_meta[row]
+        self.t.current_play_row = row
+        meta = self.t.row_meta[row]
         self.win._playback.path = meta.entry.path
         self.win._playback.dance = meta.dance
 
     def test_running_title_with_its_dance(self):
         songs, _ = _rows(self.t)
         self._play(songs[0])
-        dance, title, _times, _nxt, _last = self.win._presenter_state()
+        dance, title, _times, _nxt, _last = self.win.presenter_state()
         self.assertEqual(dance, "Langsamer Walzer")
         self.assertEqual(title, "LW1")
 
@@ -232,18 +233,18 @@ class PresenterStateTest(unittest.TestCase):
         songs, _ = _rows(self.t)
         self._play(songs[0])
         self.t.setItem(songs[0], COL_HEAT, QTableWidgetItem("Heat 2"))
-        self.assertEqual(self.win._presenter_state()[0], "Langsamer Walzer · Heat 2")
+        self.assertEqual(self.win.presenter_state()[0], "Langsamer Walzer · Heat 2")
         # Kept German names: the heat is a Gruppe, whatever the table says.
         with mock.patch.object(main_presenter, "hall_language", return_value="de"):
-            self.assertEqual(self.win._presenter_state()[0], "Langsamer Walzer · Gruppe 2")
+            self.assertEqual(self.win.presenter_state()[0], "Langsamer Walzer · Gruppe 2")
         # A backup row's marker in that cell is no heat.
         self.t.item(songs[0], COL_HEAT).setText("↳ backup 1")
-        self.assertEqual(self.win._presenter_state()[0], "Langsamer Walzer")
+        self.assertEqual(self.win.presenter_state()[0], "Langsamer Walzer")
 
     def test_the_next_three_follow_the_playing_row(self):
         songs, _ = _rows(self.t)
         self._play(songs[0])
-        *_head, nxt, _last = self.win._presenter_state()
+        *_head, nxt, _last = self.win.presenter_state()
         self.assertEqual(nxt, [("Tango", "TG2"),
                                ("Langsamer Walzer", "LW3"),
                                ("Tango", "TG4")])
@@ -251,7 +252,7 @@ class PresenterStateTest(unittest.TestCase):
     def test_the_end_of_the_list_just_runs_short(self):
         songs, _ = _rows(self.t)
         self._play(songs[-1])
-        *_head, nxt, _last = self.win._presenter_state()
+        *_head, nxt, _last = self.win.presenter_state()
         self.assertEqual(nxt, [])
 
     def test_the_pause_shows_the_armed_song_first(self):
@@ -259,8 +260,8 @@ class PresenterStateTest(unittest.TestCase):
         songs, _ = _rows(self.t)
         row = songs[1]
         self.win._between.pending = (self.t, row,
-                                     self.t._row_meta[row].entry.path)
-        dance, title, times, nxt, _last = self.win._presenter_state()
+                                     self.t.row_meta[row].entry.path)
+        dance, title, times, nxt, _last = self.win.presenter_state()
         self.assertEqual((dance, title), (PAUSE_TEXT, ""))
         # No song runs — the clock counts the pause down instead.
         self.assertEqual(times, ("", "−  00:12", False, 0.0))
@@ -275,58 +276,58 @@ class PresenterStateTest(unittest.TestCase):
         songs, _ = _rows(self.t)
         row = songs[1]
         self.win._between.pending = (self.t, row,
-                                     self.t._row_meta[row].entry.path)
+                                     self.t.row_meta[row].entry.path)
         self.win._between.shown = False
-        dance, title, times, nxt, _last = self.win._presenter_state()
+        dance, title, times, nxt, _last = self.win.presenter_state()
         self.assertEqual((dance, title), ("Tango", "TG2"))
         self.assertEqual(times, ("", "", False, 0.0))
         # …and the queue behind it, without naming TG2 a second time.
         self.assertEqual(nxt, [("Langsamer Walzer", "LW3"), ("Tango", "TG4")])
 
     def test_nothing_playing_shows_nothing(self):
-        self.assertEqual(self.win._presenter_state(),
+        self.assertEqual(self.win.presenter_state(),
                          ("", "", ("", "", False, 0.0), [], ("", "")))
 
     def test_the_title_before_this_one_is_carried_along(self):
         songs, _ = _rows(self.t)
         self._play(songs[1])
-        self.assertEqual(self.win._presenter_state()[4], ("", ""))
-        self.win._last_played = ("Tango", "TG0")
-        self.assertEqual(self.win._presenter_state()[4], ("Tango", "TG0"))
+        self.assertEqual(self.win.presenter_state()[4], ("", ""))
+        self.win.last_played = ("Tango", "TG0")
+        self.assertEqual(self.win.presenter_state()[4], ("Tango", "TG0"))
 
     def test_the_first_title_of_the_only_list_has_nothing_before_it(self):
         """What played before belongs to another list, or another evening:
         the hall saw a title before the first one."""
         songs, _ = _rows(self.t)
         self._play(songs[0])
-        self.win._last_played = ("Tango", "TG0")
-        self.assertEqual(self.win._presenter_state()[4], ("", ""))
+        self.win.last_played = ("Tango", "TG0")
+        self.assertEqual(self.win.presenter_state()[4], ("", ""))
 
     def test_with_lists_side_by_side_the_one_before_may_be_next_door(self):
         songs, _ = _rows(self.t)
         self._play(songs[0])
         self.win._deckset.deck_count = 2
-        self.win._last_played = ("Tango", "TG0")
-        self.assertEqual(self.win._presenter_state()[4], ("Tango", "TG0"))
+        self.win.last_played = ("Tango", "TG0")
+        self.assertEqual(self.win.presenter_state()[4], ("Tango", "TG0"))
 
     def test_the_party_list_starts_with_its_own_first_title(self):
         songs, _ = _rows(self.t)
         self._play(songs[0])
         self.win._deckset.deck_count = 2
-        self.t._warmup = True
-        self.win._last_played = ("Tango", "TG0")
-        self.assertEqual(self.win._presenter_state()[4], ("", ""))
+        self.t.warmup = True
+        self.win.last_played = ("Tango", "TG0")
+        self.assertEqual(self.win.presenter_state()[4], ("", ""))
 
     def test_during_the_break_it_names_the_title_that_just_ended(self):
         """The hero line is 'Pause' then, and what the hall just heard is the
         one still loaded — not the one before that."""
         songs, _ = _rows(self.t)
         self._play(songs[0])
-        self.win._last_played = ("Tango", "TG0")
+        self.win.last_played = ("Tango", "TG0")
         row = songs[1]
         self.win._between.pending = (self.t, row,
-                                     self.t._row_meta[row].entry.path)
-        self.assertEqual(self.win._presenter_state()[4],
+                                     self.t.row_meta[row].entry.path)
+        self.assertEqual(self.win.presenter_state()[4],
                          ("Langsamer Walzer", "LW1"))
 
     def test_the_moment_between_two_songs_names_it_too(self):
@@ -336,9 +337,9 @@ class PresenterStateTest(unittest.TestCase):
         self._play(songs[0])
         row = songs[1]
         self.win._between.pending = (self.t, row,
-                                     self.t._row_meta[row].entry.path)
+                                     self.t.row_meta[row].entry.path)
         self.win._between.shown = False
-        dance, title, _times, _nxt, last = self.win._presenter_state()
+        dance, title, _times, _nxt, last = self.win.presenter_state()
         self.assertEqual((dance, title), ("Tango", "TG2"))
         self.assertEqual(last, ("Langsamer Walzer", "LW1"))
 
@@ -346,11 +347,11 @@ class PresenterStateTest(unittest.TestCase):
         """No media backend here — drive _presenter_times with a fake player."""
         songs, _ = _rows(self.t)
         self._play(songs[0])
-        self.win._player = SimpleNamespace(
+        self.win.player = SimpleNamespace(
             playbackRate=lambda: 1.0,
             position=lambda: 99_000,      # 1:39 in
             duration=lambda: 137_000)     # 0:38 to go
-        self.t._play_vals = {"secs": 0}    # the playing list: full length
+        self.t.play_vals = {"secs": 0}    # the playing list: full length
         played, left, ending, frac = self.win._presenter_times()
         self.assertEqual((played, left, ending), ("▶  01:39", "−  00:38", False))
         self.assertAlmostEqual(frac, 99 / 137, places=3)
@@ -358,11 +359,11 @@ class PresenterStateTest(unittest.TestCase):
     def test_the_last_seconds_flag_the_end(self):
         songs, _ = _rows(self.t)
         self._play(songs[0])
-        self.win._player = SimpleNamespace(
+        self.win.player = SimpleNamespace(
             playbackRate=lambda: 1.0,
             position=lambda: 130_000,
             duration=lambda: 137_000)
-        self.t._play_vals = {"secs": 0}    # the playing list: full length
+        self.t.play_vals = {"secs": 0}    # the playing list: full length
         played, left, ending, _frac = self.win._presenter_times()
         self.assertEqual((played, left), ("▶  02:10", "−  00:07"))
         self.assertTrue(ending)
@@ -371,11 +372,11 @@ class PresenterStateTest(unittest.TestCase):
         """A 1:45 cut ends the title long before the file does."""
         songs, _ = _rows(self.t)
         self._play(songs[0])
-        self.win._player = SimpleNamespace(
+        self.win.player = SimpleNamespace(
             playbackRate=lambda: 1.0,
             position=lambda: 60_000,
             duration=lambda: 300_000)
-        self.t._play_vals = {"secs": 105,  # the playing list cuts at 1:45
+        self.t.play_vals = {"secs": 105,  # the playing list cuts at 1:45
                              "fade_inside": True}
         played, left, ending, frac = self.win._presenter_times()
         self.assertEqual((played, left, ending), ("▶  01:00", "−  00:45", False))
@@ -388,13 +389,13 @@ class PresenterStateTest(unittest.TestCase):
         songs, _ = _rows(self.t)
         self._play(songs[0])
         seeks = []
-        self.win._player = SimpleNamespace(
+        self.win.player = SimpleNamespace(
             playbackRate=lambda: 1.0,
             position=lambda: 60_000,
             duration=lambda: 300_000,
             setPosition=seeks.append)
         self.win._playback.offset_ms = 8_000   # 🔇 8 s of intro skipped
-        self.t._play_vals = {"secs": 105, "fade_inside": True}
+        self.t.play_vals = {"secs": 105, "fade_inside": True}
         self.win._seek_fraction(0.5)
         self.assertEqual(seeks, [8_000 + 52_500])
         self.win._seek_fraction(0.0)
@@ -428,11 +429,11 @@ class PresenterWindowTest(unittest.TestCase):
         self.assertEqual(w.title_lbl.full_text(), "Jealousy")
         self.assertEqual(w.played_lbl.full_text(), "▶  00:42")
         self.assertEqual(w.left_lbl.full_text(), "−  01:03")
-        self.assertEqual(w.bar._frac, 0.4)
+        self.assertEqual(w.bar.frac, 0.4)
         # Dance and title on their own lines, as on the iPad screen.
         self.assertEqual(w.next_lbls[0].full_text(), "Wiener Walzer")
         self.assertEqual(w.next_sub_lbls[0].full_text(), "Sail Along")
-        self.assertFalse(w._next_rows[1][0].isVisible())
+        self.assertFalse(w.next_rows[1][0].isVisible())
         state.v = ("", "", ("", "", False, 0.0), [], ("", ""))
         w._refresh()
         self.assertEqual(w.dance_lbl.full_text(), "—")
@@ -539,15 +540,15 @@ class PresenterWindowTest(unittest.TestCase):
                 ("Rumba", "Feels")],
                ("Langsamer Walzer", "Fascination")))
         w = self._win(state)
-        self.assertTrue(w._next_rows[2][0].isVisible())   # off: all three
+        self.assertTrue(w.next_rows[2][0].isVisible())   # off: all three
         w.set_last_played_shown(True)
         self.app.processEvents()
         self.assertTrue(w.last_wrap.isVisible())
-        self.assertTrue(w._next_rows[1][0].isVisible())
-        self.assertFalse(w._next_rows[2][0].isVisible())
+        self.assertTrue(w.next_rows[1][0].isVisible())
+        self.assertFalse(w.next_rows[2][0].isVisible())
         w.set_last_played_shown(False)
         self.app.processEvents()
-        self.assertTrue(w._next_rows[2][0].isVisible())   # …and back again
+        self.assertTrue(w.next_rows[2][0].isVisible())   # …and back again
 
     def test_the_first_title_it_ever_names_is_sized_for(self):
         """Switched on at the start of an evening the block has nothing to name
@@ -566,12 +567,12 @@ class PresenterWindowTest(unittest.TestCase):
         self.app.processEvents()
         w.set_last_played_shown(True)
         self.assertFalse(w.last_wrap.isVisible())   # nothing to name yet
-        sized_for = w._font_h
+        sized_for = w.font_h
         state.v = state.v[:4] + (("Langsamer Walzer", "Fascination"),)
         w._refresh()
         w.layout().activate()
         self.assertTrue(w.last_wrap.isVisible())
-        self.assertNotEqual(w._font_h, sized_for)
+        self.assertNotEqual(w.font_h, sized_for)
         self.assertLessEqual(w.layout().minimumSize().height(), w.height())
 
     def test_the_clock_is_read_often_enough_to_step_evenly(self):
@@ -612,31 +613,41 @@ class PresenterWindowTest(unittest.TestCase):
         beside the word and as tall as its letters, not stacked over it, which
         made the hero block a head too tall."""
         w = self._win(("Tango", "Jealousy", ("", "", False, 0.0), [], ("", "")))
-        plain = w.dance_lbl.text_width()
-        w.dance_lbl.set_icon(w._pause_mark)
+        plain = w.dance_lbl._text_width()
+        w.dance_lbl.set_icon(w.pause_mark)
         self.assertGreater(w.dance_lbl.icon_width(), 0)
-        self.assertEqual(w.dance_lbl.text_width(),
+        self.assertEqual(w.dance_lbl._text_width(),
                          plain + w.dance_lbl.icon_width())
-        self.assertLessEqual(w._pause_mark.height(),
+        self.assertLessEqual(w.pause_mark.height(),
                              w.dance_lbl.font().pixelSize() * 1.2)
 
     def test_a_long_dance_line_shrinks_instead_of_widening_the_screen(self):
         w = self._win(("Langsamer Walzer und noch ein sehr langer Zusatz",
                        "Fascination", ("▶  00:42", "−  01:03", False, 0.3), [], ("", "")))
         self.assertEqual(w.width(), 1280)
-        self.assertLess(w.dance_lbl.font().pixelSize(), w._base_px[w.dance_lbl])
+        self.assertLess(w.dance_lbl.font().pixelSize(), w.base_px[w.dance_lbl])
+
+    def test_a_timetable_edit_keeps_the_long_dance_line_shrunk(self):
+        """F67: set_timetable re-sizes the fonts; without a fitting pass the
+        dance line was back at full size and clipped on every keystroke."""
+        from player.presenter.timetable import Entry, Timetable
+        w = self._win(("Langsamer Walzer und noch ein sehr langer Zusatz",
+                       "Fascination", ("▶  00:42", "−  01:03", False, 0.3), [], ("", "")))
+        shrunk = w.dance_lbl.font().pixelSize()
+        w.set_timetable(Timetable(title="Ablauf", entries=[Entry("20:00", "Dinner")]))
+        self.assertEqual(w.dance_lbl.font().pixelSize(), shrunk)
 
     def test_a_short_dance_keeps_the_full_font(self):
         w = self._win(("Tango", "Jealousy", ("", "", False, 0.0), [], ("", "")))
-        self.assertEqual(w.dance_lbl.font().pixelSize(), w._base_px[w.dance_lbl])
+        self.assertEqual(w.dance_lbl.font().pixelSize(), w.base_px[w.dance_lbl])
         self.assertEqual(w.dance_lbl.text(), "Tango")
 
     def test_a_long_title_wanders_instead_of_shrinking(self):
         long_title = "Fascination — " + "André Rieu and his Orchestra " * 5
         w = self._win(("Langsamer Walzer", long_title,
                        ("▶  00:42", "−  01:03", False, 0.3), [], ("", "")))
-        self.assertEqual(w.title_lbl.font().pixelSize(), w._base_px[w.title_lbl])
-        self.assertTrue(w.title_lbl._timer.isActive())
+        self.assertEqual(w.title_lbl.font().pixelSize(), w.base_px[w.title_lbl])
+        self.assertTrue(w.title_lbl.timer.isActive())
 
     def test_the_queue_keeps_one_font_size_and_scrolls_what_is_too_long(self):
         """Every queue line reads the same size; an over-long one wanders."""
@@ -645,11 +656,11 @@ class PresenterWindowTest(unittest.TestCase):
                        [("Wiener Walzer", "Sail Along"), long_one], ("", "")))
         sizes = {lbl.font().pixelSize() for lbl in w.next_sub_lbls}
         self.assertEqual(len(sizes), 1)
-        self.assertFalse(w.next_sub_lbls[0]._timer.isActive())
-        self.assertTrue(w.next_sub_lbls[1]._timer.isActive())
+        self.assertFalse(w.next_sub_lbls[0].timer.isActive())
+        self.assertTrue(w.next_sub_lbls[1].timer.isActive())
         # It really moves, and never cuts the text short.
         w.next_sub_lbls[1]._advance()
-        self.assertGreater(w.next_sub_lbls[1]._offset, 0)
+        self.assertGreater(w.next_sub_lbls[1].offset, 0)
         self.assertIn("Big Band way", w.next_sub_lbls[1].full_text())
 
     def test_the_last_seconds_blink_the_remaining_time_red(self):
@@ -658,16 +669,16 @@ class PresenterWindowTest(unittest.TestCase):
         state = SimpleNamespace(v=("Tango", "Jealousy",
                                    ("▶  02:10", "−  00:07", True, 0.95), [], ("", "")))
         w = self._win(state)
-        self.assertTrue(w._blink.isActive())
+        self.assertTrue(w.blink.isActive())
         w._blink_left()
-        self.assertEqual(w.left_lbl._color.name(), theme.end)
+        self.assertEqual(w.left_lbl.color.name(), theme.end)
         w._blink_left()
-        self.assertEqual(w.left_lbl._color.name(), theme.left)
+        self.assertEqual(w.left_lbl.color.name(), theme.left)
         # Next title starts → back to the calm colour, no blinking.
         state.v = ("Tango", "Jealousy", ("▶  00:02", "−  02:15", False, 0.01), [], ("", ""))
         w._refresh()
-        self.assertFalse(w._blink.isActive())
-        self.assertEqual(w.left_lbl._color.name(), theme.left)
+        self.assertFalse(w.blink.isActive())
+        self.assertEqual(w.left_lbl.color.name(), theme.left)
 
 
 class PresenterControlsTest(unittest.TestCase):
@@ -693,7 +704,7 @@ class PresenterControlsTest(unittest.TestCase):
     def test_the_screen_starts_without_controls(self):
         w = self._win()
         self.assertFalse(w.ctl_box.isVisible())
-        self.assertFalse(w._controls_on)
+        self.assertFalse(w.controls_on)
 
     def test_the_switch_shows_them_and_says_so(self):
         w = self._win()
@@ -711,7 +722,7 @@ class PresenterControlsTest(unittest.TestCase):
     def test_the_saved_setting_reopens_them(self):
         w = self._win()
         w.set_controls_shown(True)
-        self.assertTrue(w._controls_on)
+        self.assertTrue(w.controls_on)
 
     def test_the_buttons_ask_the_main_window(self):
         w = self._win()
@@ -731,18 +742,18 @@ class PresenterControlsTest(unittest.TestCase):
         w = self._win()
         w.playing_cb = lambda: running.v
         w.set_controls_shown(True)
-        self.assertFalse(w._play_shown)
+        self.assertFalse(w.play_shown)
         paused_icon = w.play_btn.icon().pixmap(48).toImage()
         running.v = True
         w._refresh()
-        self.assertTrue(w._play_shown)
+        self.assertTrue(w.play_shown)
         self.assertNotEqual(w.play_btn.icon().pixmap(48).toImage(), paused_icon)
 
     def test_a_hidden_transport_is_not_repainted(self):
         w = self._win()
         w.playing_cb = lambda: True
         w._refresh()
-        self.assertIsNone(w._play_shown)
+        self.assertIsNone(w.play_shown)
 
 
 class ContextMenuPlaybackTest(unittest.TestCase):
@@ -829,8 +840,8 @@ class PartySetTest(unittest.TestCase):
         p = self._panel()
         p.loudness_check.setChecked(False)
         before = p.play_set()
-        changed = p.apply_play_set(secs=0, advance=True, pause_off=True,
-                                   loudness=True)
+        changed = p.apply_play_set(PlaySet(secs=0, advance=True, pause_off=True,
+                                   loudness=True))
         self.assertEqual(before, {"secs": 105, "fade": 3.0,
                                   "fade_inside": True, "advance": False,
                                   "pause_off": False, "loudness": False,
@@ -853,23 +864,23 @@ class PartySetTest(unittest.TestCase):
     def test_the_previous_settings_come_back_unchanged(self):
         p = self._panel()
         before = p.play_set()
-        p.apply_play_set(secs=0, advance=True, pause_off=True)
-        p.apply_play_set(**before)
+        p.apply_play_set(PlaySet(secs=0, advance=True, pause_off=True))
+        p.apply_play_set(PlaySet(**before))
         self.assertEqual(p.play_set(), before)
         self.assertEqual(p.pause_setting_secs(), 15)   # never lost the seconds
 
     def test_applying_what_is_already_set_changes_nothing(self):
         p = self._panel()
-        p.apply_play_set(secs=0, advance=True, pause_off=True, loudness=True)
-        self.assertEqual(p.apply_play_set(secs=0, advance=True,
-                                          pause_off=True, loudness=True), [])
+        p.apply_play_set(PlaySet(secs=0, advance=True, pause_off=True, loudness=True))
+        self.assertEqual(p.apply_play_set(PlaySet(secs=0, advance=True,
+                                          pause_off=True, loudness=True)), [])
 
     def test_a_party_set_saved_before_the_eq_joined_it_still_restores(self):
         """Old settings files have no "loudness" key — the rest must still
         come back, and the box stay where the user left it."""
         p = self._panel()
         p.loudness_check.setChecked(True)
-        p.apply_play_set(secs=0, advance=True, pause_off=True)
+        p.apply_play_set(PlaySet(secs=0, advance=True, pause_off=True))
         self.assertTrue(p.loudness_check.isChecked())
 
 

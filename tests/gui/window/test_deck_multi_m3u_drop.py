@@ -96,10 +96,10 @@ class _Deck:
     """A deck as `_import_m3u_multi` sees it: empty, flat or planned."""
 
     def __init__(self, flat):
-        self._flat = flat
+        self.flat = flat
 
     def plays_flat(self):
-        return self._flat
+        return self.flat
 
 
 class _ImportWin(ImportMixin):
@@ -116,11 +116,11 @@ class _ImportWin(ImportMixin):
     def _serialize_playlist_state(self, table):
         return None
 
-    def _set_active_table(self, table):
-        self._active = table
+    def set_active_table(self, table):
+        self.active = table
 
     def _import_playlist_path(self, path, report=True):
-        self.loaded.append(("grid", self._deckset.decks.index(self._active), path))
+        self.loaded.append(("grid", self._deckset.decks.index(self.active), path))
 
     def _load_player_list_from_m3u(self, table, path):
         self.loaded.append(("flat", self._deckset.decks.index(table), path))
@@ -145,6 +145,26 @@ class MultiImportTest(unittest.TestCase):
         win = _ImportWin(flat=True)
         win._import_m3u_multi(["a.m3u", "b.m3u"])
         self.assertEqual(win.loaded, [("flat", 0, "a.m3u"), ("flat", 1, "b.m3u")])
+
+    def test_a_file_that_fails_keeps_what_came_in_before_it(self):
+        """Review 2026-11-29: one raising import skipped the autosave of the
+        decks already filled and lost their re-root report."""
+        win = _ImportWin(flat=False)
+        saved, shown = [], []
+        win._autosave_playlist = lambda: saved.append(True)
+        win._show_import_remap_report = shown.append
+
+        def load(path, report=True):
+            if path == "b.m3u":
+                raise ValueError("damaged list")
+            win.pending_import_reports.append(f"report {path}")
+        win._import_playlist_path = load
+        with self.assertRaises(ValueError):
+            win._import_into_decks([("a.m3u", win._deckset.decks[0]),
+                                    ("b.m3u", win._deckset.decks[1])])
+        self.assertEqual(saved, [True])
+        self.assertEqual(shown, [["report a.m3u"]])
+        self.assertEqual(win.pending_import_reports, [])
 
 
 if __name__ == "__main__":

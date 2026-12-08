@@ -18,13 +18,14 @@ from planner.playing import equalizer as eqs
 from player.audio import eq
 from player.widgets.floating_card import ACCENT, CARD_QSS, DIM, INK, FloatingCard
 from shared.appearance.icons import button as icon_button
+from shared.appearance.icons import pixmap as icon_pixmap
 from shared.audio.eq_panel import EQ_TABS, EqPanel
 from shared.audio.eq_question import confirm_music_eq
 from shared.audio.playback import eq_available
 from shared.stores import save_settings
 
 # What the ♪ Takt card has no need of: the tabs, the switches, the preset list.
-_EQ_QSS = (
+EQ_QSS = (
     "QTabWidget::pane { background:#2c3752; border:1px solid #55668f;"
     " border-radius:4px; top:-1px; }"
     "QTabBar::tab { color:%(dim)s; background:#333d54; border:1px solid #55668f;"
@@ -62,12 +63,17 @@ class EqCard(FloatingCard):
     def __init__(self, settings: Callable[[], dict], cue_on: Callable[[], bool]):
         super().__init__()
         self._settings = settings
-        self._cue_on = cue_on
-        self.setStyleSheet(CARD_QSS + _EQ_QSS)
+        self.cue_on = cue_on
+        self.setStyleSheet(CARD_QSS + EQ_QSS)
         lyt = QVBoxLayout(self)
         lyt.setContentsMargins(8, 6, 8, 8)
         top = QHBoxLayout()
-        self._title = QLabel(i18n.t("🎚 Equalizer"))
+        # The drawn 🎚 of the players' menus: an emoji in the text sat off the line.
+        self.title_icon = QLabel()
+        self.title_icon.setPixmap(icon_pixmap("sliders", 14, "#eef3fb"))
+        self.title_icon.setCursor(Qt.CursorShape.OpenHandCursor)
+        top.addWidget(self.title_icon)
+        self._title = QLabel(i18n.t("Equalizer"))
         self._title.setStyleSheet("font-weight:bold; color:#eef3fb;")
         self._title.setCursor(Qt.CursorShape.OpenHandCursor)
         self._title.setToolTip(i18n.t("Drag here to move"))
@@ -78,7 +84,7 @@ class EqCard(FloatingCard):
         close_btn.clicked.connect(self.closeRequested.emit)
         top.addWidget(close_btn)
         lyt.addLayout(top)
-        self._tabs = QTabWidget()
+        self.tabs = QTabWidget()
         self.panels: dict[str, EqPanel] = {}
         for source, caption in EQ_TABS:
             panel = EqPanel(
@@ -89,23 +95,23 @@ class EqCard(FloatingCard):
                 if source == "music" else None)
             panel.changed.connect(lambda p=panel: self._on_changed(p))
             panel.presetSaved.connect(self._on_preset_saved)
-            self._tabs.addTab(panel, i18n.t(caption))
+            self.tabs.addTab(panel, i18n.t(caption))
             # The style fills a tab page with its own light window colour.
             panel.setAutoFillBackground(False)
             self.panels[source] = panel
-        lyt.addWidget(self._tabs)
-        self._note = QLabel("")
-        self._note.setWordWrap(True)
-        self._note.setStyleSheet("color:#d8b35c; font-size:11px;")
-        lyt.addWidget(self._note)
+        lyt.addWidget(self.tabs)
+        self.note = QLabel("")
+        self.note.setWordWrap(True)
+        self.note.setStyleSheet("color:#d8b35c; font-size:11px;")
+        lyt.addWidget(self.note)
 
     def show_for(self, anchor, source: str = "music"):
         """Open beside `anchor` on `source`'s tab, showing the settings as
         they are now (⚙ Settings may have changed them meanwhile)."""
         self.refresh()
         index = [s for s, _c in EQ_TABS].index(source)
-        if self._tabs.isTabEnabled(index):
-            self._tabs.setCurrentIndex(index)
+        if self.tabs.isTabEnabled(index):
+            self.tabs.setCurrentIndex(index)
         self.show_near(anchor)
 
     def refresh(self):
@@ -113,19 +119,19 @@ class EqCard(FloatingCard):
         for source, panel in self.panels.items():
             panel.set_cfg(eqs.eq_of(settings, source))
         cue = [s for s, _c in EQ_TABS].index("cue")
-        self._tabs.setTabEnabled(cue, self._cue_on())
-        self._tabs.setTabToolTip(cue, "" if self._cue_on() else i18n.t(
+        self.tabs.setTabEnabled(cue, self.cue_on())
+        self.tabs.setTabToolTip(cue, "" if self.cue_on() else i18n.t(
             "The pre-listen plays on the music's output (\"Same as the music\"):\n"
             "the music's EQ is what is heard there."))
         available = eq_available()
-        self._tabs.setEnabled(available)
+        self.tabs.setEnabled(available)
         self._show_note(available)
 
     def _show_note(self, available: bool):
         text = "" if available else i18n.t(
             "Only with the FFmpeg engine: ⚙ Settings → 🔊 Sound & player → Audio backend.")
-        self._note.setText(text)
-        self._note.setVisible(bool(text))
+        self.note.setText(text)
+        self.note.setVisible(bool(text))
 
     def _on_changed(self, panel: EqPanel):
         settings = eqs.with_eq(self._settings() or {}, panel.source, panel.cfg())
@@ -151,7 +157,7 @@ class EqCardController(QObject):
 
     def __init__(self, parent, device, settings: Callable[[], dict]):
         super().__init__(parent)
-        self._device = device
+        self.device = device
         self._settings = settings
         self.card: EqCard | None = None
         # A slider drag is many edits: the file is written once it rests.
@@ -165,7 +171,7 @@ class EqCardController(QObject):
         if self.card is None:
             self.card = EqCard(
                 settings=self._settings,
-                cue_on=lambda: self._device.cue_device() is not None)
+                cue_on=lambda: self.device.cue_device() is not None)
             self.card.closeRequested.connect(self.card.hide)
             self.card.closeRequested.connect(self.flush)
             self.card.settingsChanged.connect(self.apply)
@@ -178,7 +184,7 @@ class EqCardController(QObject):
     def apply(self, part: dict):
         """Heard at once, saved a moment later."""
         self._settings().update(part)
-        self._device.sync_eq()
+        self.device.sync_eq()
         self.save_timer.start()
 
     def flush(self):

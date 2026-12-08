@@ -29,20 +29,20 @@ from mutagen.id3 import COMM, ID3, POPM, TALB, TBPM, TCON, TDRC, TIT2, TPE1, TXX
 from mutagen.mp4 import MP4Tags
 
 # Vorbis comment name (lower-case) → the ID3 frame the readers know it as.
-_VORBIS = {"title": TIT2, "artist": TPE1, "album": TALB, "genre": TCON,
+VORBIS = {"title": TIT2, "artist": TPE1, "album": TALB, "genre": TCON,
            "bpm": TBPM, "tempo": TBPM, "date": TDRC, "year": TDRC}
-_VORBIS_COMMENT = ("comment", "description")
+VORBIS_COMMENT = ("comment", "description")
 # Embedded cover fields (lower-case): FLAC and Ogg keep the picture as base64 text,
 # which as a TXXX would be hundreds of KB of nonsense in the tag editor.
-_PICTURE = ("metadata_block_picture", "coverart", "coverartmime")
+PICTURE = ("metadata_block_picture", "coverart", "coverartmime")
 # Rating field names (lower-case), Vorbis or M4A free-form.
-_RATING = ("rating", "fmps_rating")
+RATING = ("rating", "fmps_rating")
 
 # iTunes atom → frame. 'tmpo' is a number, the rest are text.
-_MP4 = {"\xa9nam": TIT2, "\xa9ART": TPE1, "\xa9alb": TALB, "\xa9gen": TCON,
+MP4 = {"\xa9nam": TIT2, "\xa9ART": TPE1, "\xa9alb": TALB, "\xa9gen": TCON,
         "tmpo": TBPM, "\xa9day": TDRC}
-_MP4_COMMENT = "\xa9cmt"
-_MP4_FREEFORM = "----:com.apple.iTunes:"
+MP4_COMMENT = "\xa9cmt"
+MP4_FREEFORM = "----:com.apple.iTunes:"
 
 
 def _texts(values) -> list[str]:
@@ -111,17 +111,17 @@ def _popm_byte(stars: int) -> int:
 def _named(fields: list) -> list:
     """(name, frame class, values) for Vorbis-style NAME=values fields, the
     name matched in lower case."""
-    # Neither tag type keeps a stable order: sort the names _VORBIS knows first,
+    # Neither tag type keeps a stable order: sort the names VORBIS knows first,
     # in its order, so 'bpm' beats 'tempo' and 'date' beats 'year' every time.
-    rank = {k: i for i, k in enumerate(_VORBIS)}
+    rank = {k: i for i, k in enumerate(VORBIS)}
     fields = sorted(fields, key=lambda kv: rank.get(kv[0].lower(), len(rank)))
     out = []
     for name, values in fields:
         k = name.lower()
-        if k in _PICTURE:
+        if k in PICTURE:
             continue
-        frame = (POPM if k in _RATING else
-                 _VORBIS.get(k, COMM if k in _VORBIS_COMMENT else TXXX))
+        frame = (POPM if k in RATING else
+                 VORBIS.get(k, COMM if k in VORBIS_COMMENT else TXXX))
         out.append((name, frame, values))
     return out
 
@@ -137,12 +137,12 @@ def _pairs(tags):
     if isinstance(tags, MP4Tags):
         out = []
         for k, v in tags.items():
-            if k in _MP4:
-                out.append((k, _MP4[k], v))
-            elif k == _MP4_COMMENT:
+            if k in MP4:
+                out.append((k, MP4[k], v))
+            elif k == MP4_COMMENT:
                 out.append((k, COMM, v))
-            elif k.startswith(_MP4_FREEFORM):
-                name = k[len(_MP4_FREEFORM):]
-                out.append((name, POPM if name.lower() in _RATING else TXXX, v))
+            elif k.startswith(MP4_FREEFORM):
+                name = k[len(MP4_FREEFORM):]
+                out.append((name, POPM if name.lower() in RATING else TXXX, v))
         return out
     return None

@@ -58,20 +58,20 @@ class _Desk(PlayerControlMixin):
     is nothing here for a stand-in to get wrong."""
 
     def __init__(self, panel, tables=()):
-        self._play_panel = panel
+        self.play_panel = panel
         self._deckset = DeckSet()
         self._deckset.all_tables = tuple(tables)
-        self._announcer = _Announcer()
+        self.announcer = _Announcer()
         self._between = BetweenDances()
         self._between.announced = False
         self._between.pending = None
         self._playback = PlaybackState()
         self._playback.dance = ""
         self._settings = {}
-        self._saves = 0
+        self.saves = 0
 
     def _autosave_playlist(self):
-        self._saves += 1
+        self.saves += 1
 
     def _is_playing_mode(self):
         return True
@@ -114,22 +114,22 @@ class DeckAdvanceTest(unittest.TestCase):
     def test_a_deck_answer_is_worth_saving(self):
         desk, (a, _b) = self.desk()
         a.advance_toggle().click()
-        self.assertEqual(desk._saves, 1, "the deck's answer was never saved")
+        self.assertEqual(desk.saves, 1, "the deck's answer was never saved")
 
     # ── what plays decides ───────────────────────────────────────────────────
 
     def playing(self, desk, table, row=0):
         # The play cursor names a placed track: give it a row to play from.
-        while len(table._row_meta) <= row:
-            table._row_meta.append(Row())
-        table._current_play_row = row
+        while len(table.row_meta) <= row:
+            table.row_meta.append(Row())
+        table.current_play_row = row
 
     def test_the_playing_deck_is_the_one_asked(self):
         desk, (a, b) = self.desk(advance=True)
         b.advance_toggle().click()                      # b → Manual
         self.playing(desk, a)
         self.assertTrue(desk._playing_advance())
-        a._current_play_row = -1
+        a.current_play_row = -1
         self.playing(desk, b)
         self.assertFalse(desk._playing_advance())
 
@@ -147,14 +147,14 @@ class DeckAdvanceTest(unittest.TestCase):
         a.advance_toggle().click()                      # a → Manual
         self.playing(desk, a)
         desk._maybe_announce_start(None)
-        self.assertEqual(desk._announcer.spoken, [])
+        self.assertEqual(desk.announcer.spoken, [])
 
     def test_an_auto_deck_still_announces(self):
         desk, (a, _b) = self.desk(advance=True, announce=True)
         desk._playback.dance = "LW"
         self.playing(desk, a)
         desk._maybe_announce_start(None)
-        self.assertEqual(desk._announcer.spoken, ["LW"])
+        self.assertEqual(desk.announcer.spoken, ["LW"])
 
     def test_a_manual_deck_makes_no_paso_doble_call(self):
         desk, (a, _b) = self.desk(advance=True, announce=True)
@@ -187,7 +187,7 @@ class DeckAdvanceTest(unittest.TestCase):
         from pathlib import Path
         desk, (a, b) = self.desk()
         desk._big_player = None
-        desk._cued = True
+        desk.cued = True
         desk._playback.path = Path("first.mp3")
         desk._is_player_stopped = lambda: True
         desk._resume_mark_for = lambda path: None   # no marker: no question

@@ -17,10 +17,11 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-import planner.music.db as pdb
 from gui.window.main_analyze import AnalysisMixin
 from gui.window.main_decks import DeckLayoutMixin
+from gui.window.main_dupes import DuplicateCheckMixin
 from gui.window.main_music import MusicCheckMixin
+from planner.music import audio_cache
 from planner.music.vocals import apply_vocal_shares
 from tests.db_support import use_scratch_db
 
@@ -31,7 +32,7 @@ class _ScratchCache(unittest.TestCase):
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp(prefix="dp_nostat_"))
         use_scratch_db(self, self.dir / "scratch.db")
-        self.cache = pdb.AudioCache()
+        self.cache = audio_cache.AudioCache()
         self.tracks = []
         for name in ("a", "b"):
             p = self.dir / f"{name}.mp3"
@@ -67,7 +68,7 @@ class RecordedLookupTest(_ScratchCache):
         self.assertEqual(calls, [])
 
     def test_a_restarted_cache_knows_them_from_the_database(self):
-        self.cache = pdb.AudioCache()
+        self.cache = audio_cache.AudioCache()
         calls = self.stats()
         self.assertEqual(self.cache.get_lufs(self.tracks[1], touch_disk=False), -14.0)
         self.assertEqual(calls, [])
@@ -76,7 +77,7 @@ class RecordedLookupTest(_ScratchCache):
         fresh = self.dir / "fresh.mp3"
         fresh.write_bytes(b"never seen")
         calls = self.stats()
-        with mock.patch.object(pdb, "fingerprints") as hashing:
+        with mock.patch.object(audio_cache, "fingerprints") as hashing:
             self.assertIsNone(self.cache.get_lufs(fresh, touch_disk=False))
             self.assertIsNone(self.cache.recorded_fingerprint(fresh))
         hashing.assert_not_called()
@@ -88,17 +89,17 @@ class EditHooksTest(_ScratchCache):
 
     def window(self):
         entries = [SimpleNamespace(path=p, duration=180) for p in self.tracks]
-        table = SimpleNamespace(_row_meta=SimpleNamespace(entries=lambda: list(entries)))
+        table = SimpleNamespace(row_meta=SimpleNamespace(entries=lambda: list(entries)))
         panel = mock.Mock()
         browser = mock.Mock()
         browser.unplanned_active.return_value = True
         win = SimpleNamespace(
-            _library=SimpleNamespace(cache=self.cache,
+            library=SimpleNamespace(cache=self.cache,
                                      lib=SimpleNamespace(entries=entries),
                                      global_lib=SimpleNamespace(entries=entries)),
-            _play_panel=panel, _lib_browser=browser, _check_noise=True,
+            play_panel=panel, lib_browser=browser, _check_noise=True,
             _visible_deck_tables=lambda: [table],
-            _deck_dedup_index=lambda: (set(), {"some other fp"}),
+            deck_dedup_index=lambda: (set(), {"some other fp"}),
             _check_min_secs=lambda: 105)
         return win, entries
 
@@ -106,14 +107,14 @@ class EditHooksTest(_ScratchCache):
         win, _ = self.window()
         calls = self.stats()
         AnalysisMixin._sync_loudness_available(win)
-        win._play_panel.set_loudness_available.assert_called_once_with(True, 0)
+        win.play_panel.set_loudness_available.assert_called_once_with(True, 0)
         self.assertEqual(calls, [])
 
     def test_the_live_marks_lookups_do_not_stat(self):
         win, entries = self.window()
         calls = self.stats()
         self.assertEqual(
-            MusicCheckMixin._track_silence_total(win, entries[0], 180, probe=False), 2.5)
+            MusicCheckMixin._track_silences(win, entries[0], 180, probe=False), [[0.0, 2.5]])
         self.assertEqual(
             MusicCheckMixin._track_noise_floor(win, entries[0], probe=False), -60.0)
         self.assertEqual(calls, [])
@@ -122,7 +123,20 @@ class EditHooksTest(_ScratchCache):
         win, _ = self.window()
         calls = self.stats()
         DeckLayoutMixin._refresh_library_planned_filter(win)
-        win._lib_browser.set_planned_paths.assert_called_once_with(set(), copies=set())
+        win.lib_browser.set_planned_paths.assert_called_once_with(set(), copies=set())
+        self.assertEqual(calls, [])
+
+    def test_the_planned_index_does_not_stat(self):
+        # Review P8: the index behind 🆕 Unplanned and every wishlist clean is
+        # rebuilt per edit; it went through `fingerprint`, one stat per deck track.
+        win, entries = self.window()
+        table = SimpleNamespace(row_meta=SimpleNamespace(entries=lambda: list(entries)))
+        win.planned_source_tables = lambda: [table]
+        recorded = {self.cache.fingerprint(p) for p in self.tracks}
+        calls = self.stats()
+        paths, fps = DuplicateCheckMixin.deck_dedup_index(win)
+        self.assertEqual(len(paths), 2)
+        self.assertEqual(fps, recorded)
         self.assertEqual(calls, [])
 
 

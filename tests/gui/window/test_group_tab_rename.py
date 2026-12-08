@@ -21,7 +21,7 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
 from PySide6.QtGui import QMouseEvent
 
-from dancesport_planner import MusicLibrary
+from planner.music.library import MusicLibrary
 from tests.gui.test_header_save_m3u import _menu_class
 from tests.qt_test_support import reap_widget, stub_window_startup
 
@@ -41,27 +41,27 @@ class GroupTabRenameTest(unittest.TestCase):
 
     def setUp(self):
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()
+        self.win.loading_dlg.accept()
         self.addCleanup(reap_widget, self.win)
-        self.win._library.lib = MusicLibrary()
+        self.win.library.lib = MusicLibrary()
         self.win._deckset.deck_count = 8
         self.win._apply_deck_view()
-        self.tabs = self.win._grid.deck_tabs
+        self.tabs = self.win.grid.deck_tabs
         save = mock.patch.object(self.win, "_autosave_playlist")
         self.saved = save.start()
         self.addCleanup(save.stop)
 
     def page(self, second=False) -> int:
-        return self.win._grid.group_page(second)
+        return self.win.grid.group_page(second)
 
     def double_click(self, page: int, typed=("", False)) -> bool:
-        from gui.window import main_decks
+        from gui.window import main_deck_tabs
         tb = self.tabs.tabBar()
         pos = QPointF(tb.tabRect(page).center())
         ev = QMouseEvent(QEvent.Type.MouseButtonDblClick, pos, tb.mapToGlobal(pos),
                          Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton,
                          Qt.KeyboardModifier.NoModifier)
-        with mock.patch.object(main_decks.QInputDialog, "getText",
+        with mock.patch.object(main_deck_tabs.QInputDialog, "getText",
                                return_value=typed):
             return self.win.eventFilter(tb, ev)
 
@@ -82,10 +82,10 @@ class GroupTabRenameTest(unittest.TestCase):
         self.assertEqual(self.tabs.tabText(self.page()), "Latin")
 
     def test_the_right_click_menu_renames_too(self):
-        from gui.window import main_decks
+        from gui.window import main_deck_tabs
         seen = {}
-        with mock.patch.object(main_decks, "QMenu", _menu_class(seen, "✏️")), \
-                mock.patch.object(main_decks.QInputDialog, "getText",
+        with mock.patch.object(main_deck_tabs, "QMenu", _menu_class(seen, "✏️")), \
+                mock.patch.object(main_deck_tabs.QInputDialog, "getText",
                                   return_value=("Latin", True)):
             self.win._group_tab_menu(self.page(), QPoint(10, 10))
         self.assertIn("✏️  Rename tab…", seen)
@@ -97,12 +97,12 @@ class GroupTabRenameTest(unittest.TestCase):
         self.assertEqual(env["group_tabs"], ["", "Standard"])
 
         win = self.gui.MainWindow()
-        win._loading_dlg.accept()
+        win.loading_dlg.accept()
         self.addCleanup(reap_widget, win)
         win._restore_env(env, deck_modes=True)
-        tabs = win._grid.deck_tabs
-        self.assertEqual(tabs.tabText(win._grid.group_page(True)), "Standard")
-        self.assertEqual(tabs.tabText(win._grid.group_page()), "Group A–D")
+        tabs = win.grid.deck_tabs
+        self.assertEqual(tabs.tabText(win.grid.group_page(True)), "Standard")
+        self.assertEqual(tabs.tabText(win.grid.group_page()), "Group A–D")
 
     def test_an_old_save_without_names_keeps_the_defaults(self):
         self.double_click(self.page(), ("Latin", True))

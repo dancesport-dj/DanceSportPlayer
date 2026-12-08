@@ -32,17 +32,17 @@ class PlayerCardSizeTest(unittest.TestCase):
     def setUpClass(cls):
         from PySide6.QtCore import QSettings
 
-        cls._qs_dir = tempfile.mkdtemp(prefix="dp_card_qs_")
+        cls.qs_dir = tempfile.mkdtemp(prefix="dp_card_qs_")
         QSettings.setDefaultFormat(QSettings.Format.IniFormat)
         QSettings.setPath(QSettings.Format.IniFormat,
-                          QSettings.Scope.UserScope, cls._qs_dir)
+                          QSettings.Scope.UserScope, cls.qs_dir)
         cls.app = QApplication.instance() or QApplication([])
 
         cls.gui = stub_window_startup(cls, {"app_mode": "both"})
 
     def setUp(self):
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()   # closeEvent blocks a plain close()
+        self.win.loading_dlg.accept()   # closeEvent blocks a plain close()
         self.addCleanup(reap_widget, self.win)
         # Nothing is laid out until the window is on screen, and every height
         # below is measured against that layout.
@@ -57,15 +57,15 @@ class PlayerCardSizeTest(unittest.TestCase):
         Playing column — the floors the window itself keeps are what a window
         manager overrides."""
         self.win.setMinimumHeight(0)
-        self.win._left_stack.setMinimumHeight(0)
-        self.win._left_stack.setFixedHeight(height)
+        self.win.left_stack.setMinimumHeight(0)
+        self.win.left_stack.setFixedHeight(height)
         self.app.processEvents()
 
     def test_the_playing_column_scrolls(self):
         """The panel is in a scroll area, not straight in the stack."""
-        self.assertIsInstance(self.win._play_scroll, QScrollArea)
-        self.assertIs(self.win._play_scroll.widget(), self.win._play_panel)
-        self.assertTrue(self.win._play_scroll.widgetResizable())
+        self.assertIsInstance(self.win.play_scroll, QScrollArea)
+        self.assertIs(self.win.play_scroll.widget(), self.win.play_panel)
+        self.assertTrue(self.win.play_scroll.widgetResizable())
 
     def test_the_card_keeps_its_height_on_a_short_screen(self):
         full = self.card.sizeHint().height()
@@ -78,7 +78,7 @@ class PlayerCardSizeTest(unittest.TestCase):
         """widgetResizable: the panel grows with the column when there IS room,
         so a beamer-sized window doesn't leave the right half of it empty."""
         self._shrink_to(1400)
-        self.assertGreaterEqual(self.win._play_panel.height(), 1200)
+        self.assertGreaterEqual(self.win.play_panel.height(), 1200)
 
 
 if __name__ == "__main__":

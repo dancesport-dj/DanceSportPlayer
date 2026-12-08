@@ -39,6 +39,7 @@ from PySide6.QtGui import QContextMenuEvent
 from PySide6.QtWidgets import QApplication, QMenu, QWidget
 
 from gui.table import table_menu
+from gui.table.table_load import HeatGrid
 from planner import i18n
 from planner.models import MusicEntry, RoundConfig
 from tests.qt_test_support import reap_widget
@@ -108,8 +109,8 @@ class RemoveDanceMenuI18nTest(_Menus):
         t = self.table(playlist={"Vorrunde": [[SONGS[0]]]},
                        dances=["LW"], rounds=rounds, dance_class="S",
                        play_cb=lambda *a: None, suggester=None,
-                       dynamic=True, capacity=[1])
-        row = next(iter(t._row_meta.song_rows()))
+                       grid=HeatGrid(dynamic=True, capacity=[1]))
+        row = next(iter(t.row_meta.song_rows()))
 
         opened = []
 

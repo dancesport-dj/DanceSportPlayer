@@ -27,8 +27,8 @@ ACTIVE_KEY = "audio_profile"
 MAIN = "Main"
 REHEARSAL = "Rehearsal"
 BUILTIN = (MAIN, REHEARSAL)
-_CUE = "cue"       # the 🎧 pre-listen source of "audio_outputs"
-_MUSIC = "music"
+CUE = "cue"       # the 🎧 pre-listen source of "audio_outputs"
+MUSIC = "music"
 
 
 def _stored(settings: dict) -> dict:
@@ -101,8 +101,8 @@ def ensure_builtin(settings: dict) -> bool:
         settings[OUTPUTS_KEY] = _outputs_of(stored[MAIN])
         added = True
     if REHEARSAL not in stored:
-        cue = outputs.get(_CUE)
-        stored[REHEARSAL] = {"outputs": ({_MUSIC: copy.deepcopy(cue)}
+        cue = outputs.get(CUE)
+        stored[REHEARSAL] = {"outputs": ({MUSIC: copy.deepcopy(cue)}
                                          if isinstance(cue, dict) and cue else {}),
                              "private": True}
         added = True

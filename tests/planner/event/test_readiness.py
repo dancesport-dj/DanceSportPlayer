@@ -71,6 +71,15 @@ class ReadinessTest(unittest.TestCase):
         self.assertEqual(f.level, FAIL)
         self.assertIn("Ω:", f.detail)
 
+    def test_a_missing_file_on_a_connected_drive_is_named_beside_the_unplugged_one(self):
+        # Review 12-07 F55: the drive line counted it in and hid its name.
+        unplugged = (Path("Ω:/tanzcds/standardcd/LW/Valse.mp3"), "LW")
+        gone = (self.dir / "Gone.mp3", "TG")
+        f = self.by_key(readiness_findings([unplugged, gone], _Cache(), {}))["files"]
+        self.assertEqual((f.level, f.count), (FAIL, 2))
+        self.assertIn("1 titles live there", f.detail)
+        self.assertIn("Gone", f.detail)
+
     def test_tracks_off_the_referenzpfad_are_yellow_like_the_path_fixer_says(self):
         """Marcel: the line said "every title is where the list says" while
         🧭 Fix paths reported 93 valid tracks not on the Referenzpfad."""
@@ -254,6 +263,80 @@ class DeskFindingsTest(unittest.TestCase):
 
     def test_power_nobody_can_tell_leaves_its_line_out(self):
         self.assertIsNone(readiness.power_finding(None))
+
+
+class KidsFindingTest(unittest.TestCase):
+    """🧒 A Kinder or Junioren round with a title not for kids, or one whose
+    lyrics nobody has checked yet."""
+
+    # ===== Acceptance criteria =====
+    def test_a_flagged_title_in_a_kids_round_is_yellow_and_named(self):
+        f = readiness.kids_finding(3, [Path("Rude Song.mp3")], [])
+        self.assertEqual((f.key, f.level, f.count), ("kids", WARN, 1))
+        self.assertIn("Rude Song", f.detail)
+
+    def test_maybe_and_not_for_kids_are_named_apart(self):
+        """Marcel 2026-12-07: "also maybe and not suited should be seperat in
+        the comment x titles not for kids"."""
+        rude, mild = Path("Rude Song.mp3"), Path("Mild Song.mp3")
+        f = readiness.kids_finding(3, [rude, mild], [], maybe=[mild])
+        not_for_kids, maybe = f.detail.split("\n")
+        self.assertIn("Rude Song", not_for_kids)
+        self.assertNotIn("Mild Song", not_for_kids)
+        self.assertIn("maybe", maybe)
+        self.assertIn("Mild Song", maybe)
+        self.assertEqual(f.count, 2)
+
+    def test_only_maybes_leave_the_not_for_kids_sentence_out(self):
+        mild = Path("Mild Song.mp3")
+        f = readiness.kids_finding(3, [mild], [], maybe=[mild])
+        self.assertTrue(f.detail.startswith("1 titles maybe not for kids"))
+
+    def test_titles_without_a_transcript_are_yellow_and_counted(self):
+        f = readiness.kids_finding(3, [], [Path("a.mp3"), Path("b.mp3")])
+        self.assertEqual((f.level, f.count), (WARN, 2))
+        self.assertIn("2 of 3", f.detail)
+
+    def test_clean_kids_rounds_are_green(self):
+        self.assertEqual(readiness.kids_finding(3, [], []).level, OK)
+
+    # ===== Coverage and null checks =====
+    def test_no_kids_round_leaves_the_line_out(self):
+        self.assertIsNone(readiness.kids_finding(0, [], []))
+
+
+class YouthFindingTest(unittest.TestCase):
+    """🧑 A Jugend round: the same check under its own label, since some
+    titles flagged not for kids suit 16-18 year olds."""
+
+    # ===== Acceptance criteria =====
+    def test_a_flagged_title_in_a_jugend_round_is_yellow_under_its_own_label(self):
+        f = readiness.youth_finding(3, [Path("Rude Song.mp3")], [])
+        self.assertEqual((f.key, f.level, f.count), ("youth", WARN, 1))
+        self.assertIn("Jugend", f.title)
+        self.assertIn("Rude Song", f.detail)
+        self.assertIn("check whether they fit", f.detail)
+
+    def test_a_maybe_in_a_jugend_round_is_named_on_its_own_line(self):
+        rude, mild = Path("Rude Song.mp3"), Path("Mild Song.mp3")
+        f = readiness.youth_finding(3, [rude, mild], [], maybe=[mild])
+        _flagged, maybe = f.detail.split("\n")
+        self.assertIn("maybe", maybe)
+        self.assertIn("Mild Song", maybe)
+        self.assertIn("check whether they fit", maybe)
+
+    def test_clean_jugend_rounds_are_green(self):
+        self.assertEqual(readiness.youth_finding(3, [], []).level, OK)
+
+    # ===== Core behavior =====
+    def test_titles_without_a_transcript_are_counted_as_for_kids(self):
+        f = readiness.youth_finding(3, [], [Path("a.mp3")])
+        self.assertEqual((f.level, f.count), (WARN, 1))
+        self.assertIn("1 of 3", f.detail)
+
+    # ===== Coverage and null checks =====
+    def test_no_jugend_round_leaves_the_line_out(self):
+        self.assertIsNone(readiness.youth_finding(0, [], []))
 
 
 if __name__ == "__main__":

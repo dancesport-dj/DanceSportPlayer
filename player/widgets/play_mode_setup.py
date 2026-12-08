@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
 )
 
 from planner import i18n
+from planner.playing.announce_style import AnnounceStyle
 from planner.playing.party_stop import PartyStop
 from planner.playing.play_sets import (
     LEN_MAX,
@@ -30,6 +31,7 @@ from planner.playing.play_sets import (
     XFADE_MIN_SECS,
     upgrade_xfade,
 )
+from planner.settings_defaults import setting
 from player.widgets.panel_parts import (
     ClickWheelDoubleSpinBox,
     ClickWheelSpinBox,
@@ -109,13 +111,14 @@ class PlayModeSetupMixin(PlayModePanelHost):
         # ones between its rungs, which −/+ can never reach.
         self.len_lbl.setCursor(Qt.CursorShape.IBeamCursor)
         self.len_lbl.mouseDoubleClickEvent = self._on_len_typed
-        self._len_edit: InlineEdit | None = None    # built on first use
+        self.len_edit: InlineEdit | None = None    # built on first use
+        self.len_edit_for: str | None = None    # set when it opens
         len_row.addWidget(self.len_lbl, stretch=1)
         len_row.addWidget(self.len_plus)
         # 🏆 Under the digits, the dance whose own length they show — so the
         # desk sees which length counts, and that −/+ moves that dance's.
-        self._dance_len: tuple[str, str, int] | None = None   # code, name, secs
-        self._plays_on = False   # 🥇 the title comes back up after its cut
+        self.dance_len: tuple[str, str, int] | None = None   # code, name, secs
+        self.plays_on = False   # 🥇 the title comes back up after its cut
         self.len_dance_lbl = QLabel("")
         self.len_dance_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         # Wraps: "Langsamer Walzer, 2. Zwischenrunde — …" on a 250px panel
@@ -126,8 +129,16 @@ class PlayModeSetupMixin(PlayModePanelHost):
             i18n.t("This dance has its own play length in the 🏆 tournament set\n"
                    "(⚙ Settings → 🎛 Playsets). − / + and typing change it there."))
         self.len_dance_lbl.hide()
+        # While one list plays and the panel is on another (a deck, the
+        # wishlist), everything it shows is that other list's: said in orange,
+        # so nobody turns a knob here expecting the music to follow.
+        self.not_playing_lbl = QLabel("")
+        self.not_playing_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.not_playing_lbl.setStyleSheet("color:#b8860b; font-weight:bold;")
+        self.not_playing_lbl.hide()
         len_col = QVBoxLayout()
         len_col.setSpacing(0)
+        len_col.addWidget(self.not_playing_lbl)
         len_col.addLayout(len_row)
         len_col.addWidget(self.len_dance_lbl)
         lyt.addWidget(row_box(len_col))
@@ -142,12 +153,12 @@ class PlayModeSetupMixin(PlayModePanelHost):
         self.fade_spin.setDecimals(1)
         self.fade_spin.setSingleStep(0.5)
         self.fade_spin.setSuffix(" s")
-        self.fade_spin.setValue(float(settings.get("fade_secs", 3)))
+        self.fade_spin.setValue(float(setting(settings, "fade_secs")))
         self.fade_spin.setToolTip("Volume ramps to 0 over the last N seconds,\n"
                                   "in steps of half a second")
         fade_row.addWidget(self.fade_spin)
         self.fade_inside_check = QCheckBox("within the length")
-        self.fade_inside_check.setChecked(bool(settings.get("fade_inside", True)))
+        self.fade_inside_check.setChecked(bool(setting(settings, "fade_inside")))
         self.fade_inside_check.setToolTip(
             "Ticked: the fade-out ends at the play length.\n"
             "Unticked: the title plays its full length, then fades out.")
@@ -171,7 +182,7 @@ class PlayModeSetupMixin(PlayModePanelHost):
             "(1st ≈ 0:45, 2nd ≈ 1:15).\n\n"
             "Off, a Paso Doble is an ordinary title: the play length cuts it\n"
             "and the fade takes it out, like every other dance.")
-        self.pd_check.setChecked(bool(settings.get("pd_highlight_stop", True)))
+        self.pd_check.setChecked(bool(setting(settings, "pd_highlight_stop")))
         lyt.addWidget(self.pd_check)
 
         # Everything in this box belongs to the switch: which highlight stops
@@ -187,14 +198,14 @@ class PlayModeSetupMixin(PlayModePanelHost):
         pd_row.addWidget(QLabel("Stop after highlight:"))
         self.pd_spin = ClickWheelSpinBox()
         self.pd_spin.setRange(1, 3)
-        self.pd_spin.setValue(max(1, min(3, int(settings.get("pd_highlight_n", 2)))))
+        self.pd_spin.setValue(max(1, min(3, int(setting(settings, "pd_highlight_n")))))
         self.pd_spin.setToolTip(
             "Which highlight ends the Paso Doble — usually the 2nd,\n"
             "in rare cases the 3rd.")
-        self._pd_spin_tip = self.pd_spin.toolTip()
+        self.pd_spin_tip = self.pd_spin.toolTip()
         # 🏆 The panel's own number while a round's pick shows in the spin
         # (`set_round_pd_n`), else None — the spin holds it itself.
-        self._pd_own_n: int | None = None
+        self.pd_own_n: int | None = None
         pd_row.addWidget(self.pd_spin)
         pd_row.addStretch(1)
         self.pd_sub_box.add(row_box(pd_row))
@@ -211,7 +222,7 @@ class PlayModeSetupMixin(PlayModePanelHost):
         self.pd_delay_spin.setRange(0, 60)
         self.pd_delay_spin.setSuffix(" s")
         self.pd_delay_spin.setValue(
-            max(0.0, min(60.0, float(settings.get("pd_start_delay", 0)))))
+            max(0.0, min(60.0, float(setting(settings, "pd_start_delay")))))
         self.pd_delay_spin.setToolTip(
             "Hold a Paso Doble back this long before the music starts, so the\n"
             "couples reach their position after the dance is called. Applies\n"
@@ -293,7 +304,7 @@ class PlayModeSetupMixin(PlayModePanelHost):
             "back on restores the announcement you had.\n\n"
             "Every playlist keeps its own answer: this is the one of the\n"
             "list last clicked, the same as the ⏭/✋ under that deck.")
-        self.advance_check.setChecked(bool(settings.get("auto_advance", True)))
+        self.advance_check.setChecked(bool(setting(settings, "auto_advance")))
         lyt.addWidget(self.advance_check)
 
         # Hangs off auto-advance: without it the last title is followed by
@@ -306,7 +317,7 @@ class PlayModeSetupMixin(PlayModePanelHost):
             "The 🏁 end of a round is untouched: that one happens between\n"
             "rounds, and still waits for the operator.\n\n"
             "Needs ⏭ auto-advance.")
-        self.repeat_check.setChecked(bool(settings.get("repeat_list", False)))
+        self.repeat_check.setChecked(bool(setting(settings, "repeat_list")))
         lyt.addWidget(self.repeat_check)
 
         self._add_stop_row(lyt, settings)
@@ -315,13 +326,13 @@ class PlayModeSetupMixin(PlayModePanelHost):
         # The caption IS the switch — unchecked, songs run back to back and the
         # configured time stays in the box for switching back.
         self.pause_check = Toggle("Pause between songs:")
-        self.pause_check.setChecked(bool(settings.get("pause_enabled", False)))
+        self.pause_check.setChecked(bool(setting(settings, "pause_enabled")))
         self.pause_check.toggled.connect(self._on_pause_on)
         pause_row.addWidget(self.pause_check)
         self.pause_spin = ClickWheelSpinBox()
         self.pause_spin.setRange(0, 120)
         self.pause_spin.setSuffix(" s")
-        self.pause_spin.setValue(int(settings.get("pause_secs", 15)))
+        self.pause_spin.setValue(int(setting(settings, "pause_secs")))
         self.pause_spin.setToolTip(
             "Time for the couples to change / catch breath before the next song")
         pause_row.addWidget(self.pause_spin)
@@ -339,7 +350,7 @@ class PlayModeSetupMixin(PlayModePanelHost):
         """⏹ When the music stops by itself. The rule is never read from the
         settings: it is set for one evening (see planner/playing/party_stop.py).
         Only how an "At …" time ends the title on air is."""
-        self._party_stop = PartyStop()
+        self.party_stop = PartyStop()
         stop_row = QHBoxLayout()
         stop_row.setSpacing(4)
         stop_row.addWidget(QLabel("⏹  Stop:"))
@@ -388,7 +399,7 @@ class PlayModeSetupMixin(PlayModePanelHost):
                           ("hybrid: fade if ≥ 1:30 played", "hybrid")):
             self.stop_at_mode_combo.addItem(text, key)
         at_mode = self.stop_at_mode_combo.findData(
-            settings.get("stop_at_mode", "end"))
+            setting(settings, "stop_at_mode"))
         self.stop_at_mode_combo.setCurrentIndex(max(0, at_mode))
         self.stop_at_mode_combo.setToolTip(
             "What the title playing at the time does:\n\n"
@@ -408,7 +419,7 @@ class PlayModeSetupMixin(PlayModePanelHost):
     def _add_closing_row(self, lyt, settings):
         """🌙 The title that plays once the planned stop has ended the music —
         a saved preference, like how an "At …" time ends the title."""
-        self._closing_song = str(settings.get("closing_song", "") or "")
+        self._closing_song = str(setting(settings, "closing_song") or "")
         closing_row = QHBoxLayout()
         closing_row.setSpacing(4)
         closing_row.addWidget(QLabel("🌙  Then:"))
@@ -442,11 +453,20 @@ class PlayModeSetupMixin(PlayModePanelHost):
         # In a folder of its own, so it leaves the panel with the pause.
         self.pause_sub_box = Rows()
         lyt.addWidget(self.pause_sub_box)
-        self.pause_hint_lbl = QLabel(i18n.t(
-            "🎶 Pause music: the cartwall's ▶ queue plays its 🎶 Background pads."))
+        self.pause_hint_lbl = QLabel()
         self.pause_hint_lbl.setStyleSheet("color:#555; font-style:italic;")
         self.pause_hint_lbl.setWordWrap(True)
         self.pause_sub_box.add(self.pause_hint_lbl)
+        self.set_pause_music_hint(wishlist=False)
+
+    def set_pause_music_hint(self, *, wishlist: bool):
+        """The grey line under the pause: a ⭐ wishlist's pauses stay silent
+        (Marcel: the 🎶 pause music belongs to the playlists and the 🎉
+        party list), every other list's are the cartwall's ▶ queue."""
+        self.pause_hint_lbl.setText(
+            i18n.t("🎶 Pause music: off for a wishlist, its pauses stay silent.")
+            if wishlist else
+            i18n.t("🎶 Pause music: the cartwall's ▶ queue plays its 🎶 Background pads."))
 
     def _add_xfade_row(self, lyt, settings):
         """🔀 The crossfade switch, its seconds, curve and picture."""
@@ -484,7 +504,7 @@ class PlayModeSetupMixin(PlayModePanelHost):
         curve_row = QHBoxLayout()
         curve_row.addSpacing(24)
         self.xfade_curves = CrossfadeCurveButton()
-        self.xfade_curves.set_curve(str(settings.get("xfade_curve", "equal")))
+        self.xfade_curves.set_curve(str(setting(settings, "xfade_curve")))
         curve_row.addWidget(self.xfade_curves)
         self.xfade_view = CrossfadeView()
         curve_row.addWidget(self.xfade_view)
@@ -511,11 +531,13 @@ class PlayModeSetupMixin(PlayModePanelHost):
             "is named as the title starts instead (\"Langsamer Walzer\") —\n"
             "over the first bars or before them, as ⚙ Settings → 🔊 Sound &\n"
             "player has it.")
-        self.announce_check.setChecked(bool(settings.get("announce_next", False)))
+        self.announce_check.setChecked(bool(setting(settings, "announce_next")))
         # What ✋ Manual switched off, so ⏭ Auto can put it back. Deliberately
         # not persisted: a session that ends in Manual starts in Manual, and
         # there is nothing left to restore.
-        self._announce_before_manual = False
+        self.announce_before_manual = False
+        # …and that of the lists not on the panel now, by list.
+        self.manual_memory_by_list = {}
         lyt.addWidget(self.announce_check)
 
         # What goes with the call: none of it is worth a line when nothing is
@@ -526,11 +548,7 @@ class PlayModeSetupMixin(PlayModePanelHost):
         # Voice, heat and where the call sits against the first bar are set
         # once per venue in ⚙ Settings; the panel only names them, the way
         # the play length names a dance's own length.
-        self._announce_voice = str(settings.get("announce_voice", "random"))
-        self._announce_heat = bool(settings.get("announce_heat", False))
-        self._announce_wait = bool(settings.get("announce_wait", False))
-        self._announce_lead = bool(settings.get("announce_lead", False))
-        self._announce_heat_only = bool(settings.get("announce_heat_only", False))
+        self.announce_style = AnnounceStyle.from_settings(settings)
         self.announce_style_lbl = FitLabel("")
         # Under the first word of the switch's caption, past its 🔈 — not
         # centred across the column.
@@ -556,11 +574,11 @@ class PlayModeSetupMixin(PlayModePanelHost):
             "each song's measured EBU R128 loudness is pulled towards a common\n"
             "target, so quiet old recordings and loud modern masters play at\n"
             "a similar level. Needs 📊 Analyze loudness (⚙ Settings) first.")
-        self.loudness_check.setChecked(bool(settings.get("loudness_eq", True)))
+        self.loudness_check.setChecked(bool(setting(settings, "loudness_eq")))
         # The box stays clickable so the user can always toggle their intent; whether
         # equalization is ACTUALLY applied is gated separately on `_loudness_available`
         # (set once measured loudness exists). Disabling it would trap a checked box.
-        self._loudness_available = False
+        self.loudness_available = False
         lyt.addWidget(self.loudness_check)
 
         # ── ▶️ What a double-click on a title in the deck does ──
@@ -572,7 +590,7 @@ class PlayModeSetupMixin(PlayModePanelHost):
             "starts it — what a heat wants, where the music begins when the\n"
             "couples are on the floor and not a moment earlier.\n\n"
             "Part of the play sets: off in every one of them until you switch it on.")
-        self.dblclick_check.setChecked(bool(settings.get("dblclick_plays", False)))
+        self.dblclick_check.setChecked(bool(setting(settings, "dblclick_plays")))
         lyt.addWidget(self.dblclick_check)
 
         # ── ↩ Pick a title up where it was left ──
@@ -584,7 +602,7 @@ class PlayModeSetupMixin(PlayModePanelHost):
             "seek bar and by ↩ mm:ss on its row.\n\n"
             "A title played to its end keeps no mark, and the marks are\n"
             "forgotten when the app closes.")
-        self.remember_check.setChecked(bool(settings.get("remember_pos", False)))
+        self.remember_check.setChecked(bool(setting(settings, "remember_pos")))
         lyt.addWidget(self.remember_check)
 
         lyt.addWidget(hsep())
@@ -673,7 +691,7 @@ class PlayModeSetupMixin(PlayModePanelHost):
         self.party_btn.toggled.connect(self._sync_set_toggle)
         self.training_btn.toggled.connect(self._sync_set_toggle)
         lyt.addWidget(self.set_toggle_btn)
-        self.set_single_set_button(settings.get("single_set_button", True) is not False)
+        self.set_single_set_button(setting(settings, "single_set_button") is not False)
 
     def _build_celebrate_btn(self, lyt):
         """🥇 Whether every title of the list on the panel plays on after the
@@ -695,16 +713,21 @@ class PlayModeSetupMixin(PlayModePanelHost):
 
     def _sync_celebrate_enabled(self):
         """🥇 Hidden with a play length of "full": there is no cut to play on
-        after, like the crossover rows that only show where they matter."""
+        after, like the crossover rows that only show where they matter.
+        Greyed out under ⏭ Auto: the pause and the next title follow each
+        title there, so it never plays on (see `_celebration_due`)."""
         btn = getattr(self, "celebrate_btn", None)
         if btn is None:
             return
         cut = self._shown_secs() != 0
         btn.setVisible(cut)
+        advance = getattr(self, "advance_check", None)
+        btn.setEnabled(advance is None or not advance.isChecked())
         btn.setToolTip(i18n.t(
             "Every title of this list plays on after the play length: the\n"
             "music comes back up while the couples celebrate.\n"
-            "Works only with a play length set, not with 'full'."))
+            "Works only with a play length set, not with 'full',\n"
+            "and only in ✋ Manual, not with ⏭ auto-advance."))
 
     def set_single_set_button(self, on: bool):
         """One toggle (the default) or the 🏆 / 🎉 pair, from ⚙ Settings."""
@@ -778,24 +801,13 @@ class PlayModeSetupMixin(PlayModePanelHost):
         self.timetable_btn.clicked.connect(self.timetableRequested.emit)
         pres_row.addWidget(self.timetable_btn)
         lyt.addWidget(row_box(pres_row))
-
-        # 📱 The phone remote: its server, its QR code, its log.
-        self.remote_btn = QPushButton("📱  Phone remote…")
-        self.remote_btn.setFixedHeight(26)
-        self.remote_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.remote_btn.setToolTip(
-            "Play, skip, fade and fire pads from a phone's browser on this\n"
-            "network — no app to install. Opens the window to start the\n"
-            "server, with a QR code that logs the phone in and a log of what\n"
-            "reached it.")
-        self.remote_btn.clicked.connect(self.remoteRequested.emit)
-        lyt.addWidget(self.remote_btn)
+        # 📱 The phone remote starts from ⚙ Settings only (Marcel 2026-11-30).
 
         # The monitor the presenter is wanted on, by name. It outlives an
         # unplug: the combo falls back to what is there, and goes back to
         # this one as soon as it is connected again.
-        self._screen_name = str(settings.get("presenter_screen_name", ""))
-        self._fill_screens(int(settings.get("presenter_screen", 0)))
+        self.screen_name = str(setting(settings, "presenter_screen_name"))
+        self.fill_screens(int(setting(settings, "presenter_screen")))
         self.presenter_screen_combo.currentIndexChanged.connect(
             self._on_screen_picked)
         self.presenter_screen_combo.currentIndexChanged.connect(
@@ -810,7 +822,7 @@ class PlayModeSetupMixin(PlayModePanelHost):
             app.screenRemoved.connect(self._on_screens_changed)
 
     def _on_screens_changed(self, _screen=None):
-        self._fill_screens()
+        self.fill_screens()
 
     def _setup_awake_and_countdown(self, lyt, settings):
         """☀ The screensaver hold and the live countdown."""
@@ -823,7 +835,7 @@ class PlayModeSetupMixin(PlayModePanelHost):
             "never from the speakers — so an hour of music with nobody touching\n"
             "the desk blanks the screen mid-heat, the beamer included. It goes\n"
             "back to its normal timeouts ten minutes after both have ended.")
-        self.awake_check.setChecked(bool(settings.get("keep_awake", True)))
+        self.awake_check.setChecked(bool(setting(settings, "keep_awake")))
         lyt.addWidget(self.awake_check)
 
         lyt.addWidget(hsep())
@@ -833,7 +845,7 @@ class PlayModeSetupMixin(PlayModePanelHost):
         self.countdown_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.countdown_lbl.setStyleSheet(
             "font-size:22px; font-family:Consolas,monospace; color:#444;")
-        self._countdown_text: str | None = None   # last set_countdown text
+        self.countdown_text: str | None = None   # last set_countdown text
         lyt.addWidget(self.countdown_lbl)
 
         lyt.addStretch(1)
@@ -851,8 +863,8 @@ class PlayModeSetupMixin(PlayModePanelHost):
         self.settings_btn.setToolTip(
             "Settings — app mode, library paths & analysis")
         self.settings_btn.clicked.connect(self.settingsRequested)
-        self._gear_box = QWidget()
-        glyt = QVBoxLayout(self._gear_box)
+        self.gear_box = QWidget()
+        glyt = QVBoxLayout(self.gear_box)
         glyt.setContentsMargins(0, 0, 0, 0)
         glyt.setSpacing(4)
         gear_row = QHBoxLayout()
@@ -860,17 +872,17 @@ class PlayModeSetupMixin(PlayModePanelHost):
         gear_row.addStretch(1)
         gear_row.addWidget(self.settings_btn)
         glyt.addLayout(gear_row)
-        self._gear_box.setVisible(False)
-        lyt.addWidget(self._gear_box)
+        self.gear_box.setVisible(False)
+        lyt.addWidget(self.gear_box)
 
     def _connect_signals(self, settings):
         """Every control's change reaches settingsChanged; initial sync."""
-        self._mark_on_focus = _MarkValueOnFocus(self)
+        self.mark_on_focus = _MarkValueOnFocus(self)
         for box in (self.fade_spin, self.pd_spin, self.pd_delay_spin,
                     self.pause_spin, self.stop_count_spin):
             # A typed value counts once entered, not with every digit on the way.
             box.setKeyboardTracking(False)
-            box.installEventFilter(self._mark_on_focus)
+            box.installEventFilter(self.mark_on_focus)
         self.fade_spin.valueChanged.connect(lambda _: self.settingsChanged.emit())
         self.fade_inside_check.toggled.connect(
             lambda _: self.settingsChanged.emit())
@@ -883,6 +895,7 @@ class PlayModeSetupMixin(PlayModePanelHost):
         self.pd_delay_spin.valueChanged.connect(
             lambda _: self.settingsChanged.emit())
         self.advance_check.toggled.connect(lambda _: self._sync_pause_row())
+        self.advance_check.toggled.connect(lambda _: self._sync_celebrate_enabled())
         self.advance_check.toggled.connect(lambda _: self.settingsChanged.emit())
         # `clicked`, not `toggled`: only a person switching to Manual means
         # "stop everything automatic". A play set or a restored setting sets

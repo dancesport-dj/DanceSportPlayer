@@ -18,7 +18,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QPushButton
 
 from gui.dialogs.similar_dialog import SimilarTracksDialog
-from tests.gui.test_similar_preview_stop import _RESULTS, _SOURCE
+from tests.gui.test_similar_preview_stop import RESULTS, SOURCE
 from tests.qt_test_support import reap_widget
 
 
@@ -26,7 +26,7 @@ class SimilarEnterKeyTest(unittest.TestCase):
 
     def setUp(self):
         self.picked = []
-        self.dlg = SimilarTracksDialog(_SOURCE, _RESULTS, None,
+        self.dlg = SimilarTracksDialog(SOURCE, RESULTS, None,
                                        pick_cb=self.picked.append)
         self.addCleanup(reap_widget, self.dlg)
         self.dlg.show()
@@ -43,7 +43,7 @@ class SimilarEnterKeyTest(unittest.TestCase):
             with self.subTest(key=key):
                 rejected.clear()
                 self.dlg.show()
-                self.dlg._table.setCurrentCell(1, 0)     # a row Enter would take
+                self.dlg.table.setCurrentCell(1, 0)     # a row Enter would take
                 cancel = self.button("Cancel")
                 cancel.setFocus()
                 QApplication.processEvents()
@@ -56,28 +56,28 @@ class SimilarEnterKeyTest(unittest.TestCase):
         # Hear it with ▶, then Enter: a clicked button holds the focus on
         # Windows, and Enter must still take the row, not stop the preview.
         played = []
-        dlg = SimilarTracksDialog(_SOURCE, _RESULTS, None, play_cb=played.append,
+        dlg = SimilarTracksDialog(SOURCE, RESULTS, None, play_cb=played.append,
                                   pick_cb=self.picked.append)
         self.addCleanup(reap_widget, dlg)
         dlg.show()
         dlg.activateWindow()
         QApplication.processEvents()
-        dlg._table.setCurrentCell(1, 1)
-        play = dlg._table.cellWidget(1, 0)
+        dlg.table.setCurrentCell(1, 1)
+        play = dlg.table.cellWidget(1, 0)
         play.setFocus()
         play.click()
         QApplication.processEvents()
         QTest.keyClick(play, Qt.Key.Key_Return)
         QApplication.processEvents()
-        self.assertEqual(self.picked, [_RESULTS[1][1]])
+        self.assertEqual(self.picked, [RESULTS[1][1]])
 
     def test_enter_in_the_table_takes_the_selected_row(self):
-        self.dlg._table.setCurrentCell(1, 0)
-        self.dlg._table.setFocus()
+        self.dlg.table.setCurrentCell(1, 0)
+        self.dlg.table.setFocus()
         QApplication.processEvents()
-        QTest.keyClick(self.dlg._table, Qt.Key.Key_Return)
+        QTest.keyClick(self.dlg.table, Qt.Key.Key_Return)
         QApplication.processEvents()
-        self.assertEqual(self.picked, [_RESULTS[1][1]])
+        self.assertEqual(self.picked, [RESULTS[1][1]])
 
 
 if __name__ == "__main__":

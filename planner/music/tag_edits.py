@@ -3,7 +3,7 @@ markers and the Custom field — and, from the editor's database mode, the title
 artist, album, year, genre and comment the app shows (DB_FIELDS).
 
 They live in the `tag_edits` table, keyed by the content fingerprint like every
-other per-track row (so `AudioCache.reattach_retagged` carries them over when the
+other per-track row (so `AudioCache._reattach_retagged` carries them over when the
 file is re-tagged), and they WIN over what the file's own tags say. The file is
 only written when asked to.
 
@@ -19,13 +19,13 @@ import json
 from typing import Any
 
 from planner.models import GENRE_TO_DANCE, OTHER_GENRE_LABELS, fold_text
-from planner.music.db import _db
+from planner.music.db import db
 
 DB_FIELDS = ("title", "tag_artist", "tag_album", "year", "genre", "tag_comment")
 EDIT_FIELDS = ("rating", "classes_ok", "is_instrumental", "comment_tags", "custom",
                *DB_FIELDS)
-_LIST_FIELDS = ("classes_ok", "comment_tags")
-_TEXT_FIELDS = ("custom", "title", "tag_artist", "tag_album", "genre", "tag_comment")
+LIST_FIELDS = ("classes_ok", "comment_tags")
+TEXT_FIELDS = ("custom", "title", "tag_artist", "tag_album", "genre", "tag_comment")
 
 def genre_parts(text) -> tuple:
     """(dance, other_genre) a genre tag reading `text` gives: a dance
@@ -50,21 +50,21 @@ def genre_label(dance, other) -> str:
 def _pack(field: str, value):
     if value is None:
         return None
-    if field in _LIST_FIELDS:
+    if field in LIST_FIELDS:
         return json.dumps(list(value), ensure_ascii=False)
     if field == "is_instrumental":
         return 1 if value else 0
-    if field in _TEXT_FIELDS:
+    if field in TEXT_FIELDS:
         return str(value)
     return int(value)
 
 
 def _unpack(row) -> dict:
-    out = {}
+    out: dict[str, Any] = {}
     for field, raw in zip(EDIT_FIELDS, row, strict=True):
         if raw is None:
             continue
-        if field in _LIST_FIELDS:
+        if field in LIST_FIELDS:
             try:
                 value = json.loads(raw)
             except (TypeError, ValueError):
@@ -80,14 +80,14 @@ def _unpack(row) -> dict:
 
 def load_all() -> dict[str, dict]:
     """Every edit: {fingerprint: {field: value}}."""
-    rows = _db().execute(
+    rows = db().execute(
         f"SELECT fp, {', '.join(EDIT_FIELDS)} FROM tag_edits").fetchall()  # nosec B608: constant names
     return {r[0]: e for r in rows if (e := _unpack(r[1:]))}
 
 
 def load(fp: str) -> dict:
     """The edit for one fingerprint ({} when the track has none)."""
-    row = _db().execute(
+    row = db().execute(
         f"SELECT {', '.join(EDIT_FIELDS)} FROM tag_edits WHERE fp = ?", (fp,)).fetchone()  # nosec B608: constant names
     return _unpack(row) if row else {}
 
@@ -100,7 +100,7 @@ def save(fp: str, changes: dict) -> dict:
         raise ValueError(f"not an editable tag field: {sorted(unknown)}")
     edit = {**load(fp), **changes}
     edit = {k: v for k, v in edit.items() if v is not None}
-    conn = _db()
+    conn = db()
     if not edit:
         conn.execute("DELETE FROM tag_edits WHERE fp = ?", (fp,))
         return {}
@@ -134,7 +134,7 @@ def same_value(field: str, a, b) -> bool:
         return bool(a) == bool(b)
     if field == "genre":
         return genre_parts(a) == genre_parts(b)
-    if field in _TEXT_FIELDS:
+    if field in TEXT_FIELDS:
         return (a or "") == (b or "")
     return list(a or ()) == list(b or ())
 

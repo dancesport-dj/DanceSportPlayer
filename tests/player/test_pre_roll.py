@@ -56,12 +56,12 @@ class PreRollTest(unittest.TestCase):
 
     def test_a_resume_mark_wins(self):
         w = self._win()
-        w._resume_seek_ms = 63_000
+        w.resume_seek_ms = 63_000
         self.assertEqual(w._pre_roll_ms_for(TRACK), 0)
 
     def test_a_crossfade_title_is_already_running(self):
         w = self._win()
-        w._between.xfade.state = "fading"
+        w._between.xfade.fading = True
         w._between.xfade.incoming = TRACK
         self.assertEqual(w._pre_roll_ms_for(TRACK), 0)
 
@@ -73,7 +73,7 @@ class PreRollTest(unittest.TestCase):
         w = self._win()
         w._playback.pre_roll_ms = 5000
         w._on_media_status(QMediaPlayer.MediaStatus.LoadingMedia)
-        self.assertEqual(w._player.seeks, [])
+        self.assertEqual(w.player.seeks, [])
         self.assertEqual(w._playback.pre_roll_ms, 5000)
 
     def test_open_media_seeks_once_and_the_length_ignores_it(self):
@@ -87,7 +87,7 @@ class PreRollTest(unittest.TestCase):
         w._playback.pre_roll_ms = 5000
         w._on_media_status(QMediaPlayer.MediaStatus.LoadedMedia)
         w._on_media_status(QMediaPlayer.MediaStatus.BufferedMedia)
-        self.assertEqual(w._player.seeks, [5000])
+        self.assertEqual(w.player.seeks, [5000])
         self.assertEqual(w._playback.offset_ms, 5000)
         self.assertEqual(w._playback.pre_roll_ms, 0)
         self.assertEqual(synced, [5000])   # the ⏳ marker moves on with it
@@ -108,20 +108,20 @@ class PreRollSettingDialogTest(unittest.TestCase):
 
     def test_off_by_default(self):
         dlg = self._dialog({})
-        self.assertEqual(dlg._pre_roll_spin.value(), 0)
+        self.assertEqual(dlg.pre_roll_spin.value(), 0)
         self.assertEqual(dlg.values()["pre_roll_secs"], 0)
 
     def test_the_pick_is_saved(self):
         dlg = self._dialog({"pre_roll_secs": 3})
-        self.assertEqual(dlg._pre_roll_spin.value(), 3)
-        dlg._pre_roll_spin.setValue(8)
+        self.assertEqual(dlg.pre_roll_spin.value(), 3)
+        dlg.pre_roll_spin.setValue(8)
         self.assertEqual(dlg.values()["pre_roll_secs"], 8)
 
     def test_its_text_is_translated(self):
         from planner.i18n.lang_de import CATALOG
         dlg = self._dialog({})
-        for text in (dlg._pre_roll_spin.toolTip(),
-                     dlg._pre_roll_spin.specialValueText(),
+        for text in (dlg.pre_roll_spin.toolTip(),
+                     dlg.pre_roll_spin.specialValueText(),
                      "⏩  Start each title this far in:"):
             with self.subTest(text=text[:20]):
                 self.assertIn(text, CATALOG)

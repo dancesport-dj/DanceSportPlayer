@@ -18,13 +18,13 @@ from shared.appearance.presenter_theme import (
 )
 from tests.qt_test_support import qapp, reap_widget
 
-_STATE = ("LW", "Titel", ("00:10", "− 02:00", False, 0.1),
+STATE = ("LW", "Titel", ("00:10", "− 02:00", False, 0.1),
           [("TG", "Zweiter")], ("", ""))
 
 
 def _presenter():
     from player.presenter.presenter import PresenterWindow
-    return PresenterWindow(lambda: _STATE)
+    return PresenterWindow(lambda: STATE)
 
 
 class ThemeDataTest(unittest.TestCase):
@@ -78,7 +78,7 @@ class PresenterThemeTest(unittest.TestCase):
     def test_starts_on_the_default_theme(self):
         w = _presenter()
         self.addCleanup(reap_widget, w)
-        self.assertEqual(w.theme_key(), DEFAULT_KEY)
+        self.assertEqual(w.theme.key, DEFAULT_KEY)
         self.assertIn("#000000", w.styleSheet())
 
     def test_switch_repaints_every_registered_widget(self):
@@ -86,7 +86,7 @@ class PresenterThemeTest(unittest.TestCase):
         self.addCleanup(reap_widget, w)
         w.set_theme("light")
         t = theme_for("light")
-        self.assertEqual(w.theme_key(), "light")
+        self.assertEqual(w.theme.key, "light")
         self.assertIn(t.bg, w.styleSheet())
         # The lines, the headers and the hairlines all moved with it.
         self.assertIn(t.hero, w.dance_lbl.styleSheet())
@@ -113,7 +113,7 @@ class PresenterThemeTest(unittest.TestCase):
         self.addCleanup(reap_widget, w)
         w.set_theme("light")
         t = theme_for("light")
-        w._blink_on = False
+        w.blink_on = False
         w._blink_left()          # → on, so the end colour
         self.assertIn(t.end, w.left_lbl.styleSheet())
         w._blink_left()          # → off again
@@ -125,7 +125,7 @@ class PresenterThemeTest(unittest.TestCase):
         w.set_theme("light")
         w.set_theme(DEFAULT_KEY)
         self.assertIn("#000000", w.styleSheet())
-        self.assertEqual(w.dance_lbl.font().family(), w._base_family)
+        self.assertEqual(w.dance_lbl.font().family(), w.base_family)
 
 
 if __name__ == "__main__":

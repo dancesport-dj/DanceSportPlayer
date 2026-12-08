@@ -49,10 +49,10 @@ def parse_stop_time(text: str) -> tuple[int, int] | None:
         hour, minute = text, "0"
     if not (hour.isascii() and hour.isdigit() and minute.isascii() and minute.isdigit()):
         return None
-    hour, minute = int(hour), int(minute)
-    if hour > 23 or minute > 59 or len(str(int(minute))) > 2:
+    hours, minutes = int(hour), int(minute)
+    if hours > 23 or minutes > 59 or len(str(minutes)) > 2:
         return None
-    return hour, minute
+    return hours, minutes
 
 
 class PartyStop:

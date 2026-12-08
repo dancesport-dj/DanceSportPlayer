@@ -27,7 +27,7 @@ from player.audio.playback_state import PlaybackState
 from player.window.main_load import TrackLoadMixin
 from tests.qt_test_support import reap_widget
 
-_app = QApplication.instance() or QApplication(sys.argv)
+app = QApplication.instance() or QApplication(sys.argv)
 
 FOREIGN = r"\\evil-host\share\x.mp3"
 
@@ -69,7 +69,7 @@ class NextSongRowTest(unittest.TestCase):
         self.addCleanup(reap_widget, win)
         table = PlaylistTable()
         QVBoxLayout(win).addWidget(table)
-        table._row_meta = [SimpleNamespace(entry=SimpleNamespace(path=p))
+        table.row_meta = [SimpleNamespace(entry=SimpleNamespace(path=p))
                            for p in paths]
         return table
 

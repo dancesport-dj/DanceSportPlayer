@@ -13,14 +13,8 @@ from hypothesis import example, given, settings
 from hypothesis import strategies as st
 from mutagen.id3 import ID3, POPM
 
-from planner.music.parsing import (
-    WMP_POPM_EMAIL,
-    norm_title,
-    popm_stars,
-    song_title_key_of_stem,
-    stars_popm,
-    stem_key,
-)
+from planner.music.parsing import WMP_POPM_EMAIL, popm_stars, stars_popm
+from planner.music.song_titles import norm_title, song_title_key_of_stem, stem_key
 
 text = st.text(st.characters(exclude_categories=("Cs",)), max_size=40)
 
@@ -36,6 +30,7 @@ class NormTitleTest(unittest.TestCase):
     @settings(max_examples=500)
     @given(text)
     @example("25℃")   # NFKD turns ℃ into °C: an upper-case letter after the lower()
+    @example("\U00010783")   # NFKD turns the modifier letter into æ, which has no decomposition
     def test_a_normalised_title_is_a_fixed_point(self, s):
         once = norm_title(s)
         self.assertEqual(norm_title(once), once)
@@ -50,6 +45,7 @@ class NormTitleTest(unittest.TestCase):
 class SongTitleKeyTest(unittest.TestCase):
     @settings(max_examples=300)
     @given(text)
+    @example("\U00010783")   # found by hypothesis: the key came back as æ, not ae
     def test_a_song_key_is_already_normalised(self, stem):
         key = song_title_key_of_stem(stem)
         self.assertEqual(norm_title(key), key)

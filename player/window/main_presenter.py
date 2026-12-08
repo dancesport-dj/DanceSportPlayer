@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 from PySide6.QtWidgets import QDialog
 
 from planner import i18n
+from planner.settings_defaults import setting
 from planner.terms import dance_name, hall_language
 from player.audio.mix import desk_duck_pct
 from player.presenter.presenter import PAUSE_TEXT, PresenterWindow
@@ -33,7 +34,7 @@ log = logging.getLogger("dancesport.gui.player")
 
 # 🖥 From this many seconds left, the presenter screen blinks the remaining
 # time red — long enough for the floor to finish the figure they are in.
-_ENDING_AT = 12.0
+ENDING_AT = 12.0
 
 
 def _mmss(secs: float) -> str:
@@ -48,38 +49,38 @@ class PresenterMixin(MainWindowHost):
     def _toggle_presenter(self, on: bool):
         """🖥 Presenter: open (or close) the hall-sized second screen showing
         the running title, its dance and what comes next."""
-        self._presenter_lost = None     # a hand on the toggle decides from here
+        self.presenter_lost = None     # a hand on the toggle decides from here
         if not on:
-            if self._presenter is not None:
-                self._presenter.close()
+            if self.presenter is not None:
+                self.presenter.close()
             return
-        if self._presenter is None:
-            self._presenter = PresenterWindow(self._presenter_state, self)
-            self._presenter.closed.connect(self._on_presenter_closed)
+        if self.presenter is None:
+            self.presenter = PresenterWindow(self.presenter_state, self)
+            self.presenter.closed.connect(self._on_presenter_closed)
             # 🎛 The optional transport on the screen itself, for the desk that
             # drives the presenter machine — same actions as the player card.
-            self._presenter.playing_cb = self._is_player_running
-            self._presenter.prevRequested.connect(lambda: self._preview_skip(-1))
-            self._presenter.playPauseRequested.connect(self._presenter_play_pause)
-            self._presenter.nextRequested.connect(self._on_player_next)
-            self._presenter.breakRequested.connect(self._on_to_pause)
-            self._presenter.duckPressed.connect(self._cycle_desk_duck)
-            self._presenter.controlsToggled.connect(self._on_presenter_controls)
-            self._presenter.lastToggled.connect(self._on_presenter_last)
-            self._presenter.set_controls_shown(
-                bool(self._settings.get("presenter_controls", False)))
-            self._presenter.set_last_played_shown(
-                bool(self._settings.get("presenter_last_played", False)))
-            self._presenter.set_theme(self._settings.get("presenter_theme", ""))
-            self._presenter.timetableRequested.connect(self._edit_timetable)
-            self._presenter.set_timetable(load_timetable())
-            self._presenter.set_now_offset(self._now_offset)
-            self._presenter.set_ducked(self._mix.desk != 1.0, self._mix.desk_muted)
-            self._presenter.set_duck_level(desk_duck_pct(self._settings))
-            guests = getattr(self, "_guests", None)
+            self.presenter.playing_cb = self._is_player_running
+            self.presenter.prevRequested.connect(lambda: self._preview_skip(-1))
+            self.presenter.playPauseRequested.connect(self._presenter_play_pause)
+            self.presenter.nextRequested.connect(self._on_player_next)
+            self.presenter.breakRequested.connect(self._on_to_pause)
+            self.presenter.duckPressed.connect(self._cycle_desk_duck)
+            self.presenter.controlsToggled.connect(self._on_presenter_controls)
+            self.presenter.lastToggled.connect(self._on_presenter_last)
+            self.presenter.set_controls_shown(
+                bool(setting(self._settings, "presenter_controls")))
+            self.presenter.set_last_played_shown(
+                bool(setting(self._settings, "presenter_last_played")))
+            self.presenter.set_theme(setting(self._settings, "presenter_theme"))
+            self.presenter.timetableRequested.connect(self._edit_timetable)
+            self.presenter.set_timetable(load_timetable())
+            self.presenter.set_now_offset(self.now_offset)
+            self.presenter.set_ducked(self._mix.desk != 1.0, self._mix.desk_muted)
+            self.presenter.set_duck_level(desk_duck_pct(self._settings))
+            guests = getattr(self, "guests", None)
             if guests is not None:   # 📨 open guest requests show their code
                 guests.sync_presenter()
-        self._presenter.show_on_screen(self._play_panel.presenter_screen())
+        self.presenter.show_on_screen(self.play_panel.presenter_screen())
         self._refresh_wake_lock()
 
     def _presenter_play_pause(self):
@@ -97,9 +98,13 @@ class PresenterMixin(MainWindowHost):
         save_settings(self._settings)
 
     def _on_presenter_closed(self):
-        """The window can also go away via Esc or its ✕ — un-press the button."""
-        self._presenter = None
-        self._play_panel.set_presenter_on(False)
+        """The window can also go away via Esc or its ✕ — un-press the button.
+        A child of this window, a closed one would only hide: it is let go,
+        or every reopen would leave one more behind."""
+        if self.presenter is not None:
+            self.presenter.deleteLater()
+        self.presenter = None
+        self.play_panel.set_presenter_on(False)
         self._refresh_wake_lock()
 
     def _edit_timetable(self):
@@ -108,7 +113,7 @@ class PresenterMixin(MainWindowHost):
         no time to close and reopen it."""
         from player.presenter.timetable_dialog import TimetableDialog
         dlg = TimetableDialog(load_timetable() if has_saved_timetable() else None, self,
-                              now_offset=self._now_offset)
+                              now_offset=self.now_offset)
         dlg.changed.connect(lambda: self._preview_timetable(dlg))
         if dlg.exec() != QDialog.DialogCode.Accepted:
             # Everything typed went onto the screen as it was typed, so a
@@ -119,13 +124,13 @@ class PresenterMixin(MainWindowHost):
         save_timetable(table)
         # The clock the page runs on is not part of the programme and is not
         # saved with it — it belongs to this one evening.
-        self._now_offset = dlg.now_offset()
-        if self._presenter is not None:
-            self._presenter.set_timetable(table)
-            self._presenter.set_now_offset(self._now_offset)
+        self.now_offset = dlg.now_offset()
+        if self.presenter is not None:
+            self.presenter.set_timetable(table)
+            self.presenter.set_now_offset(self.now_offset)
         shifted = ""
-        if self._now_offset is not None:
-            at = datetime.now() + self._now_offset
+        if self.now_offset is not None:
+            at = datetime.now() + self.now_offset
             shifted = i18n.t(", running at %s") % at.strftime("%H:%M")
         show_toast(self, i18n.t("🕒  Timetable saved — %d entries") % len(table.entries)
                     + (i18n.t(", fading every %ss") % table.rotate_secs
@@ -136,26 +141,26 @@ class PresenterMixin(MainWindowHost):
         is still open — the hall is the only place it can really be judged, and
         walking back to the desk to save between every line is not a thing
         anybody does on the night. `dlg` None puts the saved one back."""
-        if self._presenter is None:
+        if self.presenter is None:
             return
         if dlg is None:
-            self._presenter.set_timetable(load_timetable())
-            self._presenter.set_now_offset(self._now_offset)
+            self.presenter.set_timetable(load_timetable())
+            self.presenter.set_now_offset(self.now_offset)
         else:
-            self._presenter.set_timetable(dlg.timetable())
-            self._presenter.set_now_offset(dlg.now_offset())
+            self.presenter.set_timetable(dlg.timetable())
+            self.presenter.set_now_offset(dlg.now_offset())
 
     def _theme_presenter(self, key: str):
         """Another palette picked in ⚙ Settings → 🎨 Look: repaint an open
         presenter screen in it. The settings dialog has saved it already."""
-        if self._presenter is not None:
-            self._presenter.set_theme(key)
+        if self.presenter is not None:
+            self.presenter.set_theme(key)
 
     def _move_presenter(self, index: int):
         """Another monitor picked: move an open presenter screen over, and
         remember the choice for the next time it's opened."""
-        if self._presenter is not None:
-            self._presenter.show_on_screen(index)
+        if self.presenter is not None:
+            self.presenter.show_on_screen(index)
         self._save_play_settings()
 
     def _on_screen_removed(self, screen):
@@ -163,15 +168,15 @@ class PresenterMixin(MainWindowHost):
         than left to Windows, which drops a full-screen window onto the desk's
         own screen — over the controls, mid-heat. It comes back with that
         monitor (`_on_screen_added`): a knocked cable is not a decision."""
-        if self._presenter is None:
+        if self.presenter is None:
             return
-        on = self._presenter.screen()
+        on = self.presenter.screen()
         # The screen itself, not its name: on macOS the name is the model, so
         # two identical monitors share it.
         if on is None or on is not screen:
             return
-        self._play_panel.set_presenter_on(False)   # → _toggle_presenter closes it
-        self._presenter_lost = screen.name()
+        self.play_panel.set_presenter_on(False)   # → _toggle_presenter closes it
+        self.presenter_lost = screen.name()
         log.warning("🖥 The presenter's screen was disconnected\n"
                     "screen: %s", screen.name())
         self.statusBar().showMessage(
@@ -180,18 +185,18 @@ class PresenterMixin(MainWindowHost):
 
     def _on_screen_added(self, screen):
         """The monitor a presenter was closed for is back: put it up again."""
-        if not self._presenter_lost or screen.name() != self._presenter_lost:
+        if not self.presenter_lost or screen.name() != self.presenter_lost:
             return
-        self._presenter_lost = None
-        if self._presenter is not None:
+        self.presenter_lost = None
+        if self.presenter is not None:
             return      # opened again by hand in the meantime
-        self._play_panel._fill_screens()   # the panel's own refill may come later
-        self._play_panel.set_presenter_on(True)
+        self.play_panel.fill_screens()   # the panel's own refill may come later
+        self.play_panel.set_presenter_on(True)
 
     @staticmethod
     def _row_dance_name(table: PlaylistTable, row: int) -> str:
         """Spelled-out dance of a grid row ('LW' → 'Langsamer Walzer')."""
-        meta = table._row_meta.at(row)
+        meta = table.row_meta.at(row)
         code = meta.dance if meta is not None else ""
         return dance_name(code, code)
 
@@ -204,7 +209,7 @@ class PresenterMixin(MainWindowHost):
         a real one, so `_between.shown` is what the desk decided, not the clock."""
         return self._between.pending is not None and self._between.shown
 
-    def _presenter_upcoming(self, count: int) -> list[tuple[str, str]]:
+    def presenter_upcoming(self, count: int) -> list[tuple[str, str]]:
         """(dance, title) of the next `count` songs after the running one."""
         return [(self._row_dance_name(table, row), path.stem)
                 for table, row, path in self._upcoming_rows(count)]
@@ -216,8 +221,8 @@ class PresenterMixin(MainWindowHost):
         out: list = []
         table = None
         for t in self._deckset.all_tables:
-            if t._current_play_row >= 0:
-                table, row = t, t._current_play_row
+            if t.current_play_row >= 0:
+                table, row = t, t.current_play_row
                 break
         if table is None:
             nxt = live_target(self._between.pending)
@@ -252,9 +257,9 @@ class PresenterMixin(MainWindowHost):
                     self._playback.path.stem)
         table, row = self._playing_row()
         if (table is not None and table.next_song_row(row, -1)[0] < 0
-                and (self._deckset.deck_count <= 1 or table._warmup)):
+                and (self._deckset.deck_count <= 1 or table.warmup)):
             return "", ""
-        return self._last_played or ("", "")
+        return self.last_played or ("", "")
 
     def _presenter_times(self) -> tuple[str, str, bool, float]:
         """(played, left, ending, fraction) of the running title — '▶ 01:39' /
@@ -274,33 +279,25 @@ class PresenterMixin(MainWindowHost):
             return "", "", False, 0.0
         _rate, played, left = span
         total = played + left
-        return (f"▶  {_mmss(played)}", f"−  {_mmss(left)}", left <= _ENDING_AT,
+        return (f"▶  {_mmss(played)}", f"−  {_mmss(left)}", left <= ENDING_AT,
                 played / total if total > 0 else 0.0)
 
     def _presenter_span(self) -> tuple[float, float, float] | None:
         """(rate, played, left) in floor seconds of the title the presenter's
         bar runs against, or None when no title is up."""
-        if self._player is None or self._playback.path is None:
+        if self.player is None or self._playback.path is None:
             return None
-        rate = max(0.01, self._player.playbackRate())
-        pos = self._player.position() / 1000.0
-        played = audible_played_secs(self._player.position(),
+        rate = max(0.01, self.player.playbackRate())
+        pos = self.player.position() / 1000.0
+        played = audible_played_secs(self.player.position(),
                                      self._playback.offset_ms, rate,
                                      self._playback.tempo_shift_secs)
-        left = None
-        if self._celebrating():
-            pass    # 🥇 past its cut the title plays on to the file's end
-        elif self._pd_runs_to_its_highlight():
-            if self._pd_stop_at is not None:
-                left = (self._pd_stop_at - pos) / rate
-        elif self._play_limit_secs() > 0:
-            left = self._play_end_secs() - played
-            # 🔇 Dead air before the cut ends the song there (as the big player says).
-            sil_ms = self._silence_stop_ms()
-            if sil_ms is not None:
-                left = min(left, (sil_ms / 1000.0 - pos) / rate)
-        if left is None:
-            dur = self._player.duration() / 1000.0
+        # Where the big player's countdown ends, read the same way.
+        end_ms = self._title_end().end_ms
+        if end_ms is not None:
+            left = (end_ms / 1000.0 - pos) / rate
+        else:
+            dur = self.player.duration() / 1000.0
             left = (dur - pos) / rate if dur > 0 else 0.0
         return rate, played, max(0.0, left)
 
@@ -311,11 +308,11 @@ class PresenterMixin(MainWindowHost):
         if self._between.pending is not None:
             return
         span = self._presenter_span()
-        if span is None or self._player is None:
+        if span is None or self.player is None:
             return
         rate, played, left = span
         heard = max(0.0, min(1.0, fraction)) * (played + left)
-        self._player.setPosition(int(round(
+        self.player.setPosition(int(round(
             self._playback.offset_ms + (heard - self._playback.tempo_shift_secs) * rate * 1000)))
 
     def _presenter_heat_suffix(self) -> str:
@@ -338,7 +335,7 @@ class PresenterMixin(MainWindowHost):
             text = i18n.translate("Heat %d", hall_language()) % int(number.group())
         return f" · {text}"
 
-    def _presenter_state(self) -> tuple[str, str, tuple[str, str, bool, float],
+    def presenter_state(self) -> tuple[str, str, tuple[str, str, bool, float],
                                         list[tuple[str, str]], tuple[str, str]]:
         """What the presenter screen shows: (dance, title, times, next songs,
         last played)."""
@@ -356,4 +353,4 @@ class PresenterMixin(MainWindowHost):
         else:
             now = ("", "")
         return (now[0], now[1], self._presenter_times(),
-                self._presenter_upcoming(3), self._presenter_last())
+                self.presenter_upcoming(3), self._presenter_last())

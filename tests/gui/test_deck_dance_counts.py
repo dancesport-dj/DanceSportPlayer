@@ -20,15 +20,16 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 
-from dancesport_planner import MusicEntry, MusicLibrary
-from gui.window.main_decks import dance_counts_line
+from gui.window.main_deck_box import dance_counts_line
+from planner.models import MusicEntry
+from planner.music.library import MusicLibrary
 from tests.qt_test_support import reap_widget, stub_window_startup
 
-_MUSIC = Path(tempfile.mkdtemp(prefix="dp_dance_counts_music_"))
+MUSIC = Path(tempfile.mkdtemp(prefix="dp_dance_counts_music_"))
 
 
 def _entry(name, dance=None, other_genre=None, duration=180):
-    path = _MUSIC / f"{name}.mp3"
+    path = MUSIC / f"{name}.mp3"
     path.touch()
     return MusicEntry(path=path, title=name, dance=dance, other_genre=other_genre,
                       duration=duration)
@@ -79,9 +80,9 @@ class BadgeTest(unittest.TestCase):
 
     def setUp(self):
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()
+        self.win.loading_dlg.accept()
         self.addCleanup(reap_widget, self.win)
-        self.win._library.lib = MusicLibrary()
+        self.win.library.lib = MusicLibrary()
         self.table = self.win._deckset.tableB
         self.table.load_player_list(
             [_entry("c1", "CC"), _entry("r1", "RB"), _entry("c2", "CC")],

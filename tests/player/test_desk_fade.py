@@ -6,6 +6,7 @@ setting (⚙ Settings ▸ Sound & player), 0.3 s by default; 0 keeps the old cut
 Run:  .venv\\Scripts\\python.exe -m unittest tests.player.test_desk_fade -v
 """
 import unittest
+from unittest import mock
 
 from PySide6.QtWidgets import QApplication
 
@@ -14,6 +15,7 @@ from player.audio.mix import (
     OutputMix,
     desk_fade_ms,
 )
+from player.window import main_audio
 from tests.qt_test_support import reap_widget
 
 
@@ -167,8 +169,8 @@ class WindowTest(unittest.TestCase):
                 self._settings = {}
                 self._mix = OutputMix()
                 self._mix.set_desk_fade(300)
-                self._ramp_timer = _Timer()
-                self._big_player = self._preview = self._presenter = None
+                self.ramp_timer = _Timer()
+                self._big_player = self.preview = self.presenter = None
 
             def _apply_volume(self):
                 pass
@@ -177,21 +179,21 @@ class WindowTest(unittest.TestCase):
     def test_the_desk_mute_walks_down_and_the_timer_stops(self):
         d = self.desk()
         d._set_desk_mute(True)
-        self.assertTrue(d._ramp_timer.running)
-        while d._ramp_timer.running:
+        self.assertTrue(d.ramp_timer.running)
+        while d.ramp_timer.running:
             d._step_volume_ramp()
         self.assertEqual(d._mix.deck(), 0.0)
 
     def test_the_duck_walks_too(self):
         d = self.desk()
         d._set_desk_duck(True)
-        self.assertTrue(d._ramp_timer.running)
+        self.assertTrue(d.ramp_timer.running)
 
     def test_the_cartwall_mute_walks_too(self):
         d = self.desk()
         d._set_cart_muted(True)
-        self.assertTrue(d._ramp_timer.running)
-        while d._ramp_timer.running:
+        self.assertTrue(d.ramp_timer.running)
+        while d.ramp_timer.running:
             d._step_volume_ramp()
         self.assertEqual(d._mix.cartwall(), 0.0)
 
@@ -206,11 +208,38 @@ class WindowTest(unittest.TestCase):
         d._set_cart_muted(False)
         self.assertLess(d._mix.duck_target, 1.0)
 
+    def test_the_walk_goes_by_the_clock_not_by_the_tick(self):
+        """Marcel's decision (D2): a ramp step that comes late (a busy GUI
+        thread, Windows timer granularity) moves as far as the time that
+        passed, like the crossfades. The first step after a start is one
+        step's worth: the idle time before it was no ramp."""
+        d = self.desk()
+        clock = [100.0]
+        with mock.patch.object(main_audio.time, "monotonic", lambda: clock[0]):
+            d._set_desk_mute(True)
+            d._step_volume_ramp()                     # 25 ms
+            clock[0] += 0.100
+            d._step_volume_ramp()                     # 100 ms later
+        self.assertAlmostEqual(d._mix.desk_now, 1.0 - 125 / 300)
+
+    def test_a_ramp_started_again_counts_from_its_own_start(self):
+        d = self.desk()
+        clock = [100.0]
+        with mock.patch.object(main_audio.time, "monotonic", lambda: clock[0]):
+            d._set_desk_mute(True)
+            while d.ramp_timer.running:
+                clock[0] += 0.025
+                d._step_volume_ramp()
+            clock[0] += 60.0                          # a minute of quiet
+            d._set_desk_mute(False)
+            d._step_volume_ramp()
+        self.assertAlmostEqual(d._mix.desk_now, 25 / 300)
+
     def test_without_a_fade_no_timer_runs(self):
         d = self.desk()
         d._mix.set_desk_fade(0)
         d._set_desk_mute(True)
-        self.assertFalse(d._ramp_timer.running)
+        self.assertFalse(d.ramp_timer.running)
         self.assertEqual(d._mix.deck(), 0.0)
 
 
@@ -228,24 +257,24 @@ class DialogTest(unittest.TestCase):
 
     def test_it_shows_the_default(self):
         dlg = self._dialog({})
-        self.assertEqual(dlg._desk_fade_spin.value(), 0.3)
+        self.assertEqual(dlg.desk_fade_spin.value(), 0.3)
         self.assertEqual(dlg.values()["desk_fade_ms"], 300)
 
     def test_the_pick_is_saved(self):
         dlg = self._dialog({"desk_fade_ms": 500})
-        self.assertEqual(dlg._desk_fade_spin.value(), 0.5)
-        dlg._desk_fade_spin.setValue(1.2)
+        self.assertEqual(dlg.desk_fade_spin.value(), 0.5)
+        dlg.desk_fade_spin.setValue(1.2)
         self.assertEqual(dlg.values()["desk_fade_ms"], 1200)
 
     def test_reset_puts_it_back(self):
         dlg = self._dialog({"desk_fade_ms": 900})
         dlg._reset_sound_numbers()
-        self.assertEqual(dlg._desk_fade_spin.value(), 0.3)
+        self.assertEqual(dlg.desk_fade_spin.value(), 0.3)
 
     def test_its_text_is_translated(self):
         from planner.i18n.lang_de import CATALOG
         dlg = self._dialog({})
-        for text in (dlg._desk_fade_spin.toolTip(), dlg._desk_fade_lbl.text()):
+        for text in (dlg.desk_fade_spin.toolTip(), dlg.desk_fade_lbl.text()):
             with self.subTest(text=text[:20]):
                 self.assertIn(text, CATALOG)
 

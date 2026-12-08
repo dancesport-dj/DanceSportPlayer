@@ -33,24 +33,24 @@ PD = Path(r"C:\music\PD\Espana Cani.mp3")
 
 class _Player:
     def __init__(self, source, ms):
-        self._source, self._ms = source, ms
+        self._source, self.ms = source, ms
 
     def source(self):
         return QUrl.fromLocalFile(str(self._source))
 
     def duration(self):
-        return self._ms
+        return self.ms
 
 
 class _Win(PdStopMixin):
     def __init__(self, source, ms):
-        self._player = _Player(source, ms)
+        self.player = _Player(source, ms)
         self._playback = PlaybackState()
         self._playback.path = PD
 
     def _pd_highlight(self):
         # No round in play: the panel's highlight stop is the one.
-        return self._play_panel.pd_highlight_stop(), self._play_panel.pd_highlight_n()
+        return self.play_panel.pd_highlight_stop(), self.play_panel.pd_highlight_n()
 
     def _resolve_entry(self, path):
         return MusicEntry(path=Path(path), title="x", dance="PD", bpm=60,
@@ -80,12 +80,13 @@ class RearmOnLoadTest(unittest.TestCase):
     def _win(self, dance):
         win = _Win(PD, 151_200)
         win._playback.dance = dance
-        win._play_panel = self._Panel()
+        win.play_panel = self._Panel()
         win.armed = []
         win._arm_pd_stop = win.armed.append
         win._deckset = type("D", (), {"all_tables": ()})()
+        win._loaded_is_the_title = lambda: True   # the PD's own file opened
         win._playback.ready_logged = True
-        win._resume_seek_ms = None
+        win.resume_seek_ms = None
         return win
 
     def test_a_pd_is_rearmed_when_it_has_loaded(self):

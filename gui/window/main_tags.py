@@ -15,8 +15,8 @@ from PySide6.QtCore import Qt, QUrl
 from PySide6.QtMultimedia import QMediaPlayer
 from PySide6.QtWidgets import QApplication, QDialog
 
+from gui.dialogs.custom_source_dialog import CustomSourceDialog
 from gui.dialogs.tag_edit_dialog import (
-    CustomSourceDialog,
     TagEditDialog,
     marker_suggestions,
     with_filename_title,
@@ -24,7 +24,7 @@ from gui.dialogs.tag_edit_dialog import (
 from gui.workers import CustomFieldReader
 from planner import i18n
 from planner.music import custom_field, id3_frames
-from planner.music.paths import foreign_name, is_probeable, resolve_file
+from planner.music.paths import foreign_name, resolve_file
 from shared.widgets import WARN_TOAST_MS, show_toast
 
 if TYPE_CHECKING:
@@ -37,7 +37,7 @@ log = logging.getLogger("dancesport.gui.music")
 
 # What a re-read tag field is called in the toast — the DB column names mean
 # nothing to the user, and 'bpm' is the takt (bars/min) everywhere in the UI.
-_TAG_FIELD_LABELS = {
+TAG_FIELD_LABELS = {
     "title": "title", "dance": "dance", "bpm": "takt", "year": "year",
     "other_genre": "genre", "classes_ok": "classes",
     "is_instrumental": "instrumental", "is_xmas": "christmas",
@@ -47,7 +47,7 @@ _TAG_FIELD_LABELS = {
 }
 # The app's own tag fields the 🏷 editor's "Also write these into the MP3 file"
 # writes. Custom only while it is mapped to a frame (planner.music.custom_field).
-_APP_TAG_FIELDS = ("rating", "classes_ok", "is_instrumental", "comment_tags", "custom")
+APP_TAG_FIELDS = ("rating", "classes_ok", "is_instrumental", "comment_tags", "custom")
 
 
 def _write_summary(raw, form, app) -> str:
@@ -78,7 +78,7 @@ def tag_change_summary(changed: dict, translate: bool = False) -> str:
     """'dance SF → RB, takt 29 → 25' for a rescan_tags result. `translate`
     names the fields in the UI language (the toast); the log stays English."""
     def label(col):
-        name = _TAG_FIELD_LABELS.get(col, col)
+        name = TAG_FIELD_LABELS.get(col, col)
         return i18n.t(name) if translate else name
     return ", ".join(
         f"{label(col)} {_tag_value_text(old)} → {_tag_value_text(new)}"
@@ -94,7 +94,7 @@ class TagEditMixin(MainWindowHost):
         shows it. For tags edited (mp3tag & co.) while the app is running —
         a restart or a full library rebuild is otherwise the only way to see
         them. Returns the {field: (old, new)} the re-read changed."""
-        lib, cache = self._library.lib, self._library.cache
+        lib, cache = self.library.lib, self.library.cache
         if entry is None or not getattr(entry, "path", None) or lib is None or cache is None:
             return {}
         name = foreign_name(entry.path)
@@ -114,7 +114,7 @@ class TagEditMixin(MainWindowHost):
 
         for table in self._deckset.all_tables:
             table.refresh_paths([Path(entry.path)])
-        browser = getattr(self, "_lib_browser", None)
+        browser = getattr(self, "lib_browser", None)
         if browser is not None:
             browser.set_entries(lib.entries)
         if changed:
@@ -131,7 +131,7 @@ class TagEditMixin(MainWindowHost):
         in the library one cell rather than the whole pane. Rows holding
         another MusicEntry object for the same file — an outside copy restored
         from an M3U — are handed in too, so they don't keep the old stars."""
-        lib, cache = self._library.lib, self._library.cache
+        lib, cache = self.library.lib, self.library.cache
         if entry is None or lib is None or cache is None:
             return
         try:
@@ -142,7 +142,7 @@ class TagEditMixin(MainWindowHost):
             return
         for table in self._deckset.all_tables:
             table.refresh_paths(paths)
-        browser = getattr(self, "_lib_browser", None)
+        browser = getattr(self, "lib_browser", None)
         if browser is not None:
             browser.show_tag_cells(paths)
 
@@ -152,7 +152,7 @@ class TagEditMixin(MainWindowHost):
         path = str(entry.path)
         out = [entry]
         for t in self._deckset.all_tables:
-            for e in t._row_meta.entries():
+            for e in t.row_meta.entries():
                 if str(e.path) == path and not any(e is x for x in out):
                     out.append(e)
         return out
@@ -166,8 +166,8 @@ class TagEditMixin(MainWindowHost):
             if e is not None and getattr(e, "path", None) and str(e.path) not in seen:
                 seen.add(str(e.path))
                 todo.append(e)
-        lib = self._library.lib
-        if not todo or lib is None or self._library.cache is None:
+        lib = self.library.lib
+        if not todo or lib is None or self.library.cache is None:
             return
         dlg = TagEditDialog(todo, marker_suggestions(lib.entries), self,
                             custom_source=custom_field.source(),
@@ -184,20 +184,22 @@ class TagEditMixin(MainWindowHost):
         per file. The app fields then go into the DB, keyed by the file's
         fingerprint as it is after the write, which keeps only what the file
         can't say (edit_tags drops a value equal to the file's)."""
-        lib, cache = self._library.lib, self._library.cache
+        lib, cache = self.library.lib, self.library.cache
         if lib is None or cache is None:
             return
         paths = []
         form = dlg.form_changes()
-        form_to = {id(e) for e in dlg.form_mp3s()} if form else set()
+        # The MP3s whose tags the editor read; one it could not read is skipped.
+        readable = {id(e) for e in dlg.form_mp3s()}
+        form_to = readable if form else set()
         # Asked before anything is stored: a half-ticked class reads the
         # track's own classes, which a write changes.
         todo = [] if dlg.reset_requested else [
             (e, c) for e in entries if (c := dlg.changes_for(e))]
         mapped = custom_field.writable()   # the old ID3v1 comment is read only
-        writable = [f for f in _APP_TAG_FIELDS if mapped or f != "custom"]
+        writable = [f for f in APP_TAG_FIELDS if mapped or f != "custom"]
         on_disk = [(e, mp3) for e, c in todo
-                   if Path(e.path).suffix.lower() == ".mp3" and is_probeable(e.path)
+                   if id(e) in readable
                    and (mp3 := {k: v for k, v in c.items() if k in writable})]
         app = {id(e): c for e, c in on_disk} if dlg.write_app_to_mp3() else {}
         for e in entries:
@@ -222,19 +224,19 @@ class TagEditMixin(MainWindowHost):
             return
         for table in self._deckset.all_tables:
             table.refresh_paths(paths)
-        browser = getattr(self, "_lib_browser", None)
+        browser = getattr(self, "lib_browser", None)
         if browser is not None:
             browser.set_entries(lib.entries)   # a class edit may change the filter
-        tree = getattr(self, "_tourney_tree", None)
+        tree = getattr(self, "tourney_tree", None)
         if tree is not None:
             tree.set_entries(lib.entries)      # its rows hold title and artist as text
 
-    def _map_custom_field(self):
+    def map_custom_field(self):
         """Header right-click "Map Custom to an MP3 tag…": ask which frame
         fills the Custom field, then read that frame of every track the
         library and the lists show — off the GUI thread, a whole library is
         some seconds of ID3 reads — and repaint."""
-        if self._custom_reader is not None or self._library.cache is None:
+        if self.custom_reader is not None or self.library.cache is None:
             return
         answer = self._ask_custom_source()
         if answer is not None:
@@ -244,8 +246,15 @@ class TagEditMixin(MainWindowHost):
         """Map Custom to `frame` (None: the app only) and read it anew — from
         the header menu or a row of the 🏷 editor's Extended tab. False while
         a reading is still under way: the mapping is left as it was then."""
-        lib = self._library.lib
-        if self._custom_reader is not None or lib is None or self._library.cache is None:
+        lib = self.library.lib
+        if self.custom_reader is not None or lib is None or self.library.cache is None:
+            # The 🏷 editor hands its "Fill Custom" over on Save, when it is
+            # closing: without a word the refusal looked like it had worked.
+            log.warning("🏷 Custom field not mapped, the last reading still runs\n"
+                        "frame: %s %s", frame, desc)
+            show_toast(self, i18n.t("🏷  Custom was not mapped — the tags are still "
+                                     "being read. Try again in a moment."),
+                       WARN_TOAST_MS, error=True)
             return False
         try:
             if not custom_field.set_source(frame, desc):
@@ -257,12 +266,12 @@ class TagEditMixin(MainWindowHost):
             return False
         entries = list(lib.entries)
         for t in self._deckset.all_tables:
-            entries += t._row_meta.entries()
+            entries += t.row_meta.entries()
         paths = list(dict.fromkeys(str(e.path) for e in entries))
         reader = CustomFieldReader(paths, self)
         reader.done.connect(lambda values: self._on_custom_read(entries, values))
         reader.finished.connect(reader.deleteLater)
-        self._custom_reader = reader
+        self.custom_reader = reader
         reader.start()
         return True
 
@@ -270,7 +279,7 @@ class TagEditMixin(MainWindowHost):
         """(frame id or None, description) from the mapping dialog; None
         when it was cancelled."""
         # A look into some MP3s of the archive, for the descriptions they use.
-        lib = self._library.lib
+        lib = self.library.lib
         paths = [e.path for e in lib.entries if str(e.path).lower().endswith(".mp3")] if lib else []
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
@@ -283,8 +292,8 @@ class TagEditMixin(MainWindowHost):
         return dlg.source()
 
     def _on_custom_read(self, entries, values: dict):
-        self._custom_reader = None
-        lib, cache = self._library.lib, self._library.cache
+        self.custom_reader = None
+        lib, cache = self.library.lib, self.library.cache
         if lib is None or cache is None:
             return
         paths = lib.read_custom(entries, cache, values)
@@ -296,7 +305,7 @@ class TagEditMixin(MainWindowHost):
             return
         for table in self._deckset.all_tables:
             table.refresh_paths(paths)
-        browser = getattr(self, "_lib_browser", None)
+        browser = getattr(self, "lib_browser", None)
         if browser is not None:
             browser.show_tag_cells(paths)
 
@@ -307,17 +316,17 @@ class TagEditMixin(MainWindowHost):
         The write changes the file's content fingerprint, the key of its
         analysis and its in-app tag edits; `ensure_audio_fp` first puts the
         tag-free audio fingerprint on record, so the next hash finds those rows
-        and moves them over (AudioCache.reattach_retagged).
+        and moves them over (AudioCache._reattach_retagged).
 
         A title playing or paused in the player is refused: a tag that grows
         moves the audio under the decoder, mid-song. A title only cued there
         (every deck load cues its first one) is written and then loaded again,
         so ⏯ starts from where the audio now begins."""
         p = Path(entry.path)
-        lib, cache = self._library.lib, self._library.cache
+        lib, cache = self.library.lib, self.library.cache
         if lib is None or cache is None:
             return []
-        player = self._player if self._player_has_loaded(p) else None
+        player = self.player if self._player_has_loaded(p) else None
         if player is not None and player.playbackState() != QMediaPlayer.PlaybackState.StoppedState:
             show_toast(self, i18n.t("🏷  %s is in the player — stop it to write "
                                      "its MP3 tags") % p.name, WARN_TOAST_MS, error=True)
@@ -348,7 +357,7 @@ class TagEditMixin(MainWindowHost):
 
     def _player_has_loaded(self, path: Path) -> bool:
         """Whether the main player has `path` loaded — playing, paused or cued."""
-        player = getattr(self, "_player", None)
+        player = getattr(self, "player", None)
         if not player:
             return False
         src = player.source().toLocalFile()

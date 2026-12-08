@@ -26,21 +26,21 @@ log = logging.getLogger("dancesport.sound")
 
 # How many steps a code has. 5 keeps every step meaningful: with 3 nearly
 # everything lands in the middle, with 10 the difference is noise.
-_BUCKETS = 5
+BUCKETS = 5
 
 # Offset of the mean onset strength inside the 84-dim vector AudioFeatures.mfcc
 # holds: 60 MFCC | 10 spectral contrast | 12 tempogram bins | onset mean | onset
 # std (see planner.music.analysis._AUDIO_FEAT_DIM). Vectors analysed under an older cache
 # version can be shorter, so every read is length-guarded.
-_ONSET_MEAN = 82
+ONSET_MEAN = 82
 
 
 def _drive_of(feat) -> float | None:
     """Mean onset strength — how hard the beat hits, tempo aside."""
     vec = getattr(feat, "mfcc", None)
-    if vec is None or len(vec) <= _ONSET_MEAN:
+    if vec is None or len(vec) <= ONSET_MEAN:
         return None
-    return float(vec[_ONSET_MEAN])
+    return float(vec[ONSET_MEAN])
 
 
 def _buckets(values: list[float]) -> list[int]:
@@ -50,12 +50,12 @@ def _buckets(values: list[float]) -> list[int]:
     which is the point: the code says where a track sits among its own kind,
     not what its absolute loudness is."""
     n = len(values)
-    if n < _BUCKETS:
+    if n < BUCKETS:
         # Too few to split into fifths without lying about the spread.
-        return [(_BUCKETS + 1) // 2] * n
+        return [(BUCKETS + 1) // 2] * n
     out = [1] * n
     for rank, i in enumerate(sorted(range(n), key=lambda i: values[i])):
-        out[i] = min(_BUCKETS, 1 + rank * _BUCKETS // n)
+        out[i] = min(BUCKETS, 1 + rank * BUCKETS // n)
     return out
 
 

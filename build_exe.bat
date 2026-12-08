@@ -45,6 +45,10 @@ rem The manual as a PDF, which the spec bundles (tools\build_manual_pdf, printed
 rem by Edge or Chrome). Without one the build goes on, only without a manual.
 "%PY%" -m tools.docs.build_manual_pdf || echo NOTE: no manual PDF printed - see above.
 
+rem The Whisper model the lyrics analysis runs on, bundled by the spec so the app
+rem never downloads it at first use. The player build downloads it after asking.
+if /I not "%DANCESPORT_BUILD%"=="player" "%PY%" -m tools.assets.fetch_whisper_model || goto :no_model
+
 "%PY%" -m PyInstaller "%~dp0dancesport.spec" --noconfirm || goto :failed
 
 rem The player's download carries the manual beside the .exe, next to its README:
@@ -124,6 +128,11 @@ echo ERROR: the FULL build needs torch, demucs and transformers in the venv.
 echo   A venv from requirements.lock has none of them, and PyInstaller would
 echo   quietly produce the lite binary under the full name.
 echo   fix: .venv\Scripts\pip install -r requirements-full.lock
+goto :stop
+
+:no_model
+echo ERROR: the Whisper model for the lyrics analysis could not be fetched.
+echo   It is downloaded once into models\whisper-small; see the message above.
 goto :stop
 
 :no_pyinstaller

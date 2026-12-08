@@ -34,8 +34,8 @@ class LanAddressesCacheTest(unittest.TestCase):
     was a DNS lookup of the host name."""
 
     def setUp(self):
-        rs._LAN_CACHE.clear()
-        self.addCleanup(rs._LAN_CACHE.clear)
+        rs.LAN_CACHE.clear()
+        self.addCleanup(rs.LAN_CACHE.clear)
 
     def test_a_second_ask_within_seconds_does_not_look_again(self):
         with mock.patch.object(rs.socket, "gethostbyname_ex",
@@ -48,7 +48,7 @@ class LanAddressesCacheTest(unittest.TestCase):
         with mock.patch.object(rs.socket, "gethostbyname_ex",
                                return_value=("h", [], ["192.168.1.7"])) as dns, \
                 mock.patch.object(rs.time, "monotonic", side_effect=[100.0,
-                                                                     100.0 + rs._LAN_TTL + 1]):
+                                                                     100.0 + rs.LAN_TTL + 1]):
             rs.lan_addresses()
             rs.lan_addresses()
         self.assertEqual(dns.call_count, 2)
@@ -62,6 +62,13 @@ class ServerTest(unittest.TestCase):
                                    labels={"next": "Next"})
         self.srv.start()
         self.addCleanup(self.srv.stop)
+
+    def test_a_second_start_keeps_the_running_server(self):
+        """Review 2026-11-29: a second start bound a new server and dropped
+        the first, which kept serving with nothing left to stop it."""
+        first = self.srv.httpd
+        self.srv.start()
+        self.assertIs(self.srv.httpd, first)
 
     def _req(self, method, path, body=None, pin="4711", headers=None):
         conn = http.client.HTTPConnection("127.0.0.1", self.srv.port, timeout=5)
@@ -255,12 +262,20 @@ class EventTest(unittest.TestCase):
             ("login", "127.0.0.1", ""), ("cmd", "127.0.0.1", "pad 2"),
             ("wrong_pin", "127.0.0.1", ""), ("stop", "", "")])
 
+    def test_reloading_the_page_is_one_event_a_minute(self):
+        """Review 2026-11-29: the page costs no budget, so every GET / was a
+        line in the desk's log; a loop of them pushed the real events out."""
+        for _ in range(5):
+            self._req("GET", "/", pin=None)
+        self.assertEqual([e for e in self.events if e[0] == "page"],
+                         [("page", "127.0.0.1", "")])
+
     def test_a_phone_that_only_sends_commands_is_logged_in_too(self):
         """#16.2: only the state poll called logged_in, so a phone whose first
         right PIN came with a command stayed unknown and lost its immunity to
         the network-wide pause."""
         self._req("POST", "/api/cmd", {"cmd": "pad", "pad": 2})
-        self.assertIn("127.0.0.1", self.srv._seen)
+        self.assertIn("127.0.0.1", self.srv.seen)
         self.assertEqual([e[0] for e in self.events if e[0] == "login"], ["login"])
 
     def test_the_lockout_is_reported_with_its_length(self):
@@ -278,7 +293,7 @@ class EventTest(unittest.TestCase):
         self.assertEqual([e[0] for e in self.events].count("login"), 2)
 
     def test_a_failing_listener_never_breaks_a_request(self):
-        self.srv._on_event = mock.Mock(side_effect=RuntimeError("boom"))
+        self.srv.on_event = mock.Mock(side_effect=RuntimeError("boom"))
         self.assertEqual(self._req("GET", "/", pin=None)[0], 200)
 
 
@@ -310,39 +325,60 @@ class FailureBudgetTest(unittest.TestCase):
         self.assertEqual(self.srv.check_pin("10.0.0.99", "4711"), 429)
 
     def test_a_phone_already_in_keeps_working(self):
-        self.assertEqual(self.srv.check_pin("10.0.0.50", "4711"), 200)
+        session = self.srv.open_session()
+        self._flood()
+        self.assertEqual(self.srv.check_pin("10.0.0.50", "4711", session=session), 200)
+
+    def test_a_phone_already_in_keeps_working_on_a_new_address(self):
+        """D4, Marcel 2026-12-04: a phone that walks from one access point to
+        the next, or a mobile phone in the tunnel, gets a new address; its
+        session, not its address, says it is in."""
+        session = self.srv.open_session()
         self.srv.logged_in("10.0.0.50")
         self._flood()
-        self.assertEqual(self.srv.check_pin("10.0.0.50", "4711"), 200)
+        self.assertEqual(self.srv.check_pin("10.0.0.77", "4711", session=session), 200)
 
-    def test_the_pause_ends_with_the_window(self):
+    def test_a_known_address_without_a_session_is_frozen_out(self):
+        """Another phone behind the same address (a hotel NAT, the tunnel's
+        mobile carrier) is no phone already in."""
+        self.srv.logged_in("10.0.0.50")
+        self._flood()
+        self.assertEqual(self.srv.check_pin("10.0.0.50", "4711"), 429)
+
+    def test_a_made_up_session_is_no_session(self):
+        self.srv.open_session()
+        self._flood()
+        self.assertEqual(self.srv.check_pin("10.0.0.50", "4711", session="x" * 43), 429)
+
+    def test_a_session_does_not_stand_in_for_the_pin(self):
+        session = self.srv.open_session()
+        self._flood()
+        self.assertEqual(self.srv.check_pin("10.0.0.50", "0000", session=session), 401)
+
+    def test_a_new_pin_ends_every_session(self):
+        session = self.srv.open_session()
+        self.srv.set_pin("2468")
+        self._flood()
+        self.assertTrue(self.srv.frozen[False])
+        self.assertEqual(self.srv.check_pin("10.0.0.50", "2468", session=session), 429)
+
+    def test_the_freeze_outlasts_the_window_and_every_slot(self):
+        """A 4-digit PIN with one guess every ten seconds all evening is found
+        about one time in five. Once the budget is spent, new logins stay
+        frozen, even with the right PIN, until the operator makes up a new one."""
         with mock.patch.object(rs.time, "monotonic", return_value=1000.0):
             self._flood()
-        later = 1000.0 + rs._GLOBAL_WINDOW_SECS + 1
-        with mock.patch.object(rs.time, "monotonic", return_value=later):
-            self.assertEqual(self.srv.check_pin("10.0.0.99", "4711"), 200)
+        for later in (1011.0, 1000.0 + rs.GLOBAL_WINDOW_SECS + 1, 1000.0 + 5 * 3600):
+            with mock.patch.object(rs.time, "monotonic", return_value=later):
+                self.assertEqual(self.srv.check_pin("10.0.0.99", "4711"), 429)
+                self.assertEqual(self.srv.check_pin("10.0.0.98", "0000"), 429)
 
-    def test_the_pause_lets_one_login_through_every_few_seconds(self):
-        """#4: thirty wrong PINs from anyone refused the DJ's new phone for ten
-        minutes. Now one attempt per slot is still weighed, so the pause costs
-        seconds, not the window, and a guesser gets one try per slot."""
+    def test_a_new_pin_reopens_logins_after_the_freeze(self):
         with mock.patch.object(rs.time, "monotonic", return_value=1000.0):
             self._flood()
+        with mock.patch.object(rs.time, "monotonic", return_value=1000.0 + 3600):
             self.assertEqual(self.srv.check_pin("10.0.0.99", "4711"), 429)
-        gap = rs._PAUSED_GAP_SECS
-        with mock.patch.object(rs.time, "monotonic", return_value=1000.0 + gap + 1):
-            self.assertEqual(self.srv.check_pin("10.0.0.98", "0000"), 401)
-            # the slot is spent: the next one waits for the following gap
-            self.assertEqual(self.srv.check_pin("10.0.0.99", "4711"), 429)
-        with mock.patch.object(rs.time, "monotonic", return_value=1000.0 + 2 * gap + 2):
-            self.assertEqual(self.srv.check_pin("10.0.0.99", "4711"), 200)
-
-    def test_a_probe_without_a_pin_does_not_spend_the_slot(self):
-        with mock.patch.object(rs.time, "monotonic", return_value=1000.0):
-            self._flood()
-        later = 1000.0 + rs._PAUSED_GAP_SECS + 1
-        with mock.patch.object(rs.time, "monotonic", return_value=later):
-            self.assertEqual(self.srv.check_pin("10.0.0.97", ""), 401)
+            self.srv.set_pin("4711")
             self.assertEqual(self.srv.check_pin("10.0.0.99", "4711"), 200)
 
     def test_a_new_pin_starts_from_a_clean_slate(self):
@@ -366,7 +402,7 @@ class FailureBudgetTest(unittest.TestCase):
         self._flood()
         self.srv.check_pin("10.0.0.98", "0000")
         paused = [e for e in self.events if e[0] == "locked_all"]
-        self.assertEqual(paused, [("locked_all", "", str(rs._GLOBAL_WINDOW_SECS))])
+        self.assertEqual(paused, [("locked_all", "", "")])
 
     def test_a_flood_through_the_tunnel_leaves_the_venue_network_in(self):
         """R4: anyone on the internet who knows the URL could keep the
@@ -398,14 +434,23 @@ class LockoutKeyTest(unittest.TestCase):
     def test_the_logged_in_set_is_keyed_the_same_way(self):
         self.srv.logged_in("2001:db8:1:2::1")
         self.srv.logged_in("2001:db8:1:2::2")      # same phone, new address
-        self.assertEqual(len(self.srv._seen), 1)
+        self.assertEqual(len(self.srv.seen), 1)
 
     def test_the_lockout_table_does_not_grow_without_end(self):
         """Expired entries go once the table is large."""
         for i in range(rs.MAX_TRACKED * 2):
-            self.srv._fails[f"10.{i // 65536}.{i // 256 % 256}.{i % 256}"] = (1, 0.0, 0)
+            self.srv.fails[f"10.{i // 65536}.{i // 256 % 256}.{i % 256}"] = (1, 0.0, 0)
         self.srv.check_pin("192.168.0.9", "0000")
-        self.assertLessEqual(len(self.srv._fails), rs.MAX_TRACKED)
+        self.assertLessEqual(len(self.srv.fails), rs.MAX_TRACKED)
+
+    def test_the_prune_keeps_how_often_an_address_was_locked_out(self):
+        # Review 12-07 F79: an expired lockout went with its round, so the
+        # next guesses from that address started at one minute again.
+        for i in range(rs.MAX_TRACKED * 2):
+            self.srv.fails[f"10.{i // 65536}.{i // 256 % 256}.{i % 256}"] = (1, 0.0, 0)
+        self.srv.fails["192.168.0.7"] = (0, 0.0, 3)
+        self.srv.check_pin("192.168.0.9", "0000")
+        self.assertEqual(self.srv.fails["192.168.0.7"], (0, 0.0, 3))
 
 
 class VanishedPhoneTest(unittest.TestCase):
@@ -417,13 +462,13 @@ class VanishedPhoneTest(unittest.TestCase):
             with self.subTest(handler=handler.server_version):
                 fake = mock.Mock()
                 fake.wfile.write.side_effect = BrokenPipeError
-                handler._send(fake, 200, b"body")      # must not raise
+                handler.send_reply(fake, 200, b"body")      # must not raise
                 self.assertTrue(fake.close_connection)
 
             with self.subTest(handler=handler.server_version, at="headers"):
                 fake = mock.Mock()
                 fake.end_headers.side_effect = ConnectionResetError
-                handler._send(fake, 200, b"body")
+                handler.send_reply(fake, 200, b"body")
                 self.assertTrue(fake.close_connection)
 
 
@@ -431,10 +476,10 @@ class IdleConnectionTest(unittest.TestCase):
     def test_a_stranger_gets_a_short_deadline_and_a_logged_in_phone_ten_minutes(self):
         """#1: ten minutes before anyone had shown the PIN let a handful of
         silent sockets hold as many threads for that long."""
-        self.assertEqual(rs._IDLE_SECS, 600)
+        self.assertEqual(rs.IDLE_SECS, 600)
         self.assertLess(rs._Handler.timeout, 60)
         seen = {}
-        real = rs._Handler._send
+        real = rs._Handler.send_reply
 
         def send(handler, status, *a, **k):
             seen[handler.path] = handler.connection.gettimeout()
@@ -444,7 +489,7 @@ class IdleConnectionTest(unittest.TestCase):
                               host="127.0.0.1", port=0)
         srv.start()
         self.addCleanup(srv.stop)
-        with mock.patch.object(rs._Handler, "_send", send):
+        with mock.patch.object(rs._Handler, "send_reply", send):
             for path, pin in (("/", None), ("/api/state", "0000"), ("/api/state", "4711")):
                 conn = http.client.HTTPConnection("127.0.0.1", srv.port, timeout=5)
                 conn.request("GET", path, headers={rs.PIN_HEADER: pin} if pin else {})
@@ -453,7 +498,7 @@ class IdleConnectionTest(unittest.TestCase):
                 seen[(path, pin)] = seen.pop(path)
         self.assertEqual(seen[("/", None)], rs._Handler.timeout)
         self.assertEqual(seen[("/api/state", "0000")], rs._Handler.timeout)
-        self.assertEqual(seen[("/api/state", "4711")], rs._IDLE_SECS)
+        self.assertEqual(seen[("/api/state", "4711")], rs.IDLE_SECS)
 
     def test_connections_past_the_cap_get_no_thread(self):
         """#1: every connection started a thread, however many were open."""
@@ -514,7 +559,7 @@ class SlowBodyTest(unittest.TestCase):
         self.assertTrue(sock.recv(64).startswith(b"HTTP/1.0 401"))
 
     def test_a_body_that_never_comes_is_given_up(self):
-        with mock.patch.object(rs, "_BODY_SECS", 0.3):
+        with mock.patch.object(rs, "BODY_SECS", 0.3):
             sock = self._head_only("4711")
             sock.sendall(b'{"cmd"')                  # a start, then nothing
             self.assertEqual(sock.recv(64), b"")     # closed, no answer
@@ -538,6 +583,13 @@ class PageTest(unittest.TestCase):
             self.assertIn(SVG[name][1], html, name)
         for emoji in ("&#x23EE;", "&#x23EF;", "&#x23ED;", "1F509", "1F6D1", "25A0"):
             self.assertNotIn(emoji, html)
+
+    def test_the_lockout_text_points_to_a_new_pin(self):
+        """A 429 also answers a phone while new logins are frozen, which only
+        a new PIN at the desk lifts: "wait a minute" would wait forever."""
+        html = page_html({})
+        self.assertNotIn("wait a minute", html)
+        self.assertIn("new PIN", html)
 
 
 class AnnounceTest(unittest.TestCase):
@@ -671,6 +723,83 @@ class TunnelPhoneTest(unittest.TestCase):
         for _ in range(rs.MAX_FAILS):
             self._state("00000000", phone="203.0.113.7")
         self.assertEqual(self._state("12345678", phone="198.51.100.4"), 429)
+
+
+class SessionCookieTest(unittest.TestCase):
+    """D4: the right PIN hands the phone a session in a cookie; while new
+    logins are frozen, the phones holding one keep working."""
+
+    def setUp(self):
+        self.srv = rs.RemoteServer(pin="4711", on_command=lambda c, a: None,
+                                   host="127.0.0.1", port=0)
+        self.srv.start()
+        self.addCleanup(self.srv.stop)
+
+    def _state(self, pin="4711", cookie=None, phone=None):
+        conn = http.client.HTTPConnection("127.0.0.1", self.srv.port, timeout=5)
+        headers = {rs.PIN_HEADER: pin}
+        if cookie:
+            headers["Cookie"] = cookie
+        if phone:
+            headers["CF-Connecting-IP"] = phone
+        conn.request("GET", "/api/state", headers=headers)
+        resp = conn.getresponse()
+        resp.read()
+        conn.close()
+        return resp.status, resp.getheader("Set-Cookie")
+
+    @staticmethod
+    def _session(set_cookie: str) -> str:
+        return set_cookie.split(";", 1)[0]       # "dp_session=…"
+
+    # ===== Acceptance criteria =====
+
+    def test_a_phone_with_its_cookie_keeps_working_through_the_freeze(self):
+        status, set_cookie = self._state()
+        self.assertEqual(status, 200)
+        with mock.patch.multiple(rs, MAX_FAILS=100, GLOBAL_MAX_FAILS=3):
+            for i in range(rs.GLOBAL_MAX_FAILS):
+                self.srv.check_pin(f"10.0.0.{i + 1}", "0000")
+            self.assertEqual(self._state(cookie=self._session(set_cookie))[0], 200)
+            self.assertEqual(self._state()[0], 429)
+
+    # ===== Core behavior =====
+
+    def test_the_cookie_is_for_the_api_and_hidden_from_scripts(self):
+        _status, set_cookie = self._state()
+        name, _, token = self._session(set_cookie).partition("=")
+        self.assertEqual(name, rs.SESSION_COOKIE)
+        self.assertGreaterEqual(len(token), 32)
+        attributes = [a.strip().lower() for a in set_cookie.split(";")[1:]]
+        self.assertIn("path=/api", attributes)
+        self.assertIn("httponly", attributes)
+        self.assertIn("samesite=strict", attributes)
+        self.assertNotIn("secure", attributes)   # plain http on the venue network
+
+    def test_through_the_tunnel_the_cookie_is_sent_over_https_only(self):
+        self.srv.set_pin("12345678")
+        self.srv.set_tunnel("https://quiet-river-1234.trycloudflare.com")
+        _status, set_cookie = self._state(pin="12345678", phone="198.51.100.4")
+        self.assertIn("secure", [a.strip().lower() for a in set_cookie.split(";")])
+
+    def test_a_phone_with_its_cookie_gets_no_new_one(self):
+        _status, set_cookie = self._state()
+        self.assertIsNone(self._state(cookie=self._session(set_cookie))[1])
+
+    def test_a_wrong_pin_gets_no_cookie(self):
+        self.assertEqual(self._state(pin="0000"), (401, None))
+
+    # ===== Coverage and null checks =====
+
+    def test_a_broken_cookie_header_is_no_session(self):
+        status, set_cookie = self._state(cookie='dp_session="; ;;=')
+        self.assertEqual(status, 200)
+        self.assertIsNotNone(set_cookie)
+
+    def test_the_sessions_do_not_grow_without_end(self):
+        for _ in range(rs.MAX_TRACKED + 5):
+            self.srv.open_session()
+        self.assertLessEqual(len(self.srv.sessions), rs.MAX_TRACKED)
 
 
 if __name__ == "__main__":

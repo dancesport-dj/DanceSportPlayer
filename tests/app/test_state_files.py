@@ -20,30 +20,30 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-_STATE_DIR = Path(tempfile.mkdtemp(prefix="dp_state_"))
-os.environ["DANCEPLAYLIST_STATE_DIR"] = str(_STATE_DIR)
+STATE_DIR = Path(tempfile.mkdtemp(prefix="dp_state_"))
+os.environ["DANCEPLAYLIST_STATE_DIR"] = str(STATE_DIR)
 
 from gui import dialogs
 from shared import stores
 
 # Belt and braces: if the redirect didn't take, skip instead of writing.
 # A skipped test is a bug report; a destroyed settings file is a bad afternoon.
-_REDIRECTED = stores.SETTINGS.path.parent == _STATE_DIR
-_NOT_REDIRECTED_MSG = (
+REDIRECTED = stores.SETTINGS.path.parent == STATE_DIR
+NOT_REDIRECTED_MSG = (
     f"shared.stores writes to {stores.SETTINGS.path.parent} instead of the "
     f"temp state dir")
 
 
 def tearDownModule():
-    shutil.rmtree(_STATE_DIR, ignore_errors=True)
+    shutil.rmtree(STATE_DIR, ignore_errors=True)
 
 
-@unittest.skipUnless(_REDIRECTED, _NOT_REDIRECTED_MSG)
+@unittest.skipUnless(REDIRECTED, NOT_REDIRECTED_MSG)
 class StateDirRedirectTest(unittest.TestCase):
     def test_settings_and_autosave_live_in_state_dir(self):
-        self.assertEqual(stores.SETTINGS.path.parent, _STATE_DIR)
-        self.assertEqual(dialogs.AUTOSAVE.path.parent, _STATE_DIR)
-        self.assertEqual(stores.CARTWALL.path.parent, _STATE_DIR)
+        self.assertEqual(stores.SETTINGS.path.parent, STATE_DIR)
+        self.assertEqual(dialogs.AUTOSAVE.path.parent, STATE_DIR)
+        self.assertEqual(stores.CARTWALL.path.parent, STATE_DIR)
 
     def test_the_cartwall_round_trips_through_its_own_file(self):
         stores.save_cartwall_file({"version": 1, "pages": []})
@@ -66,32 +66,46 @@ class StateDirRedirectTest(unittest.TestCase):
         self.assertEqual(dialogs.load_settings()["party_set"], mine)
 
 
-@unittest.skipUnless(_REDIRECTED, _NOT_REDIRECTED_MSG)
+@unittest.skipUnless(REDIRECTED, NOT_REDIRECTED_MSG)
 class PathFallbackTest(unittest.TestCase):
     """📁 A settings file travels between machines and between a drive being
     plugged in and not — folders that aren't there fall back to this machine's
     own Music / Documents."""
 
     def setUp(self):
-        self.music = _STATE_DIR / "Music"
-        self.docs = _STATE_DIR / "Documents"
+        self.music = STATE_DIR / "Music"
+        self.docs = STATE_DIR / "Documents"
         for p in (self.music, self.docs):
             p.mkdir(exist_ok=True)
-        self._orig = dict(dialogs._PATH_FALLBACKS)
-        for k in self._orig:
+        self.orig = dict(dialogs.PATH_FALLBACKS)
+        for k in self.orig:
             target = self.docs if k in ("save_dir", "playlist_dir") else self.music
-            dialogs._PATH_FALLBACKS[k] = lambda p=target: p
+            dialogs.PATH_FALLBACKS[k] = lambda p=target: p
 
     def tearDown(self):
-        dialogs._PATH_FALLBACKS.clear()
-        dialogs._PATH_FALLBACKS.update(self._orig)
+        dialogs.PATH_FALLBACKS.clear()
+        dialogs.PATH_FALLBACKS.update(self.orig)
 
     def test_a_missing_folder_falls_back(self):
         s = dialogs.apply_path_fallbacks({"library_dir": "X:\\gone"})
         self.assertEqual(s["library_dir"], str(self.music))
 
+    def test_a_missing_playlist_folder_gets_no_stand_in(self):
+        """Learning walks every folder below the playlist folder: Documents
+        standing in for it meant a walk through all of Documents."""
+        s = dialogs.apply_path_fallbacks({"playlist_dir": "X:\\Turniere"})
+        self.assertEqual(s["playlist_dir"], "X:\\Turniere")
+        self.assertNotIn(dialogs.PATHS_OFFLINE, s)
+
+    def test_an_earlier_documents_stand_in_is_undone(self):
+        s = dialogs.apply_path_fallbacks(
+            {"playlist_dir": str(self.docs),
+             dialogs.PATHS_OFFLINE: {"playlist_dir": "X:\\Turniere"}})
+        self.assertEqual(s["playlist_dir"], "X:\\Turniere")
+        self.assertNotIn(dialogs.PATHS_OFFLINE, s)
+
     def test_an_existing_folder_is_left_alone(self):
-        keep = str(_STATE_DIR)
+        keep = str(STATE_DIR)
         s = dialogs.apply_path_fallbacks({"library_dir": keep})
         self.assertEqual(s["library_dir"], keep)
 
@@ -99,16 +113,14 @@ class PathFallbackTest(unittest.TestCase):
         s = dialogs.apply_path_fallbacks({"reference_path": "   "})
         self.assertEqual(s["reference_path"], str(self.music))
 
-    def test_playlists_and_save_as_land_in_documents(self):
-        s = dialogs.apply_path_fallbacks(
-            {"save_dir": "X:\\gone", "playlist_dir": "X:\\gone"})
+    def test_save_as_lands_in_documents(self):
+        s = dialogs.apply_path_fallbacks({"save_dir": "X:\\gone"})
         self.assertEqual(s["save_dir"], str(self.docs))
-        self.assertEqual(s["playlist_dir"], str(self.docs))
 
-    def test_every_path_setting_has_a_fallback(self):
+    def test_every_other_path_setting_has_a_fallback(self):
         s = dialogs.apply_path_fallbacks(
-            dict.fromkeys(self._orig, "X:\\gone"))
-        for k in self._orig:
+            dict.fromkeys(self.orig, "X:\\gone"))
+        for k in set(self.orig) - {"playlist_dir"}:
             self.assertTrue(Path(s[k]).is_dir(), f"{k} still points nowhere")
 
     def test_other_settings_are_not_touched(self):
@@ -126,7 +138,7 @@ class PathFallbackTest(unittest.TestCase):
         self.assertEqual(s[dialogs.PATHS_OFFLINE]["library_dir"], "X:\\tanzcds")
 
     def test_the_drive_coming_back_puts_the_folder_back(self):
-        real = _STATE_DIR / "tanzcds"
+        real = STATE_DIR / "tanzcds"
         s = dialogs.apply_path_fallbacks({"library_dir": str(real)})
         self.assertEqual(s["library_dir"], str(self.music))   # not there yet
         real.mkdir()
@@ -138,8 +150,8 @@ class PathFallbackTest(unittest.TestCase):
     def test_a_folder_picked_by_hand_wins(self):
         """Choosing a folder while the drive is away is a decision — the old
         path must not come back over it later."""
-        real = _STATE_DIR / "tanzcds"
-        picked = _STATE_DIR / "picked"
+        real = STATE_DIR / "tanzcds"
+        picked = STATE_DIR / "picked"
         picked.mkdir()
         self.addCleanup(picked.rmdir)
         s = dialogs.apply_path_fallbacks({"library_dir": str(real)})
@@ -154,8 +166,8 @@ class PathFallbackTest(unittest.TestCase):
     def test_a_folder_picked_by_hand_wins_when_the_drive_is_back_first(self):
         """Picked by hand, then the drive plugged in before the next start:
         the pick still wins over the remembered folder."""
-        real = _STATE_DIR / "tanzcds"
-        picked = _STATE_DIR / "picked"
+        real = STATE_DIR / "tanzcds"
+        picked = STATE_DIR / "picked"
         picked.mkdir()
         self.addCleanup(picked.rmdir)
         s = dialogs.apply_path_fallbacks({"library_dir": str(real)})
@@ -166,6 +178,24 @@ class PathFallbackTest(unittest.TestCase):
         self.assertEqual(s["library_dir"], str(picked))
         self.assertNotIn(dialogs.PATHS_OFFLINE, s)
 
+    def test_the_stand_in_itself_picked_by_hand_wins(self):
+        """Picking exactly the stand-in in ⚙ Settings is a decision too, and
+        the folder compare cannot see it: the edit itself drops the memory."""
+        real = STATE_DIR / "tanzcds"
+        s = dialogs.apply_path_fallbacks({"library_dir": str(real)})
+        s = dialogs.forget_offline(s, {"library_dir": str(self.music)})
+        real.mkdir()
+        self.addCleanup(real.rmdir)
+        s = dialogs.apply_path_fallbacks(s)
+        self.assertEqual(s["library_dir"], str(self.music))
+        self.assertNotIn(dialogs.PATHS_OFFLINE, s)
+
+    def test_forgetting_keeps_the_other_folders_waiting(self):
+        s = dialogs.apply_path_fallbacks(
+            {"library_dir": "X:\\tanzcds", "reference_path": "X:\\ref"})
+        s = dialogs.forget_offline(s, {"library_dir": str(self.music), "secs": 45})
+        self.assertEqual(s[dialogs.PATHS_OFFLINE], {"reference_path": "X:\\ref"})
+
     def test_it_keeps_waiting_across_a_restart(self):
         stores.save_settings(
             dialogs.apply_path_fallbacks({"library_dir": "X:\\tanzcds"}))
@@ -174,16 +204,16 @@ class PathFallbackTest(unittest.TestCase):
         self.assertEqual(s[dialogs.PATHS_OFFLINE]["library_dir"], "X:\\tanzcds")
 
     def test_nothing_missing_means_no_note_at_all(self):
-        s = dialogs.apply_path_fallbacks({"library_dir": str(_STATE_DIR)})
+        s = dialogs.apply_path_fallbacks({"library_dir": str(STATE_DIR)})
         self.assertNotIn(dialogs.PATHS_OFFLINE, s)
 
     def test_a_fallback_that_is_missing_too_changes_nothing(self):
-        dialogs._PATH_FALLBACKS["library_dir"] = lambda: _STATE_DIR / "nope"
+        dialogs.PATH_FALLBACKS["library_dir"] = lambda: STATE_DIR / "nope"
         s = dialogs.apply_path_fallbacks({"library_dir": "X:\\gone"})
         self.assertEqual(s["library_dir"], "X:\\gone")
 
 
-@unittest.skipUnless(_REDIRECTED, _NOT_REDIRECTED_MSG)
+@unittest.skipUnless(REDIRECTED, NOT_REDIRECTED_MSG)
 class UserFolderTest(unittest.TestCase):
     """The fallback folders themselves: Qt's own Music / Documents."""
 
@@ -202,19 +232,28 @@ class UserFolderTest(unittest.TestCase):
         with mock.patch.object(Path, "exists", return_value=True):
             self.assertEqual(dialogs.default_save_dir(), dialogs.user_docs_dir())
 
+    def test_the_library_defaults_name_no_ones_own_drive(self):
+        """The planner's music folder, not the developer's F:\\my music, even
+        on a machine where that folder exists."""
+        with mock.patch.object(Path, "exists", return_value=True):
+            library = dialogs.default_library_dir()
+            whole = dialogs._default_global_dir()
+        self.assertEqual(library, dialogs.planner.config.MUSIC_DIR)
+        self.assertEqual(whole, dialogs.planner.config.MUSIC_DIR.parent)
+
 
 class MediaBackendTest(unittest.TestCase):
     """🔊 ⚙ Settings → Audio backend: which engine Qt plays through. Only ever
     read at startup, into QT_MEDIA_BACKEND."""
 
     def setUp(self):
-        self._orig = os.environ.get("QT_MEDIA_BACKEND")
+        self.orig = os.environ.get("QT_MEDIA_BACKEND")
 
     def tearDown(self):
-        if self._orig is None:
+        if self.orig is None:
             os.environ.pop("QT_MEDIA_BACKEND", None)
         else:
-            os.environ["QT_MEDIA_BACKEND"] = self._orig
+            os.environ["QT_MEDIA_BACKEND"] = self.orig
 
     @property
     def _default(self) -> str:
@@ -288,16 +327,16 @@ class RestartCommandTest(unittest.TestCase):
     """🔄 Changing the backend offers a restart — this is what gets started."""
 
     def setUp(self):
-        self._argv = list(sys.argv)
-        self._frozen = getattr(sys, "frozen", None)
+        self.argv = list(sys.argv)
+        self.frozen = getattr(sys, "frozen", None)
 
     def tearDown(self):
-        sys.argv = self._argv
-        if self._frozen is None:
+        sys.argv = self.argv
+        if self.frozen is None:
             if hasattr(sys, "frozen"):
                 del sys.frozen
         else:
-            sys.frozen = self._frozen
+            sys.frozen = self.frozen
 
     def test_from_source_the_interpreter_runs_the_script_again(self):
         sys.argv = ["dancesport_gui.py", "--player"]
@@ -326,17 +365,17 @@ class RestartCommandTest(unittest.TestCase):
         self.assertEqual(start.call_args[0][0], sys.executable)
 
 
-@unittest.skipUnless(_REDIRECTED, _NOT_REDIRECTED_MSG)
+@unittest.skipUnless(REDIRECTED, NOT_REDIRECTED_MSG)
 class AutosaveRotationTest(unittest.TestCase):
     def setUp(self):
-        self._orig_age = dialogs._AUTOSAVE_BACKUP_MIN_AGE
-        dialogs._AUTOSAVE_BACKUP_MIN_AGE = 0   # rotate on every save
+        self.orig_age = dialogs.AUTOSAVE_BACKUP_MIN_AGE
+        dialogs.AUTOSAVE_BACKUP_MIN_AGE = 0   # rotate on every save
         dialogs.AUTOSAVE.remove()
         for n in range(1, dialogs.AUTOSAVE_BACKUPS + 2):
             dialogs._autosave_backup_path(n).unlink(missing_ok=True)
 
     def tearDown(self):
-        dialogs._AUTOSAVE_BACKUP_MIN_AGE = self._orig_age
+        dialogs.AUTOSAVE_BACKUP_MIN_AGE = self.orig_age
 
     @staticmethod
     def _saved(n: int) -> dict:
@@ -363,7 +402,7 @@ class AutosaveRotationTest(unittest.TestCase):
     def test_fresh_backup_throttles_rotation(self):
         dialogs.save_autosave(self._saved(1))
         dialogs.save_autosave(self._saved(2))   # cuts backup .1 (n=1)
-        dialogs._AUTOSAVE_BACKUP_MIN_AGE = 3600
+        dialogs.AUTOSAVE_BACKUP_MIN_AGE = 3600
         dialogs.save_autosave(self._saved(3))   # .1 too fresh → no rotation
         self.assertEqual(self._read(dialogs._autosave_backup_path(1))["n"], 1)
         self.assertEqual(self._read(dialogs.AUTOSAVE.path)["n"], 3)

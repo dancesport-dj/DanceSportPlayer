@@ -92,15 +92,15 @@ def _win(dance="PD", stored=STORED):
     w._playback.path = PATH
     w._playback.dance = dance
     w._playback.offset_ms = 0
-    w._silences = {}
+    w.silences = {}
     w._settings = {}
-    w._play_panel = _Panel()
+    w.play_panel = _Panel()
     w._deckset = DeckSet()
     w._deckset.all_tables = ()
-    w._player = None
-    w._library = _Library(stored)
-    w._pd_highlights = {}
-    w._pd_stop_at = None
+    w.player = None
+    w.library = _Library(stored)
+    w.pd_highlights = {}
+    w.pd_stop_at = None
     return w
 
 
@@ -115,7 +115,7 @@ class FullPlayMarksTest(unittest.TestCase):
     def test_the_edit_chips_show_the_stored_marks(self):
         w = _win()
         w._refresh_pd_chips()
-        self.assertEqual(w._play_panel.chips, STORED)
+        self.assertEqual(w.play_panel.chips, STORED)
 
     def test_an_undetected_highlight_is_left_out(self):
         w = _win(stored=[None, 78.69, 121.67])
@@ -127,7 +127,7 @@ class FullPlayMarksTest(unittest.TestCase):
         w._sync_big_player_limit()
         self.assertEqual(w._big_player.marks, [])
         # …and is not remembered as "no highlights": a later stop still detects.
-        self.assertNotIn(str(PATH), w._pd_highlights)
+        self.assertNotIn(str(PATH), w.pd_highlights)
 
     def test_another_dance_draws_no_marks(self):
         w = _win(dance="SA")

@@ -55,23 +55,23 @@ class _Counts(unittest.TestCase):
         i18n.set_active(language)
         i18n.install_text_hook()
         win = self.gui.MainWindow()
-        win._loading_dlg.accept()          # closeEvent blocks a plain close()
+        win.loading_dlg.accept()          # closeEvent blocks a plain close()
         self.addCleanup(reap_widget, win)
-        win.resize(win._toolbar_full_width * 2, 900)
+        win.resize(win.toolbar_full_width * 2, 900)
         self.app.processEvents()
-        self.assertEqual(0, win._toolbar_compact,
+        self.assertEqual(0, win.toolbar_compact,
                          "the row compacted and the captions are gone")
         return win
 
     def decks(self, win, n):
         win._deckset.deck_count = n
         win._apply_deck_view()
-        return win._dual_btn.text()
+        return win.dual_btn.text()
 
     def compact(self, win, state):
-        win._compact_state = state
+        win.compact_state = state
         win._apply_compact_label()
-        return win._compact_btn.text()
+        return win.compact_btn.text()
 
 
 class GermanTest(_Counts):
@@ -89,12 +89,12 @@ class GermanTest(_Counts):
                             (2, "2 Wunschlisten  ▾"),
                             (4, "4 Wunschlisten  ▾")):
             win._set_wish_state(state)
-            self.assertEqual(want, win._dual_wish_btn.text())
+            self.assertEqual(want, win.dual_wish_btn.text())
 
     def test_the_four_wishlists_stacked_two_by_two(self):
         win = self.win("de")
         win._set_wish_state(4, grid=True)
-        self.assertEqual("4 Wunschlisten (2×2)  ▾", win._dual_wish_btn.text())
+        self.assertEqual("4 Wunschlisten (2×2)  ▾", win.dual_wish_btn.text())
 
     def test_the_header_view_cycle(self):
         win = self.win("de")
@@ -105,13 +105,13 @@ class GermanTest(_Counts):
 
     def test_the_view_button_tooltips(self):
         win = self.win("de")
-        self.assertTrue(win._dual_wish_btn.toolTip().startswith(
-            "Den Wunschlisten-Bereich wählen"), win._dual_wish_btn.toolTip())
-        self.assertTrue(win._compact_btn.toolTip().startswith(
-            "Klick wählt die Überschriften-Ansicht"), win._compact_btn.toolTip())
-        self.assertIn("Die Wiedergabelisten-Überschriften: voll", win._compact_btn.toolTip())
-        self.assertTrue(win._dual_btn.toolTip().startswith("Klick wählt 1, 2"),
-                        win._dual_btn.toolTip())
+        self.assertTrue(win.dual_wish_btn.toolTip().startswith(
+            "Den Wunschlisten-Bereich wählen"), win.dual_wish_btn.toolTip())
+        self.assertTrue(win.compact_btn.toolTip().startswith(
+            "Klick wählt die Überschriften-Ansicht"), win.compact_btn.toolTip())
+        self.assertIn("Die Wiedergabelisten-Überschriften: voll", win.compact_btn.toolTip())
+        self.assertTrue(win.dual_btn.toolTip().startswith("Klick wählt 1, 2"),
+                        win.dual_btn.toolTip())
 
 class EnglishIsUnchangedTest(_Counts):
     """The catalog is a lookup on the English string, so English has to come
@@ -124,9 +124,9 @@ class EnglishIsUnchangedTest(_Counts):
         self.assertEqual("2 playlists  ▾", self.decks(win, 2))
         self.assertEqual("No playlist  ▾", self.decks(win, 0))
         win._set_wish_state(2)
-        self.assertEqual("2 wishlists  ▾", win._dual_wish_btn.text())
+        self.assertEqual("2 wishlists  ▾", win.dual_wish_btn.text())
         win._set_wish_state(4, grid=True)
-        self.assertEqual("4 wishlists (2×2)  ▾", win._dual_wish_btn.text())
+        self.assertEqual("4 wishlists (2×2)  ▾", win.dual_wish_btn.text())
         self.assertEqual("🚫  No groups  ▾", self.compact(win, 2))
         self.assertEqual("🔢  Numbers  ▾", self.compact(win, 3))
 

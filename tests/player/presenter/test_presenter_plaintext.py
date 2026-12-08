@@ -15,9 +15,9 @@ from PySide6.QtWidgets import QLabel
 from player.presenter.timetable import Entry, Timetable
 from tests.qt_test_support import qapp, reap_widget
 
-_EVIL = '<img src="file:///C:/x.png">'
-_STATE = ("Langsamer Walzer", _EVIL, ("01:12", "− 01:48", False, 0.4),
-          [("Tango", _EVIL)], ("Cha Cha Cha", _EVIL))
+EVIL = '<img src="file:///C:/x.png">'
+STATE = ("Langsamer Walzer", EVIL, ("01:12", "− 01:48", False, 0.4),
+          [("Tango", EVIL)], ("Cha Cha Cha", EVIL))
 
 
 class PlainTextTest(unittest.TestCase):
@@ -25,10 +25,10 @@ class PlainTextTest(unittest.TestCase):
     def test_every_label_on_the_hall_screen_is_plain_text(self):
         from player.presenter.presenter import PresenterWindow
         qapp()
-        win = PresenterWindow(lambda: _STATE)
+        win = PresenterWindow(lambda: STATE)
         self.addCleanup(reap_widget, win)
-        win.set_timetable(Timetable(title=_EVIL, entries=[
-            Entry(_EVIL, _EVIL, _EVIL), Entry("19:00", "Dinner", "Buffet")]))
+        win.set_timetable(Timetable(title=EVIL, entries=[
+            Entry(EVIL, EVIL, EVIL), Entry("19:00", "Dinner", "Buffet")]))
         win._refresh()
         rich = [lbl.text() for lbl in win.findChildren(QLabel)
                 if lbl.textFormat() != Qt.TextFormat.PlainText]

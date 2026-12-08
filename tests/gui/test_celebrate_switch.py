@@ -32,9 +32,9 @@ class CelebrateSwitchTest(unittest.TestCase):
         layout_settings().clear()
         dialogs.AUTOSAVE.remove()
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()
+        self.win.loading_dlg.accept()
         self.addCleanup(reap_widget, self.win)
-        self.panel = self.win._play_panel
+        self.panel = self.win.play_panel
 
     def test_it_starts_off(self):
         self.assertFalse(self.panel.celebrate_btn.isChecked())
@@ -48,6 +48,7 @@ class CelebrateSwitchTest(unittest.TestCase):
 
     def test_a_click_is_stored_in_the_list_on_the_panel(self):
         t = self.win._panel_list()
+        self.panel.advance_check.setChecked(False)   # ✋ Manual: the switch is live
         self.panel.celebrate_btn.click()
         self.assertTrue(self.win._list_vals(t)["celebrate"])
         self.panel.celebrate_btn.click()
@@ -55,7 +56,7 @@ class CelebrateSwitchTest(unittest.TestCase):
 
     def test_a_list_saved_without_it_is_untouched(self):
         t = self.win._panel_list()
-        t._play_vals = {"secs": 90}
+        t.play_vals = {"secs": 90}
         self.assertIsNone(self.win._list_vals(t)["celebrate"])
 
     def test_it_is_hidden_with_a_full_length(self):
@@ -65,6 +66,15 @@ class CelebrateSwitchTest(unittest.TestCase):
         self.panel._secs = 90
         self.panel._refresh_len_lbl()
         self.assertFalse(self.panel.celebrate_btn.isHidden())
+
+    def test_it_is_greyed_out_under_auto_advance(self):
+        self.panel.advance_check.setChecked(True)
+        self.assertFalse(self.panel.celebrate_btn.isEnabled())
+        self.panel.advance_check.setChecked(False)
+        self.assertTrue(self.panel.celebrate_btn.isEnabled())
+
+    def test_the_tooltip_says_it_works_only_in_manual(self):
+        self.assertIn("only in ✋ Manual", self.panel.celebrate_btn.toolTip())
 
     def test_the_tooltip_says_it_needs_a_length(self):
         tip = self.panel.celebrate_btn.toolTip()
@@ -93,7 +103,8 @@ class CelebrateSwitchTest(unittest.TestCase):
                     self.panel.celebrate_btn.text(),
                     "Every title of this list plays on after the play length: the\n"
                     "music comes back up while the couples celebrate.\n"
-                    "Works only with a play length set, not with 'full'.",):
+                    "Works only with a play length set, not with 'full',\n"
+                    "and only in ✋ Manual, not with ⏭ auto-advance.",):
                 with self.subTest(lang=cat.__name__):
                     self.assertIn(key, cat.CATALOG)
 

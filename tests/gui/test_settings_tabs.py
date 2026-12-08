@@ -16,7 +16,7 @@ from PySide6.QtGui import QWheelEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QLabel, QLineEdit, QScrollArea, QTabWidget
 
-from gui.dialogs.settings_dialog import SettingsDialog
+from gui.dialogs.settings_dialog import SettingsCallbacks, SettingsDialog
 from planner.playing import equalizer as eqs
 from shared.audio.eq_question import MusicEqQuestion
 
@@ -48,21 +48,21 @@ class SettingsTabsTest(unittest.TestCase):
         self.assertNotIn("🔎 Search", captions)
 
     def test_general(self):
-        self.assertOn("⚙ General", self.dlg._app_mode_combo, self.dlg._remote_box,
-                      self.dlg._global_chk)
+        self.assertOn("⚙ General", self.dlg.app_mode_combo, self.dlg.remote_box,
+                      self.dlg.global_chk)
 
     def test_paths(self):
-        self.assertOn("📁 Paths", self.dlg._lib_edit, self.dlg._glob_edit,
-                      self.dlg._save_edit, self.dlg._m3u_format_combo,
-                      self.dlg._pl_edit, self.dlg._relearn_btn,
-                      self.dlg._ref_edit, self.dlg._remap_edit,
-                      self.dlg._hidden_edit)
+        self.assertOn("📁 Paths", self.dlg.lib_edit, self.dlg.glob_edit,
+                      self.dlg.save_edit, self.dlg.m3u_format_combo,
+                      self.dlg.pl_edit, self.dlg.relearn_btn,
+                      self.dlg.ref_edit, self.dlg.remap_edit,
+                      self.dlg.hidden_edit)
 
     def test_hidden_folders_round_trip_one_per_line(self):
         dlg = SettingsDialog({"hidden_folders": ["F:\\m\\Party", "F:\\m\\Talk"]}, None)
         self.addCleanup(dlg.deleteLater)
-        self.assertEqual(dlg._hidden_edit.toPlainText(), "F:\\m\\Party\nF:\\m\\Talk")
-        dlg._hidden_edit.setPlainText("F:\\m\\Party\n\n  F:\\m\\party\\ \nF:\\m\\Kids")
+        self.assertEqual(dlg.hidden_edit.toPlainText(), "F:\\m\\Party\nF:\\m\\Talk")
+        dlg.hidden_edit.setPlainText("F:\\m\\Party\n\n  F:\\m\\party\\ \nF:\\m\\Kids")
         self.assertEqual(dlg.values()["hidden_folders"], ["F:\\m\\Party", "F:\\m\\Kids"])
 
     def test_the_folder_list_is_called_excluded_folders(self):
@@ -73,11 +73,20 @@ class SettingsTabsTest(unittest.TestCase):
         self.assertFalse(any("Hidden folders" in t for t in texts))
 
     def test_sound_and_player(self):
-        self.assertOn("🔊 Sound && player", self.dlg._backend_combo,
-                      self.dlg._release_audio_chk, self.dlg._mute_sys_chk)
+        self.assertOn("🔊 Sound && player", self.dlg.backend_combo,
+                      self.dlg.release_audio_chk, self.dlg.mute_sys_chk)
+
+    def test_the_loudness_target_sits_with_the_sound(self):
+        self.assertOn("🔊 Sound && player", self.dlg.loudness_target_combo)
+
+    def test_the_loudness_target_round_trips(self):
+        dlg = SettingsDialog({"loudness_target": -10.0}, None)
+        self.addCleanup(dlg.deleteLater)
+        self.assertEqual(dlg.values()["loudness_target"], -10.0)
+        self.assertEqual(self.dlg.values()["loudness_target"], -14.0)
 
     def test_the_tempo_engine_sits_with_the_sound(self):
-        self.assertOn("🔊 Sound && player", self.dlg._tempo_engine_combo)
+        self.assertOn("🔊 Sound && player", self.dlg.tempo_engine_combo)
 
     def test_the_tempo_engine_round_trips(self):
         dlg = SettingsDialog({"tapped_tempo_engine": "rubberband"}, None)
@@ -90,14 +99,14 @@ class SettingsTabsTest(unittest.TestCase):
                         return_value=False):
             dlg = SettingsDialog({}, None)
         self.addCleanup(dlg.deleteLater)
-        combo = dlg._tempo_engine_combo
+        combo = dlg.tempo_engine_combo
         item = combo.model().item(combo.findData("rubberband"))
         self.assertFalse(item.isEnabled())
 
     def test_the_player_rows_sit_with_the_sound(self):
-        self.assertOn("🔊 Sound && player", self.dlg._preview_chk,
-                      self.dlg._player_layout_combo, self.dlg._voice_combo,
-                      self.dlg._heat_chk, self.dlg._voice_test_btn)
+        self.assertOn("🔊 Sound && player", self.dlg.preview_chk,
+                      self.dlg.player_layout_combo, self.dlg.voice_combo,
+                      self.dlg.heat_chk, self.dlg.voice_test_btn)
 
     def test_the_venue_intro_wraps_to_the_tab_width(self):
         # A hard line break inside a word-wrapped label pins it to a narrow
@@ -129,7 +138,7 @@ class SettingsTabsTest(unittest.TestCase):
             self.dlg.resize(*size)
             self.dlg.show()
             QApplication.processEvents()
-            for dance, (combo, _secs) in self.dlg._dance_len_combos.items():
+            for dance, (combo, _secs) in self.dlg.dance_len_combos.items():
                 self.assertEqual(combo.width(), combo.sizeHint().width(), (size, dance))
                 self.assertGreaterEqual(combo.height(), combo.sizeHint().height(),
                                         (size, dance))
@@ -139,7 +148,7 @@ class SettingsTabsTest(unittest.TestCase):
         "a little bit wider ... I miss the last border edge of the combobox":
         on a Mac the popup button's frame reaches past its size hint, so a
         few pixels of room on top, not the dialog's whole width."""
-        combos = self.dlg._band_combos
+        combos = self.dlg.band_combos
         self.tabs.setCurrentWidget(
             next(self.tabs.widget(i) for i in range(self.tabs.count())
                  if self.tabs.widget(i).isAncestorOf(combos["LW"])))
@@ -163,9 +172,9 @@ class LastTabTest(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
 
     def setUp(self):
-        self.addCleanup(setattr, SettingsDialog, "_last_tab",
-                        SettingsDialog._last_tab)
-        SettingsDialog._last_tab = None
+        self.addCleanup(setattr, SettingsDialog, "last_tab",
+                        SettingsDialog.last_tab)
+        SettingsDialog.last_tab = None
 
     def open(self, settings=None, **kw):
         dlg = SettingsDialog(settings or {}, None, **kw)
@@ -192,7 +201,7 @@ class LastTabTest(unittest.TestCase):
         dlg, tabs = self.open()
         tabs.setCurrentIndex(2)
         dlg.reject()
-        _, tabs = self.open(open_sound=True)
+        _, tabs = self.open(open_tab="sound")
         self.assertEqual(self.caption(tabs), "🔊 Sound && player")
 
     def test_the_wall_right_click_opens_on_the_cartwall_tab(self):
@@ -201,7 +210,7 @@ class LastTabTest(unittest.TestCase):
         dlg, tabs = self.open()
         tabs.setCurrentIndex(2)
         dlg.reject()
-        _, tabs = self.open(open_cartwall=True)
+        _, tabs = self.open(open_tab="cartwall")
         self.assertEqual(self.caption(tabs), "🎛 Cartwall")
 
     def test_a_tab_the_app_mode_hides_falls_back_to_general(self):
@@ -224,6 +233,11 @@ class WheelTest(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
 
     def setUp(self):
+        # A music slider moved on an EQ that is off asks "switch on?":
+        # No, so these tests keep the EQ as it was.
+        refuse = mock.patch.object(MusicEqQuestion, "ask", return_value=(False, False))
+        refuse.start()
+        self.addCleanup(refuse.stop)
         self.dlg = SettingsDialog({}, None)
         self.addCleanup(self.dlg.deleteLater)
         tabs = self.dlg.findChild(QTabWidget)
@@ -244,8 +258,8 @@ class WheelTest(unittest.TestCase):
     # ===== Acceptance criteria =====
 
     def test_the_wheel_over_an_unclicked_input_scrolls_the_page_instead(self):
-        slider = self.dlg._eq_panels["music"]._sliders[1]
-        combo = self.dlg._tempo_engine_combo
+        slider = self.dlg.eq_panels["music"].sliders[1]
+        combo = self.dlg.tempo_engine_combo
         bar = self.scroll.verticalScrollBar()
         before = bar.value()
         self.wheel(slider)
@@ -255,7 +269,7 @@ class WheelTest(unittest.TestCase):
         self.assertGreater(bar.value(), before)
 
     def test_a_clicked_input_takes_the_wheel(self):
-        slider = self.dlg._eq_panels["music"]._sliders[1]
+        slider = self.dlg.eq_panels["music"].sliders[1]
         self.dlg.activateWindow()
         QTest.qWaitForWindowActive(self.dlg)
         slider.setFocus()
@@ -266,8 +280,8 @@ class WheelTest(unittest.TestCase):
     # ===== Core behavior =====
 
     def test_spin_boxes_on_every_tab_are_guarded(self):
-        self.wheel(self.dlg._duck_spin, notches=1)
-        self.assertEqual(self.dlg._duck_spin.value(), 10)
+        self.wheel(self.dlg.duck_spin, notches=1)
+        self.assertEqual(self.dlg.duck_spin.value(), 10)
 
 
 class EqSectionTest(unittest.TestCase):
@@ -276,6 +290,13 @@ class EqSectionTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        # A music slider moved on an EQ that is off asks "switch on?":
+        # No, so these tests keep the EQ as it was.
+        refuse = mock.patch.object(MusicEqQuestion, "ask", return_value=(False, False))
+        refuse.start()
+        self.addCleanup(refuse.stop)
 
     def dialog(self, settings=None, **kw):
         dlg = SettingsDialog(settings or {}, None, **kw)
@@ -286,62 +307,62 @@ class EqSectionTest(unittest.TestCase):
 
     def test_an_edit_is_heard_on_the_playing_music_at_once(self):
         heard = []
-        dlg = self.dialog(eq_live_cb=heard.append)
-        dlg._eq_panels["music"]._sliders[2].setValue(-6)
+        dlg = self.dialog(callbacks=SettingsCallbacks(eq_live_cb=heard.append))
+        dlg.eq_panels["music"].sliders[2].setValue(-6)
         self.assertEqual(eqs.eq_of(heard[-1], "music")["bands"][2]["gain"], -3.0)
 
     def test_cancel_gives_back_the_equalizer_it_opened_with(self):
         stored = eqs.with_eq({}, "music", {**eqs.default_eq("music"), "on": True})
         heard = []
-        dlg = self.dialog(stored, eq_live_cb=heard.append)
-        dlg._eq_panels["music"]._sliders[2].setValue(-6)
+        dlg = self.dialog(stored, callbacks=SettingsCallbacks(eq_live_cb=heard.append))
+        dlg.eq_panels["music"].sliders[2].setValue(-6)
         dlg.reject()
         self.assertEqual(heard[-1]["equalizer"], stored["equalizer"])
 
     def test_cancel_takes_away_an_equalizer_there_was_none_of(self):
         """Opened without one stored: the live settings lose it again."""
         heard = []
-        dlg = self.dialog(eq_live_cb=heard.append)
-        dlg._eq_panels["cue"]._sliders[1].setValue(4)
+        dlg = self.dialog(callbacks=SettingsCallbacks(eq_live_cb=heard.append))
+        dlg.eq_panels["cue"].sliders[1].setValue(4)
         dlg.reject()
         self.assertIsNone(heard[-1]["equalizer"])
 
     def test_ok_keeps_what_was_heard(self):
         heard = []
-        dlg = self.dialog(eq_live_cb=heard.append)
-        dlg._eq_panels["music"]._sliders[2].setValue(-6)
+        dlg = self.dialog(callbacks=SettingsCallbacks(eq_live_cb=heard.append))
+        dlg.eq_panels["music"].sliders[2].setValue(-6)
         n = len(heard)
         dlg.accept()
         self.assertEqual(len(heard), n, "OK sent the old equalizer back")
 
     def test_an_edit_comes_back_from_values(self):
         dlg = self.dialog()
-        dlg._eq_panels["announcer"]._sliders[3].setValue(-4)
+        dlg.eq_panels["announcer"].sliders[3].setValue(-4)
         self.assertEqual(eqs.eq_of(dlg.values(), "announcer")["bands"][3]["gain"], -2.0)
 
     def test_each_source_has_its_tab_on_the_sound_page(self):
         dlg = self.dialog()
-        self.assertEqual(set(dlg._eq_panels), {"music", "announcer", "cue"})
+        self.assertEqual(set(dlg.eq_panels), {"music", "announcer", "cue"})
         tabs = dlg.findChild(QTabWidget)
         page = tabs.widget([tabs.tabText(i) for i in range(tabs.count())]
                            .index("🔊 Sound && player"))
-        self.assertTrue(page.isAncestorOf(dlg._eq_tabs))
+        self.assertTrue(page.isAncestorOf(dlg.eq_tabs))
 
     def test_tempo_and_the_equalizer_close_the_sound_page(self):
         """Marcel: below the player position, at the end of the page; only
         the reset button comes after them."""
         dlg = self.dialog()
-        lyt = dlg._tempo_engine_combo.parentWidget().layout()
+        lyt = dlg.tempo_engine_combo.parentWidget().layout()
         order = [lyt.indexOf(w) for w in (
-            dlg._player_layout_combo, dlg._dblclick_head,
-            dlg._tempo_engine_combo, dlg._eq_tabs)]
+            dlg.player_layout_combo, dlg.dblclick_head,
+            dlg.tempo_engine_combo, dlg.eq_tabs)]
         self.assertEqual(order, sorted(order))
         self.assertNotIn(-1, order)
 
     def test_switching_the_music_on_asks_and_the_answer_is_kept(self):
         dlg = self.dialog()
         with mock.patch.object(MusicEqQuestion, "ask", return_value=(True, True)):
-            dlg._eq_panels["music"]._on.setChecked(True)
+            dlg.eq_panels["music"].on.setChecked(True)
         vals = dlg.values()
         self.assertIs(vals[eqs.PITCH_OK_KEY], True)
         self.assertTrue(eqs.eq_of(vals, "music")["on"])
@@ -352,13 +373,13 @@ class EqSectionTest(unittest.TestCase):
         tabs.setCurrentIndex([tabs.tabText(i) for i in range(tabs.count())]
                              .index("🔊 Sound && player"))
         dlg.show()
-        readout = dlg._eq_panels["music"]._readouts[1]
+        readout = dlg.eq_panels["music"].readouts[1]
         readout._open()
         edit = readout.findChild(QLineEdit)
         edit.setText("3")
         QTest.keyClick(edit, Qt.Key.Key_Return)
         self.assertTrue(dlg.isVisible())
-        self.assertEqual(dlg._eq_panels["music"]._sliders[1].value(), 6)
+        self.assertEqual(dlg.eq_panels["music"].sliders[1].value(), 6)
         dlg.reject()
 
     # ===== Core behavior =====
@@ -368,28 +389,28 @@ class EqSectionTest(unittest.TestCase):
             eqs.with_eq({}, "music", {**eqs.default_eq("music"), "on": True}),
             "My hall", [-2.0, -3.0, 1.0, 0.0])
         dlg = self.dialog(stored)
-        self.assertTrue(dlg._eq_panels["music"]._on.isChecked())
-        dlg._eq_panels["cue"]._sliders[1].setValue(2)
+        self.assertTrue(dlg.eq_panels["music"].on.isChecked())
+        dlg.eq_panels["cue"].sliders[1].setValue(2)
         self.assertIn("My hall", eqs.user_presets(dlg.values()))
 
     def test_an_own_preset_comes_back_from_values_and_shows_on_every_tab(self):
         dlg = self.dialog()
-        dlg._eq_panels["announcer"]._sliders[3].setValue(2)
+        dlg.eq_panels["announcer"].sliders[3].setValue(2)
         with mock.patch("PySide6.QtWidgets.QInputDialog.getText",
                         return_value=("Hall B", True)):
-            dlg._eq_panels["announcer"]._save_btn.click()
+            dlg.eq_panels["announcer"].save_btn.click()
         self.assertEqual(eqs.user_presets(dlg.values())["Hall B"], (0.0, 0.0, 1.0, 0.0))
-        self.assertGreaterEqual(dlg._eq_panels["music"]._preset.findData("Hall B"), 0)
+        self.assertGreaterEqual(dlg.eq_panels["music"].preset.findData("Hall B"), 0)
 
     def test_greyed_where_the_backend_has_no_eq(self):
         with mock.patch("gui.dialogs.settings_sound.eq_available", return_value=False):
             dlg = self.dialog()
-        self.assertFalse(dlg._eq_tabs.isEnabled())
+        self.assertFalse(dlg.eq_tabs.isEnabled())
 
     def test_a_no_to_the_question_leaves_the_music_off(self):
         dlg = self.dialog()
         with mock.patch.object(MusicEqQuestion, "ask", return_value=(False, False)):
-            dlg._eq_panels["music"]._on.setChecked(True)
+            dlg.eq_panels["music"].on.setChecked(True)
         vals = dlg.values()
         self.assertNotIn(eqs.PITCH_OK_KEY, vals)
         self.assertFalse(eqs.eq_of(vals, "music")["on"])

@@ -16,8 +16,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-_REPO = Path(__file__).resolve().parents[2]
-_MODULE = "tests.gui.test_build_env_failure"   # writes a data dir and a scratch dir
+REPO = Path(__file__).resolve().parents[2]
+MODULE = "tests.gui.test_build_env_failure"   # writes a data dir and a scratch dir
 
 
 def _clean_env(temp: Path) -> dict:
@@ -35,7 +35,7 @@ class SuiteTempCleanupTest(unittest.TestCase):
     def _run_in_fresh_temp(self, *args, env=()):
         temp = Path(tempfile.mkdtemp(prefix="dp_tempcheck_"))
         self.addCleanup(shutil.rmtree, temp, ignore_errors=True)
-        proc = subprocess.run([sys.executable, *args], cwd=_REPO,
+        proc = subprocess.run([sys.executable, *args], cwd=REPO,
                               env={**_clean_env(temp), **dict(env)},
                               capture_output=True, timeout=180)
         self.assertEqual(proc.returncode, 0, proc.stdout[-2000:] + proc.stderr[-2000:])
@@ -45,12 +45,12 @@ class SuiteTempCleanupTest(unittest.TestCase):
                       if p.name != "_norton_" and not p.name.startswith("pytest-of-"))
 
     def test_a_unittest_run_cleans_up(self):
-        self.assertEqual(self._run_in_fresh_temp("-m", "unittest", _MODULE), [])
+        self.assertEqual(self._run_in_fresh_temp("-m", "unittest", MODULE), [])
 
     def test_a_pytest_xdist_run_cleans_up(self):
         self.assertEqual(self._run_in_fresh_temp(
             "-m", "pytest", "-q", "-n", "2", "-p", "no:cacheprovider",
-            _MODULE.replace(".", "/") + ".py"), [])
+            MODULE.replace(".", "/") + ".py"), [])
 
     def test_a_coverage_run_cleans_up(self):
         # pytest-cov turns the "unclosed database" ResourceWarning on; pytest

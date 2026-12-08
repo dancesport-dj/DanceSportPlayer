@@ -4,6 +4,7 @@ Extracted from dancesport_planner.py (logical split): the superseded-playlist
 filter (so old/dumped lists never feed popularity), round-stage detection and
 the CompetitionSpec parser that maps a pasted schedule onto stored M3U files.
 """
+import logging
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -11,6 +12,8 @@ from pathlib import Path
 from planner.config import folders_below, playlist_dir
 from planner.models import DEFAULT_DANCES
 from planner.music.parsing import CODE_ALIAS
+
+log = logging.getLogger("dancesport.event")
 
 # ── Superseded-playlist filter ───────────────────────────────────────────────────
 # Old / replaced playlists are parked in folders named "alt" / "alte" / "old"
@@ -21,7 +24,7 @@ from planner.music.parsing import CODE_ALIAS
 # `_ends_word`): alt, alte, alter stand, ..._alt, ...2011alt, STDalt, _alteListe —
 # not the letters inside Walter, Altenkirchen or Abschlussveranstaltung. "old" is
 # matched as a whole segment only.
-_OLD_MARKER_RE = re.compile(r'alt(?:er|e)?', re.IGNORECASE)
+OLD_MARKER_RE = re.compile(r'alt(?:er|e)?', re.IGNORECASE)
 
 
 def _starts_word(seg: str, i: int) -> bool:
@@ -43,8 +46,8 @@ def _ends_word(seg: str, j: int) -> bool:
             or (seg[j].isupper() and seg[j - 1].islower()))
 
 
-_ALLE_GLUE_RE = re.compile(r'(?:std|lat|rest|neu)', re.IGNORECASE)
-_REST_GLUE_RE = re.compile(r'e?(?:auswahl|liste)', re.IGNORECASE)
+ALLE_GLUE_RE = re.compile(r'(?:std|lat|rest|neu)', re.IGNORECASE)
+REST_GLUE_RE = re.compile(r'e?(?:auswahl|liste)', re.IGNORECASE)
 
 
 def _rest_marker_at(stem: str, m: re.Match) -> bool:
@@ -54,19 +57,19 @@ def _rest_marker_at(stem: str, m: re.Match) -> bool:
     i, j = m.start(), m.end()
     if _starts_word(stem, i):
         return stem[j:j + 3].lower() != 'aur'
-    return (stem[i].isupper() and stem[i - 1].isupper()) or bool(_REST_GLUE_RE.match(stem, j))
+    return (stem[i].isupper() and stem[i - 1].isupper()) or bool(REST_GLUE_RE.match(stem, j))
 
 
 def _has_old_marker(seg: str) -> bool:
     return any(_starts_word(seg, m.start()) and _ends_word(seg, m.end())
-               for m in _OLD_MARKER_RE.finditer(seg))
+               for m in OLD_MARKER_RE.finditer(seg))
 
 
 # Stem tokens (separator-split) that mark a working "holding bin" rather than a
 # played event set: new / unsorted dumps, a generic "liste", an "all" collection
 # (LAT_ALL / liste_all), or a "ball" social set. Matched per token so words like
 # Galaball / Ballhaus / Neustadt survive.
-_HOLDING_BIN_TOKENS = {'neu', 'neue', 'new', 'neustd', 'neulat', 'liste', 'all', 'ball'}
+HOLDING_BIN_TOKENS = {'neu', 'neue', 'new', 'neustd', 'neulat', 'liste', 'all', 'ball'}
 
 
 # Lowercase words that name a dance or a style. A playlist whose stem is made up
@@ -74,7 +77,7 @@ _HOLDING_BIN_TOKENS = {'neu', 'neue', 'new', 'neustd', 'neulat', 'liste', 'all',
 # dump ("Jive", "Jive_2", "LAT_Jive", "Tango Standard") — not a played event set —
 # so it must not feed popularity. Mixed names ("Jive Hits 2018") keep their non-
 # dance token and survive.
-_DANCE_WORDS = {
+DANCE_WORDS = {
     'lw', 'tg', 'ta', 'ww', 'vw', 'sf', 'sfx', 'qs', 'qu', 'cc', 'cha',
     'sa', 'sb', 'rb', 'ru', 'pd', 'ps', 'ji', 'jv',
     'jive', 'tango', 'rumba', 'samba', 'quickstep', 'slowfox', 'foxtrot',
@@ -110,7 +113,7 @@ def is_superseded_playlist(m3u: Path) -> bool:
         These pools hold the whole pre-selection, so counting them would mark a
         few hundred never-danced titles as played; or
       • the stem is named ONLY after dances / styles (per-dance collection dump):
-        "Jive", "Jive_2", "LAT_Jive", "Tango Standard" — see `_DANCE_WORDS`.
+        "Jive", "Jive_2", "LAT_Jive", "Tango Standard" — see `DANCE_WORDS`.
         Mixed names like "Jive Hits 2018" keep a non-dance token and survive.
         These bins would otherwise inflate popularity and wrongly mark genuinely
         fresh (never-played) songs as 'proven'.
@@ -137,7 +140,7 @@ def is_superseded_playlist(m3u: Path) -> bool:
     # allestd, allerest) — not Allegro, Allen or Allee.
     if "komplett" in name or any(
             _starts_word(stem, m.start())
-            and (_ends_word(stem, m.end()) or _ALLE_GLUE_RE.match(stem, m.end()))
+            and (_ends_word(stem, m.end()) or ALLE_GLUE_RE.match(stem, m.end()))
             for m in re.finditer(r'alll?e', stem, re.IGNORECASE)):
         return True
     # A "rest" list — a word of its own (or glued to an acronym or to "auswahl"),
@@ -147,18 +150,18 @@ def is_superseded_playlist(m3u: Path) -> bool:
     if _has_working_marker(name) or is_working_collection_path(m3u):
         return True
     tokens = re.split(r'[_\s\-.]+', name)
-    if any(t in _HOLDING_BIN_TOKENS
+    if any(t in HOLDING_BIN_TOKENS
            or t.startswith(('sortier', 'unsortier', 'reserve', 'vorsort'))
            for t in tokens):
         return True
     # Per-dance / per-style collection dumps named ONLY after dances/styles.
     alpha = [t for t in tokens if t and not t.isdigit()]
-    return bool(alpha) and all(t in _DANCE_WORDS for t in alpha)
+    return bool(alpha) and all(t in DANCE_WORDS for t in alpha)
 
 
 # Canonical category id → all filename / label tokens that mean it. SEN and MAS are
 # the SAME category (renamed); WO = World Open; RIS = Rising Stars.
-_COMP_CATEGORY_SYNONYMS: dict[str, set[str]] = {
+COMP_CATEGORY_SYNONYMS: dict[str, set[str]] = {
     'SEN': {'SEN', 'MAS', 'SENIOR', 'SENIOREN', 'MASTER', 'MASTERS'},
     'HGR': {'HGR', 'HG', 'HAUPTGRUPPE', 'ADULT'},
     'U21': {'U21'},
@@ -166,27 +169,27 @@ _COMP_CATEGORY_SYNONYMS: dict[str, set[str]] = {
     'WO': {'WO', 'WORLD', 'WORLDOPEN'},
     'YOUTH': {'YOUTH', 'JUGEND', 'JGD', 'JUG', 'TEEN', 'TEENS'},
     'JUN': {'JUN', 'JUNIOR', 'JUNIOREN'},
-    'KIN': {'KIN', 'KINDER', 'KIDS', 'BAMBINI', 'BAMBINIS'},
+    'KIN': {'KIN', 'KINDER', 'KID', 'KIDS', 'BAMBINI', 'BAMBINIS'},
     'JJ': {'JJ', 'JNJ'},
 }
 
 
-_COMP_TOKEN_TO_CAT: dict[str, str] = {
-    tok: cat for cat, toks in _COMP_CATEGORY_SYNONYMS.items() for tok in toks
+COMP_TOKEN_TO_CAT: dict[str, str] = {
+    tok: cat for cat, toks in COMP_CATEGORY_SYNONYMS.items() for tok in toks
 }
 
 
-_COMP_STYLE_TOKENS: dict[str, str] = {
+COMP_STYLE_TOKENS: dict[str, str] = {
     'STD': 'Standard', 'STANDARD': 'Standard',
     'LAT': 'Latin', 'LATEIN': 'Latin',
 }
 
 
-_ROMAN_LEVELS = {'I', 'II', 'III', 'IV', 'V'}
+ROMAN_LEVELS = {'I', 'II', 'III', 'IV', 'V'}
 
 
 # 'J & J', 'J&J', 'Jack and Jill', 'JACK_AND_JILL' — all one category token.
-_JJ_RE = re.compile(
+JJ_RE = re.compile(
     r'\bJ\s*(?:&|\+|and|und|n)\s*J\b|jack[\s_\-]*(?:&|and|und|n)?[\s_\-]*jill',
     re.IGNORECASE)
 
@@ -195,7 +198,7 @@ def _comp_tokens(text: str) -> list[str]:
     """Uppercase alphanumeric tokens of a label / filename stem, split on any
     non-alphanumeric run, so 'MAS_I_A_LAT' → ['MAS','I','A','LAT'] while 'U21'
     stays one token. Every spelling of Jack and Jill becomes 'JJ'."""
-    text = _JJ_RE.sub(' JJ ', text)
+    text = JJ_RE.sub(' JJ ', text)
     return [t.upper() for t in re.split(r'[^A-Za-z0-9]+', text) if t]
 
 
@@ -211,7 +214,7 @@ def is_side_list(stem: str) -> bool:
     return any(w in name for w in SIDE_LIST_WORDS)
 
 
-_COMP_CLASS_LETTERS = ('S', 'A', 'B', 'C', 'D')
+COMP_CLASS_LETTERS = ('S', 'A', 'B', 'C', 'D')
 
 
 def comp_class(stem: str) -> str | None:
@@ -223,9 +226,9 @@ def comp_class(stem: str) -> str | None:
     if 'WDSF' in toks:
         return 'S'
     for t in toks:
-        if t in _COMP_CLASS_LETTERS:
+        if t in COMP_CLASS_LETTERS:
             return t
-        if len(t) > 1 and t[0] in _COMP_CLASS_LETTERS and t[1:] in _COMP_STYLE_TOKENS:
+        if len(t) > 1 and t[0] in COMP_CLASS_LETTERS and t[1:] in COMP_STYLE_TOKENS:
             return t[0]               # glued class+style: CLAT / DSTD / ASTD
     return None
 
@@ -236,9 +239,9 @@ def comp_type_tokens(text: str) -> set[str]:
     competition-type match; style and class letters are intentionally excluded."""
     out: set[str] = set()
     for t in _comp_tokens(text):
-        if t in _COMP_TOKEN_TO_CAT:
-            out.add(_COMP_TOKEN_TO_CAT[t])
-        elif t in _ROMAN_LEVELS:
+        if t in COMP_TOKEN_TO_CAT:
+            out.add(COMP_TOKEN_TO_CAT[t])
+        elif t in ROMAN_LEVELS:
             out.add(t)
         elif t == 'WDSF':
             out.add('WDSF')
@@ -267,16 +270,16 @@ def slot_history_score(file_stem: str, deck_class: str | None,
 # a real-looking stem), so they slip past the positive checks below — we test them
 # against both the stem AND every parent folder name. ('fertig' = finished lists is
 # intentionally NOT here — those are real plans.)
-_WORKING_LIST_PREFIXES = ('FILTER', 'REDUZIERT', 'GRUNDSORT', 'DURCHGANG',
+WORKING_LIST_PREFIXES = ('FILTER', 'REDUZIERT', 'GRUNDSORT', 'DURCHGANG',
                           'VORSORT', 'SORTIER', 'SELEKTION', 'GESAMT')
 
 # 'pre' as its own token, numbered or not: standard_pre_4, LW_pre, gesamt_standard_pre.
 # Only the whole token counts — a 'Preis'/'Premiere' in an event name is not a draft.
-_PRE_TOKEN_RE = re.compile(r'PRE\d*$')
+PRE_TOKEN_RE = re.compile(r'PRE\d*$')
 
 
 def _has_working_marker(text: str) -> bool:
-    return any(t.startswith(_WORKING_LIST_PREFIXES) or _PRE_TOKEN_RE.match(t)
+    return any(t.startswith(WORKING_LIST_PREFIXES) or PRE_TOKEN_RE.match(t)
                for t in _comp_tokens(text))
 
 
@@ -301,9 +304,9 @@ def is_competition_file(stem: str) -> bool:
     if comp_class(stem) is not None:
         return True
     toks = _comp_tokens(stem)
-    if any(t in _COMP_TOKEN_TO_CAT for t in toks):
+    if any(t in COMP_TOKEN_TO_CAT for t in toks):
         return True
-    if any(t in _COMP_STYLE_TOKENS for t in toks):
+    if any(t in COMP_STYLE_TOKENS for t in toks):
         return True
     return bool(round_stages_in_name(stem))
 
@@ -311,10 +314,10 @@ def is_competition_file(stem: str) -> bool:
 def comp_categories(text: str) -> set[str]:
     """Canonical age/grade categories named in a label/filename (SEN/HGR/JUN/KIN/
     YOUTH…). Empty when the list names none (an open / uncategorised list)."""
-    return {_COMP_TOKEN_TO_CAT[t] for t in _comp_tokens(text) if t in _COMP_TOKEN_TO_CAT}
+    return {COMP_TOKEN_TO_CAT[t] for t in _comp_tokens(text) if t in COMP_TOKEN_TO_CAT}
 
 
-_YOUTH_CATS = frozenset({'KIN', 'JUN', 'YOUTH', 'U21'})
+YOUTH_CATS = frozenset({'KIN', 'JUN', 'YOUTH', 'U21'})
 
 
 def category_compatible(file_stem: str, deck_cats: set[str]) -> bool:
@@ -326,14 +329,14 @@ def category_compatible(file_stem: str, deck_cats: set[str]) -> bool:
     fcats = comp_categories(file_stem)
     if not fcats:
         return True
-    if fcats & _YOUTH_CATS:
+    if fcats & YOUTH_CATS:
         return bool(fcats & deck_cats)
     if not deck_cats:
         return True
     return bool(fcats & deck_cats)
 
 
-_TOP_CLASSES = frozenset({'S', 'A'})
+TOP_CLASSES = frozenset({'S', 'A'})
 
 
 def class_compatible(file_stem: str, deck_class: str | None) -> bool:
@@ -346,7 +349,7 @@ def class_compatible(file_stem: str, deck_class: str | None) -> bool:
     fc = comp_class(file_stem) or 'S'    # unclassed/open competition → A/S top level
     if fc == deck_class:
         return True
-    return fc in _TOP_CLASSES and deck_class in _TOP_CLASSES
+    return fc in TOP_CLASSES and deck_class in TOP_CLASSES
 
 
 # ── Round-stage detection in playlist filenames ──────────────────────────────────
@@ -354,7 +357,7 @@ def class_compatible(file_stem: str, deck_class: str | None) -> bool:
 # concatenated): VR=Vorrunde, ZR/1ZR/2ZR…=Zwischenrunde(n), SEMI/HF=Halbfinale,
 # ER/Finale=Endrunde. We map each to a canonical "stage value" — higher = closer to
 # the final — so 'final↔final, semi↔semi' alignment can sort rounds bottom-up.
-_ROUND_STAGE_RE = re.compile(
+ROUND_STAGE_RE = re.compile(
     r'^(?:(\d+)\s*)?'
     r'(VR|VOR|VORR|VORRUNDE|'
     r'ZR|ZW|ZWR|ZWISCHEN|ZWISCHENRUNDE|'
@@ -368,7 +371,7 @@ _ROUND_STAGE_RE = re.compile(
 def round_stage_value(token: str) -> int | None:
     """Canonical stage value for one filename token, or None if it is not a round
     marker. 0=Vorrunde, 10·n=n-th Zwischenrunde, 50=Halbfinale, 60=Endrunde."""
-    m = _ROUND_STAGE_RE.match(token)
+    m = ROUND_STAGE_RE.match(token)
     if not m:
         return None
     num = m.group(1) or m.group(3)
@@ -408,9 +411,20 @@ class CompetitionSpec:
     couples_per_round: list[int] | None = None
 
 
+def competition_age(spec) -> str:
+    """The age group of a schedule line: its label without the class and the
+    style ('SEN II A LAT' → 'SEN II'). The label itself when nothing is left."""
+    words = spec.label.split()
+    rest = [w for w in words if w.upper() not in COMP_STYLE_TOKENS]
+    named = [i for i, w in enumerate(rest) if w == spec.dance_class]
+    if named:
+        del rest[named[-1]]    # the class comes after the age group
+    return " ".join(rest) or spec.label
+
+
 # Every competition dance a bracketed list '(LW; TG; CC; RB)' may name.
-_STD_DANCES = set(DEFAULT_DANCES['Standard']['S'])
-_LAT_DANCES = set(DEFAULT_DANCES['Latin']['S'])
+STD_DANCES = set(DEFAULT_DANCES['Standard']['S'])
+LAT_DANCES = set(DEFAULT_DANCES['Latin']['S'])
 
 # A Jack and Jill line that names no dances dances these; the table corrects them.
 JJ_DANCES = ('LW', 'TG', 'CC', 'RB')
@@ -425,7 +439,7 @@ def _bracket_dances(text: str) -> list[str] | None:
     for m in re.finditer(r'\(([^)]*)\)', text):
         toks = [t.upper() for t in re.split(r'[;,/\s]+', m.group(1)) if t]
         codes = [CODE_ALIAS.get(t, t) for t in toks]
-        if codes and all(c in _STD_DANCES | _LAT_DANCES for c in codes):
+        if codes and all(c in STD_DANCES | LAT_DANCES for c in codes):
             return list(dict.fromkeys(codes))
     return None
 
@@ -468,12 +482,12 @@ def parse_competition_schedule(
 
         style = None
         for t in _comp_tokens(core):
-            if t in _COMP_STYLE_TOKENS:
-                style = _COMP_STYLE_TOKENS[t]
+            if t in COMP_STYLE_TOKENS:
+                style = COMP_STYLE_TOKENS[t]
                 break
         if bracket and style is None:
-            style = ('Standard' if set(bracket) <= _STD_DANCES else
-                     'Latin' if set(bracket) <= _LAT_DANCES else None)
+            style = ('Standard' if set(bracket) <= STD_DANCES else
+                     'Latin' if set(bracket) <= LAT_DANCES else None)
         elif style is None:
             continue   # not a competition line we can build a pool for
 
@@ -505,6 +519,11 @@ def parse_competition_schedule(
                      for n in per_round]
         else:
             heats = [h for h in numbers if 1 <= h <= 30]
+            dropped = [h for h in numbers if not 1 <= h <= 30]
+            if dropped:
+                log.warning("📅 Heat counts outside 1-30 left out\n"
+                            "line: %s\n"
+                            "dropped: %s", line, dropped)
         if not heats:
             continue
 
@@ -548,18 +567,18 @@ def competition_matches_file(spec: CompetitionSpec, m3u_path: Path) -> bool:
     """
     toks_list = _comp_tokens(m3u_path.stem)
     toks = set(toks_list)
-    file_styles = {_COMP_STYLE_TOKENS[t] for t in toks if t in _COMP_STYLE_TOKENS}
+    file_styles = {COMP_STYLE_TOKENS[t] for t in toks if t in COMP_STYLE_TOKENS}
     if spec.style is not None and spec.style not in file_styles:
         return False
 
     label_toks = _comp_tokens(spec.label)
-    spec_cats = {_COMP_TOKEN_TO_CAT[t] for t in label_toks if t in _COMP_TOKEN_TO_CAT}
+    spec_cats = {COMP_TOKEN_TO_CAT[t] for t in label_toks if t in COMP_TOKEN_TO_CAT}
     # Categories in filename appearance order. A file that concatenates several
     # classes (e.g. '01_VR_JUGD_KINC_JUND') is treated as belonging to its FIRST
     # class only — we never split it, so only that first class may match it.
     ordered_cats: list[str] = []
     for t in toks_list:
-        c = _COMP_TOKEN_TO_CAT.get(t)
+        c = COMP_TOKEN_TO_CAT.get(t)
         if c and c not in ordered_cats:
             ordered_cats.append(c)
     file_cats = {ordered_cats[0]} if len(ordered_cats) >= 2 else set(ordered_cats)
@@ -569,23 +588,23 @@ def competition_matches_file(spec: CompetitionSpec, m3u_path: Path) -> bool:
     else:
         # Unknown category: require a non-style, non-level label token to be present.
         plain = {t for t in label_toks
-                 if t not in _COMP_STYLE_TOKENS and t not in _ROMAN_LEVELS}
+                 if t not in COMP_STYLE_TOKENS and t not in ROMAN_LEVELS}
         if plain and not (plain & toks):
             return False
         if not plain and spec.style is None:
             return False   # nothing left to tell this programme's list apart
 
-    spec_levels = {t for t in label_toks if t in _ROMAN_LEVELS}
+    spec_levels = {t for t in label_toks if t in ROMAN_LEVELS}
     if spec_levels:
-        file_levels = {t for t in toks if t in _ROMAN_LEVELS}
+        file_levels = {t for t in toks if t in ROMAN_LEVELS}
         if not (spec_levels & file_levels):
             return False
-    elif any(t in _ROMAN_LEVELS for t in toks):
+    elif any(t in ROMAN_LEVELS for t in toks):
         return False    # a line naming no level never draws a leveled list
 
     spec_class = comp_class(spec.label)
     if spec_class is not None:
         file_class = comp_class(m3u_path.stem) or 'S'
-        if _COMP_CLASS_LETTERS.index(file_class) > _COMP_CLASS_LETTERS.index(spec_class):
+        if COMP_CLASS_LETTERS.index(file_class) > COMP_CLASS_LETTERS.index(spec_class):
             return False
     return True

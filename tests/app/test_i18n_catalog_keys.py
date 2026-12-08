@@ -23,6 +23,10 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCES = ("gui", "player", "planner", "shared")
 
 SAME_IN_GERMAN = frozenset({
+    "%g LUFS",
+    "Standard %s",
+    "%s Standard",
+    "Standard",
     "🐂  PD in",
     "🐂  PD %s in",
     "🎚️ librosa: %s",
@@ -42,7 +46,7 @@ SAME_IN_GERMAN = frozenset({
     "Version",
     "Pause",
     "🎛 Cartwall",
-    "🎚 Equalizer",
+    "Equalizer",
 })
 
 
@@ -88,11 +92,25 @@ class CatalogKeysTest(unittest.TestCase):
                   for _action, label in ACTIONS if "Gemütlich" in label]
         self.assertEqual(shown, [], "German word in English text:\n" + "\n".join(shown))
 
+    def test_every_controller_action_has_an_entry_in_every_language(self):
+        # The 🎛 / ⌨ dialogs translate the labels through a variable, so the
+        # walk above never sees them. The numbered families have their own
+        # %d keys.
+        import importlib
+
+        from planner.playing.controller import ACTIONS
+        labels = [label for action, label in ACTIONS
+                  if not action.startswith(("pad:", "deck:", "wish:"))]
+        for lang in ("de", "es", "nl", "ru"):
+            catalog = importlib.import_module(f"planner.i18n.lang_{lang}").CATALOG
+            with self.subTest(lang=lang):
+                self.assertEqual([k for k in labels if k not in catalog], [])
+
     def test_every_tag_editor_label_has_a_german_entry(self):
         # The form's labels live in tables, not in t() calls, so the walk above
         # never sees them; the text hook still looks each one up.
         from gui.dialogs import tag_edit_dialog as ted
-        labels = {label for row in ted._FORM_ROWS for _field, label in row}
+        labels = {label for row in ted.FORM_ROWS for _field, label in row}
         missing = sorted(k for k in labels if k not in CATALOG and k not in SAME_IN_GERMAN)
         self.assertEqual(missing, [])
 

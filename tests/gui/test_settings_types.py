@@ -20,7 +20,7 @@ from gui.dialogs import load_settings
 
 
 def _load(data):
-    with mock.patch("gui.dialogs.SETTINGS.read", return_value=data):
+    with mock.patch("shared.stores.SETTINGS.read", return_value=data):
         return load_settings()
 
 
@@ -38,6 +38,17 @@ class SettingsTypesTest(unittest.TestCase):
             with self.subTest(key=key, bad=bad):
                 s = _load({key: bad})
                 self.assertEqual(s.get(key), want)
+
+    def test_a_play_value_with_a_shared_default_falls_back_too(self):
+        """Review 2026-11-29: the check only knew the keys load_settings
+        fills itself; fade_secs and the other play values live in
+        planner.settings_defaults, so a null there reached float(None) in
+        the play panel and the window did not come up."""
+        for key, bad in (("fade_secs", None), ("pause_secs", "abc"),
+                         ("pd_highlight_n", [2])):
+            with self.subTest(key=key, bad=bad):
+                s = _load({key: bad})
+                self.assertNotIn(key, s)   # setting() then reads DEFAULTS
 
     def test_a_number_default_takes_an_int_or_a_float(self):
         s = _load({"check_min_play_secs": 90.0, "master_volume": 1,

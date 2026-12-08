@@ -10,7 +10,7 @@ file, or the same song by title in a dance that does not rule it out.
 """
 import unittest
 
-from planner.music.parsing import song_title_keys
+from planner.music.song_titles import song_title_keys
 from planner.playlist.checks import dup_clashes
 
 

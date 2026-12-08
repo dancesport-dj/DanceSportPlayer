@@ -23,6 +23,7 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 from PySide6.QtCore import QUrl
 
 from gui.decks.deck_set import DeckSet
+from player.audio.between_dances import BetweenDances
 from player.audio.playback_state import PlaybackState
 from shared.widgets import WARN_TOAST_MS
 
@@ -45,10 +46,10 @@ class _Table:
 
 class _Player:
     def __init__(self, path: Path):
-        self._url = QUrl.fromLocalFile(str(path))
+        self.url = QUrl.fromLocalFile(str(path))
 
     def source(self):
-        return self._url
+        return self.url
 
 
 class VanishedFileTest(unittest.TestCase):
@@ -61,8 +62,10 @@ class VanishedFileTest(unittest.TestCase):
 
         w = Win()
         w._is_playing_mode = lambda: False
+        w._settings = {}
         w._playback = PlaybackState()
-        w._player = _Player(path)
+        w._between = BetweenDances()   # no pause running
+        w.player = _Player(path)
         w.table = _Table()
         w._deckset = DeckSet()
         w._deckset.all_tables = [w.table]
@@ -116,8 +119,8 @@ class VanishedFileTest(unittest.TestCase):
         from PySide6.QtMultimedia import QMediaPlayer
         back = Path(r"C:\m\back.mp3")
         w = self._win(back)
-        w._playback = mock.Mock(path=back, pre_roll_ms=0, ready_logged=True)
-        w._resume_seek_ms = None
+        w._playback = mock.Mock(path=back, pre_roll_ms=0, ready_logged=True, repaired={})
+        w.resume_seek_ms = None
         w._on_media_status(QMediaPlayer.MediaStatus.BufferedMedia)
         self.assertEqual(w.table.asked, [])
         w._on_media_status(QMediaPlayer.MediaStatus.LoadedMedia)

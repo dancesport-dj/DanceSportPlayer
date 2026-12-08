@@ -24,17 +24,13 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QLabel, QPushButton
 
-from gui.dialogs.ai_dialogs import (
-    AiPlaylistDialog,
-    AiSuggestDialog,
-    AiTranscriptDialog,
-    Bubble,
-    ThinkingBubble,
-)
+from gui.dialogs.ai_dialogs import AiPlaylistDialog, AiSuggestDialog
+from gui.dialogs.ai_transcript import AiTranscriptDialog, Bubble, ThinkingBubble
 from planner import config as planner_config
 from planner import i18n
 from planner.event import event_plan
-from planner.generate import llm
+from planner.generate import llm, llm_backend
+from shared import ask
 from tests.qt_test_support import reap_widget
 
 
@@ -55,18 +51,18 @@ class DialogTest(unittest.TestCase):
         vals = self._dlg().values()
         self.assertEqual(vals["mode"], "competition")
         self.assertEqual(vals["rules"], llm.DEFAULT_RULES.strip())
-        self.assertEqual(vals["model"], llm.CLAUDE_MODEL)
+        self.assertEqual(vals["model"], llm_backend.CLAUDE_MODEL)
 
     def test_the_default_model_is_the_latest_opus(self):
         # Marcel: "use latest opus model not a specific one" — the CLI's alias
         # follows each new Opus without a code change.
-        self.assertEqual(llm.CLAUDE_MODEL, "opus")
+        self.assertEqual(llm_backend.CLAUDE_MODEL, "opus")
 
     def test_the_model_is_picked_from_opus_and_sonnet_or_typed(self):
         # Marcel: "show a combobox and make it editable, so the user can choose
         # between sonnet and opus".
         dlg = self._dlg()
-        box = dlg._model
+        box = dlg.model
         self.assertTrue(box.isEditable())
         self.assertEqual([box.itemText(i) for i in range(box.count())],
                          ["opus", "sonnet"])
@@ -103,8 +99,8 @@ class DialogTest(unittest.TestCase):
 
     def test_flat_mode_reports_its_count(self):
         dlg = self._dlg()
-        dlg._rb_flat.setChecked(True)
-        dlg._count_spin.setValue(40)
+        dlg.rb_flat.setChecked(True)
+        dlg.count_spin.setValue(40)
         vals = dlg.values()
         self.assertEqual(vals["mode"], "flat")
         self.assertEqual(vals["count"], 40)
@@ -124,44 +120,44 @@ class DialogTest(unittest.TestCase):
 
     def test_wish_mode_hands_over_the_pasted_titles(self):
         dlg = self._dlg()
-        dlg._rb_wish.setChecked(True)
-        dlg._wishes.setPlainText("White wings lw\nmelancolia lw!!\n")
+        dlg.rb_wish.setChecked(True)
+        dlg.wishes.setPlainText("White wings lw\nmelancolia lw!!\n")
         vals = dlg.values()
         self.assertEqual(vals["mode"], "wishes")
         self.assertEqual(vals["wishes"], "White wings lw\nmelancolia lw!!")
 
     def test_the_wish_list_comes_back_next_time(self):
         dlg = self._dlg({"ai_wishes": "hey ya qs"})
-        self.assertEqual(dlg._wishes.toPlainText(), "hey ya qs")
+        self.assertEqual(dlg.wishes.toPlainText(), "hey ya qs")
 
     def test_the_wish_box_is_only_on_screen_in_wish_mode(self):
         dlg = self._dlg()
-        self.assertFalse(dlg._wishes.isVisibleTo(dlg))
-        dlg._rb_wish.setChecked(True)
-        self.assertTrue(dlg._wishes.isVisibleTo(dlg))
-        self.assertFalse(dlg._count_spin.isEnabled())
-        dlg._rb_flat.setChecked(True)
-        self.assertFalse(dlg._wishes.isVisibleTo(dlg))
+        self.assertFalse(dlg.wishes.isVisibleTo(dlg))
+        dlg.rb_wish.setChecked(True)
+        self.assertTrue(dlg.wishes.isVisibleTo(dlg))
+        self.assertFalse(dlg.count_spin.isEnabled())
+        dlg.rb_flat.setChecked(True)
+        self.assertFalse(dlg.wishes.isVisibleTo(dlg))
 
     def test_the_brief_takes_more_than_one_line(self):
         """It is the free prompt now — a paragraph has to survive it."""
         dlg = self._dlg()
-        dlg._brief.setPlainText("club evening\nkeep it modern")
+        dlg.brief.setPlainText("club evening\nkeep it modern")
         self.assertEqual(dlg.values()["brief"], "club evening\nkeep it modern")
 
     def test_the_track_count_only_applies_to_a_flat_list(self):
         dlg = self._dlg()
-        self.assertFalse(dlg._count_spin.isEnabled())
-        dlg._rb_flat.setChecked(True)
-        self.assertTrue(dlg._count_spin.isEnabled())
+        self.assertFalse(dlg.count_spin.isEnabled())
+        dlg.rb_flat.setChecked(True)
+        self.assertTrue(dlg.count_spin.isEnabled())
 
     def test_a_flat_list_is_a_party_list_unless_warm_up_is_chosen(self):
         dlg = self._dlg()
         self.assertEqual(dlg.values()["flat_kind"], "party")
-        self.assertEqual([dlg._flat_kind.itemData(i)
-                          for i in range(dlg._flat_kind.count())],
+        self.assertEqual([dlg.flat_kind.itemData(i)
+                          for i in range(dlg.flat_kind.count())],
                          ["party", "warmup"])
-        dlg._flat_kind.setCurrentIndex(1)
+        dlg.flat_kind.setCurrentIndex(1)
         self.assertEqual(dlg.values()["flat_kind"], "warmup")
 
     def test_the_list_kind_comes_back(self):
@@ -174,27 +170,27 @@ class DialogTest(unittest.TestCase):
 
     def test_the_list_kind_only_applies_to_a_flat_list(self):
         dlg = self._dlg()
-        self.assertFalse(dlg._flat_kind.isEnabled())
-        dlg._rb_flat.setChecked(True)
-        self.assertTrue(dlg._flat_kind.isEnabled())
+        self.assertFalse(dlg.flat_kind.isEnabled())
+        dlg.rb_flat.setChecked(True)
+        self.assertTrue(dlg.flat_kind.isEnabled())
 
     def test_the_prompt_of_the_list_kind_is_shown_under_the_rules(self):
         dlg = self._dlg()
-        dlg._rb_flat.setChecked(True)
-        self.assertEqual(dlg._kind_prompt.toPlainText().strip(),
+        dlg.rb_flat.setChecked(True)
+        self.assertEqual(dlg.kind_prompt.toPlainText().strip(),
                          llm.FLAT_PROMPTS["party"].strip())
-        dlg._flat_kind.setCurrentIndex(1)
-        self.assertEqual(dlg._kind_prompt.toPlainText().strip(),
+        dlg.flat_kind.setCurrentIndex(1)
+        self.assertEqual(dlg.kind_prompt.toPlainText().strip(),
                          llm.FLAT_PROMPTS["warmup"].strip())
         self.assertEqual(dlg.values()["flat_prompt"],
                          llm.FLAT_PROMPTS["warmup"].strip())
 
     def test_an_edited_prompt_stays_with_its_kind(self):
         dlg = self._dlg()
-        dlg._rb_flat.setChecked(True)
-        dlg._kind_prompt.setPlainText("my party")
-        dlg._flat_kind.setCurrentIndex(1)
-        dlg._flat_kind.setCurrentIndex(0)
+        dlg.rb_flat.setChecked(True)
+        dlg.kind_prompt.setPlainText("my party")
+        dlg.flat_kind.setCurrentIndex(1)
+        dlg.flat_kind.setCurrentIndex(0)
         self.assertEqual(dlg.values()["flat_prompt"], "my party")
         self.assertEqual(dlg.values()["flat_prompts"]["warmup"],
                          llm.FLAT_PROMPTS["warmup"].strip())
@@ -202,38 +198,38 @@ class DialogTest(unittest.TestCase):
     def test_a_remembered_prompt_comes_back(self):
         dlg = self._dlg({"ai_flat_kind": "warmup",
                          "ai_flat_prompts": {"warmup": "mine"}})
-        dlg._rb_flat.setChecked(True)
-        self.assertEqual(dlg._kind_prompt.toPlainText(), "mine")
+        dlg.rb_flat.setChecked(True)
+        self.assertEqual(dlg.kind_prompt.toPlainText(), "mine")
 
     def test_the_prompt_box_is_hidden_only_for_an_event(self):
         dlg = self._dlg()
-        self.assertFalse(dlg._kind_prompt.isHidden())
-        dlg._rb_flat.setChecked(True)
-        self.assertFalse(dlg._kind_prompt.isHidden())
-        dlg._rb_event.setChecked(True)
-        self.assertTrue(dlg._kind_prompt.isHidden())
+        self.assertFalse(dlg.kind_prompt.isHidden())
+        dlg.rb_flat.setChecked(True)
+        self.assertFalse(dlg.kind_prompt.isHidden())
+        dlg.rb_event.setChecked(True)
+        self.assertTrue(dlg.kind_prompt.isHidden())
 
     def test_the_competition_shows_its_own_prompt_and_says_when_it_applies(self):
         dlg = self._dlg()
-        self.assertEqual(dlg._kind_prompt.toPlainText().strip(),
+        self.assertEqual(dlg.kind_prompt.toPlainText().strip(),
                          llm.COMPETITION_PROMPT.strip())
-        self.assertIn("competition", dlg._kind_lbl.text().lower())
-        self.assertIn("B, A", dlg._kind_lbl.text())
+        self.assertIn("competition", dlg.kind_lbl.text().lower())
+        self.assertIn("B, A", dlg.kind_lbl.text())
 
     def test_the_wish_list_shows_its_own_prompt(self):
         dlg = self._dlg()
-        dlg._rb_wish.setChecked(True)
-        self.assertEqual(dlg._kind_prompt.toPlainText().strip(),
+        dlg.rb_wish.setChecked(True)
+        self.assertEqual(dlg.kind_prompt.toPlainText().strip(),
                          llm.WISH_PROMPT.strip())
-        self.assertIn("wish", dlg._kind_lbl.text().lower())
+        self.assertIn("wish", dlg.kind_lbl.text().lower())
 
     def test_each_mode_keeps_its_own_edit(self):
         dlg = self._dlg()
-        dlg._kind_prompt.setPlainText("my competition")
-        dlg._rb_wish.setChecked(True)
-        dlg._kind_prompt.setPlainText("my wishes")
-        dlg._rb_comp.setChecked(True)
-        self.assertEqual(dlg._kind_prompt.toPlainText(), "my competition")
+        dlg.kind_prompt.setPlainText("my competition")
+        dlg.rb_wish.setChecked(True)
+        dlg.kind_prompt.setPlainText("my wishes")
+        dlg.rb_comp.setChecked(True)
+        self.assertEqual(dlg.kind_prompt.toPlainText(), "my competition")
         mp = dlg.values()["mode_prompts"]
         self.assertEqual(mp["competition"], "my competition")
         self.assertEqual(mp["wishes"], "my wishes")
@@ -242,7 +238,7 @@ class DialogTest(unittest.TestCase):
 
     def test_remembered_mode_prompts_come_back(self):
         dlg = self._dlg({"ai_mode_prompts": {"competition": "mine"}})
-        self.assertEqual(dlg._kind_prompt.toPlainText(), "mine")
+        self.assertEqual(dlg.kind_prompt.toPlainText(), "mine")
 
 
 class SuggestPreviewTest(unittest.TestCase):
@@ -260,7 +256,7 @@ class SuggestPreviewTest(unittest.TestCase):
                 calls = []
                 dlg = AiSuggestDialog(None, play_cb=calls.append)
                 self.addCleanup(reap_widget, dlg)
-                dlg._row_paths[:] = [Path("a.mp3")]
+                dlg.row_paths[:] = [Path("a.mp3")]
                 dlg._toggle_play(0)
                 getattr(dlg, close)()
                 self.assertEqual(calls, [Path("a.mp3"), None])
@@ -271,7 +267,7 @@ class SuggestPreviewTest(unittest.TestCase):
         dlg = AiSuggestDialog(None)
         self.addCleanup(reap_widget, dlg)
         dlg.show()
-        with mock.patch("gui.dialogs.ai_dialogs.QMessageBox.critical") as box:
+        with mock.patch.object(ask, "error") as box:
             dlg._on_reply_error("boom")
             self.assertEqual(box.call_count, 1)
             dlg.reject()
@@ -295,10 +291,10 @@ class SuggestPreviewTest(unittest.TestCase):
         with mock.patch("gui.workers.match_suggestions_to_library", match):
             dlg._on_reply('[{"artist": "a", "title": "t"}]')
             end = time.monotonic() + 5
-            while dlg._table.rowCount() == 0 and time.monotonic() < end:
+            while dlg.table.rowCount() == 0 and time.monotonic() < end:
                 self.app.processEvents()
                 time.sleep(0.01)
-        self.assertEqual(dlg._table.rowCount(), 1)
+        self.assertEqual(dlg.table.rowCount(), 1)
         self.assertEqual(len(seen), 1)
         self.assertIsNot(seen[0], threading.main_thread())
 
@@ -312,7 +308,7 @@ class SuggestPreviewTest(unittest.TestCase):
             dlg = AiSuggestDialog(None)
         self.addCleanup(reap_widget, dlg)
         if typed is not None:
-            dlg._key_edit.setText(typed)
+            dlg.key_edit.setText(typed)
         with mock.patch.object(mod, "save_openrouter_config") as save, \
                 mock.patch.object(mod, "OpenRouterChatWorker"):
             dlg._get()
@@ -326,6 +322,26 @@ class SuggestPreviewTest(unittest.TestCase):
 
     def test_a_typed_key_is_saved(self):
         self.assertEqual(self._ask("sk-or-new"), "sk-or-new")
+
+    def _get_with_save_result(self, landed):
+        """Press Get while the config save reports `landed`: the warning box
+        mock and the chat worker mock."""
+        from gui.dialogs import ai_dialogs as mod
+        dlg = AiSuggestDialog(None)
+        self.addCleanup(reap_widget, dlg)
+        dlg.key_edit.setText("sk-or-new")
+        with mock.patch.object(mod, "save_openrouter_config", return_value=landed),                 mock.patch.object(mod, "OpenRouterChatWorker") as worker,                 mock.patch.object(ask, "warn") as box:
+            dlg._get()
+        return box, worker
+
+    def test_a_config_that_could_not_be_saved_is_reported(self):
+        box, worker = self._get_with_save_result(False)
+        self.assertEqual(box.call_count, 1)
+        worker.assert_called_once()      # the typed key still asks the model
+
+    def test_a_saved_config_shows_no_warning(self):
+        box, _worker = self._get_with_save_result(True)
+        box.assert_not_called()
 
     def test_new_suggestions_stop_the_preview_and_their_play_plays(self):
         # BUG_REVIEW B4.7: the old playing row stayed current, so the new
@@ -356,9 +372,71 @@ class SuggestPreviewTest(unittest.TestCase):
         dlg._populate([{"suggestion": {"artist": "x", "title": "Moon River"}, "entry": tagged},
                        {"suggestion": {"artist": "y", "title": "Feeling Good"}, "entry": bare},
                        {"suggestion": {"artist": "z", "title": "Gone"}, "entry": None}])
-        self.assertEqual(dlg._table.item(0, 4).text(), "Andy Williams – Moon River")
-        self.assertEqual(dlg._table.item(1, 4).text(), "Feeling Good")
-        self.assertEqual(dlg._table.item(2, 4).text(), "")
+        self.assertEqual(dlg.table.item(0, 4).text(), "Andy Williams – Moon River")
+        self.assertEqual(dlg.table.item(1, 4).text(), "Feeling Good")
+        self.assertEqual(dlg.table.item(2, 4).text(), "")
+
+
+class SuggestWorkerLifetimeTest(unittest.TestCase):
+    """B2: the opener deletes the dialog after `exec()`. A request still
+    running then goes down with it, which aborts the process; closing hands it
+    to gui.workers.ORPHANS instead."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def _open_with_held_request(self, start):
+        """A dialog whose request, begun by `start(dlg)`, waits until the test
+        ends. The worker the request runs in."""
+        import threading
+        release = threading.Event()
+
+        def held(*_a, **_kw):
+            release.wait(10)
+            raise RuntimeError("answered after the close")
+        dlg = AiSuggestDialog(None)
+        self.addCleanup(reap_widget, dlg)
+        worker = start(dlg, held)
+        self.addCleanup(worker.wait, 10_000)
+        self.addCleanup(release.set)      # cleanups run last-first: before the wait
+        return dlg, worker
+
+    def _start_chat(self, dlg, held):
+        from gui.dialogs import ai_dialogs as mod
+        dlg.key_edit.setText("sk-or-key")
+        with mock.patch.object(mod, "save_openrouter_config", return_value=True):
+            self.patch("gui.workers.openrouter_chat", held)
+            dlg._get()
+        return dlg.chat
+
+    def _start_models(self, dlg, held):
+        self.patch("gui.workers.openrouter_free_models", held)
+        dlg._load_models()
+        return dlg.models
+
+    def _start_match(self, dlg, held):
+        self.patch("gui.workers.match_suggestions_to_library", held)
+        dlg._on_reply('[{"artist": "a", "title": "t"}]')
+        return dlg.matcher
+
+    def patch(self, target, value):
+        patcher = mock.patch(target, value)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    # ===== Acceptance criteria =====
+
+    def test_closing_mid_request_hands_every_worker_to_the_orphans(self):
+        from gui.workers import ORPHANS
+        for start in (self._start_chat, self._start_models, self._start_match):
+            for close in ("accept", "reject"):
+                with self.subTest(worker=start.__name__, close=close):
+                    dlg, worker = self._open_with_held_request(start)
+                    self.assertTrue(worker.isRunning())
+                    getattr(dlg, close)()
+                    self.assertIn(worker, ORPHANS)
+                    self.assertIsNone(worker.parent())
 
 
 class EventDialogTest(unittest.TestCase):
@@ -384,25 +462,25 @@ class EventDialogTest(unittest.TestCase):
     def _dlg(self, settings=None):
         dlg = AiPlaylistDialog(settings if settings is not None else {})
         self.addCleanup(reap_widget, dlg)
-        dlg._rb_event.setChecked(True)
+        dlg.rb_event.setChecked(True)
         return dlg
 
     def test_the_schedule_becomes_the_competitions(self):
         dlg = self._dlg()
-        dlg._event._schedule.setPlainText(self.SCHEDULE)
+        dlg._event.schedule.setPlainText(self.SCHEDULE)
         vals = dlg.values()
         self.assertEqual(vals["mode"], "event")
         specs = vals["event"]["specs"]
         self.assertEqual([s.label for s in specs], ["HGR S STD", "J & J"])
         self.assertEqual(specs[1].dances, ["LW", "TG", "CC", "RB"])
         self.assertEqual(specs[1].heats, [2, 1, 1])
-        self.assertEqual(dlg._event._table.rowCount(), 2)
-        self.assertEqual(dlg._event._table.item(0, 3).text(), "2-1")
+        self.assertEqual(dlg._event.table.rowCount(), 2)
+        self.assertEqual(dlg._event.table.item(0, 3).text(), "2-1")
 
     def test_a_corrected_row_is_what_gets_planned(self):
         dlg = self._dlg()
-        dlg._event._schedule.setPlainText(self.SCHEDULE)
-        table = dlg._event._table
+        dlg._event.schedule.setPlainText(self.SCHEDULE)
+        table = dlg._event.table
         table.item(0, 1).setText("a")
         table.item(0, 2).setText("LW TG QS")
         table.item(0, 3).setText("3 - 2 - 1")
@@ -413,20 +491,35 @@ class EventDialogTest(unittest.TestCase):
 
     def test_a_correction_survives_editing_the_schedule_text(self):
         dlg = self._dlg()
-        dlg._event._schedule.setPlainText(self.SCHEDULE)
-        table = dlg._event._table
+        dlg._event.schedule.setPlainText(self.SCHEDULE)
+        table = dlg._event.table
         table.item(0, 2).setText("LW TG QS")
         # A typo fixed in the other line: the first row's correction must stay.
-        dlg._event._schedule.setPlainText(self.SCHEDULE.replace("24 - 12 - 6", "24 - 12 - 8"))
+        dlg._event.schedule.setPlainText(self.SCHEDULE.replace("24 - 12 - 6", "24 - 12 - 8"))
         self.assertEqual(table.item(0, 2).text(), "LW TG QS")
         self.assertEqual(table.item(1, 3).text(), "2-1-1")
         spec = dlg.values()["event"]["specs"][0]
         self.assertEqual(spec.dances, ["LW", "TG", "QS"])
 
+    def test_a_correction_stays_on_its_row_when_another_has_the_same_label(self):
+        dlg = self._dlg()
+        twice = "Sa: 10:00 HGR S STD 2-1\nSo: 10:00 HGR S STD 3-2-1\n"
+        dlg._event.schedule.setPlainText(twice)
+        table = dlg._event.table
+        table.item(1, 2).setText("LW TG QS")
+        # Two keystrokes elsewhere: the Sunday correction must not wander to Saturday.
+        dlg._event.schedule.setPlainText(twice.replace("10:00 HGR S STD 2-1", "11:00 HGR S STD 2-1"))
+        dlg._event.schedule.setPlainText(twice.replace("10:00 HGR S STD 2-1", "11:30 HGR S STD 2-1"))
+        self.assertEqual(table.item(0, 2).text(), "LW TG WW SF QS")
+        self.assertEqual(table.item(1, 2).text(), "LW TG QS")
+        specs = dlg.values()["event"]["specs"]
+        self.assertEqual(specs[0].dances, ["LW", "TG", "WW", "SF", "QS"])
+        self.assertEqual(specs[1].dances, ["LW", "TG", "QS"])
+
     def test_a_cell_that_makes_no_sense_keeps_what_was_read(self):
         dlg = self._dlg()
-        dlg._event._schedule.setPlainText(self.SCHEDULE)
-        table = dlg._event._table
+        dlg._event.schedule.setPlainText(self.SCHEDULE)
+        table = dlg._event.table
         table.item(0, 1).setText("X")
         table.item(0, 2).setText("waltz")
         table.item(0, 3).setText("")
@@ -457,7 +550,7 @@ class EventDialogTest(unittest.TestCase):
 
     def test_the_series_in_the_playlist_folder_are_offered(self):
         dlg = self._dlg()
-        combo = dlg._event._series
+        combo = dlg._event.series
         names = [combo.itemText(i) for i in range(combo.count())]
         self.assertEqual(names, ["DanceConvention", "WiDaFe"])
         combo.setCurrentText("DanceConvention")
@@ -465,7 +558,7 @@ class EventDialogTest(unittest.TestCase):
 
     def test_a_typed_series_counts_too(self):
         dlg = self._dlg()
-        dlg._event._series.setCurrentText("Blue Ribbon 2026")
+        dlg._event.series.setCurrentText("Blue Ribbon 2026")
         self.assertEqual(dlg.values()["event"]["series"], "blue ribbon")
 
     def test_the_choices_come_back_next_time(self):
@@ -491,36 +584,36 @@ class EventDialogTest(unittest.TestCase):
     def test_the_last_plan_can_be_opened_again(self):
         dlg = AiPlaylistDialog({}, event_plan_kept=True)
         self.addCleanup(reap_widget, dlg)
-        self.assertFalse(dlg._reopen_btn.isVisibleTo(dlg))
-        dlg._rb_event.setChecked(True)
-        self.assertTrue(dlg._reopen_btn.isVisibleTo(dlg))
-        dlg._reopen_btn.click()
+        self.assertFalse(dlg.reopen_btn.isVisibleTo(dlg))
+        dlg.rb_event.setChecked(True)
+        self.assertTrue(dlg.reopen_btn.isVisibleTo(dlg))
+        dlg.reopen_btn.click()
         self.assertEqual(dlg.result(), AiPlaylistDialog.REOPEN_PLAN)
 
     def test_the_new_share_can_be_typed(self):
         dlg = self._dlg()
-        dlg._event._new_share_box.setValue(33)
-        self.assertEqual(dlg._event._new_share.value(), 33)
+        dlg._event.new_share_box.setValue(33)
+        self.assertEqual(dlg._event.new_share.value(), 33)
         self.assertEqual(dlg.values()["event"]["new_share"], 0.33)
-        dlg._event._new_share.setValue(10)
-        self.assertEqual(dlg._event._new_share_box.value(), 10)
+        dlg._event.new_share.setValue(10)
+        self.assertEqual(dlg._event.new_share_box.value(), 10)
 
     def test_the_rare_share_can_be_typed(self):
         dlg = self._dlg()
-        dlg._event._rare_share_box.setValue(25)
-        self.assertEqual(dlg._event._rare_share.value(), 25)
+        dlg._event.rare_share_box.setValue(25)
+        self.assertEqual(dlg._event.rare_share.value(), 25)
         self.assertEqual(dlg.values()["event"]["rare_share"], 0.25)
-        dlg._event._rare_share.setValue(0)
-        self.assertEqual(dlg._event._rare_share_box.value(), 0)
+        dlg._event.rare_share.setValue(0)
+        self.assertEqual(dlg._event.rare_share_box.value(), 0)
 
     def test_the_column_heads_are_not_cut_off(self):
         """'Gruppen pro Runde' showed as 'Gruppen pro Rund' in the German panel."""
         dlg = self._dlg()
         dlg.show()
         QApplication.processEvents()
-        head = dlg._event._table.horizontalHeader()
+        head = dlg._event.table.horizontalHeader()
         for col in (1, 2, 3):
-            text = dlg._event._table.horizontalHeaderItem(col).text()
+            text = dlg._event.table.horizontalHeaderItem(col).text()
             self.assertGreaterEqual(head.sectionSize(col),
                                     head.fontMetrics().horizontalAdvance(text), text)
 
@@ -532,7 +625,7 @@ class EventDialogTest(unittest.TestCase):
         self.addCleanup(i18n.set_active, i18n.DEFAULT_LANGUAGE)
         self.addCleanup(i18n._restore_text_hook)
         for available in (True, False):
-            with mock.patch.object(llm, "claude_available", return_value=available):
+            with mock.patch.object(llm_backend, "claude_available", return_value=available):
                 dlg = self._dlg()
             texts = " ".join(lbl.text() for lbl in dlg.findChildren(QLabel))
             self.assertNotIn("Runs through the claude CLI", texts)
@@ -540,15 +633,15 @@ class EventDialogTest(unittest.TestCase):
 
     def test_no_plan_kept_no_button(self):
         dlg = self._dlg()
-        self.assertFalse(dlg._reopen_btn.isVisibleTo(dlg))
+        self.assertFalse(dlg.reopen_btn.isVisibleTo(dlg))
 
     def test_the_panel_is_only_on_screen_in_event_mode(self):
         dlg = self._dlg()
         self.assertTrue(dlg._event.isVisibleTo(dlg))
-        self.assertFalse(dlg._brief.isVisibleTo(dlg))
-        dlg._rb_comp.setChecked(True)
+        self.assertFalse(dlg.brief.isVisibleTo(dlg))
+        dlg.rb_comp.setChecked(True)
         self.assertFalse(dlg._event.isVisibleTo(dlg))
-        self.assertTrue(dlg._brief.isVisibleTo(dlg))
+        self.assertTrue(dlg.brief.isVisibleTo(dlg))
 
 
 class ClaudeLoginTest(unittest.TestCase):
@@ -573,33 +666,33 @@ class ClaudeLoginTest(unittest.TestCase):
         plain = self._make(".claude")
         one = self._make(".claude-profil1", ".credentials.json")
         two = self._make(".claude-profil2")
-        self.assertEqual(llm.claude_config_dirs(self.home),
+        self.assertEqual(llm_backend.claude_config_dirs(self.home),
                          [plain, one, two])
 
     def test_the_plain_login_comes_first_even_when_it_sorts_later(self):
         self._make(".claude-alpha")
         plain = self._make(".claude")
-        self.assertEqual(llm.claude_config_dirs(self.home)[0], plain)
+        self.assertEqual(llm_backend.claude_config_dirs(self.home)[0], plain)
 
     def test_a_dotfolder_without_a_login_in_it_is_not_offered(self):
         self._make(".claude-empty", marker="")
         self._make(".claudemind", marker="")
-        self.assertEqual(llm.claude_config_dirs(self.home), [])
+        self.assertEqual(llm_backend.claude_config_dirs(self.home), [])
 
     def test_unrelated_folders_are_left_alone(self):
         self._make(".config")
         self._make("Documents")
-        self.assertEqual(llm.claude_config_dirs(self.home), [])
+        self.assertEqual(llm_backend.claude_config_dirs(self.home), [])
 
     def test_a_home_that_cannot_be_listed_is_no_crash(self):
         self.assertEqual(
-            llm.claude_config_dirs(self.home + "_gone"), [])
+            llm_backend.claude_config_dirs(self.home + "_gone"), [])
 
     def test_the_environment_is_the_default_when_there_is_one(self):
         old = os.environ.get("CLAUDE_CONFIG_DIR")
         os.environ["CLAUDE_CONFIG_DIR"] = r"C:\Users\x\.claude-profil1"
         try:
-            self.assertEqual(llm.default_claude_config_dir(),
+            self.assertEqual(llm_backend.default_claude_config_dir(),
                              r"C:\Users\x\.claude-profil1")
         finally:
             if old is None:
@@ -638,7 +731,7 @@ class TranscriptWindowTest(unittest.TestCase):
         dlg = self._dlg()
         dlg.add_step("sent", "first", "a")
         dlg.add_step("received", "second", "b")
-        text = dlg.transcript()
+        text = dlg._transcript()
         self.assertLess(text.index("first"), text.index("second"))
         self.assertIn("Model", text)                  # 'it answered'
 
@@ -656,7 +749,7 @@ class TranscriptWindowTest(unittest.TestCase):
         dlg = self._dlg()
         dlg.add_step("note", "What the queries found", "3 queries → 40 tracks")
         self.assertEqual(self._bubbles(dlg), [])
-        self.assertIn("3 queries → 40 tracks", dlg.transcript())
+        self.assertIn("3 queries → 40 tracks", dlg._transcript())
 
     def test_a_long_turn_opens_folded(self):
         """600 catalog rows must not bury the shape of the conversation."""
@@ -664,12 +757,12 @@ class TranscriptWindowTest(unittest.TestCase):
         body = "\n".join(f"{i}. Track {i}" for i in range(1, 61))
         dlg.add_step("sent", "2 · The tracks it may pick from", body)
         bubble = self._bubbles(dlg)[0]
-        self.assertIn("more lines", bubble._more.text())
-        self.assertNotIn("60. Track 60", bubble._body.text())
-        bubble._more.click()
-        self.assertIn("60. Track 60", bubble._body.text())
+        self.assertIn("more lines", bubble.more.text())
+        self.assertNotIn("60. Track 60", bubble.body.text())
+        bubble.more.click()
+        self.assertIn("60. Track 60", bubble.body.text())
         # Folded or not, 📋 Copy hands over every line.
-        self.assertIn("60. Track 60", dlg.transcript())
+        self.assertIn("60. Track 60", dlg._transcript())
 
     def test_an_unfolded_turn_folds_back_up(self):
         """Unfolding the catalog buries whatever came after it — the same link
@@ -678,12 +771,12 @@ class TranscriptWindowTest(unittest.TestCase):
         body = "\n".join(f"{i}. Track {i}" for i in range(1, 61))
         dlg.add_step("sent", "2 · The tracks it may pick from", body)
         bubble = self._bubbles(dlg)[0]
-        bubble._more.click()                      # unfold
-        self.assertIn("fold back", bubble._more.text())
-        bubble._more.click()                      # and back up
-        self.assertNotIn("60. Track 60", bubble._body.text())
-        self.assertIn("46 more lines", bubble._more.text())
-        self.assertFalse(bubble._more.isHidden())
+        bubble.more.click()                      # unfold
+        self.assertIn("fold back", bubble.more.text())
+        bubble.more.click()                      # and back up
+        self.assertNotIn("60. Track 60", bubble.body.text())
+        self.assertIn("46 more lines", bubble.more.text())
+        self.assertFalse(bubble.more.isHidden())
 
     def test_the_transcript_is_a_window_of_its_own(self):
         """Minimising an owned dialog on Windows loses it: no taskbar button.
@@ -705,22 +798,22 @@ class TranscriptWindowTest(unittest.TestCase):
         dlg.close()
         self.assertFalse(dlg.isVisible())
 
-        win = SimpleNamespace(_ai_log=dlg)
+        win = SimpleNamespace(ai_log=dlg)
         GenerateMixin._show_ai_log(win)
         self.assertTrue(dlg.isVisible())
-        self.assertIn("because", dlg.transcript())
+        self.assertIn("because", dlg._transcript())
 
     def test_reopening_nothing_is_not_a_crash(self):
         from gui.window.main_generate import GenerateMixin
 
-        GenerateMixin._show_ai_log(SimpleNamespace(_ai_log=None))
+        GenerateMixin._show_ai_log(SimpleNamespace(ai_log=None))
 
     def test_the_status_bar_counts_what_the_run_moves(self):
         """Nothing else says how much of the context window a run eats."""
         dlg = self._dlg()
         dlg.add_step("sent", "the catalog", "x" * 8000)
         dlg.add_step("received", "the picks", "y" * 400)
-        text = dlg._usage.text()
+        text = dlg.usage.text()
         self.assertIn("8.0k chars", text)          # sent
         self.assertIn("400 chars", text)           # and back
         self.assertIn("2.0k tok", text)            # 8000 / 4
@@ -730,8 +823,8 @@ class TranscriptWindowTest(unittest.TestCase):
         # Notes are the planner talking to itself; the model never sees them.
         dlg = self._dlg()
         dlg.add_step("note", "Pool", "z" * 500)
-        self.assertEqual(dlg._usage.text(), "")
-        self.assertIn("📤 0 chars", dlg.usage_text())
+        self.assertEqual(dlg.usage.text(), "")
+        self.assertIn("📤 0 chars", dlg._usage_text())
 
 
 class ThinkingIndicatorTest(unittest.TestCase):
@@ -756,19 +849,19 @@ class ThinkingIndicatorTest(unittest.TestCase):
         dlg = self._dlg()
         dlg.add_step("sent", "1 · What to search for", "summary")
         bubble = self._thinking(dlg)[0]
-        self.assertTrue(bubble._timer.isActive())
-        self.assertIn("thinking", bubble._label.text())
+        self.assertTrue(bubble.timer.isActive())
+        self.assertIn("thinking", bubble.label.text())
 
     def test_the_dots_move_and_the_clock_counts(self):
         dlg = self._dlg()
         dlg.add_step("sent", "ask", "a")
         bubble = self._thinking(dlg)[0]
-        first = bubble._label.text()
+        first = bubble.label.text()
         bubble._tick()
-        self.assertNotEqual(bubble._label.text(), first)
+        self.assertNotEqual(bubble.label.text(), first)
         for _ in range(4):                 # 5 ticks × 400 ms = 2 s
             bubble._tick()
-        self.assertEqual(bubble.elapsed_text(), "0:02")
+        self.assertEqual(bubble._elapsed_text(), "0:02")
 
     def test_it_sits_at_the_end_of_the_thread_on_the_model_side(self):
         dlg = self._dlg()
@@ -783,7 +876,7 @@ class ThinkingIndicatorTest(unittest.TestCase):
         bubble = self._thinking(dlg)[0]
         dlg.add_step("received", "answer", "b")
         self.assertEqual(dlg._open, [])
-        self.assertFalse(bubble._timer.isActive())
+        self.assertFalse(bubble.timer.isActive())
 
     def test_a_note_after_the_answer_does_not_leave_two_of_them(self):
         dlg = self._dlg()
@@ -829,20 +922,20 @@ class ThinkingIndicatorTest(unittest.TestCase):
         dlg.add_step("sent", "SEN I S STD — the drafts to check", "b")
         dlg.add_step("sent", "HGR A LAT — the drafts to check", "c")
         self.assertEqual(len(self._thinking(dlg)), 3)
-        self.assertTrue(first._timer.isActive())
-        self.assertEqual(first._frame, 1)             # its clock ran on
-        self.assertEqual(dlg._status.text(), "Waiting for the model… (3)")
+        self.assertTrue(first.timer.isActive())
+        self.assertEqual(first.frame, 1)             # its clock ran on
+        self.assertEqual(dlg.status.text(), "Waiting for the model… (3)")
         dlg.add_step("received", "SEN I S STD — its swaps — stub", "[]")
         titles = [b.findChildren(QLabel)[0].text() for b in self._thinking(dlg)]
         self.assertEqual(len(titles), 2)
         self.assertFalse(any("SEN I S STD" in t for t in titles))
-        self.assertEqual(dlg._status.text(), "Waiting for the model… (2)")
+        self.assertEqual(dlg.status.text(), "Waiting for the model… (2)")
         dlg.add_step("note", "HGR A LAT — the plan stands", "HTTP 500")
         self.assertEqual(len(self._thinking(dlg)), 1)
-        self.assertEqual(dlg._status.text(), "Waiting for the model…")
+        self.assertEqual(dlg.status.text(), "Waiting for the model…")
         dlg.add_step("received", "HGR S STD — its swaps — stub", "[]")
         self.assertEqual(self._thinking(dlg), [])
-        self.assertEqual(dlg._status.text(), "Working…")
+        self.assertEqual(dlg.status.text(), "Working…")
 
     def test_new_rows_go_above_the_waiting(self):
         dlg = self._dlg()
@@ -860,7 +953,7 @@ class ThinkingIndicatorTest(unittest.TestCase):
         dlg.add_step("sent", "B — the drafts to check", "x" * 400)
         dlg.add_step("received", "A — its swaps — stub", "y" * 400)
         dlg.add_step("received", "B — its swaps — stub", "y" * 400)
-        self.assertEqual(dlg._turn_max, 8400)
+        self.assertEqual(dlg.turn_max, 8400)
 
     def test_the_end_of_the_run_stops_it(self):
         dlg = self._dlg()
@@ -868,22 +961,22 @@ class ThinkingIndicatorTest(unittest.TestCase):
         bubble = self._thinking(dlg)[0]
         dlg.finish("🤖 Done")
         self.assertEqual(self._thinking(dlg), [])
-        self.assertFalse(bubble._timer.isActive())
-        self.assertEqual(dlg._status.text(), "🤖 Done")
+        self.assertFalse(bubble.timer.isActive())
+        self.assertEqual(dlg.status.text(), "🤖 Done")
 
     def test_the_indicator_is_not_part_of_the_transcript(self):
         """📋 Copy hands over the conversation, not the waiting."""
         dlg = self._dlg()
         dlg.add_step("sent", "ask", "a")
-        self.assertNotIn("thinking", dlg.transcript())
+        self.assertNotIn("thinking", dlg._transcript())
 
     def test_finishing_stops_the_bar_and_says_how_it_went(self):
         dlg = self._dlg()
         dlg.add_step("sent", "asking", "…")
-        self.assertEqual(dlg._bar.maximum(), 0)       # indeterminate: still busy
+        self.assertEqual(dlg.bar.maximum(), 0)       # indeterminate: still busy
         dlg.finish("🤖 18/18 slots filled by stub")
-        self.assertEqual(dlg._bar.maximum(), 1)
-        self.assertIn("18/18", dlg._status.text())
+        self.assertEqual(dlg.bar.maximum(), 1)
+        self.assertIn("18/18", dlg.status.text())
 
 
 if __name__ == "__main__":

@@ -18,7 +18,7 @@ from gui.dialogs.similar_dialog import SimilarTracksDialog
 from planner.models import MusicEntry
 from tests.qt_test_support import reap_widget
 
-_app = QApplication.instance() or QApplication([])
+app = QApplication.instance() or QApplication([])
 
 
 def _entry(title):
@@ -32,7 +32,7 @@ class SimilarHeadEscapedTest(unittest.TestCase):
         dlg = SimilarTracksDialog(kw.pop("source", None), [(0.9, _entry("other"))],
                                   **kw)
         self.addCleanup(reap_widget, dlg)
-        return dlg._head.text()
+        return dlg.head.text()
 
     def test_a_source_title_is_escaped(self):
         text = self.head(source=_entry("Tango <i>3</i> & more"))

@@ -21,30 +21,30 @@ class ClearPdHighlightTest(unittest.TestCase):
         cache = mock.Mock()
         return SimpleNamespace(
             _playback=SimpleNamespace(path=Path("a.mp3"), dance="PD"),
-            _library=SimpleNamespace(cache=cache),
-            _pd_highlights={"a.mp3": [1.0]}, _pd_stop_at=3.0,
+            library=SimpleNamespace(cache=cache),
+            pd_highlights={"a.mp3": [1.0]}, pd_stop_at=3.0,
             _refresh_pd_chips=mock.Mock(), statusBar=mock.Mock(),
             _pd_highlight=lambda: (None,), _ensure_pd_highlights=mock.Mock(),
             _sync_big_player_limit=mock.Mock()), cache
 
     def run_clear(self, host, answer):
-        with mock.patch("player.window.main_pd.QMessageBox.question",
-                        return_value=answer) as ask:
+        with mock.patch("shared.ask.QMessageBox.question",
+                        return_value=answer) as asked:
             PdStopMixin._clear_pd_highlight(host)
-        return ask
+        return asked
 
     def test_no_keeps_the_marks(self):
         host, cache = self.host()
-        ask = self.run_clear(host, NO)
-        ask.assert_called_once()
+        asked = self.run_clear(host, NO)
+        asked.assert_called_once()
         cache.clear_pd_highlights.assert_not_called()
-        self.assertEqual(host._pd_highlights, {"a.mp3": [1.0]})
+        self.assertEqual(host.pd_highlights, {"a.mp3": [1.0]})
 
     def test_yes_clears_them(self):
         host, cache = self.host()
         self.run_clear(host, YES)
         cache.clear_pd_highlights.assert_called_once_with(Path("a.mp3"))
-        self.assertEqual(host._pd_highlights, {})
+        self.assertEqual(host.pd_highlights, {})
 
 
 if __name__ == "__main__":

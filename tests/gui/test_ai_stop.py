@@ -19,8 +19,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_aistop_"))
 
-from planner.generate import llm
-from tests.qt_test_support import reap_widget
+from planner.generate import llm, llm_backend
+from tests.qt_test_support import reap_widget, route_boxes
 
 
 class AiStopTest(unittest.TestCase):
@@ -31,7 +31,7 @@ class AiStopTest(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
 
     def _dialog(self):
-        from gui.dialogs.ai_dialogs import AiTranscriptDialog
+        from gui.dialogs.ai_transcript import AiTranscriptDialog
         dlg = AiTranscriptDialog()
         self.addCleanup(reap_widget, dlg)
         return dlg
@@ -40,18 +40,18 @@ class AiStopTest(unittest.TestCase):
         dlg = self._dialog()
         asked = []
         dlg.stopRequested.connect(lambda: asked.append(True))
-        dlg._stop_btn.click()
-        dlg._stop_btn.click()
+        dlg.stop_btn.click()
+        dlg.stop_btn.click()
         self.assertEqual(asked, [True])
-        self.assertFalse(dlg._stop_btn.isEnabled())
-        self.assertIn("Stopping", dlg._status.text())
+        self.assertFalse(dlg.stop_btn.isEnabled())
+        self.assertIn("Stopping", dlg.status.text())
 
     def test_a_finished_run_has_nothing_to_stop(self):
         dlg = self._dialog()
         dlg.show()
-        self.assertTrue(dlg._stop_btn.isVisible())
+        self.assertTrue(dlg.stop_btn.isVisible())
         dlg.finish("Done.")
-        self.assertFalse(dlg._stop_btn.isVisible())
+        self.assertFalse(dlg.stop_btn.isVisible())
 
     def _run_worker(self, ask):
         from gui.workers import AiPlaylistWorker
@@ -66,7 +66,7 @@ class AiStopTest(unittest.TestCase):
         return got, ask
 
     def test_the_worker_reports_a_stop_as_cancelled_not_as_an_error(self):
-        got, ask = self._run_worker(mock.Mock(side_effect=llm.Cancelled()))
+        got, ask = self._run_worker(mock.Mock(side_effect=llm_backend.Cancelled()))
         self.assertEqual(got, {"cancelled": 1, "error": [], "done": []})
         self.assertTrue(ask.call_args.kwargs["cancel"].is_set(),
                         "the worker's stop flag reaches the planner")
@@ -76,10 +76,11 @@ class AiStopTest(unittest.TestCase):
         log_dlg = mock.Mock()
         shown = []
         fake = types.SimpleNamespace(
-            _ai_log=log_dlg,
+            ai_log=log_dlg,
             statusBar=lambda: types.SimpleNamespace(showMessage=shown.append))
-        with mock.patch("gui.window.main_ai.QMessageBox") as box:
-            GenerateMixin._on_ai_playlist_cancelled(fake)
+        box = mock.MagicMock()
+        route_boxes(self, box)
+        GenerateMixin._on_ai_playlist_cancelled(fake)
         log_dlg.finish.assert_called_once()
         self.assertIn("Stopped", log_dlg.finish.call_args.args[0])
         self.assertEqual(shown, ["AI playlist stopped."])

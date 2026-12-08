@@ -18,6 +18,7 @@ from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from gui.window import main_print
+from shared import ask
 
 
 class _Host:
@@ -52,7 +53,7 @@ class PrintPdfOverwriteTest(unittest.TestCase):
         for patch in (mock.patch.object(main_print, "OUTPUT_DIR", self.dir),
                       mock.patch.object(QMessageBox, "question",
                                         return_value=QMessageBox.StandardButton.No),
-                      mock.patch.object(QMessageBox, "critical")):
+                      mock.patch.object(ask, "error")):
             patch.start()
             self.addCleanup(patch.stop)
         self.host = _Host()

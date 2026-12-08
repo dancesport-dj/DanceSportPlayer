@@ -18,7 +18,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from gui.library_browser import LibraryBrowser
-from gui.library_folders import FolderTree
+from gui.library_folders import KEY_ROLE, FolderTree
 from planner.models import MusicEntry
 from tests.qt_test_support import reap_widget
 
@@ -74,16 +74,16 @@ class TreeViewTest(unittest.TestCase):
         self.assertFalse(any(t.rstrip().endswith(":\\") for t in tops), tops)
 
     def test_every_folder_line_has_the_same_folder_icon(self):
-        items = [i for i in self.tree.all_items() if i.data(0, Qt.ItemDataRole.UserRole)]
+        items = [i for i in self.tree._all_items() if i.data(0, Qt.ItemDataRole.UserRole)]
         self.assertTrue(items)
         for item in items:
             self.assertFalse(item.icon(0).isNull(), item.text(0))
         self.assertEqual({i.icon(0).cacheKey() for i in items},
                          {items[0].icon(0).cacheKey()})
-        self.assertEqual(items[0].icon(0).cacheKey(), self.tree._folder_icon.cacheKey())
+        self.assertEqual(items[0].icon(0).cacheKey(), self.tree.folder_icon.cacheKey())
 
     def test_the_tooltip_still_has_the_whole_path(self):
-        top = next(i for i in self.tree.all_items()
+        top = next(i for i in self.tree._all_items()
                    if i.text(0).startswith("tanzcds"))
         self.assertTrue(top.toolTip(0).startswith("D:"), top.toolTip(0))
 
@@ -106,7 +106,7 @@ class TreeViewTest(unittest.TestCase):
         self.assertTrue(any("Latein" in n for n in self.names()))
 
     def test_the_chosen_folder_survives_a_search_that_hides_it(self):
-        latein = next(i for i in self.tree.all_items() if i.text(0).startswith("Latein"))
+        latein = next(i for i in self.tree._all_items() if i.text(0).startswith("Latein"))
         self.tree.setCurrentItem(latein)
         key = self.tree.folder()
         self.tree.set_search("sam")
@@ -114,18 +114,18 @@ class TreeViewTest(unittest.TestCase):
 
     def test_sorting_by_count_puts_the_biggest_folder_first(self):
         self.tree.set_sort("count")
-        under = next(i for i in self.tree.all_items() if i.text(0).startswith("Downloads"))
+        under = next(i for i in self.tree._all_items() if i.text(0).startswith("Downloads"))
         first = under.child(0).text(0)
         self.assertTrue(first.startswith("Samples"), first)
 
     def test_sorting_by_name_is_alphabetical(self):
         self.tree.set_sort("count")
         self.tree.set_sort("name")
-        under = next(i for i in self.tree.all_items() if i.text(0).startswith("Downloads"))
+        under = next(i for i in self.tree._all_items() if i.text(0).startswith("Downloads"))
         self.assertTrue(under.child(0).text(0).startswith("Samba night"))
 
     def test_sorting_keeps_the_chosen_folder(self):
-        samples = next(i for i in self.tree.all_items() if i.text(0).startswith("Samples"))
+        samples = next(i for i in self.tree._all_items() if i.text(0).startswith("Samples"))
         self.tree.setCurrentItem(samples)
         key = self.tree.folder()
         self.tree.set_sort("count")
@@ -149,45 +149,45 @@ class PaneTest(unittest.TestCase):
         self.browser = LibraryBrowser()
         self.addCleanup(reap_widget, self.browser)
         self.browser.set_entries(LIBRARY)
-        self.browser._folder_btn.click()
+        self.browser.folder_btn.click()
 
     def test_the_search_box_and_sort_choice_drive_the_tree(self):
-        self.browser._folder_search.setText("sam")
-        self.assertTrue(any("Samples" in t for _d, t in labels(self.browser._folders)))
-        self.assertFalse(any("Latein" in t for _d, t in labels(self.browser._folders)))
+        self.browser.folder_search.setText("sam")
+        self.assertTrue(any("Samples" in t for _d, t in labels(self.browser.folders)))
+        self.assertFalse(any("Latein" in t for _d, t in labels(self.browser.folders)))
         self.sortAction("count").trigger()
-        self.assertEqual(self.browser._folders.sort_mode(), "count")
+        self.assertEqual(self.browser.folders.sort, "count")
         self.sortAction("name").trigger()
-        self.assertEqual(self.browser._folders.sort_mode(), "name")
+        self.assertEqual(self.browser.folders.sort, "name")
 
     def sortAction(self, mode):
-        menu = self.browser._folder_filter.menu()
+        menu = self.browser.folder_filter.menu()
         return next(a for a in menu.actions() if a.data() == mode)
 
     def test_the_sort_choice_is_an_icon_button_beside_the_search_box(self):
         self.assertFalse(hasattr(self.browser, "_folder_sort"))
-        button = self.browser._folder_filter
+        button = self.browser.folder_filter
         self.assertFalse(button.icon().isNull())
-        self.assertEqual(button.parentWidget(), self.browser._folder_search.parentWidget())
-        row = self.browser._folder_pane.layout().itemAt(0).layout()
+        self.assertEqual(button.parentWidget(), self.browser.folder_search.parentWidget())
+        row = self.browser.folder_pane.layout().itemAt(0).layout()
         self.assertIsNotNone(row)
-        self.assertIs(row.itemAt(0).widget(), self.browser._folder_search)
+        self.assertIs(row.itemAt(0).widget(), self.browser.folder_search)
         self.assertIs(row.itemAt(1).widget(), button)
 
     def test_the_menu_ticks_the_active_sort_and_the_button_shows_a_change(self):
         by_name, by_size = self.sortAction("name"), self.sortAction("count")
         self.assertTrue(by_name.isChecked())
-        self.assertFalse(self.browser._folder_filter.isChecked())
+        self.assertFalse(self.browser.folder_filter.isChecked())
         by_size.trigger()
         self.assertTrue(by_size.isChecked())
         self.assertFalse(by_name.isChecked())
-        self.assertTrue(self.browser._folder_filter.isChecked())
+        self.assertTrue(self.browser.folder_filter.isChecked())
 
     def test_the_search_box_hides_with_the_tree(self):
         self.browser.show()
-        self.assertTrue(self.browser._folder_search.isVisible())
-        self.browser._folder_btn.click()
-        self.assertFalse(self.browser._folder_search.isVisible())
+        self.assertTrue(self.browser.folder_search.isVisible())
+        self.browser.folder_btn.click()
+        self.assertFalse(self.browser.folder_search.isVisible())
 
 
 class FolderDragTest(unittest.TestCase):
@@ -201,29 +201,33 @@ class FolderDragTest(unittest.TestCase):
         return t
 
     def item(self, tree, text):
-        return next(i for i in tree.all_items() if i.text(0).startswith(text))
+        return next(i for i in tree._all_items() if i.text(0).startswith(text))
+
+    def mime(self, tree, item):
+        """What dragging `item` would carry (FolderTree.startDrag)."""
+        return tree._key_mime(item.data(0, KEY_ROLE))
 
     def names(self, mime):
         return [Path(u.toLocalFile()).name for u in mime.urls()]
 
     def test_a_folder_brings_its_own_titles(self):
         tree = self.tree()
-        mime = tree.folder_mime(self.item(tree, "Samples"))
+        mime = self.mime(tree, self.item(tree, "Samples"))
         self.assertEqual(self.names(mime), ["e.mp3", "f.mp3", "g.mp3"])
 
     def test_a_parent_folder_brings_the_subfolders_too(self):
         tree = self.tree()
-        mime = tree.folder_mime(self.item(tree, "tanzcds"))
+        mime = self.mime(tree, self.item(tree, "tanzcds"))
         self.assertEqual(self.names(mime), ["a.mp3", "b.mp3", "c.mp3"])
 
     def test_all_folders_is_not_draggable(self):
         tree = self.tree()
-        self.assertIsNone(tree.folder_mime(tree.topLevelItem(0)))
+        self.assertIsNone(self.mime(tree, tree.topLevelItem(0)))
 
     def test_a_folder_name_prefix_is_not_a_subfolder(self):
         tree = self.tree()
         tree.set_titles(LIBRARY + [entry("D:/Downloads/Samples2/h.mp3")])
-        mime = tree.folder_mime(self.item(tree, "Samples  ("))
+        mime = self.mime(tree, self.item(tree, "Samples  ("))
         self.assertEqual(self.names(mime), ["e.mp3", "f.mp3", "g.mp3"])
 
     def test_a_drag_survives_the_tree_being_rebuilt_after_the_press(self):

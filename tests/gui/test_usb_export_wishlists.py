@@ -16,7 +16,7 @@ from unittest import mock
 from PySide6.QtWidgets import QApplication, QDialog
 
 from gui.dialogs import UsbExportDialog
-from gui.window import main_export
+from gui.window import main_bundle, main_export
 from planner.models import MusicEntry
 
 
@@ -32,35 +32,35 @@ class DialogTest(unittest.TestCase):
 
     def test_the_box_is_off_by_default(self):
         dlg = self.dialog(n_decks=2, n_wish=1)
-        self.assertTrue(dlg._cb_wish.isEnabled())
+        self.assertTrue(dlg.cb_wish.isEnabled())
         self.assertFalse(dlg.include_wishlists())
 
     def test_ticked_it_takes_the_wishlists(self):
         dlg = self.dialog(n_decks=2, n_wish=1)
-        dlg._cb_wish.setChecked(True)
+        dlg.cb_wish.setChecked(True)
         self.assertTrue(dlg.include_wishlists())
 
     def test_no_wishlist_with_titles_no_box(self):
         dlg = self.dialog(n_decks=2, n_wish=0)
-        self.assertFalse(dlg._cb_wish.isEnabled())
+        self.assertFalse(dlg.cb_wish.isEnabled())
         self.assertFalse(dlg.include_wishlists())
 
     def test_it_goes_with_the_tournament_day_too(self):
         dlg = self.dialog(n_day=1, n_wish=1, day_selected=True)
-        dlg._cb_wish.setChecked(True)
+        dlg.cb_wish.setChecked(True)
         self.assertTrue(dlg.include_wishlists())
 
     def test_it_goes_with_dragged_in_files_too(self):
         dlg = self.dialog(n_decks=2, n_wish=1)
-        dlg._cb_wish.setChecked(True)
-        dlg._cb_dropped.setChecked(True)
+        dlg.cb_wish.setChecked(True)
+        dlg.cb_dropped.setChecked(True)
         self.assertTrue(dlg.include_wishlists())
 
     def test_it_is_enough_on_its_own(self):
         dlg = self.dialog(n_wish=1)
-        self.assertFalse(dlg._ok.isEnabled())
-        dlg._cb_wish.setChecked(True)
-        self.assertTrue(dlg._ok.isEnabled())
+        self.assertFalse(dlg.ok.isEnabled())
+        dlg.cb_wish.setChecked(True)
+        self.assertTrue(dlg.ok.isEnabled())
 
 
 class ExportTest(unittest.TestCase):
@@ -69,7 +69,7 @@ class ExportTest(unittest.TestCase):
         host._deckset.decks = []
         host._deckset.day_decks = []
         host._deckset.wishlists = wishes
-        host._deckset.warmup_table._row_meta.entries.return_value = []
+        host._deckset.warmup_table.row_meta.entries.return_value = []
         host._bundle_jobs_for_decks.return_value = ([], [])
         host._pick_bundle_dir.return_value = (Path("E:/Gala"), True)
         host.deck.side_effect = lambda t: t.deck
@@ -78,7 +78,7 @@ class ExportTest(unittest.TestCase):
     def wishlist(self, name, entries):
         t = mock.Mock()
         t.deck.name = name
-        t._m3u_path = None
+        t.m3u_path = None
         t.wishlist_entries.return_value = entries
         return t
 
@@ -93,7 +93,7 @@ class ExportTest(unittest.TestCase):
         ask.dropped_paths.return_value = []
         ask.deck_picks.return_value = []
         ask.wish_picks.return_value = []
-        with mock.patch.object(main_export, "UsbExportDialog",
+        with mock.patch.object(main_bundle, "UsbExportDialog",
                                return_value=ask) as dlg_cls:
             main_export.ExportMixin._export_bundle(host)
         return dlg_cls

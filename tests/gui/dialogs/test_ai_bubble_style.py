@@ -14,7 +14,7 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 
 from PySide6.QtWidgets import QApplication
 
-from gui.dialogs.ai_dialogs import Bubble, ThinkingBubble
+from gui.dialogs.ai_transcript import Bubble, ThinkingBubble
 from tests.qt_test_support import reap_widget
 
 

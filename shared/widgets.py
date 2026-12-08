@@ -34,22 +34,22 @@ class FlowLayout(QLayout):
 
     def __init__(self, parent=None, spacing: int = 6):
         super().__init__(parent)
-        self._items: list[QLayoutItem] = []
+        self.items: list[QLayoutItem] = []
         self.setSpacing(spacing)
         self.setContentsMargins(0, 0, 0, 0)
 
     # QLayout's pure-virtual half
     def addItem(self, item):
-        self._items.append(item)
+        self.items.append(item)
 
     def count(self) -> int:
-        return len(self._items)
+        return len(self.items)
 
     def itemAt(self, index):
-        return self._items[index] if 0 <= index < len(self._items) else None
+        return self.items[index] if 0 <= index < len(self.items) else None
 
     def takeAt(self, index):
-        return self._items.pop(index) if 0 <= index < len(self._items) else None
+        return self.items.pop(index) if 0 <= index < len(self.items) else None
 
     def expandingDirections(self):
         return Qt.Orientation(0)
@@ -70,7 +70,7 @@ class FlowLayout(QLayout):
     def minimumSize(self) -> QSize:
         """One control wide — the whole point is that the rest wrap."""
         size = QSize()
-        for item in self._items:
+        for item in self.items:
             size = size.expandedTo(item.minimumSize())
         return size
 
@@ -78,7 +78,7 @@ class FlowLayout(QLayout):
         x, y, line_h = rect.x(), rect.y(), 0
         space = self.spacing()
         line: list = []
-        for item in self._items:
+        for item in self.items:
             if item.isEmpty():
                 continue    # a hidden control takes no room, nor its spacing
             hint = item.sizeHint()
@@ -141,10 +141,10 @@ class FlowLayout(QLayout):
 # whenever the app was started from another folder → blank taskbar icon).
 # Prefer the multi-size .ico: Windows' taskbar wants 16/24/32/48 px frames, which
 # a single big PNG doesn't carry, so a PNG-only QIcon shows up blank in the bar.
-_ICON_DIR = Path(__file__).resolve().parents[1]
-ICON_ICO = _ICON_DIR / "icon.ico"
-_ICON_PNG = _ICON_DIR / "icon.png"
-_ICON_PATH = ICON_ICO if ICON_ICO.exists() else _ICON_PNG
+ICON_DIR = Path(__file__).resolve().parents[1]
+ICON_ICO = ICON_DIR / "icon.ico"
+ICON_PNG = ICON_DIR / "icon.png"
+ICON_PATH = ICON_ICO if ICON_ICO.exists() else ICON_PNG
 
 
 def app_icon() -> QIcon:
@@ -154,10 +154,10 @@ def app_icon() -> QIcon:
     icon = QIcon()
     if ICON_ICO.exists():
         icon.addFile(str(ICON_ICO))
-    if _ICON_PNG.exists():
-        icon.addFile(str(_ICON_PNG))
+    if ICON_PNG.exists():
+        icon.addFile(str(ICON_PNG))
     if icon.isNull():
-        icon = QIcon(str(_ICON_PATH))
+        icon = QIcon(str(ICON_PATH))
     return icon
 
 
@@ -211,7 +211,7 @@ WARN_TOAST_MS = 8000
 # A toast that reports an error or a refusal — something that could not be
 # done — sits on the mute red, so it is not read as one more "done".
 ERROR_TOAST_BG = "#d9534f"
-_TOAST_CSS = ("background:%s; color:white; padding:7px 14px;"
+TOAST_CSS = ("background:%s; color:white; padding:7px 14px;"
               "border-radius:6px; font-size:12px;")
 
 
@@ -224,7 +224,8 @@ def show_toast(anchor: QWidget, text: str, msec: int = 1500,
     second message arrives well inside the 1.5 s the first one lives — as two
     separate labels at the same spot they were drawn over each other, into a
     smudge of both texts. The window keeps one label and reuses it: the new
-    message replaces the old one and restarts its clock."""
+    message replaces the old one and restarts its clock — except over a red
+    one still up, which only another error replaces."""
     win = anchor.window()
     lbl = getattr(win, "_toast_lbl", None)
     timer = getattr(win, "_toast_timer", None)
@@ -241,8 +242,14 @@ def show_toast(anchor: QWidget, text: str, msec: int = 1500,
         keep = cast(Any, win)
         keep._toast_lbl = lbl
         keep._toast_timer = timer
+    elif (not error and getattr(win, "_toast_error", False)
+            and lbl.isVisibleTo(win)):
+        # A red toast still up is not covered by a "done": the error is the
+        # one that has to be read. Another error does replace it.
+        return
+    cast(Any, win)._toast_error = error
     # The label is shared: each message sets its own colour.
-    lbl.setStyleSheet(_TOAST_CSS % (ERROR_TOAST_BG if error else "#323232"))
+    lbl.setStyleSheet(TOAST_CSS % (ERROR_TOAST_BG if error else "#323232"))
     lbl.setText(text)
     lbl.adjustSize()
     rect = win.rect()
@@ -274,30 +281,30 @@ class TypedValue(ClickableLabel):
 
     def __init__(self, slider: QSlider, per_unit: int = 1, parent=None):
         super().__init__("", parent)
-        self._slider = slider
+        self.slider = slider
         # Slider steps per typed unit: 1000 for a fade typed in seconds, 1 for
         # a volume typed in per cent.
-        self._per_unit = per_unit
-        self._edit = None       # built on first use
+        self.per_unit = per_unit
+        self.edit = None       # built on first use
         self.setToolTip("Double-click to type a value")
         self.double_clicked.connect(self._open)
 
     def _open(self) -> None:
         """Put the field over the readout. Made once and then reused."""
-        if not self._slider.isEnabled():
+        if not self.slider.isEnabled():
             return          # a pad following the wall's fade: nothing to set
-        if self._edit is None:
-            self._edit = QLineEdit(self)
-            self._edit.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            self._edit.installEventFilter(self)
-            self._edit.editingFinished.connect(self._commit)
-        self._edit.setGeometry(self.rect())
+        if self.edit is None:
+            self.edit = QLineEdit(self)
+            self.edit.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            self.edit.installEventFilter(self)
+            self.edit.editingFinished.connect(self._commit)
+        self.edit.setGeometry(self.rect())
         # The bare number, not the caption: "1.5 s (wall)" is what the reader
         # wants and "1.5" is what the typist wants to start from.
-        self._edit.setText(f"{self._slider.value() / self._per_unit:g}")
-        self._edit.show()
-        self._edit.selectAll()
-        self._edit.setFocus()
+        self.edit.setText(f"{self.slider.value() / self.per_unit:g}")
+        self.edit.show()
+        self.edit.selectAll()
+        self.edit.setFocus()
 
     def eventFilter(self, obj, event):
         """Both keys have to be caught here.
@@ -306,7 +313,7 @@ class TypedValue(ClickableLabel):
         because a QLineEdit does the opposite — it commits and then hands the
         key on, and the next thing in line is the dialog's Ok button: typing a
         value and pressing Enter would shut the whole settings window."""
-        edit = self._edit
+        edit = self.edit
         if edit is not None and obj is edit and event.type() == QEvent.Type.KeyPress:
             if event.key() == Qt.Key.Key_Escape:
                 edit.hide()
@@ -319,7 +326,7 @@ class TypedValue(ClickableLabel):
     def _commit(self) -> None:
         """Enter, or the focus moving on. Nonsense is refused rather than
         guessed at, so a half-typed value leaves the slider where it was."""
-        edit = self._edit
+        edit = self.edit
         if edit is None or edit.isHidden():
             return          # editingFinished comes again on the focus-out
         # The unit may be typed along with the number, and a German keyboard
@@ -328,8 +335,8 @@ class TypedValue(ClickableLabel):
         edit.hide()
         try:
             typed = float(text)
-            value = int(round(typed * self._per_unit))
+            value = int(round(typed * self.per_unit))
         except (ValueError, OverflowError):    # "inf", "1e999", "nan"
             return
         # setValue clamps: 999 s of fade is not a fade, it is a stuck pad.
-        self._slider.setValue(value)
+        self.slider.setValue(value)

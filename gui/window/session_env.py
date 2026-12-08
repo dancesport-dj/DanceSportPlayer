@@ -25,7 +25,7 @@ from collections import Counter
 from pathlib import Path
 
 from planner import i18n
-from planner.music.parsing import clean_title
+from planner.music.song_titles import clean_title
 
 # The eight planning decks 🅰–🅷, the eight 📅 day decks 🄰–🄷, the four
 # wishlists. Order matters: it is zipped against the tables in that same order.
@@ -150,7 +150,7 @@ class SessionEnv:
             c.update(paths)
         return c
 
-    def moved_from(self, before: SessionEnv) -> list:
+    def _moved_from(self, before: SessionEnv) -> list:
         """Tracks sitting in a different slot / position than in `before` —
         asked when the multisets match, i.e. a pure move / swap / reorder."""
         moved = []
@@ -185,7 +185,7 @@ class SessionEnv:
             return i18n.t("replaced %s → %s") % (fmt_track_list(removed),
                                                  fmt_track_list(added))
         if before and self:
-            moved = self.moved_from(before)
+            moved = self._moved_from(before)
             if moved:
                 return i18n.t("moved %s") % fmt_track_list(moved)
             if before.raw.get("names") != self.raw.get("names"):

@@ -46,13 +46,13 @@ class DuplicateTitlesDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle("Duplicate titles")
         self.resize(820, 520)
-        self._groups = [list(g) for g in groups]
+        self.groups = [list(g) for g in groups]
         self.radios: list[list[QRadioButton]] = []   # per group: one per file, then "Keep all"
         self.play_buttons: list[QPushButton] = []
-        self._button_groups = []
-        self._play_cb = play_cb
+        self.button_groups = []
+        self.play_cb = play_cb
         self.identical_keep: QRadioButton | None = None
-        self._playing = None                         # the ▶ button now showing ■
+        self.playing = None                         # the ▶ button now showing ■
         self.finished.connect(lambda _=0: self._stop_preview())
 
         root = QVBoxLayout(self)
@@ -79,9 +79,9 @@ class DuplicateTitlesDialog(QDialog):
             for rb in (drop, self.identical_keep):
                 bg.addButton(rb)
                 b.addWidget(rb)
-            self._button_groups.append(bg)
+            self.button_groups.append(bg)
             lyt.addWidget(box)
-        for group in self._groups:
+        for group in self.groups:
             first = group[0][1]
             box = QGroupBox(f"≈  {first.title}" + (f"   ({first.dance})" if first.dance else ""))
             b = QVBoxLayout(box)
@@ -112,7 +112,7 @@ class DuplicateTitlesDialog(QDialog):
             b.addWidget(keep_all)
             row_radios.append(keep_all)
             self.radios.append(row_radios)
-            self._button_groups.append(bg)
+            self.button_groups.append(bg)
             lyt.addWidget(box)
         lyt.addStretch(1)
         scroll = QScrollArea()
@@ -133,7 +133,7 @@ class DuplicateTitlesDialog(QDialog):
         # the answer almost every time the dialog comes up.
         self.apply_btn.setDefault(True)
         self.apply_btn.setFocus()
-        for bg in self._button_groups:
+        for bg in self.button_groups:
             bg.buttonToggled.connect(lambda *_: self._refresh_apply())
         self._refresh_apply()
 
@@ -146,23 +146,23 @@ class DuplicateTitlesDialog(QDialog):
 
     def _toggle_play(self, path, btn: QPushButton):
         """Play one file, or stop it when it is the one already playing."""
-        if self._play_cb is None:
+        if self.play_cb is None:
             return      # no ▶ buttons are built without one
-        if self._playing is btn:
+        if self.playing is btn:
             self._stop_preview()
             return
-        if self._playing is not None:
-            self._playing.setText("▶")
-        self._playing = btn
+        if self.playing is not None:
+            self.playing.setText("▶")
+        self.playing = btn
         btn.setText("■")
-        self._play_cb(Path(str(path)))
+        self.play_cb(Path(str(path)))
 
     def _stop_preview(self):
         """Stop the file still playing — also when the dialog closes."""
-        if self._playing is not None and self._play_cb is not None:
-            self._play_cb(None)
-            self._playing.setText("▶")
-            self._playing = None
+        if self.playing is not None and self.play_cb is not None:
+            self.play_cb(None)
+            self.playing.setText("▶")
+            self.playing = None
 
     def keeps_identical(self) -> bool:
         """Keep all picked for the identical copies."""
@@ -171,7 +171,7 @@ class DuplicateTitlesDialog(QDialog):
     def removed_rows(self) -> set[int]:
         """The rows of every file not picked in a group that has a pick."""
         out: set[int] = set()
-        for group, radios in zip(self._groups, self.radios, strict=True):
+        for group, radios in zip(self.groups, self.radios, strict=True):
             # `radios` ends in the extra "Keep all" button, which has no file.
             kept = next((row for (row, _e), rb in zip(group, radios, strict=False) if rb.isChecked()), None)
             if kept is not None:

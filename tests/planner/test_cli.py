@@ -10,6 +10,7 @@ captured; the library, suggester and exporter of main() are mocks.
 """
 import contextlib
 import io
+import threading
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -17,6 +18,7 @@ from unittest import mock
 
 from planner import cli
 from planner.models import MusicEntry, RoundConfig
+from planner.music import cache_writer
 
 
 def _entry(name, dance="CC", bpm=None, popularity=0, source_info="", classes_ok=None):
@@ -136,6 +138,18 @@ class RefineTest(_CliTest):
         self.display = patcher.start()
         self.addCleanup(patcher.stop)
 
+    def test_a_replacement_is_drawn_for_the_round_and_the_style(self):
+        """Without the round name the draw had no anchor (no timbre match to
+        the round) and without the style it could pick another style's title."""
+        playlist = {"Finale": [[_entry("Cha 1")]]}
+        suggester = mock.Mock(**{"regenerate.return_value": _entry("Cha 2")})
+        self.run_cli(["y", "1", "1", "n"], cli.interactive_refine, playlist, ["CC"], "S",
+                     [RoundConfig(name="Finale", heats=1, tier="final")], suggester,
+                     style="Latin")
+        kwargs = suggester.regenerate.call_args.kwargs
+        self.assertEqual(kwargs.get("round_name"), "Finale")
+        self.assertEqual(kwargs.get("style"), "Latin")
+
     def test_wrong_round_heat_or_dance_numbers_start_over(self):
         playlist = {"Vorrunde": [[_entry("Cha 1")], [_entry("Cha 2")]]}
         rounds = [RoundConfig(name="Vorrunde", heats=2, tier="early")]
@@ -213,6 +227,32 @@ class MainTest(_CliTest):
                          ["Hauptgruppe_S_Latin", "Hauptgruppe_S_Latin_v2"])
         self.assertIn("Saved: ", text)
         self.assertIn("Good luck with your tournament!", text)
+
+    def test_the_scans_cache_writes_run_on_the_scanning_thread(self):
+        # The scan runs on the main thread under ChunkedWrites' write lock: a
+        # queued fingerprint row waited for that lock on the writer's own
+        # connection and was lost after the 10 s busy timeout.
+        writer = cache_writer.CacheWriter(inline=False)
+        ran_on = []
+        conn = mock.Mock()
+        conn.execute.side_effect = lambda *a: ran_on.append(threading.current_thread())
+        self.lib.scan.side_effect = lambda cache: writer.post("INSERT")
+        with (mock.patch.object(cache_writer, "CACHE_WRITER", writer),
+              mock.patch.object(cache_writer, "db", return_value=conn),
+              mock.patch("builtins.input", side_effect=EOFError),
+              contextlib.redirect_stdout(io.StringIO())):
+            cli.main()
+            self.assertTrue(writer.flush(10))
+        self.assertEqual(ran_on, [threading.main_thread()])
+
+    def test_stdin_ending_or_ctrl_c_ends_the_planner_quietly(self):
+        # Review 2026-11-29: a closed stdin or Ctrl+C at any prompt ended in a traceback.
+        for stop in (EOFError, KeyboardInterrupt):
+            out = io.StringIO()
+            with (mock.patch("builtins.input", side_effect=stop),
+                  contextlib.redirect_stdout(out)):
+                cli.main()
+            self.assertTrue(out.getvalue().endswith("\nBye.\n"), stop.__name__)
 
     def test_a_library_without_extras_skips_their_lines(self):
         self.lib.entries = []

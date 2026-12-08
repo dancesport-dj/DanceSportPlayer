@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
 from planner import i18n
 
 # The parts in the order shown, keyed like planner RESET_GROUPS.
-_PARTS = (
+PARTS = (
     ("scan", "🏷  Tags read from the music files",
      "Dance, BPM, class and title of every file, the file list and the learned "
      "playlist index. The next library scan reads them again (minutes)."),
@@ -43,7 +43,7 @@ class ResetDatabaseDialog(QDialog):
         intro.setWordWrap(True)
         lyt.addWidget(intro)
         self.boxes: dict[str, QCheckBox] = {}
-        for key, title, detail in _PARTS:
+        for key, title, detail in PARTS:
             box = QCheckBox(title)
             box.toggled.connect(self._sync)
             note = QLabel(i18n.t(detail))

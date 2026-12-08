@@ -56,7 +56,8 @@ class MergeSettingsTest(unittest.TestCase):
         self.assertEqual(out["media_backend"], "ffmpeg")
         self.assertEqual(out["check_min_play_secs"], 90)
         self.assertEqual(out["only_here"], 1)
-        self.assertEqual(out["only_there"], 2)
+        # Not a setting a pack carries (PACK_KEYS): it stays where it was made.
+        self.assertNotIn("only_there", out)
 
     def test_the_sound_cards_and_audio_profiles_stay_local(self):
         """The other PC's device ids name cards this one does not have (they
@@ -69,10 +70,10 @@ class MergeSettingsTest(unittest.TestCase):
                  "audio_profile": "Main"}
         imported = {"audio_outputs": there,
                     "audio_profiles": {"Rehearsal": {"outputs": there, "private": True}},
-                    "audio_profile": "Rehearsal", "zoom": 3}
+                    "audio_profile": "Rehearsal", "font_scale": 3}
         out = vp.merge_settings(local, imported)
         self.assertEqual({k: out[k] for k in local}, local)
-        self.assertEqual(out["zoom"], 3)
+        self.assertEqual(out["font_scale"], 3)
 
     def test_the_room_equalizer_comes_along_with_the_venue(self):
         """🎚 The EQ corrects the hall and its speakers, not this PC."""
@@ -82,9 +83,9 @@ class MergeSettingsTest(unittest.TestCase):
         self.assertEqual(out["equalizer"], imported["equalizer"])
 
     def test_a_machine_key_missing_locally_is_not_imported(self):
-        out = vp.merge_settings({}, {"library_dir": r"F:\lib", "a": 1})
+        out = vp.merge_settings({}, {"library_dir": r"F:\lib", "font_scale": 1})
         self.assertNotIn("library_dir", out)
-        self.assertEqual(out["a"], 1)
+        self.assertEqual(out["font_scale"], 1)
 
     def test_remote_and_guest_access_stay_local(self):
         """S3: an older pack still carries the other PC's PIN and modes; the
@@ -97,11 +98,11 @@ class MergeSettingsTest(unittest.TestCase):
     def test_the_pack_does_not_carry_remote_or_guest_access(self):
         settings = {"remote_pin": "9999", "remote_mode": "tunnel",
                     "remote_port": 8765, "guest_mode": "lan",
-                    "guest_port": 8766, "zoom": 3}
+                    "guest_port": 8766, "font_scale": 3}
         with tempfile.TemporaryDirectory() as tmp:
             dest = Path(tmp) / "v.dpvenue"
             vp.write_pack(dest, {vp.SETTINGS_FILE: settings}, include_music=False)
-            self.assertEqual(vp.read_pack(dest).docs[vp.SETTINGS_FILE], {"zoom": 3})
+            self.assertEqual(vp.read_pack(dest).docs[vp.SETTINGS_FILE], {"font_scale": 3})
             with zipfile.ZipFile(dest) as z:
                 self.assertNotIn(b"9999", z.read(vp.SETTINGS_FILE))
         self.assertIn("remote_pin", settings)       # the caller's dict untouched
@@ -118,10 +119,10 @@ class PackDoesNotSteerThisMachineTest(unittest.TestCase):
     def test_an_imported_pack_cannot_set_them(self):
         local = {"backup_dir": r"D:\Backups", "error_reports": False,
                  "update_check": False, "paths_offline": {"library_dir": "C:/lib"}}
-        out = vp.merge_settings(local, dict(self.STEERING, zoom=3))
+        out = vp.merge_settings(local, dict(self.STEERING, font_scale=3))
         for key in self.STEERING:
             self.assertEqual(out[key], local[key], key)
-        self.assertEqual(out["zoom"], 3)
+        self.assertEqual(out["font_scale"], 3)
 
     def test_a_key_missing_locally_is_not_imported(self):
         out = vp.merge_settings({}, dict(self.STEERING))
@@ -131,20 +132,43 @@ class PackDoesNotSteerThisMachineTest(unittest.TestCase):
     def test_the_pack_does_not_carry_them(self):
         with tempfile.TemporaryDirectory() as tmp:
             dest = Path(tmp) / "v.dpvenue"
-            vp.write_pack(dest, {vp.SETTINGS_FILE: dict(self.STEERING, zoom=3)},
+            vp.write_pack(dest, {vp.SETTINGS_FILE: dict(self.STEERING, font_scale=3)},
                           include_music=False)
-            self.assertEqual(vp.read_pack(dest).docs[vp.SETTINGS_FILE], {"zoom": 3})
+            self.assertEqual(vp.read_pack(dest).docs[vp.SETTINGS_FILE], {"font_scale": 3})
+
+
+class OnlyNamedSettingsTravelTest(unittest.TestCase):
+    """Review 2026-12-01: the pack took every setting but a block list, so a
+    new setting bound to its machine travelled until someone listed it. The
+    🔕 crash record `system_sounds_muted` did: a pack written in Playing mode
+    made the next start on another PC put back that PC's System Sounds."""
+
+    # ===== Acceptance criteria =====
+    def test_a_setting_the_pack_does_not_name_is_neither_written_nor_imported(self):
+        settings = {"theme": "dark", "system_sounds_muted": {"volume": 0.4},
+                    "made_up_tomorrow": 1}
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "v.dpvenue"
+            vp.write_pack(dest, {vp.SETTINGS_FILE: settings}, include_music=False)
+            self.assertEqual(vp.read_pack(dest).docs[vp.SETTINGS_FILE], {"theme": "dark"})
+        local = {"theme": "light", "system_sounds_muted": {"volume": 0.9}}
+        self.assertEqual(vp.merge_settings(local, settings),
+                         {"theme": "dark", "system_sounds_muted": {"volume": 0.9}})
+
+    # ===== Core behavior =====
+    def test_no_key_is_both_carried_and_kept_on_the_machine(self):
+        self.assertEqual(vp.PACK_KEYS & set(vp.MACHINE_KEYS), set())
 
 
 class PackRoundTripTest(unittest.TestCase):
     def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
-        self.root = Path(self._tmp.name)
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
         self.a = _mp3(self.root / "lib" / "LW" / "Moon.mp3", b"A" * 100)
         self.b = _mp3(self.root / "lib" / "CC" / "Moon.mp3", b"B" * 50)
         self.gone = str(self.root / "lib" / "SB" / "Gone.mp3")
         self.docs = {
-            "gui_settings.json": {"library_dir": "x", "zoom": 2},
+            "gui_settings.json": {"library_dir": "x", "font_scale": 2},
             "autosave_playlist.json": {"decks": [{"path": self.a},
                                                  {"path": self.b},
                                                  {"path": self.gone}]},
@@ -152,7 +176,7 @@ class PackRoundTripTest(unittest.TestCase):
         }
 
     def tearDown(self):
-        self._tmp.cleanup()
+        self.tmp.cleanup()
 
     def test_without_music_only_the_documents_travel(self):
         dest = self.root / "venue.dpvenue"
@@ -161,7 +185,8 @@ class PackRoundTripTest(unittest.TestCase):
         with zipfile.ZipFile(dest) as z:
             self.assertFalse([n for n in z.namelist() if n.startswith("music/")])
         pack = vp.read_pack(dest)
-        self.assertEqual(pack.docs, self.docs)
+        # The folders are this machine's and stay out of the pack (PACK_KEYS).
+        self.assertEqual(pack.docs, {**self.docs, "gui_settings.json": {"font_scale": 2}})
         self.assertEqual(pack.music, {})
 
     def test_with_music_every_existing_track_travels_once(self):
@@ -177,6 +202,30 @@ class PackRoundTripTest(unittest.TestCase):
         # Same file name in two folders: both survive, under their folder.
         self.assertEqual(len(set(pack.music.values())), 2)
         self.assertIn("LW/Moon.mp3", pack.music[self.a])
+
+    def test_a_track_under_the_reference_path_keeps_its_folders_from_there(self):
+        """Marcel 2026-12-06: only `vlt/` of `tanzcds\\lateincd\\vlt` reached the
+        Mac, so its lists named paths no folder chain joins onto here."""
+        deep = _mp3(self.root / "my music" / "tanzcds" / "lateincd" / "vlt" / "Naked.mp3")
+        docs = {"gui_settings.json": {"reference_path": str(self.root / "my music" / "tanzcds"),
+                                      "font_scale": 2},
+                "autosave_playlist.json": {"decks": [{"path": deep}, {"path": self.a}]}}
+        dest = self.root / "venue.dpvenue"
+        vp.write_pack(dest, docs, include_music=True)
+        music = vp.read_pack(dest).music
+        self.assertEqual(music[deep], "music/tanzcds/lateincd/vlt/Naked.mp3")
+        self.assertEqual(music[self.a], "music/LW/Moon.mp3")   # outside it: as before
+        mapping = vp.extract_music(dest, self.root / "venue_music")
+        self.assertEqual(Path(mapping[deep]),
+                         self.root / "venue_music" / "tanzcds" / "lateincd" / "vlt" / "Naked.mp3")
+
+    def test_a_search_folder_counts_as_a_root_too(self):
+        deep = _mp3(self.root / "extra" / "Party" / "2026" / "Song.mp3")
+        docs = {"gui_settings.json": {"remap_paths": [str(self.root / "extra")]},
+                "autosave_playlist.json": {"decks": [{"path": deep}]}}
+        dest = self.root / "venue.dpvenue"
+        vp.write_pack(dest, docs, include_music=True)
+        self.assertEqual(vp.read_pack(dest).music[deep], "music/extra/Party/2026/Song.mp3")
 
     def test_a_track_that_cannot_be_read_is_reported_not_fatal(self):
         """A file locked or removed between the check and the copy used to
@@ -258,9 +307,9 @@ class HostileMusicNamesTest(unittest.TestCase):
     must not get a file written anywhere but under the chosen music folder."""
 
     def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self._tmp.cleanup)
-        self.root = Path(self._tmp.name)
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
         self.dest = self.root / "venue_music"
         # A drive-relative name resolves against the drive's current folder;
         # pointing that at the temp root keeps a failing run inside it.
@@ -326,9 +375,9 @@ class DamagedManifestTest(unittest.TestCase):
     VenuePackError, the one error the import dialog turns into a message."""
 
     def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self._tmp.cleanup)
-        self.root = Path(self._tmp.name)
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
         self.dest = self.root / "venue_music"
 
     def _pack(self, music, members=()):
@@ -376,9 +425,9 @@ class CorruptPackTest(unittest.TestCase):
     BadZipFile past the dialogs, which catch only OSError and VenuePackError."""
 
     def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self._tmp.cleanup)
-        self.root = Path(self._tmp.name)
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
         self.dest = self.root / "venue_music"
 
     def _pack(self, files, music=None, members=None, method=zipfile.ZIP_DEFLATED):
@@ -442,9 +491,9 @@ class UnreadableZipTest(unittest.TestCase):
     the dialogs, which know only VenuePackError: the drop did nothing at all."""
 
     def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self._tmp.cleanup)
-        self.root = Path(self._tmp.name)
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
 
     def _pack(self, music=None, members=None) -> Path:
         src = self.root / "u.dpvenue"
@@ -494,6 +543,31 @@ class UnreadableZipTest(unittest.TestCase):
         with self.assertRaises(vp.VenuePackError):
             vp.read_pack(src)
 
+    def test_a_member_flagged_encrypted_is_a_pack_error(self):
+        """Fuzzing 2026-12-01: zipfile asks for a password (RuntimeError)."""
+        src = self._pack()
+        self._patch_central(src, vp.MANIFEST, 8, 0x0001)   # flags bit 0: encrypted
+        with self.assertRaises(vp.VenuePackError):
+            vp.read_pack(src)
+
+    def test_music_flagged_encrypted_is_a_pack_error_and_leaves_nothing(self):
+        arc = "music/x/a.mp3"
+        src = self._pack(music={"F:\\a.mp3": arc}, members={arc: b"a" * 100})
+        self._patch_central(src, arc, 8, 0x0001)
+        with self.assertRaises(vp.VenuePackError):
+            vp.extract_music(src, self.root / "dest")
+        self.assertEqual(
+            [p for p in (self.root / "dest").rglob("*") if p.is_file()], [])
+
+    def test_a_runtime_error_that_is_no_password_question_is_not_hidden(self):
+        """The encrypted flag is checked before reading, so a RuntimeError
+        (RecursionError among them) from anywhere else stays a bug, not "a
+        damaged pack"."""
+        src = self._pack()
+        with mock.patch.object(zipfile.ZipFile, "open", side_effect=RecursionError("bug")):
+            with self.assertRaises(RecursionError):
+                vp.read_pack(src)
+
     def test_music_in_a_newer_zip_version_is_a_pack_error(self):
         arc = "music/x/a.mp3"
         src = self._pack(music={"F:\\a.mp3": arc}, members={arc: b"a" * 100})
@@ -509,9 +583,9 @@ class PackLimitsTest(unittest.TestCase):
     nor end in a TypeError the dialog does not catch."""
 
     def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self._tmp.cleanup)
-        self.root = Path(self._tmp.name)
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
         self.dest = self.root / "venue_music"
 
     def _pack(self, files=(), music=None, docs=None, members=None):
@@ -567,22 +641,22 @@ class PackLimitsTest(unittest.TestCase):
 
 class StagedImportTest(unittest.TestCase):
     def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
-        self.root = Path(self._tmp.name)
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
         self.state = self.root / "state"
         self.state.mkdir()
         self.a = _mp3(self.root / "lib" / "LW" / "Moon.mp3")
-        docs = {"gui_settings.json": {"library_dir": r"F:\there", "zoom": 3},
+        docs = {"gui_settings.json": {"library_dir": r"F:\there", "font_scale": 3},
                 "autosave_playlist.json": {"rows": [self.a]},
                 "cartwall.json": {"pads": []}}
         self.pack = self.root / "v.dpvenue"
         vp.write_pack(self.pack, docs, include_music=True)
         (self.state / "gui_settings.json").write_text(
-            json.dumps({"library_dir": r"C:\here", "zoom": 1}), encoding="utf-8")
+            json.dumps({"library_dir": r"C:\here", "font_scale": 1}), encoding="utf-8")
         (self.state / "autosave_playlist.json").write_text("{}", encoding="utf-8")
 
     def tearDown(self):
-        self._tmp.cleanup()
+        self.tmp.cleanup()
 
     def _read(self, name):
         return json.loads((self.state / name).read_text(encoding="utf-8"))
@@ -634,7 +708,7 @@ class StagedImportTest(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in stage.glob("*.json")), ["cartwall.json"])
         self.assertEqual(vp.apply_pending(self.state), ["cartwall.json"])
         # What was not chosen is as it was.
-        self.assertEqual(self._read("gui_settings.json")["zoom"], 1)
+        self.assertEqual(self._read("gui_settings.json")["font_scale"], 1)
         self.assertEqual(self._read("autosave_playlist.json"), {})
 
     def test_a_choice_the_pack_cannot_meet_is_refused(self):
@@ -645,18 +719,18 @@ class StagedImportTest(unittest.TestCase):
     def test_stage_changes_nothing_live_until_applied(self):
         vp.stage_import(self.pack, self.state, music_dir=None)
         self.assertTrue(vp.has_pending(self.state))
-        self.assertEqual(self._read("gui_settings.json")["zoom"], 1)
+        self.assertEqual(self._read("gui_settings.json")["font_scale"], 1)
         self.assertEqual(self._read("autosave_playlist.json"), {})
 
     def test_a_bom_in_the_live_settings_does_not_lose_this_machines_folders(self):
         """The app reads its settings with utf-8-sig; an editor that saved a BOM
         made the merge see no local settings, and the pack's folders won."""
         (self.state / "gui_settings.json").write_bytes(
-            b"\xef\xbb\xbf" + json.dumps({"library_dir": r"C:\here", "zoom": 1}).encode())
+            b"\xef\xbb\xbf" + json.dumps({"library_dir": r"C:\here", "font_scale": 1}).encode())
         vp.stage_import(self.pack, self.state, music_dir=None)
         vp.apply_pending(self.state)
         self.assertEqual(self._read_sig("gui_settings.json"),
-                         {"library_dir": r"C:\here", "zoom": 3})
+                         {"library_dir": r"C:\here", "font_scale": 3})
 
     def test_unreadable_live_settings_are_not_replaced_by_the_pack(self):
         live = self.state / "gui_settings.json"
@@ -669,14 +743,14 @@ class StagedImportTest(unittest.TestCase):
 
     def test_a_bom_in_the_packs_settings_is_read(self):
         bom = self.root / "bom.dpvenue"
-        body = b"\xef\xbb\xbf" + json.dumps({"zoom": 7}).encode()
+        body = b"\xef\xbb\xbf" + json.dumps({"font_scale": 7}).encode()
         with zipfile.ZipFile(bom, "w") as z:
             z.writestr("gui_settings.json", body)
             z.writestr(vp.MANIFEST, json.dumps(
                 {"format": vp.FORMAT, "version": vp.VERSION,
                  "files": ["gui_settings.json"]}))
         pack = vp.stage_import(bom, self.state, music_dir=None)
-        self.assertEqual(pack.docs["gui_settings.json"], {"zoom": 7})
+        self.assertEqual(pack.docs["gui_settings.json"], {"font_scale": 7})
 
     def _read_sig(self, name):
         return json.loads((self.state / name).read_text(encoding="utf-8-sig"))
@@ -688,16 +762,31 @@ class StagedImportTest(unittest.TestCase):
                                            "cartwall.json", "gui_settings.json"])
         self.assertFalse(vp.has_pending(self.state))
         s = self._read("gui_settings.json")
-        self.assertEqual(s, {"library_dir": r"C:\here", "zoom": 3})
+        self.assertEqual(s, {"library_dir": r"C:\here", "font_scale": 3})
         self.assertEqual(self._read("autosave_playlist.json"), {"rows": [self.a]})
         backups = list(self.state.glob("before-venue-import-*"))
         self.assertEqual(len(backups), 1)
         old = json.loads((backups[0] / "gui_settings.json").read_text("utf-8"))
-        self.assertEqual(old["zoom"], 1)
+        self.assertEqual(old["font_scale"], 1)
+
+    def test_only_the_newest_backups_are_kept(self):
+        """Every import left its before-venue-import folder for good (REVIEW
+        2026-12-07); a desk that takes a pack before each event piles them up."""
+        old = [self.state / f"before-venue-import-2020010{i}-120000" for i in range(1, 7)]
+        for folder in old:
+            folder.mkdir()
+        other = self.state / "my-own-folder"
+        other.mkdir()
+        vp.stage_import(self.pack, self.state, music_dir=None)
+        vp.apply_pending(self.state)
+        kept = sorted(p.name for p in self.state.glob("before-venue-import-*"))
+        self.assertEqual(len(kept), vp.BACKUPS_KEPT)
+        self.assertEqual(kept[:-1], [p.name for p in old[-(vp.BACKUPS_KEPT - 1):]])
+        self.assertTrue(other.is_dir())
 
     def _assert_untouched(self):
         self.assertEqual(self._read("gui_settings.json"),
-                         {"library_dir": r"C:\here", "zoom": 1})
+                         {"library_dir": r"C:\here", "font_scale": 1})
         self.assertEqual(self._read("autosave_playlist.json"), {})
         self.assertFalse((self.state / "cartwall.json").exists())
         self.assertTrue(vp.has_pending(self.state), "tried again next start")
@@ -747,9 +836,20 @@ class StagedImportTest(unittest.TestCase):
         (self.state / vp.STAGE_DIR / vp.STAGE_DONE).unlink()
         with self.assertLogs(vp.log, "WARNING"):
             self.assertEqual(vp.apply_pending(self.state), [])
-        self.assertEqual(self._read("gui_settings.json")["zoom"], 1)
+        self.assertEqual(self._read("gui_settings.json")["font_scale"], 1)
         self.assertEqual(self._read("autosave_playlist.json"), {})
         self.assertFalse(vp.has_pending(self.state))
+
+    def test_a_stage_that_could_not_be_removed_is_not_applied_again(self):
+        # Review 12-07 F58: a locked file kept the stage, marker and all, so
+        # every start put the pack over the user's changes again.
+        vp.stage_import(self.pack, self.state, music_dir=None)
+        with mock.patch.object(vp.shutil, "rmtree"):
+            self.assertTrue(vp.apply_pending(self.state))
+        (self.state / "gui_settings.json").write_text('{"font_scale": 7}', encoding="utf-8")
+        with self.assertLogs(vp.log, "WARNING"):
+            vp.apply_pending(self.state)
+        self.assertEqual(self._read("gui_settings.json")["font_scale"], 7)
 
     def test_a_write_that_fails_puts_the_earlier_files_back(self):
         vp.stage_import(self.pack, self.state, music_dir=None)
@@ -781,8 +881,8 @@ class StagedImportTest(unittest.TestCase):
         far_moon = r"F:\my music\standardcd\LW\Moon (LW 29).mp3"
         far_tusch = r"E:\jingles\Tusch.mp3"
         gone = r"F:\my music\standardcd\LW\Gone.mp3"
-        docs = {"gui_settings.json": {"library_dir": r"F:\my music", "zoom": 3,
-                                      "per_title": {far_moon: 5}},
+        docs = {"gui_settings.json": {"library_dir": r"F:\my music", "font_scale": 3,
+                                      "closing_song": far_moon},
                 "autosave_playlist.json": {"rows": [far_moon, gone, self.a]},
                 "cartwall.json": {"pads": [{"path": far_tusch}, {"path": far_moon}]}}
         pack = self.root / "far.dpvenue"
@@ -797,7 +897,7 @@ class StagedImportTest(unittest.TestCase):
         self.assertEqual(self._read("autosave_playlist.json")["rows"],
                          [moon, gone, self.a])     # no copy: left as it was
         s = self._read("gui_settings.json")
-        self.assertEqual(s["per_title"], {moon: 5})
+        self.assertEqual(s["closing_song"], moon)
         self.assertEqual(s["library_dir"], str(here))
 
     def test_settings_that_are_no_object_are_skipped_not_retried(self):
@@ -810,7 +910,7 @@ class StagedImportTest(unittest.TestCase):
             applied = vp.apply_pending(self.state)
         self.assertEqual(sorted(applied), ["autosave_playlist.json", "cartwall.json"])
         self.assertEqual(self._read("gui_settings.json"),
-                         {"library_dir": r"C:\here", "zoom": 1})
+                         {"library_dir": r"C:\here", "font_scale": 1})
         self.assertFalse(vp.has_pending(self.state))
 
     def test_a_pack_with_such_settings_is_refused_at_import(self):
@@ -827,6 +927,24 @@ class StagedImportTest(unittest.TestCase):
     def test_nothing_pending_applies_nothing(self):
         self.assertEqual(vp.apply_pending(self.state), [])
         self.assertEqual(list(self.state.glob("before-venue-import-*")), [])
+
+
+class NotesTravelTest(unittest.TestCase):
+    """📝 The notes sheet goes along (Marcel, 2026-12-04: notes in the
+    venue pack "yes")."""
+
+    # ===== Acceptance criteria =====
+    def test_the_notes_are_staged_and_applied_like_the_other_parts(self):
+        notes = {"version": 2, "sheet": "**Finale** at 22:00"}
+        with tempfile.TemporaryDirectory() as tmp:
+            pack, state = Path(tmp) / "v.dpvenue", Path(tmp) / "state"
+            state.mkdir()
+            vp.write_pack(pack, {"notepad.json": notes}, include_music=False)
+            self.assertEqual(vp.read_pack(pack).docs, {"notepad.json": notes})
+            vp.stage_import(pack, state, music_dir=None)
+            self.assertEqual(vp.apply_pending(state), ["notepad.json"])
+            self.assertEqual(json.loads((state / "notepad.json").read_text("utf-8")),
+                             notes)
 
 
 if __name__ == "__main__":

@@ -32,10 +32,10 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 
 from PySide6.QtWidgets import QApplication, QWidget
 
-from dancesport_planner import MusicEntry
 from gui.decks.deck_set import DeckSet
 from gui.decks.running_order import Row, RunningOrder
 from gui.table.playlist_table import PlaylistTable
+from planner.models import MusicEntry
 from player.audio.between_dances import BetweenDances
 from player.audio.fade_now import FadeNow
 from player.audio.mix import OutputMix
@@ -43,12 +43,12 @@ from player.audio.playback_state import PlaybackState
 from player.audio.wake_hold import WakeHold
 from tests.qt_test_support import reap_widget
 
-_MUSIC = Path(tempfile.mkdtemp(prefix="dp_desk_pause_m_"))
+MUSIC = Path(tempfile.mkdtemp(prefix="dp_desk_pause_m_"))
 
 
 def _entry(name: str) -> MusicEntry:
     # On disk: a row whose file is missing shows ❗ instead of ▶.
-    path = _MUSIC / f"{name}.mp3"
+    path = MUSIC / f"{name}.mp3"
     path.write_bytes(b"x")
     return MusicEntry(path=path, title=name, dance="WW", bpm=29)
 
@@ -93,62 +93,62 @@ class _Deck(unittest.TestCase):
         t = PlaylistTable()
         t.setParent(win)
         t.setRowCount(2)
-        t._row_meta = RunningOrder([_meta("first", 0), _meta("second", 1)])
+        t.row_meta = RunningOrder([_meta("first", 0), _meta("second", 1)])
         self.played = []
-        t._play_cb = self.played.append
+        t.play_cb = self.played.append
         t.set_play_highlight_enabled(desk)
         for row in (0, 1):
-            t._refill_row(row, t._row_meta[row])
+            t._refill_row(row, t.row_meta[row])
         self.addCleanup(reap_widget, win)
         return t
 
     def glyph(self, table, row: int) -> str:
-        return table.play_glyph(row)
+        return table._play_glyph(row)
 
 
 class StopButtonTest(_Deck):
 
     def test_the_desk_pauses_instead_of_unloading(self):
         t = self.deck(desk=True)
-        t._on_play_click(1, _entry("second").path)
+        t.on_play_click(1, _entry("second").path)
         self.played.clear()
-        t._on_play_click(1, _entry("second").path)      # ⏸ on the running row
+        t.on_play_click(1, _entry("second").path)      # ⏸ on the running row
         self.assertEqual(t.window()._big_player.toggles, 1)
         self.assertEqual(self.played, [], "the source must not be released")
-        self.assertEqual(t._current_play_row, 1, "the row stays the running one")
+        self.assertEqual(t.current_play_row, 1, "the row stays the running one")
 
     def test_pressing_again_resumes(self):
         t = self.deck(desk=True)
-        t._on_play_click(0, _entry("first").path)
-        t._on_play_click(0, _entry("first").path)
-        t._on_play_click(0, _entry("first").path)
+        t.on_play_click(0, _entry("first").path)
+        t.on_play_click(0, _entry("first").path)
+        t.on_play_click(0, _entry("first").path)
         self.assertEqual(t.window()._big_player.toggles, 2)
-        self.assertEqual(self.played, [_MUSIC / "first.mp3"])
+        self.assertEqual(self.played, [MUSIC / "first.mp3"])
 
     def test_planning_still_stops(self):
         t = self.deck(desk=False)
-        t._on_play_click(1, _entry("second").path)
+        t.on_play_click(1, _entry("second").path)
         self.played.clear()
-        t._on_play_click(1, _entry("second").path)
+        t.on_play_click(1, _entry("second").path)
         self.assertEqual(self.played, [None], "the preview must release the file")
-        self.assertEqual(t._current_play_row, -1)
+        self.assertEqual(t.current_play_row, -1)
         self.assertEqual(self.glyph(t, 1), "▶")
 
     def test_without_a_player_card_it_stops(self):
         """Playing mode before the card exists — never swallow the click."""
         t = self.deck(desk=True)
         t.window()._big_player = None
-        t._on_play_click(0, _entry("first").path)
+        t.on_play_click(0, _entry("first").path)
         self.played.clear()
-        t._on_play_click(0, _entry("first").path)
+        t.on_play_click(0, _entry("first").path)
         self.assertEqual(self.played, [None])
 
     def test_another_row_still_switches_tracks(self):
         t = self.deck(desk=True)
-        t._on_play_click(0, _entry("first").path)
+        t.on_play_click(0, _entry("first").path)
         self.played.clear()
-        t._on_play_click(1, _entry("second").path)
-        self.assertEqual(self.played, [_MUSIC / "second.mp3"])
+        t.on_play_click(1, _entry("second").path)
+        self.assertEqual(self.played, [MUSIC / "second.mp3"])
         self.assertEqual(t.window()._big_player.toggles, 0)
         self.assertEqual(self.glyph(t, 0), "▶")
 
@@ -157,7 +157,7 @@ class GlyphSyncTest(_Deck):
 
     def test_the_desk_row_follows_the_player(self):
         t = self.deck(desk=True)
-        t._on_play_click(0, _entry("first").path)
+        t.on_play_click(0, _entry("first").path)
         self.assertEqual(self.glyph(t, 0), "■")
         t.sync_play_glyph(False)
         self.assertEqual(self.glyph(t, 0), "▶")
@@ -166,7 +166,7 @@ class GlyphSyncTest(_Deck):
 
     def test_planning_keeps_the_stop_square(self):
         t = self.deck(desk=False)
-        t._on_play_click(0, _entry("first").path)
+        t.on_play_click(0, _entry("first").path)
         self.assertEqual(self.glyph(t, 0), "■")
         t.sync_play_glyph(False)
         self.assertEqual(self.glyph(t, 0), "■", "a preview button never pauses")
@@ -174,12 +174,12 @@ class GlyphSyncTest(_Deck):
     def test_a_re_render_asks_the_player(self):
         """Sorting / refilling the grid must not stamp ■ onto a paused row."""
         t = self.deck(desk=True)
-        t._on_play_click(0, _entry("first").path)
+        t.on_play_click(0, _entry("first").path)
         t.window().running = False
-        t._refill_row(0, t._row_meta[0])
+        t._refill_row(0, t.row_meta[0])
         self.assertEqual(self.glyph(t, 0), "▶")
         t.window().running = True
-        t._refill_row(0, t._row_meta[0])
+        t._refill_row(0, t.row_meta[0])
         self.assertEqual(self.glyph(t, 0), "■")
 
     def test_nothing_playing_is_a_no_op(self):
@@ -195,7 +195,7 @@ class RepaintKeepsGlyphTest(_Deck):
 
     def running(self):
         t = self.deck(desk=True)
-        t._on_play_click(1, _entry("second").path)
+        t.on_play_click(1, _entry("second").path)
         self.assertEqual(self.glyph(t, 1), "■")
         return t
 
@@ -211,7 +211,7 @@ class RepaintKeepsGlyphTest(_Deck):
 
     def test_issue_marks(self):
         t = self.running()
-        t._issue_paths = {str(_entry("second").path): "⏱ too short"}
+        t.issue_paths = {str(_entry("second").path): "⏱ too short"}
         t.refresh_issue_marks()                     # the issue is resolved
         self.assertEqual(self.glyph(t, 1), "■")
 
@@ -238,26 +238,26 @@ class CuedRowTest(_Deck):
 
     def test_clicking_the_cued_row_starts_it(self):
         t = self.cued()
-        t._on_play_click(0, _entry("first").path)
-        self.assertEqual(self.played, [_MUSIC / "first.mp3"],
+        t.on_play_click(0, _entry("first").path)
+        self.assertEqual(self.played, [MUSIC / "first.mp3"],
                          "a cued title must start, not be unloaded")
-        self.assertEqual(t._current_play_row, 0)
+        self.assertEqual(t.current_play_row, 0)
         self.assertEqual(self.glyph(t, 0), "■")
 
     def test_cueing_another_row_moves_the_marker_off_the_old_one(self):
         t = self.deck(desk=False)
-        t._on_play_click(0, _entry("first").path)
+        t.on_play_click(0, _entry("first").path)
         t.window().running = False
         t.window().stopped = True
         t.cue_row(1, scroll=False)
-        self.assertEqual(t._current_play_row, 1)
+        self.assertEqual(t.current_play_row, 1)
         self.assertEqual((self.glyph(t, 0), self.glyph(t, 1)), ("▶", "▶"))
 
     def test_a_running_preview_keeps_the_stop_square_on_re_render(self):
         t = self.cued()
         t.window().running = True
         t.window().stopped = False
-        t._refill_row(0, t._row_meta[0])
+        t._refill_row(0, t.row_meta[0])
         self.assertEqual(self.glyph(t, 0), "■")
 
 
@@ -304,8 +304,8 @@ class _MixinTest(unittest.TestCase):
             _fade_now = FadeNow()        # no 🔉↓ fade either
             # ☀ The wake lock rides on the same state signal. Nothing here
             # wants the screen held, so it never reaches the OS.
-            _play_panel = _AwakeOff()
-            _presenter = None
+            play_panel = _AwakeOff()
+            presenter = None
             _wake_hold = WakeHold()
 
             def _is_player_running(_self):

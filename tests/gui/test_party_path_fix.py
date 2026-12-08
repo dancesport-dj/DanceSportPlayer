@@ -21,27 +21,28 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_party_paths_"))
 
-from dancesport_planner import MusicEntry, MusicLibrary
+from planner.models import MusicEntry
+from planner.music.library import MusicLibrary
 from tests.qt_test_support import reap_widget, stub_window_startup
 
-_TMP = Path(tempfile.mkdtemp(prefix="dp_party_paths_files_"))
-_LIB = _TMP / "F" / "my music" / "tanzcds"          # where the music really is
+TMP = Path(tempfile.mkdtemp(prefix="dp_party_paths_files_"))
+LIB = TMP / "F" / "my music" / "tanzcds"          # where the music really is
 # Where the list says it is: the old library location, on a drive of its own.
-_OLD = r"C:\Users\me\Documents\datein\my music\tanzcds"
+OLD = r"C:\Users\me\Documents\datein\my music\tanzcds"
 
-_TRACKS = [("lateincd", "CC", "cc1.mp3"), ("lateincd", "RB", "rb1.mp3"),
+TRACKS = [("lateincd", "CC", "cc1.mp3"), ("lateincd", "RB", "rb1.mp3"),
            ("standardcd", "LW", "lw1.mp3")]
 
 
 def _real(sub: str, name: str) -> Path:
-    p = _LIB / sub / name
+    p = LIB / sub / name
     p.parent.mkdir(parents=True, exist_ok=True)
     p.touch()
     return p
 
 
 def _foreign(sub: str, name: str) -> str:
-    return rf"{_OLD}\{sub}\{name}"
+    return rf"{OLD}\{sub}\{name}"
 
 
 class PartyPathFixTest(unittest.TestCase):
@@ -60,21 +61,21 @@ class PartyPathFixTest(unittest.TestCase):
 
     def setUp(self):
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()
+        self.win.loading_dlg.accept()
         self.addCleanup(reap_widget, self.win)
-        self.win._settings["reference_path"] = str(_LIB)
-        self.real = [_real(sub, name) for sub, _d, name in _TRACKS]
-        self.win._library.lib = MusicLibrary()
-        self.win._library.lib.entries = [
+        self.win._settings["reference_path"] = str(LIB)
+        self.real = [_real(sub, name) for sub, _d, name in TRACKS]
+        self.win.library.lib = MusicLibrary()
+        self.win.library.lib.entries = [
             MusicEntry(path=p, title=p.stem, dance=d, duration=180)
-            for p, (_s, d, _n) in zip(self.real, _TRACKS, strict=True)]
+            for p, (_s, d, _n) in zip(self.real, TRACKS, strict=True)]
         self.table = self.win._deckset.warmup_table
 
     def _m3u(self, name: str) -> Path:
         """A party list naming every track at the OLD library location."""
-        out = _TMP / name
+        out = TMP / name
         lines = ["#EXTM3U"]
-        for sub, _d, fname in _TRACKS:
+        for sub, _d, fname in TRACKS:
             lines += [f"#EXTINF:180,{fname}", _foreign(sub, fname)]
         out.write_text("\n".join(lines) + "\n", encoding="utf-8")
         return out
@@ -94,10 +95,10 @@ class PartyPathFixTest(unittest.TestCase):
 
     def test_no_track_is_lost_in_the_re_rooting(self):
         entries = self.win._entries_from_m3u_file(self._m3u("count.m3u"))
-        self.assertEqual(len(entries), len(_TRACKS))
+        self.assertEqual(len(entries), len(TRACKS))
 
     def test_a_path_that_resolves_as_written_is_left_alone(self):
-        out = _TMP / "asis.m3u"
+        out = TMP / "asis.m3u"
         out.write_text("#EXTM3U\n" + "\n".join(str(p) for p in self.real) + "\n",
                        encoding="utf-8")
         entries = self.win._entries_from_m3u_file(out)
@@ -108,19 +109,19 @@ class PartyPathFixTest(unittest.TestCase):
     def test_fix_paths_checks_the_party_list(self):
         """It used to report on the decks only — and say nothing was wrong."""
         entries = [MusicEntry(path=Path(_foreign(s, n)), title=n, dance=d,
-                              duration=180) for s, d, n in _TRACKS]
+                              duration=180) for s, d, n in TRACKS]
         self.table.load_warmup(entries, "Party", style="", dance_class="S",
                                relax=True, play_cb=None, suggester=None)
         msg = self.win._run_deck_path_fix()
-        self.assertIn(f"Checked {len(_TRACKS)} tracks", msg)
+        self.assertIn(f"Checked {len(TRACKS)} tracks", msg)
         self.assertIn("Relocated", msg)
-        self.assertEqual([str(e.path) for e in self.table._row_meta.entries()],
+        self.assertEqual([str(e.path) for e in self.table.row_meta.entries()],
                          [str(p) for p in self.real])
 
     def test_an_already_valid_party_list_is_reported_as_valid(self):
         self._load_party()
         msg = self.win._run_deck_path_fix()
-        self.assertIn(f"{len(_TRACKS)} already valid", msg)
+        self.assertIn(f"{len(TRACKS)} already valid", msg)
         self.assertNotIn("unresolved", msg)
 
 

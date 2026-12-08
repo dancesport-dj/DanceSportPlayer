@@ -49,11 +49,26 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QKeySequence
 from PySide6.QtTest import QTest
 
-from shared.columns import _COL_PLAY
+from shared.columns import COL_PLAY
 
 # First: it points the app's state files at a temp folder before any app
 # module is imported.
 from tests.gui.monkey_support import SEED, STEPS, DropFrom, LoadedWindow, Monkey, describe, printable, settle
+from tests.qt_test_support import running_threads, stop_stray_threads
+
+ALREADY_RUNNING = []
+
+
+def setUpModule():
+    ALREADY_RUNNING[:] = running_threads()
+
+
+def tearDownModule():
+    """A worker the window reap missed would still run at exit, and Qt
+    aborts on it after "OK" (exit code 127 in the nightly, 2026-12-06)."""
+    stray = stop_stray_threads(ALREADY_RUNNING)
+    if stray:
+        print(f"🧵 Workers still running after the walks, joined: {', '.join(stray)}")
 
 
 class MonkeyTest(LoadedWindow):
@@ -75,24 +90,24 @@ class MonkeyTest(LoadedWindow):
                     break
 
 
-_CTRL = Qt.KeyboardModifier.ControlModifier
-_SHIFT = Qt.KeyboardModifier.ShiftModifier
-_NONE = Qt.KeyboardModifier.NoModifier
+CTRL = Qt.KeyboardModifier.ControlModifier
+SHIFT = Qt.KeyboardModifier.ShiftModifier
+NONE = Qt.KeyboardModifier.NoModifier
 
 # Every key of the cheat sheet (docs/manual-planner/07-shortcuts.md), plus the
 # arrows and Return that move between and into rows.
-_CHORDS = (
-    (Qt.Key.Key_Space, _NONE), (Qt.Key.Key_Left, _CTRL), (Qt.Key.Key_Right, _CTRL),
-    (Qt.Key.Key_Left, _CTRL | _SHIFT), (Qt.Key.Key_Right, _CTRL | _SHIFT),
-    (Qt.Key.Key_R, _CTRL), (Qt.Key.Key_N, _CTRL), (Qt.Key.Key_S, _CTRL),
-    (Qt.Key.Key_S, _CTRL | _SHIFT), (Qt.Key.Key_Z, _CTRL), (Qt.Key.Key_Y, _CTRL),
-    (Qt.Key.Key_Z, _CTRL | _SHIFT), (Qt.Key.Key_X, _CTRL), (Qt.Key.Key_W, _CTRL),
-    (Qt.Key.Key_Delete, _NONE), (Qt.Key.Key_Delete, _CTRL | _SHIFT),
-    (Qt.Key.Key_Delete, _CTRL), (Qt.Key.Key_M, _CTRL), (Qt.Key.Key_1, _CTRL),
-    (Qt.Key.Key_2, _CTRL), (Qt.Key.Key_A, _CTRL), (Qt.Key.Key_F, _CTRL),
-    (Qt.Key.Key_F2, _NONE), (Qt.Key.Key_T, _NONE), (Qt.Key.Key_Escape, _NONE),
-    (Qt.Key.Key_F1, _NONE), (Qt.Key.Key_Up, _NONE), (Qt.Key.Key_Down, _NONE),
-    (Qt.Key.Key_Return, _NONE),
+CHORDS = (
+    (Qt.Key.Key_Space, NONE), (Qt.Key.Key_Left, CTRL), (Qt.Key.Key_Right, CTRL),
+    (Qt.Key.Key_Left, CTRL | SHIFT), (Qt.Key.Key_Right, CTRL | SHIFT),
+    (Qt.Key.Key_R, CTRL), (Qt.Key.Key_N, CTRL), (Qt.Key.Key_S, CTRL),
+    (Qt.Key.Key_S, CTRL | SHIFT), (Qt.Key.Key_Z, CTRL), (Qt.Key.Key_Y, CTRL),
+    (Qt.Key.Key_Z, CTRL | SHIFT), (Qt.Key.Key_X, CTRL), (Qt.Key.Key_W, CTRL),
+    (Qt.Key.Key_Delete, NONE), (Qt.Key.Key_Delete, CTRL | SHIFT),
+    (Qt.Key.Key_Delete, CTRL), (Qt.Key.Key_M, CTRL), (Qt.Key.Key_1, CTRL),
+    (Qt.Key.Key_2, CTRL), (Qt.Key.Key_A, CTRL), (Qt.Key.Key_F, CTRL),
+    (Qt.Key.Key_F2, NONE), (Qt.Key.Key_T, NONE), (Qt.Key.Key_Escape, NONE),
+    (Qt.Key.Key_F1, NONE), (Qt.Key.Key_Up, NONE), (Qt.Key.Key_Down, NONE),
+    (Qt.Key.Key_Return, NONE),
 )
 
 
@@ -105,7 +120,7 @@ class _KeyMonkey(Monkey):
         rng = self.rng
         roll = rng.random()
         if roll < 0.04:
-            btn = rng.choice((win._mode_plan_btn, win._mode_play_btn))
+            btn = rng.choice((win.mode_plan_btn, win.mode_play_btn))
             self.note(f"mode {describe(btn)}")
             QTest.mouseClick(btn, Qt.MouseButton.LeftButton)
             return
@@ -116,7 +131,7 @@ class _KeyMonkey(Monkey):
             row = rng.randrange(target.rowCount())
             self.note(f"select row {row} of {describe(target)}")
             target.selectRow(row)
-        key, mods = rng.choice(_CHORDS)
+        key, mods = rng.choice(CHORDS)
         self.note(f"key {printable(QKeySequence(key.value | mods.value).toString())}"
                   f" on {describe(target)}")
         target.setFocus()
@@ -128,7 +143,7 @@ class KeyboardMonkeyTest(LoadedWindow):
     def test_random_shortcuts_raise_nothing(self):
         monkey = _KeyMonkey(SEED, self._roots)
         win = self.win
-        QTest.mouseClick(win._cfg.generate_btn, Qt.MouseButton.LeftButton)
+        QTest.mouseClick(win.cfg.generate_btn, Qt.MouseButton.LeftButton)
         with self.walking(monkey, "key presses") as trap:
             for monkey.step in range(STEPS):
                 if not win.isVisible():
@@ -157,11 +172,11 @@ class _StageMonkey(Monkey):
 
     def targets(self, roots):
         return [t for t in super().targets(roots)
-                if t[1] is not self.win._mode_plan_btn]
+                if t[1] is not self.win.mode_plan_btn]
 
     def playing(self) -> bool:
         from PySide6.QtMultimedia import QMediaPlayer
-        return self.win._player.playbackState() == QMediaPlayer.PlaybackState.PlayingState
+        return self.win.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState
 
     def keep_playing(self):
         win = self.win
@@ -169,20 +184,20 @@ class _StageMonkey(Monkey):
             self.playing_steps += 1
             return
         table = win._deckset.table
-        rows = [r for r, m in enumerate(table._row_meta) if m and m.entry]
+        rows = [r for r, m in enumerate(table.row_meta) if m and m.entry]
         if not rows:
             self.note("deck empty - a fresh draw")
-            QTest.mouseClick(win._mode_plan_btn, Qt.MouseButton.LeftButton)
-            QTest.mouseClick(win._cfg.generate_btn, Qt.MouseButton.LeftButton)
-            rows = [r for r, m in enumerate(table._row_meta) if m and m.entry]
-        if not win._mode_play_btn.isChecked():
+            QTest.mouseClick(win.mode_plan_btn, Qt.MouseButton.LeftButton)
+            QTest.mouseClick(win.cfg.generate_btn, Qt.MouseButton.LeftButton)
+            rows = [r for r, m in enumerate(table.row_meta) if m and m.entry]
+        if not win.mode_play_btn.isChecked():
             self.note("back to Playing")
-            QTest.mouseClick(win._mode_play_btn, Qt.MouseButton.LeftButton)
+            QTest.mouseClick(win.mode_play_btn, Qt.MouseButton.LeftButton)
         if not rows or not table.isVisible():
             return
         row = self.rng.choice(rows)
         self.note(f"play row {row}")
-        idx = table.model().index(row, _COL_PLAY)
+        idx = table.model().index(row, COL_PLAY)
         table.scrollTo(idx)
         QTest.mouseClick(table.viewport(), Qt.MouseButton.LeftButton,
                          Qt.KeyboardModifier.NoModifier, table.visualRect(idx).center())
@@ -202,7 +217,7 @@ class PlayingMonkeyTest(LoadedWindow):
     def test_a_random_walk_while_the_music_plays_raises_nothing(self):
         win = self.win
         monkey = _StageMonkey(SEED, self._roots, win)
-        QTest.mouseClick(win._cfg.generate_btn, Qt.MouseButton.LeftButton)
+        QTest.mouseClick(win.cfg.generate_btn, Qt.MouseButton.LeftButton)
         with self.walking(monkey) as trap:
             try:
                 for monkey.step in range(STEPS):
@@ -230,16 +245,16 @@ class PlayingMonkeyTest(LoadedWindow):
         silence per title on a Paso Doble deck timed whole walks out."""
         win = self.win
         monkey = _StageMonkey(SEED, self._roots, win)
-        QTest.mouseClick(win._cfg.generate_btn, Qt.MouseButton.LeftButton)
-        win._play_panel.set_pd_start_delay(60)
-        rows = [r for r, m in enumerate(win._deckset.table._row_meta)
+        QTest.mouseClick(win.cfg.generate_btn, Qt.MouseButton.LeftButton)
+        win.play_panel.set_pd_start_delay(60)
+        rows = [r for r, m in enumerate(win._deckset.table.row_meta)
                 if m and m.entry and m.entry.dance == "PD"]
         self.assertTrue(rows, "no Paso Doble in the deck")
         monkey.rng = mock.Mock(choice=lambda _rows: rows[0])
         self.addCleanup(win._on_stop_btn)
         monkey.keep_playing()
         self.assertTrue(monkey.playing())
-        self.assertIsNone(win._pd_hold)
+        self.assertIsNone(win.pd_hold)
 
 
 class PlayerOnlyMonkeyTest(LoadedWindow):
@@ -273,7 +288,7 @@ class PlayerOnlyMonkeyTest(LoadedWindow):
         party = win._deckset.warmup_table
 
         def loaded():
-            return sum(1 for m in party._row_meta if m and m.entry)
+            return sum(1 for m in party.row_meta if m and m.entry)
         self.assertEqual(loaded(), 0, "a walk must not start on the list the last one left")
         party.dropEvent(DropFrom(QPointF(20, 20), mime, None))
         deadline = time.monotonic() + 3

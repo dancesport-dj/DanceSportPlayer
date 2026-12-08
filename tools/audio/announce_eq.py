@@ -33,7 +33,9 @@ something anybody heard these clips through:
 """
 import argparse
 import contextlib
+import hashlib
 import io
+import json
 import shutil
 import subprocess
 import sys
@@ -54,6 +56,12 @@ ORIGINAL_DIR = "original"
 # to it. Written by --apply, taken away by --restore, so it can never outlive
 # the thing it describes.
 NOTE_NAME = "eq_applied.md"
+
+# What the tool last left in each clip, as a SHA-256 per file name, kept with
+# the masters. A clip whose bytes differ was recorded again over the tool's
+# work. The bytes and not the file times: a git checkout or a copy dates every
+# clip anew, which would read as all of them recorded again.
+HASHES_NAME = "eq_hashes.json"
 
 # The filter chains, in ffmpeg -af syntax.
 #
@@ -114,7 +122,7 @@ def chain(preset: str) -> str:
 
 def voice_dirs(root: Path, voice: str) -> list[Path]:
     """The voice folders to work on — one of them, or every one installed."""
-    names = announce._CLIP_GENDERS if voice == "both" else (voice,)
+    names = announce.CLIP_GENDERS if voice == "both" else (voice,)
     return [root / n for n in names if (root / n).is_dir()]
 
 
@@ -128,17 +136,47 @@ def master_of(clip: Path) -> Path:
     return clip.parent / ORIGINAL_DIR / clip.name
 
 
-def rerecorded(clip: Path) -> bool:
-    """Whether the clip was written after the last --apply of its voice.
+def hashes_path(folder: Path) -> Path:
+    """Where one voice keeps the record of what the tool left in its clips."""
+    return folder / ORIGINAL_DIR / HASHES_NAME
 
-    Every clip that run treated is older than the note it wrote afterwards, so a
-    newer clip is not the tool's work: the speech script recorded it again,
-    straight over the file. Without a note nothing proves that, so the answer
-    is no — the master stays the one to trust.
-    """
-    note = clip.parent / NOTE_NAME
+
+def file_hash(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def read_hashes(folder: Path) -> dict:
+    """The record for one voice; {} when there is none or it is unreadable."""
     try:
-        return clip.stat().st_mtime_ns > note.stat().st_mtime_ns
+        data = json.loads(hashes_path(folder).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def write_hashes(folder: Path, clips) -> None:
+    """Write down what the clips hold now, beside the older entries."""
+    hashes = read_hashes(folder)
+    hashes.update({clip.name: file_hash(clip) for clip in clips})
+    path = hashes_path(folder)
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(json.dumps(hashes, indent=1, sort_keys=True), encoding="utf-8")
+
+
+def rerecorded(clip: Path) -> bool:
+    """Whether the clip was recorded again since the tool last wrote it.
+
+    The tool writes down the bytes it leaves in every clip; a clip that holds
+    others now is not its work: the speech script recorded it again, straight
+    over the file. Without that record (never treated, or by a version of the
+    tool that kept none) nothing proves it, so the answer is no — the master
+    stays the one to trust.
+    """
+    known = read_hashes(clip.parent).get(clip.name)
+    if not isinstance(known, str):
+        return False
+    try:
+        return file_hash(clip) != known
     except FileNotFoundError:
         return False
 
@@ -172,7 +210,7 @@ def with_lead(filters: str, lead_ms: int) -> str:
     what it adds or cuts is exactly what was measured, not something the
     compressor gets to lift.
     """
-    missing = announce._PREROLL_MS - lead_ms
+    missing = announce.PREROLL_MS - lead_ms
     if missing > 0:
         tail = f"adelay={missing}:all=1"
     elif missing < 0:
@@ -207,7 +245,7 @@ def write_note(folder: Path, preset: str, done: int) -> Path:
              "", "## Filter chain (ffmpeg -af)", ""]
     lines += [f"    {f}" for f in PRESETS[preset]] or ["    (nothing)"]
     lines += ["", f"The silence ahead of each word is always brought to the "
-              f"{announce._PREROLL_MS} ms pre-roll, whatever the chain.",
+              f"{announce.PREROLL_MS} ms pre-roll, whatever the chain.",
               "", "## Re-encoded as", "", "    " + " ".join(ENCODE),
               "", "## To undo", "",
               "    .venv\\Scripts\\python.exe -m tools.audio.announce_eq --restore", "",
@@ -236,8 +274,8 @@ def apply_voice(ffmpeg: str, folder: Path, preset: str) -> tuple:
             # The probe clip carries the pre-roll, so a lead below it means the
             # probe measured nothing: keep the probe, do not pad a second time.
             lead = lead_of(ffmpeg, tmp) if ok else 0
-            if lead >= announce._PREROLL_MS:
-                padded = with_lead(filters, lead - announce._PREROLL_MS)
+            if lead >= announce.PREROLL_MS:
+                padded = with_lead(filters, lead - announce.PREROLL_MS)
                 if padded != probe:
                     ok, err = render(ffmpeg, master, tmp, padded)
             if not ok:
@@ -245,6 +283,10 @@ def apply_voice(ffmpeg: str, folder: Path, preset: str) -> tuple:
                 failed += 1
                 continue
             tmp.replace(clip)
+            # At once, not after the loop: a run stopped after this clip must
+            # not leave it looking recorded again, or the next run copies it
+            # over its master.
+            write_hashes(folder, [clip])
             done += 1
         finally:
             tmp.unlink(missing_ok=True)
@@ -259,6 +301,7 @@ def restore_voice(folder: Path) -> int:
     if not masters.is_dir():
         return 0
     back = 0
+    restored = []
     for master in sorted(masters.glob("*.mp3")):
         clip = folder / master.name
         if rerecorded(clip):
@@ -266,7 +309,10 @@ def restore_voice(folder: Path) -> int:
             shutil.copy2(clip, master)
         else:
             shutil.copy2(master, clip)
+        restored.append(clip)
         back += 1
+    # What the clips hold now, so a take recorded over one later is told apart.
+    write_hashes(folder, restored)
     (folder / NOTE_NAME).unlink(missing_ok=True)
     return back
 
@@ -317,12 +363,12 @@ def main():
     ap.add_argument("--preset", default=DEFAULT_PRESET, choices=sorted(PRESETS),
                     help=f"which chain to use (default: {DEFAULT_PRESET})")
     ap.add_argument("--voice", default="both",
-                    choices=sorted(announce._CLIP_GENDERS) + ["both"],
+                    choices=sorted(announce.CLIP_GENDERS) + ["both"],
                     help="which recorded voice to work on")
-    ap.add_argument("--language", default=announce._CLIP_FALLBACK,
+    ap.add_argument("--language", default=announce.CLIP_FALLBACK,
                     help="which language's clips (a folder under "
-                         f"{announce._CLIP_DIR.name}/, default: "
-                         f"{announce._CLIP_FALLBACK})")
+                         f"{announce.CLIP_DIR.name}/, default: "
+                         f"{announce.CLIP_FALLBACK})")
     ap.add_argument("--audition", action="store_true",
                     help="listen to the chain, as recorded against treated; "
                          "changes nothing on disk")
@@ -333,7 +379,7 @@ def main():
                     help=f"put the {ORIGINAL_DIR}/ recordings back")
     args = ap.parse_args()
 
-    root = announce._CLIP_DIR / args.language
+    root = announce.CLIP_DIR / args.language
     folders = voice_dirs(root, args.voice)
     if not folders:
         print(f"no recorded voice under {root}")

@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 # none of them is None after that. Until then they are None, which only a test
 # host that leaves a table out ever sees; typed as filled, so that no caller
 # has to check for a table the window always has.
-_UNSET = cast("PlaylistTable", None)
+UNSET = cast("PlaylistTable", None)
 
 
 class DeckSet:
@@ -38,23 +38,23 @@ class DeckSet:
     """
 
     def __init__(self) -> None:
-        self.tableA: PlaylistTable = _UNSET
-        self.tableB: PlaylistTable = _UNSET
-        self.tableC: PlaylistTable = _UNSET
-        self.tableD: PlaylistTable = _UNSET
-        self.tableE: PlaylistTable = _UNSET
-        self.tableF: PlaylistTable = _UNSET
-        self.tableG: PlaylistTable = _UNSET
-        self.tableH: PlaylistTable = _UNSET
-        self.wishlist: PlaylistTable = _UNSET
-        self.wishlist2: PlaylistTable = _UNSET
-        self.wishlist3: PlaylistTable = _UNSET
-        self.wishlist4: PlaylistTable = _UNSET
-        self.warmup_table: PlaylistTable = _UNSET
+        self.tableA: PlaylistTable = UNSET
+        self.tableB: PlaylistTable = UNSET
+        self.tableC: PlaylistTable = UNSET
+        self.tableD: PlaylistTable = UNSET
+        self.tableE: PlaylistTable = UNSET
+        self.tableF: PlaylistTable = UNSET
+        self.tableG: PlaylistTable = UNSET
+        self.tableH: PlaylistTable = UNSET
+        self.wishlist: PlaylistTable = UNSET
+        self.wishlist2: PlaylistTable = UNSET
+        self.wishlist3: PlaylistTable = UNSET
+        self.wishlist4: PlaylistTable = UNSET
+        self.warmup_table: PlaylistTable = UNSET
         self.decks: list[PlaylistTable] = []
         self.day_decks: list[PlaylistTable] = []
         self.wishlists: list[PlaylistTable] = []
         self.all_tables: list[PlaylistTable] = []
         self.deck_of: dict[PlaylistTable, Deck] = {}
-        self.table: PlaylistTable = _UNSET
+        self.table: PlaylistTable = UNSET
         self.deck_count = 1

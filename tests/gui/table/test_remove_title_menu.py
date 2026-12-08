@@ -74,7 +74,7 @@ class RemoveTitleMenuTest(unittest.TestCase):
         return opened[0]
 
     def _song_row(self, t):
-        rows = list(t._row_meta.song_rows())
+        rows = list(t.row_meta.song_rows())
         self.assertTrue(rows, "the fixture holds no songs")
         return rows[0]
 
@@ -92,7 +92,7 @@ class RemoveTitleMenuTest(unittest.TestCase):
 
     def test_a_selection_is_removed_as_a_whole(self):
         t = self._table(running_order=False)
-        rows = list(t._row_meta.song_rows())
+        rows = list(t.row_meta.song_rows())
         self.assertGreaterEqual(len(rows), 2)
         t.clearSelection()
         for r in rows:
@@ -105,7 +105,7 @@ class RemoveTitleMenuTest(unittest.TestCase):
     def test_right_clicking_outside_the_selection_takes_only_that_row(self):
         """Otherwise a stray right-click wipes a selection made minutes ago."""
         t = self._table(running_order=False)
-        rows = list(t._row_meta.song_rows())
+        rows = list(t.row_meta.song_rows())
         t.clearSelection()
         t.selectRow(rows[0])
         self.assertEqual(t._title_rows_for(rows[-1]), {rows[-1]})

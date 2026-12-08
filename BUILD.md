@@ -52,6 +52,28 @@ folder packs to ~66 MB). The script is `installer\dancesport.iss`.
   settings and playlists survive both.
 - The files are listed one by one in the script, never `dist\<name>\*`: a
   build folder the app has been started from holds that user's data.
+- 🔔 The app's own update (`shared/update_install.py`) runs the *new* release's
+  setup with `/SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /RELAUNCH=1`
+  and `/ALLUSERS` or `/CURRENTUSER` (a copy under Program Files is an all-users
+  install). The second `[Run]` entry starts the app again only for that
+  `/RELAUNCH=1`; a plain silent deployment starts nothing. It picks the release
+  asset `DanceSport-Player-<version>-windows-setup-<hash>.exe` and needs the
+  `digest` GitHub's API lists for it, so keep that name.
+- 🔔 On Linux the same update picks `DanceSport-Player-<version>-linux-<arch>-<hash>.tar.gz`
+  (`x86_64` or `arm64`), unpacks it beside the download and, once the app has
+  exited, lets a shell script (`LINUX_SCRIPT`) swap `DanceSport-Player` and
+  `_internal/` in the app folder and start it again. It relies on the tar's
+  one top folder `DanceSport-Player/` with the program of that name in it
+  (`build_linux.sh`), so keep both names.
+- 🔔 On an Apple silicon Mac it picks `DanceSport-Player-<version>-macos-<hash>.dmg`
+  and, while the app still runs and shows the progress, mounts it and copies
+  `DanceSport-Player.app` out of it beside the installed bundle
+  (`MAC_PREPARE_SCRIPT`, into `DanceSport-Player.app.new`). Once the app has
+  exited, `MAC_SCRIPT` swaps the two by renaming, clears the quarantine mark,
+  starts the new one and logs each step to `update.log`; when it is not running after 15 s,
+  System Settings opens at Privacy & Security. It relies on the .dmg holding
+  `DanceSport-Player.app` at its top (`build_app.sh player dmg`), and on the
+  release .dmg being built for arm64 only.
 
 ## Build (macOS)
 
@@ -89,6 +111,21 @@ if it fails, the script makes the same .dmg without the background.
 For a crisp Dock icon, make an `icon.icns` once:
 `sips -s format icns icon.png --out icon.icns`. Without it PyInstaller converts
 `icon.png` when Pillow is installed.
+
+📝 *Lyrics* runs whisper.cpp on a Mac (`pywhispercpp`, Apple's GPU through
+Metal), not faster-whisper: CTranslate2 under faster-whisper has no Metal and
+stays on the CPU there. The model is `models/whisper-small-ggml/ggml-small.bin`
+(the same Whisper small, ggml f16, 488 MB), fetched by the build script like the
+Windows one. The audio is decoded with PyAV, so no `ffmpeg` command is needed
+for it. Check Metal once in the venv before the first build:
+
+```sh
+.venv/bin/python -c "from pywhispercpp.model import Model; print(Model.system_info())"
+```
+
+It must show `METAL = 1`. Transcripts from either engine count as done on both
+platforms, so a database merged between a Mac and Windows is not transcribed
+again.
 
 ☀ *Keep the screen awake* runs `caffeinate -d -i -w <pid>` on macOS — part of
 the system, nothing to install, and the helper dies with the app instead of
@@ -167,7 +204,7 @@ The runners pin `python-version: "3.14.9"`, not `"3.14"`: a floating minor
 version makes every patch release of CPython rebuild the whole stdlib inside the
 bundle, which shows up as ~25 changed binaries in a release diff for no reason.
 
-The version number is `VERSION` in `planner/version.py` (`2.1.0`), and a build
+The version number is `VERSION` in `planner/version.py` (`2.2.0`), and a build
 without a tag gets it. A `v*` tag overrides it, so name the tag
 `vMAJOR.MINOR.PATCH` (`v1.2.0`); the app in the release then says `1.2.0`, the
 tag without its v. Keep `VERSION` in step after a release, so desk builds carry

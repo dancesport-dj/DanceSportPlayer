@@ -9,7 +9,7 @@ from unittest import mock
 from planner.event import venue_pack
 from planner.music.library import MusicLibrary
 from planner.music.paths import is_local_file
-from planner.playlist.m3u import resolve_import_path
+from planner.playlist.m3u_import import resolve_import_path
 
 UNC = r"\\evil-host\share\x.mp3"
 

@@ -12,14 +12,9 @@ passes); no files are read, use_timbre stays off.
 import unittest
 from pathlib import Path
 
-from dancesport_planner import (
-    MusicEntry,
-    MusicLibrary,
-    PlaylistSuggester,
-    merge_day_playlists,
-    rounds_from_pattern,
-    split_day_rounds,
-)
+from planner.generate.suggester import PlaylistSuggester
+from planner.models import MusicEntry, merge_day_playlists, rounds_from_pattern, split_day_rounds
+from planner.music.library import MusicLibrary
 
 
 class RoundsFromPatternTest(unittest.TestCase):
@@ -135,8 +130,8 @@ class MergeDayPlaylistsTest(unittest.TestCase):
 
 
 class SplitDayRoundsTest(unittest.TestCase):
-    _DANCES = ["CC", "LW"]
-    _ROUNDS = [
+    DANCES = ["CC", "LW"]
+    ROUNDS = [
         {"name": "HGR · S · Latin — Finale", "tier": "final", "heats": 1,
          "grid": {"0": {"0": r"C:\m\cha.mp3"}}, "skip_dances": ["LW"],
          "ctx": {"comp": "HGR · S · Latin", "cls": "S", "style": "Latin"}},
@@ -146,7 +141,7 @@ class SplitDayRoundsTest(unittest.TestCase):
     ]
 
     def test_split_regroups_per_competition(self):
-        groups = split_day_rounds(self._ROUNDS, self._DANCES)
+        groups = split_day_rounds(self.ROUNDS, self.DANCES)
         self.assertEqual(len(groups), 2)
         latin, std = groups
         self.assertEqual(latin["comp"], "HGR · S · Latin")
@@ -185,7 +180,7 @@ class SplitDayRoundsTest(unittest.TestCase):
         plain = [{"name": "Finale", "tier": "final", "heats": 1,
                   "grid": {"0": {"0": r"C:\m\cha.mp3"}}}]
         self.assertEqual(split_day_rounds(plain, ["CC"]), [])
-        self.assertEqual(split_day_rounds(self._ROUNDS[:1], self._DANCES), [])
+        self.assertEqual(split_day_rounds(self.ROUNDS[:1], self.DANCES), [])
 
 
 if __name__ == "__main__":

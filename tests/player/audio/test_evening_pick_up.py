@@ -43,7 +43,7 @@ class EveningPickUpTest(_Fixture):
         return desk
 
     def paths(self) -> list[str]:
-        return [m.path_str for r, m in self.table._row_meta.numbered()
+        return [m.path_str for r, m in self.table.row_meta.numbered()
                 if m.entry is not None]
 
     def saved(self, minutes_ago: int, played: list[str]):
@@ -92,7 +92,7 @@ class EveningPickUpTest(_Fixture):
                      if box.buttonRole(b) == QMessageBox.ButtonRole.RejectRole)
         fresh.click()
         self.assertIsNone(play_session.load(datetime.now()))
-        self.assertEqual(self.table._played_paths, set())
+        self.assertEqual(self.table.played_paths, set())
 
     # ----- picking it up ------------------------------------------------------
 
@@ -108,5 +108,5 @@ class EveningPickUpTest(_Fixture):
         pick = next(b for b in box.buttons()
                     if box.buttonRole(b) == QMessageBox.ButtonRole.AcceptRole)
         pick.click()
-        self.assertEqual(self.table._played_paths, {p[0], p[1]})
+        self.assertEqual(self.table.played_paths, {p[0], p[1]})
         self.assertIsNotNone(play_session.load(datetime.now()))   # still this evening's

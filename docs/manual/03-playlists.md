@@ -18,6 +18,8 @@ deck is a **running order**: the titles play from top to bottom.
 - Any row can be dragged anywhere, also into another deck.
 - A title dropped onto a deck, from the library, a wishlist or Explorer, is
   **added** where it was dropped. It never replaces the title that was there.
+- A folder dropped from Explorer adds every title in it and its subfolders.
+  Past 100 titles it asks first.
 - **Del** takes the selected titles out of the running order, after asking.
   In a party list the question is **Remove with slot**, **Keep slot** or
   **Cancel**; decks ask yes or no. Afterwards the selection sits on the row
@@ -102,9 +104,24 @@ the count per dance. The **✋ Manual / ⏭ Auto** switch sets whether the deck
 plays on by itself, see [chapter 4](04-playing.md#starting-a-title).
 
 Right-click a title for **🏷 Re-read MP3 tags**, **🏷 Edit tags…** (see
-[chapter 5](05-tags.md)), **📋 Copy file path**, **📂 Show in Explorer**,
+[chapter 5](05-tags.md)), **📝 Show lyrics…** (Ctrl+L, once the title's
+lyrics were analysed), **📋 Copy file path**, **📂 Show in Explorer**,
 **↩ Reset time marker** (only on a title that has one) and the save and
 import entries below.
+
+**⇅ Swap these two titles** (right-click, or **Alt + S**) swaps two
+selected titles of the same dance: they change slots, as with a drag, and
+the ─── round strips stay where they are. Wishlists and ✋ Free order decks
+have no slots, so they do not offer it.
+
+In 📝 Show lyrics, **🌐 Online translate → EN** translates the lyrics of a
+title not sung in English, online through Google Translate or MyMemory.
+Only the lyrics text is sent, never the title or the path, and the
+translation is kept for next time. **🎙 Transcribe again** lets Whisper
+listen to the title once more, on this PC, and shows the new text when it
+is done. The same engine hears the same text again, so it pays off for a
+transcript made on the Mac, where a sung title can come out as only
+*[Music]*.
 
 ## 🤸 The Party panel
 
@@ -134,6 +151,35 @@ one wishlist stays. The playlist button in the toolbar brings them back.
   then leaves that round.
 - **🗑 Remove this empty slot** (right-click an empty row) takes the row out,
   without a question: no title is lost.
+
+### 🔀 Shuffling the list
+
+**🔀** in the panel header asks how to shuffle the list:
+
+- **🎲 Random** puts the whole list in a fresh order, as if it were built
+  again.
+- **♻ Refresh** is for a second evening with the same list and the same
+  guests. The first titles have proven themselves, so most of them stay, but
+  part of them makes room for titles of the same dance from further down.
+  - **Proven start: the first** *n* **titles, of them keep** *x* **%** sets
+    how long the start is and how much of it stays. The line below says how
+    many titles come from further down: the never played first, then the
+    ones longest unheard.
+  - **Keep the order**: a title makes room for one of the same dance in its
+    place. Untick it and the start is shuffled again as well.
+  - **Heard by these guests on (📜 play log)** lists every evening of the
+    play log, newest first, with its date, number of titles, lists and
+    folder. A title played on a ticked evening counts as heard by these
+    guests. Evenings come ticked when their list's folder shares a place
+    name with this list's folder, or else when they played a party list or a
+    list named like this one. **Select all** above the list ticks every
+    evening; a second click clears them all. While only some are ticked it
+    shows partly ticked.
+
+The title that is playing keeps playing. The status bar says how many titles
+came from below and how many of them were not played on the ticked evenings.
+The dialog remembers its answer for next time, except the ticked evenings,
+which are worked out again each time.
 
 Playing from the panel switches to the **🎉 Party set** by itself: full length,
 auto-advance, no pause, see [chapter 4](04-playing.md#play-sets). The party
@@ -208,7 +254,7 @@ the floor, a new album you want to try.
   The same entry and key open them all again.
 - The bar underneath counts the titles and how many are new (never played).
 
-Wishlists are kept by **🧹 Clear all** unless you tick them in its question.
+**🧹 Clear** ticks the wishlists too: untick them in its question to keep them.
 
 ## Loading and saving
 
@@ -219,7 +265,9 @@ Wishlists are kept by **🧹 Clear all** unless you tick them in its question.
 | Load a playlist from your tournament archive | Drag its slot from 🏆 Tournaments onto a deck, see [chapter 2](02-library-and-tournaments.md#-tournaments). |
 | Save the focused deck or wishlist | **Ctrl + S**, or right-click a title or the header ▸ **💾 Save as M3U…** |
 | Save it and file it in the Tournaments tree | Right-click ▸ **🏆 Save and add to Tournaments…** |
-| Save every deck at once | **💾 Save all** in the toolbar. Each file is named after its deck title. |
+| Save every list at once | **💾 Save all** in the toolbar asks which lists and where: the playlist folder, or a folder of your own, which starts at the folder 💾 Save as M3U last used. Each file is named after its list; wishlists go into a `wishlists` folder inside it. A file that is there already gets a question: **Replace**, **Replace all** (no more questions for this save), **Keep it** or **Keep all**. Enter and Esc keep the file. The summary at the end lists the files left as they were. |
+
+![The 💾 Save all window: a tick for each list, and where they go](img/save-all.png)
 
 On import, a deck recognises rounds, dances and heats by itself, including a
 final with extra backup titles. A wishlist appends the tracks as a flat list.

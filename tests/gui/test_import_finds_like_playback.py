@@ -24,7 +24,7 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 from PySide6.QtWidgets import QApplication
 
 from planner.models import MusicEntry
-from planner.music.db import AudioCache
+from planner.music.audio_cache import AudioCache
 from planner.music.library import MusicLibrary
 from tests.db_support import use_scratch_db
 from tests.qt_test_support import reap_widget, stub_window_startup
@@ -63,10 +63,10 @@ class ImportFindsLikePlaybackTest(unittest.TestCase):
         self.real.parent.mkdir(parents=True)
         self.real.write_bytes(b"\0" * 16)
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()
+        self.win.loading_dlg.accept()
         self.addCleanup(reap_widget, self.win)
-        self.win._library.lib = MusicLibrary()
-        self.win._library.cache = AudioCache()
+        self.win.library.lib = MusicLibrary()
+        self.win.library.cache = AudioCache()
         self.win._settings["remap_paths"] = []
         self.win._settings["reference_path"] = ""
         self.win._show_import_remap_report = lambda _reports: None
@@ -85,7 +85,7 @@ class ImportFindsLikePlaybackTest(unittest.TestCase):
 
     def test_an_imported_deck_row_holds_the_file_playback_would_find(self):
         self.win._import_playlist_path(str(self.m3u))
-        paths = [Path(e.path) for e in self.win._deckset.table._row_meta.entries()]
+        paths = [Path(e.path) for e in self.win._deckset.table.row_meta.entries()]
         self.assertEqual(paths, [self.real])
 
     def test_a_row_keeping_the_foreign_path_still_rereads_its_tags(self):

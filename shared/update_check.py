@@ -5,8 +5,9 @@ its own, not tied to theirs. Off, nothing here runs. On, every start of a releas
 HTTPS request for the latest release of the public repository to GitHub's API
 (api.github.com). It carries no version, no settings and nothing about the
 library; GitHub sees the IP address and the time, as any server would. A newer
-release is announced once; the app never downloads or installs anything, the
-notice only links the release page.
+release is announced once, with a link to the release page. Nothing is
+downloaded unless the user asks: an installed Windows player's notice also
+offers to download and install it (shared/update_install.py).
 
 A source run ("dev") has no release to compare and never asks.
 
@@ -33,7 +34,7 @@ RELEASES_PAGE = f"https://github.com/{REPO}/releases"
 # The settings keys: whether to check, and the last version announced.
 SETTING = "update_check"
 SEEN_SETTING = "update_seen"
-_TIMEOUT_SECS = 10
+TIMEOUT_SECS = 10
 
 
 def available() -> bool:  # slop-mop noqa: ambiguity-mine - an optional feature's own can-this-run check
@@ -66,11 +67,11 @@ def _release_page(url) -> str:
     return RELEASES_PAGE
 
 
-_MAX_BYTES = 1 << 20
-_TAG_RE = re.compile(r"v?\d+(\.\d+){1,2}")
+MAX_BYTES = 1 << 20
+TAG_RE = re.compile(r"v?\d+(\.\d+){1,2}")
 
 
-def latest_release(timeout: float = _TIMEOUT_SECS) -> tuple[str, str] | None:
+def latest_release(timeout: float = TIMEOUT_SECS) -> tuple[str, str] | None:
     """(version, release page) of the latest GitHub release, or None when
     GitHub cannot be reached or answers something else."""
     request = urllib.request.Request(LATEST_API, headers={
@@ -80,16 +81,26 @@ def latest_release(timeout: float = _TIMEOUT_SECS) -> tuple[str, str] | None:
     try:
         with urllib.request.urlopen(request, timeout=timeout,  # nosec B310: fixed https URL
                                     context=tls_context()) as resp:
-            data = json.loads(resp.read(_MAX_BYTES))   # a cut-off body is not JSON
+            data = json.loads(resp.read(MAX_BYTES))   # a cut-off body is not JSON
     except (OSError, ValueError, http.client.HTTPException) as exc:
         log.info("🔔 Update check failed: %s", exc)
         return None
     if not isinstance(data, dict):
         return None
     tag = str(data.get("tag_name") or "").strip()
-    if not _TAG_RE.fullmatch(tag):
+    if not TAG_RE.fullmatch(tag):
         return None     # the tag is shown in a message box: only a version
     return tag.removeprefix("v"), _release_page(data.get("html_url"))
+
+
+def ask_in_background(on_answer) -> threading.Thread:
+    """Ask GitHub now on a daemon thread, whatever the setting: the About
+    dialog's button is the user's own question. `on_answer` hears
+    latest_release()'s answer on that thread."""
+    thread = threading.Thread(target=lambda: on_answer(latest_release()),
+                              daemon=True, name="update-check-now")
+    thread.start()
+    return thread
 
 
 def check_in_background(settings: dict, on_newer) -> threading.Thread | None:

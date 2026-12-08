@@ -28,23 +28,23 @@ from planner.generate.warmup import (
 )
 from planner.models import MusicEntry
 
-_LABEL = {"DISCOFOX": "Discofox", "SALSA": "Salsa", "BACHATA": "Bachata",
+LABEL = {"DISCOFOX": "Discofox", "SALSA": "Salsa", "BACHATA": "Bachata",
           "WCS": "West Coast Swing", "KIZOMBA": "Kizomba", "FORRO": "Forró"}
 
-_STYLE_DIR = {d: ("lateincd" if d in WARMUP_LATIN else "standardcd")
+STYLE_DIR = {d: ("lateincd" if d in WARMUP_LATIN else "standardcd")
               for d in WARMUP_BALLROOM + WARMUP_LATIN}
 
 
 def _entry(dance: str, i: int) -> MusicEntry:
     return MusicEntry(
-        path=Path(rf"C:\music\tanzcds\{_STYLE_DIR[dance]}\{dance}\{dance}{i}.mp3"),
+        path=Path(rf"C:\music\tanzcds\{STYLE_DIR[dance]}\{dance}\{dance}{i}.mp3"),
         title=f"{dance} {i}", dance=dance, duration=180)
 
 
 def _social(code: str, i: int) -> MusicEntry:
     return MusicEntry(
         path=Path(rf"C:\music\tanzcds\others\{code}\{code}{i}.mp3"),
-        title=f"{_LABEL[code]} {i}", dance=None, other_genre=_LABEL[code],
+        title=f"{LABEL[code]} {i}", dance=None, other_genre=LABEL[code],
         duration=180)
 
 
@@ -89,6 +89,45 @@ def _mode_rounds(n: int, dances=None, seed: int = 7,
         warmup_mode_round(result, pools, dances, first=first)
         out.append([warmup_code(e) for e in result])
     return out
+
+
+class SocialRoundRepeatTest(unittest.TestCase):
+    """Marcel, 2026-12-01: with Discofox and Salsa ticked and Discofox in the
+    first social round, the second one should be Salsa: "it makes no sense to
+    play df again even when statistical df was drawn"."""
+
+    def _single(self, pools, dances, previous):
+        result: list = []
+        warmup_mode_round(result, pools, dances, titles="1", previous=previous)
+        return [warmup_code(e) for e in result]
+
+    # ===== Core behavior =====
+    def test_a_single_avoids_the_dance_of_the_round_before(self):
+        random.seed(3)
+        dances = ["DISCOFOX", "SALSA"]
+        for _ in range(300):
+            pools = {d: [_social(d, i) for i in range(4)] for d in dances}
+            self.assertEqual(self._single(pools, dances, ("DISCOFOX",)), ["SALSA"])
+
+    def test_after_a_double_a_single_takes_a_third_dance(self):
+        random.seed(3)
+        dances = ["DISCOFOX", "SALSA", "BACHATA"]
+        for _ in range(100):
+            pools = {d: [_social(d, i) for i in range(4)] for d in dances}
+            self.assertEqual(self._single(pools, dances, ("DISCOFOX", "SALSA")),
+                             ["BACHATA"])
+
+    # ===== Coverage and null checks =====
+    def test_after_a_double_of_both_dances_only_its_last_one_waits(self):
+        dances = ["DISCOFOX", "SALSA"]
+        pools = {d: [_social(d, i) for i in range(4)] for d in dances}
+        self.assertEqual(self._single(pools, dances, ("DISCOFOX", "SALSA")),
+                         ["DISCOFOX"])
+
+    def test_with_nothing_else_left_the_dance_comes_again(self):
+        pools = {"DISCOFOX": [_social("DISCOFOX", 0)], "SALSA": []}
+        self.assertEqual(self._single(pools, ["DISCOFOX", "SALSA"], ("DISCOFOX",)),
+                         ["DISCOFOX"])
 
 
 class SocialRoundSizeTest(unittest.TestCase):

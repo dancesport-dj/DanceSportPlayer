@@ -12,7 +12,7 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 
 from tests.qt_test_support import qapp, reap_widget
 
-_STATE = ("Langsamer Walzer", "Fascination", ("01:12", "− 01:48", False, 0.4),
+STATE = ("Langsamer Walzer", "Fascination", ("01:12", "− 01:48", False, 0.4),
           [("Tango", "Jealousy"), ("Rumba", "Besame Mucho")],
           ("Cha Cha Cha", "Sway"))
 
@@ -20,7 +20,7 @@ _STATE = ("Langsamer Walzer", "Fascination", ("01:12", "− 01:48", False, 0.4),
 def _presenter():
     from player.presenter.presenter import PresenterWindow
     qapp()
-    w = PresenterWindow(lambda: _STATE)
+    w = PresenterWindow(lambda: STATE)
     w.resize(1280, 720)
     w.set_last_played_shown(True)
     w.set_controls_shown(True)
@@ -76,7 +76,7 @@ class FittingPassTest(unittest.TestCase):
         fraction of the window height it is specified at."""
         w = _presenter()
         self.addCleanup(reap_widget, w)
-        w._font_h = None
+        w.font_h = None
         w._scale_fonts()
         self.assertLessEqual(w._measure_h(), w.height())
         self.assertEqual(w.dance_lbl.font().pixelSize(),

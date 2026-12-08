@@ -36,6 +36,8 @@ class _StubLoudnessWorker:
     def __init__(self, *_a, **_kw):
         self.done = self._Sig()
         self.error = self._Sig()
+        self.finished = self._Sig()
+        self.deleteLater = lambda: None
 
     def start(self):
         pass
@@ -65,19 +67,19 @@ class StopAbandonsLoudnessWaitTest(unittest.TestCase):
         from PySide6.QtCore import QSettings
         from PySide6.QtWidgets import QApplication
 
-        cls._settings_dir = tempfile.mkdtemp(prefix="dp_stop_pending_qs_")
+        cls.settings_dir = tempfile.mkdtemp(prefix="dp_stop_pending_qs_")
         QSettings.setDefaultFormat(QSettings.Format.IniFormat)
         QSettings.setPath(QSettings.Format.IniFormat,
-                          QSettings.Scope.UserScope, cls._settings_dir)
+                          QSettings.Scope.UserScope, cls.settings_dir)
         cls.app = QApplication.instance() or QApplication([])
 
         cls.gui = stub_window_startup(cls)
 
     def setUp(self):
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()   # closeEvent blocks a plain close()
+        self.win.loading_dlg.accept()   # closeEvent blocks a plain close()
         self.addCleanup(reap_widget, self.win)
-        self.win._library.cache = _NoLufsCache()
+        self.win.library.cache = _NoLufsCache()
         self.win._pv = lambda key: True if key == "loudness" else 0
         patches = [
             mock.patch("player.window.main_audio.find_ffmpeg", return_value="ffmpeg"),
@@ -91,7 +93,7 @@ class StopAbandonsLoudnessWaitTest(unittest.TestCase):
     def _arm_wait(self):
         """Ask for the title to PLAY — it has no level yet, so it waits."""
         self.assertTrue(self.win._await_loudness(self.path, True))
-        self.assertEqual(self.win._lufs_pending, self.path)
+        self.assertEqual(self.win.lufs_pending, self.path)
 
     def test_stop_during_the_wait_keeps_the_title_silent(self):
         self._arm_wait()
@@ -124,11 +126,11 @@ class StopAbandonsLoudnessWaitTest(unittest.TestCase):
 
     def test_stop_drops_a_load_held_back_by_the_rate_limit(self):
         """⏭⏭⏭ then ⏹: the burst's last title must not start 250 ms later."""
-        self.win._pending_load = (self.path, True)
-        self.win._load_timer.start(250)
+        self.win.pending_load = (self.path, True)
+        self.win.load_timer.start(250)
         self.win._on_stop_btn()
-        self.assertIsNone(self.win._pending_load)
-        self.assertFalse(self.win._load_timer.isActive())
+        self.assertIsNone(self.win.pending_load)
+        self.assertFalse(self.win.load_timer.isActive())
         with mock.patch.object(self.win, "_load_track") as load:
             self.win._flush_pending_load()
         load.assert_not_called()
@@ -139,19 +141,19 @@ class StopAbandonsLoudnessWaitTest(unittest.TestCase):
         level lands, the first title must not start — the operator has moved
         on, and its load used to hide the mini player the second ▶ opened."""
         self._arm_wait()
-        self.win._last_load_at = time.monotonic()
+        self.win.last_load_at = time.monotonic()
         other = self.path.with_name("Next one (LW 29).mp3")
         self.win._play_or_stop(other, True)
-        self.assertEqual(self.win._pending_load, (other, True))
+        self.assertEqual(self.win.pending_load, (other, True))
         with mock.patch.object(self.win, "_load_track") as load:
             self.win._on_track_lufs(str(self.path), -10.0)
             self.win._resume_after_loudness(self.path)   # the wait's timer
         load.assert_not_called()
-        self.win._pending_load = None
-        self.win._load_timer.stop()
+        self.win.pending_load = None
+        self.win.load_timer.stop()
 
     def test_stop_silences_a_running_announcement(self):
-        with mock.patch.object(self.win._announcer, "stop") as stop:
+        with mock.patch.object(self.win.announcer, "stop") as stop:
             self.win._on_stop_btn()
         stop.assert_called()
 
@@ -163,11 +165,11 @@ class StopAbandonsLoudnessWaitTest(unittest.TestCase):
         self._arm_wait()
         self.assertEqual(self.win.deck_path(), self.path)
         other = self.path.with_name("Rate limited (LW 29).mp3")
-        self.win._pending_load = (other, True)
+        self.win.pending_load = (other, True)
         self.assertEqual(self.win.deck_path(), other)
         # Drop the wait, or its timer fires into a torn-down window later.
-        self.win._pending_load = None
-        self.win._lufs_pending = None
+        self.win.pending_load = None
+        self.win.lufs_pending = None
 
     def test_the_wait_timeout_dies_with_the_window(self):
         """PL9: without the window as its context, the timeout ran against
@@ -176,7 +178,7 @@ class StopAbandonsLoudnessWaitTest(unittest.TestCase):
             self._arm_wait()
         args = timer.singleShot.call_args.args
         self.assertIs(args[1], self.win)
-        self.win._lufs_pending = None
+        self.win.lufs_pending = None
 
 
 if __name__ == "__main__":

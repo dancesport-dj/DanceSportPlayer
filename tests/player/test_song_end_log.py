@@ -32,7 +32,7 @@ class SongEndLogTest(unittest.TestCase):
     def test_a_late_end_of_the_previous_title_logs_nothing(self):
         from PySide6.QtMultimedia import QMediaPlayer
         w = self.Win()
-        w._player.mediaStatus = lambda: QMediaPlayer.MediaStatus.LoadingMedia
+        w.player.mediaStatus = lambda: QMediaPlayer.MediaStatus.LoadingMedia
         with self.assertNoLogs("dancesport.gui.player", "INFO"):
             w._on_media_status(QMediaPlayer.MediaStatus.EndOfMedia)
 

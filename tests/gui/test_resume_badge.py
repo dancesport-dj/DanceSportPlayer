@@ -21,21 +21,19 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_resume_badge_"))
 
-from dancesport_planner import (
-    MusicEntry,
-    MusicLibrary,
-    PlaylistSuggester,
-    RoundConfig,
-)
+from gui.table.table_load import HeatGrid
+from planner.generate.suggester import PlaylistSuggester
+from planner.models import MusicEntry, RoundConfig
+from planner.music.library import MusicLibrary
 from tests.qt_test_support import reap_widget, stub_window_startup
 
 # The rows must not read as "file missing" — that tooltip replaces the rich one
 # the ↩ badge writes into, so the entries point at real (empty) files.
-_MUSIC = Path(tempfile.mkdtemp(prefix="dp_resume_music_"))
+MUSIC = Path(tempfile.mkdtemp(prefix="dp_resume_music_"))
 
 
 def _entry(name: str, dance: str) -> MusicEntry:
-    path = _MUSIC / f"{name}.mp3"
+    path = MUSIC / f"{name}.mp3"
     path.touch()
     return MusicEntry(path=path, title=name, dance=dance, bpm=None, popularity=3)
 
@@ -47,24 +45,24 @@ class ResumeBadgeTest(unittest.TestCase):
         from PySide6.QtCore import QSettings
         from PySide6.QtWidgets import QApplication
 
-        cls._settings_dir = tempfile.mkdtemp(prefix="dp_resume_qs_")
+        cls.settings_dir = tempfile.mkdtemp(prefix="dp_resume_qs_")
         QSettings.setDefaultFormat(QSettings.Format.IniFormat)
         QSettings.setPath(QSettings.Format.IniFormat,
-                          QSettings.Scope.UserScope, cls._settings_dir)
+                          QSettings.Scope.UserScope, cls.settings_dir)
         cls.app = QApplication.instance() or QApplication([])
 
         cls.gui = stub_window_startup(cls)
 
     def setUp(self):
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()   # closeEvent blocks a plain close()
+        self.win.loading_dlg.accept()   # closeEvent blocks a plain close()
         self.addCleanup(reap_widget, self.win)
 
         self.cha = _entry("Cha One (CC 30)", "CC")
         self.rum = _entry("Rum One (RB 25)", "RB")
         lib = MusicLibrary()
         lib.entries.extend([self.cha, self.rum])
-        self.win._library.lib = lib
+        self.win.library.lib = lib
 
         self.table = self.win._deckset.tableB
         self.table.load(
@@ -75,14 +73,14 @@ class ResumeBadgeTest(unittest.TestCase):
             play_cb=self.win._play_or_stop,
             suggester=PlaylistSuggester(lib),
             use_timbre=False, style="Latin",
-            dynamic=True, capacity=[1],
+            grid=HeatGrid(dynamic=True, capacity=[1]),
         )
 
     def _title_of(self, entry) -> str:
-        from gui.table.playlist_table import _COL_TITLE
-        for r, m in enumerate(self.table._row_meta):
+        from shared.columns import COL_TITLE
+        for r, m in enumerate(self.table.row_meta):
             if m and m.entry is entry:
-                return self.table.item(r, _COL_TITLE).text()
+                return self.table.item(r, COL_TITLE).text()
         self.fail(f"no row for {entry.title}")
 
     # ----- the deck badge -----------------------------------------------------
@@ -106,12 +104,12 @@ class ResumeBadgeTest(unittest.TestCase):
         self.assertEqual(self._title_of(self.cha), self.cha.title)
 
     def test_the_tooltip_says_it_starts_there_again(self):
-        from gui.table.playlist_table import _COL_TITLE
+        from shared.columns import COL_TITLE
         self.table.set_resume_marks({str(self.cha.path): 63_000})
-        for r, m in enumerate(self.table._row_meta):
+        for r, m in enumerate(self.table.row_meta):
             if m and m.entry is self.cha:
                 self.assertIn("↩ Left at 1:03",
-                              self.table.item(r, _COL_TITLE).toolTip())
+                              self.table.item(r, COL_TITLE).toolTip())
                 return
         self.fail("no row for the marked title")
 

@@ -6,6 +6,7 @@ the playlist display and refine loop and main(). The GUI does not use this.
 import logging
 import re
 import sys
+from dataclasses import dataclass
 
 from planner.generate.scoring import (  # auto-resolved
     STRATEGIES,
@@ -28,9 +29,8 @@ from planner.models import (  # auto-resolved
     round_names,
     tier_by_position,
 )
-from planner.music.db import (  # auto-resolved
-    AudioCache,
-)
+from planner.music import cache_writer
+from planner.music.audio_cache import AudioCache
 from planner.music.library import (  # auto-resolved
     MusicLibrary,
 )
@@ -200,6 +200,7 @@ def interactive_refine(
     dance_class: str,
     rounds: list[RoundConfig],
     suggester: PlaylistSuggester,
+    style: str | None = None,
 ) -> Playlist:
     tier_map = {rc.name: rc.tier for rc in rounds}
 
@@ -263,10 +264,12 @@ def interactive_refine(
         }
         current = heat[d_idx]
 
-        new_entry = suggester.regenerate(dance, dance_class, tier, exclude)
+        new_entry = suggester.regenerate(dance, dance_class, tier, exclude,
+                                         round_name=round_name, style=style)
         if not new_entry and current and dance not in ALLOW_REPEAT:
             exclude.discard(str(current.path))
-            new_entry = suggester.regenerate(dance, dance_class, tier, exclude)
+            new_entry = suggester.regenerate(dance, dance_class, tier, exclude,
+                                             round_name=round_name, style=style)
         if new_entry:
             heat[d_idx] = new_entry
             bpm_s = fmt_bpm(new_entry.bpm, dance, dance_class)
@@ -282,32 +285,51 @@ def interactive_refine(
 
 # ── Main ───────────────────────────────────────────────────────────────────────
 def main() -> None:
+    """Run the planner; a closed stdin or Ctrl+C at any prompt ends it without a traceback."""
+    try:
+        _plan_until_quit()
+    except (EOFError, KeyboardInterrupt):
+        print("\nBye.")
+
+
+def _plan_until_quit() -> None:
     # Bare-message handler on stdout so log output blends with the CLI UI prints.
     logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stdout)
     hdr("Dancesport Playlist Planner")
-
-    # ── Audio cache + library ──
     print()
+    # No GUI to keep responsive, and the scan below holds the write lock on
+    # this thread: its fingerprint rows must not wait for it on the writer's
+    # own connection.
+    cache_writer.CACHE_WRITER.inline = True
     cache = AudioCache()
     lib = MusicLibrary()
     lib.scan(cache)
     note_class_tag_use(lib.entries)
+    _print_library_summary(lib)
+    while _iterate_playlists(lib, _ask_tournament()):
+        pass
+    print("\nGood luck with your tournament!\n")
 
-    # ── Library summary ──
+
+def _print_counts(counts) -> None:
+    """One line per (label, count): the label, the count and a bar of it."""
+    for label, n in counts:
+        bar = '█' * min(n // 5, 30)
+        print(f"  {label:<22} {n:>4}  {bar}")
+
+
+def _print_library_summary(lib: MusicLibrary) -> None:
+    """Titles per competition dance, the other genres, the untagged rest and
+    how many titles have their audio analysed."""
     summary = lib.summary()
     other_summary = lib.other_genre_summary()
     sep()
     print("  Competition dances:")
-    for code in list(DANCE_NAMES.keys()):
-        n = summary.get(code, 0)
-        if n > 0:
-            bar = '█' * min(n // 5, 30)
-            print(f"  {DANCE_NAMES[code]:<22} {n:>4}  {bar}")
+    _print_counts((DANCE_NAMES[code], summary[code]) for code in DANCE_NAMES
+                  if summary.get(code, 0) > 0)
     if other_summary:
         print("\n  Other genres (not used for playlists):")
-        for label, n in sorted(other_summary.items(), key=lambda x: -x[1]):
-            bar = '█' * min(n // 5, 30)
-            print(f"  {label:<22} {n:>4}  {bar}")
+        _print_counts(sorted(other_summary.items(), key=lambda x: -x[1]))
     untagged = summary.get('?', 0) - sum(other_summary.values())
     if untagged > 0:
         print(f"\n  No dance detected        {untagged:>4}")
@@ -316,48 +338,66 @@ def main() -> None:
         print(f"\n  Audio features available: {has_audio}/{len(lib.entries)} files")
     sep()
 
+
+@dataclass(frozen=True)
+class TournamentSetup:
+    """What one competition's playlist is planned for."""
+    style: str
+    age_group: str
+    dance_class: str
+    dances: list
+    rounds: list
+
+
+def _ask_tournament() -> TournamentSetup:
+    hdr("Tournament Configuration")
+    style = ask_choice("Dance style:", list(DANCE_STYLES), default="Latin")
+    age_group = ask_choice("Age class:", [
+        "Kinder", "Junioren", "Jugend",
+        "Hauptgruppe", "Senioren I", "Senioren II", "Senioren III",
+        "Senioren IV", "Senioren V",
+    ], default="Hauptgruppe")
+    dance_class = ask_choice("Start class:", ["D","C","B","A","S"], default="S")
+    dances = ask_dances(style, DEFAULT_DANCES[style][dance_class])
+    return TournamentSetup(style, age_group, dance_class, dances, ask_rounds_with_heats())
+
+
+def _iterate_playlists(lib: MusicLibrary, setup: TournamentSetup) -> bool:
+    """Plan, refine and save playlists for `setup` until the operator asks for
+    a new configuration (True) or quits (False)."""
+    suggester = PlaylistSuggester(lib)
+    iteration = 1
     while True:
-        hdr("Tournament Configuration")
+        _plan_once(suggester, setup, iteration)
+        nxt = input("\nAnother iteration (same settings) [Y] / New config [c] / Quit [n]: ").strip().lower()
+        if nxt == 'n':
+            return False
+        if nxt == 'c':
+            return True
+        iteration += 1  # re-run with same settings
 
-        style = ask_choice("Dance style:", list(DANCE_STYLES), default="Latin")
-        age_group = ask_choice("Age class:", [
-            "Kinder", "Junioren", "Jugend",
-            "Hauptgruppe", "Senioren I", "Senioren II", "Senioren III",
-            "Senioren IV", "Senioren V",
-        ], default="Hauptgruppe")
-        dance_class = ask_choice("Start class:", ["D","C","B","A","S"], default="S")
-        dances = ask_dances(style, DEFAULT_DANCES[style][dance_class])
-        rounds = ask_rounds_with_heats()
 
-        suggester = PlaylistSuggester(lib)
-        iteration = 1
+def _plan_once(suggester: PlaylistSuggester, setup: TournamentSetup, iteration: int) -> None:
+    """One playlist: drawn, shown, refined and, unless declined, saved."""
+    dances, rounds, dance_class = setup.dances, setup.rounds, setup.dance_class
+    heats = sum(rc.heats for rc in rounds)
+    print(f"\n  Generating playlist … "
+          f"{heats} heats × {len(dances)} dances"
+          f" = {heats * len(dances)} songs total"
+          + (f"  (iteration {iteration})" if iteration > 1 else ""))
 
-        while True:
-            total_songs = sum(rc.heats for rc in rounds) * len(dances)
-            print(f"\n  Generating playlist … "
-                  f"{sum(rc.heats for rc in rounds)} heats × {len(dances)} dances"
-                  f" = {total_songs} songs total"
-                  + (f"  (iteration {iteration})" if iteration > 1 else ""))
+    playlist = suggester.suggest(dance_class, rounds, dances, style=setup.style)
 
-            playlist = suggester.suggest(dance_class, rounds, dances, style=style)
+    hdr(f"Suggested Playlist  ·  {setup.age_group} {dance_class} {setup.style}"
+        + (f"  #{iteration}" if iteration > 1 else ""))
+    display_playlist(playlist, dances, rounds, dance_class, suggester)
 
-            hdr(f"Suggested Playlist  ·  {age_group} {dance_class} {style}"
-                + (f"  #{iteration}" if iteration > 1 else ""))
-            display_playlist(playlist, dances, rounds, dance_class, suggester)
+    playlist = interactive_refine(playlist, dances, dance_class, rounds, suggester,
+                                  style=setup.style)
 
-            playlist = interactive_refine(playlist, dances, dance_class, rounds, suggester)
-
-            ans = input("Save as M3U file? [Y/n]: ").strip().lower()
-            if ans != 'n':
-                suffix = f"_v{iteration}" if iteration > 1 else ""
-                basename = f"{age_group.replace(' ','_')}_{dance_class}_{style}{suffix}"
-                out = export_m3u(playlist, dances, basename, dance_class)
-                print(f"  Saved: {out}")
-
-            nxt = input("\nAnother iteration (same settings) [Y] / New config [c] / Quit [n]: ").strip().lower()
-            if nxt == 'n':
-                print("\nGood luck with your tournament!\n")
-                return
-            if nxt == 'c':
-                break   # break inner loop → outer loop asks for new config
-            iteration += 1  # re-run with same settings
+    ans = input("Save as M3U file? [Y/n]: ").strip().lower()
+    if ans != 'n':
+        suffix = f"_v{iteration}" if iteration > 1 else ""
+        basename = f"{setup.age_group.replace(' ','_')}_{dance_class}_{setup.style}{suffix}"
+        out = export_m3u(playlist, dances, basename, dance_class)
+        print(f"  Saved: {out}")

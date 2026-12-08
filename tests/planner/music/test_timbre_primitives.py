@@ -42,11 +42,11 @@ class KlToSimTest(unittest.TestCase):
     def test_a_small_divergence_is_capped_at_99_percent(self):
         # Only the numerically identical Gaussian (same audio) may read 100 %.
         self.assertEqual(sim.kl_to_sim(1.0), 0.99)
-        self.assertEqual(sim.kl_to_sim(sim._KL_FLOOR), 0.99)
+        self.assertEqual(sim.kl_to_sim(sim.KL_FLOOR), 0.99)
 
     def test_the_identical_threshold_is_the_edge(self):
-        self.assertEqual(sim.kl_to_sim(sim._KL_IDENTICAL), 1.0)
-        self.assertEqual(sim.kl_to_sim(sim._KL_IDENTICAL * 10), 0.99)
+        self.assertEqual(sim.kl_to_sim(sim.KL_IDENTICAL), 1.0)
+        self.assertEqual(sim.kl_to_sim(sim.KL_IDENTICAL * 10), 0.99)
 
     def test_the_calibration_anchors(self):
         # J = 8 is the "genuine sound-alike" ~80 %, the median 11 is ~58 %.

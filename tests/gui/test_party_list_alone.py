@@ -25,6 +25,7 @@ from PySide6.QtWidgets import QApplication
 
 from planner.models import MusicEntry
 from planner.music.library import MusicLibrary
+from shared import ask
 from tests.qt_test_support import reap_widget, stub_window_startup
 
 
@@ -34,10 +35,10 @@ class PartyListAloneTest(unittest.TestCase):
     def setUpClass(cls):
         from PySide6.QtCore import QSettings
 
-        cls._qs_dir = tempfile.mkdtemp(prefix="dp_alone_qs_")
+        cls.qs_dir = tempfile.mkdtemp(prefix="dp_alone_qs_")
         QSettings.setDefaultFormat(QSettings.Format.IniFormat)
         QSettings.setPath(QSettings.Format.IniFormat,
-                          QSettings.Scope.UserScope, cls._qs_dir)
+                          QSettings.Scope.UserScope, cls.qs_dir)
         cls.app = QApplication.instance() or QApplication([])
 
         cls.gui = stub_window_startup(cls)
@@ -45,10 +46,10 @@ class PartyListAloneTest(unittest.TestCase):
 
     def setUp(self):
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()   # closeEvent blocks a plain close()
+        self.win.loading_dlg.accept()   # closeEvent blocks a plain close()
         self.addCleanup(reap_widget, self.win)
         self.lib = MusicLibrary()
-        self.win._library.lib = self.lib
+        self.win.library.lib = self.lib
         self.win.resize(1600, 1000)
         self.win.show()
         self.app.processEvents()
@@ -83,7 +84,7 @@ class PartyListAloneTest(unittest.TestCase):
         return [t for t in self.win._deckset.wishlists if self.win._box_shown(t)]
 
     def _assert_alone(self):
-        grid = self.win._grid
+        grid = self.win.grid
         self.assertFalse(grid.deck_tabs.isVisible(), "the playlists are still on screen")
         self.assertEqual(self.win._deckset.deck_count, 0)
         self.assertEqual(self._shown_wishlists(), [self.win._deckset.wishlist])
@@ -116,19 +117,19 @@ class PartyListAloneTest(unittest.TestCase):
         self.win._apply_deck_view()
         self._build()
         self._assert_alone()
-        self.assertFalse(self.win._warmup_folded)
+        self.assertFalse(self.win.warmup_folded)
 
     def test_the_party_list_stays_the_active_list(self):
         self._build()
-        self.assertIs(self.win._focused_table, self.win._deckset.warmup_table)
+        self.assertIs(self.win.focused_table, self.win._deckset.warmup_table)
 
     def test_the_playlists_come_back_with_the_view_button(self):
         self._build()
         self.win._cycle_deck_view()
         self.app.processEvents()
         self.assertEqual(self.win._deckset.deck_count, 1)
-        self.assertTrue(self.win._grid.deck_tabs.isVisible())
-        self.assertGreater(self.win._grid.deck_tabs.height(), 100)
+        self.assertTrue(self.win.grid.deck_tabs.isVisible())
+        self.assertGreater(self.win.grid.deck_tabs.height(), 100)
 
     def _tournament_m3u(self):
         m3u = self.dir / "tournament.m3u"
@@ -146,14 +147,14 @@ class PartyListAloneTest(unittest.TestCase):
         deck = self.win._deckset.table
         self.assertGreaterEqual(self.win._deckset.deck_count, 1)
         self.assertTrue(self.win._box_shown(deck))
-        self.assertGreater(self.win._grid.deck_tabs.height(), 100)
-        self.assertIs(self.win._focused_table, deck)
+        self.assertGreater(self.win.grid.deck_tabs.height(), 100)
+        self.assertIs(self.win.focused_table, deck)
 
     def test_a_declined_replace_leaves_the_party_list_alone(self):
         from unittest import mock
         self._build()
         table = self.win._deckset.table
-        with mock.patch.object(table, "_confirm_m3u_replaces", return_value=False):
+        with mock.patch.object(table, "confirm_m3u_replaces", return_value=False):
             self.win._load_tournament_m3u(self._tournament_m3u())
         self._assert_alone()
 
@@ -161,7 +162,7 @@ class PartyListAloneTest(unittest.TestCase):
         from unittest import mock
         self.win._deckset.deck_count = 2
         self.win._apply_deck_view()
-        with mock.patch.object(self.gui.QMessageBox, "information"):
+        with mock.patch.object(ask, "inform"):
             self.win._on_warmup_done([])
         self.assertEqual(self.win._deckset.deck_count, 2)
 

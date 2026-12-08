@@ -25,7 +25,7 @@ from gui.dialogs.similar_dialog import SimilarTracksDialog
 from planner.models import MusicEntry
 from tests.qt_test_support import reap_widget
 
-_app = QApplication.instance() or QApplication(sys.argv)
+app = QApplication.instance() or QApplication(sys.argv)
 
 
 def _entry(title: str) -> MusicEntry:
@@ -33,9 +33,9 @@ def _entry(title: str) -> MusicEntry:
                       title=title, dance="LW", bpm=29)
 
 
-_SOURCE = _entry("source")
-_RESULTS = [(0.9, _entry("alpha")), (0.8, _entry("beta"))]
-_DECK_TITLE = Path(r"C:\music\tanzcds\standardcd\live on the deck (LW 29).mp3")
+SOURCE = _entry("source")
+RESULTS = [(0.9, _entry("alpha")), (0.8, _entry("beta"))]
+DECK_TITLE = Path(r"C:\music\tanzcds\standardcd\live on the deck (LW 29).mp3")
 
 
 class _Host(QWidget):
@@ -61,15 +61,15 @@ class SimilarPreviewStopTest(unittest.TestCase):
         self.host = _Host()
         self.addCleanup(reap_widget, self.host)
         self.picked = []
-        self.dlg = SimilarTracksDialog(_SOURCE, _RESULTS, self.host,
+        self.dlg = SimilarTracksDialog(SOURCE, RESULTS, self.host,
                                        play_cb=self.host.play,
                                        pick_cb=self.picked.append)
         self.addCleanup(reap_widget, self.dlg)
 
     def _preview_then_deck_takes_over(self):
         self.dlg._toggle_play(0)
-        self.assertEqual(self.host.now, _RESULTS[0][1].path)
-        self.host.now = _DECK_TITLE          # the operator starts a deck title
+        self.assertEqual(self.host.now, RESULTS[0][1].path)
+        self.host.now = DECK_TITLE          # the operator starts a deck title
         self.host.calls.clear()
 
     def test_closing_leaves_the_deck_playing(self):
@@ -81,11 +81,11 @@ class SimilarPreviewStopTest(unittest.TestCase):
         self._preview_then_deck_takes_over()
         self.dlg._toggle_play(0)             # ■ on the row it had started
         self.assertEqual(self.host.calls, [])
-        self.assertEqual(self.dlg._cur_row, -1)
+        self.assertEqual(self.dlg.cur_row, -1)
 
     def test_a_new_search_leaves_the_deck_playing(self):
         self._preview_then_deck_takes_over()
-        self.dlg._populate(_SOURCE, _RESULTS)
+        self.dlg._populate(SOURCE, RESULTS)
         self.assertEqual(self.host.calls, [])
 
     def test_picking_leaves_the_deck_playing(self):
@@ -96,8 +96,8 @@ class SimilarPreviewStopTest(unittest.TestCase):
 
     def test_the_base_preview_leaves_the_deck_playing(self):
         self.dlg._toggle_play_base()
-        self.assertEqual(self.host.now, _SOURCE.path)
-        self.host.now = _DECK_TITLE
+        self.assertEqual(self.host.now, SOURCE.path)
+        self.host.now = DECK_TITLE
         self.host.calls.clear()
         self.dlg.close()
         self.assertEqual(self.host.calls, [])
@@ -112,7 +112,7 @@ class SimilarPreviewStopTest(unittest.TestCase):
         # BUG_REVIEW B4.2: accept() / reject() send no closeEvent.
         for close in ("accept", "reject"):
             with self.subTest(close=close):
-                dlg = SimilarTracksDialog(_SOURCE, _RESULTS, self.host,
+                dlg = SimilarTracksDialog(SOURCE, RESULTS, self.host,
                                           play_cb=self.host.play)
                 self.addCleanup(reap_widget, dlg)
                 dlg._toggle_play(0)

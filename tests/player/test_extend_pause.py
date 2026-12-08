@@ -37,6 +37,24 @@ class ExtendPauseTest(unittest.TestCase):
         w._extend_pause()
         self.assertEqual(w._between.advance_at, at + 20)
 
+    def test_a_pause_held_by_planning_keeps_the_extension(self):
+        """Planning holds the pause at the seconds it had left, and each tick
+        sets the deadline from those again — so ⏱➕ has to add to them too."""
+        w = _Win()
+        from player.window.main_player import PlayerControlMixin
+        w = _Win()
+        w._between_tick = PlayerControlMixin._between_tick.__get__(w)
+        w._deck_advance = lambda _deck: True
+        w._looping = lambda: False
+        w._is_playing_mode = lambda: False     # ✏️ planning is open
+        w._set_fade_indicator = lambda _on: None
+        w._between.advance_at = time.monotonic() + 10.0
+        w._between_tick(None, w._between.pending)     # planning holds the pause
+        w._extend_pause()
+        w._between_tick(None, w._between.pending)     # …and the next tick
+        left = w._between.advance_at - time.monotonic()
+        self.assertGreater(left, 29.0)
+
 
 if __name__ == "__main__":
     unittest.main()

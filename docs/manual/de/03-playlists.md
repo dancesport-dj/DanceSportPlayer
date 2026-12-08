@@ -20,6 +20,8 @@ nach unten.
 - Ein Titel, den du auf ein Deck ziehst, aus der Bibliothek, einer
   Wunschliste oder dem Explorer, wird dort **eingefügt**, wo du ihn ablegst.
   Er ersetzt nie den Titel, der dort stand.
+- Ein Ordner aus dem Explorer fügt alle Titel darin und in seinen
+  Unterordnern ein. Bei mehr als 100 Titeln fragt er vorher.
 - **Entf** nimmt die markierten Titel nach einer Rückfrage aus dem Ablauf.
   In einer Partyliste lautet die Frage **Mit Slot entfernen**, **Slot
   behalten** oder **Abbrechen**; Decks fragen mit Ja oder Nein. Danach steht
@@ -115,9 +117,24 @@ Gesamtzeit. Ein Klick auf ▸ zeigt die Zahl pro Tanz. Der Schalter
 
 Ein Rechtsklick auf einen Titel bietet **🏷 MP3-Tags neu einlesen**,
 **🏷 Tags bearbeiten…** (siehe [Kapitel 5](05-tags.md)),
+**📝 Liedtext anzeigen…** (Strg+L, sobald der Liedtext analysiert ist),
 **📋 Dateipfad kopieren**, **📂 Im Explorer zeigen**,
 **↩ Zeitmarke zurücksetzen** (nur bei einem Titel mit Zeitmarke) und die
 Einträge zum Speichern und Importieren weiter unten.
+
+**⇅ Diese beiden Titel tauschen** (Rechtsklick oder **Alt + S**) tauscht
+zwei markierte Titel desselben Tanzes: Sie wechseln den Platz wie beim
+Ziehen, und die ───-Rundenstreifen bleiben, wo sie sind. Wunschlisten und
+Decks in ✋ Freier Reihenfolge haben keine Plätze und bieten es nicht an.
+
+In 📝 Liedtext anzeigen übersetzt **🌐 Online übersetzen → EN** den Liedtext
+eines Titels, der nicht auf Englisch gesungen ist, online mit Google Translate
+oder MyMemory ins Englische. Gesendet wird nur der Liedtext, nie Titel
+oder Pfad, und die Übersetzung bleibt für das nächste Mal gespeichert.
+**🎙 Neu transkribieren** lässt Whisper den Titel auf diesem Rechner noch
+einmal anhören und zeigt danach den neuen Text. Dieselbe Erkennung hört
+wieder denselben Text; es lohnt sich also bei einem Transkript vom Mac, wo
+ein gesungener Titel als bloßes *[Music]* herauskommen kann.
 
 ## 🤸 Der Party-Bereich
 
@@ -151,6 +168,38 @@ Werkzeugleiste holt sie zurück.
   Tanzes in der Runde ist: Der Tanz verlässt dann diese Runde.
 - **🗑 Diesen leeren Platz entfernen** (Rechtsklick auf eine leere Zeile)
   nimmt die Zeile heraus, ohne Rückfrage: Es geht kein Titel verloren.
+
+### 🔀 Die Liste mischen
+
+**🔀** im Kopf des Bereichs fragt, wie die Liste gemischt wird:
+
+- **🎲 Zufällig** bringt die ganze Liste in eine neue Reihenfolge, als würde
+  sie neu gebaut.
+- **♻ Auffrischen** ist für einen zweiten Abend mit derselben Liste und
+  denselben Gästen. Die ersten Titel haben sich bewährt, darum bleibt der
+  größte Teil, aber ein Teil macht Platz für Titel desselben Tanzes von
+  weiter unten.
+  - **Bewährter Anfang: die ersten** *n* **Titel, davon behalten** *x* **%**
+    legt fest, wie lang der Anfang ist und wie viel davon bleibt. Die Zeile
+    darunter sagt, wie viele Titel von weiter unten kommen: nie gespielte
+    zuerst, dann die am längsten nicht gehörten.
+  - **Reihenfolge behalten**: Ein Titel macht Platz für einen desselben
+    Tanzes an seiner Stelle. Ohne Haken wird der Anfang außerdem neu
+    gemischt.
+  - **Diese Gäste haben schon gehört am (📜 Spielprotokoll)** listet jeden
+    Abend des Spielprotokolls, der neueste zuerst, mit Datum, Zahl der
+    Titel, Listen und Ordner. Ein Titel, der an einem angehakten Abend lief,
+    gilt als von diesen Gästen gehört. Angehakt sind die Abende, deren
+    Listen-Ordner einen Ortsnamen mit dem Ordner dieser Liste teilt, sonst
+    die, an denen eine Partyliste oder eine gleich benannte Liste lief.
+    **Alle auswählen** über der Liste hakt jeden Abend an; ein zweiter Klick
+    nimmt alle Haken weg. Sind nur manche angehakt, zeigt es einen halben
+    Haken.
+
+Der laufende Titel spielt weiter. Die Statuszeile sagt, wie viele Titel von
+unten kamen und wie viele davon an den angehakten Abenden nicht liefen. Der
+Dialog merkt sich die Antwort für das nächste Mal, außer den angehakten
+Abenden: Die werden jedes Mal neu bestimmt.
 
 Spielst du aus dem Bereich, schaltet die App von selbst auf das
 **🎉 Party-Set**: volle Länge, automatisch weiter, keine Pause, siehe
@@ -231,7 +280,7 @@ willst: Wünsche von der Fläche, ein neues Album, das du ausprobieren willst.
 - Die Leiste darunter zählt die Titel und wie viele davon neu (nie gespielt)
   sind.
 
-**🧹 Leeren** lässt die Wunschlisten stehen, solange du sie in der Rückfrage nicht anhakst.
+**🧹 Leeren** hakt auch die Wunschlisten an: Wähle sie in der Rückfrage ab, damit sie bleiben.
 
 ## Laden und speichern
 
@@ -242,7 +291,9 @@ willst: Wünsche von der Fläche, ein neues Album, das du ausprobieren willst.
 | eine Wiedergabeliste aus deinem Turnierarchiv zu laden | Zieh ihren Slot aus 🏆 Turniere auf ein Deck, siehe [Kapitel 2](02-library-and-tournaments.md#-turniere). |
 | das aktive Deck oder die aktive Wunschliste zu speichern | **Strg + S**, oder Rechtsklick auf einen Titel oder den Kopf ▸ **💾 Speichern als M3U…** |
 | sie zu speichern und im Baum Turniere abzulegen | Rechtsklick ▸ **🏆 Speichern und in „Turniere“ eintragen…** |
-| jedes Deck auf einmal zu speichern | **💾 Speichern** in der Werkzeugleiste. Jede Datei wird nach ihrem Decktitel benannt. |
+| jede Liste auf einmal zu speichern | **💾 Speichern** in der Werkzeugleiste fragt, welche Listen und wohin: in den Wiedergabelisten-Ordner oder einen eigenen Ordner, der bei dem Ordner beginnt, den 💾 Speichern als M3U zuletzt benutzt hat. Jede Datei wird nach ihrer Liste benannt; Wunschlisten kommen dort in einen Ordner `wishlists`. Liegt eine Datei schon dort, fragt es: **Ersetzen**, **Alle ersetzen** (keine Frage mehr bei diesem Speichern), **Behalten** oder **Alle behalten**. Enter und Esc behalten die Datei. Die Zusammenfassung am Ende nennt die Dateien, die unverändert blieben. |
+
+![Das Fenster von 💾 Speichern: ein Haken für jede Liste, und wohin sie kommen](../img/save-all.png)
 
 Beim Import erkennt ein Deck Runden, Tänze und Gruppen von selbst, auch ein
 Finale mit zusätzlichen Ersatztiteln. Eine Wunschliste hängt die Titel als

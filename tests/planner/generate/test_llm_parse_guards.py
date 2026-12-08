@@ -4,31 +4,31 @@ import unittest
 from types import SimpleNamespace as NS
 from unittest import mock
 
-from planner.generate import ai, llm
+from planner.generate import ai, llm, llm_catalog, llm_reply
 
 
 class NumberGuardTests(unittest.TestCase):
     def test_infinite_pick_number_is_skipped(self):
-        out = llm.parse_reply('{"playlist": [{"n": 1e999}, {"n": 4}]}')
+        out = llm_reply.parse_reply('{"playlist": [{"n": 1e999}, {"n": 4}]}')
         self.assertEqual([p["n"] for p in out["picks"]], [4])
 
     def test_infinite_swap_number_is_skipped(self):
-        out = llm.parse_swaps('{"swaps": [{"n": 1e999}, {"n": 2, "heat": 1}]}')
+        out = llm_reply.parse_swaps('{"swaps": [{"n": 1e999}, {"n": 2, "heat": 1}]}')
         self.assertEqual([s["n"] for s in out["swaps"]], [2])
 
     def test_infinite_query_limit_falls_back(self):
         cands = [NS(path=str(i)) for i in range(3)]
-        with mock.patch.object(llm, "_matches", return_value=True):
-            got = llm.run_queries([{"limit": float("inf"), "sort": "random"}], cands)
+        with mock.patch.object(llm_catalog, "_matches", return_value=True):
+            got = llm_catalog.run_queries([{"limit": float("inf"), "sort": "random"}], cands)
         self.assertTrue(got)
 
     def test_superscript_digit_heat_does_not_abort(self):
-        out = llm.parse_reply('{"playlist": [{"n": 3, "heat": "\u00b2"}]}')
+        out = llm_reply.parse_reply('{"playlist": [{"n": 3, "heat": "\u00b2"}]}')
         self.assertEqual(out["picks"][0]["n"], 3)
         self.assertEqual(out["picks"][0]["heat"], 0)
 
     def test_heat_digits_still_work(self):
-        out = llm.parse_reply('{"playlist": [{"n": 3, "heat": "2"}]}')
+        out = llm_reply.parse_reply('{"playlist": [{"n": 3, "heat": "2"}]}')
         self.assertEqual(out["picks"][0]["heat"], 2)
 
 
@@ -41,25 +41,25 @@ class ListShapeTests(unittest.TestCase):
         for value in ("true", "5", '"1,2,3"'):
             with self.subTest(value), self.assertRaisesRegex(
                     RuntimeError, "empty playlist"):
-                llm.parse_reply('{"playlist": %s}' % value)
+                llm_reply.parse_reply('{"playlist": %s}' % value)
 
     def test_swaps_that_are_no_list_are_no_swaps(self):
         for value in ("true", "5", '"12"', '{"n": 3}'):
             with self.subTest(value):
-                self.assertEqual(llm.parse_swaps('{"swaps": %s}' % value)["swaps"], [])
+                self.assertEqual(llm_reply.parse_swaps('{"swaps": %s}' % value)["swaps"], [])
 
 
 class QueriesTests(unittest.TestCase):
     def test_trailing_sentence_with_braces(self):
         text = '{"queries": [{"dance": "TG"}]}\nHope {this} helps.'
-        self.assertEqual(llm.parse_queries(text), [{"dance": "TG"}])
+        self.assertEqual(llm_reply.parse_queries(text), [{"dance": "TG"}])
 
     def test_second_object_wins(self):
         text = '{"queries": [{"a": 1}]} Wait: {"queries": [{"b": 2}]}'
-        self.assertEqual(llm.parse_queries(text), [{"b": 2}])
+        self.assertEqual(llm_reply.parse_queries(text), [{"b": 2}])
 
     def test_nothing_usable(self):
-        self.assertEqual(llm.parse_queries("no json"), [])
+        self.assertEqual(llm_reply.parse_queries("no json"), [])
 
 
 class FlagTests(unittest.TestCase):
@@ -68,7 +68,7 @@ class FlagTests(unittest.TestCase):
                                 ("0", False), ("true", True), (True, True),
                                 (False, False), (1, True), (0, False)):
             with self.subTest(value):
-                self.assertEqual(llm._flag(value), expected)
+                self.assertEqual(llm_catalog._flag(value), expected)
 
 
 class RetryEndTests(unittest.TestCase):

@@ -3,6 +3,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from planner.playing import controller as pctl
 
@@ -116,6 +117,18 @@ class ProfileFileTest(unittest.TestCase):
                          {"name": "Mine", "device": "nanoKONTROL2",
                           "bindings": {"toggle": "cc:0:41", "volume": "cc:0:0"}})
 
+    def test_a_save_that_fails_leaves_the_old_profile_whole(self):
+        """Review B22: the profile was the one JSON file in planner/ written in
+        place, so a failed write left half a profile behind."""
+        path = self.dir / "nano.json"
+        pctl.save_controller_profile(path, "Mine", "nanoKONTROL2", {"toggle": "cc:0:41"})
+        before = path.read_bytes()
+        with mock.patch("planner.config._replace", side_effect=OSError("locked")), \
+                self.assertRaises(OSError):
+            pctl.save_controller_profile(path, "Other", "", {"toggle": "cc:0:42"})
+        self.assertEqual(path.read_bytes(), before)
+        self.assertEqual([p.name for p in self.dir.iterdir()], ["nano.json"])
+
     def test_a_file_without_bindings_is_refused(self):
         path = self.dir / "x.json"
         path.write_text('{"name": "x"}', encoding="utf-8")
@@ -188,6 +201,13 @@ class CartVolumeTest(unittest.TestCase):
         keys = pctl.desk_keys({})
         self.assertEqual(keys["cart_page_prev"], ["Ctrl+Alt+Left"])
         self.assertEqual(keys["cart_page_next"], ["Ctrl+Alt+Right"])
+        self.assertEqual(pctl.key_clashes(keys), {})
+
+    def test_pages_one_to_four_have_keys_of_their_own(self):
+        """Marcel 2026-12-06: "Add shortcuts for cartdeck wall 1-4"."""
+        keys = pctl.desk_keys({})
+        for n in range(1, 5):
+            self.assertEqual(keys[f"cart_page:{n}"], [f"Ctrl+Alt+{n}"])
         self.assertEqual(pctl.key_clashes(keys), {})
 
     def test_nano_fader_2_is_the_cartwall(self):
@@ -287,6 +307,98 @@ class BrowseTest(unittest.TestCase):
         for raw, steps in ((1, 1), (3, 3), (127, -1), (125, -3),
                            (65, 1), (67, 3), (63, -1), (61, -3), (64, 0)):
             self.assertEqual(pctl.encoder_steps(raw / 127), steps, raw)
+
+
+class CartBrowseTest(unittest.TestCase):
+    """🔄 An endless knob walks the cartwall's pads and its push plays the
+    one under the cursor: one knob instead of a button per pad."""
+
+    # ===== Acceptance criteria =====
+
+    def test_the_cartwall_knob_takes_every_reading_and_is_no_key(self):
+        self.assertIn("cart_browse", pctl.CONTINUOUS)
+        self.assertNotIn("cart_browse", pctl.KEY_ACTIONS)
+        m = pctl.ControllerMap({"cart_browse": "cc:0:21"})
+        self.assertEqual(m.feed("cc:0:21", 1.0), [("cart_browse", 1.0)])
+        self.assertEqual(m.feed("cc:0:21", 1.0), [("cart_browse", 1.0)])
+
+    def test_the_push_plays_once_per_press(self):
+        m = pctl.ControllerMap({"cart_pick": "note:0:60"})
+        self.assertEqual(m.feed("note:0:60", 1.0), [("cart_pick", 1.0)])
+        self.assertEqual(m.feed("note:0:60", 0.0), [])
+
+    # ===== Core behavior =====
+
+    def test_only_a_midi_cc_can_be_the_cartwall_knob(self):
+        self.assertTrue(pctl.learnable("cart_browse", "cc:0:21"))
+        for control in ("hid:1:3", "hid:1:3:0", "note:0:60", "pb:0"):
+            self.assertFalse(pctl.learnable("cart_browse", control), control)
+
+    def test_the_buttons_and_the_push_have_the_walls_ctrl_alt_keys(self):
+        """Ctrl+Alt is the wall's: Page ↑ / ↓ walk the pads, Return plays."""
+        keys = pctl.desk_keys({})
+        self.assertEqual({a: keys[a] for a in ("cart_browse_prev",
+                                               "cart_browse_next", "cart_pick")},
+                         {"cart_browse_prev": ["Ctrl+Alt+PgUp"],
+                          "cart_browse_next": ["Ctrl+Alt+PgDown"],
+                          "cart_pick": ["Ctrl+Alt+Return"]})
+        self.assertEqual(pctl.key_clashes(keys), {})
+
+
+
+class EqKnobTest(unittest.TestCase):
+    """🎚 Bass, low mid, presence and treble of the music's EQ on knobs."""
+
+    # ===== Acceptance criteria =====
+
+    def test_a_knob_per_gain_of_the_music_eq(self):
+        self.assertEqual(pctl.EQ_BANDS, {"eq_bass": 1, "eq_low_mid": 2,
+                                         "eq_presence": 3, "eq_treble": 4})
+        for action in pctl.EQ_BANDS:
+            self.assertIn(action, pctl.ACTION_IDS)
+            self.assertIn(action, pctl.CONTINUOUS)
+            self.assertNotIn(action, pctl.KEY_ACTIONS)
+
+    def test_the_knob_spans_the_whole_gain_range_with_0_db_in_its_middle(self):
+        self.assertEqual(pctl.eq_gain(0.0), -12.0)
+        self.assertEqual(pctl.eq_gain(1.0), 12.0)
+        self.assertEqual(pctl.eq_gain(63 / 127), 0.0)
+        self.assertEqual(pctl.eq_gain(64 / 127), 0.0)
+
+    # ===== Core behavior =====
+
+    def test_the_gain_moves_in_the_sliders_half_db_steps(self):
+        for raw in range(128):
+            gain = pctl.eq_gain(raw / 127)
+            self.assertEqual(gain * 2, round(gain * 2), raw)
+
+    def test_a_hid_byte_or_a_bend_can_be_the_knob_but_no_button(self):
+        self.assertTrue(pctl.learnable("eq_bass", "hid:1:3"))
+        self.assertTrue(pctl.learnable("eq_bass", "pb:0"))
+        self.assertFalse(pctl.learnable("eq_bass", "note:0:60"))
+        self.assertFalse(pctl.learnable("eq_bass", "hid:1:3:0"))
+
+
+class PlayerCardActionTest(unittest.TestCase):
+    """The player card's and the play panel's buttons, on a controller
+    button or a desk key too."""
+
+    # ===== Acceptance criteria =====
+
+    def test_the_card_buttons_are_button_actions_with_a_key(self):
+        for action in ("seek_start", "seek_back", "seek_fwd",
+                       "to_pause", "extend_pause", "loop", "tso", "tempo_pin"):
+            with self.subTest(action=action):
+                self.assertIn(action, pctl.ACTION_IDS)
+                self.assertIn(action, pctl.KEY_ACTIONS)
+                self.assertIn(action, pctl.KEY_DEFAULTS)
+
+    def test_the_play_panel_controls_are_button_actions_with_a_key(self):
+        for action in ("advance", "len_down", "len_up"):
+            with self.subTest(action=action):
+                self.assertIn(action, pctl.ACTION_IDS)
+                self.assertIn(action, pctl.KEY_ACTIONS)
+                self.assertIn(action, pctl.KEY_DEFAULTS)
 
 
 if __name__ == "__main__":

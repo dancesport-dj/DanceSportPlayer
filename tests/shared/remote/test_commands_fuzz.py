@@ -59,9 +59,9 @@ def dump(doc) -> bytes:
 def bodies(docs, good) -> st.SearchStrategy:
     """A body: any bytes, a good one changed, or any JSON shaped like a
     request; with a Content-Length that is usually its own."""
-    body = st.one_of(st.binary(max_size=rs._MAX_BODY + 40), docs.map(dump), docs.map(dump),
+    body = st.one_of(st.binary(max_size=rs.MAX_BODY + 40), docs.map(dump), docs.map(dump),
                      st.sampled_from(good).map(dump).flatmap(mutated))
-    length = st.text(max_size=6) | st.integers(-5, rs._MAX_BODY * 70).map(str)
+    length = st.text(max_size=6) | st.integers(-5, rs.MAX_BODY * 70).map(str)
     return st.tuples(body, mostly(st.none(), length))
 
 
@@ -76,7 +76,7 @@ def post(handler_cls, server, path: str, body: bytes, length) -> list[int]:
     h.connection = mock.Mock()
     h.close_connection = False
     sent: list[int] = []
-    h._send = lambda status, *_a, **_kw: sent.append(status)
+    h.send_reply = lambda status, *_a, **_kw: sent.append(status)
     h.do_POST()
     return sent
 
@@ -167,7 +167,7 @@ class GuestRequestFuzzTest(unittest.TestCase):
     def test_a_body_is_a_request_or_refused(self, sent_body, path):
         body, length = sent_body
         self.requests.clear()
-        self.app._budget = gs.Budget()     # every input from a fresh evening
+        self.app.budget = gs.Budget()     # every input from a fresh evening
         sent = post(gs._Handler, NS(guests=self.app), path, body, length)
         size = declared(body, length)
         event(f"answered {sent}")   # --hypothesis-show-statistics

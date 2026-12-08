@@ -67,7 +67,7 @@ class ClickAwayTest(unittest.TestCase):
 
     def test_a_card_without_a_title_does_not_drag(self):
         QTest.mousePress(self.card, Qt.MouseButton.LeftButton)
-        self.assertIsNone(self.card._drag_off)
+        self.assertIsNone(self.card.drag_off)
 
 
 if __name__ == "__main__":

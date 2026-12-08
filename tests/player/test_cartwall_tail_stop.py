@@ -22,7 +22,7 @@ from PySide6.QtWidgets import QApplication
 from player.audio import cart_voices
 from tests.player.test_cartwall_voices import _factory, _pad
 
-_app = QApplication.instance() or QApplication(sys.argv)
+app = QApplication.instance() or QApplication(sys.argv)
 
 KEY = (0, 0, 0)
 OTHER = (0, 0, 1)

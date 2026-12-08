@@ -11,16 +11,17 @@ from typing import TYPE_CHECKING
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QKeySequence
-from PySide6.QtWidgets import QApplication, QInputDialog, QMenu, QMessageBox
+from PySide6.QtWidgets import QApplication, QInputDialog, QMenu
 
 from gui.common import platform_keys, reveal_in_explorer
 from gui.dialogs import SimilarTracksDialog
 from planner import i18n
 from planner.models import MusicEntry
-from planner.music.parsing import song_title_key
+from planner.music.song_titles import song_title_key
 from planner.playlist.missing_title import folder_matches, same_song_files
 from planner.playlist.planned import path_key
 from planner.terms import dance_name
+from shared import ask
 from shared.audio.audio_files import AUDIO_EXTS
 from shared.widgets import show_toast
 
@@ -51,20 +52,26 @@ def clean_deck_label(n_other: int) -> str:
             else f"🧹  Remove titles the other {n_other} playlists have")
 
 
+def start_group(menu):
+    """A separator before the next group of actions, unless the menu is still empty."""
+    if not menu.isEmpty():
+        menu.addSeparator()
+
+
 class TableMenuMixin(PlaylistTableHost):
     """The right-click menu of PlaylistTable (mixin)."""
 
     def contextMenuEvent(self, event):
         row = self.rowAt(event.pos().y())
         entry = None
-        if 0 <= row < len(self._row_meta) and self._row_meta[row]:
-            entry = self._row_meta[row].entry
+        if 0 <= row < len(self.row_meta) and self.row_meta[row]:
+            entry = self.row_meta[row].entry
 
         # A deck slot (filled OR empty) carries its dance + round in the meta — used by
         # "Find planned before" to look up what history used at this dance + tier.
         pb_dance = pb_round = None
-        if not self._flat_mode and 0 <= row < len(self._row_meta) and self._row_meta[row]:
-            m = self._row_meta[row]
+        if not self.flat_mode and 0 <= row < len(self.row_meta) and self.row_meta[row]:
+            m = self.row_meta[row]
             if m.round_name and m.dance:
                 pb_dance, pb_round = m.dance, m.round_name
 
@@ -95,7 +102,7 @@ class TableMenuMixin(PlaylistTableHost):
         # on an empty slot too (no entry needed). Added right below "Find similar".
         def _mk_planned():
             a = menu.addAction("📜  Find planned before")
-            if not (self._suggester is not None and self._suggester.lib is not None):
+            if not (self.suggester is not None and self.suggester.lib is not None):
                 a.setEnabled(False)
                 a.setText("📜  Find planned before (load library first)")
             handlers[a] = lambda: self._show_planned_before(pb_dance, pb_round)
@@ -110,60 +117,34 @@ class TableMenuMixin(PlaylistTableHost):
                 if pb_round and pb_dance:
                     planned_act = _mk_planned()
             edit_rows = self._title_rows_for(row)
-            # Where the title stands. Eintanzen list: two selected titles of one
-            # dance change places. A list with an order of its own has an end; a
-            # grid's title sits in its slot.
-            swap_here = self._two_songs_selected()
-            to_end_here = ((self._flat_mode or self._warmup)
-                           and not self._at_the_end(edit_rows))
-            # The swap with a title from the end of the list: the party list's ↺
-            # button runs it; a per-class practice list's ↺ re-rolls from the
-            # library, so there the menu is the only way to it.
-            from_end_here = (self._warmup and not self._player_list
-                             and row in self._row_meta.song_rows())
-            if (swap_here or from_end_here or to_end_here) and not menu.isEmpty():
-                menu.addSeparator()
-            if swap_here:
-                swap_act = menu.addAction("⇅  Swap these two titles	Alt+S")
-                handlers[swap_act] = self._swap_selected
-            if from_end_here:
-                dance = self._row_meta[row].dance
-                from_end_act = menu.addAction(
-                    i18n.t("↺  Swap with a %s from the end of the list")
-                    % dance_name(dance, dance))
-                handlers[from_end_act] = lambda: self._swap_from_list_end(row)
-            if to_end_here:
-                to_end_act = menu.addAction(
-                    i18n.t("⬇  Move %d selected titles to the end") % len(edit_rows)
-                    if len(edit_rows) > 1 else "⬇  Move to the end of the list")
-                to_end_act.setShortcut(QKeySequence("Alt+End"))   # shown, not bound
-                handlers[to_end_act] = lambda: self._move_to_end(edit_rows)
+            self._add_order_actions(menu, handlers, row)
             # Mark / unmark "for potential replace", with Reset-all directly
             # below it.
             if self._marks_allowed():
                 if not menu.isEmpty():
                     menu.addSeparator()
-                is_marked = bool(entry.path and str(entry.path) in self._marked_paths)
+                is_marked = bool(entry.path and str(entry.path) in self.marked_paths)
                 mark_act = menu.addAction("🔁  Unmark (potential replace)	Ctrl+M"
                                           if is_marked
                                           else "🔁  Mark for potential replace	Ctrl+M")
                 handlers[mark_act] = lambda: self._toggle_mark(
                     {ix.row() for ix in self.selectedIndexes()} or {row})
-                if self._marked_paths:
+                if self.marked_paths:
                     reset_marks_act = menu.addAction("🔁  Reset all replacement marks")
                     handlers[reset_marks_act] = self._reset_all_marks
             # 📌 Pin: a slot of a round keeps its title through ↻ / ↺.
-            pin_meta = self._row_meta[row] if 0 <= row < len(self._row_meta) else None
+            pin_meta = self.row_meta[row] if 0 <= row < len(self.row_meta) else None
             if pin_meta and pin_meta.round_name and not pin_meta.theme and entry.path:
                 if not menu.isEmpty():
                     menu.addSeparator()
                 pin_act = menu.addAction(
-                    i18n.t("📌  Unpin") if str(entry.path) in self._pinned_paths
+                    i18n.t("📌  Unpin") if str(entry.path) in self.pinned_paths
                     else i18n.t("📌  Pin — keep this title when the round is re-rolled"))
                 handlers[pin_act] = lambda: self._toggle_pin(
                     {ix.row() for ix in self.selectedIndexes()} or {row})
             if not menu.isEmpty():
                 menu.addSeparator()
+            self._add_prelisten_action(menu, handlers, row, entry)
             self._add_file_actions(menu, handlers, entry)
             # Stars, classes, markers — for the selection when the click is
             # inside it, like "Remove this title".
@@ -172,43 +153,105 @@ class TableMenuMixin(PlaylistTableHost):
                 if len(edit_rows) > 1 else "🏷  Edit tags…", "Ctrl+T"))
             edit_act.setEnabled(bool(entry.path))
             handlers[edit_act] = lambda: self._edit_tags_of(edit_rows)
-            if self._flat_mode:
+            if entry.path:
+                lyrics_act = menu.addAction(with_key("📝  Show lyrics…", "Ctrl+L"))
+                handlers[lyrics_act] = lambda: self.host.show_lyrics(entry.path)
+            if self.flat_mode:
                 menu.addSeparator()
                 remove_act = menu.addAction(with_key("🗑  Remove from wishlist", "Del"))
                 # The same removal as the Delete key: played rows re-grey and
                 # the play frame moves where the rows now sit. Opened inside a
                 # selection, the whole selection goes, like a deck's 🗑.
-                handlers[remove_act] = lambda: self._remove_rows(
+                handlers[remove_act] = lambda: self.remove_rows(
                     edit_rows, select_after=True)
 
         # Empty slot (no entry, so no "Find similar" above): still offer it, on top.
         if planning and planned_act is None and pb_round and pb_dance:
             _mk_planned()
 
+    def _add_order_actions(self, menu, handlers, row):
+        """Where the title stands: swap, from the end, play next, to the end."""
+        edit_rows = self._title_rows_for(row)
+        # Where the title stands. Eintanzen list: two selected titles of one
+        # dance change places. A list with an order of its own has an end; a
+        # grid's title sits in its slot.
+        swap_here = self._two_songs_selected()
+        to_end_here = ((self.flat_mode or self.warmup)
+                       and not self._at_the_end(edit_rows))
+        # The swap with a title from the end of the list: the party list's ↺
+        # button runs it; a per-class practice list's ↺ re-rolls from the
+        # library, so there the menu is the only way to it.
+        from_end_here = (self.warmup and not self.player_list
+                         and row in self.row_meta.song_rows())
+        play_next_here = ((self.flat_mode or self.warmup)
+                          and self._play_next_order(edit_rows) is not None)
+        if ((swap_here or from_end_here or to_end_here or play_next_here)
+                and not menu.isEmpty()):
+            menu.addSeparator()
+        if swap_here:
+            swap_act = menu.addAction("⇅  Swap these two titles	Alt+S")
+            handlers[swap_act] = self._swap_selected
+        if from_end_here:
+            dance = self.row_meta[row].dance
+            from_end_act = menu.addAction(
+                i18n.t("↺  Swap with a %s from the end of the list")
+                % dance_name(dance, dance))
+            handlers[from_end_act] = lambda: self._swap_from_list_end(row)
+            if self._promote_candidates(row):
+                up_act = menu.addAction(
+                    i18n.t("↺  Swap with a %s further up…")
+                    % dance_name(dance, dance))
+                handlers[up_act] = lambda: self._swap_from_above(row)
+        if play_next_here:
+            next_act = menu.addAction(self._play_next_caption(edit_rows))
+            next_act.setToolTip(i18n.t(
+                "Right after the playing title; with nothing playing, after "
+                "the last one played"))
+            handlers[next_act] = lambda: self._play_next(edit_rows)
+        if to_end_here:
+            to_end_act = menu.addAction(
+                i18n.t("⬇  Move %d selected titles to the end") % len(edit_rows)
+                if len(edit_rows) > 1 else "⬇  Move to the end of the list")
+            to_end_act.setShortcut(QKeySequence("Alt+End"))   # shown, not bound
+            handlers[to_end_act] = lambda: self._move_to_end(edit_rows)
+
+    def _play_next_caption(self, rows) -> str:
+        """Play next names the way the titles go: up from below the playing
+        title, down when picked from the ones already played above it. The
+        playing title is not counted: it never moves."""
+        count = len(self._play_next_moved(rows))
+        if self._play_next_goes_down(rows):
+            if count > 1:
+                return i18n.t("⤵  Move %d selected titles down: play next") % count
+            return i18n.t("⤵  Move down: play next")
+        if count > 1:
+            return i18n.t("⤴  Move %d selected titles up: play next") % count
+        return i18n.t("⤴  Move up: play next")
+
     def _menu_structure(self, menu, handlers, row, entry):
         """Context menu: grow or shrink the rounds, heats and slots of a deck."""
         def _remove_titles(title_rows):
-            if self._confirm_delete("Remove song",
+            if self.confirm_delete("Remove song",
                                     self._remove_songs_prompt(len(title_rows))):
-                self._clear_slots_at(title_rows, select_after=True)
+                self.clear_slots_at(title_rows, select_after=True)
 
         def _remove_with_slots(title_rows):
-            if self._confirm_delete("Remove song",
+            if self.confirm_delete("Remove song",
                                     self._remove_slots_prompt(len(title_rows))):
-                self._drop_running_order_rows(title_rows, select_after=True)
+                self.drop_running_order_rows(title_rows, select_after=True)
 
         # ── Dynamic-mode structure editing ─────────────────────────────────────
         # Two coherent groups so the menu reads logically: first GROW (➕ Add),
         # then SHRINK (🗑 Remove), each ordered smallest→largest scope
         # (heat→round for adds; title→heat for removes).
         dance_here = round_here = None
-        if self._dynamic:
-            rmeta = (self._row_meta[row]
-                     if 0 <= row < len(self._row_meta) else None)
+        if self.dynamic:
+            rmeta = (self.row_meta[row]
+                     if 0 <= row < len(self.row_meta) else None)
             # Round-level actions work from a round/dance HEADER row too (resolved via
             # _round_of_row); heat-level ones (remove THIS heat) need an actual slot row.
             round_name = self._round_of_row(row)
-            on_round = bool(round_name and round_name in (self._playlist or {}))
+            on_round = bool(round_name and round_name in (self.playlist or {}))
             on_heat_row = bool(rmeta and rmeta.round_name
                                and not rmeta.backup)
             is_backup_row = bool(rmeta and rmeta.backup)
@@ -216,9 +259,9 @@ class TableMenuMixin(PlaylistTableHost):
             # header — so just that dance can be pulled out of this one round.
             if rmeta and rmeta.dance and rmeta.round_name:
                 dance_here, round_here = rmeta.dance, rmeta.round_name
-            elif row in self._dance_hdr_dance:
-                dance_here = self._dance_hdr_dance[row]
-                round_here = self._row_round_name.get(row)
+            elif row in self.dance_hdr_dance:
+                dance_here = self.dance_hdr_dance[row]
+                round_here = self.row_round_name.get(row)
 
             # GROW: add a heat to this round, then a whole new round. "Create new
             # round" stays available even on empty space.
@@ -234,7 +277,7 @@ class TableMenuMixin(PlaylistTableHost):
 
             # SHRINK: remove just the track(s) keeping the slot, then the whole
             # heat / a single stacked backup.
-            want_title = bool(entry and not self._flat_mode)
+            want_title = bool(entry and not self.flat_mode)
             if want_title:
                 title_rows = self._title_rows_for(row)
             if want_title or on_round:
@@ -258,7 +301,7 @@ class TableMenuMixin(PlaylistTableHost):
                     # backup up into it, or drops a lone dead slot — every other option
                     # here would also wipe the heat or the backup beneath it.
                     self._add_empty_slot_action(menu, handlers, row, rmeta)
-                if dance_here and round_here and round_here in (self._playlist or {}):
+                if dance_here and round_here and round_here in (self.playlist or {}):
                     dn = dance_name(dance_here, dance_here)
                     remove_dance_act = menu.addAction(
                         i18n.t("🗑  Remove %s from this round "
@@ -276,14 +319,14 @@ class TableMenuMixin(PlaylistTableHost):
         # The same "take this title out" a dynamic deck has, for the other two
         # kinds of deck. Del does it too, but Del is not discoverable and on a
         # Mac laptop there is only ⌫ — so the menu has to carry it as well.
-        elif entry is not None and not self._flat_mode:
+        elif entry is not None and not self.flat_mode:
             menu.addSeparator()
             title_rows = self._title_rows_for(row)
             remove_title_act = menu.addAction(with_key(
                 self._remove_titles_caption(len(title_rows)), "Del"))
             handlers[remove_title_act] = lambda: _remove_titles(title_rows)
             # A party list's slot is only its row. A free order has no other way.
-            if self._warmup and not self._player_list:
+            if self.warmup and not self.player_list:
                 remove_slot_act = menu.addAction(
                     self._remove_slots_caption(len(title_rows)))
                 handlers[remove_slot_act] = lambda: _remove_with_slots(title_rows)
@@ -331,7 +374,7 @@ class TableMenuMixin(PlaylistTableHost):
     def _find_missing_title(self, entry):
         """🔎 A red title's file is gone: offer the library's files that hold the same
         song (renamed, cut, re-encoded) and put the chosen one in its place."""
-        rows = [r for r, m in self._row_meta.numbered() if m.entry is entry]
+        rows = [r for r, m in self.row_meta.numbered() if m.entry is entry]
         if not rows:
             return
         lib_entries = list(self.host.library_entries())
@@ -343,7 +386,7 @@ class TableMenuMixin(PlaylistTableHost):
                                  if str(p).lower() not in known)
                  if ent is not None]
         found = same_song_files(entry.path, getattr(entry, "dance", None),
-                                lib_entries + extra, self._row_meta.paths())
+                                lib_entries + extra, self.row_meta.paths())
         if not found:
             show_toast(self, i18n.t("🔭  No other file with this title found"), error=True)
             return
@@ -356,18 +399,17 @@ class TableMenuMixin(PlaylistTableHost):
         picked = found[labels.index(label)]
         # The renamed file may be the one another open list already plans: it is
         # offered all the same, and taking it says so first.
-        if self._planned_elsewhere(picked.path) and QMessageBox.question(
-                self, i18n.t("Find this title"),
+        if self._planned_elsewhere(picked.path) and not ask.confirm(self, i18n.t("Find this title"),
                 i18n.t("“%s” is already planned in another open playlist.\n\nTake it anyway?")
-                % Path(picked.path).name) != QMessageBox.StandardButton.Yes:
+                % Path(picked.path).name):
             return
         row = rows[0]
-        meta = self._row_meta[row]
+        meta = self.row_meta[row]
         self._store_pick(meta, picked)
         self._refill_row(row, meta)
-        if row == self._current_play_row:
+        if row == self.current_play_row:
             self.sync_play_glyph()
-        self._notify_changed()
+        self.notify_changed()
         show_toast(self, i18n.t("🔭  Replaced by “%s”") % Path(picked.path).name)
 
     def _planned_elsewhere(self, path) -> bool:
@@ -380,18 +422,18 @@ class TableMenuMixin(PlaylistTableHost):
             return False
 
     def _edit_tags_of(self, rows):
-        self.host.edit_entry_tags([self._row_meta[r].entry for r in sorted(rows)])
+        self.host.edit_entry_tags([self.row_meta[r].entry for r in sorted(rows)])
 
     def _menu_key(self, key, mods) -> bool:
         """Ctrl+F finds a title. Ctrl+E shows the title in Explorer, Ctrl+T edits the tags of the
-        selection, Ctrl+Shift+C copies the path: the keys of the file entries
+        selection, Ctrl+L shows its lyrics, Ctrl+Shift+C copies the path: the keys of the file entries
         of the menu, on the first selected title. Alt+End sends the selection to
         the end of the list. True when one was handled."""
         ctrl, shift = Qt.KeyboardModifier.ControlModifier, Qt.KeyboardModifier.ShiftModifier
         if key == Qt.Key.Key_End and mods == Qt.KeyboardModifier.AltModifier:
             return self._move_selection_to_end()
         if key == Qt.Key.Key_F and mods & ctrl:
-            if not self._row_meta.has_songs():
+            if not self.row_meta.has_songs():
                 return False
             self._search_title()
             return True
@@ -399,20 +441,33 @@ class TableMenuMixin(PlaylistTableHost):
             kind = "show"
         elif key == Qt.Key.Key_T and mods == ctrl:
             kind = "tags"
+        elif key == Qt.Key.Key_L and mods == ctrl:
+            kind = "lyrics"
         elif key == Qt.Key.Key_C and mods == ctrl | shift:
             kind = "copy"
         else:
             return False
-        row, path = self._selected_song_row()
+        row, path = self.selected_song_row()
         if row < 0 or not path:
             return False
         if kind == "show":
             reveal_in_explorer(path, self)
         elif kind == "tags":
             self._edit_tags_of(self._title_rows_for(row))
+        elif kind == "lyrics":
+            self.host.show_lyrics(path)
         else:
-            self._copy_entry_path(self._row_meta[row].entry)
+            self._copy_entry_path(self.row_meta[row].entry)
         return True
+
+    def _add_prelisten_action(self, menu, handlers, row, entry):
+        """🎧 A playlist or wishlist title heard on the pre-listen player
+        before the hall hears it. ▶ stays the hall's music."""
+        host = self.host
+        playing = bool(entry.path) and host.prehearing(entry.path)
+        act = menu.addAction("🎧  Stop pre-listening" if playing else "🎧  Pre-listen")
+        act.setEnabled(bool(entry.path) and host.file_there(entry.path))
+        handlers[act] = lambda: host.prehear_row(row, entry.path)
 
     def _add_file_actions(self, menu, handlers, entry):
         """📋 📂 🎵 🏷 Copy, show, check speed and re-read the file."""
@@ -439,7 +494,7 @@ class TableMenuMixin(PlaylistTableHost):
             handlers[reveal_act] = lambda: reveal_in_explorer(entry.path, self)
             handlers[speed_act] = lambda: host.check_track_speed(entry)
             handlers[retag_act] = lambda: host.rescan_entry_tags(entry)
-            if str(entry.path) in self._resume_marks:
+            if str(entry.path) in self.resume_marks:
                 reset_act = menu.addAction("↩  Reset time marker")
                 handlers[reset_act] = lambda: host.clear_resume(entry.path)
 
@@ -447,13 +502,13 @@ class TableMenuMixin(PlaylistTableHost):
         """⬆ lift a backup into an empty slot, or 🗑 drop a lone dead one."""
         if rmeta is not None and rmeta.entry is None and rmeta.dance:
             _key = (rmeta.round_name, rmeta.h_idx, rmeta.d_idx)
-            _di = (self._dynamic_dances.index(rmeta.dance)
-                   if rmeta.dance in self._dynamic_dances else -1)
+            _di = (self.dynamic_dances.index(rmeta.dance)
+                   if rmeta.dance in self.dynamic_dances else -1)
             _filled = _di >= 0 and any(
                 _di < len(h) and h[_di] is not None
-                for h in (self._playlist or {}).get(rmeta.round_name, []))
+                for h in (self.playlist or {}).get(rmeta.round_name, []))
             empty_slot_act = None
-            if self._dynamic_backups.get(_key):
+            if self.dynamic_backups.get(_key):
                 empty_slot_act = menu.addAction(
                     "⬆  Move backup up into this empty slot")
             elif not _filled:
@@ -464,104 +519,113 @@ class TableMenuMixin(PlaylistTableHost):
 
     def _menu_list(self, menu, handlers):
         """Context menu: actions on the whole list — mode, save, import, clean up."""
+        self._add_list_view_actions(menu, handlers)
+        self._add_list_file_actions(menu, handlers)
+        self._add_list_cleanup_actions(menu, handlers)
+
+    def _add_list_view_actions(self, menu, handlers):
+        """How the list is shown and searched: its mode, the wishlist's area, 🔍."""
         host = self.host
         # Static ⇄ dynamic mode toggle (decks only, not the flat wishlist — and
         # not in a player-only install, where a deck always adds a dropped title).
-        if not self._flat_mode and not self.player_only():
-            if not menu.isEmpty():
-                menu.addSeparator()
+        if not self.flat_mode and not self.player_only():
+            start_group(menu)
             mode_act = menu.addAction(
-                "🔒  Back to a planned grid" if self._player_list else
-                "🔒  Switch to static mode" if self._dynamic else
+                "🔒  Back to a planned grid" if self.player_list else
+                "🔒  Switch to static mode" if self.dynamic else
                 "🔓  Switch to dynamic mode")
             handlers[mode_act] = lambda: host.set_deck_mode(
-                "static" if (self._dynamic or self._player_list) else "dynamic")
+                "static" if (self.dynamic or self.player_list) else "dynamic")
 
         # ↔ This wishlist gets the area, the others go down to tabs.
-        expand = host.wish_expand_caption() if self._flat_mode else None
+        expand = host.wish_expand_caption() if self.flat_mode else None
         if expand:
-            if not menu.isEmpty():
-                menu.addSeparator()
+            start_group(menu)
             expand_act = menu.addAction(expand)
             expand_act.setText(platform_keys(expand_act.text()))
             handlers[expand_act] = host.expand_wishlist
 
         # Find a title in THIS list and jump to it (re-run to step to the next match).
-        if self._row_meta.has_songs():
-            if not menu.isEmpty():
-                menu.addSeparator()
+        if self.row_meta.has_songs():
+            start_group(menu)
             search_act = menu.addAction("🔍  Find a title or genre in this list…\tCtrl+F")
             search_act.setText(platform_keys(search_act.text()))
             handlers[search_act] = self._search_title
 
+    def _add_list_file_actions(self, menu, handlers):
+        """💾 Save the list, 📂 import into it."""
+        host = self.host
         # Save the whole list as an .m3u — always available (even on a header row).
-        save_act = None
-        if self._row_meta.has_songs():
-            if not menu.isEmpty():
-                menu.addSeparator()
+        if self.row_meta.has_songs():
+            start_group(menu)
             save_act = menu.addAction("💾  Save as M3U…")
             handlers[save_act] = lambda: self.saveRequested.emit(self)
             if host.has_tournaments():
                 tree_act = menu.addAction("🏆  Save and add to Tournaments…")
                 handlers[tree_act] = lambda: self.saveToTournamentsRequested.emit(self)
+        else:
+            start_group(menu)
 
         # Import an .m3u INTO this table (deck: full rounds/heats detection;
-        # wishlist: tracks are appended flat).
-        if save_act is None and not menu.isEmpty():
-            menu.addSeparator()
+        # wishlist: tracks are appended flat) — in the save group when there is one.
         import_act = menu.addAction("📂  Import M3U…")
         handlers[import_act] = host.import_m3u_into
         venue_act = menu.addAction("📥  Import venue pack…")
         handlers[venue_act] = host.import_venue_pack
 
-        # Wishlist: drop every track that's already sitting in an open playlist deck.
-        clean_pl_act = None
-        if self._flat_mode and self.rowCount() > 0:
-            if not menu.isEmpty():
-                menu.addSeparator()
-            clean_pl_act = menu.addAction("🧹  Remove tracks already in a playlist")
-            handlers[clean_pl_act] = host.clean_wishlist_against_playlists
+    def _add_list_cleanup_actions(self, menu, handlers):
+        """🧹 Thin the list out: titles planned elsewhere, duplicates, everything."""
+        cleaned = self._add_planned_elsewhere_action(menu, handlers)
 
-        # Deck: the same thing the other way round — drop what the OTHER open
-        # playlists already plan, so a title runs once in the evening. The
-        # playlists it is measured against are the ones in view: two decks on
-        # screen means the other one, eight means the other seven.
-        clean_deck_act = None
-        if (not self._flat_mode and self._row_meta.has_songs()
-                and host.can_clean_decks()):
-            n_other = sum(1 for t in host.visible_deck_tables()
-                          if t is not self and t._row_meta.has_songs())
-            if n_other:
-                if not menu.isEmpty():
-                    menu.addSeparator()
-                clean_deck_act = menu.addAction(clean_deck_label(n_other))
-                handlers[clean_deck_act] = host.clean_deck_against_others
-
-        # Any list: the same audio twice in THIS list (a C: and an F: copy, say).
-        if self._row_meta.has_songs():
-            if clean_pl_act is None and clean_deck_act is None and not menu.isEmpty():
-                menu.addSeparator()
+        # Any list: the same audio twice in THIS list (a C: and an F: copy, say) —
+        # in the clean-up group when there is one.
+        if self.row_meta.has_songs():
+            if not cleaned:
+                start_group(menu)
             dedupe_act = menu.addAction("♊  Remove duplicate titles in this list")
-            handlers[dedupe_act] = self._remove_duplicate_titles
+            handlers[dedupe_act] = self.remove_duplicate_titles
 
         # Empty the whole list (blank it again) — clearer than Del-on-header / Ctrl+A.
         if self.rowCount() > 0:
-            if not menu.isEmpty():
-                menu.addSeparator()
-            clear_act = menu.addAction("🧹  Empty this wishlist" if self._flat_mode
+            start_group(menu)
+            clear_act = menu.addAction("🧹  Empty this wishlist" if self.flat_mode
                                        else "🧹  Empty this playlist")
-            handlers[clear_act] = self._clear_entire
+            handlers[clear_act] = self.clear_entire
+
+    def _add_planned_elsewhere_action(self, menu, handlers) -> bool:
+        """🧹 Drop what an open playlist already plans; True when offered.
+
+        A wishlist drops every track already sitting in a playlist deck. A
+        deck does the same the other way round, so a title runs once in the
+        evening, measured against the other playlists in view: two decks on
+        screen means the other one, eight means the other seven."""
+        host = self.host
+        if self.flat_mode and self.rowCount() > 0:
+            start_group(menu)
+            clean_pl_act = menu.addAction("🧹  Remove tracks already in a playlist")
+            handlers[clean_pl_act] = host.clean_wishlist_against_playlists
+            return True
+        if self.flat_mode or not self.row_meta.has_songs() or not host.can_clean_decks():
+            return False
+        n_other = sum(1 for t in host.visible_deck_tables()
+                      if t is not self and t.row_meta.has_songs())
+        if not n_other:
+            return False
+        start_group(menu)
+        clean_deck_act = menu.addAction(clean_deck_label(n_other))
+        handlers[clean_deck_act] = host.clean_deck_against_others
+        return True
 
     def _show_similar(self, entry: MusicEntry, wishlist_only: bool = False,
                       fresh_only: bool = False, slot=(None, None)):
         """`slot` is the clicked row's (dance, round): with both set, the window
         offers 📜 narrowing to what past competitions played in that round."""
-        lib = self._suggester.lib if self._suggester else None
+        lib = self.suggester.lib if self.suggester else None
         if lib is None:
             return
         results = lib.similar_tracks(entry, n=100, same_dance=True, min_display=0.5)
         if not results:
-            QMessageBox.information(
+            ask.inform(
                 self, "Similar Tracks",
                 "No similar tracks found (audio features may be missing)."
             )
@@ -573,9 +637,9 @@ class TableMenuMixin(PlaylistTableHost):
         history_cb = ((lambda: self._round_history_keys(dance, round_name))
                       if dance and round_name else None)
         dlg = SimilarTracksDialog(entry, results, self,
-                                  play_cb=self.host.preview_cb() or self._play_cb,
-                                  lib=lib, cache=self._cache,
-                                  seek_cb=self.host.preview_seek_cb() or self._seek_cb,
+                                  play_cb=self.host.preview_cb() or self.play_cb,
+                                  lib=lib, cache=self.cache,
+                                  seek_cb=self.host.preview_seek_cb() or self.seek_cb,
                                   wishlist_paths=wl_paths, wishlist_only=wishlist_only,
                                   fresh_only=fresh_only, round_history_cb=history_cb,
                                   round_name=round_name)
@@ -589,8 +653,8 @@ class TableMenuMixin(PlaylistTableHost):
                 return d is not None and d.isVisible()
             except RuntimeError:
                 return False
-        self._similar_dlgs = [d for d in getattr(self, "_similar_dlgs", []) if _alive(d)]
-        self._similar_dlgs.append(dlg)
+        self.similar_dlgs = [d for d in getattr(self, "similar_dlgs", []) if _alive(d)]
+        self.similar_dlgs.append(dlg)
         dlg.show()
         dlg.raise_()
 
@@ -603,14 +667,14 @@ class TableMenuMixin(PlaylistTableHost):
         each one's source-list labels by id(entry), and this deck's identity the
         callers rank by. None when the deck has no such round or no library."""
         from planner.event.competition import category_compatible, class_compatible, comp_categories, comp_type_tokens
-        lib = self._suggester.lib if self._suggester else None
-        if lib is None or not self._playlist:
+        lib = self.suggester.lib if self.suggester else None
+        if lib is None or not self.playlist:
             return None
-        rounds_in_order = list(self._playlist.keys())
+        rounds_in_order = list(self.playlist.keys())
         if round_name not in rounds_in_order:
             return None
         round_idx = rounds_in_order.index(round_name)
-        schedule_heats = [len(self._playlist[r]) for r in rounds_in_order]
+        schedule_heats = [len(self.playlist[r]) for r in rounds_in_order]
         num_dances = len(self.current_dances()) or 1
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
@@ -625,7 +689,7 @@ class TableMenuMixin(PlaylistTableHost):
         # tokens (WDSF / category / level), parsed from its name and configured class.
         deck_name = self.host.deck_name()
         deck_types = comp_type_tokens(deck_name)
-        deck_class = "S" if "WDSF" in deck_types else (self._dance_class or None)
+        deck_class = "S" if "WDSF" in deck_types else (self.dance_class or None)
         deck_cats = comp_categories(deck_name)
 
         # Keep only this-dance tracks whose source lists FOR THIS ROUND include a
@@ -673,7 +737,7 @@ class TableMenuMixin(PlaylistTableHost):
         matched, labels_of, deck_class, deck_types = hist
         dn = dance_name(dance, dance)
         if not matched:
-            QMessageBox.information(
+            ask.inform(
                 self, "Find planned before",
                 i18n.t("No past competition plans found for %s in %s.") % (dn, round_name))
             return
@@ -702,8 +766,8 @@ class TableMenuMixin(PlaylistTableHost):
         results = [(_best_class(e), replace(e, replay_sources=labels_of[id(e)]))
                    for e in matched]
         dlg = SimilarTracksDialog(
-            None, results, self, play_cb=self.host.preview_cb() or self._play_cb,
-            seek_cb=self.host.preview_seek_cb() or self._seek_cb, history_title=f"📜  Planned before · {dn} · {round_name}")
+            None, results, self, play_cb=self.host.preview_cb() or self.play_cb,
+            seek_cb=self.host.preview_seek_cb() or self.seek_cb, history_title=f"📜  Planned before · {dn} · {round_name}")
         dlg.setModal(False)
         dlg.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
 
@@ -712,7 +776,7 @@ class TableMenuMixin(PlaylistTableHost):
                 return d is not None and d.isVisible()
             except RuntimeError:
                 return False
-        self._similar_dlgs = [d for d in getattr(self, "_similar_dlgs", []) if _alive(d)]
-        self._similar_dlgs.append(dlg)
+        self.similar_dlgs = [d for d in getattr(self, "similar_dlgs", []) if _alive(d)]
+        self.similar_dlgs.append(dlg)
         dlg.show()
         dlg.raise_()

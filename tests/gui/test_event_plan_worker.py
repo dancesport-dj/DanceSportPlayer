@@ -94,8 +94,7 @@ class EventPlanWorkerTest(EventFixture, unittest.TestCase):
         self.run_worker(self.worker(profiles=["variety"], ask_ai=False))
         first = self.got["result"]
         model = FakeModel(lambda i, user: ([], {}))
-        again = EventPlanWorker(None, [], [], variants=first.variants,
-                                cands_list=self.got["cands"], only=[1], ask=model)
+        again = EventPlanWorker.ask_again(first.variants, self.got["cands"], [1], ask=model)
         self.run_worker(again)
         self.assertEqual(len(model.calls), 1)
         self.assertIn("SEN I S", model.calls[0][1])

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for planner.playlist.m3u.numbered_folder_m3u — the 🧳 USB-export copy step.
+"""Tests for planner.playlist.m3u_bundle.numbered_folder_m3u — the 🧳 USB-export copy step.
 
 Run:  py -m unittest tests.planner.playlist.test_bundle_m3u -v
 
@@ -17,7 +17,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from planner.playlist.m3u import m3u_track_sizes, numbered_folder_m3u
+from planner.playlist.m3u_bundle import m3u_track_sizes, numbered_folder_m3u
 
 
 class NumberedFolderM3uTest(unittest.TestCase):
@@ -137,7 +137,7 @@ class NumberedFolderM3uTest(unittest.TestCase):
         there = SimpleNamespace(parent=PurePosixPath(str(self.folder).upper()),
                                 name="0_0_1 - Song.mp3", stem="0_0_1 - Song",
                                 suffix=".mp3", is_file=lambda: True)
-        with mock.patch("planner.playlist.m3u._bundle_source", return_value=there),                 mock.patch("shutil.copy2") as copy:
+        with mock.patch("planner.playlist.m3u_bundle._bundle_source", return_value=there),                 mock.patch("shutil.copy2") as copy:
             copied, missing = numbered_folder_m3u(m3u)
         copy.assert_not_called()
         self.assertEqual(copied, [there])
@@ -258,6 +258,19 @@ class NumberedFolderM3uTest(unittest.TestCase):
             copied, missing = numbered_folder_m3u(m3u)
         self.assertEqual(missing, 1)
         self.assertEqual(len(copied), 1)
+
+    def test_a_line_that_names_no_audio_file_is_not_copied(self):
+        """Review 2026-11-29: a foreign list could name any file the desk can
+        read ("..\\..\\Documents\\keys.txt"), and the bundle copied it onto
+        the stick that leaves the building."""
+        secret = self._mp3("private/keys.txt", b"secret")
+        a = self._mp3("cha/Song A (CC 30).mp3")
+        m3u = self._m3u("comp.m3u", [str(secret), str(a)])
+        copied, missing = numbered_folder_m3u(m3u)
+        self.assertEqual(missing, 1)
+        self.assertEqual([p.suffix for p in copied], [".mp3"])
+        self.assertEqual([p.suffix for p in self.folder.iterdir() if p.suffix != ".m3u"],
+                         [".mp3"])
 
     def test_a_network_line_in_a_foreign_list_is_never_touched(self):
         """A UNC line makes Windows open an SMB session (the NTLM hash goes to

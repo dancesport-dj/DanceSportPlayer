@@ -28,9 +28,9 @@ def _rumba(name: str) -> MusicEntry:
                       title=name, dance="RB", bpm=25)
 
 
-_SOURCE = _rumba("Source Song")
-_WISHED = _rumba("Wished Song")
-_OTHER = _rumba("Other Song")
+SOURCE = _rumba("Source Song")
+WISHED = _rumba("Wished Song")
+OTHER = _rumba("Other Song")
 
 
 class WishlistOnlyTest(unittest.TestCase):
@@ -51,20 +51,20 @@ class WishlistOnlyTest(unittest.TestCase):
         self.assertEqual(self.raised, [])
 
     def test_it_opens_ticked_and_shows_only_the_wishlist(self):
-        dlg = SimilarTracksDialog(_SOURCE, [(0.9, _OTHER), (0.8, _WISHED)],
-                                  wishlist_paths=[str(_WISHED.path)],
+        dlg = SimilarTracksDialog(SOURCE, [(0.9, OTHER), (0.8, WISHED)],
+                                  wishlist_paths=[str(WISHED.path)],
                                   wishlist_only=True)
         self.addCleanup(reap_widget, dlg)
-        self.assertTrue(dlg._wishlist_chk.isChecked())
-        self.assertEqual(dlg._row_entries, [_WISHED])
+        self.assertTrue(dlg.wishlist_chk.isChecked())
+        self.assertEqual(dlg.row_entries, [WISHED])
 
     def test_unticking_shows_everything_again(self):
-        dlg = SimilarTracksDialog(_SOURCE, [(0.9, _OTHER), (0.8, _WISHED)],
-                                  wishlist_paths=[str(_WISHED.path)],
+        dlg = SimilarTracksDialog(SOURCE, [(0.9, OTHER), (0.8, WISHED)],
+                                  wishlist_paths=[str(WISHED.path)],
                                   wishlist_only=True)
         self.addCleanup(reap_widget, dlg)
-        dlg._wishlist_chk.setChecked(False)
-        self.assertEqual(dlg._row_entries, [_OTHER, _WISHED])
+        dlg.wishlist_chk.setChecked(False)
+        self.assertEqual(dlg.row_entries, [OTHER, WISHED])
 
 
 if __name__ == "__main__":

@@ -31,7 +31,7 @@ from planner.music import drives
 from planner.music.drives import DriveWatch, drive_of, missing_among, warning
 from tests.qt_test_support import reap_widget
 
-_app = QApplication.instance() or QApplication(sys.argv)
+app = QApplication.instance() or QApplication(sys.argv)
 
 STICK = r"F:\tanzcds\lateincd\cc31.mp3"
 LOCAL = r"C:\music\lw29.mp3"
@@ -176,7 +176,7 @@ class _Table:
     def __init__(self, paths):
         self.rows = [_Meta(p) for p in paths]
         self.refreshed = []
-        self._row_meta = SimpleNamespace(numbered=lambda: list(enumerate(self.rows)))
+        self.row_meta = SimpleNamespace(numbered=lambda: list(enumerate(self.rows)))
 
     def refresh_paths(self, paths):
         self.refreshed.append(set(paths))
@@ -201,10 +201,11 @@ class _Win(DriveWatchMixin, QMainWindow):
         super().__init__()
         me: Any = self
         me._deckset = SimpleNamespace(all_tables=tables)
-        me._cartwall = wall
+        me.cartwall = wall
         me._settings = settings
+        self._create_drive_hub()
         self._init_drive_watch()
-        self._drive_hub.timer.stop()    # the test ticks by hand
+        self.drive_hub.timer.stop()    # the test ticks by hand
 
 
 class WindowTest(unittest.TestCase):
@@ -231,7 +232,7 @@ class WindowTest(unittest.TestCase):
 
     def tick(self):
         self.win._drive_tick()
-        probe = self.win._drive_hub.probe
+        probe = self.win.drive_hub.probe
         assert probe is not None
         probe.join(5)
         QApplication.processEvents()
@@ -246,6 +247,17 @@ class WindowTest(unittest.TestCase):
         self.assertEqual(len(self.toasts), 1)
         self.assertEqual(self.win.statusBar().currentMessage(), self.toasts[0])
         self.assertEqual(self.red, [True])
+
+    def test_the_repaint_reads_what_the_look_saw(self):
+        # Review P9: the rows repainted after a look read its answer, instead
+        # of searching every drive for the gone title again on the GUI thread.
+        seen_at_repaint = []
+        self.table.refresh_paths = lambda _paths: seen_at_repaint.append(
+            dict(self.win.drive_hub.files_seen))
+        self.tick()
+        self.track.unlink()
+        self.tick()
+        self.assertEqual(seen_at_repaint, [{str(self.track): False, str(self.pad): True}])
 
     def test_a_pad_found_under_the_search_folders_is_not_gone(self):
         self.tick()
@@ -288,7 +300,7 @@ class WindowTest(unittest.TestCase):
         self.assertEqual(self.red, [True, False])
 
     def test_a_slow_look_is_not_stacked(self):
-        hub = self.win._drive_hub
+        hub = self.win.drive_hub
         hub.probe = SimpleNamespace(is_alive=lambda: True)  # pyright: ignore[reportAttributeAccessIssue]
         self.win._drive_tick()
         self.assertIsInstance(hub.probe, SimpleNamespace)
@@ -296,7 +308,7 @@ class WindowTest(unittest.TestCase):
     def test_a_drive_change_from_windows_looks_at_once(self):
         """WM_DEVICECHANGE: a stick in or out, a letter remapped — looked at
         in a second, not on the next 10 s tick."""
-        hub = self.win._drive_hub
+        hub = self.win.drive_hub
         hub.soon.stop()
         fields = {1: (0, 0x0219, 0x8000), 2: (0, 0x0219, 0x0007), 3: (0, 0x0200, 0x8000)}
         flt = main_drives._DeviceFilter(hub.soon.start, fields.get)
@@ -309,9 +321,9 @@ class WindowTest(unittest.TestCase):
         self.assertLess(hub.soon.interval(), main_drives.DRIVE_CHECK_MS)
 
     def test_closing_stops_the_watch(self):
-        self.win._drive_hub.timer.start()
+        self.win.drive_hub.timer.start()
         self.win._drive_watch_shutdown()
-        self.assertFalse(self.win._drive_hub.timer.isActive())
+        self.assertFalse(self.win.drive_hub.timer.isActive())
 
     def test_a_window_without_the_watch_closes_too(self):
         # The quit tests build a bare window that never ran _init_drive_watch.

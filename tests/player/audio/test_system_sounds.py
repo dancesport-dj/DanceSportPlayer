@@ -12,11 +12,15 @@ app is gone — or turning back on a switch the operator had turned off by hand.
 import os
 import tempfile
 import unittest
+from types import SimpleNamespace
 from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_syssnd_"))
+
+from PySide6.QtCore import QObject, Signal
+from PySide6.QtMultimedia import QMediaPlayer
 
 from player.audio import system_sounds
 from player.audio.audio_device import AudioDevice
@@ -123,6 +127,27 @@ class WindowsTest(unittest.TestCase):
         SystemSoundGuard(WindowsBackend(w)).restore_leftover(["dev2"])
         self.assertEqual(w.muted, {1: True, 2: False})
         self.assertEqual(w.live, set())
+
+    def test_a_device_unplugged_before_the_restore_is_lifted_once_back(self):
+        """F15: the PA's USB interface is pulled before Playing mode ends.
+        Windows keeps its mute, so the mute stays ours to lift."""
+        w = _FakeWin32([False, False])
+        guard = SystemSoundGuard(WindowsBackend(w))
+        guard.hold(True)
+        del w.muted[2]              # unplugged
+        self.assertTrue(guard.hold(False))
+        self.assertEqual(guard.record, ["dev2"], "persisted for a restart")
+        w.muted[2] = True           # plugged back in, still muted
+        guard.hold(True)
+        guard.hold(False)
+        self.assertEqual(w.muted, {1: False, 2: False})
+        self.assertIsNone(guard.record)
+
+    def test_crash_repair_keeps_what_it_could_not_reach(self):
+        w = _FakeWin32([True])
+        guard = SystemSoundGuard(WindowsBackend(w))
+        self.assertEqual(guard.restore_leftover(["dev1", "dev2"]), ["dev2"])
+        self.assertEqual(w.muted, {1: False})
 
     def test_crash_repair_of_an_old_count_record_unmutes_all(self):
         """Settings written before the ids were kept hold only a count."""
@@ -256,7 +281,7 @@ class _Desk:
         self.device.busy = lambda: self.busy
 
 
-@mock.patch("player.audio.audio_device.save_settings")
+@mock.patch("player.audio.audio_device.save_settings_now")
 class DeskTest(unittest.TestCase):
 
     def test_settings_that_are_not_there_yet_do_not_break_the_mode_switch(self, _save):
@@ -309,8 +334,59 @@ class DeskTest(unittest.TestCase):
         desk.device.watch_system_sounds()
         self.assertEqual(save.call_count, 1)
 
+    def test_a_preview_with_nothing_of_ours_muted_writes_no_settings(self, save):
+        """REVIEW 2026-12-07: every preview start and stop in Planning wrote
+        the settings, even when the record to keep was None both times."""
+        desk = _Desk(_FakeWin32([True]), busy=True)
+        desk.device.watch_system_sounds()
+        desk.busy = False
+        desk.device.watch_system_sounds()
+        self.assertNotIn("system_sounds_muted", desk.settings)
+        self.assertEqual(save.call_count, 0)
 
-@mock.patch("player.audio.audio_device.save_settings", return_value=False)
+
+class _FakePlayer(QObject):
+    """A QMediaPlayer's state and its signal, without a sound card."""
+
+    playbackStateChanged = Signal(object)
+
+    def __init__(self):
+        super().__init__()
+        self.state = QMediaPlayer.PlaybackState.StoppedState
+
+    def playbackState(self):
+        return self.state
+
+    def set_state(self, state):
+        self.state = state
+        self.playbackStateChanged.emit(state)
+
+
+@mock.patch("player.audio.audio_device.save_settings_now")
+class PreListenTest(unittest.TestCase):
+    """F65: the pre-listen can run on a channel pair of the PA's own card, so
+    a ding while it plays in Planning goes out over the hall too."""
+
+    def test_a_pre_listen_in_planning_mutes_and_its_end_lifts_it(self, _save):
+        w = _FakeWin32([False])
+        cue = SimpleNamespace(media_player=_FakePlayer())
+        device = AudioDevice(
+            None, None,
+            mix=SimpleNamespace(duck_reasons=set()),
+            settings=dict,
+            cart_voices=lambda: None,
+            is_playing_mode=lambda: False,
+            apply_volume=lambda: None,
+            system_sounds=SystemSoundGuard(WindowsBackend(w)),
+            cue=cue)
+        device.player = _FakePlayer()
+        cue.media_player.set_state(QMediaPlayer.PlaybackState.PlayingState)
+        self.assertTrue(w.muted[1])
+        cue.media_player.set_state(QMediaPlayer.PlaybackState.StoppedState)
+        self.assertFalse(w.muted[1])
+
+
+@mock.patch("player.audio.audio_device.save_settings_now", return_value=False)
 class UnrecordedMuteTest(unittest.TestCase):
     """The OS keeps a mute after we are gone, so one the settings could not
     record is one a crash would leave in place for good."""

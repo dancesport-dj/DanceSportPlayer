@@ -38,17 +38,17 @@ class UnplannedPathCaseTest(unittest.TestCase):
     def test_a_planned_track_with_capitals_in_its_path_is_hidden(self):
         planned = SimpleNamespace(path=Path(r"F:\My Music\Tanzcds\Moon River (LW 29).mp3"))
         other = SimpleNamespace(path=Path(r"F:\My Music\Tanzcds\Fly Me (QS 50).mp3"))
-        deck = SimpleNamespace(_row_meta=SimpleNamespace(entries=lambda: [planned]))
+        deck = SimpleNamespace(row_meta=SimpleNamespace(entries=lambda: [planned]))
         browser = mock.Mock()
         browser.unplanned_active.return_value = True
         win = SimpleNamespace(
-            _library=SimpleNamespace(
+            library=SimpleNamespace(
                 cache=None, lib=SimpleNamespace(entries=[planned, other]), global_lib=None),
-            _lib_browser=browser,
+            lib_browser=browser,
             _visible_deck_tables=lambda: [deck],
-            _planned_source_tables=lambda: [deck])
-        win._deck_dedup_index = functools.partial(
-            DuplicateCheckMixin._deck_dedup_index, win)
+            planned_source_tables=lambda: [deck])
+        win.deck_dedup_index = functools.partial(
+            DuplicateCheckMixin.deck_dedup_index, win)
 
         DeckLayoutMixin._refresh_library_planned_filter(win)
 
@@ -68,26 +68,26 @@ class UnplannedPathCaseTest(unittest.TestCase):
                              title="Moon River", dance="LW")
         other = MusicEntry(path=Path(r"F:\My Music\Tanzcds\Fly Me (QS 50).mp3"),
                            title="Fly Me", dance="QS")
-        deck = SimpleNamespace(_row_meta=SimpleNamespace(entries=lambda: [planned]))
+        deck = SimpleNamespace(row_meta=SimpleNamespace(entries=lambda: [planned]))
         browser = LibraryBrowser()
         self.addCleanup(reap_widget, browser)
         browser.set_entries([])
         browser.set_whole_entries([planned, other])
         win: Any = SimpleNamespace(
-            _library=SimpleNamespace(cache=None, lib=SimpleNamespace(entries=[]),
+            library=SimpleNamespace(cache=None, lib=SimpleNamespace(entries=[]),
                                      global_lib=None),
-            _lib_browser=browser,
+            lib_browser=browser,
             _visible_deck_tables=lambda: [deck],
-            _planned_source_tables=lambda: [deck])
-        win._deck_dedup_index = functools.partial(
-            DuplicateCheckMixin._deck_dedup_index, win)
-        browser._unplanned_chk.blockSignals(True)
-        browser._unplanned_chk.setChecked(True)
-        browser._unplanned_chk.blockSignals(False)
+            planned_source_tables=lambda: [deck])
+        win.deck_dedup_index = functools.partial(
+            DuplicateCheckMixin.deck_dedup_index, win)
+        browser.unplanned_chk.blockSignals(True)
+        browser.unplanned_chk.setChecked(True)
+        browser.unplanned_chk.blockSignals(False)
 
         DeckLayoutMixin._refresh_library_planned_filter(win)
 
-        self.assertEqual([e.title for e in browser._shown], ["Fly Me"])
+        self.assertEqual([e.title for e in browser.shown], ["Fly Me"])
 
     def test_a_copy_of_a_planned_track_in_the_whole_library_is_hidden(self):
         """The favorites are matched by content too, so a copy of a planned
@@ -105,27 +105,27 @@ class UnplannedPathCaseTest(unittest.TestCase):
                str(other.path): "fp-fly"}
         cache = SimpleNamespace(fingerprint=lambda p: fps.get(str(p)),
                                 recorded_fingerprint=lambda p: fps.get(str(p)))
-        deck = SimpleNamespace(_row_meta=SimpleNamespace(entries=lambda: [on_deck]))
+        deck = SimpleNamespace(row_meta=SimpleNamespace(entries=lambda: [on_deck]))
         browser = LibraryBrowser()
         self.addCleanup(reap_widget, browser)
         browser.set_entries([on_deck])
-        browser._unplanned_chk.blockSignals(True)
-        browser._unplanned_chk.setChecked(True)
-        browser._unplanned_chk.blockSignals(False)
+        browser.unplanned_chk.blockSignals(True)
+        browser.unplanned_chk.setChecked(True)
+        browser.unplanned_chk.blockSignals(False)
         win: Any = SimpleNamespace(
-            _library=SimpleNamespace(cache=cache, lib=SimpleNamespace(entries=[on_deck]),
+            library=SimpleNamespace(cache=cache, lib=SimpleNamespace(entries=[on_deck]),
                                      global_lib=SimpleNamespace(entries=[copy, other])),
-            _lib_browser=browser,
+            lib_browser=browser,
             _visible_deck_tables=lambda: [deck],
-            _planned_source_tables=lambda: [deck])
-        win._deck_dedup_index = functools.partial(
-            DuplicateCheckMixin._deck_dedup_index, win)
+            planned_source_tables=lambda: [deck])
+        win.deck_dedup_index = functools.partial(
+            DuplicateCheckMixin.deck_dedup_index, win)
         browser.unplannedToggled.connect(
             lambda on: DeckLayoutMixin._refresh_library_planned_filter(win))
 
         browser.set_whole_entries([copy, other])
 
-        self.assertEqual([e.title for e in browser._shown], ["Fly Me"])
+        self.assertEqual([e.title for e in browser.shown], ["Fly Me"])
 
 
 if __name__ == "__main__":

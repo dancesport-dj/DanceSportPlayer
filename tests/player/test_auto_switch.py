@@ -33,6 +33,7 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 from PySide6.QtWidgets import QApplication
 
 from gui.decks.deck_set import DeckSet
+from planner.playing.play_sets import PlaySet
 from player.widgets.play_mode_panel import PlayModePanel
 from player.window.main_player import PlayerControlMixin
 
@@ -41,7 +42,7 @@ class _Table:
     """Only what a corner switch's write-back touches."""
 
     def __init__(self):
-        self._play_vals = None
+        self.play_vals = None
 
     def refresh_advance_toggle(self):
         pass
@@ -51,7 +52,7 @@ class _Desk(PlayerControlMixin):
     """A MainWindow as far as the corner switch reaches into one."""
 
     def __init__(self, panel):
-        self._play_panel = panel
+        self.play_panel = panel
         self._deckset = DeckSet()
         self._deckset.all_tables = ()
 
@@ -125,7 +126,7 @@ class AutoSwitchTest(unittest.TestCase):
         """A stored play set carries both switches. Applying one is not a
         click on Auto, so its announce value stands as stored."""
         p = self.panel(announce=True)
-        p.apply_play_set(secs=0, advance=False, pause_off=False, announce=True)
+        p.apply_play_set(PlaySet(secs=0, advance=False, pause_off=False, announce=True))
         self.assertFalse(p.advance_check.isChecked())
         self.assertTrue(p.announce_check.isChecked(),
                         "applying a play set was treated as a click on Auto")

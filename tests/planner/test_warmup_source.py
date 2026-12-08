@@ -25,6 +25,7 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 
 from gui.decks.deck_set import DeckSet
 from gui.window import main_generate as gen
+from gui.window import main_warmup as warm
 from gui.window.main_dupes import DuplicateCheckMixin
 from planner.models import MusicEntry
 
@@ -71,7 +72,7 @@ class _Win:
     """The MainWindow reduced to what `_generate_warmup` reads."""
 
     def __init__(self, entries, opts, planned=()):
-        self._library = SimpleNamespace(
+        self.library = SimpleNamespace(
             lib=type("L", (), {"entries": entries,
                                "title_twins": lambda _self: {}})(),
             # A loaded global repository that must stay out of the result.
@@ -80,22 +81,22 @@ class _Win:
             cache=None)
         self._deckset = DeckSet()
         self._deckset.wishlists = []
-        self._opts = opts
+        self.opts = opts
         self._settings = {"library_dir": "C:/lib"}
-        self._planned = list(planned)
+        self.planned = list(planned)
 
     _generate_warmup = gen.GenerateMixin._generate_warmup
-    _deck_dedup_index = DuplicateCheckMixin._deck_dedup_index
+    deck_dedup_index = DuplicateCheckMixin.deck_dedup_index
 
     def _ask_warmup_options(self):
-        return self._opts
+        return self.opts
 
     def _visible_deck_tables(self):
         # One open deck holding the planned tracks.
-        meta = type("M", (), {"entries": lambda _s: list(self._planned)})()
-        return [type("D", (), {"_row_meta": meta})()]
+        meta = type("M", (), {"entries": lambda _s: list(self.planned)})()
+        return [type("D", (), {"row_meta": meta})()]
 
-    def _planned_source_tables(self):
+    def planned_source_tables(self):
         return self._visible_deck_tables()
 
     def statusBar(self):
@@ -109,27 +110,27 @@ class _Win:
         pass
 
 
-_PARTY = {"source": "library", "unused_only": False, "mode": "etds",
+PARTY = {"source": "library", "unused_only": False, "mode": "etds",
           "etds": {}, "m3u_path": ""}
 
 
 class WarmupSourceTest(unittest.TestCase):
 
     def setUp(self):
-        self._real_builder = gen.WarmupBuilder
-        self._real_busy = gen.BusyDialog
-        gen.WarmupBuilder = _FakeBuilder
-        gen.BusyDialog = _FakeBusy
+        self.real_builder = warm.WarmupBuilder
+        self.real_busy = warm.BusyDialog
+        warm.WarmupBuilder = _FakeBuilder
+        warm.BusyDialog = _FakeBusy
         _FakeBuilder.last = None
         self.addCleanup(self._restore)
 
     def _restore(self):
-        gen.WarmupBuilder = self._real_builder
-        gen.BusyDialog = self._real_busy
+        warm.WarmupBuilder = self.real_builder
+        warm.BusyDialog = self.real_busy
 
     @staticmethod
     def _run(entries, opts=None, planned=()):
-        _Win(entries, dict(opts or _PARTY), planned)._generate_warmup()
+        _Win(entries, dict(opts or PARTY), planned)._generate_warmup()
         return [e.title for e in (_FakeBuilder.last or [])]
 
     def test_the_pool_is_the_favorites_library(self):
@@ -165,18 +166,18 @@ class WarmupSourceTest(unittest.TestCase):
         with no fingerprint on record the path is all there is to go on."""
         planned = _entry("SA 1")
         got = self._run([planned, _entry("SA 2")],
-                        dict(_PARTY, unused_only=True), planned=[planned])
+                        dict(PARTY, unused_only=True), planned=[planned])
         self.assertEqual(got, ["SA 2"])
 
     def test_skip_greyed_also_applies_to_the_chosen_folders(self):
         planned = _entry("SA 1")
-        opts = dict(_PARTY, source="folders", unused_only=True,
+        opts = dict(PARTY, source="folders", unused_only=True,
                     folders=["lateincd/SA"])
         got = self._run([planned, _entry("SA 2")], opts, planned=[planned])
         self.assertEqual(got, ["SA 2"])
 
     def test_the_folders_source_keeps_to_the_chosen_folders(self):
-        opts = dict(_PARTY, source="folders", folders=["lateincd/SA"])
+        opts = dict(PARTY, source="folders", folders=["lateincd/SA"])
         got = self._run([_entry("SA 1"), _entry("Rumba 1", "lateincd/RU")],
                         opts)
         self.assertEqual(got, ["SA 1"])

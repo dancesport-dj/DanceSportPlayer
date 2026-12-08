@@ -14,7 +14,7 @@ from player.audio.mix import OutputMix
 from player.window.main_audio import AudioLevelMixin
 
 
-def _db(factor: float) -> float:
+def db(factor: float) -> float:
     return round(20 * math.log10(factor), 1)
 
 
@@ -26,10 +26,10 @@ class HeardGainTest(unittest.TestCase):
         return mix
 
     def test_a_boost_stops_where_the_fader_meets_full_scale(self):
-        self.assertEqual(_db(self.mix(0.8, 2.0).heard_gain()), 1.9)
+        self.assertEqual(db(self.mix(0.8, 2.0).heard_gain()), 1.9)
 
     def test_a_boost_with_room_under_the_fader_is_heard_whole(self):
-        self.assertEqual(_db(self.mix(0.5, 2.0).heard_gain()), 6.0)
+        self.assertEqual(db(self.mix(0.5, 2.0).heard_gain()), 6.0)
 
     def test_a_cut_is_never_clamped(self):
         self.assertEqual(self.mix(1.0, 0.5).heard_gain(), 0.5)
@@ -56,10 +56,10 @@ class _Desk(AudioLevelMixin):
         self._mix = OutputMix(base=0.5)
         self._mix.load_gain(2.0)
         self._big_player = _Card()
-        self._preview = None
+        self.preview = None
         self._cue_player = lambda: None
         self._playback = type("P", (), {"path": Path("x.mp3")})()
-        self._vol_save_timer = type("T", (), {"start": lambda _s: None})()
+        self.vol_save_timer = type("T", (), {"start": lambda _s: None})()
 
     def _apply_volume(self):
         pass

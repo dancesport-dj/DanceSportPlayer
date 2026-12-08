@@ -41,13 +41,13 @@ class _Desk:
         self._between = BetweenDances()
         self._between.pending = ("table", 4, Path(r"C:\music\TG.mp3"))
         self._between.advance_at = time.monotonic() + 60.0
-        self._announcer = mock.Mock()
-        self._cart_voices = mock.Mock()
-        self._values = {"announce": announce}
+        self.announcer = mock.Mock()
+        self.cart_voices = mock.Mock()
+        self.values = {"announce": announce}
         self.calls = []
 
     def _pending_announces(self):
-        return self._values["announce"]
+        return self.values["announce"]
 
     def _deck_advance(self, table):
         return True
@@ -76,17 +76,18 @@ class NextDanceKeepsTheCallTest(unittest.TestCase):
         desk._on_player_next()
         self.assertEqual(desk.calls, ["announce"],
                          "spoken now; the title waits for the tick")
-        desk._announcer.stop.assert_not_called()
+        desk.announcer.stop.assert_not_called()
         self.assertLessEqual(desk.left(), 0.05, "no 3 s of pause left")
 
     def test_the_pause_music_fades_out_for_the_call(self):
         desk = _Desk()
         desk._on_player_next()
-        desk._cart_voices.set_music_playing.assert_called_once_with(True)
+        desk.cart_voices.set_music_playing.assert_called_once_with(
+            True, reason="announcement of the next dance")
 
     def test_a_wall_without_voices_still_calls(self):
         desk = _Desk()
-        desk._cart_voices = None
+        desk.cart_voices = None
         desk._on_player_next()
         self.assertEqual(desk.calls, ["announce"])
 
@@ -103,8 +104,8 @@ class NextDanceKeepsTheCallTest(unittest.TestCase):
         desk._between.announced = True
         desk._on_player_next()
         self.assertEqual(desk.calls, ["advance"])
-        desk._announcer.stop.assert_called_once()
-        desk._cart_voices.set_music_playing.assert_not_called()
+        desk.announcer.stop.assert_called_once()
+        desk.cart_voices.set_music_playing.assert_not_called()
 
     def test_without_announcements_it_goes_on_at_once(self):
         desk = _Desk(announce=False)

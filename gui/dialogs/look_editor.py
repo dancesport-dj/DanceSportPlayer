@@ -148,7 +148,7 @@ class LookPreview(QFrame):
     a picture of the main window."""
 
     # Invented on purpose: a preview must not advertise real songs.
-    _SONGS = ((1, "Orchestra Nova", "Evening Waltz", "29"),
+    SONGS = ((1, "Orchestra Nova", "Evening Waltz", "29"),
               (2, "The Ballroom Set", "Silver Lights", "28"),
               (1, "Café Quartet", "Midnight Tango", "32"))
 
@@ -160,10 +160,10 @@ class LookPreview(QFrame):
         lay.setSpacing(8)
 
         strips = QHBoxLayout()
-        self._strip_on = QLabel("A  ·  Playlist 1")
-        self._strip_off = QLabel("B  ·  Playlist 2")
-        strips.addWidget(self._strip_on)
-        strips.addWidget(self._strip_off)
+        self.strip_on = QLabel("A  ·  Playlist 1")
+        self.strip_off = QLabel("B  ·  Playlist 2")
+        strips.addWidget(self.strip_on)
+        strips.addWidget(self.strip_off)
         strips.addStretch()
         lay.addLayout(strips)
 
@@ -174,27 +174,27 @@ class LookPreview(QFrame):
         tabs.setExpanding(False)
         lay.addWidget(tabs)
 
-        self._table = QTableWidget(2 + len(self._SONGS), 4)
-        self._table.setHorizontalHeaderLabels(["Group", "Artist", "Title", "BPM"])
-        self._table.verticalHeader().setVisible(False)
-        self._table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self._table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self._table.setAlternatingRowColors(True)
-        self._table.setShowGrid(False)
-        self._table.horizontalHeader().setStretchLastSection(True)
-        self._table.setSpan(0, 0, 1, 4)
-        self._table.setSpan(1, 0, 1, 4)
-        self._table.setItem(0, 0, QTableWidgetItem(
+        self.table = QTableWidget(2 + len(self.SONGS), 4)
+        self.table.setHorizontalHeaderLabels(["Group", "Artist", "Title", "BPM"])
+        self.table.verticalHeader().setVisible(False)
+        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.table.setAlternatingRowColors(True)
+        self.table.setShowGrid(False)
+        self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.setSpan(0, 0, 1, 4)
+        self.table.setSpan(1, 0, 1, 4)
+        self.table.setItem(0, 0, QTableWidgetItem(
             i18n.t("▼  PRELIMINARY ROUND  (2 heats)")))
-        self._table.setItem(1, 0, QTableWidgetItem(i18n.t("▼  Slow Waltz")))
-        for row, (heat, *cells) in enumerate(self._SONGS, start=2):
-            self._table.setItem(row, 0, QTableWidgetItem(i18n.t("Heat %d") % heat))
+        self.table.setItem(1, 0, QTableWidgetItem(i18n.t("▼  Slow Waltz")))
+        for row, (heat, *cells) in enumerate(self.SONGS, start=2):
+            self.table.setItem(row, 0, QTableWidgetItem(i18n.t("Heat %d") % heat))
             for col, text in enumerate(cells, start=1):
-                self._table.setItem(row, col, QTableWidgetItem(text))
-        self._table.resizeColumnsToContents()
-        self._table.selectRow(3)
+                self.table.setItem(row, col, QTableWidgetItem(text))
+        self.table.resizeColumnsToContents()
+        self.table.selectRow(3)
         self._fit_table()
-        lay.addWidget(self._table)
+        lay.addWidget(self.table)
 
         buttons = QHBoxLayout()
         buttons.addWidget(QPushButton("Button"))
@@ -226,8 +226,8 @@ class LookPreview(QFrame):
         slider = QSlider(Qt.Orientation.Horizontal)
         slider.setValue(60)
         lay.addWidget(slider)
-        self._dim = QLabel("Dim text: a hint, a placeholder.")
-        lay.addWidget(self._dim)
+        self.dim = QLabel("Dim text: a hint, a placeholder.")
+        lay.addWidget(self.dim)
         lay.addStretch()
 
     def set_look(self, look: looks.Look) -> None:
@@ -245,13 +245,13 @@ class LookPreview(QFrame):
               f" border: 1px solid {t.border}; border-radius: {t.radius}px; }}"
               f"\n#lookPreview QLabel {{ background: transparent; }}")
         parts = looks.parts(look)
-        theme.set_stylesheet_unthemed(self._strip_on, parts["deck_active"])
-        theme.set_stylesheet_unthemed(self._strip_off, parts["deck_idle"])
-        theme.set_stylesheet_unthemed(self._dim, f"color:{t.text_dim};")
+        theme.set_stylesheet_unthemed(self.strip_on, parts["deck_active"])
+        theme.set_stylesheet_unthemed(self.strip_off, parts["deck_idle"])
+        theme.set_stylesheet_unthemed(self.dim, f"color:{t.text_dim};")
         colors = looks.shared_colors(look)
         for row, (ground, ink) in ((0, ("C_ROUND_BG", "C_ROUND_FG")),
                                    (1, ("C_DANCE_BG", "C_DANCE_FG"))):
-            item = self._table.item(row, 0)
+            item = self.table.item(row, 0)
             if item is None:
                 continue
             item.setBackground(QColor(colors[ground]))
@@ -259,12 +259,12 @@ class LookPreview(QFrame):
             font = item.font()
             font.setBold(True)
             item.setFont(font)
-        self._table.resizeColumnsToContents()
+        self.table.resizeColumnsToContents()
         self._fit_table()
 
     def _fit_table(self) -> None:
         """Every row shown, no scrollbar: a look's padding changes the heights."""
-        table = self._table
+        table = self.table
         table.resizeRowsToContents()
         table.setFixedHeight(table.horizontalHeader().sizeHint().height()
                              + sum(table.rowHeight(r) for r in range(table.rowCount()))
@@ -277,10 +277,10 @@ class LookEditor(QDialog):
     def __init__(self, look: looks.Look, parent=None):
         super().__init__(parent)
         self.setWindowTitle("🎨  Edit look")
-        self._data = user_looks.to_dict(look)
-        self._swatches: dict[str, QPushButton] = {}
-        self._gradients: dict[str, QCheckBox] = {}
-        self._captions: dict[str, str] = {}
+        self.data = user_looks.to_dict(look)
+        self.swatches: dict[str, QPushButton] = {}
+        self.gradients: dict[str, QCheckBox] = {}
+        self.captions: dict[str, str] = {}
 
         outer = QHBoxLayout(self)
         form_host = QWidget()
@@ -288,9 +288,9 @@ class LookEditor(QDialog):
 
         name_row = QHBoxLayout()
         name_row.addWidget(QLabel("Name:"))
-        self._name = QLineEdit(look.caption)
-        self._name.textChanged.connect(self._on_name)
-        name_row.addWidget(self._name, stretch=1)
+        self.name = QLineEdit(look.caption)
+        self.name.textChanged.connect(self._on_name)
+        name_row.addWidget(self.name, stretch=1)
         form.addLayout(name_row)
         family = dict(looks.GROUPS).get(looks.family(look), "")
         family_note = QLabel(i18n.t(
@@ -305,18 +305,18 @@ class LookEditor(QDialog):
         shape = QGridLayout()
         shape.setColumnStretch(1, 1)
         shape.addWidget(QLabel("Corners:"), 0, 0)
-        self._radius = QSpinBox()
-        self._radius.setRange(0, user_looks.RADIUS_MAX)
-        self._radius.setSuffix(" px")
-        self._radius.setValue(self._data["tokens"]["radius"])
-        self._radius.valueChanged.connect(self._on_radius)
-        shape.addWidget(self._radius, 0, 1)
-        self._buttons = self._choice(shape, 1, "Buttons:", BUTTON_CHOICES, "buttons")
-        self._tabs = self._choice(shape, 2, "Tabs:", TAB_CHOICES, "tabs")
-        self._focus = self._choice(shape, 3, "Focus:", FOCUS_CHOICES, "focus")
+        self.radius = QSpinBox()
+        self.radius.setRange(0, user_looks.RADIUS_MAX)
+        self.radius.setSuffix(" px")
+        self.radius.setValue(self.data["tokens"]["radius"])
+        self.radius.valueChanged.connect(self._on_radius)
+        shape.addWidget(self.radius, 0, 1)
+        self.buttons = self._choice(shape, 1, "Buttons:", BUTTON_CHOICES, "buttons")
+        self.tabs = self._choice(shape, 2, "Tabs:", TAB_CHOICES, "tabs")
+        self.focus = self._choice(shape, 3, "Focus:", FOCUS_CHOICES, "focus")
         shape.addWidget(QLabel("Font:"), 4, 0)
         self._font = QFontComboBox()
-        self._font.setCurrentFont(QFont(self._data["fonts"][0]))
+        self._font.setCurrentFont(QFont(self.data["fonts"][0]))
         self._font.currentFontChanged.connect(self._on_font)
         shape.addWidget(self._font, 4, 1)
         form.addLayout(shape)
@@ -330,11 +330,11 @@ class LookEditor(QDialog):
         outer.addWidget(scroll)
 
         right = QVBoxLayout()
-        self._preview = LookPreview()
-        right.addWidget(self._preview)
-        self._warnings = QLabel()
-        self._warnings.setWordWrap(True)
-        right.addWidget(self._warnings)
+        self.preview = LookPreview()
+        right.addWidget(self.preview)
+        self.warnings = QLabel()
+        self.warnings.setWordWrap(True)
+        right.addWidget(self.warnings)
         note = QLabel("Saved looks are kept on this computer. The app takes a "
                       "changed look on its next start.")
         note.setWordWrap(True)
@@ -344,12 +344,12 @@ class LookEditor(QDialog):
                                | QDialogButtonBox.StandardButton.Cancel)
         box.accepted.connect(self.accept)
         box.rejected.connect(self.reject)
-        self._save = box.button(QDialogButtonBox.StandardButton.Save)
+        self.save = box.button(QDialogButtonBox.StandardButton.Save)
         right.addWidget(box)
         outer.addLayout(right, stretch=1)
 
-        for token in self._swatches:
-            paint_swatch(self._swatches[token], self._data["tokens"][token])
+        for token in self.swatches:
+            paint_swatch(self.swatches[token], self.data["tokens"][token])
         self._refresh()
         self.resize(1040, 760)
 
@@ -372,15 +372,15 @@ class LookEditor(QDialog):
                 swatch.setMinimumWidth(96)
                 swatch.clicked.connect(partial(self._pick, token))
                 grid.addWidget(swatch, row, 1)
-                self._swatches[token] = swatch
-                self._captions[token] = caption
+                self.swatches[token] = swatch
+                self.captions[token] = caption
                 if token in user_looks.OPTIONAL_COLORS:
                     fade = QCheckBox("Fade")
                     fade.setToolTip(tip)
-                    fade.setChecked(bool(self._data["tokens"][token]))
+                    fade.setChecked(bool(self.data["tokens"][token]))
                     fade.toggled.connect(partial(self._on_fade, token))
                     grid.addWidget(fade, row, 2)
-                    self._gradients[token] = fade
+                    self.gradients[token] = fade
                 row += 1
         form.addLayout(grid)
 
@@ -397,7 +397,7 @@ class LookEditor(QDialog):
         combo = QComboBox()
         for key, text in choices:
             combo.addItem(text, key)
-        combo.setCurrentIndex(max(0, combo.findData(self._data[field])))
+        combo.setCurrentIndex(max(0, combo.findData(self.data[field])))
         combo.currentIndexChanged.connect(
             lambda _i: self._set(field, combo.currentData()))
         grid.addWidget(combo, row, 1)
@@ -405,57 +405,57 @@ class LookEditor(QDialog):
 
     # ── Changes ───────────────────────────────────────────────────────────────
     def _set(self, field, value) -> None:
-        self._data[field] = value
+        self.data[field] = value
         self._refresh()
 
     def _on_name(self, text: str) -> None:
         self._set("name", text.strip())
 
     def _on_radius(self, value: int) -> None:
-        self._data["tokens"]["radius"] = value
+        self.data["tokens"]["radius"] = value
         self._refresh()
 
     def _on_font(self, chosen: QFont) -> None:
         family = chosen.family()
-        rest = [f for f in self._data["fonts"] if f != family]
+        rest = [f for f in self.data["fonts"] if f != family]
         self._set("fonts", [family] + rest[:3])
 
     def _on_fade(self, token: str, on: bool) -> None:
-        tokens = self._data["tokens"]
+        tokens = self.data["tokens"]
         face = tokens["surface" if token == "surface_top" else "header"]
         tokens[token] = looks.mix("#ffffff", face, 0.14) if on else ""
-        paint_swatch(self._swatches[token], tokens[token])
+        paint_swatch(self.swatches[token], tokens[token])
         self._refresh()
 
     def _pick(self, token: str) -> None:
-        current = self._data["tokens"][token] or self._data["tokens"]["surface"]
+        current = self.data["tokens"][token] or self.data["tokens"]["surface"]
         # Not a patched static: the title is translated here.
         chosen = QColorDialog.getColor(QColor(current), self,
-                                       i18n.t(self._captions[token]))
+                                       i18n.t(self.captions[token]))
         if not chosen.isValid():
             return
-        self._data["tokens"][token] = chosen.name()
-        if token in self._gradients:
-            self._gradients[token].blockSignals(True)
-            self._gradients[token].setChecked(True)
-            self._gradients[token].blockSignals(False)
-        paint_swatch(self._swatches[token], chosen.name())
+        self.data["tokens"][token] = chosen.name()
+        if token in self.gradients:
+            self.gradients[token].blockSignals(True)
+            self.gradients[token].setChecked(True)
+            self.gradients[token].blockSignals(False)
+        paint_swatch(self.swatches[token], chosen.name())
         self._refresh()
 
     def _refresh(self) -> None:
         try:
-            look = user_looks.from_dict(self._data)
+            look = user_looks.from_dict(self.data)
         except ValueError:
             # Only the name can be wrong here — every other field is picked
             # from what is valid. No name, nothing to save.
-            self._save.setEnabled(False)
+            self.save.setEnabled(False)
             return
-        self._save.setEnabled(True)
-        self._preview.set_look(look)
+        self.save.setEnabled(True)
+        self.preview.set_look(look)
         warnings = contrast_warnings(look)
-        self._warnings.setText(
+        self.warnings.setText(
             i18n.t("⚠ Hard to read:") + "\n" + "\n".join(warnings) if warnings
             else i18n.t("✓ Every text reads clearly against its ground."))
 
     def look(self) -> looks.Look:
-        return user_looks.from_dict(self._data)
+        return user_looks.from_dict(self.data)

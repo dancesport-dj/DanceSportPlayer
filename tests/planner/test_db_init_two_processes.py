@@ -31,10 +31,10 @@ class TwoProcessesStartTest(unittest.TestCase):
     def setUp(self):
         db_file = Path(tempfile.mkdtemp(prefix="dp_db_two_procs_")) / "scratch.db"
         use_scratch_db(self, db_file)
-        pdb._db()                       # the first process migrated it long ago
-        pdb._DB_LOCAL.conn.close()
-        pdb._DB_LOCAL = threading.local()
-        pdb._DB_INITIALIZED = False     # this process starts now
+        pdb.db()                       # the first process migrated it long ago
+        pdb.DB_LOCAL.conn.close()
+        pdb.DB_LOCAL = threading.local()
+        pdb.DB_INITIALIZED = False     # this process starts now
         self.db_file = db_file
 
     def test_a_write_from_the_other_process_mid_migration_is_waited_for(self):
@@ -50,7 +50,7 @@ class TwoProcessesStartTest(unittest.TestCase):
             finally:
                 conn.close()
 
-        real_read = pdb._read_and_drop_legacy
+        real_read = pdb.read_and_drop_legacy
 
         def read_then_the_other_one_writes(conn):
             out = real_read(conn)
@@ -60,13 +60,13 @@ class TwoProcessesStartTest(unittest.TestCase):
             self.writer = writer
             return out
 
-        with mock.patch.object(pdb, "_read_and_drop_legacy",
+        with mock.patch.object(pdb, "read_and_drop_legacy",
                                read_then_the_other_one_writes):
-            conn = pdb._db()
+            conn = pdb.db()
         self.writer.join(5)
         self.assertEqual(errors, [])
         self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],
-                         pdb._SCHEMA_VERSION)
+                         pdb.SCHEMA_VERSION)
         self.assertEqual(conn.execute("SELECT count(*) FROM files").fetchone()[0], 1)
 
 

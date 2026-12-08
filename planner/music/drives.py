@@ -15,7 +15,7 @@ from pathlib import Path
 
 from planner import i18n
 
-_VOLUMES = Path("/Volumes")
+VOLUMES = Path("/Volumes")
 
 
 def mounted_drives() -> frozenset[str]:
@@ -24,8 +24,8 @@ def mounted_drives() -> frozenset[str]:
     try:
         if sys.platform == "win32":
             return frozenset(d.rstrip("\\/").upper() for d in os.listdrives())
-        if _VOLUMES.is_dir():
-            return frozenset(str(p) for p in _VOLUMES.iterdir())
+        if VOLUMES.is_dir():
+            return frozenset(str(p) for p in VOLUMES.iterdir())
     except OSError:
         pass
     return frozenset()
@@ -63,7 +63,7 @@ def drive_of(path) -> str:
         drive = Path(text).drive.upper()
         return drive if len(drive) == 2 else ""
     parts = Path(text).parts
-    if len(parts) > 2 and Path(*parts[:2]) == _VOLUMES:
+    if len(parts) > 2 and Path(*parts[:2]) == VOLUMES:
         return str(Path(*parts[:3]))
     return ""
 

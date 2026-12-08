@@ -22,6 +22,7 @@ from planner.music.id3_frames import (
     TagField,
     addable_frames,
     added_key,
+    read_all,
     read_cover,
     read_fields,
     read_form,
@@ -34,7 +35,7 @@ from planner.music.id3_frames import (
 from planner.music.parsing import get_comment_tag, parse_class_tag, parse_comment_markers, popm_stars
 from tests.planner.music.test_custom_field import v1_tail
 
-_AUDIO = b"\xff\xfb\x90\x00" + b"\x00" * 4000
+AUDIO = b"\xff\xfb\x90\x00" + b"\x00" * 4000
 
 
 class _FileTest(unittest.TestCase):
@@ -45,7 +46,7 @@ class _FileTest(unittest.TestCase):
 
     def mp3(self, *frames, version=3, name="t.mp3") -> Path:
         p = self.dir / name
-        p.write_bytes(_AUDIO)
+        p.write_bytes(AUDIO)
         if frames:
             tags = ID3()
             for f in frames:
@@ -141,7 +142,7 @@ class WriteTest(_FileTest):
         frame = b"TT2" + struct.pack(">I", len(body))[1:] + body
         size = len(frame)
         syncsafe = bytes((size >> s) & 0x7F for s in (21, 14, 7, 0))
-        p.write_bytes(b"ID3\x02\x00\x00" + syncsafe + frame + _AUDIO)
+        p.write_bytes(b"ID3\x02\x00\x00" + syncsafe + frame + AUDIO)
         self.assertEqual(self.by_key(p)["TIT2"].value, "Old title")
         write_fields(p, sets={"TIT2": "New title"})
         self.assertEqual(ID3(p).version, (2, 3, 0))
@@ -208,7 +209,7 @@ class WriteTest(_FileTest):
         write_fields(p, adds=[("TXXX", "my_note", "x")])
         self.assertEqual(ID3(p).version, (2, 3, 0))
         self.assertEqual(self.by_key(p)["TXXX:my_note"].value, "x")
-        self.assertTrue(p.read_bytes().endswith(_AUDIO))
+        self.assertTrue(p.read_bytes().endswith(AUDIO))
 
     def test_the_old_v1_tag_is_left_as_it_was(self):
         """377 library files carry their classes only in the ID3v1 comment;
@@ -273,7 +274,7 @@ class RefusedTest(_FileTest):
 
     def test_only_mp3_files(self):
         p = self.dir / "t.flac"
-        p.write_bytes(b"fLaC" + _AUDIO)
+        p.write_bytes(b"fLaC" + AUDIO)
         self.assertRefused(p, adds=[("TXXX", "a", "x")])
 
 
@@ -475,6 +476,11 @@ class FormTest(_FileTest):
                      APIC(encoding=0, mime="image/jpeg", type=3, desc="front", data=b"front"))
         self.assertEqual(read_cover(p), b"front")
         self.assertEqual(read_cover(self.mp3(*_library_like(), name="b.mp3")), b"\xff\xd8" * 50)
+
+    def test_one_read_answers_what_the_four_readers_do(self):
+        p = self.mp3(*_library_like(), version=4)
+        self.assertEqual(read_all(p), (read_form(p), read_cover(p), read_fields(p),
+                                       tag_version(p)))
 
 
 class SampleCustomTest(_FileTest):

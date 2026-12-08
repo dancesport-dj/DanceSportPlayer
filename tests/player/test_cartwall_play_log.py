@@ -20,12 +20,12 @@ from tests.db_support import use_scratch_db
 
 class _Desk(CartwallMixin):
     def __init__(self, playing=True, with_db=True):
-        self._playing = playing
-        self._library = SimpleNamespace(cache=object() if with_db else None)
-        self._PLAYED_AFTER_MS = 10_000
+        self.playing = playing
+        self.library = SimpleNamespace(cache=object() if with_db else None)
+        self.PLAYED_AFTER_MS = 10_000
 
     def _is_playing_mode(self):
-        return self._playing
+        return self.playing
 
 
 class PadPlayLogTest(unittest.TestCase):

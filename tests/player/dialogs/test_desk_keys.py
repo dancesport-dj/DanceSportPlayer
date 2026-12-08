@@ -137,30 +137,30 @@ class _WindowTest(unittest.TestCase):
     def setUpClass(cls):
         from PySide6.QtCore import QSettings
 
-        cls._qs_dir = tempfile.mkdtemp(prefix="dp_desk_keys_qs_")
+        cls.qs_dir = tempfile.mkdtemp(prefix="dp_desk_keys_qs_")
         QSettings.setDefaultFormat(QSettings.Format.IniFormat)
         QSettings.setPath(QSettings.Format.IniFormat,
-                          QSettings.Scope.UserScope, cls._qs_dir)
+                          QSettings.Scope.UserScope, cls.qs_dir)
         cls.app = QApplication.instance() or QApplication([])
         cls.gui = stub_window_startup(
             cls, {"app_mode": "both", "desk_keys": {"fade": "F13"}})
 
     def setUp(self):
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()
+        self.win.loading_dlg.accept()
         self.addCleanup(reap_widget, self.win)
 
 
 class WindowKeysTest(_WindowTest):
 
     def test_one_shortcut_per_action(self):
-        self.assertEqual(set(self.win._desk_keys), set(pctl.KEY_ACTIONS))
+        self.assertEqual(set(self.win.desk_keys), set(pctl.KEY_ACTIONS))
 
     def test_the_saved_keys_are_on_them(self):
-        self.assertEqual(self.win._desk_keys["fade"].key(), QKeySequence("F13"))
-        self.assertEqual(self.win._desk_keys["next"].key(),
+        self.assertEqual(self.win.desk_keys["fade"].key(), QKeySequence("F13"))
+        self.assertEqual(self.win.desk_keys["next"].key(),
                          QKeySequence("Ctrl+Shift+Right"))
-        self.assertEqual(self.win._desk_keys["hold"].key(),
+        self.assertEqual(self.win.desk_keys["hold"].key(),
                          QKeySequence(pctl.KEY_DEFAULTS["hold"]))
 
     def test_the_gemuetlich_key_flips_the_card_s_button_on_a_party_list(self):
@@ -199,78 +199,78 @@ class WindowKeysTest(_WindowTest):
 
     def test_the_button_is_the_icon_and_its_tooltip_names_the_key(self):
         card = self.win._big_player
-        self.assertEqual(card._gem_btn.text(), "🛋")
-        self.assertIn("Relaxed", card._gem_btn.toolTip())
-        self.assertNotIn("Gemütlich", card._gem_btn.toolTip())
-        self.assertIn("Ctrl + Shift + G", card._gem_btn.toolTip())
-        self.win.set_desk_keys({"gemuetlich": ["F13"]})
-        self.assertIn("F13", card._gem_btn.toolTip())
-        self.assertNotIn("Ctrl + Shift + G", card._gem_btn.toolTip())
+        self.assertEqual(card.gem_btn.text(), "🛋")
+        self.assertIn("Relaxed", card.gem_btn.toolTip())
+        self.assertNotIn("Gemütlich", card.gem_btn.toolTip())
+        self.assertIn("Ctrl + Shift + G", card.gem_btn.toolTip())
+        self.win._set_desk_keys({"gemuetlich": ["F13"]})
+        self.assertIn("F13", card.gem_btn.toolTip())
+        self.assertNotIn("Ctrl + Shift + G", card.gem_btn.toolTip())
 
     def test_every_key_of_an_action_is_on_its_shortcut(self):
-        self.win.set_desk_keys({"fade": ["F13", "F14"]})
-        self.assertEqual(self.win._desk_keys["fade"].keys(),
+        self.win._set_desk_keys({"fade": ["F13", "F14"]})
+        self.assertEqual(self.win.desk_keys["fade"].keys(),
                          [QKeySequence("F13"), QKeySequence("F14")])
 
     def test_a_key_runs_the_action_the_phone_runs(self):
         done = []
         self.win._fade_out_now = lambda: done.append("fade")
-        self.win._desk_keys["fade"].activated.emit()
+        self.win.desk_keys["fade"].activated.emit()
         self.assertEqual(done, ["fade"])
 
     def test_a_focus_key_brings_its_list_in_front(self):
-        self.assertEqual(self.win._desk_keys["deck:3"].key(), QKeySequence("Alt+3"))
+        self.assertEqual(self.win.desk_keys["deck:3"].key(), QKeySequence("Alt+3"))
         self.win._focus_list = mock.Mock()
-        self.win._desk_keys["wish:2"].activated.emit()
+        self.win.desk_keys["wish:2"].activated.emit()
         self.win._focus_list.assert_called_once_with("wish", 2)
 
     def test_only_the_volume_and_tempo_steps_repeat(self):
         """A held ⏭ throws titles away; a held volume or tempo key is a glide."""
         gliding = ("vol_up", "vol_down", "cart_vol_up", "cart_vol_down",
                    "tempo_up", "tempo_down")
-        for action, sc in self.win._desk_keys.items():
+        for action, sc in self.win.desk_keys.items():
             with self.subTest(action=action):
                 self.assertEqual(sc.autoRepeat(), action in gliding)
 
     def test_the_volume_keys_step_the_master(self):
         self.win._set_base_volume(0.5)
-        self.win._desk_keys["vol_up"].activated.emit()
+        self.win.desk_keys["vol_up"].activated.emit()
         self.assertAlmostEqual(self.win._mix.base, 0.5 + pctl.VOLUME_STEP)
-        self.win._desk_keys["vol_down"].activated.emit()
-        self.win._desk_keys["vol_down"].activated.emit()
+        self.win.desk_keys["vol_down"].activated.emit()
+        self.win.desk_keys["vol_down"].activated.emit()
         self.assertAlmostEqual(self.win._mix.base, 0.5 - pctl.VOLUME_STEP)
 
     def test_the_cartwall_keys_step_the_wall_and_leave_the_music(self):
         """🎛 Ctrl+Alt+↑/↓: the wall's own fader, and its slider follows."""
         self.win._set_base_volume(0.5)
         self.win._set_cart_volume(0.5)
-        self.assertEqual(self.win._desk_keys["cart_vol_up"].key(),
+        self.assertEqual(self.win.desk_keys["cart_vol_up"].key(),
                          QKeySequence("Ctrl+Alt+Up"))
-        self.win._desk_keys["cart_vol_up"].activated.emit()
+        self.win.desk_keys["cart_vol_up"].activated.emit()
         self.assertAlmostEqual(self.win._mix.cart, 0.5 + pctl.VOLUME_STEP)
-        self.assertEqual(self.win._cartwall._level.value(), 55)
-        self.win._desk_keys["cart_vol_down"].activated.emit()
-        self.win._desk_keys["cart_vol_down"].activated.emit()
+        self.assertEqual(self.win.cartwall._level.value(), 55)
+        self.win.desk_keys["cart_vol_down"].activated.emit()
+        self.win.desk_keys["cart_vol_down"].activated.emit()
         self.assertAlmostEqual(self.win._mix.cart, 0.5 - pctl.VOLUME_STEP)
         self.assertAlmostEqual(self.win._mix.base, 0.5)
 
     def test_the_page_keys_turn_the_wall(self):
         """🎛 Ctrl+Alt+←/→: the wall's ◀ ▶, which stop at the ends."""
-        wall = self.win._cartwall
+        wall = self.win.cartwall
         wall.set_wall(wall.grid(), [pc.blank_page(), pc.blank_page()])
-        self.assertEqual(self.win._desk_keys["cart_page_next"].key(),
+        self.assertEqual(self.win.desk_keys["cart_page_next"].key(),
                          QKeySequence("Ctrl+Alt+Right"))
-        self.win._desk_keys["cart_page_next"].activated.emit()
+        self.win.desk_keys["cart_page_next"].activated.emit()
         self.assertEqual(wall.current_page(), 1)
-        self.win._desk_keys["cart_page_next"].activated.emit()
+        self.win.desk_keys["cart_page_next"].activated.emit()
         self.assertEqual(wall.current_page(), 1)
-        self.win._desk_keys["cart_page_prev"].activated.emit()
+        self.win.desk_keys["cart_page_prev"].activated.emit()
         self.assertEqual(wall.current_page(), 0)
 
     def test_the_wall_slider_sets_the_pads_level(self):
-        self.win._cartwall._level.setValue(30)
+        self.win.cartwall._level.setValue(30)
         self.assertAlmostEqual(self.win._mix.cart, 0.3)
-        self.assertEqual(self.win._cartwall._level_lbl.text(), "30 %")
+        self.assertEqual(self.win.cartwall.level_lbl.text(), "30 %")
 
     def test_both_levels_are_kept(self):
         self.win._set_base_volume(0.6)
@@ -284,11 +284,11 @@ class WindowKeysTest(_WindowTest):
         the process before it ran (BUG_REVIEW B3.3)."""
         self.win._set_base_volume(0.55)
         self.win._set_cart_volume(0.35)
-        self.assertTrue(self.win._vol_save_timer.isActive())
+        self.assertTrue(self.win.vol_save_timer.isActive())
         with mock.patch.object(self.win, "_autosave_playlist"), \
                 mock.patch.object(self.win, "_save_layout"):
-            self.win.save_on_quit()
-        self.assertFalse(self.win._vol_save_timer.isActive())
+            self.win._save_on_quit()
+        self.assertFalse(self.win.vol_save_timer.isActive())
         self.assertEqual(self.win._settings["master_volume"], 0.55)
         self.assertEqual(self.win._settings["cartwall_volume"], 0.35)
 
@@ -314,45 +314,45 @@ class WindowKeysTest(_WindowTest):
         self.assertIs(dlg.tabs.currentWidget(), dlg.desk)
 
     def test_the_wall_opens_the_same_window_on_its_own_tab(self):
-        dlg = self._open(self.win._cartwall._on_shortcuts)
+        dlg = self._open(self.win.cartwall._on_shortcuts)
         self.assertIs(dlg.tabs.currentWidget(), dlg.wall)
 
     def test_the_wall_tab_shows_the_wall(self):
         from planner.playing import cartwall as pc
-        self.win._cartwall.set_wall((4, 4), [pc.Page(pads={
+        self.win.cartwall.set_wall((4, 4), [pc.Page(pads={
             (0, 0): pc.CartPad(path="t.mp3", label="Tusch", shortcut="F20")})])
         dlg = self._open(self.win.open_desk_keys_window)
         self.assertEqual(dlg.wall.pad_keys(), {(0, 0, 0): "F20"})
-        self.assertEqual(dlg.desk._taken["F20"], "🎛  Tusch (p1)")
+        self.assertEqual(dlg.desk.taken["F20"], "🎛  Tusch (p1)")
 
     def test_the_wall_tab_hears_of_the_desk_keys(self):
-        dlg = self._open(self.win._cartwall._on_shortcuts)
-        self.assertEqual(dlg.wall._taken["F13"], dict(pctl.ACTIONS)["fade"])
+        dlg = self._open(self.win.cartwall._on_shortcuts)
+        self.assertEqual(dlg.wall.taken["F13"], dict(pctl.ACTIONS)["fade"])
 
     def test_one_ok_saves_both(self):
         def answer(dlg):
-            dlg.desk._pickers["toggle"][0].set_sequence("F14")
-            dlg.wall._slot_pickers[0].set_sequence("F5")
+            dlg.desk.pickers["toggle"][0].set_sequence("F14")
+            dlg.wall.slot_pickers[0].set_sequence("F5")
             return True
         self._open(self.win.open_desk_keys_window, answer)
         self.assertEqual(self.win._settings["desk_keys"]["toggle"], ["F14"])
-        self.assertEqual(self.win._desk_keys["toggle"].key(), QKeySequence("F14"))
-        self.assertEqual(self.win._cartwall.slot_keys()[0], "F5")
+        self.assertEqual(self.win.desk_keys["toggle"].key(), QKeySequence("F14"))
+        self.assertEqual(self.win.cartwall.slot_keys()[0], "F5")
 
     def test_cancel_changes_neither(self):
         def answer(dlg):
-            dlg.desk._pickers["toggle"][0].set_sequence("F14")
-            dlg.wall._slot_pickers[0].set_sequence("F5")
+            dlg.desk.pickers["toggle"][0].set_sequence("F14")
+            dlg.wall.slot_pickers[0].set_sequence("F5")
             return False
-        self._open(self.win._cartwall._on_shortcuts, answer)
+        self._open(self.win.cartwall._on_shortcuts, answer)
         self.assertNotIn("toggle", self.win._settings["desk_keys"])
-        self.assertEqual(self.win._cartwall.slot_keys()[0], "Ctrl+1")
+        self.assertEqual(self.win.cartwall.slot_keys()[0], "Ctrl+1")
 
     def test_new_keys_are_saved_and_applied(self):
-        self.win.set_desk_keys({"toggle": ["F14"], "next": []})
+        self.win._set_desk_keys({"toggle": ["F14"], "next": []})
         self.assertEqual(self.win._settings["desk_keys"]["toggle"], ["F14"])
-        self.assertEqual(self.win._desk_keys["toggle"].key(), QKeySequence("F14"))
-        self.assertTrue(self.win._desk_keys["next"].key().isEmpty())
+        self.assertEqual(self.win.desk_keys["toggle"].key(), QKeySequence("F14"))
+        self.assertTrue(self.win.desk_keys["next"].key().isEmpty())
 
 
 class DialogTest(unittest.TestCase):
@@ -372,7 +372,7 @@ class DialogTest(unittest.TestCase):
         self.assertEqual(self._dialog({"fade": "F13"}).keys(), keys)
 
     def test_a_row_per_action(self):
-        self.assertEqual(set(self._dialog({})._pickers), set(pctl.KEY_ACTIONS))
+        self.assertEqual(set(self._dialog({}).pickers), set(pctl.KEY_ACTIONS))
 
     def test_the_list_scrolls_rather_than_outgrow_a_laptop_screen(self):
         """Twenty-five rows would ask for ~800 px before the tabs and the
@@ -385,14 +385,14 @@ class DialogTest(unittest.TestCase):
                    if b.text() == "↺  Restore defaults")
         btn.click()
         self.assertEqual(dlg.keys(), pctl.desk_keys({}))
-        self.assertEqual(len(dlg._pickers["fade"]), 1)
+        self.assertEqual(len(dlg.pickers["fade"]), 1)
 
     def test_plus_adds_another_key(self):
         dlg = self._dialog({"fade": "F13"})
-        dlg._add_buttons["fade"].click()
-        self.assertEqual(len(dlg._pickers["fade"]), 2)
+        dlg.add_buttons["fade"].click()
+        self.assertEqual(len(dlg.pickers["fade"]), 2)
         self.assertEqual(dlg.keys()["fade"], ["F13"], "an empty one is no key")
-        dlg._pickers["fade"][1].set_sequence("F14")
+        dlg.pickers["fade"][1].set_sequence("F14")
         self.assertEqual(dlg.keys()["fade"], ["F13", "F14"])
 
     def _minus(self, dlg):
@@ -402,15 +402,15 @@ class DialogTest(unittest.TestCase):
         # Marcel: "a - to remove the second key is missing totally"
         dlg = self._dialog({"fade": "F13"})
         self.assertEqual(self._minus(dlg), [], "the first field has a ＋, no −")
-        dlg._add_buttons["fade"].click()
-        dlg._pickers["fade"][1].set_sequence("F14")
+        dlg.add_buttons["fade"].click()
+        dlg.pickers["fade"][1].set_sequence("F14")
         changed = []
         dlg.changed.connect(lambda: changed.append(1))
         minus = self._minus(dlg)
         self.assertEqual(len(minus), 1)
         minus[0].click()
-        self.assertEqual(len(dlg._pickers["fade"]), 1)
-        self.assertEqual(len(dlg._warnings["fade"]), 1)
+        self.assertEqual(len(dlg.pickers["fade"]), 1)
+        self.assertEqual(len(dlg.warnings["fade"]), 1)
         self.assertEqual(dlg.keys()["fade"], ["F13"])
         self.assertEqual(changed, [1])
         self.assertEqual(self._minus(dlg), [])
@@ -422,46 +422,46 @@ class DialogTest(unittest.TestCase):
 
     def test_it_opens_with_every_saved_key(self):
         dlg = self._dialog({"fade": ["F13", "F14"]})
-        self.assertEqual([p.sequence() for p in dlg._pickers["fade"]], ["F13", "F14"])
+        self.assertEqual([p.sequence() for p in dlg.pickers["fade"]], ["F13", "F14"])
 
     def test_a_clash_on_the_second_key_is_shown_beside_it(self):
         dlg = self._dialog({"fade": ["F13", "Ctrl+S"]})
-        self.assertEqual(dlg._warnings["fade"][0].text(), "")
-        self.assertIn(pctl.RESERVED_KEYS["Ctrl+S"], dlg._warnings["fade"][1].text())
+        self.assertEqual(dlg.warnings["fade"][0].text(), "")
+        self.assertIn(pctl.RESERVED_KEYS["Ctrl+S"], dlg.warnings["fade"][1].text())
 
     def test_a_clash_is_shown_on_its_row(self):
         dlg = self._dialog({})
-        dlg._pickers["toggle"][0].set_sequence("Ctrl+S")
+        dlg.pickers["toggle"][0].set_sequence("Ctrl+S")
         dlg._refresh()
-        self.assertTrue(dlg._warnings["toggle"][0].text())
-        self.assertFalse(dlg._warnings["fade"][0].text())
+        self.assertTrue(dlg.warnings["toggle"][0].text())
+        self.assertFalse(dlg.warnings["fade"][0].text())
 
     def test_the_clash_says_what_the_app_does_with_the_key(self):
         dlg = self._dialog({})
-        dlg._pickers["toggle"][0].set_sequence("Ctrl+S")
+        dlg.pickers["toggle"][0].set_sequence("Ctrl+S")
         dlg._refresh()
         self.assertIn(pctl.RESERVED_KEYS["Ctrl+S"],
-                      dlg._warnings["toggle"][0].text())
+                      dlg.warnings["toggle"][0].text())
 
     def test_a_wall_key_is_named_on_its_row(self):
         from player.dialogs.desk_keys_dialog import DeskKeysPanel
         dlg = DeskKeysPanel(pctl.desk_keys({"fade": "F13"}),
                             taken={"F13": "🎛  Tusch (p1)"})
         self.addCleanup(reap_widget, dlg)
-        self.assertEqual(dlg._warnings["fade"][0].text(),
+        self.assertEqual(dlg.warnings["fade"][0].text(),
                          "⚠ The app uses this key: 🎛  Tusch (p1)")
-        self.assertEqual(dlg._warnings["hold"][0].text(), "")
+        self.assertEqual(dlg.warnings["hold"][0].text(), "")
 
     def test_in_german_too(self):
         i18n.set_active("de")
         self.addCleanup(i18n.set_active, i18n.DEFAULT_LANGUAGE)
         dlg = self._dialog({})
-        dlg._pickers["toggle"][0].set_sequence("Ctrl+S")
+        dlg.pickers["toggle"][0].set_sequence("Ctrl+S")
         dlg._refresh()
         self.assertIn(i18n.t(pctl.RESERVED_KEYS["Ctrl+S"]),
-                      dlg._warnings["toggle"][0].text())
+                      dlg.warnings["toggle"][0].text())
         self.assertIn("Die App nutzt diese Taste",
-                      dlg._warnings["toggle"][0].text())
+                      dlg.warnings["toggle"][0].text())
 
 
 class LearnTest(unittest.TestCase):
@@ -477,47 +477,47 @@ class LearnTest(unittest.TestCase):
         self.dlg = DeskKeysPanel(pctl.desk_keys({"fade": "F13"}))
         self.addCleanup(reap_widget, self.dlg)
         self.dlg.show()
-        self.picker = self.dlg._pickers["fade"][0]
+        self.picker = self.dlg.pickers["fade"][0]
 
     def test_a_learn_button_not_a_list(self):
-        self.assertFalse(self.picker._learn.isHidden())
+        self.assertFalse(self.picker.learn.isHidden())
         self.assertEqual(self.picker.findChildren(QComboBox), [])
-        self.assertEqual(self.picker._learn.text(), "Learn")
+        self.assertEqual(self.picker.learn.text(), "Learn")
 
     def test_learn_takes_the_next_key_pressed(self):
-        self.picker._learn.click()
-        self.assertEqual(self.picker._learn.text(), "Cancel")
-        QTest.keyClick(self.picker._edit, Qt.Key.Key_F20)
+        self.picker.learn.click()
+        self.assertEqual(self.picker.learn.text(), "Cancel")
+        QTest.keyClick(self.picker.edit, Qt.Key.Key_F20)
         self.assertEqual(self.picker.sequence(), "F20")
         self.assertEqual(self.dlg.keys()["fade"], ["F20"])
-        self.assertEqual(self.picker._learn.text(), "Learn")
+        self.assertEqual(self.picker.learn.text(), "Learn")
 
     def test_a_chord_too(self):
-        self.picker._learn.click()
-        QTest.keyClick(self.picker._edit, Qt.Key.Key_K,
+        self.picker.learn.click()
+        QTest.keyClick(self.picker.edit, Qt.Key.Key_K,
                        Qt.KeyboardModifier.ControlModifier
                        | Qt.KeyboardModifier.AltModifier)
         self.assertEqual(self.picker.sequence(), "Ctrl+Alt+K")
 
     def test_learn_again_cancels_and_keeps_the_old_key(self):
-        self.picker._learn.click()
-        self.picker._learn.click()
+        self.picker.learn.click()
+        self.picker.learn.click()
         self.assertEqual(self.picker.sequence(), "F13")
-        self.assertEqual(self.picker._learn.text(), "Learn")
+        self.assertEqual(self.picker.learn.text(), "Learn")
 
     def test_the_cross_stops_learning_with_no_key(self):
-        self.picker._learn.click()
+        self.picker.learn.click()
         self.picker._on_clear()
         self.assertEqual(self.picker.sequence(), "")
-        self.assertEqual(self.picker._learn.text(), "Learn")
+        self.assertEqual(self.picker.learn.text(), "Learn")
 
     def test_the_cartwall_learns_too(self):
         from planner.playing import cartwall as pc
         from player.widgets.cart_keys import CartKeysPanel
         dlg = CartKeysPanel((2, 2), [pc.blank_page()], pc.SLOT_KEYS)
         self.addCleanup(reap_widget, dlg)
-        picker = dlg._slot_pickers[0]
-        self.assertFalse(picker._learn.isHidden())
+        picker = dlg.slot_pickers[0]
+        self.assertFalse(picker.learn.isHidden())
         self.assertEqual(dlg.findChildren(QComboBox), [])
 
 
@@ -554,8 +554,8 @@ class KeysDialogTest(unittest.TestCase):
                               ((4, 4), [pc.Page(pads={(0, 0): pc.CartPad(
                                   path="t.mp3", label="Tusch")})], pc.SLOT_KEYS))
         self.addCleanup(reap_widget, self.dlg)
-        self.pad = self.dlg.wall._pad_pickers[0][1]
-        self.pad_warn = self.dlg.wall._pad_pickers[0][2]
+        self.pad = self.dlg.wall.pad_pickers[0][1]
+        self.pad_warn = self.dlg.wall.pad_pickers[0][2]
 
     def _press(self, picker, key):
         picker.set_sequence(key)
@@ -567,10 +567,10 @@ class KeysDialogTest(unittest.TestCase):
         self.dlg.show()
         self.app.processEvents()
         for action in ("toggle", "next", "prev", "fade", "hold"):
-            self.dlg.desk._add_buttons[action].click()
+            self.dlg.desk.add_buttons[action].click()
         for _ in range(5):          # layout requests post further ones
             self.app.processEvents()
-        for action, pickers in self.dlg.desk._pickers.items():
+        for action, pickers in self.dlg.desk.pickers.items():
             for picker in pickers:
                 self.assertGreaterEqual(picker.height(), picker.sizeHint().height(),
                                         action)
@@ -588,6 +588,14 @@ class KeysDialogTest(unittest.TestCase):
         self.addCleanup(reap_widget, dlg)
         self.assertIs(dlg.tabs.currentWidget(), dlg.wall)
 
+    def test_the_wall_tab_points_to_the_page_cursor_and_volume_keys(self):
+        # Marcel looked for the cartwall cursor's keys on the 🎛 tab; they are
+        # actions, so they sit on the desk tab with the page and volume keys.
+        desk_tab = self.dlg.tabs.tabText(self.dlg.DESK)
+        hints = [lb.text() for lb in self.dlg.wall.findChildren(QLabel)
+                 if desk_tab in lb.text()]
+        self.assertEqual(len(hints), 1)
+
     def test_it_hands_back_both(self):
         from planner.playing import cartwall as pc
         self.assertEqual(self.dlg.desk_keys(), pctl.desk_keys({"fade": "F13"}))
@@ -596,23 +604,23 @@ class KeysDialogTest(unittest.TestCase):
 
     def test_a_wall_key_not_yet_saved_is_named_on_the_desk_tab(self):
         self._press(self.pad, "F13")
-        self.assertEqual(self.dlg.desk._warnings["fade"][0].text(),
+        self.assertEqual(self.dlg.desk.warnings["fade"][0].text(),
                          "⚠ The app uses this key: 🎛  Tusch (p1)")
         self.assertEqual(self.pad_warn.text(), "⚠ The app uses this key: "
                          + dict(pctl.ACTIONS)["fade"])
 
     def test_a_desk_key_not_yet_saved_is_named_on_the_wall_tab(self):
-        self._press(self.dlg.desk._pickers["toggle"][0], "Ctrl+2")
-        self.assertEqual(self.dlg.wall._slot_warnings[1].text(),
+        self._press(self.dlg.desk.pickers["toggle"][0], "Ctrl+2")
+        self.assertEqual(self.dlg.wall.slot_warnings[1].text(),
                          "⚠ The app uses this key: "
                          + dict(pctl.ACTIONS)["toggle"])
-        self.assertEqual(self.dlg.desk._warnings["toggle"][0].text(),
+        self.assertEqual(self.dlg.desk.warnings["toggle"][0].text(),
                          "⚠ The app uses this key: 🎛  Slot 2")
 
     def test_moving_the_key_away_clears_both_tabs(self):
         self._press(self.pad, "F13")
         self._press(self.pad, "F20")
-        self.assertEqual(self.dlg.desk._warnings["fade"][0].text(), "")
+        self.assertEqual(self.dlg.desk.warnings["fade"][0].text(), "")
         self.assertEqual(self.pad_warn.text(), "")
 
 
@@ -639,6 +647,14 @@ class CheatSheetTest(unittest.TestCase):
         html = shortcut_sheet_html({"fade": ["Ctrl+F5", "Ctrl+Shift+F6"]})
         self.assertIn("Strg + F5  /  Strg + Umschalt + F6", html)
 
+    def test_the_tso_row_names_the_rule_book_of_the_screen(self):
+        from gui.dialogs.shortcuts import shortcut_sheet_html
+        from planner import terms
+        with mock.patch.object(terms, "english_terms", True):
+            html = shortcut_sheet_html({})
+        self.assertIn("WDSF CR  Equalize the heat tempo", html)
+        self.assertNotIn("TSO  Equalize", html)
+
     def test_a_custom_key_is_spelt_the_german_way(self):
         from gui.dialogs.shortcuts import shortcut_sheet_html
         i18n.set_active("de")
@@ -655,8 +671,7 @@ class SettingsButtonTest(unittest.TestCase):
     def test_settings_opens_the_desk_keys(self):
         from gui.dialogs import settings_dialog
         opened = []
-        dlg = settings_dialog.SettingsDialog({}, controller_cb=lambda over: None,
-                                             desk_keys_cb=opened.append)
+        dlg = settings_dialog.SettingsDialog({}, callbacks=settings_dialog.SettingsCallbacks(controller_cb=lambda over: None, desk_keys_cb=opened.append))
         self.addCleanup(reap_widget, dlg)
         btn = next(b for b in dlg.findChildren(QPushButton)
                    if b.text() == "⌨  Keys…")

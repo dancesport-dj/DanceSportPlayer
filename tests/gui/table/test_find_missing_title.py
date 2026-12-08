@@ -12,6 +12,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from shared import ask
+
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_find_missing_"))
@@ -26,7 +28,7 @@ from gui.table.table_host import TableHost
 from planner.models import MusicEntry
 from tests.qt_test_support import reap_widget
 
-_app = QApplication.instance() or QApplication([])
+app = QApplication.instance() or QApplication([])
 
 FIND = "🔭  Find this title…"
 
@@ -68,11 +70,11 @@ class FindMissingTitleTest(unittest.TestCase):
 
     @staticmethod
     def row_of(t, title):
-        return next(r for r, m in t._row_meta.numbered() if m.entry.title == title)
+        return next(r for r, m in t.row_meta.numbered() if m.entry.title == title)
 
     @staticmethod
     def titles(t):
-        return [e.title for e in t._row_meta.entries()]
+        return [e.title for e in t.row_meta.entries()]
 
     def menu(self, t, row, pick=None):
         seen = []
@@ -177,7 +179,7 @@ class FindMissingTitleTest(unittest.TestCase):
         def question(_parent, _title, text, *_a, **_kw):
             self.questions.append(text)
             return answer
-        return mock.patch.object(table_menu.QMessageBox, "question", question)
+        return mock.patch.object(ask.QMessageBox, "question", question)
 
     def test_a_file_another_deck_plans_is_offered(self):
         """The search is for the renamed file, and the renamed file may be the
@@ -186,7 +188,7 @@ class FindMissingTitleTest(unittest.TestCase):
         cut = self.entry("1-14 A New Life (LW 29)_cut")
         t = self.party([red], [cut])
         self.planned({str(cut.path).lower()})
-        with self.pick_item(ok=False), self.asked(table_menu.QMessageBox.StandardButton.Yes):
+        with self.pick_item(ok=False), self.asked(ask.QMessageBox.StandardButton.Yes):
             self.menu(t, self.row_of(t, red.title), pick=FIND)
         self.assertEqual(len(self.offered), 1)
         self.assertIn(cut.path.name, self.offered[0])
@@ -196,7 +198,7 @@ class FindMissingTitleTest(unittest.TestCase):
         cut = self.entry("1-14 A New Life (LW 29)_cut")
         t = self.party([red], [cut])
         self.planned({str(cut.path).lower()})
-        with self.pick_item(), self.asked(table_menu.QMessageBox.StandardButton.Yes):
+        with self.pick_item(), self.asked(ask.QMessageBox.StandardButton.Yes):
             self.menu(t, self.row_of(t, red.title), pick=FIND)
         self.assertEqual(len(self.questions), 1)
         self.assertIn("another open playlist", self.questions[0])
@@ -208,7 +210,7 @@ class FindMissingTitleTest(unittest.TestCase):
         cut = self.entry("1-14 A New Life (LW 29)_cut")
         t = self.party([red], [cut])
         self.planned({str(cut.path).lower()})
-        with self.pick_item(), self.asked(table_menu.QMessageBox.StandardButton.No):
+        with self.pick_item(), self.asked(ask.QMessageBox.StandardButton.No):
             self.menu(t, self.row_of(t, red.title), pick=FIND)
         self.assertEqual(self.titles(t), [red.title])
 
@@ -217,7 +219,7 @@ class FindMissingTitleTest(unittest.TestCase):
         cut = self.entry("1-14 A New Life (LW 29)_cut")
         t = self.party([red], [cut])
         self.planned(set())
-        with self.pick_item(), self.asked(table_menu.QMessageBox.StandardButton.No):
+        with self.pick_item(), self.asked(ask.QMessageBox.StandardButton.No):
             self.menu(t, self.row_of(t, red.title), pick=FIND)
         self.assertEqual(self.questions, [])
         self.assertEqual(self.titles(t), [cut.title])
@@ -227,7 +229,7 @@ class FindMissingTitleTest(unittest.TestCase):
         cut = self.entry("1-14 A New Life (LW 29)_cut")
         t = self.party([red], [cut])
         self.planned(RuntimeError("deck gone"))
-        with self.pick_item(), self.asked(table_menu.QMessageBox.StandardButton.No):
+        with self.pick_item(), self.asked(ask.QMessageBox.StandardButton.No):
             self.menu(t, self.row_of(t, red.title), pick=FIND)
         self.assertEqual(self.questions, [])
         self.assertEqual(self.titles(t), [cut.title])

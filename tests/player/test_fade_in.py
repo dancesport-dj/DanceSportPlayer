@@ -64,21 +64,21 @@ class _Desk(PlayerControlMixin, QWidget):
         QWidget.__init__(self)
         self._settings = {"fade_in_secs": secs}
         self.media = _Media()
-        self._player = cast(Any, self.media)
+        self.player = cast(Any, self.media)
         self._playback = PlaybackState()
         self._playback.path = TRACK
         self._mix = OutputMix()
         self._between = BetweenDances()
         self._between.pending = None
         self._fade_now = FadeNow()
-        self._silences = {}
-        self._playing_mode = playing_mode
+        self.silences = {}
+        self.playing_mode = playing_mode
         # The fine steps between ticks are test_fade_in_steps' business.
-        self._ramp_timer = cast(Any, type("_Idle", (), {"isActive": lambda _s: True})())
+        self.ramp_timer = cast(Any, type("_Idle", (), {"isActive": lambda _s: True})())
         self.volumes = []
 
     def _is_playing_mode(self):
-        return self._playing_mode
+        return self.playing_mode
 
     def _apply_volume(self):
         self.volumes.append(self._mix.fade_in)
@@ -127,7 +127,7 @@ class ResumeFadeTest(unittest.TestCase):
     def _desk(self, secs=0.0, mark=MARK, dance="WW", playing_mode=True, **settings):
         desk = _Desk(secs=secs, playing_mode=playing_mode)
         desk._settings.update(settings)
-        desk._resume_seek_ms = mark
+        desk.resume_seek_ms = mark
         desk._playback.dance = dance
         self.addCleanup(reap_widget, desk)
         return desk
@@ -184,7 +184,7 @@ class ResumeFadeTest(unittest.TestCase):
 
     def test_a_crossfade_keeps_its_own_ramp(self):
         desk = self._desk()
-        desk._between.xfade.state = "fading"
+        desk._between.xfade.fading = True
         desk._between.xfade.incoming = TRACK
         desk._arm_fade_in(TRACK)
         self.assertIsNone(desk._playback.fade_in_from)
@@ -251,7 +251,7 @@ class FadeInTest(unittest.TestCase):
 
     def test_a_crossfade_brings_its_title_in_on_its_own_ramp(self):
         desk = self._desk()
-        desk._between.xfade.state = "fading"
+        desk._between.xfade.fading = True
         desk._between.xfade.incoming = TRACK
         desk._mix.fade_in = 0.3
         desk._playback.fade_in_secs = 4.0    # the title before had one
@@ -281,7 +281,7 @@ class FadeInTest(unittest.TestCase):
     def test_a_crossfade_owns_the_level_while_it_runs(self):
         desk = self._desk()
         desk._arm_fade_in(TRACK)
-        desk._between.xfade.state = "fading"
+        desk._between.xfade.fading = True
         desk._mix.fade_in = 0.6
         desk.media.pos = 1000
         desk._step_fade_in()
@@ -289,7 +289,7 @@ class FadeInTest(unittest.TestCase):
 
     def test_a_skipped_silent_intro_starts_the_ramp_where_the_music_does(self):
         desk = self._desk()
-        desk._silences = {str(TRACK): [(0.0, 6.0)]}
+        desk.silences = {str(TRACK): [(0.0, 6.0)]}
         desk._arm_fade_in(TRACK)
         desk.media.pos = 400
         desk._step_fade_in()
@@ -325,39 +325,39 @@ class FadeInSettingDialogTest(unittest.TestCase):
 
     def test_off_by_default(self):
         dlg = self._dialog({})
-        self.assertEqual(dlg._fade_in_spin.value(), 0.0)
+        self.assertEqual(dlg.fade_in_spin.value(), 0.0)
         self.assertEqual(dlg.values()["fade_in_secs"], 0.0)
 
     def test_the_pick_is_saved(self):
         dlg = self._dialog({"fade_in_secs": 2.0})
-        self.assertEqual(dlg._fade_in_spin.value(), 2.0)
-        dlg._fade_in_spin.setValue(3.5)
+        self.assertEqual(dlg.fade_in_spin.value(), 2.0)
+        dlg.fade_in_spin.setValue(3.5)
         self.assertEqual(dlg.values()["fade_in_secs"], 3.5)
 
     def test_the_marker_fade_starts_at_two_seconds(self):
         dlg = self._dialog({})
-        self.assertEqual(dlg._resume_fade_spin.value(), 2.0)
+        self.assertEqual(dlg.resume_fade_spin.value(), 2.0)
         self.assertEqual(dlg.values()["resume_fade_secs"], 2.0)
 
     def test_the_marker_fade_can_be_switched_off(self):
         dlg = self._dialog({"resume_fade_secs": 2.0})
-        self.assertEqual(dlg._resume_fade_spin.value(), 2.0)
-        dlg._resume_fade_spin.setValue(0.0)
+        self.assertEqual(dlg.resume_fade_spin.value(), 2.0)
+        dlg.resume_fade_spin.setValue(0.0)
         self.assertEqual(dlg.values()["resume_fade_secs"], 0.0)
         reopened = self._dialog(dlg.values())
-        self.assertEqual(reopened._resume_fade_spin.value(), 0.0)
-        self.assertEqual(reopened._resume_fade_spin.text(), "off")
+        self.assertEqual(reopened.resume_fade_spin.value(), 0.0)
+        self.assertEqual(reopened.resume_fade_spin.text(), "off")
 
     def test_its_text_is_translated(self):
         # Widget text reaches the catalog through the text hook, not a t()
         # call, so test_i18n_catalog_keys never sees it.
         from planner.i18n.lang_de import CATALOG
         dlg = self._dialog({})
-        for text in (dlg._fade_in_spin.toolTip(),
-                     dlg._fade_in_spin.specialValueText(),
+        for text in (dlg.fade_in_spin.toolTip(),
+                     dlg.fade_in_spin.specialValueText(),
                      "🌅  Fade each title in over:",
-                     dlg._resume_fade_spin.toolTip(),
-                     dlg._resume_fade_spin.specialValueText(),
+                     dlg.resume_fade_spin.toolTip(),
+                     dlg.resume_fade_spin.specialValueText(),
                      "↩  Fade in at a time marker over:"):
             with self.subTest(text=text[:20]):
                 self.assertIn(text, CATALOG)

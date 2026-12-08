@@ -112,6 +112,14 @@ class EqualizerSettingsTest(unittest.TestCase):
         cfg = eqs.eq_of(_saved("music", bands=bands), "music")
         self.assertEqual((cfg["bands"][1]["gain"], cfg["bands"][2]["gain"]), (0.0, 0.0))
 
+    def test_a_number_too_big_for_a_float_is_zero(self):
+        """float() of a hand-edited 10**400 raises OverflowError, which stopped
+        the whole EQ from loading."""
+        bands = [dict(b) for b in eqs.default_eq("music")["bands"]]
+        bands[1]["gain"] = 10 ** 400
+        cfg = eqs.eq_of(_saved("music", bands=bands), "music")
+        self.assertEqual(cfg["bands"][1]["gain"], 0.0)
+
     def test_an_unknown_preset_changes_nothing(self):
         cfg = eqs.eq_of({}, "music")
         self.assertIs(eqs.apply_preset(cfg, "nope", {}), cfg)
@@ -120,6 +128,32 @@ class EqualizerSettingsTest(unittest.TestCase):
         settings = {"equalizer": {"presets": {"ok": [0, 0, 0, 0], "short": [1], "": [0] * 4}}}
         self.assertEqual(list(eqs.user_presets(settings)), ["ok"])
 
+
+
+class WithGainTest(unittest.TestCase):
+    """One band's gain from the 🎛 controller's EQ knob."""
+
+    # ===== Acceptance criteria =====
+
+    def test_the_band_takes_the_gain_and_the_preset_becomes_custom(self):
+        cfg = eqs.apply_preset(eqs.default_eq("music"), "boomy_hall", {})
+        out = eqs.with_gain(cfg, 4, 3.5)
+        self.assertEqual(out["bands"][4]["gain"], 3.5)
+        self.assertEqual(out["preset"], "")
+        self.assertEqual([b["gain"] for b in out["bands"][:4]],
+                         [b["gain"] for b in cfg["bands"][:4]])
+
+    # ===== Core behavior =====
+
+    def test_the_cfg_given_is_left_alone(self):
+        cfg = eqs.default_eq("music")
+        eqs.with_gain(cfg, 1, 6.0)
+        self.assertEqual(cfg["bands"][1]["gain"], 0.0)
+
+    def test_the_gain_stays_within_the_range(self):
+        cfg = eqs.default_eq("music")
+        self.assertEqual(eqs.with_gain(cfg, 1, 40.0)["bands"][1]["gain"], eqs.MAX_GAIN_DB)
+        self.assertEqual(eqs.with_gain(cfg, 1, -40.0)["bands"][1]["gain"], -eqs.MAX_GAIN_DB)
 
 if __name__ == "__main__":
     unittest.main()

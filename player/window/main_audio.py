@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import shiboken6
 from PySide6.QtCore import (
     Qt,
     QTimer,
@@ -20,6 +21,7 @@ from PySide6.QtMultimedia import QMediaPlayer
 from PySide6.QtWidgets import QMessageBox
 
 from planner import i18n
+from planner.dances import Dance
 from planner.music.paths import resolve_file
 from player.audio.headset_guard import (
     LOUD,
@@ -49,9 +51,10 @@ from shared.audio.audio_probes import (  # auto-resolved
     find_ffmpeg,
 )
 from shared.audio.playback import (
-    TARGET_LUFS,
+    CUT_TAKE_BACK_DB,
     TRUE_PEAK_CEILING,
     audible_played_secs,
+    loudness_target,
 )
 from shared.stores import (  # auto-resolved
     save_settings,
@@ -70,24 +73,30 @@ log = logging.getLogger("dancesport.gui.audio")
 # pose!) is safe by position; the probe's own 2 s minimum still catches a short
 # silent intro like Ella Vos - Temporary (3.8 s). Only a tail gets below 2 s: the
 # probe drops anything else that short.
-_SILENCE_SKIP_MIN = 1.5
+SILENCE_SKIP_MIN = 1.5
 
 # 📊 A title nobody measured yet: hold its start until its loudness is known,
 # but never longer than this — a silent floor is worse than a levelled one.
 # Past the cap the title starts anyway and the gain is ramped in on the fly
 # (player.audio.mix decides how long that swell takes).
-_LUFS_WAIT_MS = 1000
+LUFS_WAIT_MS = 1000
 
 # 🌅 Qt moves the player position only about every 100 ms (measured on 6.11:
 # gaps of 49-151 ms), so the fade-in carries the heard time on by the clock in
 # between - but no further than this, or a stalled player would have the
 # level run ahead of the music.
-_HEARD_CARRY_SECS = 0.2
+HEARD_CARRY_SECS = 0.2
+
+
+def probeRunning(worker) -> bool:
+    """Whether a 🔇/📊 probe is still at work. A finished one deletes itself,
+    which leaves the window's name for it pointing at nothing."""
+    return worker is not None and shiboken6.isValid(worker) and worker.isRunning()
 
 
 def pendingWork(host) -> PendingWork:
     """The window's PendingWork; made on first use for a host that never built one."""
-    return vars(host).setdefault("_pending", PendingWork())
+    return vars(host).setdefault("pending", PendingWork())
 
 
 def headsetOutputState(device, name: str, base: float) -> tuple[float, int | None]:
@@ -109,14 +118,14 @@ class AudioLevelMixin(MainWindowHost):
 
     def _apply_volume(self):
         """Push what the mix says each output should be at, right now."""
-        if self._player and self._audio_out is not None:
-            self._audio_out.setVolume(self._mix.deck())
+        if self.player and self.audio_out is not None:
+            self.audio_out.setVolume(self._mix.deck())
         cue = self._cue_player()
         if cue is not None:
             cue.audio_output.setVolume(self._mix.mini())
-        if self._cart_voices is not None:
-            self._cart_voices.set_level(self._mix.cartwall())
-            self._cart_voices.set_bed_duck(self._mix.duck)
+        if self.cart_voices is not None:
+            self.cart_voices.set_level(self._mix.cartwall())
+            self.cart_voices.set_bed_duck(self._mix.duck)
 
     def _set_desk_duck(self, on: bool):
         """🔉 The duck button on the player card / preview overlay: everything
@@ -145,7 +154,7 @@ class AudioLevelMixin(MainWindowHost):
 
     def _cycle_desk_duck(self):
         """🔉 A press on the duck button, wherever it sits: full → duck →
-        muted → full. The 🎛 controller's duck stays a two-way toggle."""
+        muted → full. The 🎛 controller's and the desk keys' duck too."""
         if self._mix.desk_muted:
             self._set_desk_mute(False)
         elif self._mix.desk != 1.0:
@@ -159,7 +168,7 @@ class AudioLevelMixin(MainWindowHost):
         self._start_mix_ramp()
         ducked = self._mix.desk != 1.0
         muted = self._mix.desk_muted
-        for w in (self._big_player, self._preview, self._presenter):
+        for w in (self._big_player, self.preview, self.presenter):
             if w is not None:
                 w.set_ducked(ducked, muted)
 
@@ -170,7 +179,7 @@ class AudioLevelMixin(MainWindowHost):
         self._mix.set_duck_ramps(*duck_ramp_ms(self._settings))
         self._mix.set_desk_fade(desk_fade_ms(self._settings))
         pct = desk_duck_pct(self._settings)
-        for w in (self._big_player, self._preview, self._presenter):
+        for w in (self._big_player, self.preview, self.presenter):
             if w is not None:
                 w.set_duck_level(pct)
         if self._mix.desk != 1.0 and not self._mix.desk_muted:
@@ -178,16 +187,16 @@ class AudioLevelMixin(MainWindowHost):
 
     def _start_mix_ramp(self):
         """Walk any level that is not at its target yet (the 🔇 fades)."""
-        if not self._mix.settled and not self._ramp_timer.isActive():
-            self._ramp_timer.start()
+        if not self._mix.settled and not self.ramp_timer.isActive():
+            self.ramp_timer.start()
 
     def _set_duck_reason(self, reason: str, on: bool):
         """Ref-counted duck: the announcer and the 🎛 cartwall both pull the
         music down, and whichever of them ends first must not lift it back up
         over the other. `player.audio.mix` keeps the reasons; this starts the ramp."""
         self._mix.duck_reason(reason, on)
-        if not self._ramp_timer.isActive():
-            self._ramp_timer.start()
+        if not self.ramp_timer.isActive():
+            self.ramp_timer.start()
 
     def _on_announcer_speaking(self, on: bool):
         """Pull the music down under a spoken announcement and let it back up
@@ -200,9 +209,9 @@ class AudioLevelMixin(MainWindowHost):
         Called before the first clip plays, so it is also where the device is
         taken back: the clip player is none of the deck's players."""
         if on:
-            self._audio_device.ensure()
+            self.audio_device.ensure()
         self._set_duck_reason("announce", on)
-        self._audio_device.on_activity()
+        self.audio_device.on_activity()
 
     def _step_volume_ramp(self):
         """One ramp step of the announcement duck, of a loudness gain that
@@ -210,10 +219,11 @@ class AudioLevelMixin(MainWindowHost):
         fade-in between two play ticks."""
         fading = self._step_fade_out()
         fading_in = self._fade_in_level() and self._playback.fade_in_from is not None
-        if self._mix.step() and self._big_player:
+        if self._mix.step_at(time.monotonic()) and self._big_player:
             self._big_player.set_gain(self._mix.heard_gain())   # the dB readout, once
         if self._mix.settled and not fading and not fading_in:
-            self._ramp_timer.stop()
+            self.ramp_timer.stop()
+            self._mix.stepped_at = None
         self._apply_volume()
         self._show_pull()
 
@@ -222,7 +232,7 @@ class AudioLevelMixin(MainWindowHost):
         walks them down with it, and back up. An announcement pulls the music
         too, but only the pad moves the sliders. The master itself stays where
         it is."""
-        for w in (self._big_player, self._preview):
+        for w in (self._big_player, self.preview):
             if w is not None:
                 w.set_pull(self._mix.pad_pull)
 
@@ -233,13 +243,18 @@ class AudioLevelMixin(MainWindowHost):
         self._mix.set_base(v)
         self._apply_volume()
         cue = self._cue_player()
-        for mini in (self._preview, getattr(cue, "view", None)):
+        for mini in (self.preview, getattr(cue, "view", None)):
             if mini is not None:
                 mini.set_volume_value(self._mix.base)
         if self._big_player:
             self._big_player.set_volume_value(self._mix.base)
             self._big_player.set_gain(self._mix.heard_gain())
-        self._vol_save_timer.start()
+        self.vol_save_timer.start()
+
+    def _play_gate(self) -> bool:
+        """⏯ In front of every play(): the 🎧 headset check first, then the 🔈
+        quiet one (player.window.main_quiet_volume). True holds the play back."""
+        return self._headset_play_gate() or self._quiet_play_gate()
 
     def _headset_play_gate(self) -> bool:
         """🎧 In front of every play(): True holds the play back. Nothing is
@@ -255,8 +270,8 @@ class AudioLevelMixin(MainWindowHost):
             vars(self)["_headset_held_token"] = self._playback.token
             return True
         guard = vars(self).setdefault("_headset_guard", HeadsetGuard())
-        name = self._audio_device.music_output_name()
-        master, form = headsetOutputState(self._audio_device, name, self._mix.base)
+        name = self.audio_device.music_output_name()
+        master, form = headsetOutputState(self.audio_device, name, self._mix.base)
         found = guard.assess(name, self._mix.base, master, form)
         if found is None:
             return False
@@ -291,12 +306,12 @@ class AudioLevelMixin(MainWindowHost):
             return
         if start and vars(self).get("_headset_dialog"):
             return   # one question at a time: its answer starts the music
-        player = self._player
+        player = self.player
         if player is None:
             return
         guard = vars(self).setdefault("_headset_guard", HeadsetGuard())
-        name = self._audio_device.music_output_name()
-        master, form = headsetOutputState(self._audio_device, name, self._mix.base)
+        name = self.audio_device.music_output_name()
+        master, form = headsetOutputState(self.audio_device, name, self._mix.base)
         before = self._mix.base
         found = guard.assess(name, before, master, form)
         if found is None or found == WARN:
@@ -360,16 +375,16 @@ class AudioLevelMixin(MainWindowHost):
         # play was held back with the box and is started here (3.D).
         if vars(self).pop("_headset_held_token", token) != self._playback.token:
             return
-        (self._player or player).play()
+        (self.player or player).play()
 
     def _set_cart_volume(self, v: float):
         """🎛 The cartwall's own fader (its slider, a controller fader, the desk
         keys) → the pads' level, apart from the music. Persisted the same way."""
         self._mix.set_cart(v)
         self._apply_volume()
-        if self._cartwall is not None:
-            self._cartwall.set_level(self._mix.cart)
-        self._vol_save_timer.start()
+        if self.cartwall is not None:
+            self.cartwall.set_level(self._mix.cart)
+        self.vol_save_timer.start()
 
     def _set_cart_muted(self, on: bool):
         """🔇 The cartwall's 🔊 clicked: the pads silent, their fader kept.
@@ -388,20 +403,42 @@ class AudioLevelMixin(MainWindowHost):
         loudness towards the common target, clamped to −12…+9 dB so a broken
         measurement can never blast or mute a song. Where the true peak is on
         record, no gain takes it past −1 dBTP."""
-        if not self._pv("loudness") or not self._library.cache:
+        if not self._pv("loudness") or not self.library.cache:
             return 1.0
         try:
-            lufs = self._library.cache.get_lufs(path)
-            tp = self._library.cache.get_tp(path)
+            lufs = self.library.cache.get_lufs(path)
+            # The line above just checked the file's fingerprint on disk: the
+            # peak goes by it, without a second stat on the GUI thread.
+            tp = self.library.cache.get_tp(path, touch_disk=False)
         except Exception:
             return 1.0
         if lufs is None:
             return 1.0
-        gain_db = TARGET_LUFS - lufs
+        gain_db = loudness_target(self._settings) - lufs
         if tp is not None:
             gain_db = min(gain_db, TRUE_PEAK_CEILING - tp)
         # Clamp last, so a broken peak cannot cut past the floor either.
         return 10 ** (max(-12.0, min(9.0, gain_db)) / 20)
+
+    def _title_gain(self, path: Path) -> float:
+        """The loudness gain the playing title gets: its equalization, with
+        what + at 100 % gave back of a cut, never past full scale."""
+        gain = self._loudness_gain(path)
+        if gain >= 1.0:
+            return gain
+        return min(1.0, gain * 10 ** (self._playback.cut_back_db / 20))
+
+    def _take_back_cut(self):
+        """+ at 100 %: 1 dB of the playing title's cut back, as a swell. A
+        title that was not cut, or has all of it back, stays as it is."""
+        path = self._playback.path
+        if path is None or self._title_gain(path) >= 1.0:
+            return
+        self._playback.cut_back_db += CUT_TAKE_BACK_DB
+        if self._mix.ramp_gain_to(self._title_gain(path)):
+            self.ramp_timer.start()
+        if self._big_player:
+            self._big_player.flash_cut_back()
 
     def _refresh_loudness_gain(self):
         """Take the 🔊 Equalize volume box as it stands NOW for the loaded track.
@@ -412,7 +449,7 @@ class AudioLevelMixin(MainWindowHost):
         the music comes back is the one the hall does not hear jump."""
         if self._playback.path is None:
             return
-        gain = self._loudness_gain(self._playback.path)
+        gain = self._title_gain(self._playback.path)
         if not self._mix.snap_gain(gain):
             return
         self._apply_volume()
@@ -424,15 +461,15 @@ class AudioLevelMixin(MainWindowHost):
         the session dict or the DB cache if we can, else probe with ffmpeg in
         the background and arm once the spans land (the song plays meanwhile)."""
         self._ensure_hard_end(path)
-        if self._silences.get(str(path)) is not None:
+        if self.silences.get(str(path)) is not None:
             return      # spans known (None: one probe failed, try again)
-        if self._library.cache:
-            stored = self._library.cache.get_silences(path)
+        if self.library.cache:
+            stored = self.library.cache.get_silences(path)
             if stored is not None:
-                self._silences[str(path)] = [list(s) for s in stored]
+                self.silences[str(path)] = [list(s) for s in stored]
                 return
-        running = self._silence_worker
-        if running is not None and running.isRunning():
+        running = self.silence_worker
+        if probeRunning(running):
             if running.key == str(path):
                 return   # already being probed
             # A title skipped a few seconds in: its probe gives way, or the
@@ -452,7 +489,8 @@ class AudioLevelMixin(MainWindowHost):
                           key=str(path), parent=self)
         w.done.connect(self._on_silences)
         w.error.connect(self._on_silence_error)
-        self._silence_worker = w
+        w.finished.connect(w.deleteLater)
+        self.silence_worker = w
         w.start()
 
     def _ensure_hard_end(self, path: Path):
@@ -470,6 +508,10 @@ class AudioLevelMixin(MainWindowHost):
                           key=str(path), parent=self)
         w.done.connect(self._on_hard_end)
         w.finished.connect(w.deleteLater)
+        # No fade until the answer lands. Filed now, so the title loaded again
+        # meanwhile is not asked twice, and one that gives no answer (an
+        # unreadable tail) is not asked again on every load.
+        self._playback.hard_ends[str(path)] = False
         w.start()
 
     def _on_hard_end(self, path_str: str, hard: bool):
@@ -479,10 +521,10 @@ class AudioLevelMixin(MainWindowHost):
                      "file: %s", Path(path_str).name)
 
     def _on_silences(self, path_str: str, spans: list):
-        self._silences[path_str] = [list(s) for s in spans]
-        if self._library.cache:   # persist, so the next session arms instantly
-            self._library.cache.put_silences(Path(path_str), spans)
-            self._library.cache.save()
+        self.silences[path_str] = [list(s) for s in spans]
+        if self.library.cache:   # persist, so the next session arms instantly
+            self.library.cache.put_silences(Path(path_str), spans)
+            self.library.cache.save()
         if self._playback.path is not None and str(self._playback.path) == path_str:
             # The probe ran while this very track plays — the countdown was
             # still aimed at the end of the file until now.
@@ -502,7 +544,7 @@ class AudioLevelMixin(MainWindowHost):
         # the title is probed again on its next load. A second one is
         # remembered, so a file ffmpeg cannot read isn't re-probed every play.
         # None marks the first failure; every reader takes it as "no spans".
-        self._silences[path_str] = [] if path_str in self._silences else None
+        self.silences[path_str] = [] if path_str in self.silences else None
 
     def _await_loudness(self, path: Path, start: bool) -> bool:
         """Measure a track's EBU R128 loudness before the hall hears it, if
@@ -513,40 +555,45 @@ class AudioLevelMixin(MainWindowHost):
         equalized — the one song in the round that is too loud or too quiet.
         Starting it and correcting the level a second later is the worse of the
         two: the floor hears the mistake, not the fix. So a title that is about
-        to be PLAYED waits for its measurement (≈1 s, capped at _LUFS_WAIT_MS);
+        to be PLAYED waits for its measurement (≈1 s, capped at LUFS_WAIT_MS);
         a title that is only cued measures in the background and is levelled
         long before it is heard.
 
         Returns True when the caller must stand down — the load re-enters
         through `_resume_after_loudness` once the number is in.
         """
-        self._lufs_pending = None   # any new load supersedes an older wait
+        self.lufs_pending = None   # any new load supersedes an older wait
         # The wait ran out for this very title and its play is starting now:
         # it must not wait again (the probe may run for minutes on a long file).
         expired = pendingWork(self).lufs_expired == path
         pendingWork(self).lufs_expired = None
-        if not self._pv("loudness") or not self._library.cache:
+        if not self._pv("loudness") or not self.library.cache:
             return False
-        if str(path) in self._lufs_failed:
+        if str(path) in self.lufs_failed:
             return False    # measured once, ffmpeg said no — never wait again
         try:
-            if self._library.cache.get_lufs(path) is not None:
-                if self._library.cache.get_tp(path) is None:
+            if self.library.cache.get_lufs(path) is not None:
+                # Fingerprint just checked by get_lufs: no second stat.
+                if self.library.cache.get_tp(path, touch_disk=False) is None:
                     self._measure_peak(path)
                 return False
         except Exception:
+            # The title starts without waiting for a measurement rather than
+            # not at all; the log is what explains a wrong level afterwards.
+            log.warning("⚠️ Stored loudness not read, the title is not measured\n"
+                        "file: %s", path, exc_info=True)
             return False
         ffmpeg = find_ffmpeg()
         if not ffmpeg:
             return False
         def wait_for_it():
-            self._lufs_pending = path
-            self._lufs_token = self._playback.token
-            QTimer.singleShot(_LUFS_WAIT_MS, self,
+            self.lufs_pending = path
+            self.lufs_token = self._playback.token
+            QTimer.singleShot(LUFS_WAIT_MS, self,
                               lambda: self._resume_after_loudness(path))
 
-        running = self._lufs_worker
-        if running is not None and running.isRunning():
+        running = self.lufs_worker
+        if probeRunning(running):
             if running.key == str(path):
                 # Already being measured — don't measure twice. A cue's probe that
                 # is still running when the title is played is waited for too.
@@ -565,7 +612,8 @@ class AudioLevelMixin(MainWindowHost):
                            key=str(path), parent=self)
         w.done.connect(self._on_track_lufs)
         w.error.connect(self._on_track_lufs_error)
-        self._lufs_worker = w
+        w.finished.connect(w.deleteLater)
+        self.lufs_worker = w
         if start:
             wait_for_it()
         w.start()
@@ -574,14 +622,14 @@ class AudioLevelMixin(MainWindowHost):
     def _resume_after_loudness(self, path: Path):
         """Play the title that was held back — either because its measurement
         landed or because it took too long to keep waiting for."""
-        if self._lufs_pending is None or self._lufs_pending != path:
+        if self.lufs_pending is None or self.lufs_pending != path:
             return          # superseded by a newer load, or already resumed
-        if self._lufs_token != self._playback.token:
+        if self.lufs_token != self._playback.token:
             # ⏹ (or any other stop) came in during the wait: every stop path
             # bumps the token, and the operator's stop must win.
-            self._lufs_pending = None
+            self.lufs_pending = None
             return
-        self._lufs_pending = None
+        self.lufs_pending = None
         pendingWork(self).lufs_expired = path   # the wait is over, whatever the probe says
         self._load_track(path, True)
 
@@ -594,8 +642,8 @@ class AudioLevelMixin(MainWindowHost):
         `landed` is the path whose result just arrived: its worker is about to
         finish and does not count as running."""
         ffmpeg = find_ffmpeg()
-        running = self._lufs_worker
-        busy = (running is not None and running.isRunning()
+        running = self.lufs_worker
+        busy = (probeRunning(running)
                 and (landed is None or running.key != landed))
         if not ffmpeg:
             return
@@ -610,7 +658,8 @@ class AudioLevelMixin(MainWindowHost):
                            key=str(path), parent=self)
         w.done.connect(self._on_track_peak)
         w.error.connect(self._on_track_lufs_error)
-        self._lufs_worker = w
+        w.finished.connect(w.deleteLater)
+        self.lufs_worker = w
         w.start()
 
     def _say_measuring(self):
@@ -634,11 +683,11 @@ class AudioLevelMixin(MainWindowHost):
         the speakers keeps its level: the floor would hear the drop."""
         self._done_measuring(path_str)
         if tp is None:
-            self._lufs_failed.add(path_str)   # asking again would not change it
+            self.lufs_failed.add(path_str)   # asking again would not change it
             return
-        if self._library.cache:
-            self._library.cache.put_lufs(Path(path_str), lufs, tp)
-            self._library.cache.save()
+        if self.library.cache:
+            self.library.cache.put_lufs(Path(path_str), lufs, tp)
+            self.library.cache.save()
         log.info("📊 True peak measured\n"
                  "file: %s\n"
                  "peak: %.1f dBTP", Path(path_str).name, tp)
@@ -648,37 +697,37 @@ class AudioLevelMixin(MainWindowHost):
         waiting for it or — if that title is already running because the wait
         timed out — ramp its gain to where it should have started."""
         self._done_measuring(path_str)
-        if self._library.cache:
-            self._library.cache.put_lufs(Path(path_str), lufs, tp)
-            self._library.cache.save()
+        if self.library.cache:
+            self.library.cache.put_lufs(Path(path_str), lufs, tp)
+            self.library.cache.save()
         log.info("📊 Loudness measured\n"
                  "file: %s\n"
                  "lufs: %.1f", Path(path_str).name, lufs)
-        if self._lufs_pending is not None and str(self._lufs_pending) == path_str:
-            self._resume_after_loudness(self._lufs_pending)
+        if self.lufs_pending is not None and str(self.lufs_pending) == path_str:
+            self._resume_after_loudness(self.lufs_pending)
             return
         if self._playback.path is None or str(self._playback.path) != path_str:
             return
-        if self._mix.ramp_gain_to(self._loudness_gain(self._playback.path)):
-            self._ramp_timer.start()
+        if self._mix.ramp_gain_to(self._title_gain(self._playback.path)):
+            self.ramp_timer.start()
 
     def _on_track_lufs_error(self, path_str: str, msg: str):
         """ffmpeg couldn't measure the file — remember that, so no later play
         of it waits for a number that will never come."""
         self._done_measuring(path_str)
-        self._lufs_failed.add(path_str)
+        self.lufs_failed.add(path_str)
         log.warning("📊 Loudness measurement failed\n"
                     "file: %s\n"
                     "reason: %s", Path(path_str).name, msg)
-        if self._lufs_pending is not None and str(self._lufs_pending) == path_str:
-            self._resume_after_loudness(self._lufs_pending)
+        if self.lufs_pending is not None and str(self.lufs_pending) == path_str:
+            self._resume_after_loudness(self.lufs_pending)
 
     def _heard_secs(self) -> float:
         """Music the floor has heard of this title (see audible_played_secs)."""
-        if self._player is None:
+        if self.player is None:
             return 0.0
-        return audible_played_secs(self._player.position(), self._playback.offset_ms,
-                                   self._player.playbackRate(),
+        return audible_played_secs(self.player.position(), self._playback.offset_ms,
+                                   self.player.playbackRate(),
                                    self._playback.tempo_shift_secs)
 
     def _arm_fade_in(self, path: Path):
@@ -691,10 +740,10 @@ class AudioLevelMixin(MainWindowHost):
         Paso Doble: the couples stand on the floor and go on the beat, so that
         one starts abruptly whatever 🌅 says."""
         xf = self._between.xfade
-        secs = (self._pickup_fade_secs() if getattr(self, "_resume_seek_ms", None)
+        secs = (self._pickup_fade_secs() if getattr(self, "resume_seek_ms", None)
                 else fade_in_secs(self._settings))
         if (secs <= 0 or not self._is_playing_mode()
-                or (xf.state == "fading" and path == xf.incoming)):
+                or (xf.fading and path == xf.incoming)):
             self._playback.fade_in_from = None
             self._playback.fade_in_secs = 0.0
             return
@@ -705,7 +754,7 @@ class AudioLevelMixin(MainWindowHost):
     def _pickup_fade_secs(self) -> float:
         """↩ What a title picked up in the middle of its music fades in over:
         the time-marker fade, with that off the 🌅 one; a Paso Doble none."""
-        if self._playback.dance == "PD":
+        if self._playback.dance == Dance.PD:
             return 0.0
         return resume_fade_secs(self._settings) or fade_in_secs(self._settings)
 
@@ -730,8 +779,8 @@ class AudioLevelMixin(MainWindowHost):
         """🌅 Let the mix's 25 ms ramp timer move a running fade-in between two
         play ticks. On the 200 ms tick alone the music came up in stairs, the
         first one from silence to about -23 dB on a 3 s fade-in."""
-        if self._playback.fade_in_from is not None and not self._ramp_timer.isActive():
-            self._ramp_timer.start()
+        if self._playback.fade_in_from is not None and not self.ramp_timer.isActive():
+            self.ramp_timer.start()
 
     def _fade_in_level(self) -> bool:
         """🌅 Set the fade-in level for the music heard since it started: a
@@ -741,8 +790,8 @@ class AudioLevelMixin(MainWindowHost):
         over sets it to silence itself."""
         playback = self._playback
         start = playback.fade_in_from
-        player = self._player
-        if (start is None or self._between.xfade.state is not None or player is None
+        player = self.player
+        if (start is None or self._between.xfade.fading or player is None
                 or player.playbackState() != QMediaPlayer.PlaybackState.PlayingState):
             playback.fade_in_seen = None
             return False
@@ -757,19 +806,19 @@ class AudioLevelMixin(MainWindowHost):
 
     def _heard_now(self) -> float:
         """_heard_secs between two position updates: carried on by the clock
-        from where the position last moved, for _HEARD_CARRY_SECS at most.
+        from where the position last moved, for HEARD_CARRY_SECS at most.
         Keyed on the raw position, not the heard time: the 🔇 stillness skip
         jumps the position but leaves the heard time where it was."""
         heard = self._heard_secs()
-        if self._player is None:
+        if self.player is None:
             return heard
-        pos = self._player.position()
+        pos = self.player.position()
         now = time.monotonic()
         seen = self._playback.fade_in_seen
         if seen is None or seen[0] != pos:
             self._playback.fade_in_seen = (pos, now)
             return heard
-        return heard + min(now - seen[1], _HEARD_CARRY_SECS)
+        return heard + min(now - seen[1], HEARD_CARRY_SECS)
 
     def _maybe_skip_silence(self) -> bool:
         """Playhead inside a silent stretch at the EDGES of the track:
@@ -780,12 +829,12 @@ class AudioLevelMixin(MainWindowHost):
         path = self._playback.path
         if path is None:
             return False
-        spans = self._silences.get(str(path))
-        if not spans or self._player is None:
+        spans = self.silences.get(str(path))
+        if not spans or self.player is None:
             return False
-        pos = self._player.position() / 1000.0
+        pos = self.player.position() / 1000.0
         for start, end in spans:
-            if end - start < _SILENCE_SKIP_MIN:
+            if end - start < SILENCE_SKIP_MIN:
                 continue
             # 0.3 s in before acting (never clip the last note's release);
             # the 0.7 s tail guard keeps a just-landed seek from re-firing.
@@ -807,7 +856,7 @@ class AudioLevelMixin(MainWindowHost):
                 target_ms = int(end * 1000) - 200
                 # Don't let the skipped dead air eat into the play length.
                 self._playback.offset_ms += max(0, target_ms - int(pos * 1000))
-                self._player.setPosition(target_ms)
+                self.player.setPosition(target_ms)
                 if self._playback.fade_in_from is not None:
                     # 🌅 …nor into the fade-in: it starts over with the music.
                     self._playback.fade_in_from = self._heard_secs()

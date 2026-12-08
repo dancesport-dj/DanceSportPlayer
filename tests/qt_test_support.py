@@ -6,9 +6,9 @@ test module.
 from unittest import mock
 
 import shiboken6
-from PySide6.QtCore import QEventLoop, QThread
+from PySide6.QtCore import QEventLoop, QObject, QThread, Signal
 from PySide6.QtMultimedia import QMediaPlayer
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 
 from planner.models import note_class_tag_use
 
@@ -26,7 +26,7 @@ def settle_wall_checks(wall, timeout=3.0):
     app = qapp()
     while time.monotonic() < end:
         app.processEvents()
-        if not wall._checking:
+        if not wall.checking:
             app.processEvents()
             return
         time.sleep(0.005)
@@ -86,10 +86,52 @@ def reap_widget(w):
                            return_value=QMessageBox.StandardButton.Yes):
         w.close()
     shiboken6.delete(w)
+    # MainWindow's ⏳ splash has no parent, so it does not go with `w`, and on
+    # the StubLoader nothing ever accepts it. Left open, it stays the
+    # application's modal widget and swallows the next tests' keys and clicks.
+    splash = getattr(w, "loading_dlg", None)
+    if isinstance(splash, QDialog) and shiboken6.isValid(splash):
+        splash.accept()
+        shiboken6.delete(splash)
     # A window's library load records whether the library uses class tags
     # (planner.models.note_class_tag_use). That flag is process-wide: left on,
     # it would file every untagged title of a later test as 'no_class'.
     note_class_tag_use(())
+
+
+def running_threads() -> list:
+    """Every QThread of this process that is running now."""
+    import gc
+    # type(), not isinstance(): isinstance looks through a weakref.proxy, and
+    # one whose object is gone raises ReferenceError (full suite, 2026-12-06).
+    return [o for o in gc.get_objects()
+            if issubclass(type(o), QThread) and shiboken6.isValid(o) and o.isRunning()]
+
+
+def stop_stray_threads(before=(), timeout_ms: int = 30_000) -> list[str]:
+    """Cancel and join every QThread still running that was not already
+    running in `before` (running_threads() taken at the start), and name them.
+    Under pytest-xdist a module shares its process with others, whose
+    long-lived threads are not its to stop.
+
+    reap_widget only joins the workers of the window it is handed, ten
+    seconds each. One parented elsewhere, or a decode that outlasts that on a
+    slow runner, still runs when the interpreter exits, and Qt aborts:
+    0xC0000409, which Git Bash reports as exit code 127 after "OK" (the
+    nightly monkey, 2026-12-06). Call it last in a module that walks a whole
+    window."""
+    known = {id(t) for t in before}
+    stray = [t for t in running_threads() if id(t) not in known]
+    for worker in stray:
+        cancel = getattr(worker, "cancel", None)
+        if callable(cancel):
+            cancel()
+        else:
+            worker.requestInterruption()
+            worker.quit()
+    for worker in stray:
+        worker.wait(timeout_ms)
+    return [type(worker).__name__ for worker in stray]
 
 
 class StubLoader:
@@ -127,6 +169,37 @@ class StubLoader:
         return True
 
 
+class FakeRepositoryLoader(QObject):
+    """Stands in for GlobalCacheLoader / GlobalLibraryLoader: the signals the
+    thread sends, sent by the test (`finish`, `fail`) on the GUI thread."""
+    done = Signal(object)
+    error = Signal(str)
+    cancelled = Signal()
+    progress = Signal(int, int, str, bool)
+
+    def __init__(self, *_a, **_kw):
+        super().__init__()
+        self.running = False
+        self.cancel_asked = False
+
+    def start(self):
+        self.running = True
+
+    def isRunning(self):
+        return self.running
+
+    def cancel(self):
+        self.cancel_asked = True
+
+    def finish(self, lib):
+        self.running = False
+        self.done.emit(lib)
+
+    def fail(self, msg):
+        self.running = False
+        self.error.emit(msg)
+
+
 def stub_window_startup(cls, settings=None):
     """For a test class that builds MainWindow: no library scan in the
     background, and `settings` in place of the settings file. Both are put back
@@ -142,3 +215,16 @@ def stub_window_startup(cls, settings=None):
         patcher.start()
         cls.addClassCleanup(patcher.stop)
     return dancesport_gui
+
+
+def route_boxes(test, box):
+    """Send every box shared.ask opens to `box` for the rest of `test`.
+
+    For a test that stands a whole QMessageBox in for a module's own name:
+    the boxes reach Qt through shared.ask now, past that name, so ask is
+    handed the same stand-in. ask reads the buttons off it too, so a
+    `box.StandardButton.Yes` answer still reads as Yes."""
+    from shared import ask
+    patcher = mock.patch.object(ask, "QMessageBox", box)
+    patcher.start()
+    test.addCleanup(patcher.stop)

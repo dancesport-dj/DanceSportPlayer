@@ -20,16 +20,17 @@ from pathlib import Path
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_cat_state_"))
 
-from planner.generate.suggester import PlaylistSuggester
+from planner.generate.suggester import PlaylistSuggester, PoolQuery
 from planner.models import (
     MusicEntry,
+    Strategy,
     folder_category_of_parts,
     is_non_turnier,
     library_category,
     note_class_tag_use,
     set_no_class_exclusion,
 )
-from planner.music.db import AudioCache
+from planner.music.audio_cache import AudioCache
 from planner.music.library import MusicLibrary
 
 
@@ -170,7 +171,8 @@ class NoClassCategoryTest(unittest.TestCase):
         self.tagged = _tagged("Tagged.mp3", classes_ok=["D", "C", "B", "A", "S"])
         self.untagged = _tagged("Untagged.mp3")
         lib.entries = [self.tagged, self.untagged]
-        return PlaylistSuggester(lib, seed=1)._get_pool("LW", "B", "", set())
+        return PlaylistSuggester(lib, seed=1)._get_pool(
+            PoolQuery("LW", "B", "", Strategy.PROVEN), set())
 
     def test_generation_draws_from_the_untagged_title(self):
         pool = self._pool()
@@ -205,7 +207,7 @@ class ClassTagUseTest(unittest.TestCase):
         note_class_tag_use([_tagged("b.mp3", classes_ok=["S"])])
         lib = MusicLibrary()
         lib.entries = [_tagged("a.mp3")]
-        lib.apply_tag_edits(AudioCache())
+        lib._apply_tag_edits(AudioCache())
         self.assertEqual(library_category(_tagged("a.mp3")), "no_class")
 
 

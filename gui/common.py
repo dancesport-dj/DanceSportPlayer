@@ -2,48 +2,35 @@
 
 Leaf module (imports nothing GUI-side), extracted 1:1 from gui/dialogs/__init__.py in
 the big-module split: palette constants, small label/busy/loading
-widgets, tooltips, open-in-player/folder helpers, the drag-enabled result
-table and the drop-zone widget family. What the evening uses too (columns,
-toast, icon, flow layout, audio extensions, browse folder, playback maths)
-lives in shared/. gui.dialogs
-re-exports everything, so existing importers keep working unchanged."""
+widgets, tooltips and the open-in-player/folder helpers. The drag-enabled
+result table and the drop-zone widget family live in gui.drop_widgets. What
+the evening uses too (columns, toast, icon, flow layout, audio extensions,
+browse folder, playback maths) lives in shared/."""
 import html
 import logging
 import os
 import re
 import subprocess
 import sys
-from collections.abc import Callable
 from pathlib import Path
 
 from PySide6.QtCore import (
     QEvent,
-    QMimeData,
     QObject,
     Qt,
     QTimer,
-    QUrl,
     Signal,
 )
 from PySide6.QtGui import (
     QColor,
-    QDrag,
     QGuiApplication,
-    QTextDocumentFragment,
 )
 from PySide6.QtWidgets import (
-    QAbstractItemView,
     QApplication,
     QDialog,
-    QFileDialog,
-    QFrame,
     QHBoxLayout,
     QHeaderView,
     QLabel,
-    QListWidget,
-    QListWidgetItem,
-    QMenu,
-    QMessageBox,
     QProgressBar,
     QPushButton,
     QTableWidget,
@@ -57,10 +44,20 @@ from planner.generate.warmup import warmup_code
 from planner.music.parsing import bpm_source
 from planner.music.vocals import entry_is_instrumental
 from planner.terms import DANCE_SHORT, dance_name  # noqa: F401 (DANCE_SHORT: re-exported)
+from shared import ask
 from shared.appearance.icons import INK, icon
-from shared.audio.audio_files import AUDIO_EXTS, music_browse_dir, remember_browse_dir
-from shared.columns import _COL_ALBUM, _COL_COMMENT, _COL_CUSTOM, _COL_FILE, _COL_PLAYS, _COL_RATING, COL_HEAT
-from shared.widgets import ICON_ICO, app_icon, show_toast
+from shared.audio.audio_files import AUDIO_EXTS
+from shared.columns import (
+    COL_ALBUM,
+    COL_COMMENT,
+    COL_CUSTOM,
+    COL_FILE,
+    COL_HEAT,
+    COL_KIDS,
+    COL_PLAYS,
+    COL_RATING,
+)
+from shared.widgets import ICON_ICO, app_icon
 
 log = logging.getLogger("dancesport.gui")
 
@@ -157,7 +154,7 @@ def apply_relaunch_identity(window) -> None:
 
 
 # Emoji and what rides on them: symbols, variation selectors, joiners.
-_TITLE_EMOJI_CATEGORIES = {"So", "Sk", "Mn", "Cf", "Cs"}
+TITLE_EMOJI_CATEGORIES = {"So", "Sk", "Mn", "Cf", "Cs"}
 
 
 def plain_title(text: str) -> str:
@@ -165,7 +162,7 @@ def plain_title(text: str) -> str:
     icon, so "⚙  Settings" there read as two pictures side by side."""
     import unicodedata
     i = 0
-    while i < len(text) and unicodedata.category(text[i]) in _TITLE_EMOJI_CATEGORIES:
+    while i < len(text) and unicodedata.category(text[i]) in TITLE_EMOJI_CATEGORIES:
         i += 1
     rest = text[i:].lstrip()
     return rest if i and rest else text
@@ -197,7 +194,7 @@ def install_plain_title_hook():
     return watcher
 
 
-def _lbl(text: str) -> QLabel:
+def lbl(text: str) -> QLabel:
     return QLabel(text)
 
 
@@ -241,12 +238,12 @@ class LoadingDialog(QDialog):
             ver_lbl.setStyleSheet("color: #888; font-size: 10px;")
             lyt.addWidget(ver_lbl)
 
-        self._msg = QLabel("Loading music library…")
+        self.msg = QLabel("Loading music library…")
         # The scan reports "n / total" plus the current file on a second line.
-        self._msg.setWordWrap(True)
-        self._msg.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._msg.setStyleSheet("color: #555; font-size: 11px;")
-        lyt.addWidget(self._msg)
+        self.msg.setWordWrap(True)
+        self.msg.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.msg.setStyleSheet("color: #555; font-size: 11px;")
+        lyt.addWidget(self.msg)
 
         bar = QProgressBar()
         bar.setRange(0, 0)      # indeterminate / pulsing animation
@@ -256,7 +253,7 @@ class LoadingDialog(QDialog):
         self.setWindowIcon(app_icon())
 
     def set_status(self, msg: str):
-        self._msg.setText(msg)
+        self.msg.setText(msg)
 
     def closeEvent(self, event):
         event.ignore()          # user cannot close it manually
@@ -303,96 +300,106 @@ class BusyDialog(QDialog):
             | Qt.WindowType.CustomizeWindowHint
             | Qt.WindowType.WindowTitleHint
         )
-        self._cancelled = False
-        self._shown = False
-        self._base_msg = message
+        self.cancelled = False
+        self.shown = False
+        self.base_msg = message
 
         lyt = QVBoxLayout(self)
         lyt.setContentsMargins(24, 20, 24, 20)
         lyt.setSpacing(12)
         lyt.setSizeConstraint(QVBoxLayout.SizeConstraint.SetMinimumSize)
         # Main message: explicit \n line breaks (no word-wrap → correct multi-line sizeHint).
-        self._lbl = QLabel(message)
-        self._lbl.setTextFormat(Qt.TextFormat.PlainText)   # file/tag text: never rich
-        self._lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._lbl.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
-        lyt.addWidget(self._lbl)
-        self._bar = QProgressBar()
-        self._bar.setRange(0, 0)            # indeterminate / pulsing (until set_progress)
-        self._bar.setTextVisible(False)
-        self._bar.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._bar.setFixedHeight(22)             # tall enough to show the % text
-        self._bar.setMinimumWidth(_WIDTH - 48)   # strut: forces dialog to the full width
-        lyt.addWidget(self._bar)
+        self.lbl = QLabel(message)
+        self.lbl.setTextFormat(Qt.TextFormat.PlainText)   # file/tag text: never rich
+        self.lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.lbl.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
+        lyt.addWidget(self.lbl)
+        self.bar = QProgressBar()
+        self.bar.setRange(0, 0)            # indeterminate / pulsing (until set_progress)
+        self.bar.setTextVisible(False)
+        self.bar.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.bar.setFixedHeight(22)             # tall enough to show the % text
+        self.bar.setMinimumWidth(_WIDTH - 48)   # strut: forces dialog to the full width
+        lyt.addWidget(self.bar)
         # Secondary line: current file being read (elided to one line if very long)
-        self._detail = QLabel("")
-        self._detail.setTextFormat(Qt.TextFormat.PlainText)
-        self._detail.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._detail.setStyleSheet("color: #777; font-size: 10px;")
-        self._detail.setMinimumHeight(16)
-        lyt.addWidget(self._detail)
+        self.detail = QLabel("")
+        self.detail.setTextFormat(Qt.TextFormat.PlainText)
+        self.detail.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.detail.setStyleSheet("color: #777; font-size: 10px;")
+        self.detail.setMinimumHeight(16)
+        lyt.addWidget(self.detail)
 
-        self._cancel_btn: QPushButton | None = None
+        self.cancel_btn: QPushButton | None = None
         if cancelable:
             btn_row = QHBoxLayout()
             btn_row.addStretch()
-            self._cancel_btn = QPushButton("Cancel")
-            self._cancel_btn.setFixedWidth(110)
-            self._cancel_btn.clicked.connect(self._on_cancel)
-            btn_row.addWidget(self._cancel_btn)
+            self.cancel_btn = QPushButton("Cancel")
+            self.cancel_btn.setFixedWidth(110)
+            self.cancel_btn.clicked.connect(self.on_cancel)
+            btn_row.addWidget(self.cancel_btn)
             btn_row.addStretch()
             lyt.addLayout(btn_row)
 
-    def _on_cancel(self):
-        if self._cancel_btn:
-            self._cancel_btn.setEnabled(False)
-            self._cancel_btn.setText("Cancelling…")
+    def on_cancel(self):
+        if self.cancel_btn:
+            self.cancel_btn.setEnabled(False)
+            self.cancel_btn.setText("Cancelling…")
         self.cancel_requested.emit()
 
     def reject(self):
         """ESC: on a cancelable dialog this is a REAL abort request (same as the
         Cancel button) instead of just hiding the window while the work keeps
         running; non-cancelable dialogs keep Qt's hide behavior."""
-        if self._cancel_btn is not None:
-            self._on_cancel()
+        if self.cancel_btn is not None:
+            self.on_cancel()
             return
         super().reject()
 
     def set_message(self, msg: str):
-        self._base_msg = msg
-        self._lbl.setText(msg)
+        self.base_msg = msg
+        self.lbl.setText(msg)
+        self._fit_now()
+
+    def _fit_now(self):
+        """A line more in the message: grow now, not when the layout's posted
+        resize comes round. A quick worker's result can be queued ahead of
+        it and keep the GUI thread busy, the second line cut off meanwhile."""
+        layout = self.layout()
+        if layout is not None:
+            layout.activate()
 
     def set_progress(self, done: int, total: int, detail: str = "", eta_seconds: float = -1.0):
         """Switch the bar to determinate and show 'done/total', a live ETA + current file."""
         if total > 0:
-            if self._bar.maximum() != total:
-                self._bar.setRange(0, total)
-            self._bar.setValue(done)
-            self._bar.setTextVisible(True)
+            if self.bar.maximum() != total:
+                self.bar.setRange(0, total)
+            self.bar.setValue(done)
+            self.bar.setTextVisible(True)
             remaining = total - done
             line = i18n.t("%s / %s  (%s left)") % (f"{done:,}", f"{total:,}", f"{remaining:,}")
             if eta_seconds is not None and eta_seconds >= 0:
                 line += "\n" + i18n.t("~%s remaining") % fmt_duration(eta_seconds)
-            self._lbl.setText(f"{i18n.t(self._base_msg)}\n{line}")
+            self.lbl.setText(f"{i18n.t(self.base_msg)}\n{line}")
         else:
             # total unknown yet (listing phase) → keep pulsing
-            self._bar.setRange(0, 0)
-            self._lbl.setText(f"{i18n.t(self._base_msg)}\n" + i18n.t("Listing files…"))
+            self.bar.setRange(0, 0)
+            self.lbl.setText(f"{i18n.t(self.base_msg)}\n" + i18n.t("Listing files…"))
+        self._fit_now()
         # Elide a long file name to a single line so the dialog height stays stable.
-        avail = max(60, self._detail.width() or (self.width() - 48))
-        fm = self._detail.fontMetrics()
-        self._detail.setText(fm.elidedText(detail, Qt.TextElideMode.ElideMiddle, avail))
+        avail = max(60, self.detail.width() or (self.width() - 48))
+        fm = self.detail.fontMetrics()
+        self.detail.setText(fm.elidedText(detail, Qt.TextElideMode.ElideMiddle, avail))
 
     def show_after(self, ms: int = 500):
         QTimer.singleShot(ms, self._maybe_show)
 
     def _maybe_show(self):
-        if self._cancelled:
+        if self.cancelled:
             return
         self.adjustSize()   # never shown yet = Qt's default size, not the layout's
         self._center()
         self.show()
-        self._shown = True
+        self.shown = True
 
     def _center(self):
         par = self.parent()
@@ -404,13 +411,33 @@ class BusyDialog(QDialog):
                   geo.center().y() - self.height() // 2)
 
     def finish(self):
-        self._cancelled = True
-        if self._shown:
+        self.cancelled = True
+        if self.shown:
             self.accept()
-            self._shown = False
+            self.shown = False
+
+    def is_finished(self) -> bool:
+        return self.cancelled
 
     def closeEvent(self, event):
         event.ignore()           # not manually closable; closed via finish()
+
+
+def busy_slot_taken(win) -> bool:
+    """True, with a word in the status bar, while the window's one shared busy
+    dialog (`win._busy`) still belongs to a job that is running.
+
+    Every job that parks its dialog there finishes "the" busy dialog when it
+    ends. The dialog only blocks the window once it shows, a few hundred ms in,
+    so a second job started in that gap would take the slot: the first job's
+    end then closed the second one's dialog, and its own, never finished,
+    showed up later as a modal box nothing closes. So a job waits its turn."""
+    dlg = getattr(win, "_busy", None)
+    if isinstance(dlg, BusyDialog) and not dlg.is_finished():
+        win.statusBar().showMessage(
+            i18n.t("⏳ Still busy with the last job — try again when it is done."))
+        return True
+    return False
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -430,18 +457,23 @@ C_LEN_WARN_FG = QColor(215, 120,   0)  # orange — ⏱ length needs a second lo
 C_DEFAULT = QColor( 30,  30,  30)  # near-black
 
 
+def row_stripe(parity: int) -> QColor:
+    """A song row's background: white and light blue-grey by turns."""
+    return C_ROW_EVEN if parity % 2 == 0 else C_ROW_ODD
+
+
 # Columns a KIND of list starts without (header right-click ticks them back on,
 # and that choice is then saved). Heat only ever reads "Heat 2" on a deck whose
 # dance runs several heats; everywhere else it is 56 px of blank, so it starts
 # put away in every kind, decks included. ★ Rating, Custom, File name, Album
 # and Comment too: Marcel asked for them hidden until wanted.
 DEFAULT_HIDDEN_COLUMNS = {
-    "playlist": [COL_HEAT, _COL_RATING, _COL_CUSTOM, _COL_FILE, _COL_ALBUM, _COL_COMMENT,
-                _COL_PLAYS],
-    "wishlist": [COL_HEAT, _COL_RATING, _COL_CUSTOM, _COL_FILE, _COL_ALBUM, _COL_COMMENT,
-                _COL_PLAYS],
-    "party": [COL_HEAT, _COL_RATING, _COL_CUSTOM, _COL_FILE, _COL_ALBUM, _COL_COMMENT,
-             _COL_PLAYS],
+    "playlist": [COL_HEAT, COL_RATING, COL_CUSTOM, COL_FILE, COL_ALBUM, COL_COMMENT,
+                COL_PLAYS, COL_KIDS],
+    "wishlist": [COL_HEAT, COL_RATING, COL_CUSTOM, COL_FILE, COL_ALBUM, COL_COMMENT,
+                COL_PLAYS, COL_KIDS],
+    "party": [COL_HEAT, COL_RATING, COL_CUSTOM, COL_FILE, COL_ALBUM, COL_COMMENT,
+             COL_PLAYS, COL_KIDS],
 }
 
 # The Custom column's header, in the decks and the library alike.
@@ -449,15 +481,20 @@ CUSTOM_HEADER_TIP = ("Custom — a free field per track, typed in the 🏷 edito
                      "Right-click the header to fill it from an MP3 tag.")
 
 
+# The 🧒 Kids column's header, in the decks and the library alike.
+KIDS_HEADER_TIP = ("Kids — 🚫 not for kids, ✅ fine, ✋ set by hand (right-click a\n"
+                   "title → 📝 Show lyrics). Empty: nobody has analysed the lyrics.")
+
+
 def add_custom_mapping_action(menu, widget) -> None:
     """The header menu's "Map Custom to an MP3 tag…"; the window owns the
-    mapping (MusicCheckMixin._map_custom_field)."""
+    mapping (MusicCheckMixin.map_custom_field)."""
     win = widget.window()
-    if not hasattr(win, "_map_custom_field"):
+    if not hasattr(win, "map_custom_field"):
         return
     menu.addSeparator()
     menu.addAction("Map Custom to an MP3 tag…").triggered.connect(
-        lambda: win._map_custom_field())
+        lambda: win.map_custom_field())
 
 def fmt_track_secs(secs: int) -> str:
     """Track/total length as m:ss (or h:mm:ss for round totals over an hour)."""
@@ -576,8 +613,8 @@ def open_in_default_player(path: Path, parent: QWidget | None = None) -> None:
         log.warning("🚫 Refused to open a non-audio file\n"
                     "path: %s\n"
                     "suffix: %s", path, path.suffix)
-        QMessageBox.warning(parent, "Open file",
-                            i18n.t("This is not an audio file, so it won't be opened:\n%s") % path)
+        ask.warn(parent, "Open file",
+                 i18n.t("This is not an audio file, so it won't be opened:\n%s") % path)
         return
     open_with_default_app(path, parent)
 
@@ -586,8 +623,8 @@ def open_with_default_app(path: Path, parent: QWidget | None = None) -> None:
     """Open a file the app wrote itself (e.g. the printed PDF) in its OS
     default application. No audio gate: never hand it a path from a playlist."""
     if not path.exists():
-        QMessageBox.warning(parent, "Open file",
-                            i18n.t("File not found:\n%s") % path)
+        ask.warn(parent, "Open file",
+                 i18n.t("File not found:\n%s") % path)
         return
     try:
         if sys.platform == "win32":
@@ -597,15 +634,15 @@ def open_with_default_app(path: Path, parent: QWidget | None = None) -> None:
         else:
             subprocess.Popen(["xdg-open", str(path)])
     except Exception as ex:
-        QMessageBox.warning(parent, "Open file",
-                            i18n.t("Couldn't open the file:\n%s") % ex)
+        ask.warn(parent, "Open file",
+                 i18n.t("Couldn't open the file:\n%s") % ex)
 
 
 def open_folder(path, parent: QWidget | None = None) -> None:
     """Open a directory in the OS file manager (Explorer / Finder / xdg)."""
     path = Path(path)
     if not path.exists():
-        QMessageBox.warning(parent, "Open folder", i18n.t("Folder not found:\n%s") % path)
+        ask.warn(parent, "Open folder", i18n.t("Folder not found:\n%s") % path)
         return
     try:
         if sys.platform == "win32":
@@ -615,8 +652,8 @@ def open_folder(path, parent: QWidget | None = None) -> None:
         else:
             subprocess.Popen(["xdg-open", str(path)])
     except Exception as ex:
-        QMessageBox.warning(parent, "Open folder",
-                            i18n.t("Couldn't open the folder:\n%s") % ex)
+        ask.warn(parent, "Open folder",
+                 i18n.t("Couldn't open the folder:\n%s") % ex)
 
 
 def _select_in_explorer_shell(path: Path) -> bool:
@@ -684,8 +721,8 @@ def reveal_in_explorer(path, parent: QWidget | None = None) -> None:
     Linux: open the parent dir."""
     path = Path(path)
     if not path.exists():
-        QMessageBox.warning(parent, "Show in Explorer",
-                            i18n.t("File not found:\n%s") % path)
+        ask.warn(parent, "Show in Explorer",
+                 i18n.t("File not found:\n%s") % path)
         return
     try:
         if sys.platform == "win32":
@@ -703,8 +740,8 @@ def reveal_in_explorer(path, parent: QWidget | None = None) -> None:
         else:
             subprocess.Popen(["xdg-open", str(path.parent)])
     except Exception as ex:
-        QMessageBox.warning(parent, "Show in Explorer",
-                            i18n.t("Couldn't reveal the file:\n%s") % ex)
+        ask.warn(parent, "Show in Explorer",
+                 i18n.t("Couldn't reveal the file:\n%s") % ex)
 
 
 class CenteredIconHeader(QHeaderView):
@@ -771,365 +808,6 @@ def plain_tooltip(widget: QWidget) -> None:
     widget.installEventFilter(_PlainTip(widget))
 
 
-def unreadable_playlist(anchor: QWidget, m3u, exc) -> None:
-    """A dropped playlist whose text could not be decoded without losing
-    characters: it counts as empty, and the window says so instead of
-    silently showing nothing from it."""
-    log.warning("⚠️ Playlist not read\n"
-                "file: %s\n"
-                "reason: %s", m3u, exc)
-    show_toast(anchor, i18n.t("⚠️  Not read — %s") % exc, 6000, error=True)
-
-
-class DragTable(QTableWidget):
-    """Minimal QTableWidget that drags the file paths of selected rows.
-
-    `paths` is row-aligned; entries that are None (e.g. AI suggestions not in
-    the library) are simply skipped when building the drag payload.
-    Right-click a row to copy its file path to the clipboard.
-    """
-
-    def __init__(self, paths, parent=None):
-        super().__init__(parent)
-        self._paths = paths
-        self._seek_cb = None         # fn(delta_ms): seek the shared player
-        self._play_toggle_cb: Callable[[int], None] | None = None  # play/stop the given row
-
-    def keyPressEvent(self, event):
-        """Space: play/stop the current row.  Ctrl+←/→: seek ∓30 s.
-        (Ctrl+arrows are intercepted here so the table's default column
-        navigation doesn't swallow them.)"""
-        key = event.key()
-        mods = event.modifiers()
-        if (key in (Qt.Key.Key_Left, Qt.Key.Key_Right)
-                and (mods & Qt.KeyboardModifier.ControlModifier)
-                and self._seek_cb):
-            self._seek_cb(-30000 if key == Qt.Key.Key_Left else 30000)
-            event.accept()
-            return
-        if (key == Qt.Key.Key_Space and mods == Qt.KeyboardModifier.NoModifier
-                and self._play_toggle_cb):
-            r = self.currentRow()
-            if r >= 0:
-                self._play_toggle_cb(r)
-                event.accept()
-                return
-        super().keyPressEvent(event)
-
-    def startDrag(self, _actions):
-        rows = sorted({idx.row() for idx in self.selectedIndexes()})
-        urls = [QUrl.fromLocalFile(str(self._paths[r])) for r in rows
-                if 0 <= r < len(self._paths) and self._paths[r]]
-        if not urls:
-            return
-        mime = QMimeData()
-        mime.setUrls(urls)
-        mime.setText("\n".join(u.toLocalFile() for u in urls))
-        drag = QDrag(self)
-        drag.setMimeData(mime)
-        # No Move: the shell would take the MP3 out of the library.
-        drag.exec(Qt.DropAction.CopyAction | Qt.DropAction.LinkAction,
-                  Qt.DropAction.CopyAction)
-
-    def contextMenuEvent(self, event):
-        row = self.rowAt(event.pos().y())
-        path = (self._paths[row]
-                if 0 <= row < len(self._paths) and self._paths[row] else None)
-        # The full hover tooltip is stored on the row's items — recover it (as plain
-        # text) so its content can be copied; tooltips themselves can't be selected.
-        it = self.item(row, 3) if row >= 0 else None
-        details = (QTextDocumentFragment.fromHtml(it.toolTip()).toPlainText()
-                   if it is not None and it.toolTip() else "")
-        menu = QMenu(self)
-        copy_act = menu.addAction("📋  Copy file path")
-        if path is None:
-            copy_act.setEnabled(False)
-            copy_act.setText("📋  Copy file path (not in your library)")
-        details_act = menu.addAction("📝  Copy details")
-        details_act.setEnabled(bool(details))
-        chosen = menu.exec(event.globalPos())
-        if chosen is copy_act and path is not None:
-            QApplication.clipboard().setText(str(path))
-            show_toast(self, "📋  Path copied to clipboard")
-        elif chosen is details_act and details:
-            QApplication.clipboard().setText(details)
-            show_toast(self, "📝  Details copied to clipboard")
-
-
 # ─────────────────────────────────────────────────────────────────────────────
 # Drop zone + background workers for "similar from file" and AI suggestions
 # ─────────────────────────────────────────────────────────────────────────────
-
-
-class DropZone(QFrame):
-    """A drop target: drop a single audio file to find similar library tracks."""
-    fileDropped = Signal(str)
-
-    def __init__(self, parent=None,
-                 text="🎵  Drop a music file here, or click to browse,\nto find similar tracks"):
-        super().__init__(parent)
-        self.setObjectName("DropZone")
-        self.setAcceptDrops(True)
-        self.setMinimumHeight(52)
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setToolTip("Drop an audio file here, or click to browse")
-        self._base = ("#DropZone { border:2px dashed #9aa6c0; border-radius:6px;"
-                      " background:#f3f6fc; }")
-        self._hot = ("#DropZone { border:2px dashed #4a82d2; border-radius:6px;"
-                     " background:#e3ecfb; }")
-        self.setStyleSheet(self._base)
-        lyt = QVBoxLayout(self)
-        lyt.setContentsMargins(6, 4, 6, 4)
-        self._lbl = QLabel(text)
-        self._lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._lbl.setStyleSheet("color:#556; font-size:11px; border:0; background:transparent;")
-        lyt.addWidget(self._lbl)
-
-    @staticmethod
-    def _is_audio(url) -> bool:
-        return url.isLocalFile() and url.toLocalFile().lower().endswith(AUDIO_EXTS)
-
-    def dragEnterEvent(self, e):
-        if e.mimeData().hasUrls() and any(self._is_audio(u) for u in e.mimeData().urls()):
-            e.acceptProposedAction()
-            self.setStyleSheet(self._hot)
-        else:
-            e.ignore()
-
-    def dragLeaveEvent(self, e):
-        self.setStyleSheet(self._base)
-
-    def dropEvent(self, e):
-        self.setStyleSheet(self._base)
-        for u in e.mimeData().urls():
-            if self._is_audio(u):
-                e.acceptProposedAction()
-                self.fileDropped.emit(u.toLocalFile())
-                return
-        e.ignore()
-
-    def mousePressEvent(self, e):
-        if e.button() == Qt.MouseButton.LeftButton:
-            self._browse()
-        super().mousePressEvent(e)
-
-    def _browse(self):
-        exts = " ".join(f"*{x}" for x in AUDIO_EXTS)
-        path, _ = QFileDialog.getOpenFileName(
-            self, "Select a music file", music_browse_dir(),
-            f"Audio files ({exts});;All files (*)",
-        )
-        if path:
-            remember_browse_dir(path)
-            self.fileDropped.emit(path)
-
-
-class PathListWidget(QListWidget):
-    """A list whose items can be dragged OUT as file URLs (the full path is held in
-    each item's tooltip), so a dropped title can be dragged on into another zone — e.g.
-    promoting one of the listed playlists into the reference-base field. Dragging an
-    item to a target inside the app removes it from this list, reported via
-    `draggedOut`; the file itself is only ever offered for Copy|Link."""
-    draggedOut = Signal(list)   # full paths of the items dragged out
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setDragEnabled(True)
-        self.setDragDropMode(QAbstractItemView.DragDropMode.DragOnly)
-
-    def startDrag(self, supportedActions):
-        paths = [it.toolTip() for it in self.selectedItems() if it.toolTip()]
-        if not paths:
-            return
-        md = QMimeData()
-        md.setUrls([QUrl.fromLocalFile(p) for p in paths])
-        drag = QDrag(self)
-        drag.setMimeData(md)
-        # No Move: the shell would take the real file (like LibTable: Copy|Link).
-        result = drag.exec(Qt.DropAction.CopyAction | Qt.DropAction.LinkAction,
-                           Qt.DropAction.CopyAction)
-        # The title leaves this list only when it was dropped on a target inside the
-        # app (the reference field) — not on Esc, on nothing, or in the Explorer.
-        if result != Qt.DropAction.IgnoreAction and drag.target() is not None:
-            self.draggedOut.emit(paths)
-
-
-class DroppedFilesList(QWidget):
-    """A visible list of the files added so far, with ➕ Add… / ➖ Remove selected /
-    🗑 Clear controls. Lets the user review what was dropped and curate it (add from
-    other folders, drop the wrong ones) before running. Emits `changed` on every edit."""
-    changed = Signal()
-
-    def __init__(self, parent=None, clear_hook=None):
-        super().__init__(parent)
-        self._paths: list[str] = []
-        self._clear_hook = clear_hook   # extra reset run by 🗑 Clear (e.g. wipe the ref)
-        # Accept drops on the whole widget; the inner list keeps external drops
-        # disabled (DragOnly) so the events fall through to here.
-        self.setAcceptDrops(True)
-        lyt = QVBoxLayout(self)
-        lyt.setContentsMargins(0, 0, 0, 0)
-        self._list = PathListWidget()
-        self._list.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
-        self._list.setMaximumHeight(90)
-        self._list.setToolTip("Drag .m3u playlists or audio files here; "
-                              "drag a title out (e.g. to the reference field) to remove it")
-        self._list.draggedOut.connect(self._remove_paths)
-        lyt.addWidget(self._list)
-        bar = QHBoxLayout()
-        add = QPushButton("➕  Add files…")
-        add.clicked.connect(self._browse)
-        rem = QPushButton("➖  Remove selected")
-        rem.clicked.connect(self._remove_selected)
-        clr = QPushButton("🗑  Clear")
-        clr.clicked.connect(self.clear)
-        bar.addWidget(add)
-        bar.addWidget(rem)
-        bar.addStretch(1)
-        bar.addWidget(clr)
-        lyt.addLayout(bar)
-
-    def paths(self) -> list[str]:
-        return list(self._paths)
-
-    def add_paths(self, paths: list):
-        have = set(self._paths)
-        added = False
-        for p in paths:
-            p = str(p)
-            if p not in have:
-                self._paths.append(p)
-                have.add(p)
-                added = True
-        if added:
-            self._rebuild()
-            self.changed.emit()
-
-    def clear(self):
-        had = bool(self._paths)
-        if had:
-            self._paths = []
-            self._rebuild()
-        # Run the extra reset even when the list was already empty (so 🗑 Clear still
-        # wipes a set reference base), then signal the change once.
-        if self._clear_hook is not None:
-            self._clear_hook()
-        if had:
-            self.changed.emit()
-
-    def _remove_paths(self, paths: list):
-        drop = set(paths)
-        kept = [p for p in self._paths if p not in drop]
-        if len(kept) != len(self._paths):
-            self._paths = kept
-            self._rebuild()
-            self.changed.emit()
-
-    def _remove_selected(self):
-        rows = sorted((self._list.row(i) for i in self._list.selectedItems()),
-                      reverse=True)
-        if not rows:
-            return
-        for r in rows:
-            del self._paths[r]
-        self._rebuild()
-        self.changed.emit()
-
-    def _rebuild(self):
-        self._list.clear()
-        for p in self._paths:
-            it = QListWidgetItem(f"  {Path(p).name}")
-            it.setToolTip(str(p))
-            self._list.addItem(it)
-
-    def _browse(self):
-        audio = " ".join(f"*{x}" for x in AUDIO_EXTS)
-        paths, _ = QFileDialog.getOpenFileNames(
-            self, "Add playlists or music files", music_browse_dir(),
-            f"Playlists & audio (*.m3u *.m3u8 {audio});;All files (*)")
-        if paths:
-            remember_browse_dir(paths[0])
-            self.add_paths(paths)
-
-    def dragEnterEvent(self, e):
-        if e.mimeData().hasUrls() and any(
-                MultiFileDropZone._is_droppable(u) for u in e.mimeData().urls()):
-            e.acceptProposedAction()
-        else:
-            e.ignore()
-
-    def dragMoveEvent(self, e):
-        e.acceptProposedAction()
-
-    def dropEvent(self, e):
-        files = [u.toLocalFile() for u in e.mimeData().urls()
-                 if MultiFileDropZone._is_droppable(u)]
-        if files:
-            e.acceptProposedAction()
-            self.add_paths(files)
-        else:
-            e.ignore()
-
-
-class MultiFileDropZone(QFrame):
-    """A drop target that accepts SEVERAL files at once — .m3u/.m3u8 playlists and/or
-    plain audio files (and click-to-browse, multi-select). Emits the dropped local
-    file paths as a list."""
-    filesDropped = Signal(list)
-    _DROP_EXTS = ('.m3u', '.m3u8') + AUDIO_EXTS
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setObjectName("DropZone")
-        self.setAcceptDrops(True)
-        self.setMinimumHeight(60)
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setToolTip("Drop .m3u playlists or audio files here, or click to browse")
-        self._base = ("#DropZone { border:2px dashed #9aa6c0; border-radius:6px;"
-                      " background:#f3f6fc; }")
-        self._hot = ("#DropZone { border:2px dashed #4a82d2; border-radius:6px;"
-                     " background:#e3ecfb; }")
-        self.setStyleSheet(self._base)
-        lyt = QVBoxLayout(self)
-        lyt.setContentsMargins(6, 6, 6, 6)
-        lbl = QLabel("📂  Drop .m3u playlists (or audio files) here, or click to browse")
-        lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        lbl.setStyleSheet("color:#556; font-size:11px; border:0; background:transparent;")
-        lyt.addWidget(lbl)
-
-    @classmethod
-    def _is_droppable(cls, url) -> bool:
-        return url.isLocalFile() and url.toLocalFile().lower().endswith(cls._DROP_EXTS)
-
-    def dragEnterEvent(self, e):
-        if e.mimeData().hasUrls() and any(self._is_droppable(u) for u in e.mimeData().urls()):
-            e.acceptProposedAction()
-            self.setStyleSheet(self._hot)
-        else:
-            e.ignore()
-
-    def dragLeaveEvent(self, e):
-        self.setStyleSheet(self._base)
-
-    def dropEvent(self, e):
-        self.setStyleSheet(self._base)
-        files = [u.toLocalFile() for u in e.mimeData().urls() if self._is_droppable(u)]
-        if files:
-            e.acceptProposedAction()
-            self.filesDropped.emit(files)
-        else:
-            e.ignore()
-
-    def mousePressEvent(self, e):
-        if e.button() == Qt.MouseButton.LeftButton:
-            audio = " ".join(f"*{x}" for x in AUDIO_EXTS)
-            paths, _ = QFileDialog.getOpenFileNames(
-                self, "Select playlists or music files", music_browse_dir(),
-                f"Playlists & audio (*.m3u *.m3u8 {audio});;All files (*)",
-            )
-            if paths:
-                remember_browse_dir(paths[0])
-                self.filesDropped.emit(paths)
-        super().mousePressEvent(e)
-
-

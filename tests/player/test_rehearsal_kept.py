@@ -54,7 +54,7 @@ class _Start(unittest.TestCase):
         with mock.patch.object(self.gui, "save_settings") as save, \
                 mock.patch.object(self.gui.QTimer, "singleShot") as later:
             win = self.gui.MainWindow()
-        win._loading_dlg.accept()
+        win.loading_dlg.accept()
         self.addCleanup(reap_widget, win)
         return win, save, later
 

@@ -35,24 +35,24 @@ class AdvancedFoldTest(unittest.TestCase):
 
     def test_the_rows_live_in_the_folded_box(self):
         dlg = self._dlg({})
-        for spin in (dlg._duck_spin, dlg._duck_down_spin, dlg._duck_up_spin,
-                     dlg._fade_in_spin, dlg._resume_fade_spin,
-                     dlg._hand_fade_spin, dlg._pre_roll_spin):
-            self.assertTrue(dlg._advanced_box.isAncestorOf(spin))
-        self.assertFalse(dlg._advanced_btn.isChecked())
-        self.assertTrue(dlg._advanced_box.isHidden())
-        self.assertTrue(dlg._advanced_btn.text().startswith("▸"))
+        for spin in (dlg.duck_spin, dlg.duck_down_spin, dlg.duck_up_spin,
+                     dlg.fade_in_spin, dlg.resume_fade_spin,
+                     dlg.hand_fade_spin, dlg.pre_roll_spin):
+            self.assertTrue(dlg.advanced_box.isAncestorOf(spin))
+        self.assertFalse(dlg.advanced_btn.isChecked())
+        self.assertTrue(dlg.advanced_box.isHidden())
+        self.assertTrue(dlg.advanced_btn.text().startswith("▸"))
 
     def test_it_looks_like_a_button_without_hovering(self):
         """Marcel: it read as a plain label until the mouse was over it.
         The frame it shows on hover is there all the time."""
-        self.assertFalse(self._dlg({})._advanced_btn.autoRaise())
+        self.assertFalse(self._dlg({}).advanced_btn.autoRaise())
 
     def test_a_click_unfolds_it(self):
         dlg = self._dlg({})
-        dlg._advanced_btn.click()
-        self.assertFalse(dlg._advanced_box.isHidden())
-        self.assertTrue(dlg._advanced_btn.text().startswith("▾"))
+        dlg.advanced_btn.click()
+        self.assertFalse(dlg.advanced_box.isHidden())
+        self.assertTrue(dlg.advanced_btn.text().startswith("▾"))
 
     def test_folded_values_are_still_saved(self):
         dlg = self._dlg({"duck_pct": 25, "hand_fade_secs": 4.0})
@@ -64,21 +64,21 @@ class AdvancedFoldTest(unittest.TestCase):
         """Marcel: the fold belongs above ▶ Player position, under the
         voice rows, not at the foot of the tab below 📚 Library."""
         from PySide6.QtCore import QPoint
-        dlg = self._dlg({}, open_sound=True)
+        dlg = self._dlg({}, open_tab="sound")
         dlg.show()
         self.app.processEvents()
 
         def y(w):
             return w.mapTo(dlg, QPoint(0, 0)).y()
 
-        self.assertLess(y(dlg._voice_combo), y(dlg._advanced_btn))
-        self.assertLess(y(dlg._advanced_btn), y(dlg._player_layout_combo))
-        self.assertLess(y(dlg._player_layout_combo), y(dlg._dblclick_combo))
+        self.assertLess(y(dlg.voice_combo), y(dlg.advanced_btn))
+        self.assertLess(y(dlg.advanced_btn), y(dlg.player_layout_combo))
+        self.assertLess(y(dlg.player_layout_combo), y(dlg.dblclick_combo))
 
     def test_everyday_rows_stay_outside(self):
         dlg = self._dlg({})
-        for w in (dlg._vol_buttons_chk, dlg._voice_combo, dlg._preview_chk):
-            self.assertFalse(dlg._advanced_box.isAncestorOf(w))
+        for w in (dlg.vol_buttons_chk, dlg.voice_combo, dlg.preview_chk):
+            self.assertFalse(dlg.advanced_box.isAncestorOf(w))
 
 
 if __name__ == "__main__":

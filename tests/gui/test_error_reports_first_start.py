@@ -20,8 +20,8 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from gui import dialogs
-from gui.dialogs import ErrorReportsQuestion, ensure_error_reports_choice
+from gui.dialogs import first_run
+from gui.dialogs.first_run import ErrorReportsQuestion, ensure_error_reports_choice
 from shared import error_reports
 from tests.qt_test_support import reap_widget
 
@@ -36,8 +36,8 @@ class EnsureChoiceTest(unittest.TestCase):
         for name, repl in (("load_settings", lambda: dict(self.settings)),
                            ("save_settings", self.saved.append),
                            ("ErrorReportsQuestion", self._make_question)):
-            self.addCleanup(setattr, dialogs, name, getattr(dialogs, name))
-            setattr(dialogs, name, repl)
+            self.addCleanup(setattr, first_run, name, getattr(first_run, name))
+            setattr(first_run, name, repl)
         available = mock.patch.object(error_reports, "available",
                                       return_value=True)
         self.available = available.start()

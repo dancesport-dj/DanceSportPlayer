@@ -163,6 +163,17 @@ class BuildManualPdfTest(unittest.TestCase):
             self.assertEqual(bp.buildPdf(self.dir, self.pdf), 0)
         self.assertEqual(self.pdf.read_bytes(), b"%PDF-1.7")
 
+    def test_a_screenshot_of_this_manual_newer_than_the_pdf_makes_it_stale(self):
+        # Review 12-07 F77: the planner manual keeps its own img/, but the
+        # check watched docs/manual/img for every manual.
+        self.lastPdf(-60)
+        (self.dir / "img").mkdir()
+        shot = self.dir / "img" / "deck.png"
+        shot.write_bytes(b"png")
+        when = self.pdf.stat().st_mtime + 60
+        os.utime(shot, (when, when))
+        self.assertFalse(bp.isCurrent(self.dir, self.pdf))
+
     def test_a_version_bump_prints_it_again(self):
         # The cover names the version: a PDF older than the VERSION bump
         # would hand out the last release's number.

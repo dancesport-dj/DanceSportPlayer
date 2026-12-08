@@ -8,16 +8,21 @@ every umlaut, and a title with an umlaut in its path no longer matches the
 library — so it is counted as never played, or re-imported as missing.
 """
 import os
+import re
 import shutil
 from pathlib import Path
+from urllib.parse import unquote, urlparse
 
 from planner.config import replacing_file
 from planner.music.paths import is_foreign_network
 from planner.playlist.planned import path_key
 
-_BOMS = ((b"\xef\xbb\xbf", "utf-8-sig"),
+BOMS = ((b"\xef\xbb\xbf", "utf-8-sig"),
          (b"\xff\xfe", "utf-16"),
          (b"\xfe\xff", "utf-16"))
+
+
+PLAYLIST_SUFFIXES = (".m3u", ".m3u8")
 
 
 class PlaylistEncodingError(ValueError):
@@ -28,14 +33,14 @@ def playlist_files(root: Path) -> list[Path]:
     """Every .m3u and .m3u8 under `root`, sorted — the exports can write
     either (⚙ Settings → Paths), and a glob for '*.m3u' misses the second."""
     return sorted(p for p in Path(root).rglob("*.m3u*")
-                  if p.suffix.lower() in (".m3u", ".m3u8"))
+                  if p.suffix.lower() in PLAYLIST_SUFFIXES)
 
 
 def read_playlist_text(path) -> tuple[str, str]:
     """The text of the playlist at `path` and the encoding it was read in —
     the one to write it back in. Raises PlaylistEncodingError."""
     raw = Path(path).read_bytes()
-    for bom, encoding in _BOMS:
+    for bom, encoding in BOMS:
         if raw.startswith(bom):
             try:
                 return raw.decode(encoding), encoding
@@ -51,6 +56,40 @@ def read_playlist_text(path) -> tuple[str, str]:
     raise PlaylistEncodingError(
         f"{Path(path).name}: neither UTF-8 nor cp1252 — not read, so that no "
         "umlaut in it is lost")
+
+
+def split_playlist_lines(text: str, keepends: bool = False) -> list[str]:
+    """The lines of a playlist: only LF, CRLF and CR end one. `splitlines()` also
+    cuts at U+2028, U+0085 and the control codes 0B/0C/1C-1E, so a title that holds
+    one would make a bogus track line. `keepends` keeps each line's terminator."""
+    if keepends:
+        return re.findall(r"[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+\Z", text)
+    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    if lines and lines[-1] == "":
+        lines.pop()
+    return lines
+
+
+# A line that names a root of its own — a drive (`F:`), a UNC share or a leading
+# separator. It is never joined to the playlist's folder, even on a Mac, where
+# `Path` does not see a Windows path as absolute.
+ROOTED_LINE_RE = re.compile(r"^([A-Za-z]:|[\\/])")
+
+
+def playlist_line_path(line: str, base: Path | None) -> Path:
+    """The file a playlist's track line names: quotes around it dropped, and a
+    relative line — the 🧳 USB bundle writes bare filenames — taken as relative
+    to the playlist's folder `base`. A line with a root of its own stays as is."""
+    line = line.strip().strip('"')
+    if line[:5].lower() == "file:":
+        # file:///C:/x.mp3 -> C:/x.mp3, file:///home/x -> /home/x
+        line = unquote(urlparse(line).path)
+        if re.match(r"^/[A-Za-z]:", line):
+            line = line[1:]
+    p = Path(line)
+    if base is not None and not p.is_absolute() and not ROOTED_LINE_RE.match(line):
+        p = Path(base) / p
+    return p
 
 
 def rerooted(path: Path, remapper) -> Path | None:
@@ -92,7 +131,7 @@ def rewrite_playlist_paths(m3u: Path, remapper) -> int:
     (PlaylistEncodingError), or a new path its encoding cannot hold
     (UnicodeEncodeError), raises before anything is written."""
     raw, encoding = read_playlist_text(m3u)
-    lines = raw.splitlines(keepends=True)
+    lines = split_playlist_lines(raw, keepends=True)
     base = Path(m3u).parent
     changed = 0
     for i, ln in enumerate(lines):
@@ -100,9 +139,7 @@ def rewrite_playlist_paths(m3u: Path, remapper) -> int:
         stripped = body.strip()
         if not stripped or stripped.startswith("#"):
             continue
-        p = Path(stripped)
-        abs_p = p if p.is_absolute() else base / p
-        remap = rerooted(abs_p, remapper)
+        remap = rerooted(playlist_line_path(stripped, base), remapper)
         if remap is None:
             continue
         lines[i] = str(remap) + ln[len(body):]   # keep this line's terminator

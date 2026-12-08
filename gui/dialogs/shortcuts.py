@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QDialog, QHBoxLayout, QLineEdit, QPushButton, QTex
 from gui.common import platform_keys
 from planner import i18n
 from planner.playing import controller as pctl
+from planner.terms import rules_name
 
 
 def _desk_key_rows(saved) -> tuple:
@@ -47,6 +48,8 @@ def shortcut_rows(desk_keys=None):
                                "(confirmed), wherever the cursor is"),
         ("Ctrl + Shift + E", "The focused wishlist gets the whole area, the others "
                              "fold to tabs; again: all open"),
+        ("Ctrl + Shift + N", "Your notes: opens the sheet with the keyboard in it; "
+                             "from inside the sheet, closes it"),
         ("Ctrl + Del", "Dynamic deck: remove the whole heat under the cursor "
                        "(on a ↳ backup row: just that backup)"),
         ("Ctrl + M", "Dynamic deck or free running order: mark / unmark the "
@@ -135,7 +138,7 @@ def shortcut_sheet_html(desk_keys=None, query: str = "") -> str:
             heading = (f"<tr><td colspan=2 style='background:#dbe6f4;'>"
                        f"<b>{esc(i18n.t(left))}</b></td></tr>")
             continue
-        key, what = platform_keys(_key_t(left)), platform_keys(i18n.t(right))
+        key, what = platform_keys(_key_t(left)), platform_keys(rules_name(i18n.t(right)))
         if needle and needle not in f"{key}\n{what}".casefold():
             continue
         if heading:
@@ -154,7 +157,9 @@ def shortcut_sheet_html(desk_keys=None, query: str = "") -> str:
 
 def show_shortcuts(parent):
     """F1 / ❔: cheat sheet of every keyboard shortcut and mouse trick."""
-    shortcuts_dialog(parent).exec()
+    dlg = shortcuts_dialog(parent)
+    dlg.exec()
+    dlg.deleteLater()      # a child of the window: kept, every F1 adds one
 
 
 def shortcuts_dialog(parent) -> QDialog:

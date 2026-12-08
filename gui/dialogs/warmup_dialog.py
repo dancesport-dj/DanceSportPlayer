@@ -10,12 +10,10 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QDialog,
-    QFileDialog,
     QGroupBox,
     QHBoxLayout,
     QLabel,
     QLineEdit,
-    QMessageBox,
     QPushButton,
     QRadioButton,
     QSpinBox,
@@ -24,12 +22,16 @@ from PySide6.QtWidgets import (
 )
 
 import planner.models
-from gui.dialogs import M3uDropDialog, load_settings, save_settings
+from gui.dialogs import M3uDropDialog, load_settings
 from gui.dialogs.folder_scope_dialog import ask_library_folders
+from gui.dialogs.round_order_box import RoundOrderBox, migrated_pattern
 from gui.dialogs.warmup_estimate import WarmupEstimateBox
+from gui.pool_source import Source
 from planner import i18n
 from planner.generate.warmup import WARMUP_MODE, warmup_lengths
 from planner.terms import dance_name
+from shared import ask
+from shared.stores import save_settings
 
 
 class _CurrentPageStack(QWidget):
@@ -40,16 +42,16 @@ class _CurrentPageStack(QWidget):
 
     def __init__(self):
         super().__init__()
-        self._lyt = QVBoxLayout(self)
-        self._lyt.setContentsMargins(0, 0, 0, 0)
+        self.lyt = QVBoxLayout(self)
+        self.lyt.setContentsMargins(0, 0, 0, 0)
 
     def addWidget(self, page):
-        self._lyt.addWidget(page)
-        page.setVisible(self._lyt.count() == 1)
+        self.lyt.addWidget(page)
+        page.setVisible(self.lyt.count() == 1)
 
     def setCurrentIndex(self, index):
-        for i in range(self._lyt.count()):
-            item = self._lyt.itemAt(i)
+        for i in range(self.lyt.count()):
+            item = self.lyt.itemAt(i)
             if item is not None and (page := item.widget()) is not None:
                 page.setVisible(i == index)
         self.updateGeometry()
@@ -134,13 +136,14 @@ def _build_class_page():
             fresh_spin)
 
 
-def _build_etds_page(entries):
-    """Page 1, the party: its dances, rules, length and ⏱ estimate."""
+def _build_etds_page(entries, memory):
+    """Page 1, the party: its dances, rules, length and ⏱ estimate.
+    `memory` keeps the user's own round-order presets."""
     etds_page = QWidget()
     ep = QVBoxLayout(etds_page)
     ep.setContentsMargins(0, 0, 0, 0)
-    ep.addWidget(QLabel("Dances come in alternating 3-dance rounds "
-                        "(not competition rounds)."))
+    ep.addWidget(QLabel("Dances come in rounds; the round order below sets "
+                        "which and how long (not competition rounds)."))
 
     def chk(parent_lyt, text, checked, tip="", name=""):
         c = QCheckBox(text)
@@ -176,8 +179,16 @@ def _build_etds_page(entries):
     c_mode.toggled.connect(lambda *_: sync_modetaenze())
     sync_modetaenze()
 
+    def keep_presets(saved):
+        # Saved at once: the presets come from a button of their own and
+        # outlast a cancelled dialog, unlike the dialog's other choices.
+        memory[PRESETS_KEY] = saved
+        save_settings(memory)
+    order = RoundOrderBox(c_mode.isChecked, memory.get(PRESETS_KEY, ()), keep_presets)
+    ep.addWidget(order)
+    c_mode.toggled.connect(lambda *_: order.refresh())
+
     c_paso = chk(ep, "No Paso Doble", False, name="party_nopaso")
-    c_latfirst = chk(ep, "Start with a Latin round", False, name="party_latfirst")
     c_lww = chk(ep, "Late Wiener Walzer (hold back early / not back-to-back)", True,
                name="party_lww")
     c_lpd = chk(ep, "Late Paso Doble (not in the first ~40 songs)", True,
@@ -207,8 +218,8 @@ def _build_etds_page(entries):
             include_latin=c_lat.isChecked(),
             include_modetaenze=c_mode.isChecked(),
             modetaenze=[c for c, cb in mode_checks.items() if cb.isChecked()],
+            round_pattern=order.pattern,
             no_paso=c_paso.isChecked(),
-            start_with_latin=c_latfirst.isChecked(),
             late_ww=c_lww.isChecked(),
             late_pd=c_lpd.isChecked(),
         )
@@ -216,14 +227,15 @@ def _build_etds_page(entries):
     # ⏱ Songs per dance for a party of N hours, from the library's lengths.
     estimate = WarmupEstimateBox(
         warmup_lengths(entries), etds_options)
-    for cb in (c_std, c_lat, c_mode, c_paso, c_latfirst, c_lww, c_lpd,
+    for cb in (c_std, c_lat, c_mode, c_paso, c_lww, c_lpd,
                *mode_checks.values()):
         cb.toggled.connect(lambda *_: estimate.refresh())
+    order.changed.connect(estimate.refresh)
     # Picking the party's hours sets the list length those hours need.
     estimate.songsNeeded.connect(etds_max_spin.setValue)
     ep.addWidget(estimate)
     return (etds_page, c_std, c_lat, etds_max_spin, estimate,
-            etds_options)
+            etds_options, order)
 
 
 def _build_competition_page():
@@ -448,7 +460,7 @@ def _wire_source(dlg, library_dir, rb_lib, rb_m3u, rb_wish, src_grp, unused_chk,
 
     def browse_m3u():
         start = library_dir
-        path, _ = QFileDialog.getOpenFileName(
+        path = ask.open_file(
             dlg, "Choose an .m3u playlist", start,
             "Playlists (*.m3u *.m3u8)")
         if path:
@@ -487,7 +499,8 @@ def _add_buttons(dlg, lyt):
     lyt.addLayout(bb)
 
 
-_STATE_KEY = "warmup_dialog"
+STATE_KEY = "warmup_dialog"
+PRESETS_KEY = "party_round_presets"
 
 
 def _restore_choices(dlg, mode_grp, src_grp, state):
@@ -503,11 +516,14 @@ def _restore_choices(dlg, mode_grp, src_grp, state):
     saved = state.get("fields")
     if not isinstance(saved, dict):
         return
+    pattern = migrated_pattern(saved)
+    if pattern is not None:
+        saved = dict(saved, party_round_pattern=pattern)
     # Combos first: a new style or class rebuilds the dance ticks.
-    for kind in (QComboBox, QSpinBox, QCheckBox):
+    for kind in (QComboBox, QSpinBox, QCheckBox, QLineEdit):
         for w in dlg.findChildren(kind):
             name = w.objectName()
-            if not name or name not in saved:
+            if not name or name.startswith("qt_") or name not in saved:
                 continue
             val = saved[name]
             if kind is QComboBox and isinstance(val, str):
@@ -518,19 +534,23 @@ def _restore_choices(dlg, mode_grp, src_grp, state):
                 w.setValue(val)
             elif kind is QCheckBox and isinstance(val, bool):
                 w.setChecked(val)
+            elif kind is QLineEdit and isinstance(val, str):
+                w.setText(val)
 
 
 def _choices(dlg, mode_grp, src_grp):
     fields = {}
-    for kind in (QComboBox, QSpinBox, QCheckBox):
+    for kind in (QComboBox, QSpinBox, QCheckBox, QLineEdit):
         for w in dlg.findChildren(kind):
             name = w.objectName()
-            if not name:
+            if not name or name.startswith("qt_"):   # a spin box's own line edit
                 continue
             if kind is QComboBox:
                 fields[name] = w.currentData()
             elif kind is QSpinBox:
                 fields[name] = w.value()
+            elif kind is QLineEdit:
+                fields[name] = w.text()
             else:
                 fields[name] = w.isChecked()
     return dict(mode=mode_grp.checkedId(), source=src_grp.checkedId(),
@@ -568,7 +588,7 @@ def ask_warmup_options(parent, entries: list, library_dir: str, wishlists=(),
 
     # ── Page 1: ETDS party ──────────────────────────────────────────────────
     (etds_page, c_std, c_lat, etds_max_spin, estimate,
-     etds_options) = _build_etds_page(entries)
+     etds_options, round_order) = _build_etds_page(entries, memory)
     stack.addWidget(etds_page)
 
     # ── Page 2: competition training list ───────────────────────────────────────
@@ -607,7 +627,7 @@ def ask_warmup_options(parent, entries: list, library_dir: str, wishlists=(),
 
     _add_buttons(dlg, lyt)
 
-    _restore_choices(dlg, mode_grp, src_grp, memory.get(_STATE_KEY))
+    _restore_choices(dlg, mode_grp, src_grp, memory.get(STATE_KEY))
     show_page()
 
     is_class = rb_class.isChecked
@@ -619,10 +639,14 @@ def ask_warmup_options(parent, entries: list, library_dir: str, wishlists=(),
         message after it closed lost every setting made (#77)."""
         if use_m3u() and not m3u_edit.text().strip():
             return "Choose an .m3u file first."
+        if dlg.rb_folders.isChecked() and not dlg.folders_chosen:
+            return "Choose at least one library folder first."
         if is_comp() and not comp_settings()["dances"]:
             return "Tick at least one dance."
         if not is_class() and not is_comp() and not (c_std.isChecked() or c_lat.isChecked()):
             return "Pick at least Standard or Latin dances."
+        if not is_class() and not is_comp() and round_order.error():
+            return i18n.t("Round order: %s") % round_order.error()
         if rb_wish.isChecked() and not any(cb.isChecked() for cb in wish_checks):
             return "Tick at least one wishlist."
         return None
@@ -630,13 +654,17 @@ def ask_warmup_options(parent, entries: list, library_dir: str, wishlists=(),
     while True:
         if dlg.exec() != QDialog.DialogCode.Accepted:
             estimate.stop()
+            dlg.deleteLater()
             return None
         message = problem()
         if message is None:
             break
-        QMessageBox.warning(dlg, "Practice", message)
+        ask.warn(dlg, "Practice", message)
     estimate.stop()
-    memory[_STATE_KEY] = _choices(dlg, mode_grp, src_grp)
+    # A child of the window holding the library list: without this every
+    # opening stays alive. The reads below still run before the loop deletes it.
+    dlg.deleteLater()
+    memory[STATE_KEY] = _choices(dlg, mode_grp, src_grp)
     save_settings(memory)
 
     class_mode = rb_class.isChecked()
@@ -644,16 +672,16 @@ def ask_warmup_options(parent, entries: list, library_dir: str, wishlists=(),
     m3u_mode = rb_m3u.isChecked()
     m3u_path = m3u_edit.text().strip()
     picks = [i for i, cb in enumerate(wish_checks) if cb.isChecked()]
-    source = ("m3u" if m3u_mode
-              else "wishlists" if rb_wish.isChecked()
-              else "folders" if dlg.rb_folders.isChecked()
-              else "library")
+    source = (Source.M3U if m3u_mode
+              else Source.WISHLISTS if rb_wish.isChecked()
+              else Source.FOLDERS if dlg.rb_folders.isChecked()
+              else Source.LIBRARY)
     return dict(
         mode="class" if class_mode else "competition" if comp_mode else "etds",
         source=source,
         m3u_path=m3u_path if m3u_mode else None,
         unused_only=unused_chk.isChecked(),
-        folders=list(dlg.folders_chosen) if source == "folders" else [],
+        folders=list(dlg.folders_chosen) if source == Source.FOLDERS else [],
         wishlist_picks=picks,
         # class mode
         style=style_combo.currentData(),

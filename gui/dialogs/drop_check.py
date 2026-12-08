@@ -19,10 +19,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from gui.common import (
-    DroppedFilesList,
-    MultiFileDropZone,
-)
+from gui.drop_widgets import DroppedFilesList, MultiFileDropZone
 from planner import i18n
 from shared.plain_text import plain_label
 
@@ -56,60 +53,60 @@ class FileDropCheckPanel(QWidget):
     def __init__(self, info_html: str, run_fn, action_label: str = "",
                  action_fn=None, parent=None):
         super().__init__(parent)
-        self._run_fn = run_fn
-        self._action_fn = action_fn
+        self.run_fn = run_fn
+        self.action_fn = action_fn
         self._busy = False
-        self._dirty = False
-        self._cancelled = False
-        self._started = 0.0
+        self.dirty = False
+        self.cancelled = False
+        self.started = 0.0
 
         lyt = QVBoxLayout(self)
         info = QLabel(info_html)
         info.setWordWrap(True)
         lyt.addWidget(info)
 
-        self._zone = MultiFileDropZone()
-        self._zone.filesDropped.connect(lambda ps: self._files.add_paths(ps))
-        lyt.addWidget(self._zone)
+        self.zone = MultiFileDropZone()
+        self.zone.filesDropped.connect(lambda ps: self.files.add_paths(ps))
+        lyt.addWidget(self.zone)
 
-        self._files = DroppedFilesList()
-        self._files.changed.connect(self._refresh)
-        lyt.addWidget(self._files)
+        self.files = DroppedFilesList()
+        self.files.changed.connect(self._refresh)
+        lyt.addWidget(self.files)
 
-        self._action_btn = None
+        self.action_btn = None
         if action_label and action_fn is not None:
             bar = QHBoxLayout()
             bar.addStretch(1)
-            self._action_btn = QPushButton(action_label)
-            self._action_btn.setEnabled(False)
-            self._action_btn.clicked.connect(self._on_action)
-            bar.addWidget(self._action_btn)
+            self.action_btn = QPushButton(action_label)
+            self.action_btn.setEnabled(False)
+            self.action_btn.clicked.connect(self._on_action)
+            bar.addWidget(self.action_btn)
             lyt.addLayout(bar)
 
-        self._pbar = QProgressBar()
-        self._pbar.setVisible(False)
-        self._cancel_btn = QPushButton("Cancel")
-        self._cancel_btn.setVisible(False)
-        self._cancel_btn.clicked.connect(self._on_cancel)
+        self.pbar = QProgressBar()
+        self.pbar.setVisible(False)
+        self.cancel_btn = QPushButton("Cancel")
+        self.cancel_btn.setVisible(False)
+        self.cancel_btn.clicked.connect(self.on_cancel)
         pbar_row = QHBoxLayout()
-        pbar_row.addWidget(self._pbar, stretch=1)
-        pbar_row.addWidget(self._cancel_btn)
+        pbar_row.addWidget(self.pbar, stretch=1)
+        pbar_row.addWidget(self.cancel_btn)
         lyt.addLayout(pbar_row)
 
-        self._results = QScrollArea()
-        self._results.setWidgetResizable(True)
-        lyt.addWidget(self._results, stretch=1)
+        self.results = QScrollArea()
+        self.results.setWidgetResizable(True)
+        lyt.addWidget(self.results, stretch=1)
         self._refresh()
 
     def _on_action(self):
-        if self._action_fn is not None:
+        if self.action_fn is not None:
             paths = self.paths()
             if paths:
-                self._action_fn(paths)
+                self.action_fn(paths)
                 self._refresh()
 
-    def _on_cancel(self):
-        self._cancelled = True
+    def on_cancel(self):
+        self.cancelled = True
 
     def busy(self) -> bool:
         """Is a check running (pumping events from its progress ticks)?"""
@@ -117,23 +114,23 @@ class FileDropCheckPanel(QWidget):
 
     def cancel(self):
         """Stop the running check at its next tick, as Cancel does."""
-        self._on_cancel()
+        self.on_cancel()
 
     def _progress(self, done: int, total: int):
         # A short load finishes instantly — no bar flicker — unless its tracks are
         # slow (🔇 noise probes take seconds each).
-        if total > 12 or time.monotonic() - self._started >= 0.25:
-            self._pbar.setVisible(True)
-            self._cancel_btn.setVisible(True)
-            self._pbar.setRange(0, total)
-            self._pbar.setValue(done)
+        if total > 12 or time.monotonic() - self.started >= 0.25:
+            self.pbar.setVisible(True)
+            self.cancel_btn.setVisible(True)
+            self.pbar.setRange(0, total)
+            self.pbar.setValue(done)
         QApplication.processEvents()
-        if self._cancelled:
+        if self.cancelled:
             raise _DropCheckCancelled()
 
     def paths(self) -> list[Path]:
         """The files currently dropped into the panel."""
-        return [Path(p) for p in self._files.paths()]
+        return [Path(p) for p in self.files.paths()]
 
     def refresh(self):
         """Re-run the check (e.g. after a host-driven action rewrote files)."""
@@ -143,21 +140,21 @@ class FileDropCheckPanel(QWidget):
         # processEvents() during the check can deliver another drop, re-entering here;
         # defer it so the running pass finishes first.
         if self._busy:
-            self._dirty = True
+            self.dirty = True
             return
         self._busy = True
-        self._cancelled = False
-        self._started = time.monotonic()
+        self.cancelled = False
+        self.started = time.monotonic()
         self.checkStarted.emit()
         summary: dict = {}
         n = 0
-        if self._action_btn is not None:
-            self._action_btn.setEnabled(False)
+        if self.action_btn is not None:
+            self.action_btn.setEnabled(False)
         try:
             paths = self.paths()
             n = len(paths)
             try:
-                out = (self._run_fn(paths, self._progress)
+                out = (self.run_fn(paths, self._progress)
                        if n else QLabel("Drop playlists above to check them."))
             except _DropCheckCancelled:
                 out = QLabel("Check cancelled — drop or ➕ add files to run it again.")
@@ -171,14 +168,14 @@ class FileDropCheckPanel(QWidget):
                 out.setWordWrap(True)
             widget, summary = out if isinstance(out, tuple) else (out, {})
             summary.setdefault("files", n)
-            self._results.setWidget(widget)
+            self.results.setWidget(widget)
         finally:
             self._busy = False
-            self._pbar.setVisible(False)
-            self._cancel_btn.setVisible(False)
-            if self._action_btn is not None:
-                self._action_btn.setEnabled(n > 0)
+            self.pbar.setVisible(False)
+            self.cancel_btn.setVisible(False)
+            if self.action_btn is not None:
+                self.action_btn.setEnabled(n > 0)
         self.resultsReady.emit(summary)
-        if self._dirty:
-            self._dirty = False
+        if self.dirty:
+            self.dirty = False
             QTimer.singleShot(0, self._refresh)

@@ -11,6 +11,8 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR", tempfile.mkdtemp(prefix="dp_dup
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from gui.dialogs import duplicate_dialog as dd
+from planner.dances import TOURNAMENT_ORDER
+from shared import ask
 from tests.qt_test_support import reap_widget
 
 
@@ -25,19 +27,19 @@ class ReferenceExportTest(unittest.TestCase):
         self.dlg = dd.DuplicateResolveDialog({}, None, lambda e: None, ref_clean_factory=lambda: None)
         self.addCleanup(reap_widget, self.dlg)
         ref = self.dir / "ref.m3u"
-        self.dlg._ref_result = {
+        self.dlg.ref_result = {
             "ref_path": str(ref),
             "kept_blocks": [{"path": self.dir / "a LW.mp3", "raw": ["a LW.mp3"], "title": "a"}],
             "removed": [object(), object()]}
 
     def export(self, name):
         out = str(self.dir / name)
-        with (mock.patch.object(dd.QFileDialog, "getSaveFileName", return_value=(out, "")),
-              mock.patch.object(dd.QMessageBox, "question",
-                                return_value=QMessageBox.StandardButton.No) as ask,
-              mock.patch.object(dd.QMessageBox, "information") as info):
+        with (mock.patch.object(ask, "save_file", return_value=out),
+              mock.patch.object(ask.QMessageBox, "question",
+                                return_value=QMessageBox.StandardButton.No) as asked,
+              mock.patch.object(ask, "inform") as info):
             self.dlg._on_ref_export_now()
-        return ask, info
+        return asked, info
 
     def test_a_second_export_still_reports_the_removed_duplicates(self):
         _ask, info = self.export("one.m3u")
@@ -46,9 +48,9 @@ class ReferenceExportTest(unittest.TestCase):
         self.assertIn("2 hard duplicate", info.call_args.args[2])
 
     def test_the_legend_names_the_codes_the_sort_uses(self):
-        ask, _info = self.export("one.m3u")
-        legend = ask.call_args.args[2]
-        for code in dd.TOURNAMENT_DANCE_ORDER:
+        asked, _info = self.export("one.m3u")
+        legend = asked.call_args.args[2]
+        for code in TOURNAMENT_ORDER:
             self.assertIn(code, legend)
         self.assertNotIn("SB", legend)
 

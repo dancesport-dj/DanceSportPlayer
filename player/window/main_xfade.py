@@ -19,6 +19,7 @@ off, or a pause — keeps its gap.
 """
 import logging
 import time
+from collections.abc import Mapping
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -28,7 +29,6 @@ from PySide6.QtCore import QTimer, QUrl
 from planner.playing.play_sets import crossfade_curve, crossfade_secs
 from player.audio.gated_player import GatedMediaPlayer
 from shared.audio.playback import (
-    audible_played_secs,
     crossfade_levels,
     prime_disconnect_notify,
 )
@@ -52,11 +52,11 @@ else:
 log = logging.getLogger("dancesport.gui.xfade")
 
 # The ramp is stepped as often as the other level ramps (see player.audio.mix).
-_STEP_MS = 25
+STEP_MS = 25
 # ⏩ How long before the ramp the spare player opens the incoming title: the
 # WMF backend takes a noticeable moment for that, which must not fall into
 # the ramp.
-_PRELOAD_SECS = 10.0
+PRELOAD_SECS = 10.0
 
 
 class CrossfadeMixin(MainWindowHost):
@@ -69,31 +69,26 @@ class CrossfadeMixin(MainWindowHost):
         the crossfade existed has no value for it — off."""
         return crossfade_secs(self._xfade_vals())
 
-    def _xfade_vals(self) -> dict:
+    def _xfade_vals(self) -> Mapping:
         """The play values of the list the crossfade would run on."""
         t = self._engine_list()
-        return self._play_panel.play_set() if t is None else self._list_vals(t)
+        return self.play_panel.play_set() if t is None else self._list_vals(t)
 
     def _music_left(self) -> float | None:
-        """Wall-clock seconds until the running title ends on its own: the
-        ⏳ cut, the 🔇 dead air behind the last note or the file's end,
-        whichever comes first. None while the length is not known yet."""
-        if self._player is None:
+        """Wall-clock seconds until the running title ends on its own, where
+        the big player's countdown ends (planner.playing.title_end). None
+        while the length is not known yet."""
+        if self.player is None:
             return None
-        rate = max(0.01, self._player.playbackRate())
-        pos = self._player.position()
-        end = self._silence_stop_ms()   # 0 is dead air from the first sample
-        if end is None:
-            end = self._player.duration()
+        end = self._title_end().end_ms
+        duration = self.player.duration()
+        # A file shorter than its play length ends at its own end, not the cut.
+        if end is None or 0 < duration < end:
+            end = duration
             if end <= 0:
                 return None
-        left = (end - pos) / 1000.0 / rate
-        limit = self._play_end_secs()
-        if limit > 0:
-            played = audible_played_secs(pos, self._playback.offset_ms, rate,
-                                         self._playback.tempo_shift_secs)
-            left = min(left, limit - played)
-        return left
+        rate = max(0.01, self.player.playbackRate())
+        return (end - self.player.position()) / 1000.0 / rate
 
     def _crossfade_target(self):
         """(table, row, path) the crossfade would bring in, or None where the
@@ -103,10 +98,7 @@ class CrossfadeMixin(MainWindowHost):
         if nxt is None:
             return None
         t, nrow, _npath = nxt
-        row = t._current_play_row
-        cur, nm = t._row_meta.at(row), t._row_meta.at(nrow)
-        if (cur is not None and nm is not None and nrow > row
-                and cur.round_name != nm.round_name):
+        if t.row_meta.ends_round(t.current_play_row, nrow):
             return None
         return nxt
 
@@ -121,15 +113,15 @@ class CrossfadeMixin(MainWindowHost):
     def _crossfade_coming(self) -> bool:
         """Whether the end of the running title will crossfade: the list
         walks straight on from it, with nothing in the way."""
-        if (self._between.xfade.state is not None
+        if (self._between.xfade.fading
                 or not self._is_playing_mode() or not self._playing_advance()
                 or self._engine_pause_secs() > 0 or self._looping()
                 or self._fade_now.running or self._pd_runs_to_its_highlight()
-                or self._play_panel.pd_editing()):
+                or self.play_panel.pd_editing()):
             return False
         # ⏹ Never fade into a planned stop: that title is the last one.
         end = datetime.now() + timedelta(seconds=self._music_left() or 0)
-        if self._play_panel.stop_due(end):
+        if self.play_panel.stop_due(end):
             return False
         return self._crossfade_target() is not None
 
@@ -137,7 +129,7 @@ class CrossfadeMixin(MainWindowHost):
         """Every play tick: start a crossfade when it is due, and walk the
         picture's marker in before it and out after it."""
         xf = self._between.xfade
-        if xf.state is not None:
+        if xf.fading:
             return   # the ramp steps the marker itself
         secs = self._xfade_secs() if self._is_playing_mode() else 0.0
         left = self._music_left() if secs > 0 else None
@@ -151,11 +143,13 @@ class CrossfadeMixin(MainWindowHost):
                 mark = (now - xf.t0) / xf.length
             else:
                 xf.after_until = None
-        elif (left is not None and left <= secs + _PRELOAD_SECS
+        elif (left is not None and left <= secs + PRELOAD_SECS
                 and self._crossfade_coming()):
             self._preload_incoming()
             if left <= secs + lead_secs(secs):
                 mark = (secs - left) / secs
+        else:
+            xf.preloaded = None   # the next window resolves its file anew
         self._show_mark(mark)
 
     def _preload_incoming(self):
@@ -167,28 +161,38 @@ class CrossfadeMixin(MainWindowHost):
         spare = self._spare_deck()
         if nxt is None or spare is None:
             return
-        url = self._source_url(nxt[2])
+        xf = self._between.xfade
+        # A 🔧 repaired copy made meanwhile is a new file to open.
+        key = (nxt[2], self._playback.repaired.get(str(nxt[2])))
+        if xf.preloaded is not None and xf.preloaded[0] == key:
+            url = xf.preloaded[1]
+        else:
+            url = self._source_url(nxt[2])
+            xf.preloaded = (key, url)
         if spare.source() != url:
             spare.setSource(url)
+            # No pause gives its probe room, as before a dance: a title nobody
+            # measured would come in at its own level.
+            self._await_loudness(Path(nxt[2]), False)
 
     def _show_mark(self, t: float | None):
         """Put the picture's marker at `t` ramp lengths, None = away."""
         xf = self._between.xfade
         if t != xf.mark:
             xf.mark = t
-            self._play_panel.xfade_view.set_progress(t)
+            self.play_panel.xfade_view.set_progress(t)
 
     def _spare_deck(self):
         """The second player, built on first use — most evenings never fade."""
         xf = self._between.xfade
         if xf.player is None and HAS_MULTIMEDIA:
             xf.player = GatedMediaPlayer(self)   # it becomes the deck: gated like it
-            xf.player.gate = self._headset_play_gate
+            xf.player.gate = self._play_gate
             xf.out = QAudioOutput(self)
             xf.player.setAudioOutput(xf.out)
             prime_disconnect_notify(xf.player, xf.out)
             xf.timer = QTimer(self)
-            xf.timer.setInterval(_STEP_MS)
+            xf.timer.setInterval(STEP_MS)
             xf.timer.timeout.connect(self._step_crossfade)
         return xf.player
 
@@ -196,7 +200,7 @@ class CrossfadeMixin(MainWindowHost):
         """The path ⏭ would load: the title after the playing row, or None
         past the end of the list."""
         for t in self._deckset.all_tables:
-            row = t._current_play_row
+            row = t.current_play_row
             if row < 0:
                 continue
             nrow, npath = t.next_song_row(row, +1)
@@ -210,27 +214,57 @@ class CrossfadeMixin(MainWindowHost):
         dances, the deck not playing, a 🔉↓ fade by hand, a crossfade already
         running, or no next title."""
         secs = self._xfade_secs()
-        if (secs <= 0 or self._between.xfade.state is not None
-                or not self._is_playing_mode() or self._engine_pause_secs() > 0
-                or self._fade_now.running or self._player is None
-                or self._player.playbackState()
-                != QMediaPlayer.PlaybackState.PlayingState
-                or self._skip_target() is None):
+        return self._fade_into_next(secs, lambda: self._skip_can_fade(secs))
+
+    def _crossfade_now(self) -> bool:
+        """🔀 Crossfade now, from the 🎛 controller or a desk key: the playing
+        title fades into the next one at once, over the crossfade's length,
+        or over the fade-out time where the crossfade is off. Like a 📱 tap
+        not held back by a pause between dances: the operator asked for it
+        now. False where nothing can fade or no title follows."""
+        secs = self._xfade_secs() or float(self._pv("fade"))
+        return self._fade_into_next(secs, self._deck_can_fade)
+
+    def _fade_into_next(self, secs: float, can_fade) -> bool:
+        """Crossfade over `secs` into the title after the playing row, where
+        `can_fade()` lets the deck fade. False where it does not, or there
+        is no next title; True once handled, a Cancel included."""
+        target = self._skip_target()
+        if not can_fade() or target is None:
             return False
         # The ↩ "where does it start" question BEFORE the swap: asked after
         # it, a Cancel left an empty deck and faded the running title out
         # (review 3.A). Cancelled, the title plays on and no plain cut follows.
         if not self._ask_skip_start():
             return True
+        # The play tick runs on under the modal box: the list's own crossfade
+        # may have started, or the title ended, meanwhile. A second hand-over
+        # would swap the decks back and cut the title that was fading out.
+        if not can_fade() or self._skip_target() != target:
+            log.info("🔀 Crossfade skip dropped\n"
+                     "why: the deck moved on while the ↩ question was open")
+            return True
         self._remember_stop_point()   # as a plain ⏭ keeps it, before the swap
         return self._start_crossfade(secs, skip=True)
+
+    def _skip_can_fade(self, secs: float) -> bool:
+        """Whether the deck is in a state a ⏭ may fade out of."""
+        return secs > 0 and self._engine_pause_secs() <= 0 and self._deck_can_fade()
+
+    def _deck_can_fade(self) -> bool:
+        """Whether the playing title can be faded out into another: playing
+        mode, the deck playing, no 🔉↓ fade by hand, no crossfade running."""
+        return not (self._between.xfade.fading or not self._is_playing_mode()
+                    or self._fade_now.running or self.player is None
+                    or self.player.playbackState()
+                    != QMediaPlayer.PlaybackState.PlayingState)
 
     def _ask_skip_start(self) -> bool:
         """The ↩ marker question for the row ⏭ lands on; False when cancelled."""
         for t in self._deckset.all_tables:
-            if t._current_play_row >= 0:
-                nrow, npath = t.next_song_row(t._current_play_row, +1)
-                return nrow < 0 or t._confirm_marked_start(nrow, npath)
+            if t.current_play_row >= 0:
+                nrow, npath = t.next_song_row(t.current_play_row, +1)
+                return nrow < 0 or t.confirm_marked_start(nrow, npath)
         return True
 
     def _crossfade_jump(self, table, row: int, path) -> bool:
@@ -240,10 +274,7 @@ class CrossfadeMixin(MainWindowHost):
         pause between dances: the operator asked for this title now. False
         where nothing is there to fade out: planning, the deck not playing, a
         🔉↓ fade by hand or a crossfade already running."""
-        if (self._between.xfade.state is not None or not self._is_playing_mode()
-                or self._fade_now.running or self._player is None
-                or self._player.playbackState()
-                != QMediaPlayer.PlaybackState.PlayingState):
+        if not self._deck_can_fade():
             return False
         secs = self._xfade_secs() or float(self._pv("fade"))
         self._remember_stop_point()   # as a plain ⏭ keeps it, before the swap
@@ -255,6 +286,8 @@ class CrossfadeMixin(MainWindowHost):
         list's next title, for a ⏭ the row after the playing one, or the
         `jump` (table, row, path) tapped on the phone."""
         xf = self._between.xfade
+        if xf.fading:
+            return False   # a second hand-over would swap the decks back
         spare = self._spare_deck()
         if jump is not None:
             incoming = jump[2]
@@ -263,7 +296,7 @@ class CrossfadeMixin(MainWindowHost):
         else:
             nxt = self._crossfade_target()
             incoming = nxt[2] if nxt is not None else None
-        if (spare is None or xf.out is None or self._player is None
+        if (spare is None or xf.out is None or self.player is None
                 or incoming is None):
             return False
         xf.length = max(0.5, left)
@@ -287,19 +320,24 @@ class CrossfadeMixin(MainWindowHost):
         pause does — or, for a ⏭, exactly as ⏭ does, and for a title tapped
         on the phone as a click on its ▶."""
         xf = self._between.xfade
-        xf.state = "fading"
+        xf.fading = True
         xf.t0 = time.monotonic()
         # The level it plays at already: the tail goes on without a step.
         self._mix.tail_gain = self._mix.gain * self._mix.fade * self._mix.fade_in
+        ends_here = jump is None and not skip
+        if ends_here:
+            # Written while the old title is still the deck: after the swap
+            # the line would give the incoming title's position and length.
+            self._log_song_end("crossfade")
         self._swap_decks()
         if jump is not None:
             table, row, path = jump
-            table._on_play_click(row, path)
+            table.on_play_click(row, path)
             table.scroll_row_into_play_view(row)
         elif skip:
             self._preview_skip(+1, asked=True)   # _crossfade_skip asked already
         else:
-            self._on_timed_end("crossfade")
+            self._end_title("crossfade")
             self._fire_pending_advance()   # no pause: start it now, from silence
         if xf.timer is not None:
             xf.timer.start()
@@ -309,10 +347,10 @@ class CrossfadeMixin(MainWindowHost):
         slots: list[tuple[str, object]] = [
             ("mediaStatusChanged", self._on_media_status),
             ("errorOccurred", self._on_player_error),
-            ("playbackStateChanged", self._audio_device.on_playback_state),
+            ("playbackStateChanged", self.audio_device.on_playback_state),
             ("playbackStateChanged", self._on_playback_state),
             ("playbackStateChanged", self._cart_follow_deck)]
-        if self._taskbar is not None:
+        if self.taskbar is not None:
             slots.append(("playbackStateChanged", self._on_taskbar_state))
         return slots
 
@@ -321,26 +359,26 @@ class CrossfadeMixin(MainWindowHost):
         that follows the deck moves over: the handlers, the card, the overlay
         and the output's device."""
         xf = self._between.xfade
-        old, new = self._player, xf.player
+        old, new = self.player, xf.player
         if old is None or new is None or xf.out is None:
             return
         for name, slot in self._deck_slots():
             getattr(old, name).disconnect(slot)
             getattr(new, name).connect(slot)
-        self._player, xf.player = new, old
-        self._audio_out, xf.out = xf.out, self._audio_out
-        self._audio_device.swap_deck(new, self._audio_out)
+        self.player, xf.player = new, old
+        self.audio_out, xf.out = xf.out, self.audio_out
+        self.audio_device.swap_deck(new, self.audio_out)
         if self._big_player is not None:
             self._big_player.set_deck(new)
-        if self._preview is not None:
-            self._preview.set_player(new)
+        if self.preview is not None:
+            self.preview.set_player(new)
 
     def _xfade_follow(self, state):
         """⏯ on the deck holds the fading title too, and the ramps with it;
         ▶ picks both up where they stood. Whoever paused the deck — the card,
         Space, the phone, the taskbar, a 🛑 hold."""
         xf = self._between.xfade
-        if xf.state != "fading" or xf.player is None:
+        if not xf.fading or xf.player is None:
             return
         if (state == QMediaPlayer.PlaybackState.PausedState
                 and xf.paused_at is None):
@@ -363,10 +401,19 @@ class CrossfadeMixin(MainWindowHost):
         from where the in-ramp stands (silence, or later when its loudness
         held it back); any other load — ⏹, ⏭, a click — ends the crossfade."""
         xf = self._between.xfade
-        if xf.state == "fading" and path is not None and path == xf.incoming:
+        if xf.fading and path is not None and path == xf.incoming:
             self._mix.fade_in = self._xfade_levels()[1]
             return
         self._end_crossfade()
+
+    def _crossfade_hands_on(self, failed, successor):
+        """The crossfade's incoming title would not play, and the failover
+        starts `successor`: the tail fades on into that one instead of being
+        cut when it loads."""
+        xf = self._between.xfade
+        if (xf.fading and xf.incoming is not None
+                and Path(xf.incoming) == Path(failed)):
+            xf.incoming = successor
 
     def _xfade_levels(self) -> tuple[float, float]:
         """(out, in) as the ramps stand right now."""
@@ -377,7 +424,7 @@ class CrossfadeMixin(MainWindowHost):
     def _step_crossfade(self):
         """One ramp step: the tail down, the new title up."""
         xf = self._between.xfade
-        if xf.state != "fading":
+        if not xf.fading:
             self._end_crossfade()
             return
         out, inc = self._xfade_levels()
@@ -403,8 +450,8 @@ class CrossfadeMixin(MainWindowHost):
         """Stop the tail and put the deck's level back to whole. The tail's
         player stays, as the spare for the next crossfade."""
         xf = self._between.xfade
-        was = xf.state is not None or self._mix.fade_in != 1.0
-        xf.state = None
+        was = xf.fading or self._mix.fade_in != 1.0
+        xf.fading = False
         xf.after_until = None
         xf.incoming = None
         xf.paused_at = None

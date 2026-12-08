@@ -23,13 +23,13 @@ from PySide6.QtWidgets import QApplication, QLabel, QMessageBox, QTableWidget, Q
 from shared import plain_text
 from tests.qt_test_support import reap_widget
 
-_app = QApplication.instance() or QApplication(sys.argv)
+app = QApplication.instance() or QApplication(sys.argv)
 
-_TMP = tempfile.mkdtemp(prefix="dp_plain_png_")
-PNG = os.path.join(_TMP, "probe.png").replace("\\", "/")
-_img = QImage(300, 400, QImage.Format.Format_RGB32)
-_img.fill(QColor("red"))
-_img.save(PNG)
+TMP = tempfile.mkdtemp(prefix="dp_plain_png_")
+PNG = os.path.join(TMP, "probe.png").replace("\\", "/")
+img = QImage(300, 400, QImage.Format.Format_RGB32)
+img.fill(QColor("red"))
+img.save(PNG)
 
 BAIT = f'Cha Cha <img src="{PNG}"> (Remix)'
 # The image is 400 high; wrapped text stays well under the limit, a loaded image
@@ -88,11 +88,11 @@ class TooltipTest(unittest.TestCase):
         table.setItem(0, 0, item)
         table.resize(300, 100)
         table.show()
-        _app.processEvents()
+        app.processEvents()
         pos = table.visualItemRect(item).center()
-        _app.sendEvent(table.viewport(), QHelpEvent(
+        app.sendEvent(table.viewport(), QHelpEvent(
             QEvent.Type.ToolTip, pos, table.viewport().mapToGlobal(pos)))
-        _app.processEvents()
+        app.processEvents()
         tips = _tip_labels()
         self.assertTrue(tips, "no tooltip was shown")
         return tips[0].height()

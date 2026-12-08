@@ -28,10 +28,12 @@ from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
+import planner.music.audio_cache
 import planner.music.db
 from planner.models import MusicEntry
-from planner.music.analysis import quiet_native_stderr
-from planner.music.db import _db
+from planner.music.analysis import load_audio, quiet_native_stderr
+from planner.music.check_progress import reporting_check
+from planner.music.db import db
 
 
 class AudioTooShort(ValueError):
@@ -51,21 +53,21 @@ MODEL_CHROMA = "chroma2dftm"         # librosa-only chroma cover/remix matcher (
 # be added here.
 MODELS = (MODEL_MERT, MODEL_CHROMA)
 
-_MERT_REPO = "m-a-p/MERT-v1-95M"
+MERT_REPO = "m-a-p/MERT-v1-95M"
 # The model runs code from its own repo (trust_remote_code). Pinned, so a later
 # push to that repo is never fetched and run unseen.
-_MERT_REVISION = "12af15fef9d0ac838c3f475bfbbf26d2060dd4f5"
+MERT_REVISION = "12af15fef9d0ac838c3f475bfbbf26d2060dd4f5"  # pragma: allowlist secret (a model revision hash)
 # What from_pretrained reads of that revision, the ~380 MB weights last:
 # fetched one by one before the first title, so the dialog shows the download.
-_MERT_FILES = ("config.json", "configuration_MERT.py", "modeling_MERT.py",
+MERT_FILES = ("config.json", "configuration_MERT.py", "modeling_MERT.py",
                "preprocessor_config.json", "pytorch_model.bin")
-_MERT_SR = 24000
+MERT_SR = 24000
 # ~3 s a title on a CPU; the full 60 s would double the hours a 50k-title
 # library takes to index, and 30 s is already deep into the music.
-_MERT_SECONDS = 30.0
-_EMBED_SECONDS = 60.0                # analyse the first 60 s (same window as librosa)
+MERT_SECONDS = 30.0
+EMBED_SECONDS = 60.0                # analyse the first 60 s (same window as librosa)
 
-_certs_injected = False
+certs_injected = False
 
 
 def _enable_system_certs() -> None:
@@ -78,10 +80,10 @@ def _enable_system_certs() -> None:
     (which has that CA), fixing it. Optional + best-effort: a no-op if truststore is
     absent or already injected.
     """
-    global _certs_injected
-    if _certs_injected:
+    global certs_injected
+    if certs_injected:
         return
-    _certs_injected = True
+    certs_injected = True
     try:
         import truststore  # pyright: ignore[reportMissingImports]
         truststore.inject_into_ssl()
@@ -99,14 +101,14 @@ class _HubRequestFilter(logging.Filter):
         return "huggingface.co" not in msg and "hf.co" not in msg
 
 
-_HUB_REQUESTS = _HubRequestFilter()
+HUB_REQUESTS = _HubRequestFilter()
 
 
 def _quiet_model_chatter() -> None:
     """The hub's requests out of the log, and of the hub and transformers
     only their errors: no hint to log in, no deprecation notes. After their
     import, which sets their loggers' level once."""
-    logging.getLogger("httpx").addFilter(_HUB_REQUESTS)
+    logging.getLogger("httpx").addFilter(HUB_REQUESTS)
     logging.getLogger("huggingface_hub").setLevel(logging.ERROR)
     logging.getLogger("transformers").setLevel(logging.ERROR)
 
@@ -178,23 +180,26 @@ class EmbeddingStore:
     match the librosa feature dedup exactly.
     """
 
-    def __init__(self, cache: planner.music.db.AudioCache):
-        self._cache = cache
-        self._mirror: dict[str, dict[str, array]] = {}   # model → {fp → float32 array}
+    def __init__(self, cache: planner.music.audio_cache.AudioCache):
+        self.cache = cache
+        self.mirror: dict[str, dict[str, array]] = {}   # model → {fp → float32 array}
         self._fps: dict[str, set[str]] = {}             # model → {fp}, keys only
-        self._ensure_schema()
+        self.ensure_schema()
+        stores = getattr(cache, "embedding_stores", None)
+        if stores is not None:      # told of vectors a tag edit re-keys
+            stores.add(self)
 
     @staticmethod
-    def _ensure_schema() -> None:
-        _db().execute(
+    def ensure_schema() -> None:
+        db().execute(
             "CREATE TABLE IF NOT EXISTS embeddings ("
             "  fp TEXT NOT NULL, model TEXT NOT NULL, vec BLOB NOT NULL,"
             "  PRIMARY KEY (fp, model))")
         # PK is (fp, model), so a lookup by model alone can't use it as a
         # prefix seek — every _load_model()/fps() call was a full table scan.
-        _db().execute(
+        db().execute(
             "CREATE INDEX IF NOT EXISTS idx_embeddings_model ON embeddings(model)")
-        _db().commit()
+        db().commit()
 
     @staticmethod
     def _pack(vec) -> bytes:
@@ -207,8 +212,8 @@ class EmbeddingStore:
         a = array('f'); a.frombytes(blob); return a
 
     def _load_model(self, model: str) -> dict[str, array]:
-        if model not in self._mirror:
-            rows = _db().execute(
+        if model not in self.mirror:
+            rows = db().execute(
                 "SELECT fp, vec FROM embeddings WHERE model = ?", (model,)).fetchall()
             vecs = {}
             for fp, v in rows:
@@ -216,8 +221,8 @@ class EmbeddingStore:
                     vecs[fp] = self._unpack(v)
                 except ValueError:
                     continue
-            self._mirror[model] = vecs
-        return self._mirror[model]
+            self.mirror[model] = vecs
+        return self.mirror[model]
 
     def fps(self, model: str) -> set[str]:
         """Which fingerprints this model has a vector for — the KEYS only.
@@ -231,18 +236,20 @@ class EmbeddingStore:
         also what keeps this honest without any invalidation: `put` loads the
         mirror before it writes, so a store that has gained an embedding is
         answering out of the mirror by then, never out of a stale key set."""
-        if model in self._mirror:
-            return set(self._mirror[model])
+        if model in self.mirror:
+            return set(self.mirror[model])
         if model not in self._fps:
-            self._fps[model] = {fp for (fp,) in _db().execute(
-                "SELECT fp FROM embeddings WHERE model = ?", (model,))}
+            # A cut-off blob is skipped by the mirror (_unpack), so not here either.
+            self._fps[model] = {fp for (fp,) in db().execute(
+                "SELECT fp FROM embeddings WHERE model = ? AND length(vec) % 4 = 0",
+                (model,))}
         return self._fps[model]
 
     def fingerprint(self, path: Path) -> str | None:
-        return self._cache.fingerprint(path)
+        return self.cache.fingerprint(path)
 
     def get(self, path: Path, model: str) -> Sequence[float] | None:
-        fp = self._cache.fingerprint(path)
+        fp = self.cache.fingerprint(path)
         if fp is None:
             return None
         return self._load_model(model).get(fp)
@@ -253,14 +260,28 @@ class EmbeddingStore:
     def recorded(self, path: Path, model: str) -> Sequence[float] | None:
         """The vector for `path` by the fingerprint on record — never touches
         the disk, for look-ups over a whole dance."""
-        return self.get_by_fp(self._cache.recorded_fingerprint(path), model)
+        return self.get_by_fp(self.cache.recorded_fingerprint(path), model)
 
     def put(self, fp: str, model: str, vec) -> None:
         vec = array('f', (float(x) for x in vec))
         self._load_model(model)[fp] = vec
-        _db().execute(
+        db().execute(
             "INSERT OR REPLACE INTO embeddings (fp, model, vec) VALUES (?,?,?)",
             (fp, model, vec.tobytes()))
+
+    def reattached(self, fp: str) -> None:
+        """AudioCache._reattach_retagged copied vectors onto `fp`: the mirrors
+        and key sets already read take them in, or the track would count as
+        not indexed and be embedded again."""
+        for model, blob in db().execute(
+                "SELECT model, vec FROM embeddings WHERE fp = ?", (fp,)).fetchall():
+            if model in self.mirror:
+                try:
+                    self.mirror[model][fp] = self._unpack(blob)
+                except ValueError:
+                    continue
+            if model in self._fps:
+                self._fps[model].add(fp)
 
     def has(self, fp: str, model: str) -> bool:
         return fp in self._load_model(model)
@@ -269,7 +290,7 @@ class EmbeddingStore:
         return len(self._load_model(model))
 
     def save(self) -> None:
-        _db().commit()
+        db().commit()
 
 
 # ── backends (heavy imports happen lazily, on first use) ──────────────────────────
@@ -284,46 +305,44 @@ class _MertBackend:
     """
 
     def __init__(self):
-        self._model = None
-        self._proc = None
+        self.model = None
+        self.proc = None
 
     def fetch(self, cb: Callable[[int, int], None] | None = None) -> None:
         """Download what the cache lacks of the model, `cb(done, total)` in
         bytes along the way. Nothing to do once it is there."""
         from huggingface_hub import hf_hub_download, try_to_load_from_cache  # pyright: ignore[reportMissingImports]
-        missing = [f for f in _MERT_FILES if not isinstance(
-            try_to_load_from_cache(_MERT_REPO, f, revision=_MERT_REVISION), str)]
+        missing = [f for f in MERT_FILES if not isinstance(
+            try_to_load_from_cache(MERT_REPO, f, revision=MERT_REVISION), str)]
         if not missing:
             return
         _enable_system_certs()
         _quiet_model_chatter()
         bar = _byte_bar(cb or (lambda done, total: None))
         for f in missing:
-            hf_hub_download(_MERT_REPO, f, revision=_MERT_REVISION, tqdm_class=bar)
+            hf_hub_download(MERT_REPO, f, revision=MERT_REVISION, tqdm_class=bar)
 
     def _ensure_model(self):
-        if self._model is None or self._proc is None:
+        if self.model is None or self.proc is None:
             _enable_system_certs()
             # optional, heavy import on first use
             import transformers  # pyright: ignore[reportMissingImports]
             from transformers import AutoModel, Wav2Vec2FeatureExtractor  # pyright: ignore[reportMissingImports]
             _quiet_model_chatter()
             transformers.utils.logging.disable_progress_bar()   # "Loading weights"
-            self._proc = Wav2Vec2FeatureExtractor.from_pretrained(
-                _MERT_REPO, revision=_MERT_REVISION, trust_remote_code=True)
+            self.proc = Wav2Vec2FeatureExtractor.from_pretrained(
+                MERT_REPO, revision=MERT_REVISION, trust_remote_code=True)
             # The model's own code print()s that it lacks nnAudio, which it
             # needs only for a feature extractor never used here.
             with contextlib.redirect_stdout(io.StringIO()):
-                self._model = AutoModel.from_pretrained(
-                    _MERT_REPO, revision=_MERT_REVISION, trust_remote_code=True).eval()
-        return self._model, self._proc
+                self.model = AutoModel.from_pretrained(
+                    MERT_REPO, revision=MERT_REVISION, trust_remote_code=True).eval()
+        return self.model, self.proc
 
     def embed_file(self, path: Path) -> list[float]:
-        import librosa
         import torch  # pyright: ignore[reportMissingImports]
         with quiet_native_stderr():
-            y, sr = librosa.load(str(path), sr=_MERT_SR, mono=True,
-                                 offset=0.0, duration=_MERT_SECONDS)
+            y, sr = load_audio(path, MERT_SR, offset=0.0, duration=MERT_SECONDS)
         if y.size < sr:
             raise AudioTooShort("audio too short for MERT")
         model, proc = self._ensure_model()
@@ -336,9 +355,9 @@ class _MertBackend:
         return (vec / norm).tolist() if norm else vec.tolist()
 
 
-_CHROMA_SR = 22050
-_CHROMA_TIME_BINS = 128       # chromagram resampled to this many frames → tempo/length invariant
-_CHROMA_KEEP_FREQ = 40        # low time-frequency coefficients kept after the 2-D FFT
+CHROMA_SR = 22050
+CHROMA_TIME_BINS = 128       # chromagram resampled to this many frames → tempo/length invariant
+CHROMA_KEEP_FREQ = 40        # low time-frequency coefficients kept after the 2-D FFT
 
 
 class _ChromaBackend:
@@ -360,17 +379,16 @@ class _ChromaBackend:
         import librosa
         import numpy as np
         with quiet_native_stderr():
-            y, sr = librosa.load(str(path), sr=_CHROMA_SR, mono=True,
-                                 offset=0.0, duration=_EMBED_SECONDS)
+            y, sr = load_audio(path, CHROMA_SR, offset=0.0, duration=EMBED_SECONDS)
         if y.size < sr:
             raise AudioTooShort("audio too short for a chroma descriptor")
         C = librosa.feature.chroma_cens(y=y, sr=sr)                  # (12, T)
         if C.shape[1] < 8:
             raise AudioTooShort("chromagram too short")
         T = C.shape[1]
-        xs = np.linspace(0, T - 1, _CHROMA_TIME_BINS)
+        xs = np.linspace(0, T - 1, CHROMA_TIME_BINS)
         Cr = np.vstack([np.interp(xs, np.arange(T), C[i]) for i in range(12)])
-        F = np.abs(np.fft.fft2(Cr))[:, :_CHROMA_KEEP_FREQ]
+        F = np.abs(np.fft.fft2(Cr))[:, :CHROMA_KEEP_FREQ]
         F[0, 0] = 0.0                                                # drop DC (overall energy)
         vec = F.flatten()
         norm = float(np.linalg.norm(vec))
@@ -378,14 +396,14 @@ class _ChromaBackend:
 
 
 # Singletons (models are expensive; reuse across calls).
-_mert = _MertBackend()
-_chroma = _ChromaBackend()
+mert = _MertBackend()
+chroma = _ChromaBackend()
 
 
 def get_backend(model: str) -> _MertBackend | _ChromaBackend:
     if model == MODEL_CHROMA:
-        return _chroma
-    return _mert
+        return chroma
+    return mert
 
 
 # ── index building (compute + cache embeddings over a set of entries) ─────────────
@@ -407,10 +425,12 @@ def build_index(
     progress_cb: Callable[[int, int, str], None] | None = None,
     should_cancel: Callable[[], bool] | None = None,
     download_cb: Callable[[int, int], None] | None = None,
+    scan_cb: Callable[[int, int], None] | None = None,
 ) -> tuple[int, int, str | None]:
     """Embed every entry not yet cached for `model`. Deduplicates by content
     fingerprint (each unique audio embedded once). A model the cache lacks is
     downloaded first, its bytes reported to `download_cb(done, total)`.
+    `scan_cb(checked, of)` follows the check of what is indexed already.
 
     Returns (computed, errors, first_error). `first_error` is a short message from the
     FIRST failure (e.g. model failed to load) so callers can show *why* nothing indexed
@@ -421,7 +441,7 @@ def build_index(
     seen: set = set()
     unique: list[MusicEntry] = []
     indexed = store.fps(model)
-    for e in entries:
+    for e in reporting_check(entries, scan_cb):
         fp = store.fingerprint(e.path)
         if fp is None or fp in seen or fp in indexed:
             continue

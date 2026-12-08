@@ -3,14 +3,13 @@
 Extracted from dancesport_gui.py (controller split) as a MainWindow mixin.
 """
 import importlib.util
-import json
 import logging
-import sqlite3
 
 import planner.config
 import planner.music.db_upkeep
 import planner.music.scan_caches
 import planner.playlist.m3u
+from shared import ask
 
 HAS_MULTIMEDIA = importlib.util.find_spec("PySide6.QtMultimedia") is not None
 
@@ -18,43 +17,44 @@ from collections.abc import Callable
 from functools import partial
 from pathlib import Path
 
+import shiboken6
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
-    QFileDialog,
-    QMessageBox,
 )
 
 from gui import screen_mode
+from gui.analysis_workers import SimilarFromFileWorker
 from gui.common import (
     BusyDialog,
     apply_relaunch_identity,
     apply_taskbar_icon,
+    busy_slot_taken,
     set_dblclick_action,
 )
 from gui.dialogs import (  # auto-resolved
     SimilarTracksDialog,
+    forget_offline,
+    keep_autosave_copy,
     media_backend_of,
     restart_app,
+    start_detached,
 )
-from gui.dialogs.reset_db_dialog import ResetDatabaseDialog
 from gui.dialogs.settings_cartwall import CART_WALL_KEYS
-from gui.dialogs.settings_dialog import SettingsDialog
+from gui.dialogs.settings_dialog import SettingsCallbacks, SettingsDialog
 from gui.index_summary import index_summary
+from gui.window.library_service import Wait
 from gui.window.main_allcache import (
     AllCacheMixin,
     plan_allcache_steps,  # noqa: F401 — re-exported for existing callers
 )
 from gui.window.main_analyze import AnalysisMixin
 from gui.window.main_embed import EmbeddingIndexMixin
-from gui.workers import (  # auto-resolved
-    DbMaintenanceWorker,
-    DbResetWorker,
+from gui.window.main_upkeep import LibraryUpkeepMixin
+from gui.workers import (
     GlobalCacheLoader,
     GlobalLibraryLoader,
-    PlaylistRelearnWorker,
-    SimilarFromFileWorker,
 )
 from planner import i18n
 from planner.models import (
@@ -65,35 +65,36 @@ from planner.models import (
     set_no_class_exclusion,
 )
 from planner.music.analysis import HAS_LIBROSA
-from planner.music.db import AudioCache
+from planner.music.audio_cache import AudioCache
 from planner.music.library import MusicLibrary
 from planner.music.paths import set_own_shares
 from planner.music.vocals import (
     apply_vocal_shares,
     learn_instrumental_probs,
 )
+from planner.playing.announce_style import AnnounceStyle
 from shared import error_reports
 from shared.appearance import theme
 from shared.stores import (
-    save_settings,
+    save_settings_now,
 )
 from shared.widgets import show_toast
 
 log = logging.getLogger("dancesport.gui.global")
 
-# 🧹 Clean up database reports what it removed; the DB table names mean nothing
-# to whoever clicked the button.
-_MAINT_LABELS = {
-    "files": "deleted tracks", "scan_meta": "tag records",
-    "features": "feature vectors", "audio_fps": "audio fingerprints",
-    "embeddings": "AI embeddings", "loudness": "loudness values",
-    "pd_highlights": "PD highlights", "silences": "silence maps",
-    "vocals": "vocal shares", "noise": "noise floors",
-    "playlist_index": "playlist index entries", "app_meta": "stale index markers",
-}
+
+def look_changed_between(old: dict, new: dict) -> bool:
+    """🎨 Whether the settings pick another look: theme, accent, font size,
+    screen mode, language or the dance terms — all shown after a restart."""
+    return (theme.theme_of(new) != theme.theme_of(old)
+            or theme.accent_of(new) != theme.accent_of(old)
+            or theme.font_scale_of(new) != theme.font_scale_of(old)
+            or screen_mode.screen_mode_of(new) != screen_mode.screen_mode_of(old)
+            or i18n.language_of(new) != i18n.language_of(old)
+            or bool(new.get("german_dance_terms")) != bool(old.get("german_dance_terms")))
 
 
-class GlobalIndexMixin(AnalysisMixin, EmbeddingIndexMixin, AllCacheMixin):
+class GlobalIndexMixin(AnalysisMixin, EmbeddingIndexMixin, AllCacheMixin, LibraryUpkeepMixin):
     """The libraries themselves: the local one, the global one, the ≈ search, and
     ⚙ the Settings dialog that points them all at their folders.
 
@@ -111,10 +112,10 @@ class GlobalIndexMixin(AnalysisMixin, EmbeddingIndexMixin, AllCacheMixin):
         of it now: the playlist the last session was left on, each title read
         from its own file (LibraryService.resolver). The scan follows behind
         the open window, its progress in the status bar."""
-        self._library.cache = cache
+        self.library.cache = cache
         for t in self._deckset.all_tables:
-            t._cache = cache   # enable chained drops in the similar-tracks dialog
-        self._loading_dlg.set_status("♻️  Restoring your last session…")
+            t.cache = cache   # enable chained drops in the similar-tracks dialog
+        self.loading_dlg.set_status("♻️  Restoring your last session…")
         QApplication.processEvents()   # keep the modal splash's bar pulsing
         self._restore_playlist()
         if screen_mode.compact():
@@ -123,23 +124,23 @@ class GlobalIndexMixin(AnalysisMixin, EmbeddingIndexMixin, AllCacheMixin):
         self._seed_undo_baseline()
 
         # Reveal the window and drop the splash.
-        self._loading_dlg.accept()   # accept() bypasses closeEvent (which ignores close())
+        self.loading_dlg.accept()   # accept() bypasses closeEvent (which ignores close())
         self.show()
         # HWND exists only now → push the app icon to the taskbar button so it
         # doesn't fall back to the generic Python icon after the splash closes.
         apply_taskbar_icon(self)
         apply_relaunch_identity(self)
         self._offer_crash_resume()   # 🆘 over the restored decks, not the splash
-        if self._library.load_bar is not None:
-            self._library.load_bar.start(self)
+        if self.library.load_bar is not None:
+            self.library.load_bar.start(self)
         # Only now: the restore above writes fingerprints, and the scan's
         # write transactions would have kept it waiting.
-        if self._library.loader is not None:
-            self._library.loader.go()
+        if self.library.loader is not None:
+            self.library.loader.go()
 
     def _on_library_loaded(self, lib: MusicLibrary, cache: AudioCache):
-        self._library.lib = lib
-        self._library.cache = cache
+        self.library.lib = lib
+        self.library.cache = cache
         lib.audio_cache = cache   # the picker rules out chroma twins with it
         note_class_tag_use(lib.entries)   # 🏷 'No class' only where classes are used
         n = len(lib.entries)
@@ -147,8 +148,8 @@ class GlobalIndexMixin(AnalysisMixin, EmbeddingIndexMixin, AllCacheMixin):
         cached = sum(1 for e in lib.entries if e.features is not None)
         self._hand_over_library(lib)
         self._load_play_counts()     # 🔁 the Plays column, now the database is there
-        if self._library.load_bar is not None:
-            self._library.load_bar.finish()
+        if self.library.load_bar is not None:
+            self.library.load_bar.finish()
         # The browser list, the vocal learning, the counting of what is
         # analyzed: none of it needed to look at the playlist, so it runs
         # step by step in the open window and says where it is.
@@ -163,29 +164,29 @@ class GlobalIndexMixin(AnalysisMixin, EmbeddingIndexMixin, AllCacheMixin):
         what the library knows about them, and their suggesters, built on no
         library at all, get this one."""
         for t in self._deckset.all_tables:
-            entries = t._row_meta.entries()
+            entries = t.row_meta.entries()
             for e in entries:
                 lib.adopt(e)
             t.refresh_paths([e.path for e in entries])
-            if t._suggester is not None and t._suggester.lib is None:
-                t._suggester.lib = lib
+            if t.suggester is not None and t.suggester.lib is None:
+                t.suggester.lib = lib
         # A wishlist shown, or a warm-up armed, during the scan got no
         # suggester at all (both wire one only with a library), and a file
         # dropped on it was "Couldn't read … as an audio track".
         for t in self._deckset.all_tables:
-            if t._suggester is not None:
+            if t.suggester is not None:
                 continue
             if t in self._deckset.wishlists:
                 self._wire_wishlist(t)
             else:
                 self._ensure_deck_ready(t)
-        if self._suggester is not None and self._suggester.lib is None:
-            self._suggester.lib = lib
+        if self.suggester is not None and self.suggester.lib is None:
+            self.suggester.lib = lib
 
     def _library_still_loading(self) -> bool:
         """True, and a toast saying so, while the library scan still runs —
         for an action that works on the library."""
-        bar = self._library.load_bar
+        bar = self.library.load_bar
         if bar is None or not bar.running:
             return False
         show_toast(self, i18n.t("📚 The library is still loading — "
@@ -208,12 +209,12 @@ class GlobalIndexMixin(AnalysisMixin, EmbeddingIndexMixin, AllCacheMixin):
             # whatever 🎙️ Analyze vocals has really measured.
             ("🎙️  Learning vocal / instrumental…",
              lambda: (learn_instrumental_probs(lib.entries),
-                      apply_vocal_shares(lib.entries, self._library.cache))),
+                      apply_vocal_shares(lib.entries, self.library.cache))),
             # 📚 the browser pane (it filters lazily from this list) and the
             # 🏆 tree, which names a playlist's tracks from the same one.
             ("📚  Filling the library browser…",
-             lambda: (self._lib_browser.set_entries(lib.entries),
-                      self._tourney_tree.set_entries(lib.entries))),
+             lambda: (self.lib_browser.set_entries(lib.entries),
+                      self.tourney_tree.set_entries(lib.entries))),
             # Counting what is indexed reads the DB, and 🔊 Equalize volume
             # only becomes selectable once loudness data is known to exist.
             ("🔬  Counting what is analyzed…",
@@ -224,12 +225,19 @@ class GlobalIndexMixin(AnalysisMixin, EmbeddingIndexMixin, AllCacheMixin):
         def run(i: int = 0):
             if i >= len(steps):
                 self.statusBar().showMessage(ready_msg)
-                self._preload_global_lib()
+                self.library.preload()
                 self._schedule_background_analysis()
+                self._schedule_lyrics_rederive()
                 return
             msg, fn = steps[i]
             self.statusBar().showMessage(msg)
-            QTimer.singleShot(0, lambda: (guarded(msg, fn), run(i + 1)))
+            QTimer.singleShot(0, lambda: step(msg, fn, i))
+
+        def step(msg: str, fn, i: int):
+            if not shiboken6.isValid(self):
+                return   # closed meanwhile: the steps left die with the window
+            guarded(msg, fn)
+            run(i + 1)
 
         def guarded(msg: str, fn):
             # One step that fails must not cost the ones after it — the
@@ -250,11 +258,11 @@ class GlobalIndexMixin(AnalysisMixin, EmbeddingIndexMixin, AllCacheMixin):
 
     def _refresh_library_status(self, enable_generate: bool = False):
         """Recompose the ConfigPanel status label (mode + counts + per-model index)."""
-        if not self._library.lib:
+        if not self.library.lib:
             return
-        n = len(self._library.lib.entries)
-        comp = sum(1 for e in self._library.lib.entries if e.dance is not None)
-        cached = sum(1 for e in self._library.lib.entries if e.features is not None)
+        n = len(self.library.lib.entries)
+        comp = sum(1 for e in self.library.lib.entries if e.dance is not None)
+        cached = sum(1 for e in self.library.lib.entries if e.features is not None)
         unanalyzed = n - cached
         # Every line takes its numbers through a placeholder: the assembled
         # block is unique on each refresh and would match no catalog key.
@@ -273,23 +281,24 @@ class GlobalIndexMixin(AnalysisMixin, EmbeddingIndexMixin, AllCacheMixin):
             i18n.t("🧠 MERT: %s") % summ["mert"],
             i18n.t("📊 Loudness: %s") % summ["loudness"],
             i18n.t("🔇 Silences: %s") % summ["silences"],
-            i18n.t("🐂 PD highlights: %s") % summ["pd"]))
-        if self._library.cache is not None and self._library.cache.vocal_share_count():
+            i18n.t("🐂 PD highlights: %s") % summ["pd"],
+            i18n.t("📝 Lyrics: %s") % summ["lyrics"]))
+        if self.library.cache is not None and self.library.cache.vocal_share_count():
             status += "\n" + i18n.t("🎙️ Demucs vocals: %s measured") % (
-                f"{self._library.cache.vocal_share_count():,}")
-        self._cfg.set_library_status(status, enable_generate=enable_generate,
+                f"{self.library.cache.vocal_share_count():,}")
+        self.cfg.set_library_status(status, enable_generate=enable_generate,
                                      n_unanalyzed=unanalyzed,
                                      needs_build=bool(summ.get("favorites_gap")))
 
     def _index_summary(self) -> dict:
-        return index_summary(self._library.cache, self._embedding_store(),
-                             self._library.lib, self._library.global_lib)
+        return index_summary(self.library.cache, self._embedding_store(),
+                             self.library.lib, self.library.global_lib)
 
     def _global_index_line(self) -> str:
         """One-line global-repo index state — shown in every mode."""
-        if self._library.global_lib is not None:
-            gn = len(self._library.global_lib.entries)
-            gc = sum(1 for e in self._library.global_lib.entries if e.features is not None)
+        if self.library.global_lib is not None:
+            gn = len(self.library.global_lib.entries)
+            gc = sum(1 for e in self.library.global_lib.entries if e.features is not None)
             return i18n.t("🌐 Global index: %s files, %s analyzed") % (
                 f"{gn:,}", f"{gc:,}")
         built = planner.music.scan_caches.global_index_count()
@@ -299,57 +308,64 @@ class GlobalIndexMixin(AnalysisMixin, EmbeddingIndexMixin, AllCacheMixin):
         return i18n.t("🌐 Global index: not built (⚙ Settings to build)")
 
     def _on_library_error(self, msg: str):
-        if self._library.load_bar is not None and self._library.load_bar.running:
-            self._library.load_bar.finish()   # the window is open already
+        if self.library.load_bar is not None and self.library.load_bar.running:
+            self.library.load_bar.finish()   # the window is open already
         else:
-            self._loading_dlg.accept()   # accept() bypasses closeEvent
+            # Failed before cache_ready: the last session was never restored,
+            # and the first edit would write the empty desk over it.
+            kept = keep_autosave_copy()
+            log.warning("🗂️ Library failed before the restore\n"
+                        "session kept as: %s", kept)
+            self.loading_dlg.accept()   # accept() bypasses closeEvent
             self.show()
             apply_taskbar_icon(self)
             apply_relaunch_identity(self)
-        self._cfg.set_library_status(f"Error loading library:\n{msg}")
+        self.cfg.set_library_status(f"Error loading library:\n{msg}")
         self.statusBar().showMessage(i18n.t("Library error: %s") % msg)
-        QMessageBox.critical(self, "Library Load Error", msg)
+        ask.error(self, "Library Load Error", msg)
 
     def _on_file_dropped(self, path: str):
         if self._library_still_loading():
             return
-        if not self._library.lib or not self._library.cache:
+        if not self.library.lib or not self.library.cache:
             return
         if not HAS_LIBROSA:
-            QMessageBox.warning(
+            ask.warn(
                 self, "Audio analysis unavailable",
                 "Finding similar tracks for a file needs librosa + ffmpeg.\n"
                 "Install them, then retry."
             )
             return
-        if self._sim_worker and self._sim_worker.isRunning():
+        if self.sim_worker and self.sim_worker.isRunning():
             return
         # Global search → match against the whole repo (build the index lazily once);
         # otherwise match against the favorites library only.
         if self._settings.get("global_search"):
-            if self._library.global_lib is not None:
-                self._start_similar_worker(path, self._library.global_lib)
+            if self.library.global_lib is not None:
+                self._start_similar_worker(path, self.library.global_lib)
             else:
                 self._ensure_global_lib(then_drop=path)
         else:
-            self._start_similar_worker(path, self._library.lib)
+            self._start_similar_worker(path, self.library.lib)
 
     def _start_similar_worker(self, path: str, lib: MusicLibrary):
-        self._sim_lib = lib
+        if busy_slot_taken(self):
+            return
+        self.sim_lib = lib
         self.statusBar().showMessage(i18n.t("Analyzing %s …") % Path(path).name)
         self._busy = BusyDialog(self, i18n.t("Analyzing %s …") % Path(path).name)
         self._busy.show_after(500)
-        self._sim_worker = SimilarFromFileWorker(
-            lib, self._library.cache, path, n=100, min_display=0.5, parent=self)
-        self._sim_worker.done.connect(self._on_similar_ready)
-        self._sim_worker.error.connect(self._on_similar_error)
-        self._sim_worker.start()
+        self.sim_worker = SimilarFromFileWorker(
+            lib, self.library.cache, path, n=100, min_display=0.5, parent=self)
+        self.sim_worker.done.connect(self._on_similar_ready)
+        self.sim_worker.error.connect(self._on_similar_error)
+        self.sim_worker.start()
 
     def _on_similar_ready(self, source, results):
         if self._busy:
             self._busy.finish()
-        search_lib = getattr(self, "_sim_lib", None) or self._library.lib
-        scope = (i18n.t("the whole repository") if search_lib is self._library.global_lib
+        search_lib = getattr(self, "sim_lib", None) or self.library.lib
+        scope = (i18n.t("the whole repository") if search_lib is self.library.global_lib
                  else i18n.t("the favorites library"))
         if not results:
             self.statusBar().showMessage("No similar tracks found.")
@@ -360,10 +376,10 @@ class GlobalIndexMixin(AnalysisMixin, EmbeddingIndexMixin, AllCacheMixin):
                 hint = "\n\n" + i18n.t(
                     "Global search is on but the repository isn't analyzed yet — "
                     "open ⚙ Settings → “Build / refresh global audio index”."
-                    if search_lib is self._library.global_lib else
+                    if search_lib is self.library.global_lib else
                     "No tracks are analyzed yet — run 'Analyze Audio' first.")
             elif analyzed < total:
-                running = (getattr(self, "_analyzer", None) and self._analyzer.isRunning())
+                running = (getattr(self, "analyzer", None) and self.analyzer.isRunning())
                 hint = "\n\n" + (
                     i18n.t("Only %s of %s tracks are analyzed so far (analysis is "
                            "still running). Let analysis finish and try again.")
@@ -373,85 +389,87 @@ class GlobalIndexMixin(AnalysisMixin, EmbeddingIndexMixin, AllCacheMixin):
             else:
                 hint = "\n\n" + i18n.t(
                     "All tracks are analyzed — this file just has no close match.")
-            QMessageBox.information(
+            ask.inform(
                 self, "Similar Tracks",
                 i18n.t("No similar tracks found in %s.") % scope + hint
             )
             return
         self.statusBar().showMessage(
             i18n.t("Found %d similar to %s (%s)") % (len(results), source.title[:40], scope))
-        SimilarTracksDialog(source, results, self, play_cb=self._prehear,
-                            lib=search_lib, cache=self._library.cache,
-                            seek_cb=self._prehear_seek,
-                            is_global=(search_lib is self._library.global_lib),
+        SimilarTracksDialog(source, results, self, play_cb=self.prehear,
+                            lib=search_lib, cache=self.library.cache,
+                            seek_cb=self.prehear_seek,
+                            is_global=(search_lib is self.library.global_lib),
                             wishlist_paths=self.current_wishlist_paths()).exec()
 
     def _on_similar_error(self, msg: str):
         if self._busy:
             self._busy.finish()
         self.statusBar().showMessage("Similar-track analysis failed.")
-        QMessageBox.critical(self, "Analysis Error", msg)
+        ask.error(self, "Analysis Error", msg)
 
     def _ensure_global_lib(self, then_drop: str | None = None,
                            then_build: Callable[[], None] | None = None):
-        """Scan the whole repo (metadata + cached features) once, then resume the
-        pending drop and/or build callback."""
-        self._pending_after_global = then_build
-        gdir = self._settings.get("global_dir")
-        if not gdir or not Path(gdir).exists():
-            self._pending_after_global = None
-            QMessageBox.warning(
+        """Load the whole repository's library (LibraryService.ensure), then
+        resume the drop and/or the build that asked for it."""
+        def ready(lib: MusicLibrary):
+            self._close_preload_wait()
+            if then_drop:
+                self._start_similar_worker(then_drop, lib)
+            if then_build:
+                then_build()
+
+        wait = self.library.ensure(ready, self._close_preload_wait)
+        if wait is Wait.NO_FOLDER:
+            ask.warn(
                 self, "Global search",
                 "Set a valid music repository folder in ⚙ Settings first."
             )
-            return
-        # Fast path: if the global index was already built, rebuild the library
-        # straight from the warm cache — no filesystem re-walk, no indexing window.
-        # Reconstructing 53k+ entries still takes a moment, so do it OFF the UI thread
-        # behind a small load window. (New / changed files need a ⚙ Settings rebuild.)
-        if self._library.cache is not None and planner.music.scan_caches.global_index_count() > 0:
-            if self._library.cache_loader and self._library.cache_loader.isRunning():
-                if (self._library.cache_loader is self._library.preloader
-                        and self._library.preload_busy is None):
-                    # The startup preload is at it: wait for that one, not a second.
-                    self._pending_drop = then_drop
-                    self._library.preload_busy = BusyDialog(
-                        self, "Loading repository from cache…")
-                    self._library.preload_busy.show_after(200)
-                return
-            self._pending_drop = then_drop
-            self._busy = BusyDialog(self, "Loading repository from cache…")
-            self._busy.show_after(200)
-            self._library.cache_loader = GlobalCacheLoader(self._library.cache, self,
-                                                           share_from=self._library.lib)
-            self._library.cache_loader.done.connect(self._on_global_cache_loaded)
-            self._library.cache_loader.error.connect(self._on_global_error)
-            self._library.cache_loader.start()
-            return
-        self._start_global_scan(then_drop)
+        elif wait is Wait.PRELOAD and self.preload_busy is None:
+            # The startup preload is at it: wait for that one, not a second.
+            self.preload_busy = BusyDialog(self, "Loading repository from cache…")
+            self.preload_busy.show_after(200)
+
+    def _close_preload_wait(self):
+        busy, self.preload_busy = self.preload_busy, None
+        if busy is not None:
+            busy.finish()
 
     def _show_whole_library(self):
         """🌐 in the library browser: list the global index, loading it first."""
-        lib = self._library.global_lib
-        if lib is None:
-            pre = self._library.preloader
-            if pre is not None and pre is self._library.cache_loader and pre.isRunning():
-                # The startup preload is at it: wait for that one without a
-                # dialog, the window stays usable (_on_global_preloaded lists it).
-                self._library.whole_waiting = True
-                self._lib_browser.show_whole_loading(True)
-                self.statusBar().showMessage(
-                    "🌐 The whole library is still loading — it is listed when it is there.")
-                return
+        lib = self.library.global_lib
+        if lib is not None:
+            # Even when empty: loading again would just rescan the repository.
+            self.lib_browser.set_whole_entries(lib.entries)
+            return
+        if not self.library.preload_running():
             self._ensure_global_lib(then_build=self._show_whole_library)
             return
-        # Even when empty: loading again would just rescan the repository.
-        self._lib_browser.set_whole_entries(lib.entries)
+        # The startup preload is at it: wait for that one without a dialog,
+        # the window stays usable.
+        self.lib_browser.show_whole_loading(True)
+        self.statusBar().showMessage(
+            "🌐 The whole library is still loading — it is listed when it is there.")
+        if not self.whole_waiting:
+            self.whole_waiting = True
+            self.library.ensure(self._list_waited_whole, self._end_whole_wait)
+
+    def _list_waited_whole(self, lib: MusicLibrary):
+        waited = self.whole_waiting
+        self._end_whole_wait()
+        if waited:
+            self.lib_browser.set_whole_entries(lib.entries)
+
+    def _end_whole_wait(self):
+        if self.whole_waiting:
+            self.whole_waiting = False
+            self.lib_browser.show_whole_loading(False)
 
     def _stop_whole_wait(self):
         """⭐ clicked while 🌐 waits for the preload: the favorites stay. The
         preload goes on and keeps the index for the next 🌐."""
-        self._library.whole_waiting = False
+        self.whole_waiting = False
+        self.library.forget(self._list_waited_whole)
         self.statusBar().clearMessage()
 
     def _rescan_repository(self):
@@ -465,191 +483,114 @@ class GlobalIndexMixin(AnalysisMixin, EmbeddingIndexMixin, AllCacheMixin):
         first walk reads tens of thousands of tags."""
         if self._library_still_loading():
             return
-        loader = self._library.global_loader
+        loader = self.library.global_loader
         if loader is not None and loader.isRunning():
             show_toast(self, i18n.t("🌐 The repository is being scanned already."), 2500, error=True)
             return
-        gdir = self._settings.get("global_dir")
-        if not gdir or not Path(gdir).exists():
-            QMessageBox.warning(
+        gdir = self.repository_folder()
+        if gdir is None:
+            ask.warn(
                 self, "Scan repository",
                 "Set a valid music repository folder in ⚙ Settings first.")
             return
-        loader = GlobalLibraryLoader(self._library.cache, gdir, self,
-                                     share_from=self._library.lib)
-        self._library.global_loader = loader
+        loader = self.make_repository_scanner(gdir)
+        self.library.global_loader = loader
         loader.progress.connect(self._on_repository_scan_progress)
         loader.done.connect(self._on_repository_rescanned)
         loader.error.connect(self._on_repository_rescan_error)
-        bar = self._library.repo_bar
+        bar = self.library.repo_bar
         if bar is not None:
             loader.cancelled.connect(bar.finish)
             bar.start()
         loader.start()
 
     def _on_repository_scan_progress(self, done: int, total: int, _name: str, _reused: bool):
-        if self._library.repo_bar is not None:
-            self._library.repo_bar.set_progress(done, total)
+        if self.library.repo_bar is not None:
+            self.library.repo_bar.set_progress(done, total)
 
     def _on_repository_rescanned(self, lib: MusicLibrary):
-        if self._library.repo_bar is not None:
-            self._library.repo_bar.finish()
-        if self._library.lib is not None:
-            lib.share_playlist_index_from(self._library.lib)
-        self._library.global_lib = lib
+        if self.library.repo_bar is not None:
+            self.library.repo_bar.finish()
+        self.library.install(lib)
         # The favorites on screen stay there; 🌐 shows the new index next time.
-        if self._lib_browser.whole_shown:
-            self._lib_browser.set_whole_entries(lib.entries)
+        if self.lib_browser.whole_shown:
+            self.lib_browser.set_whole_entries(lib.entries)
         self._refresh_library_status()
+        self._show_index_counts(lib)
+
+    def _on_repository_rescan_error(self, msg: str):
+        if self.library.repo_bar is not None:
+            self.library.repo_bar.finish()
+        self.statusBar().showMessage("Global index failed.")
+        ask.error(self, "Global Index Error", msg)
+
+    def _show_index_counts(self, lib: MusicLibrary):
         n = len(lib.entries)
         cached = sum(1 for e in lib.entries if e.features is not None)
         self.statusBar().showMessage(
             i18n.t("Global index: %s files, %s analyzed.") % (f"{n:,}", f"{cached:,}"))
 
-    def _on_repository_rescan_error(self, msg: str):
-        if self._library.repo_bar is not None:
-            self._library.repo_bar.finish()
-        self.statusBar().showMessage("Global index failed.")
-        QMessageBox.critical(self, "Global Index Error", msg)
-
-    def _start_global_scan(self, then_drop: str | None = None):
-        """Full repository walk (cold cache or explicit rebuild) with progress."""
+    # ── 🌐 The window's side of LibraryService's whole-library load ──────────
+    def repository_folder(self) -> str | None:
         gdir = self._settings.get("global_dir")
-        if not gdir or not Path(gdir).exists():
-            return
-        self._pending_drop = then_drop
-        if self._library.global_loader and self._library.global_loader.isRunning():
-            return
+        return gdir if gdir and Path(gdir).exists() else None
+
+    def make_cache_loader(self) -> GlobalCacheLoader:
+        return GlobalCacheLoader(self.library.cache, self, share_from=self.library.lib)
+
+    def make_repository_scanner(self, folder: str) -> GlobalLibraryLoader:
+        return GlobalLibraryLoader(self.library.cache, folder, self,
+                                   share_from=self.library.lib)
+
+    def open_load_dialog(self) -> bool:
+        if busy_slot_taken(self):
+            return False
+        self._busy = BusyDialog(self, "Loading repository from cache…")
+        self._busy.show_after(200)
+        return True
+
+    def open_scan_dialog(self, cancel: Callable[[], None]) -> bool:
+        if busy_slot_taken(self):
+            return False
+        # A drop that waited on the startup preload: the walk's own dialog
+        # takes over, the wait does not stay open behind it.
+        self._close_preload_wait()
         self._busy = BusyDialog(self, "Indexing whole repository…", cancelable=True)
-        self._library.global_loader = GlobalLibraryLoader(self._library.cache, gdir, self,
-                                                          share_from=self._library.lib)
-        self._busy.cancel_requested.connect(self._library.global_loader.cancel)
+        self._busy.cancel_requested.connect(cancel)
         self._busy.show_after(300)
-        self._library.global_loader.progress.connect(self._on_global_scan_progress)
-        self._library.global_loader.done.connect(self._on_global_ready)
-        self._library.global_loader.error.connect(self._on_global_error)
-        self._library.global_loader.cancelled.connect(self._on_global_cancelled)
-        self._library.global_loader.start()
+        return True
 
-    def _preload_global_lib(self):
-        """🌐 After startup: load the whole library from the cache in the
-        background, so the first 🌐 / global search finds it ready instead of
-        waiting 12-15 s behind a dialog (46k titles). A repository never
-        walked is left alone: that walk is minutes, and stays a click."""
-        lib = self._library
-        if lib.global_lib is not None or lib.cache is None or lib.lib is None:
-            return
-        if any(t is not None and t.isRunning() for t in (lib.cache_loader, lib.global_loader)):
-            return
-        gdir = self._settings.get("global_dir")
-        if not gdir or not Path(gdir).exists():
-            return
-        if planner.music.scan_caches.global_index_count() == 0:
-            return
-        self._pending_drop = None   # no load runs, so nothing waits yet
-        self._pending_after_global = None
-        loader = GlobalCacheLoader(lib.cache, self, share_from=lib.lib)
-        lib.cache_loader = lib.preloader = loader
-        loader.done.connect(self._on_global_preloaded)
-        loader.error.connect(self._on_global_preload_error)
-        loader.start()
-
-    def _on_global_preloaded(self, lib: MusicLibrary):
-        busy, self._library.preload_busy = self._library.preload_busy, None
-        whole, self._library.whole_waiting = self._library.whole_waiting, False
-        if whole:
-            self._lib_browser.show_whole_loading(False)
-        if busy is not None:
-            busy.finish()   # someone asked meanwhile: theirs, as if they had loaded it
-        elif not lib.entries and whole and self._library.global_lib is None:
-            # 🌐 waited for an empty index: walk, as its click would have.
-            self._pending_after_global = self._show_whole_library
-            self._start_global_scan()
-            return
-        elif not lib.entries or self._library.global_lib is not None:
-            # No walk unasked, and a 🔄 finished first is newer.
-            if whole and self._library.global_lib is not None:
-                self._lib_browser.set_whole_entries(self._library.global_lib.entries)
-            return
-        self._use_cached_global(lib)
-        if whole and self._library.global_lib is not None:
-            self._lib_browser.set_whole_entries(self._library.global_lib.entries)
-
-    def _on_global_preload_error(self, msg: str):
-        log.warning("🌐 Loading the whole library in the background failed:\n%s", msg)
-        busy, self._library.preload_busy = self._library.preload_busy, None
-        whole, self._library.whole_waiting = self._library.whole_waiting, False
-        if whole:
-            self._lib_browser.show_whole_loading(False)
-        if busy is None and not whole:
-            return   # nobody waited for it; the next 🌐 loads it again
-        if busy is not None:
-            busy.finish()
-        self._pending_drop = None
-        self._pending_after_global = None
-        self.statusBar().showMessage("Global index failed.")
-        QMessageBox.critical(self, "Global Index Error", msg)
-
-    def _on_global_cache_loaded(self, lib: MusicLibrary):
+    def close_load_dialog(self):
         if self._busy:
             self._busy.finish()
-        self._use_cached_global(lib)
 
-    def _use_cached_global(self, lib: MusicLibrary):
-        # Cold / empty cache → fall back to a full scan.
-        if not lib.entries:
-            self._start_global_scan(self._pending_drop)
-            return
-        if self._library.lib is not None:
-            lib.share_playlist_index_from(self._library.lib)
-        self._library.global_lib = lib
+    def show_cached_repository(self, lib: MusicLibrary):
         self._refresh_library_status()
         self.statusBar().showMessage(
             i18n.t("Global library ready from cache — %s files.") % f"{len(lib.entries):,}")
-        drop = self._pending_drop
-        self._pending_drop = None
-        if drop:
-            self._start_similar_worker(drop, lib)
-        self._run_pending_after_global()
 
-    def _on_global_ready(self, lib: MusicLibrary):
-        if self._busy:
-            self._busy.finish()
-        if self._library.lib is not None:
-            lib.share_playlist_index_from(self._library.lib)
-        self._library.global_lib = lib
-        n = len(lib.entries)
-        cached = sum(1 for e in lib.entries if e.features is not None)
+    def show_scanned_repository(self, lib: MusicLibrary):
         self._refresh_library_status()   # add the global-index line to the label
-        self.statusBar().showMessage(
-            i18n.t("Global index: %s files, %s analyzed.") % (f"{n:,}", f"{cached:,}"))
-        drop = self._pending_drop
-        self._pending_drop = None
-        if drop:
-            self._start_similar_worker(drop, lib)
-        self._run_pending_after_global()
+        self._show_index_counts(lib)
 
-    def _run_pending_after_global(self):
-        """Resume an index build that was waiting for the repository to load."""
-        after = self._pending_after_global
-        self._pending_after_global = None
-        if after:
-            after()
+    def show_repository_failed(self, msg: str):
+        self.statusBar().showMessage("Global index failed.")
+        ask.error(self, "Global Index Error", msg)
+
+    def show_repository_cancelled(self):
+        self.statusBar().showMessage("Repository scan cancelled.")
+
+    def show_repository_changed(self):
+        self.statusBar().showMessage(
+            "🌐 The repository changed while it loaded — please try again.")
 
     def _on_global_error(self, msg: str):
-        if self._busy:
-            self._busy.finish()
-        self._pending_drop = None
-        self._pending_after_global = None
-        self.statusBar().showMessage("Global index failed.")
-        QMessageBox.critical(self, "Global Index Error", msg)
+        self.close_load_dialog()
+        self.show_repository_failed(msg)
 
     def _on_global_cancelled(self):
-        if self._busy:
-            self._busy.finish()
-        self._pending_drop = None
-        self._pending_after_global = None
-        self.statusBar().showMessage("Repository scan cancelled.")
+        self.close_load_dialog()
+        self.show_repository_cancelled()
 
     def _build_global_index(self):
         """Settings → 'Build / refresh librosa index': analyze missing audio.
@@ -662,7 +603,7 @@ class GlobalIndexMixin(AnalysisMixin, EmbeddingIndexMixin, AllCacheMixin):
         scope = self._ask_index_scope("Build / refresh librosa audio index")
         if scope is None:
             return
-        self._librosa_scope = scope
+        self.librosa_scope = scope
         if scope == "local":
             entries, label = self._scoped_pool("local", "Build librosa index")
             if entries is None:
@@ -671,25 +612,26 @@ class GlobalIndexMixin(AnalysisMixin, EmbeddingIndexMixin, AllCacheMixin):
             return
         gdir = self._settings.get("global_dir")
         if not gdir or not Path(gdir).exists():
-            QMessageBox.warning(
+            ask.warn(
                 self, "Build librosa index",
                 "Set a valid music repository folder first."
             )
             return
-        if self._library.global_loader and self._library.global_loader.isRunning():
+        if self.library.global_loader and self.library.global_loader.isRunning():
+            return
+        if busy_slot_taken(self):
             return
         self._busy = BusyDialog(self, "Scanning repository…", cancelable=True)
-        self._library.global_loader = GlobalLibraryLoader(self._library.cache, gdir, self,
-                                                          share_from=self._library.lib)
-        self._busy.cancel_requested.connect(self._library.global_loader.cancel)
+        self.library.global_loader = self.make_repository_scanner(gdir)
+        self._busy.cancel_requested.connect(self.library.global_loader.cancel)
         self._busy.show_after(300)
-        self._library.global_loader.progress.connect(self._on_global_scan_progress)
-        self._library.global_loader.done.connect(self._on_global_index_scanned)
-        self._library.global_loader.error.connect(self._on_global_error)
-        self._library.global_loader.cancelled.connect(self._on_global_cancelled)
-        self._library.global_loader.start()
+        self.library.global_loader.progress.connect(self.show_scan_progress)
+        self.library.global_loader.done.connect(self._on_global_index_scanned)
+        self.library.global_loader.error.connect(self._on_global_error)
+        self.library.global_loader.cancelled.connect(self._on_global_cancelled)
+        self.library.global_loader.start()
 
-    def _on_global_scan_progress(self, done: int, total: int, name: str, reused: bool):
+    def show_scan_progress(self, done: int, total: int, name: str, reused: bool):
         if not self._busy:
             return
         tag = "♻️ " if reused else "🔍 "
@@ -702,16 +644,14 @@ class GlobalIndexMixin(AnalysisMixin, EmbeddingIndexMixin, AllCacheMixin):
     def _on_global_index_scanned(self, lib: MusicLibrary):
         if self._busy:
             self._busy.finish()
-        if self._library.lib is not None:
-            lib.share_playlist_index_from(self._library.lib)
-        self._library.global_lib = lib
+        self.library.install(lib)
         self._refresh_library_status()
         # 'both' analyzes the repo + favorites library together (deduped by path).
-        scope = getattr(self, "_librosa_scope", "global")
-        if scope == "both" and self._library.lib is not None and self._library.lib.entries:
+        scope = getattr(self, "librosa_scope", "global")
+        if scope == "both" and self.library.lib is not None and self.library.lib.entries:
             seen = set()
             entries = []
-            for e in list(lib.entries) + list(self._library.lib.entries):
+            for e in list(lib.entries) + list(self.library.lib.entries):
                 k = str(e.path)
                 if k in seen:
                     continue
@@ -730,36 +670,34 @@ class GlobalIndexMixin(AnalysisMixin, EmbeddingIndexMixin, AllCacheMixin):
         or a Settings left open. Only the outputs and the profiles come here;
         every other setting still waits for OK."""
         self._settings = {**self._settings, **values}
-        saved = save_settings(self._settings, report=False)   # its own box below
+        saved = save_settings_now(self._settings, report=False)   # its own box below
         log.info("💾 Audio profiles kept without OK\n"
                  "active: %s\n"
                  "saved: %s", values.get("audio_profile"), saved)
         if saved is False:
-            QMessageBox.warning(
-                getattr(self, "_settings_dlg", None) or self, i18n.t("⚙  Settings"),
+            ask.warn(
+                getattr(self, "settings_dlg", None) or self, i18n.t("⚙  Settings"),
                 i18n.t("The settings could not be saved.\n\n"
                        "They apply until the app is closed. Is the settings "
                        "folder writable and the disk not full?"))
-        self._audio_device.sync()          # 🔊 the new output, at once
+        self.audio_device.sync()          # 🔊 the new output, at once
         self._guard_headset_volume()       # 🎧 …and if it is a headset, not too loud
-        self._audio_device.on_activity()   # 🔇🔕 as after a settings change
+        self.audio_device.on_activity()   # 🔇🔕 as after a settings change
         self._sync_sound_badge()
 
     def _hear_eq(self, part: dict):
         """🎚 An EQ edit in ⚙ Settings, on what plays at once (None: a key
         the settings did not have). Laid over the settings, not into them:
         a save while the dialog is open must not write it. OK saves it."""
-        self._audio_device.eq_preview = dict(part)
-        self._audio_device.sync_eq()
+        self.audio_device.eq_preview = dict(part)
+        self.audio_device.sync_eq()
 
     def _end_eq_preview(self):
         """The Settings dialog closed without OK: the saved EQ is heard again."""
-        self._audio_device.eq_preview = None
-        self._audio_device.sync_eq()
+        self.audio_device.eq_preview = None
+        self.audio_device.sync_eq()
 
-    def _open_settings(self, open_sound=False, open_cartwall=False):
-        n_unanalyzed = (sum(1 for e in self._library.lib.entries if e.features is None)
-                        if self._library.lib else 0)
+    def _open_settings(self, open_tab: str = ""):
         given = dict(self._settings)
         # What a button closes the dialog for (🔄 Rescan, Build ALL, Relearn,
         # 📦 Export venue pack…) runs once the dialog's edits are applied
@@ -767,55 +705,24 @@ class GlobalIndexMixin(AnalysisMixin, EmbeddingIndexMixin, AllCacheMixin):
         # old settings, and the build buttons swapped in the dialog's whole
         # dict, so OK found nothing changed (BUG_REVIEW B3.1, B4.6).
         after: list[Callable[[], None]] = []
-
-        def later(fn):
-            return lambda *args: after.append(partial(fn, *args) if args else fn)
-
-        dlg = SettingsDialog({**self._settings, **self.cart_wall_settings()},
-                             self, build_cb=later(lambda _vals: self._build_global_index()),
-                             embed_cb=later(self._build_embedding_index),
+        n_unanalyzed = (sum(1 for e in self.library.lib.entries if e.features is None)
+                        if self.library.lib else 0)
+        dlg = SettingsDialog({**self._settings, **self.cart_wall_settings()}, self,
+                             callbacks=self._settings_callbacks(after),
                              index_summary=self._index_summary(),
-                             all_cb=later(lambda _vals: self._build_all_caches()),
-                             maintenance_cb=self._run_db_maintenance,
-                             relearn_cb=later(self._relearn_playlists),
-                             rescan_cb=later(lambda _vals: self._rescan_repository()),
-                             analyze_cb=self._analyze_audio,
-                             loudness_cb=self._analyze_loudness,
-                             silence_cb=self._analyze_silences,
-                             pd_cb=self._analyze_pd_highlights,
-                             vocals_cb=self._analyze_vocals,
-                             gaps_cb=self._show_library_gaps,
-                             n_unanalyzed=n_unanalyzed,
-                             pd_export_cb=self._export_manual_pd,
-                             pd_import_cb=self._import_manual_pd,
-                             backup_restore_cb=self._restore_user_data,
-                             venue_export_cb=later(self._export_venue_pack),
-                             venue_import_cb=self._import_venue_pack,
-                             remote_cb=self.start_remote_server,
-                             remote_running=lambda: self._remote is not None,
-                             remote_stop_cb=lambda: self.set_remote_running(False),
-                             remote_changed=self.remote_hub().changed,
-                             guests_cb=self.open_guest_window,
-                             controller_cb=self.open_controller_window,
-                             desk_keys_cb=self.open_desk_keys_window,
-                             announce_test_cb=self._announce_test,
-                             open_sound=open_sound,
-                             open_cartwall=open_cartwall,
-                             profiles_cb=self._keep_audio_profiles,
-                             eq_live_cb=self._hear_eq,
-                             reset_cb=self._reset_database)
+                             n_unanalyzed=n_unanalyzed, open_tab=open_tab)
         # 📊 Library gaps runs from inside this dialog and may want it out of the
         # way (see _show_library_gaps) — leave it a handle while it is open.
-        self._settings_dlg = dlg
+        self.settings_dlg = dlg
         accepted = dlg.exec() == QDialog.DialogCode.Accepted
-        self._settings_dlg = None
+        self.settings_dlg = None
         if not accepted:
             self._end_eq_preview()
             dlg.deleteLater()
             return
         # 🎚 OK: the edits heard are in values() and land in the settings
         # below; the sync() there brings them on without a step back between.
-        self._audio_device.eq_preview = None
+        self.audio_device.eq_preview = None
         # Only what the operator changed in the dialog: it hands back the whole
         # dict as it was when it opened, and the evening went on behind it —
         # the 🔕 guard's record of the devices it muted, the master fader.
@@ -824,42 +731,46 @@ class GlobalIndexMixin(AnalysisMixin, EmbeddingIndexMixin, AllCacheMixin):
         wall = {k: values.pop(k) for k in CART_WALL_KEYS if k in values}
         edited = {k: v for k, v in values.items()
                   if k not in given or given[k] != v}
-        new = {**self._settings, **edited}
-        lib_changed = new.get("library_dir") != self._settings.get("library_dir")
-        global_changed = new.get("global_dir") != self._settings.get("global_dir")
-        pl_changed = new.get("playlist_dir") != self._settings.get("playlist_dir")
-        hidden_changed = (new.get("hidden_folders") or []) != (self._settings.get("hidden_folders") or [])
-        mode_changed = new.get("app_mode") != self._settings.get("app_mode")
-        backend_changed = (media_backend_of(new)
-                           != media_backend_of(self._settings))
-        look_changed = (theme.theme_of(new) != theme.theme_of(self._settings)
-                        or theme.accent_of(new) != theme.accent_of(self._settings)
-                        or theme.font_scale_of(new)
-                        != theme.font_scale_of(self._settings)
-                        or screen_mode.screen_mode_of(new)
-                        != screen_mode.screen_mode_of(self._settings)
-                        or i18n.language_of(new) != i18n.language_of(self._settings)
-                        or bool(new.get("german_dance_terms"))
-                        != bool(self._settings.get("german_dance_terms"))
-                        # The same pick, but the running look itself edited
-                        # or deleted: saved already, shown after a restart.
-                        or dlg.running_look_touched())
+        old = self._settings
+        new = forget_offline({**old, **edited}, edited)   # 📁 a pick wins
+        # The same pick, but the running look itself edited or deleted:
+        # saved already, shown after a restart.
+        look_changed = look_changed_between(old, new) or dlg.running_look_touched()
         # Read out: it goes now. It hangs off this window, so otherwise every
         # opening left one more dialog alive, still following the remote hub.
         # Not on its own `finished`: Qt runs that delete as exec() returns,
         # before values() above.
         dlg.deleteLater()
-        old = self._settings
+        self._store_settings(new)
+        self._follow_play_sets(old, new)   # 🎛 lists on a set edited move with it
+        self._autosave_playlist()
+        self._apply_library_settings(old, new)
+        self._apply_player_settings(new, edited, wall)
+        error_reports.apply_settings(new)   # 🐞 on or off at once, no restart
+        planner.music.db_upkeep.apply_settings(new)   # 💾 the next backup goes there
+        self._apply_moved_folders(old, new, after)
+        self._apply_view_settings(new)
+        self._refresh_library_status()   # reflect any search-mode change in the label
+        self.statusBar().showMessage("Settings saved.")
+        for run in after:   # before a restart could take the window down
+            run()
+        self._offer_settings_restart(
+            media_backend_of(new) != media_backend_of(old), look_changed,
+            (new.get("hidden_folders") or []) != (old.get("hidden_folders") or []))
+
+    def _store_settings(self, new: dict):
+        """⚙ The dialog's settings become the window's and go to disk."""
         self._settings = new
         set_own_shares(new)
-        if save_settings(new, report=False) is False:   # its own box below
-            QMessageBox.warning(
+        if save_settings_now(new, report=False) is False:   # its own box below
+            ask.warn(
                 self, i18n.t("⚙  Settings"),
                 i18n.t("The settings could not be saved.\n\n"
                        "They apply until the app is closed. Is the settings "
                        "folder writable and the disk not full?"))
-        self._follow_play_sets(old, new)   # 🎛 lists on a set edited move with it
-        self._autosave_playlist()
+
+    def _apply_library_settings(self, old: dict, new: dict):
+        """📚 What the library reads, files and filters by, at once."""
         planner.playlist.m3u.set_m3u_format(new.get("m3u_format"))
         set_no_class_exclusion(new.get("exclude_no_class"))
         set_dblclick_action(new.get("dblclick_action"))
@@ -867,10 +778,13 @@ class GlobalIndexMixin(AnalysisMixin, EmbeddingIndexMixin, AllCacheMixin):
         set_ceremony_match(ceremony_words_of(new), new.get("ceremony_folders"))
         if (ceremony_words_of(new) != ceremony_words_of(old)
                 or new.get("ceremony_folders") != old.get("ceremony_folders")):
-            self._lib_browser.refilter()   # 🏅 the category filter at once
-        self._audio_device.sync()   # 🔊 a changed output choice, at once
+            self.lib_browser.refilter()   # 🏅 the category filter at once
+
+    def _apply_player_settings(self, new: dict, edited: dict, wall: dict):
+        """🔊 What the player sounds and shows like, at once."""
+        self.audio_device.sync()   # 🔊 a changed output choice, at once
         self._guard_headset_volume()   # 🎧 …and if it is a headset, not too loud
-        self._audio_device.on_activity()   # 🔇🔕 a switch flipped there
+        self.audio_device.on_activity()   # 🔇🔕 a switch flipped there
         self._sync_sound_badge()
         self._sync_dance_len()      # 🏆 per-dance lengths edited: the panel shows them
         self._sync_big_player_limit()
@@ -878,35 +792,40 @@ class GlobalIndexMixin(AnalysisMixin, EmbeddingIndexMixin, AllCacheMixin):
         self._set_waveform_shown(bool(new.get("show_waveform", True)))
         self._set_time_format(new.get("time_format"))
         self._set_vol_buttons_shown(new.get("vol_buttons", True) is not False)
-        self._play_panel.set_single_set_button(new.get("single_set_button", True) is not False)
+        self.play_panel.set_single_set_button(new.get("single_set_button", True) is not False)
         self.apply_duck_level()     # 🔉 the buttons name it; a held duck moves to it
         self.apply_cart_settings()  # 🎶 background pads: stop or mute under a title
         self.apply_cart_wall(wall)  # ⏱ 🖌 the wall's fade-out and colour
         if "presenter_theme" in edited:   # 🖥 an open presenter repaints at once
             self._theme_presenter(edited["presenter_theme"])
-        error_reports.apply_settings(new)   # 🐞 on or off at once, no restart
-        planner.music.db_upkeep.apply_settings(new)   # 💾 the next backup goes there
-        if mode_changed:
+
+    def _apply_moved_folders(self, old: dict, new: dict, after: list):
+        """📁 The app mode and the folders the settings point at, where they changed."""
+        if new.get("app_mode") != old.get("app_mode"):
             # Only visibility — no restart needed, both sides stay wired up.
             self._apply_app_mode()
-        if global_changed or hidden_changed:
-            self._library.global_lib = None   # force a rebuild of the global index on next use
-        if pl_changed and new.get("playlist_dir"):
+        if (new.get("global_dir") != old.get("global_dir")
+                or (new.get("hidden_folders") or []) != (old.get("hidden_folders") or [])):
+            self.library.global_lib = None   # force a rebuild of the global index on next use
+        if new.get("playlist_dir") != old.get("playlist_dir") and new.get("playlist_dir"):
             # Apply right away: repoint the learning dir, then rebuild the
             # popularity / co-occurrence index from it (no library rescan).
             planner.config.set_playlist_dir(new["playlist_dir"])
             self._relearn_playlists()
             after[:] = [run for run in after if run != self._relearn_playlists]   # done
-        if lib_changed:
-            QMessageBox.information(
+        if new.get("library_dir") != old.get("library_dir"):
+            ask.inform(
                 self, "Settings saved",
                 "The favorites library path changed.\n"
                 "Restart the app to load the new library."
             )
+
+    def _apply_view_settings(self, new: dict):
+        """▶ The preview player, the player's dock and the announcement voice."""
         # Apply the preview-player toggle immediately — don't wait for the next ▶.
-        if self._preview:
+        if self.preview:
             if not new.get("preview_player", True):
-                self._preview.hide()
+                self.preview.hide()
             else:
                 self._sync_preview_to_playback()
         # ▶ …the player's dock, if it moved.
@@ -914,17 +833,47 @@ class GlobalIndexMixin(AnalysisMixin, EmbeddingIndexMixin, AllCacheMixin):
         # 🎙 …and the announcement voice: the next call is made in it, and the
         # panel names it under 🔈, with where the call sits against the music.
         voice = str(new.get("announce_voice", "random"))
-        self._announcer.set_voice(voice)
-        self._play_panel.set_announce_style(
-            voice, bool(new.get("announce_heat", False)),
-            bool(new.get("announce_wait", False)),
-            bool(new.get("announce_lead", False)),
-            bool(new.get("announce_heat_only", False)))
-        self._refresh_library_status()   # reflect any search-mode change in the label
-        self.statusBar().showMessage("Settings saved.")
-        for run in after:   # before a restart could take the window down
-            run()
-        self._offer_settings_restart(backend_changed, look_changed, hidden_changed)
+        self.announcer.set_voice(voice)
+        self.play_panel.set_announce_style(AnnounceStyle.from_settings(new))
+
+    def _settings_callbacks(self, after: list) -> SettingsCallbacks:
+        """What the ⚙ Settings dialog's buttons call on `win`. A button that
+        closes the dialog is put on `after`, to run once its edits are applied."""
+        def later(fn):
+            return lambda *args: after.append(partial(fn, *args) if args else fn)
+
+        return SettingsCallbacks(
+            build_cb=later(lambda _vals: self._build_global_index()),
+            embed_cb=later(self._build_embedding_index),
+            all_cb=later(lambda _vals: self._build_all_caches()),
+            maintenance_cb=self._run_db_maintenance,
+            relearn_cb=later(self._relearn_playlists),
+            rescan_cb=later(lambda _vals: self._rescan_repository()),
+            analyze_cb=self._analyze_audio,
+            loudness_cb=self._analyze_loudness,
+            silence_cb=self._analyze_silences,
+            pd_cb=self._analyze_pd_highlights,
+            lyrics_cb=lambda: self._analyze_lyrics(self._library_paths()),
+            vocals_cb=self._analyze_vocals,
+            gaps_cb=self._show_library_gaps,
+            pd_export_cb=self._export_manual_pd,
+            pd_import_cb=self._import_manual_pd,
+            backup_restore_cb=self._restore_user_data,
+            merge_db_cb=self._merge_database,
+            export_db_cb=self._export_database,
+            venue_export_cb=later(self._export_venue_pack),
+            venue_import_cb=self._import_venue_pack,
+            remote_cb=self.start_remote_server,
+            remote_running=lambda: self.remote is not None,
+            remote_stop_cb=lambda: self.set_remote_running(False),
+            remote_changed=self.remote_hub().changed,
+            guests_cb=self.open_guest_window,
+            controller_cb=self.open_controller_window,
+            desk_keys_cb=self.open_desk_keys_window,
+            announce_test_cb=self._announce_test,
+            profiles_cb=self._keep_audio_profiles,
+            eq_live_cb=self._hear_eq,
+            reset_cb=self._reset_database)
 
     def _offer_settings_restart(self, backend_changed, look_changed, hidden_changed=False):
         """🔊/🎨/🙈 Offer the restart a startup-only setting needs, last of all."""
@@ -959,20 +908,30 @@ class GlobalIndexMixin(AnalysisMixin, EmbeddingIndexMixin, AllCacheMixin):
         startup, and do it. The window is closed FIRST — if the operator backs
         out of that (an unsaved playlist, say), nothing is restarted and they
         keep the app they were in."""
-        ans = QMessageBox.question(
-            self, title, question,
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.Yes)
-        if ans != QMessageBox.StandardButton.Yes:
+        ans = ask.confirm(self, title, question)
+        if not ans:
             self.statusBar().showMessage(
                 "Saved — it takes effect the next time you start the app.")
             return
+        self._close_to_restart(title)
+
+    def install_update(self, command: tuple) -> None:
+        """🔔 Close the app, then start the downloaded setup: (program,
+        arguments) from shared.update_install. The setup starts the new
+        version itself once it is in place."""
+        self._close_to_restart("New version", command)
+
+    def _close_to_restart(self, title: str, command: tuple | None = None):
+        """Close the window, and once it is closed start `command`, or this
+        app again when there is none."""
         # closeEvent restarts once the window is really closed: with music
         # sounding that close is ignored while the music fades out, and the
         # window closes itself after the fade (see _quit_after_fade).
         self._fade_now.restart = title
+        self._fade_now.restart_command = command
         if not self.close() and not self._fade_now.quitting:
             self._fade_now.restart = None   # the operator backed out
+            self._fade_now.restart_command = None
 
     def _restart_if_asked(self):
         """The restart _offer_restart was answered Yes to, now that the window
@@ -980,212 +939,17 @@ class GlobalIndexMixin(AnalysisMixin, EmbeddingIndexMixin, AllCacheMixin):
         title = self._fade_now.restart
         if title is None:
             return
+        command = self._fade_now.restart_command
         self._fade_now.restart = None
-        if restart_app():
+        self._fade_now.restart_command = None
+        started = start_detached(*command) if command else restart_app()
+        if started:
             QApplication.quit()
+        elif command:
+            ask.warn(None, title, "Could not start the setup — please start "
+                                  "the app again yourself.")
         else:
-            QMessageBox.warning(
+            ask.warn(
                 None, title,
                 "Could not start a new instance — please start the app again "
                 "yourself.")
-
-    # ── Maintenance (⚙ Settings) ──────────────────────────────────────────────
-    def _run_db_maintenance(self):
-        """🧹 Clean up database: orphan cleanup + VACUUM, off the UI thread."""
-        db_file = planner.config.audio_db_file()
-        size_mb = db_file.stat().st_size / 1e6 if db_file.exists() else 0.0
-        ans = QMessageBox.question(
-            self, "Clean up database",
-            i18n.t("Remove cached data of deleted music files and compact "
-                   "%s (%s MB)?") % (db_file.name, f"{size_mb:,.0f}") + "\n\n"
-            + i18n.t("Feature vectors, embeddings and loudness of files that no longer "
-                     "exist on disk are removed for good (they would simply be re-analyzed "
-                     "if the files ever come back). Compacting can take a few minutes."),
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
-        if ans != QMessageBox.StandardButton.Yes:
-            return False
-        self._busy = BusyDialog(self, "Cleaning up database…")
-        self._busy.show_after(200)
-        self._maint_worker = DbMaintenanceWorker(self)
-        self._maint_worker.done.connect(self._on_maintenance_done)
-        self._maint_worker.error.connect(self._on_maintenance_error)
-        self._maint_worker.start()
-        return True
-
-    def _on_maintenance_done(self, res: dict):
-        if self._busy:
-            self._busy.finish()
-        removed = res.get("removed", {})
-        before = res.get("size_before", 0)
-        after = res.get("size_after", 0)
-        # Table names are not a report — say what was thrown away.
-        lines = ", ".join(f"{i18n.t(_MAINT_LABELS.get(t, t))} {c:,}"
-                          for t, c in removed.items() if c)
-        QMessageBox.information(
-            self, "Clean up database",
-            i18n.t("🧹 Database compacted: %s MB → %s MB (%s MB freed).")
-            % (f"{before / 1e6:,.1f}", f"{after / 1e6:,.1f}",
-               f"{max(0, before - after) / 1e6:,.1f}") + "\n\n"
-            + i18n.t("Removed rows: %s.")
-            % (lines or i18n.t("none — everything is still in use")))
-        self.statusBar().showMessage("Database cleanup done.")
-
-    def _on_maintenance_error(self, msg: str):
-        if self._busy:
-            self._busy.finish()
-        QMessageBox.warning(self, "Clean up database",
-                            i18n.t("Cleanup did not run:") + "\n\n" + msg)
-
-    def _reset_database(self):
-        """🗑 Reset database: the dialog picks the parts, a worker empties
-        them, then the app restarts - its in-memory caches still hold the rows."""
-        dlg = ResetDatabaseDialog(self)
-        if dlg.exec() != QDialog.DialogCode.Accepted or not dlg.chosen():
-            return False
-        self._busy = BusyDialog(self, "Resetting database…")
-        self._busy.show_after(200)
-        self._maint_worker = DbResetWorker(dlg.chosen(), self)
-        self._maint_worker.done.connect(self._on_reset_done)
-        self._maint_worker.error.connect(self._on_reset_error)
-        self._maint_worker.start()
-        return True
-
-    def _on_reset_done(self, removed: dict):
-        if self._busy:
-            self._busy.finish()
-        lines = ", ".join(f"{i18n.t(_MAINT_LABELS.get(t, t))} {c:,}"
-                          for t, c in removed.items() if c)
-        self._offer_restart(
-            "🗑 Reset database",
-            i18n.t("Removed rows: %s.") % (lines or i18n.t("none")) + "\n\n"
-            + i18n.t("The app still shows the old data until it restarts. "
-                     "Restart now?"))
-
-    def _on_reset_error(self, msg: str):
-        if self._busy:
-            self._busy.finish()
-        QMessageBox.warning(self, "🗑 Reset database",
-                            i18n.t("Reset did not run:") + "\n\n" + msg)
-
-    def _export_manual_pd(self):
-        """📤 The hand-set Paso Doble highlights to a JSON file for another PC."""
-        title = "Export manual PD marks"
-        marks = self._library.cache.export_manual_pd() if self._library.cache else []
-        if not marks:
-            QMessageBox.information(self, title, "No Paso Doble highlight has been set by hand yet.")
-            return
-        chosen, _ = QFileDialog.getSaveFileName(
-            self, title, str(Path.home() / "manual_pd_marks.json"),
-            "JSON files (*.json);;All files (*)")
-        if not chosen:
-            return
-        try:
-            Path(chosen).write_text(
-                json.dumps({"manual_pd_marks": marks}, ensure_ascii=False, indent=1),
-                encoding="utf-8")
-        except OSError as exc:
-            QMessageBox.warning(self, title, i18n.t("Could not write the file:") + "\n\n" + str(exc))
-            return
-        log.info("📤 Manual PD marks exported\n"
-                 "tracks: %d\n"
-                 "file: %s", len(marks), chosen)
-        QMessageBox.information(self, title,
-                                i18n.t("📤 %d hand-set Paso Doble highlight(s) saved to:\n%s")
-                                % (len(marks), chosen))
-
-    def _import_manual_pd(self):
-        """📥 Hand-set Paso Doble highlights from a file another PC exported."""
-        title = "Import manual PD marks"
-        if not self._library.cache:
-            return
-        chosen, _ = QFileDialog.getOpenFileName(
-            self, title, str(Path.home()), "JSON files (*.json);;All files (*)")
-        if not chosen:
-            return
-        try:
-            marks = json.loads(Path(chosen).read_text(encoding="utf-8"))["manual_pd_marks"]
-            n, found = self._library.cache.import_manual_pd(marks)
-        except (OSError, ValueError, KeyError, TypeError, AttributeError,
-                sqlite3.Error) as exc:
-            QMessageBox.warning(self, title, i18n.t("This is no manual-PD-marks file:") + "\n\n" + str(exc))
-            return
-        log.info("📥 Manual PD marks imported\n"
-                 "tracks: %d\n"
-                 "found in this library: %d\n"
-                 "file: %s", n, found, chosen)
-        QMessageBox.information(self, title,
-                                i18n.t("📥 %d hand-set Paso Doble highlight(s) imported — "
-                                       "%d of them belong to a track this PC already knows.\n\n"
-                                       "The others are kept and apply as soon as that "
-                                       "music turns up here.") % (n, found))
-
-    def _restore_user_data(self):
-        """♻ Merge a daily user-data backup (tag edits, hand-set PD marks, play
-        log) back in."""
-        title = "Restore user data backup"
-        chosen, _ = QFileDialog.getOpenFileName(
-            self, title, str(planner.music.db_upkeep._backup_dir()),
-            "Backups (user-data-*.db);;All files (*)")
-        if not chosen:
-            return
-        try:
-            edits, marks, plays = planner.music.db_upkeep.restore_user_data(Path(chosen))
-        except (ValueError, sqlite3.Error) as exc:
-            QMessageBox.warning(self, title, i18n.t("This is no user data backup:") + "\n\n" + str(exc))
-            return
-        log.info("♻ User data backup restored\n"
-                 "tag edits: %d\n"
-                 "manual PD marks: %d\n"
-                 "plays added: %d\n"
-                 "file: %s", edits, marks, plays, chosen)
-        QMessageBox.information(self, title,
-                                i18n.t("♻ %d tag edit(s) and %d hand-set Paso Doble highlight(s) "
-                                       "restored, %d played title(s) added to the play log.\n\n"
-                                       "They take effect after a restart of the app.")
-                                % (edits, marks, plays))
-
-    def _relearn_playlists(self):
-        """📜 Rebuild playlist popularity from the M3U folder — no library rescan."""
-        if self._library_still_loading():
-            return
-        if self._library.lib is None:
-            QMessageBox.information(self, "Re-learn playlists",
-                                    "The library is still loading — try again in a moment.")
-            return
-        worker = getattr(self, "_relearn_worker", None)
-        if worker is not None and worker.isRunning():
-            return   # one at a time — the busy dialog shows only after 200 ms
-        self._busy = BusyDialog(self, "Re-learning playlist popularity…")
-        self._busy.show_after(200)
-        self._relearn_worker = PlaylistRelearnWorker(self._library.lib, self)
-        self._relearn_worker.done.connect(self._on_relearn_done)
-        self._relearn_worker.error.connect(self._on_relearn_error)
-        self._relearn_worker.start()
-
-    def _on_relearn_done(self, learned):
-        if self._busy:
-            self._busy.finish()
-        lib = self._library.lib
-        if lib is None:
-            return      # the library went away while the worker ran
-        n = lib.adopt_playlist_index(learned)
-        # The global library borrows the competition library's playlist index —
-        # re-share so 'based on my playlist history' sees the fresh counts too.
-        if self._library.global_lib is not None:
-            self._library.global_lib.share_playlist_index_from(lib)
-        self._refresh_library_status()
-        self.statusBar().showMessage(
-            i18n.t("Playlist popularity re-learned from %s playlists.") % f"{n:,}")
-        QMessageBox.information(
-            self, "Re-learn playlists",
-            i18n.t("📜 %s playlists analyzed (M3U files + tournament folders) — "
-                   "popularity and co-occurrence are "
-                   "up to date, so a just-exported tournament counts now.\n\n"
-                   "Rows already in the grid keep their old Pop value until regenerated.")
-            % f"{n:,}")
-
-    def _on_relearn_error(self, msg: str):
-        if self._busy:
-            self._busy.finish()
-        QMessageBox.warning(self, "Re-learn playlists",
-                            i18n.t("Re-learn failed:") + "\n\n" + msg)

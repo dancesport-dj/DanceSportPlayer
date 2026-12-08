@@ -22,7 +22,7 @@ from gui.workers import WarmupBuilder
 from planner.models import MusicEntry
 from planner.music.title_twins import title_twins
 
-_app = QApplication.instance() or QApplication([])
+app = QApplication.instance() or QApplication([])
 
 TWINS = ("01 Be my love - Werner Tauber", "01 - Be My Love - SF 30")
 

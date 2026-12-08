@@ -10,6 +10,7 @@ stops one after the other instead of side by side.
 
 import os
 import unittest
+from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -24,16 +25,16 @@ class _Busy(QThread):
 
     def __init__(self, parent, name, calls):
         super().__init__(parent)
-        self._name, self._calls = name, calls
+        self.name, self.calls = name, calls
 
     def isRunning(self):
         return True
 
     def cancel(self):
-        self._calls.append(("cancel", self._name))
+        self.calls.append(("cancel", self.name))
 
     def wait(self, ms=0):
-        self._calls.append(("wait", self._name))
+        self.calls.append(("wait", self.name))
         return True
 
 
@@ -54,6 +55,29 @@ class QuitCancelAllTest(unittest.TestCase):
 
         self.assertEqual([kind for kind, _ in calls],
                          ["cancel", "cancel", "wait", "wait"])
+
+    def test_stuck_workers_share_one_five_second_wait(self):
+        """Each stuck worker got 5 s of its own, so three of them held the
+        quit for 15 s although they had all been told to stop at once."""
+        clock = [100.0]
+        waited = []
+
+        class _Stuck(_Busy):
+            def wait(self, ms=0):
+                waited.append(ms)
+                clock[0] += ms / 1000      # it never finishes: the whole wait passes
+                return False
+
+        win = QWidget()
+        self.addCleanup(win.deleteLater)
+        stuck = [_Stuck(win, n, []) for n in "abc"]
+        with mock.patch.object(dg.time, "monotonic", lambda: clock[0]), \
+                mock.patch.object(dg, "adopt_running") as adopt:
+            dg.MainWindow._stop_workers(win)
+
+        self.assertLessEqual(sum(waited), 5000)
+        self.assertEqual(len(waited), 3)            # each is still asked
+        self.assertEqual(adopt.call_count, len(stuck))
 
 
 if __name__ == "__main__":

@@ -37,13 +37,13 @@ class _Dev:
 
     def __init__(self, key: str, name: str):
         self._id = key.encode()
-        self._name = name
+        self.name = name
 
     def id(self):
         return self._id
 
     def description(self):
-        return self._name
+        return self.name
 
     def isNull(self):
         return False
@@ -481,13 +481,13 @@ class AnnouncerDeviceTest(_Test):
     def test_a_device_set_before_the_player_exists_is_used(self):
         self.ann.set_device(self.dev)
         self.ann._clip_engine()
-        self.assertEqual(bytes(self.ann._clip_out.device().id()),
+        self.assertEqual(bytes(self.ann.clip_out.device().id()),
                          bytes(self.dev.id()))
 
     def test_a_device_set_afterwards_moves_it(self):
         self.ann._clip_engine()
         self.ann.set_device(self.dev)
-        self.assertEqual(bytes(self.ann._clip_out.device().id()),
+        self.assertEqual(bytes(self.ann.clip_out.device().id()),
                          bytes(self.dev.id()))
 
 
@@ -641,7 +641,7 @@ class OutputBurstTest(_Test):
         self.assertEqual(len(self.changes(3)), 1)
 
     def test_the_timer_ends_the_burst(self):
-        self.device._burst_timer.setInterval(1)
+        self.device.burst_timer.setInterval(1)
         self.changes(2)
         with self.assertLogs("dancesport.gui.audio", level="INFO") as seen:
             QTest.qWait(50)
@@ -649,12 +649,12 @@ class OutputBurstTest(_Test):
 
     def test_a_burst_ends_after_its_window_even_if_it_goes_on(self):
         self.changes(1)
-        self.assertEqual(self.device._burst_timer.interval(), 5000)
-        self.assertTrue(self.device._burst_timer.isSingleShot())
-        remaining = self.device._burst_timer.remainingTime()
+        self.assertEqual(self.device.burst_timer.interval(), 5000)
+        self.assertTrue(self.device.burst_timer.isSingleShot())
+        remaining = self.device.burst_timer.remainingTime()
         QTest.qWait(30)
         self.changes(1)
-        self.assertLess(self.device._burst_timer.remainingTime(), remaining)
+        self.assertLess(self.device.burst_timer.remainingTime(), remaining)
 
     def test_the_default_changing_is_never_folded(self):
         self.changes(1)
@@ -669,7 +669,7 @@ class OutputBurstTest(_Test):
         self.assertEqual(sync.call_count, 4)
 
     def test_every_change_still_mutes_a_new_device(self):
-        self.device._system_sounds = mock.Mock(active=True)
+        self.device.system_sounds = mock.Mock(active=True)
         with mock.patch.object(self.device, "hold_system_sounds") as hold:
             self.changes(4)
         self.assertEqual(hold.call_count, 4)

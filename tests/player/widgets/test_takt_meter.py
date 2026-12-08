@@ -32,7 +32,7 @@ from player.widgets.takt_meter import (
 )
 from tests.qt_test_support import reap_widget
 
-_app = QApplication.instance() or QApplication([])
+app = QApplication.instance() or QApplication([])
 
 
 class TapTempoMeterTest(unittest.TestCase):
@@ -98,93 +98,93 @@ class TaktMeterOverlayTest(unittest.TestCase):
 
     def _tap_at(self, *times):
         for t in times:
-            self.w._meter._taps.append(t)
+            self.w.meter.taps.append(t)
         self.w._refresh()
 
     def test_a_single_tap_still_gives_visible_feedback(self):
-        self.assertEqual(self.w._taktzahl_lbl.text(), "—")
+        self.assertEqual(self.w.taktzahl_lbl.text(), "—")
         self.w._on_tap()
-        self.assertEqual(self.w._taktzahl_lbl.text(), "—")   # no rate from one tap
-        self.assertEqual(self.w._tap_btn.styleSheet(), self.w._TAP_FLASH_QSS)
+        self.assertEqual(self.w.taktzahl_lbl.text(), "—")   # no rate from one tap
+        self.assertEqual(self.w.tap_btn.styleSheet(), self.w.TAP_FLASH_QSS)
         self.w._end_tap_flash()
-        self.assertEqual(self.w._tap_btn.styleSheet(), self.w._TAP_QSS)
+        self.assertEqual(self.w.tap_btn.styleSheet(), self.w.TAP_QSS)
 
     def test_tapping_updates_the_taktzahl_label(self):
         self.w._on_tap()
         self.w._on_tap()
-        self.assertIn("Takte / Minute", self.w._taktzahl_lbl.text())
+        self.assertIn("Takte / Minute", self.w.taktzahl_lbl.text())
 
     def test_reset_clears_taktzahl_but_not_sollwert(self):
-        self.w._sollwert_spin.setValue(50.0)
+        self.w.sollwert_spin.setValue(50.0)
         self.w._on_tap()
         self.w._on_tap()
         self.w.reset()
-        self.assertEqual(self.w._taktzahl_lbl.text(), "—")
-        self.assertAlmostEqual(self.w._sollwert_spin.value(), 50.0)
+        self.assertEqual(self.w.taktzahl_lbl.text(), "—")
+        self.assertAlmostEqual(self.w.sollwert_spin.value(), 50.0)
 
     def test_closing_the_card_ends_the_measurement(self):
         """Taps belong to the title that was playing — a card reopened later
         must not average new taps against a span from minutes ago."""
         _anchor, _outside = self._open_in_container()
         self._tap_at(0.0, 2.0)
-        self.assertIn("Takte / Minute", self.w._taktzahl_lbl.text())
+        self.assertIn("Takte / Minute", self.w.taktzahl_lbl.text())
         self.w.hide()
-        self.assertEqual(self.w._taktzahl_lbl.text(), "—")
-        self.assertEqual(self.w._meter._taps, [])
+        self.assertEqual(self.w.taktzahl_lbl.text(), "—")
+        self.assertEqual(self.w.meter.taps, [])
 
     def test_the_sollwert_survives_the_close(self):
         """Only the measurement is thrown away; the target is a setting."""
         self._open_in_container()
-        self.w._sollwert_spin.setValue(50.0)
+        self.w.sollwert_spin.setValue(50.0)
         self._tap_at(0.0, 2.0)
         self.w.hide()
-        self.assertAlmostEqual(self.w._sollwert_spin.value(), 50.0)
+        self.assertAlmostEqual(self.w.sollwert_spin.value(), 50.0)
 
     def test_set_dance_fills_sollwert_until_the_user_edits_it(self):
         self.w.set_dance("WW")
-        self.assertAlmostEqual(self.w._sollwert_spin.value(), 59.0)
+        self.assertAlmostEqual(self.w.sollwert_spin.value(), 59.0)
         self.w.set_dance("QS")                       # still auto → follows
-        self.assertAlmostEqual(self.w._sollwert_spin.value(), 51.0)
-        self.w._sollwert_spin.setValue(40.0)          # user overrides
+        self.assertAlmostEqual(self.w.sollwert_spin.value(), 51.0)
+        self.w.sollwert_spin.setValue(40.0)          # user overrides
         self.w.set_dance("WW")                        # auto stays off
-        self.assertAlmostEqual(self.w._sollwert_spin.value(), 40.0)
+        self.assertAlmostEqual(self.w.sollwert_spin.value(), 40.0)
 
     def test_an_unknown_dance_clears_the_automatic_target(self):
         """#93: the previous dance's target stayed loaded, so Apply offered a
         correction measured against the wrong band."""
         self._tap_at(0.0, 2.0)
         self.w.set_dance("WW")
-        self.assertTrue(self.w._apply_btn.isEnabled())
+        self.assertTrue(self.w.apply_btn.isEnabled())
         self.w.set_dance(None)
-        self.assertEqual(self.w._sollwert_spin.value(), 0)
-        self.assertFalse(self.w._apply_btn.isEnabled())
+        self.assertEqual(self.w.sollwert_spin.value(), 0)
+        self.assertFalse(self.w.apply_btn.isEnabled())
 
     def test_an_unknown_dance_keeps_a_hand_set_target(self):
-        self.w._sollwert_spin.setValue(40.0)
+        self.w.sollwert_spin.setValue(40.0)
         self.w.set_dance(None)
-        self.assertAlmostEqual(self.w._sollwert_spin.value(), 40.0)
+        self.assertAlmostEqual(self.w.sollwert_spin.value(), 40.0)
 
     def test_korrektur_matches_the_formula(self):
         self._tap_at(0.0, 2.0)                        # 30 / min
-        self.w._sollwert_spin.setValue(33.0)           # +10 % needed
+        self.w.sollwert_spin.setValue(33.0)           # +10 % needed
         self.w._refresh()
-        self.assertEqual(self.w._korrektur_lbl.text(), "+10.0%")
+        self.assertEqual(self.w.korrektur_lbl.text(), "+10.0%")
 
     def test_korrektur_is_zero_with_no_measurement_yet(self):
-        self.w._sollwert_spin.setValue(33.0)
+        self.w.sollwert_spin.setValue(33.0)
         self.w._refresh()
-        self.assertEqual(self.w._korrektur_lbl.text(), "0.0%")
+        self.assertEqual(self.w.korrektur_lbl.text(), "0.0%")
 
     def test_apply_is_disabled_until_there_is_a_real_correction(self):
-        self.assertFalse(self.w._apply_btn.isEnabled())
+        self.assertFalse(self.w.apply_btn.isEnabled())
         self._tap_at(0.0, 2.0)                        # 30 / min, no Sollwert yet
-        self.assertFalse(self.w._apply_btn.isEnabled())
-        self.w._sollwert_spin.setValue(30.0)           # matches exactly: 0.0%
+        self.assertFalse(self.w.apply_btn.isEnabled())
+        self.w.sollwert_spin.setValue(30.0)           # matches exactly: 0.0%
         self.w._refresh()
-        self.assertFalse(self.w._apply_btn.isEnabled())
-        self.w._sollwert_spin.setValue(33.0)
+        self.assertFalse(self.w.apply_btn.isEnabled())
+        self.w.sollwert_spin.setValue(33.0)
         self.w._refresh()
-        self.assertTrue(self.w._apply_btn.isEnabled())
+        self.assertTrue(self.w.apply_btn.isEnabled())
 
     def test_it_opens_to_the_right_of_its_anchor(self):
         # A container standing in for the app window, with a small anchor
@@ -204,41 +204,41 @@ class TaktMeterOverlayTest(unittest.TestCase):
 
     def test_clicking_apply_emits_the_correction(self):
         self._tap_at(0.0, 2.0)                        # 30 / min
-        self.w._sollwert_spin.setValue(33.0)           # +10 % needed
+        self.w.sollwert_spin.setValue(33.0)           # +10 % needed
         self.w._refresh()
         got = []
         self.w.applyRequested.connect(got.append)
-        self.w._apply_btn.click()
+        self.w.apply_btn.click()
         self.assertEqual(len(got), 1)
         self.assertAlmostEqual(got[0], 10.0)
 
     def test_clicking_apply_resets_the_measurement_for_a_clean_second_reading(self):
         self._tap_at(0.0, 2.0)                        # 30 / min
-        self.w._sollwert_spin.setValue(33.0)           # +10 % needed
+        self.w.sollwert_spin.setValue(33.0)           # +10 % needed
         self.w._refresh()
-        self.w._apply_btn.click()
-        self.assertIsNone(self.w._meter.takte_per_minute())
-        self.assertEqual(self.w._taktzahl_lbl.text(), "—")
-        self.assertFalse(self.w._apply_btn.isEnabled())
+        self.w.apply_btn.click()
+        self.assertIsNone(self.w.meter.takte_per_minute())
+        self.assertEqual(self.w.taktzahl_lbl.text(), "—")
+        self.assertFalse(self.w.apply_btn.isEnabled())
         # A fresh tap sequence, long after the first one — if the old taps had
         # survived, this would average against that stale gap and read wrong.
         self._tap_at(1000.0, 1002.0)                  # 30 / min again
-        self.assertAlmostEqual(self.w._meter.takte_per_minute(), 30.0)
+        self.assertAlmostEqual(self.w.meter.takte_per_minute(), 30.0)
 
     def test_korrektur_label_is_orange_bold_within_the_warn_threshold(self):
         self._tap_at(0.0, 2.0)                        # 30 / min
-        self.w._sollwert_spin.setValue(30.6)           # +2.0 % — under 2.5 %
+        self.w.sollwert_spin.setValue(30.6)           # +2.0 % — under 2.5 %
         self.w._refresh()
-        style = self.w._korrektur_lbl.styleSheet()
+        style = self.w.korrektur_lbl.styleSheet()
         self.assertIn("font-weight:bold", style)
         self.assertIn(GAIN, style)
         self.assertNotIn(BAD, style)
 
     def test_korrektur_label_turns_red_bold_past_the_warn_threshold(self):
         self._tap_at(0.0, 2.0)                        # 30 / min
-        self.w._sollwert_spin.setValue(33.0)           # +10 % — past 2.5 %
+        self.w.sollwert_spin.setValue(33.0)           # +10 % — past 2.5 %
         self.w._refresh()
-        style = self.w._korrektur_lbl.styleSheet()
+        style = self.w.korrektur_lbl.styleSheet()
         self.assertIn("font-weight:bold", style)
         self.assertIn(BAD, style)
 
@@ -267,7 +267,7 @@ class TaktMeterOverlayTest(unittest.TestCase):
         self._open_in_container()
         got = []
         self.w.closeRequested.connect(lambda: got.append(1))
-        QTest.mousePress(self.w._tap_btn, Qt.MouseButton.LeftButton)
+        QTest.mousePress(self.w.tap_btn, Qt.MouseButton.LeftButton)
         QTest.mousePress(self.w, Qt.MouseButton.LeftButton)
         self.assertEqual(got, [])
 
@@ -289,9 +289,9 @@ class TaktMeterOverlayTest(unittest.TestCase):
         self.assertEqual(got, [])
 
     def test_korrektur_label_is_dim_and_not_bold_with_no_correction(self):
-        self.w._sollwert_spin.setValue(33.0)
+        self.w.sollwert_spin.setValue(33.0)
         self.w._refresh()                              # no taps yet → 0.0%
-        style = self.w._korrektur_lbl.styleSheet()
+        style = self.w.korrektur_lbl.styleSheet()
         self.assertIn(DIM, style)
         self.assertNotIn("font-weight:bold", style)
 
@@ -305,72 +305,72 @@ class BigPlayerTaktToggleTest(unittest.TestCase):
         self.addCleanup(reap_widget, self.w)
 
     def test_toggling_creates_and_shows_the_overlay_lazily(self):
-        self.assertIsNone(self.w._takt_overlay)
-        self.w._takt_act.setChecked(True)
-        self.assertIsNotNone(self.w._takt_overlay)
-        self.assertTrue(self.w._takt_overlay.isVisible())
-        overlay = self.w._takt_overlay
-        self.w._takt_act.setChecked(False)
+        self.assertIsNone(self.w.takt_overlay)
+        self.w.takt_act.setChecked(True)
+        self.assertIsNotNone(self.w.takt_overlay)
+        self.assertTrue(self.w.takt_overlay.isVisible())
+        overlay = self.w.takt_overlay
+        self.w.takt_act.setChecked(False)
         self.assertFalse(overlay.isVisible())
-        self.w._takt_act.setChecked(True)
-        self.assertIs(self.w._takt_overlay, overlay)   # not recreated
+        self.w.takt_act.setChecked(True)
+        self.assertIs(self.w.takt_overlay, overlay)   # not recreated
 
     def test_set_current_dance_forwards_once_the_overlay_exists(self):
         self.w.set_current_dance("WW")                 # no overlay yet, just stored
-        self.w._takt_act.setChecked(True)
-        self.assertEqual(self.w._takt_overlay._dance, "WW")  # picked up on creation
+        self.w.takt_act.setChecked(True)
+        self.assertEqual(self.w.takt_overlay.dance, "WW")  # picked up on creation
         self.w.set_current_dance("QS")                 # now forwarded live
-        self.assertEqual(self.w._takt_overlay._dance, "QS")
-        self.assertAlmostEqual(self.w._takt_overlay._sollwert_spin.value(), 51.0)
+        self.assertEqual(self.w.takt_overlay.dance, "QS")
+        self.assertAlmostEqual(self.w.takt_overlay.sollwert_spin.value(), 51.0)
 
     def test_the_overlay_closing_itself_unchecks_the_button(self):
-        self.w._takt_act.setChecked(True)
-        self.w._takt_overlay.closeRequested.emit()
-        self.assertFalse(self.w._takt_act.isChecked())
+        self.w.takt_act.setChecked(True)
+        self.w.takt_overlay.closeRequested.emit()
+        self.assertFalse(self.w.takt_act.isChecked())
 
     def test_clicking_elsewhere_in_the_player_closes_the_overlay(self):
-        self.w._takt_act.setChecked(True)
-        overlay = self.w._takt_overlay
+        self.w.takt_act.setChecked(True)
+        overlay = self.w.takt_overlay
         QTest.mousePress(self.w._title, Qt.MouseButton.LeftButton)  # clear of the card
-        self.assertFalse(self.w._takt_act.isChecked())
+        self.assertFalse(self.w.takt_act.isChecked())
         self.assertFalse(overlay.isVisible())
 
     def test_applying_a_correction_pushes_the_fader_onto_the_current_rate(self):
-        self.w._tempo.setValue(50)                    # +5 % already on the fader
-        self.w.apply_takt_correction(10.0)             # +10 % more, compounding
+        self.w.tempo.setValue(50)                    # +5 % already on the fader
+        self.w._apply_takt_correction(10.0)             # +10 % more, compounding
         # (1 + 0.05) * (1 + 0.10) = 1.155 → +15.5 % on the fader
-        self.assertEqual(self.w._tempo.value(), 155)
+        self.assertEqual(self.w.tempo.value(), 155)
 
     def test_applying_a_correction_clamps_to_the_faders_range(self):
-        self.w._tempo.setValue(150)
-        self.w.apply_takt_correction(10.0)
-        self.assertEqual(self.w._tempo.value(), 160)
+        self.w.tempo.setValue(150)
+        self.w._apply_takt_correction(10.0)
+        self.assertEqual(self.w.tempo.value(), 160)
 
     def test_the_overlays_apply_button_reaches_the_fader(self):
-        self.w._takt_act.setChecked(True)
-        overlay = self.w._takt_overlay
-        overlay._meter._taps = [0.0, 2.0]              # 30 / min
-        overlay._sollwert_spin.setValue(33.0)           # +10 % needed
+        self.w.takt_act.setChecked(True)
+        overlay = self.w.takt_overlay
+        overlay.meter.taps = [0.0, 2.0]              # 30 / min
+        overlay.sollwert_spin.setValue(33.0)           # +10 % needed
         overlay._refresh()
-        overlay._apply_btn.click()
-        self.assertEqual(self.w._tempo.value(), 100)    # 0 % fader → +10 %
+        overlay.apply_btn.click()
+        self.assertEqual(self.w.tempo.value(), 100)    # 0 % fader → +10 %
 
 
     def test_a_new_title_ends_the_standing_measurement(self):
         """on_new_track fires once per load — the taps tapped along to the
         title that just went would drag the next reading off."""
-        self.w._takt_act.setChecked(True)
-        overlay = self.w._takt_overlay
-        overlay._meter._taps = [0.0, 2.0]
+        self.w.takt_act.setChecked(True)
+        overlay = self.w.takt_overlay
+        overlay.meter.taps = [0.0, 2.0]
         overlay._refresh()
         self.w.on_new_track()
-        self.assertEqual(overlay._meter._taps, [])
-        self.assertEqual(overlay._taktzahl_lbl.text(), "—")
+        self.assertEqual(overlay.meter.taps, [])
+        self.assertEqual(overlay.taktzahl_lbl.text(), "—")
 
     def test_a_new_title_leaves_a_card_that_was_never_opened_alone(self):
-        self.assertIsNone(self.w._takt_overlay)
+        self.assertIsNone(self.w.takt_overlay)
         self.w.on_new_track()                          # must not build one
-        self.assertIsNone(self.w._takt_overlay)
+        self.assertIsNone(self.w.takt_overlay)
 
 
 if __name__ == "__main__":

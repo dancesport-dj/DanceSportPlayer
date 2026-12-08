@@ -28,6 +28,8 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QMessageBox
 
+from planner.playing.announce_style import AnnounceStyle
+from planner.playing.play_sets import PlaySet
 from player.widgets.panel_parts import Toggle
 from player.widgets.play_mode_panel import PlayModePanel
 from tests.qt_test_support import reap_widget
@@ -63,14 +65,14 @@ class DoubleClickOptionTest(_PanelTest):
 
     def test_a_set_switches_it_over_and_says_so(self):
         p = self.panel()
-        changed = p.apply_play_set(secs=0, advance=True, pause_off=True,
-                                   dblclick=True)
+        changed = p.apply_play_set(PlaySet(secs=0, advance=True, pause_off=True,
+                                   dblclick=True))
         self.assertTrue(p.dblclick_plays())
         self.assertTrue(any("double-click" in c for c in changed))
 
     def test_a_set_stored_before_it_existed_leaves_it_alone(self):
         p = self.panel(dblclick_plays=True)
-        p.apply_play_set(secs=0, advance=True, pause_off=True)
+        p.apply_play_set(PlaySet(secs=0, advance=True, pause_off=True))
         self.assertTrue(p.dblclick_plays())
 
     def test_changing_it_is_reported_for_saving(self):
@@ -226,6 +228,7 @@ class FoldingSubSettingsTest(_PanelTest):
         wide.set_pd_loaded(True)    # 🎯 ✖ ✏️ only show with a Paso Doble
         lean = self.panel(pd_highlight_stop=False, auto_advance=True,
                           pause_enabled=False, announce_next=False)
+        self.app.processEvents()   # the rows' pending layout requests
         self.assertLess(lean.sizeHint().height(),
                         wide.sizeHint().height() - 60)
 
@@ -318,7 +321,7 @@ class AnnounceLeavesThePauseTest(_PanelTest):
 
     def test_a_set_with_both_on_keeps_both(self):
         p = self.panel(pause_enabled=False, announce_next=False)
-        p.apply_play_set(0, True, False, announce=True)
+        p.apply_play_set(PlaySet(0, True, False, announce=True))
         self.assertTrue(p.pause_check.isChecked())
         self.assertTrue(p.announce_check.isChecked())
 
@@ -332,13 +335,13 @@ class ToggleButtonTest(_PanelTest):
     """The desk's options are switches, not tick boxes — a trial run, so what
     matters is that the swap changed nothing but the look."""
 
-    _NAMES = ("pd_check", "advance_check", "pause_check", "announce_check",
+    NAMES = ("pd_check", "advance_check", "pause_check", "announce_check",
               "loudness_check",
               "dblclick_check")
 
     def test_every_option_is_a_switch(self):
         p = self.panel()
-        for name in self._NAMES:
+        for name in self.NAMES:
             w = getattr(p, name)
             self.assertIsInstance(w, Toggle, name)
             self.assertTrue(w.isCheckable(), name)
@@ -370,16 +373,16 @@ class ToggleButtonTest(_PanelTest):
     def test_flipping_it_on_screen_slides_the_knob(self):
         p = self.panel(loudness_eq=False)
         p.loudness_check.setChecked(True)
-        self.assertEqual(p.loudness_check._anim.endValue(), 1.0)
-        p.loudness_check.settle()
+        self.assertEqual(p.loudness_check.anim.endValue(), 1.0)
+        p.loudness_check._settle()
         self.assertEqual(p.loudness_check.slide, 1.0)
 
     def test_the_pill_survives_a_narrow_column(self):
         """A squeezed desk elides the caption; the switch itself stays whole."""
         p = self.panel()
         w = p.dblclick_check
-        self.assertGreater(w.minimumSizeHint().width(), w._TRACK_W)
-        w.resize(w._TRACK_W + 12, w.sizeHint().height())
+        self.assertGreater(w.minimumSizeHint().width(), w.TRACK_W)
+        w.resize(w.TRACK_W + 12, w.sizeHint().height())
         w.render(w.grab())          # must paint, not divide by a negative width
 
 
@@ -462,7 +465,7 @@ class HeatOnlyWarningTest(_PanelTest):
 
     def panel(self, heat_only=True, **settings):
         p = super().panel(**settings)
-        p.set_announce_style("random", False, False, False, heat_only)
+        p.set_announce_style(AnnounceStyle(heat_only=heat_only))
         return p
 
     def test_the_label_names_heat_only(self):

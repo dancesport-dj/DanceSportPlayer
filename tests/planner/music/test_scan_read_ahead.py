@@ -18,10 +18,13 @@ from unittest import mock
 
 import planner.music.db as pdb
 import planner.music.library as library
-from planner.music.library import MusicLibrary, ScanCancelled
+import planner.music.library_scan as library_scan
+import planner.music.raw_tags as raw_tags
+from planner.music import audio_cache
+from planner.music.library import MusicLibrary, ScanCancelled, ScanHooks
 from tests.db_support import use_scratch_db
 
-_FILES = 29
+FILES = 29
 
 
 class ScanReadAheadTest(unittest.TestCase):
@@ -31,7 +34,7 @@ class ScanReadAheadTest(unittest.TestCase):
         use_scratch_db(self, self.dir / "scratch.db")
         self.root = self.dir / "music" / "standardcd"
         self.root.mkdir(parents=True)
-        self.names = [f"Waltz {i:02d} LW 29" for i in range(_FILES)]
+        self.names = [f"Waltz {i:02d} LW 29" for i in range(FILES)]
         for i, name in enumerate(self.names):
             (self.root / f"{name}.mp3").write_bytes(bytes([i]) * 64)
         self.reads = []   # (what, file name, read on the scan thread?)
@@ -45,12 +48,16 @@ class ScanReadAheadTest(unittest.TestCase):
             return read
 
         real_fingerprints = pdb.fingerprints
-        for module in (pdb, library):
+        for module in (pdb, library_scan):
             if hasattr(module, "fingerprints"):
                 self.patch(module, "fingerprints",
                            spy("fp", real_fingerprints))
         self.patch(library, "read_tags_once",
                    spy("tags", library.read_tags_once))
+        real_v1 = raw_tags.read_id3v1_comment
+        for module in (raw_tags, library_scan):
+            if hasattr(module, "read_id3v1_comment"):
+                self.patch(module, "read_id3v1_comment", spy("v1", real_v1))
 
     def patch(self, module, name, value):
         patcher = mock.patch.object(module, name, value)
@@ -59,15 +66,15 @@ class ScanReadAheadTest(unittest.TestCase):
 
     def scan(self, **kw):
         lib = MusicLibrary()
-        lib.scan(pdb.AudioCache(), music_dir=self.root.parent,
-                 learn=False, interactive=False, **kw)
+        lib.scan(audio_cache.AudioCache(), music_dir=self.root.parent,
+                 learn=False, interactive=False, hooks=ScanHooks(**kw))
         return lib
 
     def test_new_files_are_read_off_the_scan_thread(self):
         lib = self.scan()
         self.assertEqual([e.path.stem for e in lib.entries], self.names)
         self.assertTrue(all(e.dance == "LW" for e in lib.entries))
-        for what in ("fp", "tags"):
+        for what in ("fp", "tags", "v1"):
             read = sorted(name for w, name, _ in self.reads if w == what)
             self.assertEqual(read, sorted(f"{n}.mp3" for n in self.names), what)
         on_scan_thread = [r for r in self.reads if r[2]]
@@ -77,7 +84,7 @@ class ScanReadAheadTest(unittest.TestCase):
         self.scan()
         self.reads.clear()
         lib = self.scan()
-        self.assertEqual(len(lib.entries), _FILES)
+        self.assertEqual(len(lib.entries), FILES)
         self.assertEqual(self.reads, [])
 
     def test_a_cancelled_scan_leaves_no_reader_running(self):

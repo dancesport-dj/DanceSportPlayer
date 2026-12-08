@@ -123,7 +123,7 @@ class PruneAtStartTest(unittest.TestCase):
             ran.set()
         with mock.patch.object(gui, "prune_copies", side_effect=prune):
             win = gui.MainWindow()
-            win._loading_dlg.accept()
+            win.loading_dlg.accept()
             self.addCleanup(reap_widget, win)
             self.assertTrue(ran.wait(5), "the prune never ran")
         # Review: a temp folder full of copies (or a slow disk) held up the

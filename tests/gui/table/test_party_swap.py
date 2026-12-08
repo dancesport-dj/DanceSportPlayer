@@ -22,20 +22,21 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 
 from PySide6.QtCore import QEvent, QItemSelectionModel, QPoint, Qt
 from PySide6.QtGui import QContextMenuEvent, QKeyEvent
-from PySide6.QtWidgets import QApplication, QMenu, QWidget
+from PySide6.QtWidgets import QApplication, QDialog, QMenu, QWidget
 
 from gui.table import table_menu
 from gui.table.playlist_table import PlaylistTable
 from planner.models import MusicEntry
+from shared import ask
 from shared.columns import COL_REGEN
 from tests.qt_test_support import reap_widget
 
-_DIR = Path(tempfile.mkdtemp(prefix="dp_pswap_m_"))
+DIR = Path(tempfile.mkdtemp(prefix="dp_pswap_m_"))
 
 
 def _e(dance, n):
     # A real file: a missing one gets the ❗ tooltip instead of the ↺ one.
-    path = _DIR / f"{dance}{n}.mp3"
+    path = DIR / f"{dance}{n}.mp3"
     path.write_bytes(b"x")
     return MusicEntry(path=path, title=f"{dance} {n}", dance=dance, duration=150)
 
@@ -69,10 +70,10 @@ class _PartyBase(unittest.TestCase):
         return t
 
     def titles(self, t):
-        return [m.entry.title for _r, m in t._row_meta.numbered()]
+        return [m.entry.title for _r, m in t.row_meta.numbered()]
 
     def row_of(self, t, title):
-        return next(r for r, m in t._row_meta.numbered() if m.entry.title == title)
+        return next(r for r, m in t.row_meta.numbered() if m.entry.title == title)
 
 
 class PartySwapTest(_PartyBase):
@@ -90,13 +91,46 @@ class PartySwapTest(_PartyBase):
         # The rows are drawn with what they now hold.
         self.assertEqual(t.item(self.row_of(t, "LW 4"), 4).text(), "LW 4")
 
-    def test_playing_row_follows_its_song(self):
+    def test_regen_again_on_the_row_brings_in_the_bottom_30_percent(self):
+        """The leftover did not suit: the second ↺ does not swap the first
+        title straight back, the bottom 30% (LW 3 at 12) comes into the pick."""
+        t = self.table()
+        top = self.row_of(t, "LW 1")
+        with mock.patch("planner.generate.warmup.random.choice",
+                        side_effect=lambda seq: seq[0]):
+            t._regen(top)
+            self.app.processEvents()
+            self.assertEqual(self.titles(t)[0], "LW 4")
+            t._regen(top)
+            self.app.processEvents()
+        self.assertEqual(self.titles(t)[0], "LW 3")
+
+    def test_the_trail_starts_afresh_when_the_row_changed_otherwise(self):
+        t = self.table()
+        top = self.row_of(t, "LW 1")
+        with mock.patch("planner.generate.warmup.random.choice",
+                        side_effect=lambda seq: seq[0]):
+            t._regen(top)
+            self.app.processEvents()
+            t._swap_song_rows(top, self.row_of(t, "LW 2"))   # LW 2 now on top
+            self.app.processEvents()
+            t._regen(top)
+            self.app.processEvents()
+        # A fresh trail: the leftover (LW 1 now) comes first again.
+        self.assertEqual(self.titles(t)[0], "LW 1")
+
+    def test_playing_row_follows_its_song_at_the_desk(self):
+        """At the desk the music on the floor runs on, so the ■ goes with it.
+        (A planning preview plays the title swapped in: test_playing_replace.)"""
         t = self.table()
         first = self.row_of(t, "LW 1")
-        t._current_play_row = first
-        t._regen(first)
+        t.current_play_row = first
+        with mock.patch.object(PlaylistTable, "pauses_on_stop", return_value=True), \
+                mock.patch.object(PlaylistTable, "sync_play_glyph"):
+            t._regen(first)
+            self.app.processEvents()
         self.app.processEvents()
-        self.assertEqual(t._current_play_row, self.row_of(t, "LW 1"))
+        self.assertEqual(t.current_play_row, self.row_of(t, "LW 1"))
 
     def test_regen_button_says_it_swaps(self):
         t = self.table()
@@ -170,6 +204,70 @@ class PartyMenuSwapTest(_PartyBase):
         reroll.assert_called_once()
 
 
+class PromoteSwapTest(_PartyBase):
+    """↺ further up in the context menu: swap with a title of the dance further up, picked
+    in a window that lists them (Marcel: "if we want to promote a song to a
+    higher place up in the list")."""
+
+    UP_LW = "↺  Swap with a Langsamer Walzer further up…"
+
+    menu = PartyMenuSwapTest.menu
+
+    def pick_in_dialog(self, choice):
+        """The window opens and `choice` (a candidate's place in it, or None
+        for Cancel) is taken; returns what it was shown."""
+        shown = []
+
+        class _Dialog:
+            def __init__(self, entry, candidates, *_a, **_kw):
+                shown.append((entry.title, [(n, e.title) for n, e in candidates]))
+                self.chosen = choice
+
+            def exec(self):
+                return QDialog.DialogCode.Accepted if choice is not None else 0
+
+        patcher = mock.patch("gui.table.table_regen.PromoteSwapDialog", _Dialog)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return shown
+
+    # ===== Acceptance criteria =====
+
+    def test_the_menu_offers_the_swap_further_up(self):
+        t = self.table()
+        self.assertIn(self.UP_LW, self.menu(t, "LW 3"))
+
+    def test_the_window_lists_the_dances_titles_above_top_first(self):
+        t = self.table()
+        shown = self.pick_in_dialog(None)
+        self.menu(t, "LW 3", pick=self.UP_LW)
+        self.assertEqual(shown, [("LW 3", [(1, "LW 1"), (7, "LW 2")])])
+
+    def test_the_title_picked_swaps_places_with_the_row(self):
+        t = self.table()
+        before = self.titles(t)
+        self.pick_in_dialog(0)
+        self.menu(t, "LW 3", pick=self.UP_LW)
+        self.app.processEvents()
+        after = self.titles(t)
+        self.assertEqual((after[0], after[12]), ("LW 3", "LW 1"))
+        self.assertEqual(after[1:12] + after[13:], before[1:12] + before[13:])
+
+    # ===== Core behavior =====
+
+    def test_cancel_leaves_the_list_as_it_was(self):
+        t = self.table()
+        before = self.titles(t)
+        self.pick_in_dialog(None)
+        self.menu(t, "LW 3", pick=self.UP_LW)
+        self.app.processEvents()
+        self.assertEqual(self.titles(t), before)
+
+    def test_the_dances_first_title_has_nothing_above(self):
+        t = self.table()
+        self.assertNotIn(self.UP_LW, self.menu(t, "LW 1"))
+
+
 class SwapSelectedTest(_PartyBase):
     """⇅ in the context menu: two selected titles of one dance change places."""
 
@@ -213,7 +311,7 @@ class SwapSelectedTest(_PartyBase):
         t = self.table()
         before = self.titles(t)
         self.select(t, "LW 1", "TG 1")
-        with mock.patch("gui.table.table_actions.QMessageBox.warning") as warn:
+        with mock.patch.object(ask, "warn") as warn:
             t._swap_selected()
         warn.assert_called_once()
         self.assertIn("Tango", warn.call_args.args[2])
@@ -223,7 +321,7 @@ class SwapSelectedTest(_PartyBase):
         t = self.table()
         before = self.titles(t)
         self.select(t, "LW 1")
-        with mock.patch("gui.table.table_actions.QMessageBox.information") as info:
+        with mock.patch.object(ask, "inform") as info:
             t._swap_selected()
         info.assert_called_once()
         self.assertEqual(self.titles(t), before)

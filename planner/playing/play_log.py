@@ -8,30 +8,37 @@ and the like) is a CSV of one evening.
 How long a title ran is not recorded but worked out: until the next title
 started, at most the track's own length. A cut at 1:30 reads 1:30, a title
 followed by a break reads its full length.
+
+`started_at` is the local time with its UTC offset ("2026-10-25T02:10:00+01:00"),
+so the night the clocks go back keeps its order and its gaps: ordering and
+gaps go by the instant, what is shown is the local time it was then. Plays
+logged before the offset have none and are read as local time.
 """
 
 import csv
 import datetime as dt
 import logging
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
 from mutagen import File as MutagenFile
 
 from planner import i18n
-from planner.music.db import _db
+from planner.music.db import db
+from planner.playlist.planned import path_key
 from planner.terms import dance_name
 
 GAP_HOURS = 4
 # The List value of a cartwall pad: a pad fires over whatever else is playing.
 CARTWALL_LIST = "Cartwall"
-_COLS = "started_at, path, artist, title, dance, list_name, length, composer"
+COLS = "started_at, path, artist, title, dance, list_name, length, composer, list_folder"
 
 log = logging.getLogger("dancesport.play_log")
 
 @dataclass(frozen=True)
 class Play:
-    started_at: dt.datetime
+    started_at: dt.datetime     # the local time it was then, as shown
     path: str
     artist: str
     title: str
@@ -39,25 +46,73 @@ class Play:
     list_name: str
     length: float
     composer: str = ""
+    list_folder: str = ""   # the folder of the list's .m3u, "" without one
+    instant: dt.datetime | None = None   # with its offset: for order and gaps
 
 
 @dataclass(frozen=True)
 class Evening:
-    start: dt.datetime    # the first title's start
-    end: dt.datetime      # the last title's start
+    start: dt.datetime    # the first title's start, local time
+    end: dt.datetime      # the last title's start, local time
     count: int
+    first_at: dt.datetime | None = None   # start and end as instants
+    last_at: dt.datetime | None = None
 
 
 def _stamp(when: dt.datetime) -> str:
+    """The stored form: local time with its UTC offset. A time without one
+    is the local time."""
+    if when.tzinfo is None:
+        when = when.astimezone()
     return when.replace(microsecond=0).isoformat()
 
 
+def _instant(raw) -> dt.datetime:
+    """A stored start as a point in time; one without an offset (logged
+    before it was stored) is read as local time. ValueError/TypeError when bad."""
+    when = dt.datetime.fromisoformat(raw)
+    return when if when.tzinfo is not None else when.astimezone()
+
+
+def _local(instant: dt.datetime) -> dt.datetime:
+    """The local time it was then, without the offset: what is shown."""
+    return instant.replace(tzinfo=None)
+
+
+def _rows(sql: str, params=()) -> list[tuple]:
+    """(instant, id, *columns) of the play_log rows `sql` selects (id first,
+    started_at second), bad stamps left out, in the order they ran."""
+    out = []
+    for row_id, raw, *rest in db().execute(sql, params):
+        try:      # one bad row must not lose the whole report
+            out.append((_instant(raw), row_id, *rest))
+        except (TypeError, ValueError):
+            continue
+    out.sort(key=lambda r: r[0])
+    return out
+
+
+def _evening_rows(evening: Evening, columns: str) -> list[tuple]:
+    """The rows of one evening. The SQL narrows it by date, which every
+    stamp starts with; the instants decide."""
+    first = evening.first_at or evening.start.astimezone()
+    last = evening.last_at or evening.end.astimezone()
+    day = dt.timedelta(days=1)
+    rows = _rows(f"SELECT id, {columns} FROM play_log "   # nosec B608: constant names
+                 "WHERE substr(started_at, 1, 10) BETWEEN ? AND ?",
+                 ((evening.start - day).date().isoformat(),
+                  (evening.end + day).date().isoformat()))
+    return [r for r in rows if first <= r[0] <= last]
+
+
 def record(started_at: dt.datetime, path, artist: str, title: str, dance: str,
-           list_name: str, length: float, composer: str = "") -> None:
+           list_name: str, length: float, composer: str = "",
+           list_folder: str = "") -> None:
     """Log one play. The same file at the same second is logged once."""
-    _db().execute(f"INSERT OR IGNORE INTO play_log ({_COLS}) VALUES (?,?,?,?,?,?,?,?)",
+    db().execute(f"INSERT OR IGNORE INTO play_log ({COLS}) VALUES (?,?,?,?,?,?,?,?,?)",
                   (_stamp(started_at), str(path), artist or "", title or "",
-                   dance or "", list_name or "", float(length or 0), composer or ""))
+                   dance or "", list_name or "", float(length or 0), composer or "",
+                   list_folder or ""))
 
 
 def composer_of(path) -> str:
@@ -80,40 +135,82 @@ def evenings(gap_hours: float = GAP_HOURS) -> list[Evening]:
     out = []
     first = last = None
     count = 0
-    for (raw,) in _db().execute("SELECT started_at FROM play_log ORDER BY started_at"):
-        try:      # one bad row must not lose the whole report
-            when = dt.datetime.fromisoformat(raw)
-        except (TypeError, ValueError):
-            continue
+    for when, _id in _rows("SELECT id, started_at FROM play_log"):
         if first is not None and last is not None and when - last > gap:
-            out.append(Evening(first, last, count))
+            out.append(_evening(first, last, count))
             first, count = None, 0
         first = first or when
         last = when
         count += 1
     if first is not None and last is not None:
-        out.append(Evening(first, last, count))
+        out.append(_evening(first, last, count))
     return out[::-1]
+
+
+def _evening(first: dt.datetime, last: dt.datetime, count: int) -> Evening:
+    return Evening(_local(first), _local(last), count, first, last)
 
 
 def plays(evening: Evening) -> list[Play]:
     """The titles of one evening, in the order they ran."""
-    rows = _db().execute(
-        f"SELECT {_COLS} FROM play_log WHERE started_at BETWEEN ? AND ? "  # nosec B608: constant names
-        "ORDER BY started_at", (_stamp(evening.start), _stamp(evening.end)))
-    out = []
-    for r in rows:
-        try:
-            when = dt.datetime.fromisoformat(r[0])
-        except (TypeError, ValueError):
-            continue
-        out.append(Play(when, r[1], r[2], r[3], r[4], r[5], r[6] or 0.0, r[7] or ""))
+    return [Play(_local(when), r[0], r[1], r[2], r[3], r[4], r[5] or 0.0, r[6] or "",
+                 r[7] or "", when)
+            for when, _id, *r in _evening_rows(evening, COLS)]
+
+
+def last_heard(evenings: list[Evening] | None = None) -> dict[str, dt.datetime]:
+    """When each file last played, by path key: on the given evenings only,
+    or anywhere in the log when none are given."""
+    if evenings is not None:
+        return _last_heard_on(evenings)
+    latest: dict[str, dt.datetime] = {}
+    for when, _id, path in _rows("SELECT id, started_at, path FROM play_log"):
+        latest[path_key(path)] = when       # in order: the last one stays
+    return {key: _local(when) for key, when in latest.items()}
+
+
+def _last_heard_on(evenings: list[Evening]) -> dict[str, dt.datetime]:
+    out: dict[str, dt.datetime] = {}
+    for evening in evenings:
+        for p in plays(evening):
+            key = path_key(p.path)
+            out[key] = max(out.get(key, p.started_at), p.started_at)
     return out
 
 
+def same_event(names, folders, list_label: str, list_folder: str) -> bool:
+    """Whether the guests of an evening are the guests of this list.
+
+    Where both sides know their folder, it decides: a word they share
+    ("Lakeside", not the date) is the same place. An evening logged before
+    folders were, or a list that is no file, goes by the list names: a
+    party list, or one named like this one."""
+    if folders and list_folder:
+        here = _place_words(list_folder)
+        return any(here & _place_words(f) for f in folders)
+    label = _plain_name(list_label)
+    return any(_named_alike(_plain_name(n), label) for n in names)
+
+
+def _place_words(folder: str) -> set[str]:
+    """The words of a folder's name, dates and short bits left out."""
+    return {w.casefold() for w in re.findall(r"[^\W\d_]{4,}", Path(folder).name)}
+
+
+def _plain_name(name: str) -> str:
+    """A list name without its 🤸 / ⭐ logo, spaces and case."""
+    return re.sub(r"[\W_]+", "", name).casefold()
+
+
+def _named_alike(name: str, label: str) -> bool:
+    if not name:
+        return False
+    return "party" in name or bool(label) and (name in label or label in name)
+
+
 def delete(evening: Evening) -> None:
-    _db().execute("DELETE FROM play_log WHERE started_at BETWEEN ? AND ?",
-                  (_stamp(evening.start), _stamp(evening.end)))
+    db().executemany("DELETE FROM play_log WHERE id = ?",
+                     [(row_id,) for _when, row_id in _evening_rows(evening, "started_at")])
 
 
 def list_names(plays_: list[Play]) -> list[str]:
@@ -132,10 +229,14 @@ def durations(plays_: list[Play]) -> list[float]:
     for i, p in enumerate(plays_):
         own = p.length or 0.0
         if i in nxt:
-            gap = (plays_[nxt[i]].started_at - p.started_at).total_seconds()
+            gap = (_when(plays_[nxt[i]]) - _when(p)).total_seconds()
             own = min(gap, own) if own else gap
         out.append(own)
     return out
+
+
+def _when(play: Play) -> dt.datetime:
+    return play.instant or play.started_at
 
 
 def _mss(secs: float) -> str:

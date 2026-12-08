@@ -19,7 +19,8 @@ from pathlib import Path
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_lufs_tp_"))
 
-from planner.music.db import AudioCache, _db
+from planner.music.audio_cache import AudioCache
+from planner.music.db import db
 from tests.db_support import use_scratch_db
 
 
@@ -69,9 +70,9 @@ class OldDatabaseTest(unittest.TestCase):
         conn.commit()
         conn.close()
         use_scratch_db(self, path)
-        cols = [r[1] for r in _db().execute("PRAGMA table_info(loudness)")]
+        cols = [r[1] for r in db().execute("PRAGMA table_info(loudness)")]
         self.assertIn("tp", cols)
-        self.assertEqual(_db().execute(
+        self.assertEqual(db().execute(
             "SELECT lufs, tp FROM loudness WHERE fp = 'abc'").fetchone(),
             (-11.0, None))
 
@@ -85,7 +86,7 @@ class LoudnessPassTest(unittest.TestCase):
         self.cache = AudioCache()
 
     def test_a_track_without_a_true_peak_is_still_to_do(self):
-        from gui.workers import LoudnessAnalyzer
+        from gui.analysis_workers import LoudnessAnalyzer
         old = _track(self.dir, "old.mp3", b"old")
         done = _track(self.dir, "done.mp3", b"done")
         new = _track(self.dir, "new.mp3", b"new")
@@ -95,7 +96,7 @@ class LoudnessPassTest(unittest.TestCase):
         self.assertEqual(todo, [old, new])
 
     def test_the_pass_stores_both_numbers(self):
-        from gui.workers import LoudnessAnalyzer
+        from gui.analysis_workers import LoudnessAnalyzer
         track = _track(self.dir, "t.mp3", b"t")
         LoudnessAnalyzer(self.cache, [track], "ffmpeg").store(track, (-8.0, 0.4))
         self.assertEqual(self.cache.get_lufs(track), -8.0)

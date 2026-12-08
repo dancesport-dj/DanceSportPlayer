@@ -26,13 +26,13 @@ import sys
 
 log = logging.getLogger("dancesport.gui.audio")
 
-_CMD_TIMEOUT_S = 3
+CMD_TIMEOUT_S = 3
 
 def _run(*cmd: str) -> str | None:
     """stdout of a short helper command, or None if it is missing or failed."""
     try:
         done = subprocess.run(cmd, capture_output=True, text=True,
-                              timeout=_CMD_TIMEOUT_S, check=True)
+                              timeout=CMD_TIMEOUT_S, check=True)
     except (OSError, subprocess.SubprocessError):
         return None
     return done.stdout.strip()
@@ -50,16 +50,16 @@ class WindowsBackend:
     def __init__(self, win32=None):
         if win32 is None:
             from player.audio import system_sounds_win32 as win32
-        self._w = win32
-        self._ours: set[str] = set()   # muted by us — lifted on restore
-        self._left: set[str] = set()   # muted by hand — never touched
+        self.w = win32
+        self.ours: set[str] = set()   # muted by us — lifted on restore
+        self.left: set[str] = set()   # muted by hand — never touched
         # Whether the last sweep met a System Sounds session at all: Windows
         # makes it only once it has played a sound.
         self.found = False
 
     def _volumes(self):
         try:
-            return self._w.system_sound_volumes()
+            return self.w.system_sound_volumes()
         except OSError as e:
             log.warning("🔕 System sounds could not be reached\n"
                         "error: %s", e)
@@ -67,40 +67,45 @@ class WindowsBackend:
 
     def mute(self):
         """Mute every device not seen before; the record, or None."""
-        w = self._w
+        w = self.w
         devices = self._volumes() or ()
         self.found = bool(devices)
         for dev_id, vol in devices:
             try:
-                if dev_id in self._ours or dev_id in self._left:
+                if dev_id in self.ours or dev_id in self.left:
                     continue   # decided when it was first seen
                 if w.get_mute(vol):
-                    self._left.add(dev_id)   # muted by hand — not ours to lift
+                    self.left.add(dev_id)   # muted by hand — not ours to lift
                     continue
                 w.set_mute(vol, True)
-                self._ours.add(dev_id)
+                self.ours.add(dev_id)
             except OSError:
                 continue
             finally:
                 w.release(vol)
-        return sorted(self._ours) or None
+        return sorted(self.ours) or None
 
     refresh = mute
 
     def restore(self, record):
         """Lift our own mutes. A record from before the ids were kept is a
-        bare count: then every device is unmuted, as it was back then."""
-        w = self._w
+        bare count: then every device is unmuted, as it was back then.
+        Returns the ids it could not reach, or None: Windows keeps the mute
+        of an unplugged device, so they stay ours to lift once it is back."""
+        w = self.w
         ours = set(record) if isinstance(record, list) else None
-        self._ours, self._left = set(), set()
+        unreached: set[str] = set(ours or ())
         for dev_id, vol in self._volumes() or ():
             try:
                 if ours is None or dev_id in ours:
                     w.set_mute(vol, False)
-            except OSError:   # device unplugged meanwhile — nothing to lift
+                    unreached.discard(dev_id)
+            except OSError:   # unplugged meanwhile — try again next time
                 pass
             finally:
                 w.release(vol)
+        self.ours, self.left = unreached, set()
+        return sorted(unreached) or None
 
 
 class MacBackend:
@@ -130,17 +135,17 @@ class LinuxBackend:
     """GNOME's event-sounds switch. No gsettings or no GNOME schema: nothing
     to do, and nothing breaks."""
 
-    _KEY = ("org.gnome.desktop.sound", "event-sounds")
+    KEY = ("org.gnome.desktop.sound", "event-sounds")
 
     def mute(self):
-        if _run("gsettings", "get", *self._KEY) != "true":
+        if _run("gsettings", "get", *self.KEY) != "true":
             return None
-        if _run("gsettings", "set", *self._KEY, "false") is None:
+        if _run("gsettings", "set", *self.KEY, "false") is None:
             return None
         return True
 
     def restore(self, _record):
-        _run("gsettings", "set", *self._KEY, "true")
+        _run("gsettings", "set", *self.KEY, "true")
 
 
 def default_backend():
@@ -164,7 +169,7 @@ class SystemSoundGuard:
     """Turns the platform's system sounds off and back on again."""
 
     def __init__(self, backend=None):
-        self._backend = backend if backend is not None else default_backend()
+        self.backend = backend if backend is not None else default_backend()
         self.active = False
         # What the backend has to put back, or None when it changed nothing.
         # JSON-safe: the caller stores it in the settings for the crash repair.
@@ -173,12 +178,12 @@ class SystemSoundGuard:
     def hold(self, on: bool) -> bool:
         """Silence (True) or restore (False). True when the state changed —
         the caller persists `record` then."""
-        if self._backend is None:
+        if self.backend is None:
             return False
         if on == self.active:
             # Muted already: a backend that works per device mutes the ones
             # plugged in since.
-            refresh = getattr(self._backend, "refresh", None)
+            refresh = getattr(self.backend, "refresh", None)
             if on and refresh is not None:
                 record = refresh()
                 if record != self.record:
@@ -188,8 +193,8 @@ class SystemSoundGuard:
                     return True
             return False
         if on:
-            self.record = self._backend.mute()
-            if not getattr(self._backend, "found", True):
+            self.record = self.backend.mute()
+            if not getattr(self.backend, "found", True):
                 # Nothing was there to mute, so say so and stay "off": the
                 # next activity looks again.
                 log.warning("🔕 No System Sounds session yet\n"
@@ -200,15 +205,18 @@ class SystemSoundGuard:
                      "changed: %s", self.record)
         else:
             if self.record is not None:
-                self._backend.restore(self.record)
-                log.info("🔔 System sounds back")
-            self.record = None
+                self.record = self.backend.restore(self.record)
+                log.info("🔔 System sounds back\n"
+                         "still muted, not reachable: %s", self.record)
         self.active = on
         return True
 
     def restore_leftover(self, record):
-        """Put back what a run that crashed while muted left behind."""
-        if self._backend is None or record is None:
-            return
-        self._backend.restore(record)
-        log.info("🔔 System sounds restored after an unclean exit")
+        """Put back what a run that crashed while muted left behind. Returns
+        what is still to be put back, for the caller to keep."""
+        if self.backend is None or record is None:
+            return None
+        self.record = self.backend.restore(record)
+        log.info("🔔 System sounds restored after an unclean exit\n"
+                 "still muted, not reachable: %s", self.record)
+        return self.record

@@ -43,8 +43,8 @@ class ChainTest(unittest.TestCase):
     def test_the_default_audition_plays_clips_that_exist(self):
         # A missing one is skipped without a word, so a clip renamed under it
         # (SA became SB) quietly dropped out of every audition.
-        root = eq.announce._CLIP_DIR / eq.announce._CLIP_FALLBACK
-        for voice in eq.announce._CLIP_GENDERS:
+        root = eq.announce.CLIP_DIR / eq.announce.CLIP_FALLBACK
+        for voice in eq.announce.CLIP_GENDERS:
             for stem in eq.AUDITION_CLIPS:
                 self.assertTrue((root / voice / f"{stem}.mp3").is_file(),
                                 f"{voice}/{stem}")
@@ -105,9 +105,9 @@ class _Stubbed(_ClipTree):
 
     def setUp(self):
         super().setUp()
-        self._real_render = eq.render
+        self.real_render = eq.render
         eq.render = self.fake_render
-        self.addCleanup(setattr, eq, "render", self._real_render)
+        self.addCleanup(setattr, eq, "render", self.real_render)
         # Nothing here is real audio to measure; a word from the first sample.
         self.enterContext(mock.patch.object(eq, "lead_of", return_value=0))
 
@@ -132,17 +132,17 @@ class LeadTest(_Stubbed):
         silence the treated clip had ahead of its word (it is measured with the
         pre-roll already added)."""
         with mock.patch.object(eq, "lead_of",
-                               return_value=lead_ms + eq.announce._PREROLL_MS):
+                               return_value=lead_ms + eq.announce.PREROLL_MS):
             eq.apply_voice("ffmpeg", self.folder, preset)
         return self.filters[-1]
 
     def test_a_word_that_starts_at_once_gets_silence_ahead(self):
         self.assertEqual(self.treat(0), eq.chain("clear")
-                         + f",adelay={eq.announce._PREROLL_MS}:all=1")
+                         + f",adelay={eq.announce.PREROLL_MS}:all=1")
 
     def test_only_the_missing_silence_is_added(self):
         self.assertTrue(self.treat(50).endswith(
-            f",adelay={eq.announce._PREROLL_MS - 50}:all=1"))
+            f",adelay={eq.announce.PREROLL_MS - 50}:all=1"))
 
     def test_the_lead_is_measured_on_the_treated_clip(self):
         """The makeup gain lifts a breath ahead of the word above the probe's
@@ -161,11 +161,11 @@ class LeadTest(_Stubbed):
         chains = []
         with mock.patch.object(eq, "lead_of",
                                side_effect=lambda _ff, _p: chains.append(
-                                   self.filters[-1]) or eq.announce._PREROLL_MS):
+                                   self.filters[-1]) or eq.announce.PREROLL_MS):
             eq.apply_voice("ffmpeg", self.folder, "clear")
         self.assertTrue(chains)
         self.assertEqual(set(chains), {
-            eq.chain("clear") + f",adelay={eq.announce._PREROLL_MS}:all=1"})
+            eq.chain("clear") + f",adelay={eq.announce.PREROLL_MS}:all=1"})
 
     def test_an_unmeasured_clip_keeps_the_probe_chain(self):
         """The probe clip carries the pre-roll, so a measured lead of 0 means the
@@ -173,21 +173,21 @@ class LeadTest(_Stubbed):
         with mock.patch.object(eq, "lead_of", return_value=0):
             eq.apply_voice("ffmpeg", self.folder, "clear")
         self.assertEqual(self.filters[-1], eq.chain("clear")
-                         + f",adelay={eq.announce._PREROLL_MS}:all=1")
+                         + f",adelay={eq.announce.PREROLL_MS}:all=1")
 
     def test_a_clip_with_the_lead_already_is_only_treated(self):
-        self.assertEqual(self.treat(eq.announce._PREROLL_MS), eq.chain("clear"))
+        self.assertEqual(self.treat(eq.announce.PREROLL_MS), eq.chain("clear"))
 
     def test_more_silence_is_cut_back_to_the_lead(self):
         """Playback would seek past it, and a seek ~185 ms deep put a 2 ms hole
         into the word after it (23 calls in 72); a few ms deep, none."""
-        cut = (400 - eq.announce._PREROLL_MS) / 1000
+        cut = (400 - eq.announce.PREROLL_MS) / 1000
         self.assertEqual(self.treat(400), eq.chain("clear")
                          + f",atrim=start={cut},asetpts=PTS-STARTPTS")
 
     def test_the_reference_preset_still_gets_the_silence(self):
         self.assertEqual(self.treat(0, "off"),
-                         f"adelay={eq.announce._PREROLL_MS}:all=1")
+                         f"adelay={eq.announce.PREROLL_MS}:all=1")
 
 
 class InstalledClipsTest(unittest.TestCase):
@@ -199,21 +199,21 @@ class InstalledClipsTest(unittest.TestCase):
         ffmpeg = eq.find_ffmpeg()
         if not ffmpeg:
             self.skipTest("no ffmpeg to measure the clips with")
-        clips = sorted(eq.announce._CLIP_DIR.glob("*/*/*.mp3"))
+        clips = sorted(eq.announce.CLIP_DIR.glob("*/*/*.mp3"))
         self.assertTrue(clips)
         return {f"{c.parent.parent.name}/{c.parent.name}/{c.stem}":
                 eq.lead_of(ffmpeg, c) for c in clips}
 
     def test_every_clip_starts_with_silence_for_the_backend(self):
         short = {c: lead for c, lead in self.leads().items()
-                 if lead < eq.announce._PREROLL_MS - 20}
+                 if lead < eq.announce.PREROLL_MS - 20}
         self.assertEqual(short, {})
 
     def test_no_clip_makes_playback_seek_deep(self):
         """Playback seeks past what a clip has beyond the lead; deep seeks hole
         the word after them (see LeadTest)."""
         long = {c: lead for c, lead in self.leads().items()
-                if lead > eq.announce._PREROLL_MS + 30}
+                if lead > eq.announce.PREROLL_MS + 30}
         self.assertEqual(long, {})
 
 
@@ -271,12 +271,75 @@ class RerecordedTest(_Stubbed):
     """A clip recorded again after an --apply is the new master, not the old one."""
 
     def rerecord(self, name: str, take: bytes) -> Path:
-        # As the speech script writes it: straight over the clip, after the note.
+        # As the speech script writes it: straight over the clip. Dated before
+        # the note, as a copy or checkout may leave it: the bytes tell, not the time.
         clip = self.folder / name
         clip.write_bytes(take)
         note = (self.folder / eq.NOTE_NAME).stat().st_mtime_ns
-        os.utime(clip, ns=(note + 10**9, note + 10**9))
+        os.utime(clip, ns=(note - 10**9, note - 10**9))
         return clip
+
+    def touch_all(self):
+        """What a git checkout or a copy does: every clip newer than the note."""
+        note = (self.folder / eq.NOTE_NAME).stat().st_mtime_ns
+        for clip in eq.clips_of(self.folder):
+            os.utime(clip, ns=(note + 10**9, note + 10**9))
+
+    def test_a_checkout_that_touches_the_clips_does_not_stack_a_second_eq(self):
+        eq.apply_voice("ffmpeg", self.folder, "clear")
+        self.touch_all()
+        eq.apply_voice("ffmpeg", self.folder, "clear")
+        clip = self.folder / "LW.mp3"
+        self.assertEqual(clip.read_bytes(), b"EQ(recorded LW)")
+        self.assertEqual(eq.master_of(clip).read_bytes(), b"recorded LW")
+
+    def test_a_checkout_that_touches_the_clips_does_not_overwrite_the_masters_on_restore(self):
+        eq.apply_voice("ffmpeg", self.folder, "clear")
+        self.touch_all()
+        eq.restore_voice(self.folder)
+        clip = self.folder / "LW.mp3"
+        self.assertEqual(clip.read_bytes(), b"recorded LW")
+        self.assertEqual(eq.master_of(clip).read_bytes(), b"recorded LW")
+
+    def test_a_take_recorded_again_after_a_restore_becomes_the_master(self):
+        eq.apply_voice("ffmpeg", self.folder, "clear")
+        eq.restore_voice(self.folder)
+        clip = self.folder / "LW.mp3"     # no note now to date it against
+        clip.write_bytes(b"new take LW")
+        eq.apply_voice("ffmpeg", self.folder, "clear")
+        self.assertEqual(clip.read_bytes(), b"EQ(new take LW)")
+        self.assertEqual(eq.master_of(clip).read_bytes(), b"new take LW")
+
+    def test_without_a_record_of_the_bytes_the_master_is_kept(self):
+        """A voice treated by an older version of the tool has a note but no
+        record of what it wrote: a newer clip proves nothing, so the master,
+        the only untreated copy, is never written over."""
+        eq.apply_voice("ffmpeg", self.folder, "clear")
+        eq.hashes_path(self.folder).unlink()
+        self.touch_all()
+        eq.apply_voice("ffmpeg", self.folder, "clear")
+        clip = self.folder / "LW.mp3"
+        self.assertEqual(eq.master_of(clip).read_bytes(), b"recorded LW")
+        self.assertEqual(clip.read_bytes(), b"EQ(recorded LW)")
+
+    def test_a_run_stopped_halfway_does_not_take_its_clips_for_new_takes(self):
+        """The record of what a clip now holds was written after the loop: a run
+        stopped after one clip left that clip looking "recorded again", and the
+        next run copied it, EQ and all, over its master."""
+        eq.apply_voice("ffmpeg", self.folder, "clear")
+        def other_preset_stopped_at_the_second_clip(_ffmpeg, src, dst, _filters):
+            if src.name == "next_dance.mp3":
+                raise KeyboardInterrupt
+            dst.write_bytes(b"EQ2(" + src.read_bytes() + b")")
+            return True, ""
+        eq.render = other_preset_stopped_at_the_second_clip
+        with self.assertRaises(KeyboardInterrupt):
+            eq.apply_voice("ffmpeg", self.folder, "bright")
+        eq.render = self.fake_render
+        eq.apply_voice("ffmpeg", self.folder, "clear")
+        clip = self.folder / "LW.mp3"
+        self.assertEqual(eq.master_of(clip).read_bytes(), b"recorded LW")
+        self.assertEqual(clip.read_bytes(), b"EQ(recorded LW)")
 
     def test_applying_again_treats_the_new_take(self):
         eq.apply_voice("ffmpeg", self.folder, "clear")
@@ -315,7 +378,7 @@ class NoteTest(_Stubbed):
         eq.apply_voice("ffmpeg", self.folder, "off")
         said = self.note().read_text(encoding="utf-8")
         self.assertIn("pre-roll", said)
-        self.assertIn(f"{eq.announce._PREROLL_MS} ms", said)
+        self.assertIn(f"{eq.announce.PREROLL_MS} ms", said)
 
     def test_treating_it_again_replaces_the_note(self):
         eq.apply_voice("ffmpeg", self.folder, "clear")

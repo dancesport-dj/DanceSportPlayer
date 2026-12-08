@@ -36,7 +36,7 @@ COLOR_TOKENS = tuple(f.name for f in dataclasses.fields(looks.Tokens)
 # Set, these turn a face into a gradient (the desk keys); empty is flat.
 OPTIONAL_COLORS = ("surface_top", "header_top")
 RADIUS_MAX = 20
-_HEX = re.compile(r"#[0-9a-fA-F]{6}")
+HEX = re.compile(r"#[0-9a-fA-F]{6}")
 
 
 def is_dark_window(window: str) -> bool:
@@ -81,7 +81,7 @@ def from_dict(data: dict) -> looks.Look:
         value = raw.get(name_, "" if name_ in OPTIONAL_COLORS else None)
         if value == "" and name_ in OPTIONAL_COLORS:
             tokens[name_] = ""
-        elif isinstance(value, str) and _HEX.fullmatch(value):
+        elif isinstance(value, str) and HEX.fullmatch(value):
             tokens[name_] = value.lower()
         else:
             raise ValueError(f"tokens.{name_}: {value!r}")

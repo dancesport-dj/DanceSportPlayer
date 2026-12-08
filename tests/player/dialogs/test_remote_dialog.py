@@ -73,17 +73,17 @@ class RemoteDialogTest(unittest.TestCase):
     def test_start_and_stop_go_to_the_host_and_the_code_follows(self):
         host = _Host()
         dlg = self._dlg(host)
-        self.assertIn("Stopped", dlg._status.text())
-        self.assertTrue(dlg._qr.pixmap().isNull())
-        self.assertFalse(dlg._new_pin_btn.isEnabled())
-        dlg._toggle_btn.click()
+        self.assertIn("Stopped", dlg.status.text())
+        self.assertTrue(dlg.qr.pixmap().isNull())
+        self.assertFalse(dlg.new_pin_btn.isEnabled())
+        dlg.toggle_btn.click()
         self.assertEqual(host.switched, [True])
-        self.assertIn("port 8765", dlg._status.text())
-        self.assertFalse(dlg._qr.pixmap().isNull())
-        self.assertIn("Stop", dlg._toggle_btn.text())
-        dlg._toggle_btn.click()
+        self.assertIn("port 8765", dlg.status.text())
+        self.assertFalse(dlg.qr.pixmap().isNull())
+        self.assertIn("Stop", dlg.toggle_btn.text())
+        dlg.toggle_btn.click()
         self.assertEqual(host.switched, [True, False])
-        self.assertTrue(dlg._qr.pixmap().isNull())
+        self.assertTrue(dlg.qr.pixmap().isNull())
 
     def test_the_code_holds_the_address_with_the_pin(self):
         host = _Host(running=True)
@@ -91,26 +91,26 @@ class RemoteDialogTest(unittest.TestCase):
                                wraps=remote_dialog.qr_pixmap) as qr:
             dlg = self._dlg(host)
             qr.assert_called_with("http://192.168.1.20:8765/#pin=4711")
-            dlg._new_pin_btn.click()
+            dlg.new_pin_btn.click()
             qr.assert_called_with("http://192.168.1.20:8765/#pin=0815")
-        self.assertIn("0815", dlg._pin.text())
+        self.assertIn("0815", dlg.pin.text())
 
     def test_more_than_one_network_offers_a_choice(self):
         host = _Host(running=True, urls=["http://192.168.1.20:8765",
                                          "http://172.24.112.1:8765"])
         dlg = self._dlg(host)
-        self.assertFalse(dlg._addr.isHidden())
+        self.assertFalse(dlg.addr.isHidden())
         with mock.patch.object(remote_dialog, "qr_pixmap",
                                wraps=remote_dialog.qr_pixmap) as qr:
-            dlg._addr.setCurrentIndex(1)
+            dlg.addr.setCurrentIndex(1)
             qr.assert_called_with("http://172.24.112.1:8765/#pin=4711")
-        self.assertTrue(self._dlg(_Host())._addr.isHidden())
+        self.assertTrue(self._dlg(_Host()).addr.isHidden())
 
     def test_the_log_shows_what_came_before_and_what_comes_now(self):
         host = _Host()
         dlg = self._dlg(host)
         host.hub.line.emit("12:00:05  192.168.1.33 opened the page")
-        text = dlg._log.toPlainText()
+        text = dlg.log.toPlainText()
         self.assertIn("Server started on port 8765", text)
         self.assertIn("192.168.1.33 opened the page", text)
 
@@ -118,43 +118,43 @@ class RemoteDialogTest(unittest.TestCase):
         host = _Host(running=True)
         with mock.patch.object(remote_dialog, "qr_pixmap", return_value=None):
             dlg = self._dlg(host)
-        self.assertTrue(dlg._qr.pixmap().isNull())
-        self.assertIn("segno", dlg._qr.text())
-        self.assertIn("http://192.168.1.20:8765", dlg._link.text())
+        self.assertTrue(dlg.qr.pixmap().isNull())
+        self.assertIn("segno", dlg.qr.text())
+        self.assertIn("http://192.168.1.20:8765", dlg.link.text())
 
     def test_the_firewall_hint_names_the_program_that_listens(self):
         with mock.patch.object(remote_dialog, "server_program",
                                return_value=r"C:\Python\python.exe"):
             dlg = self._dlg(_Host())
-        self.assertIn(r"C:\Python\python.exe", dlg._hint.text())
+        self.assertIn(r"C:\Python\python.exe", dlg.hint.text())
 
     def test_the_wifi_hint_says_the_pin_is_readable_on_that_network(self):
         """#2: the page is plain http and sends the PIN about once a second."""
         dlg = self._dlg(_Host())
-        self.assertIn("unencrypted", dlg._hint.text())
-        self.assertIn("tunnel", dlg._hint.text())
-        dlg._mode.setCurrentIndex(dlg._mode.findData("tunnel"))
-        self.assertNotIn("unencrypted", dlg._hint.text())
+        self.assertIn("unencrypted", dlg.hint.text())
+        self.assertIn("tunnel", dlg.hint.text())
+        dlg.mode.setCurrentIndex(dlg.mode.findData("tunnel"))
+        self.assertNotIn("unencrypted", dlg.hint.text())
 
     def test_the_window_picks_the_tunnel_and_the_public_address_comes_first(self):
         """Marcel: "for normal remote control also the option to use cloudflare,
         for cases where i have internet but not in same network as my pc"."""
         host = _Host(running=True)
         dlg = self._dlg(host)
-        dlg._mode.setCurrentIndex(dlg._mode.findData("tunnel"))
+        dlg.mode.setCurrentIndex(dlg.mode.findData("tunnel"))
         self.assertEqual(host.mode, "tunnel")
-        self.assertIn("mobile data", dlg._hint.text())
+        self.assertIn("mobile data", dlg.hint.text())
         host.waiting = True
         host.hub.changed.emit()
-        self.assertIn("Cloudflare", dlg._status.text())
-        self.assertTrue(dlg._qr.pixmap().isNull())
-        self.assertIn("Connecting", dlg._qr.text())
+        self.assertIn("Cloudflare", dlg.status.text())
+        self.assertTrue(dlg.qr.pixmap().isNull())
+        self.assertIn("Connecting", dlg.qr.text())
         host.waiting, host.public = False, "https://moon-river-tango-waltz.trycloudflare.com"
         with mock.patch.object(remote_dialog, "qr_pixmap",
                                wraps=remote_dialog.qr_pixmap) as qr:
             host.hub.changed.emit()
             qr.assert_called_with("https://moon-river-tango-waltz.trycloudflare.com/#pin=4711")
-        self.assertEqual(dlg._addr.currentText(), "https://moon-river-tango-waltz.trycloudflare.com")
+        self.assertEqual(dlg.addr.currentText(), "https://moon-river-tango-waltz.trycloudflare.com")
 
     def test_without_cloudflared_the_window_offers_the_download(self):
         host = _Host()
@@ -164,7 +164,7 @@ class RemoteDialogTest(unittest.TestCase):
         with mock.patch.object(remote_dialog.tn, "find_cloudflared", return_value=None), \
                 mock.patch.object(box, "question", return_value=box.StandardButton.Yes), \
                 mock.patch.object(remote_dialog, "QProgressDialog"):
-            dlg._toggle_btn.click()
+            dlg.toggle_btn.click()
         self.assertEqual(host.switched, [])
         host.desk.fetch_cloudflared.assert_called_once()
         done = host.desk.fetch_done.connect.call_args.args[0]
@@ -179,7 +179,7 @@ class RemoteDialogTest(unittest.TestCase):
         with mock.patch.object(remote_dialog.tn, "find_cloudflared", return_value=None), \
                 mock.patch.object(box, "question", return_value=box.StandardButton.Yes), \
                 mock.patch.object(remote_dialog, "QProgressDialog"):
-            dlg._toggle_btn.click()
+            dlg.toggle_btn.click()
         done = host.desk.fetch_done.connect.call_args.args[0]
         for system, asset, step in (("darwin", "cloudflared-darwin-arm64.tgz", "brew install"),
                                     ("linux", "cloudflared-linux-amd64", "chmod +x"),
@@ -215,7 +215,7 @@ class RemoteDialogTest(unittest.TestCase):
         with mock.patch.object(remote_dialog.tn, "find_cloudflared", return_value=None), \
                 mock.patch.object(box, "question", return_value=box.StandardButton.Yes), \
                 mock.patch.object(box, "exec"):
-            dlg._toggle_btn.click()
+            dlg.toggle_btn.click()
         done = host.desk.fetch_done.connect.call_args.args[0]
         shiboken6.delete(dlg)           # the window goes while the bytes still come in
         done("", "connection reset")    # was: RuntimeError out of busy.close()

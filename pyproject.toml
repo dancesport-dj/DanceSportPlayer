@@ -53,8 +53,6 @@ max-complexity = 25
 known-first-party = ["planner", "gui", "player", "shared", "tools"]
 
 [tool.ruff.lint.per-file-ignores]
-# The facade re-exports planner symbols on purpose.
-"dancesport_planner.py" = ["F401"]
 # The dialog package re-exports its classes the same way, from below a module
 # docstring and the Qt imports they are built on.
 "gui/dialogs/__init__.py" = ["E402"]
@@ -76,9 +74,12 @@ reportIncompatibleVariableOverride = "error"
 
 [tool.pytest.ini_options]
 # The suite is plain unittest; pytest runs it unchanged and is what slop-mop's
-# test gates call. -n auto spreads it over every core (pytest-xdist): ~2 min
-# instead of ~12. Pass -n0 to run a single test in-process for debugging.
-addopts = "-n auto"
+# test gates call. -n auto starts one worker per physical core (8 here, not
+# the 16 logical ones). --dist worksteal lets an idle worker take tests still
+# queued on a busy one: with the default "load" one worker ran its queue of
+# slow window tests alone for 10 min after the others were done (16:00 vs
+# 7:24 measured 2026-11-27). Pass -n0 to run a single test in-process.
+addopts = "-n auto --dist worksteal"
 # pytest-cov switches this ResourceWarning on, Python's default leaves it off.
 # pytest keeps every recorded warning to the end, the warning its connection,
 # and the connection's cached statements its database file: Windows then

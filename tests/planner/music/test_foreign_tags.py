@@ -93,7 +93,7 @@ class _NoCache:
     def get(self, path):
         return None
 
-    def put(self, path, data):
+    def put(self, path, data, raw=None):
         self.data = dict(data)
 
 

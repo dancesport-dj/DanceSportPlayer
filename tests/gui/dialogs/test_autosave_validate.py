@@ -15,6 +15,12 @@ class ValidateEnvTest(unittest.TestCase):
         self.assertEqual(data, {"version": 3, "m3u_paths": {"deck_a": "a.m3u"},
                                 "wishlist2": ["p.mp3"]})
 
+    def test_a_day_deck_of_the_wrong_type_is_dropped_too(self):
+        """B23: the deck keys were listed twice, and this list had no 📅 day decks."""
+        data = {"version": 4, "day_a": "oops", "day_h": [1], "day_b": {}}
+        self.assertEqual(sorted(validate_env(data)), ["day_a", "day_h"])
+        self.assertEqual(data, {"version": 4, "day_b": {}})
+
     def test_a_good_file_is_untouched(self):
         data = {"version": 3, "names": {}, "deck_a": {}, "wishlist": []}
         self.assertEqual(validate_env(data), [])

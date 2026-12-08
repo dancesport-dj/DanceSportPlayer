@@ -37,16 +37,16 @@ class DupDialogDefaultTest(unittest.TestCase):
 
     def test_enter_applies_when_there_are_duplicates(self):
         dlg = self.dialog({"within": [{"x": 1}], "cross": []})
-        self.assertEqual(dlg._action_btn.text(), "✅  Apply")
-        self.assertTrue(dlg._action_btn.isDefault())
-        self.assertIs(dlg.focusWidget(), dlg._action_btn)
+        self.assertEqual(dlg.action_btn.text(), "✅  Apply")
+        self.assertTrue(dlg.action_btn.isDefault())
+        self.assertIs(dlg.focusWidget(), dlg.action_btn)
         cancel = [b for b in dlg.findChildren(QPushButton) if b.text() == "Cancel"]
         self.assertEqual(len(cancel), 1)
         self.assertFalse(cancel[0].isDefault())
 
     def test_with_nothing_to_apply_enter_closes(self):
         dlg = self.dialog({"within": [], "cross": []})
-        self.assertFalse(dlg._action_btn.isVisible())
+        self.assertFalse(dlg.action_btn.isVisible())
         close = [b for b in dlg.findChildren(QPushButton) if b.text() == "Close"]
         self.assertTrue(close[0].isDefault())
 

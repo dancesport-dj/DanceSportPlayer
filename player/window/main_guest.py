@@ -11,12 +11,13 @@ import logging
 import threading
 import time
 from collections import deque
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from PySide6.QtCore import QObject, Qt, QTimer, Signal
 from PySide6.QtWidgets import QPushButton
 
 from planner import config, i18n
+from planner.settings_defaults import setting
 from planner.terms import dance_name
 from player.window.main_remote import remote_urls
 from shared.remote import guest_server as gs
@@ -33,23 +34,26 @@ else:
 
 log = logging.getLogger("dancesport.gui.guests")
 
-_NOW_MS = 2000
-_FLASH_MS = 500
-_LOG_LINES = 300
-_UP_NEXT = 5  # titles on the guest page's "Up next" tab
+NOW_MS = 2000
+FLASH_MS = 500
+LOG_LINES = 300
+# 📨 Distinct requests the inbox holds: far beyond an evening's real wishes,
+# short of a phone typing new words in a loop.
+INBOX_MAX = 200
+UP_NEXT = 5  # titles on the guest page's "Up next" tab
 
 # The 📨 pill: calm blue, and the orange it flashes to while a request waits unseen.
-_BADGE_STYLE = ("background:%s; color:white; font-weight:bold; "
+BADGE_STYLE = ("background:%s; color:white; font-weight:bold; "
                 "border:none; border-radius:8px; padding:1px 8px; margin:2px 4px;")
-_BADGE_CALM = "#1565c0"
-_BADGE_LIT = "#ff9800"
+BADGE_CALM = "#1565c0"
+BADGE_LIT = "#ff9800"
 
 # How guests reach the page: on this PC's networks only, or through a
 # Cloudflare quick tunnel from anywhere (shared/remote/tunnel.py).
 MODES = ("wifi", "tunnel")
 
 # What each server event reads like in the 📨 window's log.
-_EVENT_TEXT = {
+EVENT_TEXT = {
     "start": "▶ Guest requests open on port %(detail)s",
     "stop": "■ Guest requests closed",
     "page": "%(ip)s opened the page",
@@ -104,24 +108,29 @@ class GuestDesk(QObject):
     fetch_done = Signal(str, str)       # its path, or "" and the error
 
     def __init__(self, window: MainWindowHost):
-        super().__init__()
-        self._win = window
+        # A child of the window: its timers end with it, not tick on into a
+        # deleted 📨 badge.
+        super().__init__(cast(QObject, window))
+        self.win = window
         self.server: gs.GuestServer | None = None
         self.tunnel: tn.Tunnel | None = None
         self.public_url = ""
+        self.fetching = False   # a cloudflared download is running
         self.picked = ""   # the address the 📨 window shows, for the presenter too
         self.inbox: list[dict] = []
-        self.log: deque[str] = deque(maxlen=_LOG_LINES)
+        self.log: deque[str] = deque(maxlen=LOG_LINES)
         self.dialog: GuestDialog | None = None
-        self._songs: dict = {}
-        self._badge: QPushButton | None = None
-        self._timer = QTimer(self)
-        self._timer.setInterval(_NOW_MS)
-        self._timer.timeout.connect(self._publish_now)
-        self._flash = QTimer(self)
-        self._flash.setInterval(_FLASH_MS)
-        self._flash.timeout.connect(self._on_flash)
-        self._lit = False
+        self.songs: dict = {}
+        self.badge: QPushButton | None = None
+        self.timer = QTimer(self)
+        self.timer.setInterval(NOW_MS)
+        self.timer.timeout.connect(self._publish_now)
+        self.flash = QTimer(self)
+        self.flash.setInterval(FLASH_MS)
+        self.flash.timeout.connect(self._on_flash)
+        self.lit = False
+        # 📨 The inbox is full and that was logged; room again clears it.
+        self.full_said = False
         self.arrived.connect(self._on_arrived)
         self.guest_event.connect(self._on_event)
         self.tunnel_url.connect(self._on_tunnel_url)
@@ -132,7 +141,7 @@ class GuestDesk(QObject):
         """What the 📨 window shows: running or not, where, with which code."""
         srv = self.server
         port = srv.port if srv is not None else int(
-            self._win._settings.get("guest_port", gs.DEFAULT_PORT))
+            self.win._settings.get("guest_port", gs.DEFAULT_PORT))
         public = [self.public_url] if self.public_url else []
         return {"running": srv is not None, "port": port,
                 "code": srv.code if srv is not None else "",
@@ -142,15 +151,15 @@ class GuestDesk(QObject):
                 "urls": public + remote_urls(port)}
 
     def mode(self) -> str:
-        mode = self._win._settings.get("guest_mode")
+        mode = self.win._settings.get("guest_mode")
         return mode if mode in MODES else MODES[0]
 
     def set_mode(self, mode: str):
         """Remembered across runs; a running server restarts the new way."""
         if mode not in MODES or mode == self.mode():
             return
-        self._win._settings["guest_mode"] = mode
-        save_settings(self._win._settings)
+        self.win._settings["guest_mode"] = mode
+        save_settings(self.win._settings)
         if self.server is not None:
             self.stop()
             self._start()
@@ -158,12 +167,12 @@ class GuestDesk(QObject):
         self.changed.emit()
 
     def presenter_qr_on(self) -> bool:
-        return bool(self._win._settings.get("guest_qr_presenter", True))
+        return bool(setting(self.win._settings, "guest_qr_presenter"))
 
     def set_presenter_qr(self, on: bool):
         """🖥 The code on the presenter screen, or not: remembered across runs."""
-        self._win._settings["guest_qr_presenter"] = bool(on)
-        save_settings(self._win._settings)
+        self.win._settings["guest_qr_presenter"] = bool(on)
+        save_settings(self.win._settings)
         self.sync_presenter()
 
     def pick_address(self, url: str):
@@ -172,7 +181,7 @@ class GuestDesk(QObject):
             self.picked = url
             self.sync_presenter()
 
-    def presenter_link(self) -> str:
+    def _presenter_link(self) -> str:
         """What the presenter screen's QR code holds; "" for no code."""
         srv = self.server
         if srv is None or not self.presenter_qr_on():
@@ -186,11 +195,11 @@ class GuestDesk(QObject):
 
     def sync_presenter(self):
         """Hand an open presenter screen the code it should show."""
-        screen = getattr(self._win, "_presenter", None)
+        screen = getattr(self.win, "presenter", None)
         if screen is None:
             return
         from player.dialogs.remote_dialog import qr_pixmap
-        link = self.presenter_link()
+        link = self._presenter_link()
         screen.set_guest_qr(qr_pixmap(link, 1) if link else None)  # one pixel per module
 
     def set_running(self, on: bool):
@@ -210,7 +219,7 @@ class GuestDesk(QObject):
     def _start(self):
         srv = gs.GuestServer(
             self.arrived.emit,
-            port=int(self._win._settings.get("guest_port", gs.DEFAULT_PORT)),
+            port=int(self.win._settings.get("guest_port", gs.DEFAULT_PORT)),
             labels={k: i18n.t(v) for k, v in DEFAULT_LABELS.items()},
             on_event=self.guest_event.emit)
         srv.set_catalog(self._catalog())
@@ -221,12 +230,12 @@ class GuestDesk(QObject):
                       "port: %s\n"
                       "error: %s", srv.port, exc)
             self._on_event("failed", "", str(exc))
-            self._win.statusBar().showMessage(
+            self.win.statusBar().showMessage(
                 i18n.t("📨 Guest requests could not start: %s") % exc)
             return
         self.server = srv
         self._publish_now()
-        self._timer.start()
+        self.timer.start()
         if self.mode() == "tunnel":
             self._start_tunnel(srv.port)
 
@@ -267,7 +276,7 @@ class GuestDesk(QObject):
             self.changed.emit()
 
     def stop(self):
-        self._timer.stop()
+        self.timer.stop()
         t, self.tunnel = self.tunnel, None
         self.public_url = ""
         if t is not None:
@@ -278,15 +287,26 @@ class GuestDesk(QObject):
 
     def fetch_cloudflared(self):
         """Download cloudflared into the data folder, off the GUI thread;
-        `fetch_done` tells how it went."""
+        `fetch_done` tells how it went. The 📱 and the 📨 window both fetch
+        through here: while one download runs, a second ask starts none and
+        hears the running one's `fetch_done` (both write the same file)."""
+        if self.fetching:
+            return
+        self.fetching = True
+
         def run():
             try:
                 path = tn.download(config.APP_DIR, progress=self.fetch_progress.emit)
-            except (OSError, ValueError) as exc:
+            # Not only OSError/ValueError: a cut-off response is an
+            # http.client.IncompleteRead, a broken .tgz a tarfile error, and a
+            # fetch that never reports leaves every later ask waiting on it.
+            except Exception as exc:
                 log.warning("🌐 cloudflared download failed\n"
-                            "error: %s", exc)
-                self.fetch_done.emit("", str(exc))
+                            "error: %s", exc, exc_info=True)
+                self.fetching = False
+                self.fetch_done.emit("", str(exc) or type(exc).__name__)
                 return
+            self.fetching = False
             self.fetch_done.emit(str(path), "")
         threading.Thread(target=run, daemon=True, name="cloudflared-download").start()
 
@@ -297,24 +317,24 @@ class GuestDesk(QObject):
 
     def _catalog(self) -> list[tuple[str, str, str, str]]:
         """The library's titles for the guest page, each under its id."""
-        lib = self._win._library.lib
-        self._songs = {song_id(e): e for e in (lib.entries if lib is not None else [])}
+        lib = self.win.library.lib
+        self.songs = {song_id(e): e for e in (lib.entries if lib is not None else [])}
         return [(i, e.title, e.tag_artist or "",
                  dance_name(e.dance, e.other_genre or e.dance
                             or e.tag_genre or ""))
-                for i, e in self._songs.items()]
+                for i, e in self.songs.items()]
 
     def _publish_now(self):
         if self.server is not None:
-            dance, title, *_rest = self._win._presenter_state()
+            dance, title, *_rest = self.win.presenter_state()
             self.server.publish_now({
                 "dance": dance, "title": title,
-                "next": [list(n) for n in self._win._presenter_upcoming(_UP_NEXT)]})
+                "next": [list(n) for n in self.win.presenter_upcoming(UP_NEXT)]})
 
     def _on_event(self, kind: str, guest: str, detail: str):
-        if kind == "request" and detail in self._songs:
-            detail = song_label(self._songs[detail])
-        text = i18n.t(_EVENT_TEXT.get(kind, "%(ip)s %(detail)s")) % {
+        if kind == "request" and detail in self.songs:
+            detail = song_label(self.songs[detail])
+        text = i18n.t(EVENT_TEXT.get(kind, "%(ip)s %(detail)s")) % {
             "ip": guest, "detail": detail}
         line = f"{time.strftime('%H:%M:%S')}  {text}"
         self.log.append(line)
@@ -322,7 +342,7 @@ class GuestDesk(QObject):
 
     def _on_arrived(self, request: dict):
         """One request into the inbox: a title or words asked before count up."""
-        entry = self._songs.get(request.get("song", ""))
+        entry = self.songs.get(request.get("song", ""))
         text = request.get("text", "")
         if entry is None and not text:
             return
@@ -331,6 +351,14 @@ class GuestDesk(QObject):
                      or (text and item.get("text", "").casefold() == text.casefold())),
                     None)
         if same is None:
+            if len(self.inbox) >= INBOX_MAX:
+                # Full: what came first stays, a new wish is turned away.
+                if self.full_said:
+                    return
+                self.full_said = True
+                log.warning("📨 Guest inbox full — request dropped\n"
+                            "held: %d", len(self.inbox))
+                return
             same = {"entry": entry} if entry is not None else {"text": text}
             same["count"] = 0
             self.inbox.append(same)
@@ -340,22 +368,22 @@ class GuestDesk(QObject):
         self.changed.emit()
         if self.dialog is None or not self.dialog.isVisible():
             # Out of sight: the pill flashes until the 📨 window is opened.
-            self._flash.start()
-            show_toast(self._win, (i18n.t("📨 Guest request: %s") % song_label(entry)
+            self.flash.start()
+            show_toast(self.win, (i18n.t("📨 Guest request: %s") % song_label(entry)
                                     if entry is not None
                                     else i18n.t("📨 Guest wish: %s") % text), 4000)
 
     def seen(self):
         """The 📨 window is up: the pill stops flashing."""
-        self._flash.stop()
-        self._lit = False
-        if self._badge is not None:
-            self._badge.setStyleSheet(_BADGE_STYLE % _BADGE_CALM)
+        self.flash.stop()
+        self.lit = False
+        if self.badge is not None:
+            self.badge.setStyleSheet(BADGE_STYLE % BADGE_CALM)
 
     def _on_flash(self):
-        self._lit = not self._lit
-        if self._badge is not None:
-            self._badge.setStyleSheet(_BADGE_STYLE % (_BADGE_LIT if self._lit else _BADGE_CALM))
+        self.lit = not self.lit
+        if self.badge is not None:
+            self.badge.setStyleSheet(BADGE_STYLE % (BADGE_LIT if self.lit else BADGE_CALM))
 
     def take(self, item: dict) -> bool:
         """⭐ A requested title onto the first wishlist, and out of the inbox.
@@ -363,34 +391,35 @@ class GuestDesk(QObject):
         entry = item.get("entry")
         if entry is None:
             return False
-        table = self._win._deckset.wishlists[0]
+        table = self.win._deckset.wishlists[0]
         before = table.rowCount()
-        table._append_entry(entry)
+        table.append_entry(entry)
         self.drop(item)
         added = table.rowCount() > before
-        self._win.statusBar().showMessage(
+        self.win.statusBar().showMessage(
             (i18n.t("⭐ On the wishlist: %s") if added
              else i18n.t("⭐ Already on the wishlist: %s")) % song_label(entry), 4000)
         return added
 
     def drop(self, item: dict):
         self.inbox = [i for i in self.inbox if i is not item]
+        self.full_said = False
         self._sync_badge()
         self.changed.emit()
 
     def _sync_badge(self):
         """📨 A pill at the right of the status bar while guests can ask, or
         while requests wait: how many, and a click opens the window."""
-        badge = self._badge
+        badge = self.badge
         if badge is None:
             badge = QPushButton()
             badge.setToolTip("Guest requests — click for the inbox.")
-            badge.setStyleSheet(_BADGE_STYLE % _BADGE_CALM)
+            badge.setStyleSheet(BADGE_STYLE % BADGE_CALM)
             badge.setCursor(Qt.CursorShape.PointingHandCursor)
             badge.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-            badge.clicked.connect(lambda: self._win.open_guest_window())
-            self._win.statusBar().insertPermanentWidget(0, badge)
-            self._badge = badge
+            badge.clicked.connect(lambda: self.win.open_guest_window())
+            self.win.statusBar().insertPermanentWidget(0, badge)
+            self.badge = badge
         waiting = sum(item["count"] for item in self.inbox)
         badge.setText(f"📨 {waiting}" if waiting else "📨")  # i18n: data — a count
         badge.setVisible(self.server is not None or waiting > 0)
@@ -402,10 +431,10 @@ class GuestMixin(MainWindowHost):
     """📨 Guest requests — off unless switched on in their window."""
 
     def guest_desk(self) -> GuestDesk:
-        desk = getattr(self, "_guests", None)
+        desk = getattr(self, "guests", None)
         if desk is None:
             desk = GuestDesk(self)
-            self._guests = desk
+            self.guests = desk
         return desk
 
     def open_guest_window(self, over=None):
@@ -433,11 +462,11 @@ class GuestMixin(MainWindowHost):
     def _guest_library_changed(self, *_):
         """The library scan landed. The guest catalogue was taken when the
         server started, maybe before the scan was done (3.E)."""
-        desk = getattr(self, "_guests", None)
+        desk = getattr(self, "guests", None)
         if desk is not None:
             desk.refresh_catalog()
 
     def _guest_shutdown(self):
-        desk = getattr(self, "_guests", None)
+        desk = getattr(self, "guests", None)
         if desk is not None:
             desk.stop()

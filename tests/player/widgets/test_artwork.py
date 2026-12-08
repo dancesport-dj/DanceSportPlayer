@@ -127,6 +127,16 @@ class CoverTest(unittest.TestCase):
         # Not the ♪ tile: that one is built from the title, not from a file.
         self.assertNotEqual(pm.toImage(), placeholder(40, "LW1").toImage())
 
+    def test_a_hidpi_screen_gets_the_cover_in_its_own_pixels(self):
+        """REVIEW 2026-12-07: on a 200 % screen the 40 px cover was drawn at
+        40 device pixels and blown up, so it looked blurred."""
+        _png(self.dir / "cover.jpg", "#cc3333")
+        for pm in (cover(self.track, self.m3u, 40, dpr=2.0),
+                   cover(self.track, None, 40, dpr=2.0)):   # the ♪ tile too
+            self.assertEqual((pm.width(), pm.height()), (80, 80))
+            self.assertEqual(pm.devicePixelRatio(), 2.0)
+        self.assertEqual(cover(self.track, self.m3u, 40).width(), 40)
+
     def test_a_track_without_any_cover_still_gets_a_tile(self):
         pm = cover(self.track, None, 40)
         self.assertFalse(pm.isNull())
@@ -180,13 +190,13 @@ class PlayerCardArtworkTest(unittest.TestCase):
 
     def test_the_cover_stays_hidden_until_the_option_is_on(self):
         self.card.set_artwork(self.track)
-        self.assertFalse(self.card._art.isVisible())
-        self.assertTrue(self.card._art.pixmap().isNull())
+        self.assertFalse(self.card.art.isVisible())
+        self.assertTrue(self.card.art.pixmap().isNull())
 
     def test_switching_it_on_shows_the_track_already_playing(self):
         self.card.set_artwork(self.track)
         self.card.set_artwork_enabled(True)
-        self.assertFalse(self.card._art.pixmap().isNull())
+        self.assertFalse(self.card.art.pixmap().isNull())
 
     def test_the_playlist_picture_reaches_the_card(self):
         _png(self.dir / "cover.jpg", "#118844")
@@ -194,14 +204,14 @@ class PlayerCardArtworkTest(unittest.TestCase):
         m3u.write_text("#EXTM3U\n", encoding="utf-8")
         self.card.set_artwork_enabled(True)
         self.card.set_artwork(self.track, m3u)
-        self.assertEqual(self.card._art.pixmap().toImage(),
-                         cover(self.track, m3u, self.card._art.width()).toImage())
+        self.assertEqual(self.card.art.pixmap().toImage(),
+                         cover(self.track, m3u, self.card.art.width()).toImage())
 
     def test_stopping_clears_the_cover(self):
         self.card.set_artwork_enabled(True)
         self.card.set_artwork(self.track)
         self.card.set_artwork(None)
-        self.assertTrue(self.card._art.pixmap().isNull())
+        self.assertTrue(self.card.art.pixmap().isNull())
 
 
 if __name__ == "__main__":

@@ -42,7 +42,7 @@ class LibraryFillSignalsTest(unittest.TestCase):
         self.lb = LibraryBrowser()
         self.addCleanup(reap_widget, self.lb)
         self.seen = []
-        self.lb._table.model().dataChanged.connect(
+        self.lb.table.model().dataChanged.connect(
             lambda tl, br, *_a: self.seen.append((tl.row(), br.row())))
 
     def entries(self, n: int) -> list:
@@ -69,7 +69,7 @@ class LibraryFillSignalsTest(unittest.TestCase):
     def test_the_rows_are_all_there_afterwards(self):
         """Quiet is worthless if the pane comes out blank."""
         self.lb._populate(self.entries(40))
-        t = self.lb._table
+        t = self.lb.table
         self.assertEqual(t.rowCount(), 40)
         self.assertEqual(t.item(0, 3).text(), "Track 0")
         self.assertEqual(t.item(39, 3).text(), "Track 39")
@@ -79,7 +79,7 @@ class LibraryFillSignalsTest(unittest.TestCase):
     def test_sorting_still_reads_the_rows_it_was_not_told_about(self):
         """The rows were written while the model was quiet."""
         self.lb._populate(self.entries(30))
-        t = self.lb._table
+        t = self.lb.table
         t.horizontalHeader().setSortIndicator(3, Qt.SortOrder.AscendingOrder)
         self.assertEqual(t.item(0, 3).text(), "Track 0")
         self.assertEqual(t.item(1, 3).text(), "Track 1")

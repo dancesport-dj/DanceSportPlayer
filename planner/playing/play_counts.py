@@ -14,57 +14,69 @@ the music rights society — stays as it is.
 import contextlib
 import datetime as dt
 
-from planner.music.db import _db
+from planner.music.db import db
 from planner.playlist.planned import path_key
 
 DAY = dt.timedelta(hours=24)
-_RESET_KEY = "play_counts_reset"
+RESET_KEY = "play_counts_reset"
 
-_plays: dict[str, list[dt.datetime]] = {}   # path key → when it was heard
+plays: dict[str, list[dt.datetime]] = {}   # path key → when it was heard
 
 def clear() -> None:
     """Forget every count (the window starting over, or a test)."""
-    _plays.clear()
+    plays.clear()
 
 
 def load(now: dt.datetime | None = None) -> None:
     """Read the last day's plays from the log, since the last reset."""
     clear()
     now = now or dt.datetime.now()
-    row = _db().execute("SELECT value FROM app_meta WHERE key = ?",
-                        (_RESET_KEY,)).fetchone()
+    row = db().execute("SELECT value FROM app_meta WHERE key = ?",
+                        (RESET_KEY,)).fetchone()
     since = now - DAY
     if row:
         with contextlib.suppress(TypeError, ValueError):
             since = max(since, dt.datetime.fromisoformat(row[0]).replace(tzinfo=None))
-    for raw, path in _db().execute(
+    for raw, path in db().execute(
             "SELECT started_at, path FROM play_log WHERE started_at >= ?",
             (since.replace(microsecond=0).isoformat(),)):
         try:      # one bad row must not leave the counts empty
             when = dt.datetime.fromisoformat(raw).replace(tzinfo=None)
         except (TypeError, ValueError):
             continue
-        _plays.setdefault(path_key(path), []).append(when)
+        plays.setdefault(path_key(path), []).append(when)
 
 
 def count(path, now: dt.datetime | None = None) -> int:
     since = (now or dt.datetime.now()) - DAY
-    return sum(1 for when in _plays.get(path_key(path), ()) if when >= since)
+    return sum(1 for when in plays.get(path_key(path), ()) if when >= since)
+
+
+def counts(now: dt.datetime | None = None) -> dict[str, int]:
+    """Every title that counts today, by path key: what a list compares with
+    what it shows, to rewrite only the cells that changed."""
+    since = (now or dt.datetime.now()) - DAY
+    out = {}
+    for key, times in plays.items():
+        n = sum(1 for when in times if when >= since)
+        if n:
+            out[key] = n
+    return out
 
 
 def any_counted(now: dt.datetime | None = None) -> bool:
     since = (now or dt.datetime.now()) - DAY
-    return any(when >= since for times in _plays.values() for when in times)
+    return any(when >= since for times in plays.values() for when in times)
 
 
 def bump(path, now: dt.datetime | None = None) -> None:
     """One more play of `path`, heard `now`."""
-    _plays.setdefault(path_key(path), []).append(now or dt.datetime.now())
+    plays.setdefault(path_key(path), []).append(now or dt.datetime.now())
 
 
 def reset(now: dt.datetime | None = None) -> None:
     """Every counter back to zero, from `now` on."""
     clear()
     stamp = (now or dt.datetime.now()).replace(microsecond=0).isoformat()
-    _db().execute("INSERT OR REPLACE INTO app_meta (key, value) VALUES (?, ?)",
-                  (_RESET_KEY, stamp))
+    db().execute("INSERT OR REPLACE INTO app_meta (key, value) VALUES (?, ?)",
+                  (RESET_KEY, stamp))

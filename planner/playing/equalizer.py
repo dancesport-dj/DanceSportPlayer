@@ -23,19 +23,20 @@ import math
 
 SOURCES = ("music", "announcer", "cue")
 MAX_GAIN_DB = 12.0
-_BUTTERWORTH_Q = round(1 / math.sqrt(2), 3)
+GAIN_STEP_DB = 0.5     # a gain slider's step, and a controller knob's
+BUTTERWORTH_Q = round(1 / math.sqrt(2), 3)
 
 # (kind, freq Hz, q, on) per band and source; every gain starts at 0 (flat).
-_DEFAULT_BANDS = {
-    "music": (("lowcut", 30, _BUTTERWORTH_Q, True), ("lowshelf", 100, 0.707, True),
+DEFAULT_BANDS = {
+    "music": (("lowcut", 30, BUTTERWORTH_Q, True), ("lowshelf", 100, 0.707, True),
               ("peak", 250, 1.0, True), ("peak", 2500, 1.0, True),
               ("highshelf", 10000, 0.707, True)),
     # The announcement clips already carry a baked speech EQ (tools/audio/
     # announce_eq.py): this only adapts them to the room. No low shelf for a voice.
-    "announcer": (("lowcut", 100, _BUTTERWORTH_Q, True), ("lowshelf", 100, 0.707, False),
+    "announcer": (("lowcut", 100, BUTTERWORTH_Q, True), ("lowshelf", 100, 0.707, False),
                   ("peak", 250, 1.0, True), ("peak", 3000, 1.0, True),
                   ("highshelf", 8000, 0.707, True)),
-    "cue": (("lowcut", 30, _BUTTERWORTH_Q, True), ("lowshelf", 100, 0.707, True),
+    "cue": (("lowcut", 30, BUTTERWORTH_Q, True), ("lowshelf", 100, 0.707, True),
             ("peak", 250, 1.0, True), ("peak", 2500, 1.0, True),
             ("highshelf", 10000, 0.707, True)),
 }
@@ -67,7 +68,7 @@ PITCH_OK_KEY = "eq_pitch_ok"
 def _num(value, default: float, lo: float, hi: float) -> float:
     try:
         x = float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return default
     return default if not math.isfinite(x) else max(lo, min(hi, x))
 
@@ -76,7 +77,7 @@ def default_eq(source: str) -> dict:
     """A source's EQ as it starts: off, flat."""
     return {"on": False, "bypass": False, "advanced": False, "preset": "flat",
             "bands": [{"kind": kind, "freq": float(freq), "gain": 0.0, "q": q, "on": on}
-                      for kind, freq, q, on in _DEFAULT_BANDS[source]]}
+                      for kind, freq, q, on in DEFAULT_BANDS[source]]}
 
 
 def eq_of(settings: dict, source: str) -> dict:
@@ -151,6 +152,14 @@ def apply_preset(cfg: dict, name: str, settings: dict) -> dict:
     out = {**cfg, "preset": name, "bands": [dict(b) for b in cfg["bands"]]}
     for band, gain in zip(out["bands"][1:], gains, strict=True):
         band["gain"] = float(gain)
+    return out
+
+
+def with_gain(cfg: dict, band: int, gain: float) -> dict:
+    """`cfg` with band `band`'s gain set, clamped to ±MAX_GAIN_DB. The gains
+    are the operator's own then, so no preset is named any more."""
+    out = {**cfg, "preset": "", "bands": [dict(b) for b in cfg["bands"]]}
+    out["bands"][band]["gain"] = max(-MAX_GAIN_DB, min(MAX_GAIN_DB, float(gain)))
     return out
 
 

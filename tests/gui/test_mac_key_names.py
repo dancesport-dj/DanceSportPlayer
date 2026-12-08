@@ -49,7 +49,7 @@ class FindMenuKeyNameTest(ContextMenuDispatchTest):
 
     def find_entry(self):
         t = self._warmup()
-        entries, _ = self._open(t, t._row_meta.song_rows()[0])
+        entries, _ = self._open(t, t.row_meta.song_rows()[0])
         return next(text for text, _on in entries if text.startswith("🔍"))
 
     def test_the_menu_names_cmd_on_a_mac(self):

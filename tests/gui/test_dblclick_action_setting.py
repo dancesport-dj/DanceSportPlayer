@@ -49,7 +49,7 @@ class SoundTabTest(unittest.TestCase):
         self.assertEqual(self._dlg({}).values()["dblclick_action"], "nothing")
 
     def test_it_offers_the_three_choices(self):
-        combo = self._dlg({})._dblclick_combo
+        combo = self._dlg({}).dblclick_combo
         self.assertEqual([combo.itemData(i) for i in range(combo.count())],
                          ["nothing", "external", "tags"])
         self.assertEqual(combo.itemText(2), "Edit tags")
@@ -65,39 +65,39 @@ class SoundTabTest(unittest.TestCase):
         tabs = dlg.findChild(QTabWidget)
         tabs.setCurrentIndex(tabs.indexOf(
             next(tabs.widget(i) for i in range(tabs.count())
-                 if tabs.widget(i).isAncestorOf(dlg._dblclick_combo))))
+                 if tabs.widget(i).isAncestorOf(dlg.dblclick_combo))))
         dlg.show()
         self.app.processEvents()
 
         def y(w):
             return w.mapTo(dlg, QPoint(0, 0)).y()
 
-        self.assertGreater(y(dlg._dblclick_combo), y(dlg._player_layout_combo))
-        self.assertGreater(y(dlg._dblclick_note), y(dlg._dblclick_combo))
-        for text in (dlg._dblclick_head.text(), dlg._dblclick_note.text()):
+        self.assertGreater(y(dlg.dblclick_combo), y(dlg.player_layout_combo))
+        self.assertGreater(y(dlg.dblclick_note), y(dlg.dblclick_combo))
+        for text in (dlg.dblclick_head.text(), dlg.dblclick_note.text()):
             with self.subTest(text=text):
                 self.assertIn(text, CATALOG)
 
     def test_a_stored_choice_is_shown_and_saved(self):
         dlg = self._dlg({"dblclick_action": "tags"})
-        self.assertEqual(dlg._dblclick_combo.currentData(), "tags")
-        dlg._dblclick_combo.setCurrentIndex(dlg._dblclick_combo.findData("external"))
+        self.assertEqual(dlg.dblclick_combo.currentData(), "tags")
+        dlg.dblclick_combo.setCurrentIndex(dlg.dblclick_combo.findData("external"))
         self.assertEqual(dlg.values()["dblclick_action"], "external")
 
     def test_the_default_settings_have_nothing(self):
         from gui.dialogs import load_settings
-        with mock.patch("gui.dialogs.SETTINGS.read", return_value=None):
+        with mock.patch("shared.stores.SETTINGS.read", return_value=None):
             self.assertEqual(load_settings()["dblclick_action"], "nothing")
 
     def test_the_old_switch_on_becomes_external(self):
         from gui.dialogs import load_settings
-        with mock.patch("gui.dialogs.SETTINGS.read",
+        with mock.patch("shared.stores.SETTINGS.read",
                         return_value={"dblclick_external": True}):
             self.assertEqual(load_settings()["dblclick_action"], "external")
 
     def test_a_choice_wins_over_the_old_switch(self):
         from gui.dialogs import load_settings
-        with mock.patch("gui.dialogs.SETTINGS.read", return_value={
+        with mock.patch("shared.stores.SETTINGS.read", return_value={
                 "dblclick_external": True, "dblclick_action": "tags"}):
             self.assertEqual(load_settings()["dblclick_action"], "tags")
 
@@ -105,7 +105,7 @@ class SoundTabTest(unittest.TestCase):
         from gui.dialogs import load_settings
         for old in ("mp3", "db"):
             with self.subTest(old=old), mock.patch(
-                    "gui.dialogs.SETTINGS.read", return_value={"dblclick_action": old}):
+                    "shared.stores.SETTINGS.read", return_value={"dblclick_action": old}):
                 self.assertEqual(load_settings()["dblclick_action"], "tags")
 
     def test_an_unknown_choice_does_nothing(self):
@@ -126,7 +126,7 @@ class LibraryBrowserTest(unittest.TestCase):
         self.opened, self.edited = [], []
         self.browser._open_external = self.opened.append
         self.browser._edit_tags = lambda paths, focus=None: self.edited.append((paths, focus))
-        self.browser._row_path = lambda _row: Path(r"C:\music\a.mp3")
+        self.browser.row_path = lambda _row: Path(r"C:\music\a.mp3")
 
     def test_nothing_leaves_the_file_alone(self):
         _action(self, "nothing")
@@ -145,7 +145,7 @@ class LibraryBrowserTest(unittest.TestCase):
         self.assertEqual(self.opened, [])
 
     def test_the_editor_is_told_which_column_was_double_clicked(self):
-        from gui.library_browser import LIB_COL_CUSTOM, LIB_COL_LEN, LIB_COL_TITLE
+        from gui.library_columns import LIB_COL_CUSTOM, LIB_COL_LEN, LIB_COL_TITLE
         _action(self, "tags")
         for col in (LIB_COL_TITLE, 2, LIB_COL_CUSTOM, LIB_COL_LEN):
             self.browser._on_double_click(0, col)
@@ -167,7 +167,7 @@ class TournamentTreeTest(unittest.TestCase):
         self.entry = MusicEntry(path=self.path, title="a", dance="LW")
         self.pane = gt.TournamentTree(JsonStore.at(str(d / "t.json")))
         self.addCleanup(reap_widget, self.pane)
-        self.pane._row_path = lambda _row: str(self.path)
+        self.pane.row_path = lambda _row: str(self.path)
         self.pane._entry_for = lambda _p: self.entry
         self.edited = []
         # Without a parent the pane is its own window().
@@ -216,7 +216,7 @@ class WindowTest(unittest.TestCase):
     def setUp(self):
         _action(self, "nothing")
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()   # closeEvent blocks a plain close()
+        self.win.loading_dlg.accept()   # closeEvent blocks a plain close()
         self.addCleanup(reap_widget, self.win)
 
     def test_the_window_starts_as_the_setting_says(self):
@@ -243,7 +243,7 @@ class WindowTest(unittest.TestCase):
                 pass
 
         with mock.patch("gui.window.main_global.SettingsDialog", Dlg), \
-                mock.patch("gui.window.main_global.save_settings"):
+                mock.patch("gui.window.main_global.save_settings_now"):
             self.win._open_settings()
         self.assertEqual(common.dblclick_action(), "external")
         self.assertTrue(common.dblclick_opens_external())

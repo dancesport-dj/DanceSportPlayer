@@ -35,7 +35,7 @@ from tests.qt_test_support import reap_widget
 def _type(label, text):
     """Double-click the readout, type `text`, press Enter."""
     label.double_clicked.emit()
-    label._edit.setText(text)
+    label.edit.setText(text)
     label._commit()
 
 
@@ -55,27 +55,27 @@ class MainVolumeTypingTest(_QtCase):
         self.addCleanup(reap_widget, self.w)
 
     def test_a_typed_volume_moves_the_slider_and_the_music(self):
-        _type(self.w._vol_lbl, "72")
-        self.assertEqual(self.w._vol.value(), 72)
+        _type(self.w.vol_lbl, "72")
+        self.assertEqual(self.w.vol.value(), 72)
         self.assertEqual(self.set, [0.72])
-        self.assertEqual(self.w._vol_lbl.text(), "72%")
+        self.assertEqual(self.w.vol_lbl.text(), "72%")
 
     def test_the_field_starts_from_the_bare_number(self):
-        self.w._vol_lbl.double_clicked.emit()
-        self.assertEqual(self.w._vol_lbl._edit.text(), "50")
+        self.w.vol_lbl.double_clicked.emit()
+        self.assertEqual(self.w.vol_lbl.edit.text(), "50")
 
     def test_the_unit_may_be_typed_along(self):
-        _type(self.w._vol_lbl, "35 %")
-        self.assertEqual(self.w._vol.value(), 35)
+        _type(self.w.vol_lbl, "35 %")
+        self.assertEqual(self.w.vol.value(), 35)
 
     def test_nonsense_leaves_the_volume_alone(self):
-        _type(self.w._vol_lbl, "loud")
-        self.assertEqual(self.w._vol.value(), 50)
+        _type(self.w.vol_lbl, "loud")
+        self.assertEqual(self.w.vol.value(), 50)
         self.assertEqual(self.set, [])
 
     def test_too_much_is_clamped_to_full(self):
-        _type(self.w._vol_lbl, "250")
-        self.assertEqual(self.w._vol.value(), 100)
+        _type(self.w.vol_lbl, "250")
+        self.assertEqual(self.w.vol.value(), 100)
 
 
 class CartwallLevelTypingTest(_QtCase):
@@ -87,14 +87,14 @@ class CartwallLevelTypingTest(_QtCase):
         self.w.levelChanged.connect(self.got.append)
 
     def test_a_typed_level_moves_the_wall(self):
-        _type(self.w._level_lbl, "40")
+        _type(self.w.level_lbl, "40")
         self.assertEqual(self.w._level.value(), 40)
         self.assertEqual(self.got, [0.4])
-        self.assertEqual(self.w._level_lbl.text(), "40 %")
+        self.assertEqual(self.w.level_lbl.text(), "40 %")
 
     def test_a_level_set_elsewhere_still_shows(self):
         self.w.set_level(0.25)
-        self.assertEqual(self.w._level_lbl.text(), "25 %")
+        self.assertEqual(self.w.level_lbl.text(), "25 %")
         self.assertEqual(self.got, [])
 
 
@@ -108,31 +108,31 @@ class VolumeStepButtonsTest(_QtCase):
         self.addCleanup(reap_widget, self.w)
 
     def test_plus_and_minus_step_the_volume(self):
-        self.w._vol_up_btn.click()
-        self.assertEqual(self.w._vol.value(), 50 + VOL_STEP)
-        self.w._vol_down_btn.click()
-        self.w._vol_down_btn.click()
-        self.assertEqual(self.w._vol.value(), 50 - VOL_STEP)
+        self.w.vol_up_btn.click()
+        self.assertEqual(self.w.vol.value(), 50 + VOL_STEP)
+        self.w.vol_down_btn.click()
+        self.w.vol_down_btn.click()
+        self.assertEqual(self.w.vol.value(), 50 - VOL_STEP)
         self.assertEqual(len(self.set), 3)
 
     def test_they_stop_at_the_ends(self):
-        self.w._vol.setValue(100)
-        self.w._vol_up_btn.click()
-        self.assertEqual(self.w._vol.value(), 100)
-        self.w._vol.setValue(0)
-        self.w._vol_down_btn.click()
-        self.assertEqual(self.w._vol.value(), 0)
+        self.w.vol.setValue(100)
+        self.w.vol_up_btn.click()
+        self.assertEqual(self.w.vol.value(), 100)
+        self.w.vol.setValue(0)
+        self.w.vol_down_btn.click()
+        self.assertEqual(self.w.vol.value(), 0)
 
     def test_held_they_glide(self):
-        self.assertTrue(self.w._vol_up_btn.autoRepeat())
-        self.assertTrue(self.w._vol_down_btn.autoRepeat())
+        self.assertTrue(self.w.vol_up_btn.autoRepeat())
+        self.assertTrue(self.w.vol_down_btn.autoRepeat())
 
     def test_the_setting_hides_them(self):
         self.w.set_vol_buttons_shown(False)
-        self.assertTrue(self.w._vol_up_btn.isHidden())
-        self.assertTrue(self.w._vol_down_btn.isHidden())
+        self.assertTrue(self.w.vol_up_btn.isHidden())
+        self.assertTrue(self.w.vol_down_btn.isHidden())
         self.w.set_vol_buttons_shown(True)
-        self.assertFalse(self.w._vol_up_btn.isHidden())
+        self.assertFalse(self.w.vol_up_btn.isHidden())
 
 
 class PanicButtonPlaceTest(_QtCase):
@@ -144,33 +144,33 @@ class PanicButtonPlaceTest(_QtCase):
         self.addCleanup(reap_widget, self.w)
 
     def row_of(self, btn):
-        for box in (self.w._aux_box, self.w._vol_box):
+        for box in (self.w.aux_box, self.w.vol_box):
             if box.layout().indexOf(btn) >= 0:
                 return box
         return None
 
     def test_with_the_buttons_it_sits_right_of_the_fade(self):
         self.w.set_vol_buttons_shown(True)
-        aux = self.w._aux_box.layout()
-        self.assertIs(self.row_of(self.w._panic_btn), self.w._aux_box)
-        self.assertEqual(aux.indexOf(self.w._panic_btn),
-                         aux.indexOf(self.w._fade_btn) + 1)
+        aux = self.w.aux_box.layout()
+        self.assertIs(self.row_of(self.w.panic_btn), self.w.aux_box)
+        self.assertEqual(aux.indexOf(self.w.panic_btn),
+                         aux.indexOf(self.w.fade_btn) + 1)
 
     def test_without_them_it_stays_in_the_volume_row(self):
         self.w.set_vol_buttons_shown(True)
         self.w.set_vol_buttons_shown(False)
-        self.assertIs(self.row_of(self.w._panic_btn), self.w._vol_box)
-        self.assertEqual(self.w._vol_box.layout().indexOf(self.w._panic_btn), 0)
-        self.assertFalse(self.w._panic_btn.isHidden())
+        self.assertIs(self.row_of(self.w.panic_btn), self.w.vol_box)
+        self.assertEqual(self.w.vol_box.layout().indexOf(self.w.panic_btn), 0)
+        self.assertFalse(self.w.panic_btn.isHidden())
 
     def test_up_there_it_shows_with_the_fade_only_while_a_title_plays(self):
         self.w.set_vol_buttons_shown(True)
-        self.assertTrue(self.w._panic_btn.isHidden())
+        self.assertTrue(self.w.panic_btn.isHidden())
         self.w.set_now("Rumba")
-        self.assertFalse(self.w._panic_btn.isHidden())
-        self.assertFalse(self.w._fade_btn.isHidden())
+        self.assertFalse(self.w.panic_btn.isHidden())
+        self.assertFalse(self.w.fade_btn.isHidden())
         self.w.set_now("")
-        self.assertTrue(self.w._panic_btn.isHidden())
+        self.assertTrue(self.w.panic_btn.isHidden())
 
 
 class CartwallStepButtonsTest(_QtCase):
@@ -185,23 +185,23 @@ class CartwallStepButtonsTest(_QtCase):
         self.w.set_level(0.5)
 
     def test_plus_and_minus_step_the_wall(self):
-        self.w._level_up_btn.click()
+        self.w.level_up_btn.click()
         self.assertEqual(self.w._level.value(), 50 + VOL_STEP)
-        self.w._level_down_btn.click()
-        self.w._level_down_btn.click()
+        self.w.level_down_btn.click()
+        self.w.level_down_btn.click()
         self.assertEqual(self.w._level.value(), 50 - VOL_STEP)
         self.assertEqual(len(self.got), 3)
 
     def test_held_they_glide(self):
-        self.assertTrue(self.w._level_up_btn.autoRepeat())
-        self.assertTrue(self.w._level_down_btn.autoRepeat())
+        self.assertTrue(self.w.level_up_btn.autoRepeat())
+        self.assertTrue(self.w.level_down_btn.autoRepeat())
 
     def test_the_setting_hides_them(self):
         self.w.set_vol_buttons_shown(False)
-        self.assertTrue(self.w._level_up_btn.isHidden())
-        self.assertTrue(self.w._level_down_btn.isHidden())
+        self.assertTrue(self.w.level_up_btn.isHidden())
+        self.assertTrue(self.w.level_down_btn.isHidden())
         self.w.set_vol_buttons_shown(True)
-        self.assertFalse(self.w._level_up_btn.isHidden())
+        self.assertFalse(self.w.level_up_btn.isHidden())
 
 
 class CartwallMuteTest(_QtCase):
@@ -218,33 +218,33 @@ class CartwallMuteTest(_QtCase):
         self.w.set_level(0.6)
 
     def test_a_click_mutes_and_the_next_brings_it_back(self):
-        self.w._mute_btn.click()
-        self.assertTrue(self.w.is_muted())
-        self.assertEqual(self.w._mute_btn.text(), "🔇")
-        self.assertEqual(self.w._level_lbl.text(), "mute")
-        self.w._mute_btn.click()
-        self.assertFalse(self.w.is_muted())
-        self.assertEqual(self.w._mute_btn.text(), "🔊")
-        self.assertEqual(self.w._level_lbl.text(), "60 %")
+        self.w.mute_btn.click()
+        self.assertTrue(self.w._muted)
+        self.assertEqual(self.w.mute_btn.text(), "🔇")
+        self.assertEqual(self.w.level_lbl.text(), "mute")
+        self.w.mute_btn.click()
+        self.assertFalse(self.w._muted)
+        self.assertEqual(self.w.mute_btn.text(), "🔊")
+        self.assertEqual(self.w.level_lbl.text(), "60 %")
         self.assertEqual(self.muted, [True, False])
 
     def test_the_fader_keeps_its_level(self):
         """The saved cartwall_volume comes from the fader: a mute must not
         send 0 down that path."""
-        self.w._mute_btn.click()
+        self.w.mute_btn.click()
         self.assertEqual(self.w._level.value(), 60)
         self.assertEqual(self.levels, [])
 
     def test_the_readout_is_red_while_muted(self):
-        self.w._mute_btn.click()
-        self.assertIn("#d9534f", self.w._level_lbl.styleSheet())
-        self.w._mute_btn.click()
-        self.assertNotIn("#d9534f", self.w._level_lbl.styleSheet())
+        self.w.mute_btn.click()
+        self.assertIn("#d9534f", self.w.level_lbl.styleSheet())
+        self.w.mute_btn.click()
+        self.assertNotIn("#d9534f", self.w.level_lbl.styleSheet())
 
     def test_a_level_set_elsewhere_keeps_the_mute_shown(self):
-        self.w._mute_btn.click()
+        self.w.mute_btn.click()
         self.w.set_level(0.3)
-        self.assertEqual(self.w._level_lbl.text(), "mute")
+        self.assertEqual(self.w.level_lbl.text(), "mute")
 
 
 class CartMuteMixTest(unittest.TestCase):
@@ -280,7 +280,7 @@ class VolumeStepWindowTest(unittest.TestCase):
         wall = []
         win = SimpleNamespace(
             _big_player=SimpleNamespace(set_vol_buttons_shown=seen.append),
-            _cartwall=SimpleNamespace(set_vol_buttons_shown=wall.append))
+            cartwall=SimpleNamespace(set_vol_buttons_shown=wall.append))
         PlayerControlMixin._set_vol_buttons_shown(win, True)
         PlayerControlMixin._set_vol_buttons_shown(win, False)
         self.assertEqual(seen, [True, False])
@@ -289,7 +289,7 @@ class VolumeStepWindowTest(unittest.TestCase):
     def test_no_card_no_harm(self):
         PlayerControlMixin._set_vol_buttons_shown(SimpleNamespace(_big_player=None), True)
         PlayerControlMixin._set_vol_buttons_shown(
-            SimpleNamespace(_big_player=None, _cartwall=None), True)
+            SimpleNamespace(_big_player=None, cartwall=None), True)
 
 
 class VolumeStepDialogTest(_QtCase):
@@ -301,12 +301,12 @@ class VolumeStepDialogTest(_QtCase):
 
     def test_on_by_default(self):
         dlg = self.dialog({})
-        self.assertTrue(dlg._vol_buttons_chk.isChecked())
+        self.assertTrue(dlg.vol_buttons_chk.isChecked())
         self.assertIs(dlg.values()["vol_buttons"], True)
 
     def test_switched_off_is_saved(self):
         dlg = self.dialog({"vol_buttons": False})
-        self.assertFalse(dlg._vol_buttons_chk.isChecked())
+        self.assertFalse(dlg.vol_buttons_chk.isChecked())
         self.assertIs(dlg.values()["vol_buttons"], False)
 
 

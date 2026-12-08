@@ -21,7 +21,6 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import (
     QDialog,
-    QMessageBox,
 )
 
 from gui.common import (
@@ -35,6 +34,8 @@ from gui.dialogs import (  # auto-resolved
 from gui.print_sheet import deck_print_html
 from planner import i18n
 from planner.config import OUTPUT_DIR, replacing_file
+from planner.playlist.playlist_text import PLAYLIST_SUFFIXES
+from shared import ask
 
 if TYPE_CHECKING:
     from gui.window.hosts import MainWindowHost
@@ -57,7 +58,7 @@ class PrintMixin(MainWindowHost):
         mode = dlg.mode()
         if mode == "all":
             decks = [(self.deck(t).name or "Playlist",
-                      t._row_meta.songs())
+                      t.row_meta.songs())
                      for t in self._visible_deck_tables()]
             decks = [(n, ms) for n, ms in decks if ms]
             default_name = "Playlists"
@@ -66,13 +67,13 @@ class PrintMixin(MainWindowHost):
             default_name = "Dropped"
         else:
             table = self._deckset.table
-            metas = table._row_meta.songs()
+            metas = table.row_meta.songs()
             decks = [(self.deck(table).name or "Playlist", metas)] if metas else []
             default_name = self.deck(table).name or "Playlist"
 
         if not decks:
-            QMessageBox.information(self, "Print playlist",
-                                    "Nothing to print — no songs found.")
+            ask.inform(self, "Print playlist",
+                       "Nothing to print — no songs found.")
             return
 
         parts: list[str] = []
@@ -89,13 +90,13 @@ class PrintMixin(MainWindowHost):
         per dropped .m3u (its tracks in file order), plus a 'Dropped files' section for
         any raw audio. Metas are flat (no round/heat) so the print loop renders them as
         a single table."""
-        if not self._library.lib or self._library.cache is None:
+        if not self.library.lib or self.library.cache is None:
             return []
         decks: list[tuple] = []
         loose: list[Row] = []
         for p in paths:
             p = Path(p)
-            if p.suffix.lower() in (".m3u", ".m3u8"):
+            if p.suffix.lower() in PLAYLIST_SUFFIXES:
                 metas = [Row(entry=e, dance=getattr(e, "dance", ""))
                          for e in (self._external_entry(t)
                                    for t in self._m3u_track_paths(p)) if e]
@@ -110,8 +111,8 @@ class PrintMixin(MainWindowHost):
         return decks
 
     def _external_entry(self, path: Path):
-        lib = self._library.lib
-        return lib.entry_for(path, self._library.cache) if lib is not None else None
+        lib = self.library.lib
+        return lib.entry_for(path, self.library.cache) if lib is not None else None
 
     def _write_print_pdf(self, parts: list, name: str):
         target = OUTPUT_DIR / (f"{time.strftime('%Y-%m-%d')}_"
@@ -140,14 +141,12 @@ class PrintMixin(MainWindowHost):
                 doc.print_(writer)
                 del writer   # closes the file before it is swapped in
         except Exception as exc:
-            QMessageBox.critical(self, "Print playlist",
-                                 i18n.t("Could not write the PDF:\n%s") % exc)
+            ask.error(self, "Print playlist",
+                      i18n.t("Could not write the PDF:\n%s") % exc)
             return
         self.statusBar().showMessage(i18n.t("🖨 Playlist saved — %s") % target.name)
-        if QMessageBox.question(
-                self, "Print playlist",
-                i18n.t("Playlist saved as\n%s\n\nOpen it now?") % target.name
-        ) == QMessageBox.StandardButton.Yes:
+        if ask.confirm(self, "Print playlist",
+                i18n.t("Playlist saved as\n%s\n\nOpen it now?") % target.name):
             # The shared helper, not os.startfile: off Windows that attribute
             # does not exist at all and the AttributeError would sail straight
             # past an `except OSError`.

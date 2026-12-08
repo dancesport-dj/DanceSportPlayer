@@ -85,9 +85,9 @@ class ModeComboTest(unittest.TestCase):
         the Theme/Favorites panels would simply never toggle again."""
         panel = self.panel("de")
         panel.apply_config(mode="Favorites")
-        self.assertTrue(panel._comp.isVisibleTo(panel))
+        self.assertTrue(panel.comp.isVisibleTo(panel))
         panel.apply_config(mode="Theme")
-        self.assertFalse(panel._comp.isVisibleTo(panel))
+        self.assertFalse(panel.comp.isVisibleTo(panel))
 
 
 if __name__ == "__main__":

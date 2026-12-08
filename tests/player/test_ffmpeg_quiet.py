@@ -22,9 +22,9 @@ from pathlib import Path
 
 from tests.gui.monkey_support import _silent_mp3
 
-_REPO = Path(__file__).resolve().parents[2]
+REPO = Path(__file__).resolve().parents[2]
 
-_CHILD = r"""
+CHILD = r"""
 import sys
 from PySide6.QtCore import QEventLoop, QTimer, QUrl
 from PySide6.QtMultimedia import QMediaPlayer
@@ -60,8 +60,8 @@ class FfmpegQuietTest(unittest.TestCase):
         _silent_mp3(track, 5)
         env = dict(os.environ, QT_QPA_PLATFORM="offscreen",
                    DANCEPLAYLIST_DATA_DIR=str(tmp))
-        proc = subprocess.run([sys.executable, "-c", _CHILD, str(track)],
-                              cwd=_REPO, env=env, capture_output=True, timeout=60)
+        proc = subprocess.run([sys.executable, "-c", CHILD, str(track)],
+                              cwd=REPO, env=env, capture_output=True, timeout=60)
         status, position = proc.stdout.split()
         self.assertEqual(status, b"LoadedMedia", proc.stderr)
         self.assertGreater(int(position), 0, "the track never played")

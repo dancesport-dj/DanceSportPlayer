@@ -33,12 +33,14 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_analyze_i18n_"))
 
+from PySide6.QtCore import QThread
 from PySide6.QtWidgets import QApplication, QWidget
 
 from gui.window import main_analyze as man
+from gui.window.main_allcache import AllCacheMixin
 from planner import i18n
 from planner.models import MusicEntry
-from tests.qt_test_support import reap_widget
+from tests.qt_test_support import reap_widget, route_boxes
 
 
 def _entry(name, dance="SA"):
@@ -79,7 +81,7 @@ class _Instance:
     it needs a checkbox in it. Same recording, one object further along."""
 
     def __init__(self, owner):
-        self._owner = owner
+        self.owner = owner
         self._title = ""
 
     def setWindowTitle(self, title):
@@ -89,7 +91,7 @@ class _Instance:
         pass
 
     def setText(self, text):
-        self._owner.shown.append(("question", self._title, text))
+        self.owner.shown.append(("question", self._title, text))
 
     def setCheckBox(self, box):
         self.checkbox = box
@@ -168,12 +170,19 @@ class _Bar:
 
 
 class _Cache:
-    """Nothing measured yet, so every pass has work to do."""
+    """Nothing measured yet, so every pass has work to do. Records each
+    lookup's `touch_disk`, which is how a count gives itself away when it
+    stats every library file on the GUI thread."""
+
+    def __init__(self):
+        self.touched = []
 
     def get_silences(self, path, touch_disk=True):
+        self.touched.append(touch_disk)
         return None
 
-    def get_vocal_share(self, path):
+    def get_vocal_share(self, path, touch_disk=True):
+        self.touched.append(touch_disk)
         return None
 
 
@@ -191,6 +200,7 @@ class _Win(QWidget):
     """
 
     _library_paths = man.AnalysisMixin._library_paths
+    _run_behind_busy = AllCacheMixin._run_behind_busy
     _run_library_pass = man.AnalysisMixin._run_library_pass
     _analyze_audio = man.AnalysisMixin._analyze_audio
     _stop_background_analysis = staticmethod(lambda: None)
@@ -204,18 +214,20 @@ class _Win(QWidget):
 
     def __init__(self, entries=None, dance="SA"):
         super().__init__()
-        self._library = SimpleNamespace(
+        self.library = SimpleNamespace(
             lib=_Lib(entries if entries is not None
                      else [_entry("A", dance), _entry("B", dance)]),
             cache=_Cache())
         self._busy = None
-        self._bar = _Bar()
+        self.bar = _Bar()
         self.worker = _Worker()
+        self.probed_on_gui_thread = []
 
     def statusBar(self):
-        return self._bar
+        return self.bar
 
     def _librosa_unavailable(self, targets):
+        self.probed_on_gui_thread.append(QThread.currentThread() is self.thread())
         return ""
 
     def _apply_analysis_results(self, ok):
@@ -247,6 +259,7 @@ class _AnalyzeCase(unittest.TestCase):
     def setUp(self):
         self.box = _Box()
         self.patch(man, "QMessageBox", self.box)
+        route_boxes(self, self.box)
         self.patch(man, "QCheckBox", _Check)
         self.patch(man, "find_ffmpeg", lambda: "C:/ffmpeg.exe")
         self.patch(man, "demucs_available", lambda: True)
@@ -285,7 +298,7 @@ class ProgressLineI18nTest(_AnalyzeCase):
     def line(self, language, done=3, total=10, errors=0, eta=-1):
         win = self.run_pass(language, _Win._analyze_loudness)
         win.worker.progress.emit(done, total, errors, "a.mp3", eta)
-        return win._bar.msg
+        return win.bar.msg
 
     def test_english_is_unchanged(self):
         self.assertEqual(self.line("en"), "Lautheits-Analyse: 3/10  "
@@ -306,7 +319,7 @@ class DoneLineI18nTest(_AnalyzeCase):
     def line(self, language, ok=7, errors=0):
         win = self.run_pass(language, _Win._analyze_loudness)
         win.worker.done.emit(ok, errors)
-        return win._bar.msg
+        return win.bar.msg
 
     def test_english_is_unchanged(self):
         self.assertEqual(self.line("en"),
@@ -329,13 +342,13 @@ class CancelAndErrorI18nTest(_AnalyzeCase):
     def test_cancelling_speaks_german(self):
         win = self.run_pass("de", _Win._analyze_silences)
         win.worker.cancelled.emit(4)
-        self.assertEqual(win._bar.msg,
+        self.assertEqual(win.bar.msg,
                          "Stille-Prüfung abgebrochen — 4 Titel geprüft bisher.")
 
     def test_english_cancel_is_unchanged(self):
         win = self.run_pass("en", _Win._analyze_silences)
         win.worker.cancelled.emit(4)
-        self.assertEqual(win._bar.msg,
+        self.assertEqual(win.bar.msg,
                          "Silence probe cancelled — 4 tracks probed so far.")
 
     def test_a_failure_speaks_german(self):
@@ -372,10 +385,10 @@ class EveryUnitIsTranslatedTest(_AnalyzeCase):
             with self.subTest(noun=noun):
                 self.setUp()
                 if start is _Win._analyze_pd_highlights:
-                    self.win._library.lib = _Lib([_entry("A", "PD")])
+                    self.win.library.lib = _Lib([_entry("A", "PD")])
                 win = self.run_pass("de", start)
                 win.worker.done.emit(5, 0)
-                self.assertEqual(win._bar.msg, f"{noun} fertig — 5 {unit}")
+                self.assertEqual(win.bar.msg, f"{noun} fertig — 5 {unit}")
 
 
 class BusyCaptionI18nTest(_AnalyzeCase):
@@ -387,11 +400,36 @@ class BusyCaptionI18nTest(_AnalyzeCase):
             with self.subTest(start=start.__name__):
                 self.setUp()
                 win = self.run_pass("de", start)
-                caption = win._busy._lbl.text()
+                caption = win._busy.lbl.text()
                 self.assertTrue(caption.endswith("…"))
                 for english in ("Analyzing", "Measuring", "Probing",
                                 "Separating"):
                     self.assertNotIn(english, caption)
+
+
+class TodoCountTouchesNoDiskTest(_AnalyzeCase):
+    """The "not probed yet" count in the question box runs on the GUI thread
+    over the whole library. With the default touch_disk=True each lookup
+    stats (and may hash) its file, so a big or sleeping library froze the
+    window before the box appeared. The worker re-checks every file anyway."""
+
+    def test_the_silence_count_does_not_touch_the_disk(self):
+        self.win._analyze_silences()
+        self.assertEqual(self.win.library.cache.touched, [False, False])
+
+    def test_the_vocals_count_does_not_touch_the_disk(self):
+        self.win._analyze_vocals()
+        self.assertEqual(self.win.library.cache.touched, [False, False])
+
+
+class DecodeProbeOffGuiThreadTest(_AnalyzeCase):
+    """🔬 asks librosa to decode up to three files before the question box:
+    seconds the first time, longer on a sleeping drive. The window stood
+    frozen meanwhile; now a worker runs it behind a please-wait bar."""
+
+    def test_the_decode_probe_runs_off_the_gui_thread(self):
+        self.win._analyze_audio()
+        self.assertEqual(self.win.probed_on_gui_thread, [False])
 
 
 class QuestionBoxI18nTest(_AnalyzeCase):
@@ -432,7 +470,7 @@ class QuestionBoxI18nTest(_AnalyzeCase):
         self.assertIn("Jetzt starten?", text)
 
     def test_an_unloaded_library_says_so_in_german(self):
-        self.win._library.lib = None
+        self.win.library.lib = None
         self.assertEqual(self.ask("de", _Win._analyze_loudness),
                          "Die Musikbibliothek ist noch nicht geladen.")
 
@@ -442,7 +480,7 @@ class QuestionBoxI18nTest(_AnalyzeCase):
                       self.ask("de", _Win._analyze_loudness))
 
     def test_a_library_without_paso_doble_says_so_in_german(self):
-        self.win._library.lib = _Lib([_entry("A", "SA")])
+        self.win.library.lib = _Lib([_entry("A", "SA")])
         self.assertEqual(self.ask("de", _Win._analyze_pd_highlights),
                          "Keine Paso-Doble-Titel in der Bibliothek.")
 

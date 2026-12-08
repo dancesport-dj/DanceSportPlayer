@@ -137,10 +137,10 @@ class WindowDividersTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls._settings_dir = tempfile.mkdtemp(prefix="dp_halves_qs_")
+        cls.settings_dir = tempfile.mkdtemp(prefix="dp_halves_qs_")
         QSettings.setDefaultFormat(QSettings.Format.IniFormat)
         QSettings.setPath(QSettings.Format.IniFormat,
-                          QSettings.Scope.UserScope, cls._settings_dir)
+                          QSettings.Scope.UserScope, cls.settings_dir)
         cls.app = QApplication.instance() or QApplication([])
         from tests.qt_test_support import stub_window_startup
         cls.gui = stub_window_startup(cls)
@@ -152,11 +152,11 @@ class WindowDividersTest(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()
+        self.win.loading_dlg.accept()
         self.addCleanup(reap_widget, self.win)
 
     def test_deck_and_wishlist_splitters_split_the_rest_do_not(self):
-        g = self.win._grid
+        g = self.win.grid
         halving = ("decks_split", "decks_col1", "decks_col2", "decks_split2",
                    "decks_col3", "decks_col4", "day_split", "day_col1", "day_col2",
                    "day_split2", "day_col3", "day_col4", "wish_split",
@@ -167,7 +167,7 @@ class WindowDividersTest(unittest.TestCase):
         self.assertIsInstance(g.right_split, QSplitter)
 
     def test_halving_a_column_keeps_the_rows_shared(self):
-        g = self.win._grid
+        g = self.win.grid
         self.win.resize(1400, 900)
         self.win.show()
         self.win._deckset.deck_count = 4   # deck C under A

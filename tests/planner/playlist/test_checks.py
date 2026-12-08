@@ -14,8 +14,8 @@ from planner.models import MusicEntry
 from planner.playlist.checks import entry_takt, is_final_round, track_issues
 
 # The GUI's defaults (dancesport_gui) — the rules take them as parameters.
-_BEATS_PER_BAR = {"LW": 3, "TG": 2, "WW": 3, "SF": 4, "QS": 4}
-_TEMPO_RATIOS = (1.0, 2.0, 0.5, 3.0, 1 / 3, 4.0, 0.25, 1.5, 2 / 3)
+BEATS_PER_BAR = {"LW": 3, "TG": 2, "WW": 3, "SF": 4, "QS": 4}
+TEMPO_RATIOS = (1.0, 2.0, 0.5, 3.0, 1 / 3, 4.0, 0.25, 1.5, 2 / 3)
 
 
 def _e(dance, takt=None, measured=None, duration=0):
@@ -26,7 +26,7 @@ def _e(dance, takt=None, measured=None, duration=0):
 
 
 def _issues(e, **kw):
-    args = dict(beats_per_bar=_BEATS_PER_BAR, tempo_ratios=_TEMPO_RATIOS,
+    args = dict(beats_per_bar=BEATS_PER_BAR, tempo_ratios=TEMPO_RATIOS,
                 tempo_pct=10.0, min_secs=105, max_secs=240)
     args.update(kw)
     return track_issues(e, **args)
@@ -36,15 +36,20 @@ class EntryTaktTest(unittest.TestCase):
 
     def test_filename_label_wins(self):
         self.assertEqual(entry_takt(_e("WW", 59, measured=200.0),
-                                    _BEATS_PER_BAR), 59)
+                                    BEATS_PER_BAR), 59)
 
     def test_measured_fallback_divides_by_meter(self):
         # 180 beats/min in a 3/4 Wiener Walzer → T60.
         self.assertEqual(entry_takt(_e("WW", None, measured=180.0),
-                                    _BEATS_PER_BAR), 60)
+                                    BEATS_PER_BAR), 60)
+
+    def test_half_a_takt_rounds_up(self):
+        # Marcel: half up, not to the even number — 175.5 / 3 = 58.5 is T59.
+        self.assertEqual(entry_takt(_e("WW", None, measured=175.5),
+                                    BEATS_PER_BAR), 59)
 
     def test_unknown_is_zero(self):
-        self.assertEqual(entry_takt(_e("WW"), _BEATS_PER_BAR), 0)
+        self.assertEqual(entry_takt(_e("WW"), BEATS_PER_BAR), 0)
 
 
 class TempoMismatchTest(unittest.TestCase):
@@ -83,6 +88,11 @@ class TsoRangeTest(unittest.TestCase):
         issues = _issues(_e("QS", None, measured=224.0, duration=110))
         self.assertEqual(issues, ["🐇 Too fast: T56 (measured), TSO 50-52"])
 
+    def test_half_a_takt_over_the_window_is_too_fast(self):
+        # QS measured 210 beats/min → T52.5, rounded half up to T53 > TSO 50-52.
+        issues = _issues(_e("QS", None, measured=210.0, duration=110))
+        self.assertEqual(issues, ["🐇 Too fast: T53 (measured), TSO 50-52"])
+
     def test_jive_window_is_42_to_44(self):
         self.assertEqual(_issues(_e("JI", 44, duration=110)), [])
         self.assertEqual(_issues(_e("JI", 41, duration=110)),
@@ -101,6 +111,18 @@ class PlayLengthTest(unittest.TestCase):
     def test_silence_shrinks_the_real_play_length(self):
         # 2:30 on disk minus 50 s of stillness → 1:40 real play, under 1:45.
         issues = _issues(_e("WW", 59, duration=150), silence_secs=50.0)
+        self.assertEqual(issues, ["⏱ Short: real play 1:40 — 2:30 file minus "
+                                  "50s silence (≤ 1:45)"])
+
+    def test_a_break_inside_the_title_counts_as_playing_time(self):
+        """Review B7, Marcel: only the silence at the head and the tail is cut,
+        like audible_track_secs; a break the dancers know is played."""
+        e = _e("WW", 59, duration=150)
+        self.assertEqual(_issues(e, silence_spans=[[60.0, 110.0]]), [])
+
+    def test_the_silence_at_the_head_and_tail_still_shortens_it(self):
+        e = _e("WW", 59, duration=150)
+        issues = _issues(e, silence_spans=[[0.0, 20.0], [60.0, 90.0], [120.0, 150.0]])
         self.assertEqual(issues, ["⏱ Short: real play 1:40 — 2:30 file minus "
                                   "50s silence (≤ 1:45)"])
 
@@ -209,19 +231,19 @@ class MixinWrapperTest(unittest.TestCase):
         from gui.window.main_import import ImportMixin
 
         class Win(ImportMixin):
-            _BEATS_PER_BAR = _BEATS_PER_BAR
-            _TEMPO_RATIOS = _TEMPO_RATIOS
-            _MIN_PLAY_SECS = 105
-            _MAX_PLAY_SECS = 240
+            BEATS_PER_BAR = BEATS_PER_BAR
+            TEMPO_RATIOS = TEMPO_RATIOS
+            MIN_PLAY_SECS = 105
+            MAX_PLAY_SECS = 240
             _NOISE_FLOOR_DB = -50.0
-            _library = SimpleNamespace(cache=None)
+            library = SimpleNamespace(cache=None)
             _settings = {"check_min_play_secs": 200}
 
         cls.win = Win()
 
     def test_settings_thresholds_reach_the_rules(self):
         # 3:00 is fine by the default 1:45 minimum but short at the user's 3:20.
-        issues = self.win._track_issues(_e("WW", 59, duration=180))
+        issues = self.win.track_issues(_e("WW", 59, duration=180))
         self.assertEqual(issues, ["⏱ Short: 3:00 (≤ 3:20 play length)"])
 
 

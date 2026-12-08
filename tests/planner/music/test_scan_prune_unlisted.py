@@ -18,9 +18,11 @@ from unittest import mock
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_unlisted_state_"))
 
+import planner.music.db as pdb
 import planner.music.library as plib
-from planner.music.db import AudioCache
-from planner.music.library import MusicLibrary, library_mp3s
+import planner.music.library_scan as library_scan
+from planner.music.audio_cache import AudioCache
+from planner.music.library import MusicLibrary, walk_library
 from planner.music.scan_caches import GlobalScanCache
 from tests.db_support import use_scratch_db
 
@@ -39,14 +41,14 @@ class UnlistedFolderTest(unittest.TestCase):
 
     def scan(self):
         lib = MusicLibrary()
-        with mock.patch.object(plib, "read_duration", lambda _p: 180), \
+        with mock.patch.object(library_scan, "read_duration", lambda _p: 180), \
                 mock.patch.object(plib, "read_tags_once", lambda _p: (None, 180)):
             lib.scan(AudioCache(), music_dir=self.root, skip_special=False, learn=False,
                      analyze=False, interactive=False, global_cache=GlobalScanCache())
         return {e.path for e in lib.entries}
 
     def cached(self, song):
-        return str(song) in GlobalScanCache()._data
+        return str(song) in GlobalScanCache().data
 
     def refuse(self, folder):
         def scandir(path):
@@ -56,16 +58,13 @@ class UnlistedFolderTest(unittest.TestCase):
         return mock.patch("planner.music.library.os.scandir", scandir)
 
     def test_the_walk_names_the_folder_it_could_not_list(self):
-        unlisted = []
         with self.refuse(self.lost.parent):
-            found = library_mp3s(self.root, unlisted=unlisted)
-        self.assertEqual([p for p, _ in found], [self.kept])
-        self.assertEqual(unlisted, [str(self.lost.parent)])
+            walk = walk_library(self.root)
+        self.assertEqual([p for p, _ in walk.files], [self.kept])
+        self.assertEqual(walk.unlisted, [str(self.lost.parent)])
 
     def test_a_clean_walk_names_nothing(self):
-        unlisted = []
-        library_mp3s(self.root, unlisted=unlisted)
-        self.assertEqual(unlisted, [])
+        self.assertEqual(walk_library(self.root).unlisted, [])
 
     def test_a_folder_that_could_not_be_listed_keeps_its_cached_rows(self):
         self.assertEqual(self.scan(), {self.kept, self.lost})
@@ -81,6 +80,36 @@ class UnlistedFolderTest(unittest.TestCase):
         self.scan()
         self.assertFalse(self.cached(self.lost))
         self.assertTrue(self.cached(self.kept))
+
+    def test_the_prune_commits_once_not_once_per_file(self):
+        """The connection autocommits: a repository that lost a thousand files
+        paid a thousand commits."""
+        self.scan()
+        cache = GlobalScanCache()
+        conn = pdb.db()
+        lone = []
+        conn.set_trace_callback(
+            lambda sql: lone.append(sql) if sql.lstrip().upper().startswith("DELETE")
+            and not conn.in_transaction else None)
+        self.addCleanup(conn.set_trace_callback, None)
+        cache.prune(set())
+        conn.set_trace_callback(None)
+        self.assertEqual(lone, [])
+        self.assertEqual(GlobalScanCache().data, {})
+
+    def test_the_prune_looks_up_all_file_ids_in_one_query(self):
+        """Review appendix A: one SELECT per lost file before the delete."""
+        self.scan()
+        cache = GlobalScanCache()
+        conn = pdb.db()
+        lookups = []
+        conn.set_trace_callback(
+            lambda sql: lookups.append(sql) if "FROM files" in sql else None)
+        self.addCleanup(conn.set_trace_callback, None)
+        cache.prune(set())
+        conn.set_trace_callback(None)
+        self.assertEqual(len(lookups), 1)
+        self.assertEqual(GlobalScanCache().data, {})
 
 
 if __name__ == "__main__":

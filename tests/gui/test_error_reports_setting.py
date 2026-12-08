@@ -39,32 +39,32 @@ class SettingsCheckboxTest(unittest.TestCase):
 
     def test_a_build_without_an_address_offers_nothing(self):
         dlg = self._dialog({}, available=False)
-        self.assertIsNone(dlg._error_reports_chk)
+        self.assertIsNone(dlg.error_reports_chk)
         self.assertNotIn("error_reports", dlg.values())
 
     def test_it_is_off_until_ticked(self):
         dlg = self._dialog({})
-        self.assertFalse(dlg._error_reports_chk.isChecked())
+        self.assertFalse(dlg.error_reports_chk.isChecked())
         self.assertFalse(dlg.values()["error_reports"])
-        dlg._error_reports_chk.setChecked(True)
+        dlg.error_reports_chk.setChecked(True)
         self.assertTrue(dlg.values()["error_reports"])
 
     def test_a_saved_choice_is_shown(self):
         dlg = self._dialog({"error_reports": True})
-        self.assertTrue(dlg._error_reports_chk.isChecked())
+        self.assertTrue(dlg.error_reports_chk.isChecked())
 
 
 class _Dialog:
     """⚙ Settings with the operator ticking 🐞."""
 
     def __init__(self, settings, parent, **_kw):
-        self._given = dict(settings)
+        self.given = dict(settings)
 
     def exec(self):
         return QDialog.DialogCode.Accepted
 
     def values(self):
-        return {**self._given, "error_reports": True}
+        return {**self.given, "error_reports": True}
 
     def running_look_touched(self):
         return False
@@ -85,10 +85,10 @@ class SaveAppliesTest(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
         self.win = gui.MainWindow()
-        self.win._loading_dlg.accept()
+        self.win.loading_dlg.accept()
         self.addCleanup(reap_widget, self.win)
         for name, value in (("SettingsDialog", _Dialog),
-                            ("save_settings", lambda s, **_: None)):
+                            ("save_settings_now", lambda s, **_: None)):
             patch = mock.patch.object(main_global, name, value)
             patch.start()
             self.addCleanup(patch.stop)

@@ -21,7 +21,7 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 from PySide6.QtWidgets import QApplication, QMainWindow
 from shiboken6 import isValid
 
-from shared import stores
+from shared import ask, stores
 
 
 class SaveSettingsHookTest(unittest.TestCase):
@@ -33,12 +33,12 @@ class SaveSettingsHookTest(unittest.TestCase):
 
     def test_a_failed_write_is_reported(self):
         with mock.patch.object(stores.SETTINGS, "write", return_value=False):
-            self.assertFalse(stores.save_settings({}))
+            stores.save_settings({})
         self.assertEqual(self.told, [1])
 
     def test_a_write_that_lands_is_not(self):
         with mock.patch.object(stores.SETTINGS, "write", return_value=True):
-            self.assertTrue(stores.save_settings({}))
+            stores.save_settings({})
         self.assertEqual(self.told, [])
 
     def test_a_caller_with_its_own_box_can_opt_out(self):
@@ -49,7 +49,7 @@ class SaveSettingsHookTest(unittest.TestCase):
     def test_without_a_hook_it_only_returns_false(self):
         stores.report_settings_failures(None)
         with mock.patch.object(stores.SETTINGS, "write", return_value=False):
-            self.assertFalse(stores.save_settings({}))
+            self.assertFalse(stores.save_settings_now({}))
 
 
 class WindowReportTest(unittest.TestCase):
@@ -66,7 +66,7 @@ class WindowReportTest(unittest.TestCase):
         self.addCleanup(lambda: isValid(win) and win.deleteLater())   # one test deletes it
         self.addCleanup(stores.report_settings_failures, None)
         settings_save_report.install_report(self.win)
-        self.warn = mock.patch.object(settings_save_report.QMessageBox, "warning").start()
+        self.warn = mock.patch.object(ask, "warn").start()
         self.addCleanup(mock.patch.stopall)
 
     def _fail(self):
@@ -105,7 +105,7 @@ class WindowReportTest(unittest.TestCase):
         from PySide6.QtCore import QCoreApplication, QEvent
         QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
         with mock.patch.object(stores.SETTINGS, "write", return_value=False):
-            self.assertFalse(stores.save_settings({}))
+            self.assertFalse(stores.save_settings_now({}))
 
     def test_the_window_holds_no_new_attribute(self):
         before = set(vars(self.win))

@@ -25,17 +25,12 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QTabWidget
 
 from gui import dialogs
-from gui.dialogs import (
-    APP_MODES,
-    PLAYER_FIRST_START,
-    AppModeDialog,
-    app_mode_of,
-    app_title,
-    ensure_app_mode,
-)
+from gui.dialogs import APP_MODES, PLAYER_FIRST_START, app_mode_of, app_title, ffmpeg_dialog, first_run
+from gui.dialogs.first_run import AppModeDialog, ensure_app_mode
 from gui.dialogs.settings_dialog import SettingsDialog
 from gui.window.main_persist import layout_settings
 from planner import config
+from shared import ask
 from tests.qt_test_support import reap_widget, stub_window_startup
 
 
@@ -46,12 +41,12 @@ class _PlayerBuild:
     replacing that one name is enough — no need to fake a frozen sys."""
 
     def __enter__(self):
-        self._real = config.build_flavor
+        self.real = config.build_flavor
         config.build_flavor = lambda: "player"
         return self
 
     def __exit__(self, *_exc):
-        config.build_flavor = self._real
+        config.build_flavor = self.real
 
 
 class _Qt(unittest.TestCase):
@@ -100,11 +95,11 @@ class ChooserDialogTest(_Qt):
 
     def test_picking_a_mode_is_what_it_reports(self):
         dlg = self._dlg()
-        dlg._radios["planner"].setChecked(True)
+        dlg.radios["planner"].setChecked(True)
         self.assertEqual(dlg.mode(), "planner")
 
     def test_the_choices_are_exactly_the_known_modes(self):
-        self.assertEqual(set(self._dlg()._radios), set(APP_MODES))
+        self.assertEqual(set(self._dlg().radios), set(APP_MODES))
 
     def test_it_offers_the_screen_shape_preset_to_auto(self):
         """📐 Asked once with the app mode, so a small laptop learns about
@@ -112,13 +107,13 @@ class ChooserDialogTest(_Qt):
         Compact would stay Compact on the big monitor the laptop docks to."""
         dlg = self._dlg()
         self.assertEqual(dlg.screen_mode(), "auto")
-        combo = dlg._screen_combo
+        combo = dlg.screen_combo
         self.assertEqual([combo.itemData(i) for i in range(combo.count())],
                          ["auto", "normal", "compact"])
 
     def test_picking_a_screen_shape_is_what_it_reports(self):
         dlg = self._dlg()
-        dlg._screen_combo.setCurrentIndex(dlg._screen_combo.findData("compact"))
+        dlg.screen_combo.setCurrentIndex(dlg.screen_combo.findData("compact"))
         self.assertEqual(dlg.screen_mode(), "compact")
 
     def test_auto_says_what_this_screen_gets(self):
@@ -126,7 +121,7 @@ class ChooserDialogTest(_Qt):
             with self.subTest(height=height):
                 dlg = AppModeDialog(free_height=height)
                 self.addCleanup(reap_widget, dlg)
-                self.assertEqual(dlg._screen_combo.itemText(0),
+                self.assertEqual(dlg.screen_combo.itemText(0),
                                  f"Auto ({shape} on this screen)")
 
     def test_no_html_entity_leaks_into_a_plain_label(self):
@@ -155,9 +150,9 @@ class EnsureAppModeTest(_Qt):
                            ("AppModeDialog", self._make_dialog),
                            ("warn_if_ffmpeg_missing",
                             lambda *a: self.warned.append(True))):
-            self.addCleanup(setattr, dialogs, name,
-                            getattr(dialogs, name))
-            setattr(dialogs, name, repl)
+            self.addCleanup(setattr, first_run, name,
+                            getattr(first_run, name))
+            setattr(first_run, name, repl)
 
     def _make_dialog(self, *_a, **_kw):
         """A chooser that never enters an event loop — a real exec() offscreen
@@ -255,16 +250,16 @@ class FfmpegHintTest(unittest.TestCase):
         for platform, want in (("win32", "windows"), ("win64", "windows"),
                                ("darwin", "macos"), ("linux", "linux")):
             with self.subTest(platform=platform):
-                self.assertEqual(dialogs.ffmpeg_platform(platform), want)
+                self.assertEqual(ffmpeg_dialog.ffmpeg_platform(platform), want)
 
     def test_an_unknown_unix_still_gets_a_package_manager(self):
         """A BSD installs ffmpeg from a package manager like any Linux — an
         empty dialog would be worse than a nearly-right one."""
-        self.assertEqual(dialogs.ffmpeg_platform("freebsd14"), "linux")
+        self.assertEqual(ffmpeg_dialog.ffmpeg_platform("freebsd14"), "linux")
 
     @staticmethod
     def _cmds(platform):
-        return [cmd for _cap, cmd in dialogs.ffmpeg_install_steps(platform)]
+        return [cmd for _cap, cmd in ffmpeg_dialog.ffmpeg_install_steps(platform)]
 
     def test_each_platform_names_its_own_tool_and_no_others(self):
         cmds = {p: " ".join(self._cmds(p))
@@ -308,9 +303,9 @@ class FfmpegHintTest(unittest.TestCase):
                     self.assertEqual(cmd, cmd.strip())
 
     def test_only_windows_has_a_manual_download_note(self):
-        self.assertIn("gyan.dev", dialogs.ffmpeg_install_note("win32"))
-        self.assertEqual(dialogs.ffmpeg_install_note("darwin"), "")
-        self.assertEqual(dialogs.ffmpeg_install_note("linux"), "")
+        self.assertIn("gyan.dev", ffmpeg_dialog.ffmpeg_install_note("win32"))
+        self.assertEqual(ffmpeg_dialog.ffmpeg_install_note("darwin"), "")
+        self.assertEqual(ffmpeg_dialog.ffmpeg_install_note("linux"), "")
 
 
 class FindFfmpegTest(unittest.TestCase):
@@ -324,7 +319,7 @@ class FindFfmpegTest(unittest.TestCase):
         from shared.audio import audio_probes
 
         cands = [str(p).replace("\\", "/")
-                 for p in audio_probes._FFMPEG_CANDIDATES]
+                 for p in audio_probes.FFMPEG_CANDIDATES]
         for prefix in ("/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin",
                        "/home/linuxbrew/.linuxbrew/bin"):
             with self.subTest(prefix=prefix):
@@ -338,13 +333,13 @@ class FindFfmpegTest(unittest.TestCase):
 
         exe = Path(tempfile.mkdtemp(prefix="dp_ffmpeg_")) / "ffmpeg"
         exe.write_text("")
-        self.addCleanup(setattr, audio_probes, "_FFMPEG_CANDIDATES",
-                        audio_probes._FFMPEG_CANDIDATES)
+        self.addCleanup(setattr, audio_probes, "FFMPEG_CANDIDATES",
+                        audio_probes.FFMPEG_CANDIDATES)
         self.addCleanup(setattr, shutil, "which", shutil.which)
-        self.addCleanup(setattr, audio_probes, "_BUNDLED_FFMPEG",
-                        audio_probes._BUNDLED_FFMPEG)
-        audio_probes._BUNDLED_FFMPEG = ()
-        audio_probes._FFMPEG_CANDIDATES = (Path("/nowhere/ffmpeg"), exe)
+        self.addCleanup(setattr, audio_probes, "BUNDLED_FFMPEG",
+                        audio_probes.BUNDLED_FFMPEG)
+        audio_probes.BUNDLED_FFMPEG = ()
+        audio_probes.FFMPEG_CANDIDATES = (Path("/nowhere/ffmpeg"), exe)
         shutil.which = lambda *_a, **_kw: None
         self.assertEqual(audio_probes.find_ffmpeg(), str(exe))
 
@@ -371,12 +366,13 @@ class FindFfmpegTest(unittest.TestCase):
         from pathlib import Path
         from unittest import mock
 
+        from shared import path_lookup
         from shared.audio import audio_probes
 
         exe = Path(tempfile.mkdtemp(prefix="dp_ffmpeg_")) / "ffmpeg.exe"
         exe.write_text("")
-        with mock.patch.object(audio_probes, "_BUNDLED_FFMPEG", (exe,)), \
-                mock.patch.object(audio_probes.shutil, "which",
+        with mock.patch.object(audio_probes, "BUNDLED_FFMPEG", (exe,)), \
+                mock.patch.object(path_lookup.shutil, "which",
                                   return_value="C:/elsewhere/ffmpeg.exe"):
             self.assertEqual(audio_probes.find_ffmpeg(), str(exe))
 
@@ -386,12 +382,13 @@ class FindFfmpegTest(unittest.TestCase):
         from pathlib import Path
         from unittest import mock
 
+        from shared import path_lookup
         from shared.audio import audio_probes
 
         planted = str(Path.cwd() / "ffmpeg.exe")
-        with mock.patch.object(audio_probes, "_BUNDLED_FFMPEG", ()), \
-                mock.patch.object(audio_probes, "_FFMPEG_CANDIDATES", ()), \
-                mock.patch.object(audio_probes.shutil, "which", return_value=planted):
+        with mock.patch.object(audio_probes, "BUNDLED_FFMPEG", ()), \
+                mock.patch.object(audio_probes, "FFMPEG_CANDIDATES", ()), \
+                mock.patch.object(path_lookup.shutil, "which", return_value=planted):
             self.assertIsNone(audio_probes.find_ffmpeg())
 
 
@@ -415,19 +412,19 @@ class FfmpegWarningTest(unittest.TestCase):
     def _patch(self, exe):
         for name, repl in (("find_ffmpeg", lambda: exe),
                            ("FfmpegMissingDialog", _StubDialog)):
-            self.addCleanup(setattr, dialogs, name,
-                            getattr(dialogs, name))
-            setattr(dialogs, name, repl)
+            self.addCleanup(setattr, ffmpeg_dialog, name,
+                            getattr(ffmpeg_dialog, name))
+            setattr(ffmpeg_dialog, name, repl)
         _StubDialog.last = None
 
     def test_an_installed_ffmpeg_says_nothing(self):
         self._patch("/usr/bin/ffmpeg")
-        self.assertFalse(dialogs.warn_if_ffmpeg_missing())
+        self.assertFalse(ffmpeg_dialog.warn_if_ffmpeg_missing())
         self.assertIsNone(_StubDialog.last)
 
     def test_a_missing_ffmpeg_opens_the_dialog(self):
         self._patch(None)
-        self.assertTrue(dialogs.warn_if_ffmpeg_missing())
+        self.assertTrue(ffmpeg_dialog.warn_if_ffmpeg_missing())
         self.assertEqual(_StubDialog.last.shown, 1)
 
 
@@ -435,7 +432,7 @@ class FfmpegDialogTest(_Qt):
     """The dialog itself — built offscreen, never exec'd."""
 
     def _dlg(self, platform):
-        dlg = dialogs.FfmpegMissingDialog(platform)
+        dlg = ffmpeg_dialog.FfmpegMissingDialog(platform)
         self.addCleanup(reap_widget, dlg)
         return dlg
 
@@ -454,7 +451,7 @@ class FfmpegDialogTest(_Qt):
                 dlg = self._dlg(platform)
                 self.assertEqual([r.field.text() for r in dlg.rows],
                                  [c for _cap, c in
-                                  dialogs.ffmpeg_install_steps(platform)])
+                                  ffmpeg_dialog.ffmpeg_install_steps(platform)])
 
     def test_every_caption_and_note_is_translated(self):
         """Marcel: the dialog showed "In a terminal:" and "…or download…" in
@@ -465,8 +462,8 @@ class FfmpegDialogTest(_Qt):
         names = {"Debian / Ubuntu:", "Fedora:", "Arch:"}
         texts = set()
         for platform in ("win32", "darwin", "linux"):
-            texts.update(cap for cap, _cmd in dialogs.ffmpeg_install_steps(platform))
-            texts.add(dialogs.ffmpeg_install_note(platform))
+            texts.update(cap for cap, _cmd in ffmpeg_dialog.ffmpeg_install_steps(platform))
+            texts.add(ffmpeg_dialog.ffmpeg_install_note(platform))
         texts -= names | {""}
         for lang in (lang_de, lang_es, lang_nl, lang_ru):
             for text in sorted(texts):
@@ -489,7 +486,7 @@ class FfmpegDialogTest(_Qt):
         row = self._dlg("win32").rows[0]
         row.btn.click()
         self.assertEqual(row.btn.text(), "✓")
-        QTest.qWait(row._COPIED_MS + 200)
+        QTest.qWait(row.COPIED_MS + 200)
         self.assertEqual(row.btn.text(), "⧉")
 
     def test_closing_right_after_a_copy_leaves_no_timer_on_a_dead_button(self):
@@ -507,7 +504,7 @@ class FfmpegDialogTest(_Qt):
         shiboken6.delete(dlg)
         with mock.patch.object(sys, "excepthook",
                                lambda *exc: errors.append(exc[1])):
-            QTest.qWait(dialogs._CopyRow._COPIED_MS + 200)
+            QTest.qWait(ffmpeg_dialog._CopyRow.COPIED_MS + 200)
         self.assertEqual(errors, [])
 
 
@@ -551,7 +548,7 @@ class SettingsDialogTest(_Qt):
     def test_switching_the_combo_reveals_the_checks_tab(self):
         dlg = self._dlg({"app_mode": "player"})
         tabs, idx = self._checks_tab(dlg)
-        dlg._app_mode_combo.setCurrentIndex(dlg._app_mode_combo.findData("both"))
+        dlg.app_mode_combo.setCurrentIndex(dlg.app_mode_combo.findData("both"))
         self.assertTrue(tabs.isTabVisible(idx))
 
     def test_the_tso_band_of_a_dance_round_trips(self):
@@ -566,13 +563,13 @@ class SettingsDialogTest(_Qt):
 
     def test_picking_a_takt_reaches_the_settings(self):
         dlg = self._dlg({})
-        combo = dlg._band_combos["RB"]
+        combo = dlg.band_combos["RB"]
         combo.setCurrentIndex(combo.findData("middle"))
         self.assertEqual(dlg.values()["tso_band"], {"RB": "middle"})
 
     def test_the_choices_name_the_takt_they_pitch_to(self):
         """"Lower" is a word; T24 is what the hall hears."""
-        combo = self._dlg({})._band_combos["RB"]
+        combo = self._dlg({}).band_combos["RB"]
         self.assertEqual([combo.itemText(i) for i in range(combo.count())],
                          ["Middle of the round", "Lower — T24", "Middle — T25",
                           "Upper — T26"])
@@ -623,6 +620,30 @@ class NoStrayWindowsTest(_Qt):
 class PlaySetsTabTest(_Qt):
     """🎛 Playsets — the defaults behind the 🏆 / 🎉 buttons of the ▶ panel."""
 
+    # ===== Acceptance criteria =====
+
+    def test_the_party_has_a_pause_length_that_greys_out_with_no_pause(self):
+        dlg = self._dlg({})
+        w = dlg.set_widgets["party"]
+        self.assertEqual(w["pause"].value(), 3)
+        self.assertFalse(w["pause"].isEnabled())   # no pause is the default
+        w["boxes"]["pause_off"].setChecked(False)
+        self.assertTrue(w["pause"].isEnabled())
+        w["boxes"]["pause_off"].setChecked(True)
+        self.assertFalse(w["pause"].isEnabled())
+        self.assertEqual(w["pause"].value(), 3)   # greyed, not forgotten
+
+    def test_a_set_saved_with_no_pause_opens_with_its_seconds_greyed(self):
+        dlg = self._dlg({"party_set": {"pause_off": True, "pause_secs": 20}})
+        w = dlg.set_widgets["party"]
+        self.assertFalse(w["pause"].isEnabled())
+        self.assertEqual(dlg.values()["party_set"]["pause_secs"], 20)
+
+    def test_the_tournament_has_no_pause_length_row(self):
+        self.assertNotIn("pause", self._dlg({}).set_widgets["tournament"])
+
+    # ===== Core behavior =====
+
     def _dlg(self, settings):
         dlg = SettingsDialog(settings)
         self.addCleanup(reap_widget, dlg)
@@ -654,7 +675,7 @@ class PlaySetsTabTest(_Qt):
         Bachata, Line Dance & co. get a field each, and every one is saved."""
         from planner.models import DANCE_NAMES
         dlg = self._dlg({})
-        self.assertEqual(set(dlg._gem_spins), set(DANCE_NAMES))
+        self.assertEqual(set(dlg.gem_spins), set(DANCE_NAMES))
         self.assertEqual(set(dlg.values()["gemuetlich_max"]), set(DANCE_NAMES))
 
     def test_the_english_settings_text_says_relaxed_not_gemuetlich(self):
@@ -668,11 +689,11 @@ class PlaySetsTabTest(_Qt):
     def test_the_top_tempo_is_a_whole_takt_without_a_comma(self):
         """T50 is typed and shown as T50: a takt has no decimals here."""
         dlg = self._dlg({})
-        spin = dlg._gem_spins["QS"]
+        spin = dlg.gem_spins["QS"]
         self.assertEqual(spin.decimals(), 0)
         self.assertEqual(spin.text(), "T50")
-        self.assertEqual(dlg._gem_spins["WW"].text(), "T58")
-        self.assertEqual(dlg._gem_spins["DISCOFOX"].text(), "T30")
+        self.assertEqual(dlg.gem_spins["WW"].text(), "T58")
+        self.assertEqual(dlg.gem_spins["DISCOFOX"].text(), "T30")
 
     @staticmethod
     def _box_titles(widget):
@@ -685,20 +706,26 @@ class PlaySetsTabTest(_Qt):
         return out
 
     def test_the_party_top_tempo_sits_inside_the_party_sets_border(self):
-        titles = self._box_titles(self._dlg({})._gem_spins["QS"])
+        titles = self._box_titles(self._dlg({}).gem_spins["QS"])
         self.assertTrue(any("Party set" in t for t in titles), titles)
 
     def test_a_social_dance_limit_round_trips(self):
         dlg = self._dlg({"gemuetlich_max": {"SALSA": 46.0}})
-        self.assertEqual(dlg._gem_spins["SALSA"].value(), 46.0)
+        self.assertEqual(dlg.gem_spins["SALSA"].value(), 46.0)
         self.assertEqual(dlg.values()["gemuetlich_max"]["SALSA"], 46.0)
         self.assertEqual(dlg.values()["gemuetlich_max"]["BACHATA"], 0.0)
 
     def test_resetting_puts_the_gemuetlich_limits_back_on_the_shipped_ones(self):
         dlg = self._dlg({"gemuetlich_max": {"SALSA": 46.0, "JI": 0}})
         dlg._rebuild_play_sets()
-        self.assertEqual(dlg._gem_spins["SALSA"].value(), 0.0)
-        self.assertEqual(dlg._gem_spins["JI"].value(), 41.0)
+        self.assertEqual(dlg.gem_spins["SALSA"].value(), 0.0)
+        self.assertEqual(dlg.gem_spins["JI"].value(), 41.0)
+
+    def test_a_reset_tab_still_lets_the_wheel_scroll_past_its_inputs(self):
+        from PySide6.QtCore import Qt
+        dlg = self._dlg({})
+        dlg._rebuild_play_sets()
+        self.assertEqual(dlg.gem_spins["SALSA"].focusPolicy(), Qt.FocusPolicy.StrongFocus)
 
     def test_the_built_in_sets_are_what_it_starts_on(self):
         from planner.playing.play_sets import PARTY_PD, PARTY_SET, TOURNAMENT_PD, TOURNAMENT_SET
@@ -722,7 +749,7 @@ class PlaySetsTabTest(_Qt):
                          "celebrate_mode": "all", "single_set_button": False})
         dlg._confirm_reset = lambda: True
         self.assertEqual(dlg.values()["party_set"]["secs"], 45)
-        dlg._play_sets_reset_btn.click()
+        dlg.play_sets_reset_btn.click()
         vals = dlg.values()
         self.assertEqual(vals["party_set"]["secs"], PARTY_SET["secs"])
         self.assertEqual(vals["celebrate_mode"], "off")
@@ -732,7 +759,7 @@ class PlaySetsTabTest(_Qt):
         from planner.playing.play_sets import PARTY_SET
         dlg = self._dlg({"party_set": dict(PARTY_SET, secs=45)})
         dlg._confirm_reset = lambda: False
-        dlg._play_sets_reset_btn.click()
+        dlg.play_sets_reset_btn.click()
         self.assertEqual(dlg.values()["party_set"]["secs"], 45)
 
     def test_the_sound_tab_reset_takes_the_fades_but_not_the_play_sets_or_paths(self):
@@ -743,7 +770,7 @@ class PlaySetsTabTest(_Qt):
                          "duck_down_ms": 800, "pre_roll_secs": 2,
                          "library_dir": "D:/music"})
         dlg._confirm_reset_sound = lambda: True
-        dlg._sound_reset_btn.click()
+        dlg.sound_reset_btn.click()
         vals = dlg.values()
         self.assertEqual(vals["party_set"]["secs"], 45)
         self.assertEqual((vals["fade_in_secs"], vals["hand_fade_secs"],
@@ -756,7 +783,7 @@ class PlaySetsTabTest(_Qt):
     def test_the_sound_tab_reset_also_takes_a_stored_value_the_spin_shows_rounded(self):
         dlg = self._dlg({"duck_down_ms": 2049})
         dlg._confirm_reset_sound = lambda: True
-        dlg._sound_reset_btn.click()
+        dlg.sound_reset_btn.click()
         self.assertEqual(dlg.values()["duck_down_ms"], 2000)
 
     def test_the_sound_tab_reset_docks_the_player_beside_the_playlists_again(self):
@@ -765,7 +792,7 @@ class PlaySetsTabTest(_Qt):
         dlg = self._dlg({"player_layout": "wide"})
         self.assertEqual(dlg.values()["player_layout"], "wide")
         dlg._confirm_reset_sound = lambda: True
-        dlg._sound_reset_btn.click()
+        dlg.sound_reset_btn.click()
         self.assertEqual(dlg.values()["player_layout"], "panel")
         self.assertEqual(self._dlg({}).values()["player_layout"], "panel")
 
@@ -788,16 +815,16 @@ class PlaySetsTabTest(_Qt):
         QMessageBox.question = staticmethod(
             lambda *a, **k: QMessageBox.StandardButton.No)
         self.addCleanup(setattr, QMessageBox, "question", real)
-        dlg._cart_reset_btn.click()
+        dlg.cart_reset_btn.click()
         self.assertEqual(dlg.values()["cart_duck_pct"], 60)
 
     def test_one_button_for_all_sets_is_on_by_default(self):
-        self.assertTrue(self._dlg({})._single_set_chk.isChecked())
+        self.assertTrue(self._dlg({}).single_set_chk.isChecked())
 
     def test_the_sound_tab_reset_asks_first_and_no_leaves_everything(self):
         dlg = self._dlg({"fade_in_secs": 3})
         dlg._confirm_reset_sound = lambda: False
-        dlg._sound_reset_btn.click()
+        dlg.sound_reset_btn.click()
         self.assertEqual(dlg.values()["fade_in_secs"], 3)
 
     def test_the_dialog_has_no_combined_reset_button_any_more(self):
@@ -806,8 +833,8 @@ class PlaySetsTabTest(_Qt):
     def test_reset_can_be_done_twice(self):
         dlg = self._dlg({})
         dlg._confirm_reset = lambda: True
-        dlg._play_sets_reset_btn.click()
-        dlg._play_sets_reset_btn.click()
+        dlg.play_sets_reset_btn.click()
+        dlg.play_sets_reset_btn.click()
         self.assertIn("party_set", dlg.values())
 
     def test_the_tso_pitch_is_one_of_them(self):
@@ -829,7 +856,7 @@ class PlaySetsTabTest(_Qt):
 
     def test_changing_a_value_is_what_gets_saved(self):
         dlg = self._dlg({})
-        w = dlg._set_widgets["party"]
+        w = dlg.set_widgets["party"]
         w["length"].setCurrentIndex(w["length"].findData(45))
         w["boxes"]["advance"].setChecked(False)
         got = dlg.values()["party_set"]
@@ -840,14 +867,14 @@ class PlaySetsTabTest(_Qt):
         """❓ Selectable per set, and on in both until switched off."""
         dlg = self._dlg({})
         for which in ("party", "tournament"):
-            box = dlg._set_widgets[which]["boxes"]["dblclick_ask"]
+            box = dlg.set_widgets[which]["boxes"]["dblclick_ask"]
             self.assertTrue(box.isChecked())
             box.setChecked(False)
             self.assertIs(dlg.values()[f"{which}_set"]["dblclick_ask"], False)
 
     def test_changing_the_tso_pitch_is_what_gets_saved(self):
         dlg = self._dlg({})
-        dlg._set_widgets["party"]["boxes"]["tso"].setChecked(True)
+        dlg.set_widgets["party"]["boxes"]["tso"].setChecked(True)
         self.assertIs(dlg.values()["party_set"]["tso"], True)
 
     def test_ticking_the_call_leaves_the_pause_of_a_set_alone(self):
@@ -856,7 +883,7 @@ class PlaySetsTabTest(_Qt):
         for pause_off in (False, True):
             with self.subTest(pause_off=pause_off):
                 boxes = self._dlg(
-                    {"party_set": {"pause_off": pause_off}})._set_widgets["party"]["boxes"]
+                    {"party_set": {"pause_off": pause_off}}).set_widgets["party"]["boxes"]
                 boxes["announce"].click()
                 self.assertTrue(boxes["announce"].isChecked())
                 self.assertEqual(boxes["pause_off"].isChecked(), pause_off)
@@ -864,48 +891,54 @@ class PlaySetsTabTest(_Qt):
     def test_full_length_is_offered_and_survives(self):
         """0 is the 'full' rung — it must not read back as 'nothing picked'."""
         dlg = self._dlg({"party_set": {"secs": 0}})
-        self.assertEqual(dlg._set_widgets["party"]["length"].currentData(), 0)
+        self.assertEqual(dlg.set_widgets["party"]["length"].currentData(), 0)
         self.assertEqual(dlg.values()["party_set"]["secs"], 0)
 
     def test_the_fade_out_is_one_of_them(self):
         """A heat and a party want different ramps, so it belongs to the set
         rather than sitting only on the panel."""
         dlg = self._dlg({})
-        dlg._set_widgets["party"]["fade"].setValue(1.5)
+        dlg.set_widgets["party"]["fade"].setValue(1.5)
         self.assertEqual(dlg.values()["party_set"]["fade"], 1.5)
 
     def test_a_configured_fade_comes_back_up_in_the_tab(self):
         dlg = self._dlg({"tournament_set": {"fade": 2.5}})
-        self.assertEqual(dlg._set_widgets["tournament"]["fade"].value(), 2.5)
+        self.assertEqual(dlg.set_widgets["tournament"]["fade"].value(), 2.5)
 
     def test_a_length_can_be_typed_instead_of_picked(self):
         """The rungs are 15 s apart — 1:37 has to be sayable here too."""
         dlg = self._dlg({})
-        dlg._set_widgets["party"]["length"].setEditText("1:37")
+        dlg.set_widgets["party"]["length"].setEditText("1:37")
         self.assertEqual(dlg.values()["party_set"]["secs"], 97)
 
     def test_a_typed_length_is_shown_again_next_time(self):
         """findData misses an off-ladder length — without the fallback the tab
         would come up on 'full' and silently save that."""
         dlg = self._dlg({"party_set": {"secs": 97}})
-        length = dlg._set_widgets["party"]["length"]
+        length = dlg.set_widgets["party"]["length"]
         self.assertEqual(length.currentText(), "1:37")
         self.assertEqual(dlg.values()["party_set"]["secs"], 97)
 
     def test_typing_full_is_understood(self):
         dlg = self._dlg({"party_set": {"secs": 45}})
-        dlg._set_widgets["party"]["length"].setEditText("full")
+        dlg.set_widgets["party"]["length"].setEditText("full")
         self.assertEqual(dlg.values()["party_set"]["secs"], 0)
 
     def test_typed_nonsense_keeps_what_the_tab_opened_on(self):
         """A slip must not reset the set to 'full'."""
         dlg = self._dlg({"party_set": {"secs": 45}})
-        dlg._set_widgets["party"]["length"].setEditText("half past three")
+        dlg.set_widgets["party"]["length"].setEditText("half past three")
         self.assertEqual(dlg.values()["party_set"]["secs"], 45)
+
+    def test_typed_nonsense_keeps_an_off_ladder_length_it_opened_on(self):
+        """Off the ladder, the combo sits on rung 0 ('full') under the text."""
+        dlg = self._dlg({"party_set": {"secs": 97}})
+        dlg.set_widgets["party"]["length"].setEditText("half past three")
+        self.assertEqual(dlg.values()["party_set"]["secs"], 97)
 
     def test_a_picked_rung_still_wins(self):
         dlg = self._dlg({})
-        length = dlg._set_widgets["party"]["length"]
+        length = dlg.set_widgets["party"]["length"]
         length.setCurrentIndex(length.findData(60))
         self.assertEqual(dlg.values()["party_set"]["secs"], 60)
 
@@ -944,7 +977,7 @@ class _ModeWindowCase(_Qt):
     def _win(self, mode, **extra):
         self.gui.load_settings = lambda *a, **kw: dict({"app_mode": mode}, **extra)
         win = self.gui.MainWindow()
-        win._loading_dlg.accept()      # closeEvent blocks a plain close()
+        win.loading_dlg.accept()      # closeEvent blocks a plain close()
         self.addCleanup(reap_widget, win)
         return win
 
@@ -964,22 +997,22 @@ class ModeVisibilityTest(_ModeWindowCase):
         for mode in ("player", "both"):
             with self.subTest(mode=mode):
                 win = self._win(mode)
-                self.assertEqual(win._loading_dlg.windowTitle(), app_title(mode))
+                self.assertEqual(win.loading_dlg.windowTitle(), app_title(mode))
 
     def test_both_shows_everything_and_names_both_sides(self):
         win = self._win("both")
         self.assertEqual(win.windowTitle(), "DanceSport Planner & Player")
-        self.assertTrue(win._mode_row_w.isVisibleTo(win))
-        self.assertTrue(all(b.isVisibleTo(win) for b in win._planner_btns))
-        self.assertTrue(win._cart_btn.isVisibleTo(win))
+        self.assertTrue(win.mode_row_w.isVisibleTo(win))
+        self.assertTrue(all(b.isVisibleTo(win) for b in win.planner_btns))
+        self.assertTrue(win.cart_btn.isVisibleTo(win))
         # The ConfigPanel's gear is reachable, so the playing panel needs none.
-        self.assertFalse(win._play_panel.settings_btn.isVisibleTo(win._play_panel))
+        self.assertFalse(win.play_panel.settings_btn.isVisibleTo(win.play_panel))
 
     def test_player_only_hides_every_planning_action(self):
         win = self._win("player")
         self.assertEqual(win.windowTitle(), "DanceSport Player")
-        self.assertFalse(any(b.isVisibleTo(win) for b in win._planner_btns))
-        self.assertFalse(win._mode_row_w.isVisibleTo(win))
+        self.assertFalse(any(b.isVisibleTo(win) for b in win.planner_btns))
+        self.assertFalse(win.mode_row_w.isVisibleTo(win))
         self.assertTrue(win._is_playing_mode())
 
     def test_the_check_menu_offers_the_planning_tools_only_where_they_belong(self):
@@ -991,7 +1024,7 @@ class ModeVisibilityTest(_ModeWindowCase):
                                ("player", full[:1])):
             with self.subTest(mode=mode):
                 win = self._win(mode)
-                self.assertTrue(win._check_btn.isVisibleTo(win))
+                self.assertTrue(win.check_btn.isVisibleTo(win))
                 texts = [a.text() for a in win._check_menu().actions()
                          if not a.isSeparator()]
                 self.assertEqual(texts, expected)
@@ -1001,26 +1034,26 @@ class ModeVisibilityTest(_ModeWindowCase):
         the Planning panel, which is exactly what player-only hides. The
         Playing panel grows its own, in the same corner of the same panel."""
         win = self._win("player")
-        panel = win._play_panel
+        panel = win.play_panel
         self.assertTrue(panel.settings_btn.isVisibleTo(panel))
 
     def test_the_player_only_gear_has_no_rule_above_it(self):
         """The stretch above already sets it apart: a ─── over a lone
         button divides nothing."""
         from PySide6.QtWidgets import QFrame
-        panel = self._win("player")._play_panel
-        rules = [f for f in panel._gear_box.findChildren(QFrame)
+        panel = self._win("player").play_panel
+        rules = [f for f in panel.gear_box.findChildren(QFrame)
                  if f.frameShape() == QFrame.Shape.HLine]
         self.assertEqual(rules, [])
 
     def test_planner_only_hides_the_tournament_floor(self):
         win = self._win("planner")
         self.assertEqual(win.windowTitle(), "DanceSport Planner")
-        self.assertFalse(win._mode_row_w.isVisibleTo(win))
-        self.assertFalse(win._cart_btn.isVisibleTo(win))
-        self.assertFalse(win._cart_btn.isChecked())
+        self.assertFalse(win.mode_row_w.isVisibleTo(win))
+        self.assertFalse(win.cart_btn.isVisibleTo(win))
+        self.assertFalse(win.cart_btn.isChecked())
         self.assertFalse(win._is_playing_mode())
-        self.assertTrue(all(b.isVisibleTo(win) for b in win._planner_btns))
+        self.assertTrue(all(b.isVisibleTo(win) for b in win.planner_btns))
 
     def test_switching_the_mode_brings_the_other_side_back(self):
         """No restart: _apply_app_mode only ever toggles visibility."""
@@ -1028,9 +1061,9 @@ class ModeVisibilityTest(_ModeWindowCase):
         win._settings["app_mode"] = "both"
         win._apply_app_mode()
         self.assertEqual(win.windowTitle(), "DanceSport Planner & Player")
-        self.assertTrue(win._mode_row_w.isVisibleTo(win))
-        self.assertTrue(all(b.isVisibleTo(win) for b in win._planner_btns))
-        self.assertFalse(win._play_panel.settings_btn.isVisibleTo(win._play_panel))
+        self.assertTrue(win.mode_row_w.isVisibleTo(win))
+        self.assertTrue(all(b.isVisibleTo(win) for b in win.planner_btns))
+        self.assertFalse(win.play_panel.settings_btn.isVisibleTo(win.play_panel))
 
     def test_a_hidden_action_no_longer_demands_toolbar_width(self):
         """The compaction thresholds are measured from the visible row — a
@@ -1038,10 +1071,10 @@ class ModeVisibilityTest(_ModeWindowCase):
         not even show."""
         both = self._win("both")
         both.resizeEvent(self._resize_event(both))
-        wide = both._toolbar_full_width
+        wide = both.toolbar_full_width
         player = self._win("player")
         player.resizeEvent(self._resize_event(player))
-        self.assertLess(player._toolbar_full_width, wide)
+        self.assertLess(player.toolbar_full_width, wide)
 
 
 class VenueLayoutTest(_ModeWindowCase):
@@ -1052,14 +1085,14 @@ class VenueLayoutTest(_ModeWindowCase):
         not on an empty tournament grid."""
         win = self._win("player", **{PLAYER_FIRST_START: True})
         self.assertEqual(win._deckset.deck_count, 0)          # no playlist decks
-        self.assertEqual(win._wish_state, 0)          # no wishlists
-        self.assertEqual(win._compact_state, 2)       # no round/dance grouping
-        self.assertTrue(win._warmup_toggle_btn.isChecked())   # party list armed
-        self.assertTrue(win._lib_btn.isChecked())
-        self.assertFalse(win._cart_btn.isChecked())
+        self.assertEqual(win.wish_state, 0)          # no wishlists
+        self.assertEqual(win.compact_state, 2)       # no round/dance grouping
+        self.assertTrue(win.warmup_toggle_btn.isChecked())   # party list armed
+        self.assertTrue(win.lib_btn.isChecked())
+        self.assertFalse(win.cart_btn.isChecked())
         # 🎉 the party set, on the party list the panel now stands on
         self.assertIs(win._panel_list(), win._deckset.warmup_table)
-        self.assertIs(win._play_panel.party_btn.isChecked(), True)
+        self.assertIs(win.play_panel.party_btn.isChecked(), True)
         self.assertEqual(win._list_vals(win._deckset.warmup_table)["secs"], 0)
 
     def test_the_venue_layout_is_never_applied_twice(self):
@@ -1113,7 +1146,7 @@ class DeckCapTest(_ModeWindowCase):
             win._deckset.deck_count = 8
             win._apply_deck_view()
             self.assertEqual(win._deckset.deck_count, 4)
-            self.assertFalse(win._grid.deck_tabs.isTabVisible(1))
+            self.assertFalse(win.grid.deck_tabs.isTabVisible(1))
 
 
 class CollapseButtonsTest(_ModeWindowCase):
@@ -1126,31 +1159,31 @@ class CollapseButtonsTest(_ModeWindowCase):
         win = self._win("player", **{PLAYER_FIRST_START: True})
         win._deckset.warmup_table.collapse_all()
         win._fold_all_decks(True)
-        self.assertTrue(win._warmup_folded)
+        self.assertTrue(win.warmup_folded)
         win._fold_all_decks(False)
-        self.assertFalse(win._warmup_folded)
+        self.assertFalse(win.warmup_folded)
 
     def test_one_button_collapses_and_opens_the_playlists_again(self):
         """⊟ and ⊞ are the same button — its caption says what the next click
         does, so the toolbar carries one of them instead of a pair."""
         win = self._win("both")
         win._toggle_collapse_all()
-        self.assertTrue(win._all_collapsed)
-        self.assertEqual(win._collapse_btn.property("fullText"), "⊞  Expand all")
+        self.assertTrue(win.all_collapsed)
+        self.assertEqual(win.collapse_btn.property("fullText"), "⊞  Expand all")
         win._toggle_collapse_all()
-        self.assertFalse(win._all_collapsed)
-        self.assertFalse(win._deckset.decks[0]._collapsed)
-        self.assertEqual(win._collapse_btn.property("fullText"), "⊟  Collapse all")
+        self.assertFalse(win.all_collapsed)
+        self.assertFalse(win._deckset.decks[0].collapsed)
+        self.assertEqual(win.collapse_btn.property("fullText"), "⊟  Collapse all")
 
     def test_one_button_folds_the_decks_and_opens_them_again(self):
         win = self._win("both")
         win._toggle_fold_all_decks()
         self.assertTrue(win._all_decks_folded())
-        self.assertEqual(win._fold_decks_btn.property("fullText"),
+        self.assertEqual(win.fold_decks_btn.property("fullText"),
                          "▾  Unfold decks")
         win._toggle_fold_all_decks()
         self.assertFalse(win._all_decks_folded())
-        self.assertEqual(win._fold_decks_btn.property("fullText"),
+        self.assertEqual(win.fold_decks_btn.property("fullText"),
                          "▴  Fold decks")
 
     def test_a_deck_folded_by_hand_is_opened_by_the_same_button(self):
@@ -1170,36 +1203,36 @@ class PartyListNameTest(_ModeWindowCase):
         install never prepares one, so there the panel is simply the party."""
         win = self._win("player")
         self.assertEqual(win._warmup_default_name(), "Party")
-        for btn in (win._warmup_gen_btn, win._warmup_toggle_btn):
+        for btn in (win.warmup_gen_btn, win.warmup_toggle_btn):
             self.assertIn("Party", btn.property("fullText"))
             self.assertNotIn("Practice", btn.property("fullText"))
         # Only the toggle is on screen here (the generator is planner-only), and
         # its tooltip is the one text that would still say the word.
-        self.assertNotIn("Practice", win._warmup_toggle_btn.toolTip())
+        self.assertNotIn("Practice", win.warmup_toggle_btn.toolTip())
         self.assertNotIn("Practice",
                          win.deck(win._deckset.warmup_table).header.text())
 
     def test_the_party_list_keeps_both_names_where_both_happen(self):
         win = self._win("both")
         self.assertEqual(win._warmup_default_name(), "Practice / Party")
-        self.assertEqual(win._warmup_gen_btn.property("fullText"),
+        self.assertEqual(win.warmup_gen_btn.property("fullText"),
                          "🤸  Practice / Party")
-        self.assertEqual(win._warmup_toggle_btn.property("fullText"),
+        self.assertEqual(win.warmup_toggle_btn.property("fullText"),
                          "🤸  Practice / Party ▾")
 
     def test_the_two_warmup_buttons_stay_distinct_when_iconized(self):
         """Relabelling must not drop the toggle's ▾ — without it the two 🤸
         buttons are the same square in the compacted toolbar."""
         win = self._win("player")
-        self.assertEqual(win._warmup_toggle_btn.property("iconText"), "🤸▾")
-        self.assertEqual(win._warmup_gen_btn.property("iconText"), "🤸")
+        self.assertEqual(win.warmup_toggle_btn.property("iconText"), "🤸▾")
+        self.assertEqual(win.warmup_gen_btn.property("iconText"), "🤸")
 
     def test_switching_the_mode_renames_the_party_list(self):
         win = self._win("player")
         win._settings["app_mode"] = "both"
         win._apply_app_mode()
-        self.assertIn("Practice", win._warmup_toggle_btn.property("fullText"))
-        self.assertEqual(win._warmup_toggle_btn.property("iconText"), "🤸▾")
+        self.assertIn("Practice", win.warmup_toggle_btn.property("fullText"))
+        self.assertEqual(win.warmup_toggle_btn.property("iconText"), "🤸▾")
 
 
 class PlayerMenuTest(_Qt):
@@ -1268,7 +1301,7 @@ class _RestartHost:
     def __init__(self, closes: bool = True):
         from player.audio.fade_now import FadeNow
 
-        self._closes = closes
+        self.closes = closes
         self._fade_now = FadeNow()
         self.closed = False
         self.messages = []
@@ -1282,14 +1315,19 @@ class _RestartHost:
                 host.messages.append(msg)
         return _Bar()
 
+    def _close_to_restart(self, title, command=None):
+        from gui.window import main_global
+
+        main_global.GlobalIndexMixin._close_to_restart(self, title, command)
+
     def close(self) -> bool:
         from gui.window import main_global
 
         self.closed = True
         self.log.append("close")
-        if self._closes:
+        if self.closes:
             main_global.GlobalIndexMixin._restart_if_asked(self)
-        return self._closes
+        return self.closes
 
 
 class RestartOfferTest(unittest.TestCase):
@@ -1311,7 +1349,7 @@ class RestartOfferTest(unittest.TestCase):
             return started
 
         with mock.patch.object(QMessageBox, "question", return_value=answer), \
-             mock.patch.object(QMessageBox, "warning") as warn, \
+             mock.patch.object(ask, "warn") as warn, \
              mock.patch.object(main_global, "restart_app", _restart), \
              mock.patch.object(main_global.QApplication, "quit") as quit_:
             main_global.GlobalIndexMixin._offer_restart(

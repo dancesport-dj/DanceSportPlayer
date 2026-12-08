@@ -17,10 +17,6 @@ import pytest
 FLAKY = (
     "tests/gui/window/test_crash_resume.py::CrashResumeTest"
     "::test_a_greyed_title_writes_the_evening_down",
-    "tests/planner/music/test_scan_chunked_commits.py::ScanChunkedCommitsTest"
-    "::test_writes_run_in_a_few_transactions",
-    "tests/gui/test_background_analysis.py::FinishTest"
-    "::test_stopping_ends_the_run_and_applies_nothing",
     "tests/shared/remote/test_remote_server.py::ServerTest::test_unknown_paths_are_404",
     "tests/shared/remote/test_remote_server.py::EventTest"
     "::test_a_phone_that_only_sends_commands_is_logged_in_too",

@@ -19,14 +19,15 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from PySide6.QtCore import QObject, QTimer, Signal
+from PySide6.QtCore import QCoreApplication, QEvent, QObject, QThread, QTimer, Signal
 from PySide6.QtWidgets import QApplication, QMainWindow, QMessageBox
 
-from gui.window import main_export
+from gui.common import BusyDialog
+from gui.window import main_bundle
 from gui.window.main_export import ExportMixin
 from tests.qt_test_support import reap_widget
 
-_app = QApplication.instance() or QApplication([])
+app = QApplication.instance() or QApplication([])
 
 
 class _FakeBusy(QObject):
@@ -99,7 +100,7 @@ class BundleExportThreadTest(unittest.TestCase):
             self.gate.set()
 
         QTimer.singleShot(50, cancel)
-        with mock.patch.object(main_export, "BusyDialog", _FakeBusy):
+        with mock.patch.object(main_bundle, "BusyDialog", _FakeBusy):
             ExportMixin._write_bundle(self.host, self.bundle,
                                       [("Final", self._write), ("Rest", self._write)], [])
         self.assertFalse(self.bundle.exists())
@@ -110,7 +111,7 @@ class BundleExportThreadTest(unittest.TestCase):
         # count, the one before each track is the time spent so far.
         ticks = iter([0, 0, 10, 20, 30])
         clock = SimpleNamespace(monotonic=lambda: next(ticks))
-        with mock.patch.object(main_export, "BusyDialog", _FakeBusy),                 mock.patch.object(main_export, "time", clock):
+        with mock.patch.object(main_bundle, "BusyDialog", _FakeBusy),                 mock.patch.object(main_bundle, "time", clock):
             ExportMixin._write_bundle(self.host, self.bundle,
                                       [("Final", self._write), ("Rest", self._write)], [])
         got = [(done, total, eta) for done, total, _name, eta in _FakeBusy.last.progress]
@@ -124,13 +125,55 @@ class BundleExportThreadTest(unittest.TestCase):
         self.tracks[1].write_bytes(b"a" * 3_000_000)
         ticks = iter([0, 0, 10])
         clock = SimpleNamespace(monotonic=lambda: next(ticks))
-        with mock.patch.object(main_export, "BusyDialog", _FakeBusy), \
-                mock.patch.object(main_export, "time", clock):
+        with mock.patch.object(main_bundle, "BusyDialog", _FakeBusy), \
+                mock.patch.object(main_bundle, "time", clock):
             ExportMixin._write_bundle(self.host, self.bundle, [("Final", self._write)], [])
         got = [(done, total, eta) for done, total, _name, eta in _FakeBusy.last.progress]
         self.assertEqual(got, [(1, 2, -1.0), (2, 2, 30.0)])
         detail = _FakeBusy.last.progress[1][2]
         self.assertTrue(detail.startswith("1 / 4 MB · "), detail)
+
+    def test_a_stick_gone_after_the_copy_still_gets_its_summary(self):
+        # Review appendix A: the size of the copies was summed with a bare
+        # stat() per file after the copy; a stick pulled by then raised out
+        # of the export instead of showing what was written.
+        gone = self.bundle / "Final" / "01 gone.mp3"
+        with mock.patch.object(main_bundle, "BusyDialog", _FakeBusy), \
+                mock.patch.object(main_bundle, "numbered_folder_m3u",
+                                  return_value=([gone], 0)), \
+                mock.patch.object(main_bundle.QMessageBox, "setText") as text:
+            ExportMixin._write_bundle(self.host, self.bundle, [("Final", self._write)], [])
+        self.assertIn("1 track(s)", text.call_args.args[0])
+
+
+
+class ExportLeavesNothingBehindTest(unittest.TestCase):
+    """The busy dialog and the worker thread of an export were children of the
+    window and never deleted: every export added one of each for good."""
+
+    setUp = BundleExportThreadTest.setUp
+    _write = BundleExportThreadTest._write
+
+    def assert_nothing_left(self):
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        self.assertEqual(self.host.findChildren(BusyDialog), [])
+        self.assertEqual(self.host.findChildren(QThread), [])
+
+    # ===== Core behavior =====
+    def test_a_bundle_export(self):
+        ExportMixin._write_bundle(self.host, self.bundle, [("Final", self._write)], [])
+        self.assert_nothing_left()
+
+    def test_a_venue_pack_job(self):
+        self.assertEqual(ExportMixin._run_venue_job(self.host, "📦", lambda progress, cancelled: 42), 42)
+        self.assert_nothing_left()
+
+    def test_a_venue_pack_job_that_fails(self):
+        def broken(progress, cancelled):
+            raise OSError("stick pulled")
+        with self.assertRaises(OSError):
+            ExportMixin._run_venue_job(self.host, "📦", broken)
+        self.assert_nothing_left()
 
 
 if __name__ == "__main__":

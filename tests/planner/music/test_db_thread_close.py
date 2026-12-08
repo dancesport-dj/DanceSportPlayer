@@ -3,7 +3,7 @@
 
 Run:  py -m unittest tests.planner.music.test_db_thread_close -v
 
-Every thread gets its own connection (planner.music.db._db). Left to the garbage
+Every thread gets its own connection (planner.music.db.db). Left to the garbage
 collector, a connection is closed late, with an "unclosed database"
 ResourceWarning, and under pytest --cov the recorded warning kept the file
 open until the end of the run.
@@ -11,6 +11,7 @@ open until the end of the run.
 import sqlite3
 import threading
 import unittest
+from unittest import mock
 
 from PySide6.QtCore import QThread
 
@@ -32,7 +33,7 @@ class ThreadConnectionCloseTest(unittest.TestCase):
         conns = []
 
         def work():
-            conns.append(pdb._db())
+            conns.append(pdb.db())
             conns[0].execute("SELECT 1").fetchall()
         t = threading.Thread(target=work)
         t.start()
@@ -45,7 +46,7 @@ class ThreadConnectionCloseTest(unittest.TestCase):
 
         class Worker(QThread):
             def run(self):
-                conns.append(pdb._db())
+                conns.append(pdb.db())
                 conns[0].execute("SELECT 1").fetchall()
         w = Worker()
         w.start()
@@ -53,10 +54,21 @@ class ThreadConnectionCloseTest(unittest.TestCase):
         self.assertTrue(_is_closed(conns[0]))
 
     def test_the_main_threads_connection_stays_open(self):
-        conn = pdb._db()
-        threading.Thread(target=lambda: pdb._db()).start()
-        self.assertIs(pdb._db(), conn)
+        conn = pdb.db()
+        threading.Thread(target=lambda: pdb.db()).start()
+        self.assertIs(pdb.db(), conn)
         self.assertFalse(_is_closed(conn))
+
+    def test_the_closer_still_closes_after_the_module_is_cleared_at_exit(self):
+        # At interpreter exit the module's globals can be None before the main
+        # thread's DB_LOCAL is freed ("Exception ignored ... 'NoneType' object
+        # has no attribute 'suppress'" after every window session).
+        conn = sqlite3.connect(":memory:")
+        closer = pdb._ThreadConnCloser(conn)
+        with mock.patch.object(pdb, "contextlib", None), \
+                mock.patch.object(pdb, "sqlite3", None):
+            closer.__del__()
+        self.assertTrue(_is_closed(conn))
 
 
 if __name__ == "__main__":

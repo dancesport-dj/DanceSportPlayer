@@ -82,7 +82,7 @@ def _render(key: str) -> None:
     win._deckset.tableA.load({"Vorrunde": [heat1, heat2], "Endrunde": [heat2]},
                      dances, rounds, "S", play_cb=lambda *a: None,
                      suggester=None, use_timbre=False, style="Standard")
-    win._set_active_table(win._deckset.tableA)
+    win.set_active_table(win._deckset.tableA)
     win.resize(1500, 900)
     win.show()
     for _ in range(30):
@@ -100,13 +100,13 @@ def _render(key: str) -> None:
 def _name_cells(win, table) -> list:
     """The artist and title cells of every song row, in window coordinates.
     Round and dance header rows span the table and are left readable."""
-    from shared.columns import _COL_ARTIST, _COL_TITLE
+    from shared.columns import COL_ARTIST, COL_TITLE
 
     cells = []
     for row in range(table.rowCount()):
         if table.columnSpan(row, 0) > 1:
             continue
-        for col in (_COL_ARTIST, _COL_TITLE):
+        for col in (COL_ARTIST, COL_TITLE):
             rect = table.visualRect(table.model().index(row, col))
             if rect.isValid():
                 top_left = table.viewport().mapTo(win, rect.topLeft())
@@ -145,7 +145,7 @@ def main(argv: list[str]) -> int:
         _render(argv[1])
         return 0
     from shared.appearance import theme
-    keys = argv or list(theme._THEMES)
+    keys = argv or list(theme.THEMES)
     env = dict(os.environ, QT_QPA_PLATFORM="windows") if sys.platform == "win32" \
         else dict(os.environ)
     failed = []

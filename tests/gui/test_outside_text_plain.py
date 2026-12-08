@@ -52,8 +52,8 @@ class OutsideTextPlainTest(unittest.TestCase):
     def test_a_raw_tag_value_tooltip_is_plain(self):
         from gui.dialogs import tag_edit_dialog as ted
         value = QTableWidgetItem(MARKUP)
-        value.setData(ted._EDITABLE_ROLE, True)
-        host = SimpleNamespace(_raw_form={}, _raw_custom=None)
+        value.setData(ted.EDITABLE_ROLE, True)
+        host = SimpleNamespace(raw_form={}, raw_custom=None)
         ted.TagEditDialog._raw_lock(host, value, "TIT2")
         self.assertEqual(value.toolTip(), plain_tip(MARKUP))
         self.assertNotEqual(value.toolTip(), MARKUP)

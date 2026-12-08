@@ -179,7 +179,7 @@ class StopRowTest(_Fixture):
         p = self.panel(auto_advance=True)
         self.choose(p, "time")
         self._pick(p, "23:30")
-        armed = p._party_stop.at
+        armed = p.party_stop.at
         offer.return_value = [datetime(2026, 10, 24, 23, 30),
                               datetime(2026, 10, 24, 23, 35)]
         changes = []
@@ -187,7 +187,7 @@ class StopRowTest(_Fixture):
         p.stop_time_combo.showPopup()
         p.stop_time_combo.hidePopup()
         self.assertEqual(changes, [])
-        self.assertEqual(p._party_stop.at, armed)
+        self.assertEqual(p.party_stop.at, armed)
         self.assertEqual(p.stop_time_combo.currentText(), "23:30")
 
     def test_the_real_list_is_there_at_any_hour(self):
@@ -239,8 +239,8 @@ class StopEngineTest(_Fixture):
     def test_a_due_stop_arms_no_pause_and_cues_the_next_title(self):
         desk = self.deck()
         rows = self.song_rows()
-        self.table._current_play_row = rows[0]
-        p = desk._play_panel
+        self.table.current_play_row = rows[0]
+        p = desk.play_panel
         p.stop_combo.setCurrentIndex(p.stop_combo.findData("this"))
         desk._queue_auto_advance()
         self.assertIsNone(desk._between.pending)
@@ -255,8 +255,8 @@ class StopEngineTest(_Fixture):
 
     def test_a_count_lets_the_titles_before_it_run_on(self):
         desk = self.deck()
-        self.table._current_play_row = self.song_rows()[0]
-        p = desk._play_panel
+        self.table.current_play_row = self.song_rows()[0]
+        p = desk.play_panel
         p.stop_count_spin.setValue(2)
         p.stop_combo.setCurrentIndex(p.stop_combo.findData("count"))
         desk._queue_auto_advance()
@@ -272,18 +272,18 @@ class StopEngineTest(_Fixture):
 
     def test_the_card_says_when_this_title_is_the_last(self):
         desk = self.deck()
-        self.table._current_play_row = self.song_rows()[0]
+        self.table.current_play_row = self.song_rows()[0]
         shown = self.card(desk)
-        p = desk._play_panel
+        p = desk.play_panel
         p.stop_combo.setCurrentIndex(p.stop_combo.findData("this"))
         desk._refresh_next_up()
         self.assertEqual(shown[-1], "⏹  Stops after this title")
 
     def test_the_card_adds_a_rule_still_to_come(self):
         desk = self.deck()
-        self.table._current_play_row = self.song_rows()[0]
+        self.table.current_play_row = self.song_rows()[0]
         shown = self.card(desk)
-        p = desk._play_panel
+        p = desk.play_panel
         p.stop_count_spin.setValue(3)
         p.stop_combo.setCurrentIndex(p.stop_combo.findData("count"))
         desk._refresh_next_up()
@@ -295,10 +295,10 @@ class StopEngineTest(_Fixture):
         of it is followed by the next one, which then plays out (or fades,
         when "At …" is set so — not this one, it started after the time)."""
         desk = self.deck()
-        self.table._current_play_row = self.song_rows()[0]
-        p = desk._play_panel
+        self.table.current_play_row = self.song_rows()[0]
+        p = desk.play_panel
         p.stop_combo.setCurrentIndex(p.stop_combo.findData("time"))
-        p._party_stop.at = datetime.now() + timedelta(seconds=30)
+        p.party_stop.at = datetime.now() + timedelta(seconds=30)
         desk._queue_auto_advance()
         self.assertIsNotNone(desk._between.pending)
         self.assertIsNone(desk._between.cue_next)
@@ -307,10 +307,10 @@ class StopEngineTest(_Fixture):
     def test_a_crossfaded_end_cannot_stop(self):
         """The next title is already sounding: the stop waits for its end."""
         desk = self.deck()
-        self.table._current_play_row = self.song_rows()[0]
-        p = desk._play_panel
+        self.table.current_play_row = self.song_rows()[0]
+        p = desk.play_panel
         p.stop_combo.setCurrentIndex(p.stop_combo.findData("this"))
-        desk._between.xfade.state = "fading"
+        desk._between.xfade.fading = True
         desk._queue_auto_advance()
         self.assertIsNotNone(desk._between.pending)
         self.assertEqual(p.stop_combo.currentData(), "this")
@@ -343,13 +343,13 @@ class StopFadeTickTest(_Fixture):
             _big_player = None   # no player card, so no 🔁 either
 
             def __init__(self, panel):
-                self._play_panel = panel
-                self._player = _TickPlayer(int(played_secs * 1000))
+                self.play_panel = panel
+                self.player = _TickPlayer(int(played_secs * 1000))
                 self._playback = PlaybackState(path=Path(r"C:\music\ww.mp3"),
                                                dance="WW")
                 self._between = BetweenDances()
                 self._fade_now = FadeNow()
-                self._played_marked = True
+                self.played_marked = True
                 self._mix = SimpleNamespace(fade=1.0)
                 self.faded = []
 
@@ -386,7 +386,7 @@ class StopFadeTickTest(_Fixture):
         p = PlayModePanel({"auto_advance": advance, "stop_at_mode": mode})
         self.addCleanup(reap_widget, p)
         p.stop_combo.setCurrentIndex(p.stop_combo.findData("time"))
-        p._party_stop.at = datetime.now() - timedelta(seconds=past_secs)
+        p.party_stop.at = datetime.now() - timedelta(seconds=past_secs)
         return Desk(p)
 
     def tick(self, desk) -> bool:
@@ -408,7 +408,7 @@ class StopFadeTickTest(_Fixture):
 
     def test_a_running_crossfade_is_not_faded(self):
         desk = self.desk("fade", played_secs=120)
-        desk._between.xfade.state = "fading"
+        desk._between.xfade.fading = True
         self.assertFalse(self.tick(desk))
 
     def test_without_auto_advance_nothing_fades(self):

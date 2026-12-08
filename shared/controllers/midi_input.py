@@ -23,7 +23,7 @@ __all__ = ["MidiInput", "MidiStreamParser", "list_inputs", "unique_names"]
 
 # Data bytes after a channel status: note off/on, poly pressure, control
 # change, program change, channel pressure, pitch bend.
-_DATA_BYTES = {0x80: 2, 0x90: 2, 0xA0: 2, 0xB0: 2, 0xC0: 1, 0xD0: 1, 0xE0: 2}
+DATA_BYTES = {0x80: 2, 0x90: 2, 0xA0: 2, 0xB0: 2, 0xC0: 1, 0xD0: 1, 0xE0: 2}
 
 class MidiStreamParser:
     """Raw MIDI bytes → (status, data1, data2) channel messages.
@@ -34,9 +34,9 @@ class MidiStreamParser:
     there."""
 
     def __init__(self):
-        self._status = 0        # running status; 0 = none
-        self._data = []
-        self._in_sysex = False
+        self.status = 0        # running status; 0 = none
+        self.data = []
+        self.in_sysex = False
 
     def feed(self, data: bytes) -> list[tuple[int, int, int]]:
         out = []
@@ -44,18 +44,18 @@ class MidiStreamParser:
             if byte >= 0xF8:            # real time: clock, start, sensing, …
                 continue
             if byte & 0x80:
-                self._in_sysex = byte == 0xF0
+                self.in_sysex = byte == 0xF0
                 # A system common message cancels running status.
-                self._status = byte if byte < 0xF0 else 0
-                self._data = []
+                self.status = byte if byte < 0xF0 else 0
+                self.data = []
                 continue
-            if self._in_sysex or not self._status:
+            if self.in_sysex or not self.status:
                 continue
-            self._data.append(byte)
-            if len(self._data) == _DATA_BYTES[self._status & 0xF0]:
-                d1, d2 = (self._data + [0])[:2]
-                out.append((self._status, d1, d2))
-                self._data = []
+            self.data.append(byte)
+            if len(self.data) == DATA_BYTES[self.status & 0xF0]:
+                d1, d2 = (self.data + [0])[:2]
+                out.append((self.status, d1, d2))
+                self.data = []
         return out
 
 

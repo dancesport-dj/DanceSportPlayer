@@ -11,7 +11,7 @@ plain dict lookup (no real playlist index needed).
 import unittest
 from pathlib import Path
 
-from dancesport_planner import MusicEntry, MusicLibrary
+from planner.models import MusicEntry
 from planner.music.gaps import (
     ai_prompt,
     gap_reasons,
@@ -19,6 +19,7 @@ from planner.music.gaps import (
     last_played_year,
     shopping_list,
 )
+from planner.music.library import MusicLibrary
 
 
 def _lw(name: str, bpm=29, popularity=0, classes_ok=None) -> MusicEntry:
@@ -33,10 +34,10 @@ class FakePlaylistLib(MusicLibrary):
 
     def __init__(self, playlists_by_title=None):
         super().__init__()
-        self._by_title = playlists_by_title or {}
+        self.by_title = playlists_by_title or {}
 
     def _playlists_for(self, entry):
-        return self._by_title.get(entry.title, set())
+        return self.by_title.get(entry.title, set())
 
 
 def _row(rows, style, cls, dance):

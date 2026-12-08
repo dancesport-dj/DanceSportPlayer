@@ -39,8 +39,8 @@ class _Screen(unittest.TestCase):
     def setUp(self):
         self.addCleanup(i18n.set_active, i18n.active_language())
         self.addCleanup(i18n._restore_text_hook)
-        self.addCleanup(setattr, terms, "_english_terms", terms._english_terms)
-        self.addCleanup(setattr, terms, "_german_kept", terms._german_kept)
+        self.addCleanup(setattr, terms, "english_terms", terms.english_terms)
+        self.addCleanup(setattr, terms, "german_kept", terms.german_kept)
 
     def screen(self, language, german_terms=False):
         i18n.set_active(language)
@@ -133,18 +133,18 @@ class PlayerCardTest(_Screen):
     def test_english_card_says_cr(self):
         self.screen("en")
         card = self.card()
-        self.assertEqual(card._tso_btn.text(), "CR")
-        self.assertIn("CR range", card._tso_btn.toolTip())
-        self.assertNotIn("TSO", card._tso_btn.toolTip())
-        self.assertNotIn("TSO", card._tempo_pin.toolTip())
+        self.assertEqual(card.tso_btn.text(), "CR")
+        self.assertIn("CR range", card.tso_btn.toolTip())
+        self.assertNotIn("TSO", card.tso_btn.toolTip())
+        self.assertNotIn("TSO", card.tempo_pin.toolTip())
 
     def test_the_german_terms_keep_tso_on_the_card(self):
         self.screen("en", german_terms=True)
-        self.assertEqual(self.card()._tso_btn.text(), "TSO")
+        self.assertEqual(self.card().tso_btn.text(), "TSO")
 
     def test_a_german_card_keeps_tso(self):
         self.screen("de")
-        self.assertEqual(self.card()._tso_btn.text(), "TSO")
+        self.assertEqual(self.card().tso_btn.text(), "TSO")
 
 
 if __name__ == "__main__":

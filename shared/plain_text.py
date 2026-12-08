@@ -32,7 +32,7 @@ RICH = Qt.TextFormat.RichText
 PLAIN = Qt.TextFormat.PlainText
 
 # (class, method): every one takes (parent, title, text-or-label, ...).
-_STATICS = (
+STATICS = (
     (QMessageBox, "information"),
     (QMessageBox, "question"),
     (QMessageBox, "warning"),
@@ -44,10 +44,10 @@ _STATICS = (
     (QInputDialog, "getDouble"),
     (QInputDialog, "getMultiLineText"),
 )
-_TEXT_POS = 2
-_TEXT_KEYS = ("text", "label")
+TEXT_POS = 2
+TEXT_KEYS = ("text", "label")
 
-_originals: list[tuple] = []  # (owner, attribute, what was there before)
+originals: list[tuple] = []  # (owner, attribute, what was there before)
 
 
 def plain_html(text) -> str:
@@ -78,10 +78,10 @@ def plain_label(text="", parent=None) -> QLabel:
 
 def _escaped_statics_args(args: tuple, kw: dict) -> tuple:
     out = list(args)
-    if len(out) > _TEXT_POS and isinstance(out[_TEXT_POS], str):
-        out[_TEXT_POS] = plain_html(out[_TEXT_POS])
+    if len(out) > TEXT_POS and isinstance(out[TEXT_POS], str):
+        out[TEXT_POS] = plain_html(out[TEXT_POS])
         return tuple(out), kw
-    for key in _TEXT_KEYS:
+    for key in TEXT_KEYS:
         if isinstance(kw.get(key), str):
             return tuple(out), {**kw, key: plain_html(kw[key])}
     return tuple(out), kw
@@ -89,7 +89,7 @@ def _escaped_statics_args(args: tuple, kw: dict) -> tuple:
 
 def _patch_static(cls, name: str) -> None:
     original = getattr(cls, name)
-    _originals.append((cls, name, staticmethod(original)))
+    originals.append((cls, name, staticmethod(original)))
 
     def wrapper(*args, **kw):
         args, kw = _escaped_statics_args(args, kw)
@@ -100,7 +100,7 @@ def _patch_static(cls, name: str) -> None:
 
 def _patch_box_ctor() -> None:
     original = QMessageBox.__init__
-    _originals.append((QMessageBox, "__init__", original))
+    originals.append((QMessageBox, "__init__", original))
 
     def wrapper(self, *args, **kw):
         original(self, *args, **kw)
@@ -111,9 +111,9 @@ def _patch_box_ctor() -> None:
 
 def install_message_boxes() -> None:
     """Make every message box show its text as typed. Safe to call twice."""
-    if _originals:
+    if originals:
         return
-    for cls, name in _STATICS:
+    for cls, name in STATICS:
         _patch_static(cls, name)
     _patch_box_ctor()
     log.debug("🔒 Message boxes show their text as plain text")
@@ -121,6 +121,6 @@ def install_message_boxes() -> None:
 
 def restore_message_boxes() -> None:
     """Take the patches off. **For the test suite only:** the app never does."""
-    for owner, name, original in reversed(_originals):
+    for owner, name, original in reversed(originals):
         setattr(owner, name, original)
-    _originals.clear()
+    originals.clear()

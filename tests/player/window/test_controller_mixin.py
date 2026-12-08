@@ -15,6 +15,10 @@ from planner.playing import controller as pctl
 from player.window import main_controller
 from player.window.main_controller import ControllerMixin
 
+# The actions that run a button of the player card.
+CARD_ACTIONS = ("seek_start", "seek_back", "seek_fwd", "to_pause", "extend_pause",
+                "loop", "tso", "tempo_pin")
+
 
 class _FakeMidi:
     present = {"nanoKONTROL2"}
@@ -41,9 +45,10 @@ class _Desk(QObject, ControllerMixin):
         self._set_cart_volume = mock.Mock()
         self._set_desk_duck = mock.Mock()
         self._mix = mock.Mock(desk=1.0, cart=0.5)
-        self._cartwall = None
+        self.cartwall = None
         self._big_player = mock.Mock()
         self._focus_list = mock.Mock()
+        self.play_panel = mock.Mock()
 
 
 class ControllerMixinTest(unittest.TestCase):
@@ -75,7 +80,7 @@ class ControllerMixinTest(unittest.TestCase):
 
     def _tick(self, desk):
         """One retry/watch tick, and its look at the device list finished."""
-        desk._ctl_retry.timeout.emit()
+        desk.ctl_retry.timeout.emit()
         probe = desk.controller_hub().probe
         if probe is not None:
             probe.join(2.0)
@@ -88,7 +93,7 @@ class ControllerMixinTest(unittest.TestCase):
                          {"kind": "", "device": "", "profile": "", "bindings": {}})
         self.assertEqual(_FakeMidi.opened, [])
         self.assertFalse(desk.controller_status()[0])
-        self.assertFalse(desk._ctl_retry.isActive())
+        self.assertFalse(desk.ctl_retry.isActive())
 
     def test_the_chosen_device_opens_at_launch(self):
         desk = self._desk()
@@ -101,18 +106,18 @@ class ControllerMixinTest(unittest.TestCase):
         connected, why = desk.controller_status()
         self.assertFalse(connected)
         self.assertIn("not found", why)
-        self.assertTrue(desk._ctl_retry.isActive())
+        self.assertTrue(desk.ctl_retry.isActive())
         _FakeMidi.present = {"nanoKONTROL2"}
         self._tick(desk)
         self.assertTrue(desk.controller_status()[0])
-        self.assertTrue(desk._ctl_retry.isActive())     # now watching for an unplug
+        self.assertTrue(desk.ctl_retry.isActive())     # now watching for an unplug
 
     def test_an_unplugged_device_is_noticed_and_comes_back(self):
         # Marcel: "why is unplugg not detected, can we not detect it" — no
         # backend reports a USB unplug, so the tick looks for it in the list.
         desk = self._desk()
         first = _FakeMidi.opened[0]
-        self.assertTrue(desk._ctl_retry.isActive())
+        self.assertTrue(desk.ctl_retry.isActive())
         news = mock.Mock()
         desk.controller_hub().changed.connect(news)
         _FakeMidi.present = set()
@@ -122,7 +127,7 @@ class ControllerMixinTest(unittest.TestCase):
         self.assertIn("not found", why)
         self.assertTrue(first.closed)
         news.assert_called()
-        self.assertTrue(desk._ctl_retry.isActive())
+        self.assertTrue(desk.ctl_retry.isActive())
         _FakeMidi.present = {"nanoKONTROL2"}
         self._tick(desk)
         self.assertTrue(desk.controller_status()[0])
@@ -204,7 +209,7 @@ class ControllerMixinTest(unittest.TestCase):
         plugged, opened = [False], []
         desk = self._hid_desk(plugged, opened)
         plugged[0] = True
-        desk._ctl_retry.timeout.emit()
+        desk.ctl_retry.timeout.emit()
         desk.controller_hub().probe.join(2.0)
         desk._settings["controller"] = {"kind": "", "device": "", "bindings": {}}
         QApplication.processEvents()
@@ -303,14 +308,27 @@ class ControllerMixinTest(unittest.TestCase):
         self._press(desk, 64)
         desk._on_remote_command.assert_not_called()
 
-    def test_duck_toggles_the_desk_duck(self):
+    def test_duck_steps_through_the_cards_three_states(self):
+        """Marcel 2026-12-04: the desk's duck key goes full → duck → mute →
+        full like the card's button, not on / off."""
         desk = self._desk({"duck": "cc:0:58"})
+        desk._cycle_desk_duck = mock.Mock()
         self._press(desk, 58)
-        desk._set_desk_duck.assert_called_once_with(True)
-        desk._mix.desk = 0.3
         self._press(desk, 58, 0)
         self._press(desk, 58)
-        desk._set_desk_duck.assert_called_with(False)
+        self.assertEqual(desk._cycle_desk_duck.call_count, 2)
+        desk._set_desk_duck.assert_not_called()
+
+    def test_crossfade_now_starts_the_crossfade(self):
+        desk = self._desk({"xfade_now": "cc:0:59"})
+        desk._crossfade_now = mock.Mock()
+        self._press(desk, 59)
+        desk._crossfade_now.assert_called_once_with()
+
+    def test_crossfade_now_has_a_desk_key_and_no_controller_default(self):
+        """Marcel: the controller's default layout stays as it is."""
+        self.assertEqual(pctl.KEY_DEFAULTS["xfade_now"], "Ctrl+Shift+W")
+        self.assertIn("xfade_now", pctl.KEY_ACTIONS)
 
     def test_a_pad_is_the_nth_cell_of_the_page_on_screen(self):
         desk = self._desk({"pad:2": "cc:0:33", "pad:3": "cc:0:34"})
@@ -319,7 +337,7 @@ class ControllerMixinTest(unittest.TestCase):
         wall.current_page.return_value = 1
         wall.pages.return_value = [pc.Page(name="A", pads={}),
                                    pc.Page(name="B", pads={(0, 1): pc.CartPad(path="x.mp3")})]
-        desk._cartwall = wall
+        desk.cartwall = wall
         self._press(desk, 33)
         wall.play_pad.assert_called_once_with((1, 0, 1))
         self._press(desk, 34)           # (1, 0): an empty cell stays a hole
@@ -347,12 +365,146 @@ class ControllerMixinTest(unittest.TestCase):
 
     def test_hid_the_first_report_is_the_resting_state(self):
         desk = self._desk({"next": "hid:1:2:0"}, device="")
-        desk._on_hid_report(bytes([1, 0, 1]))       # already held: baseline
+        on_report = desk._hid_report_handler()
+        on_report(bytes([1, 0, 1]))       # already held: baseline
         desk._on_remote_command.assert_not_called()
-        desk._on_hid_report(bytes([1, 0, 0]))
-        desk._on_hid_report(bytes([1, 0, 1]))
+        on_report(bytes([1, 0, 0]))
+        on_report(bytes([1, 0, 1]))
         desk._on_remote_command.assert_called_once_with("next", None)
 
+    def test_hid_a_late_report_of_the_old_reader_is_no_baseline_for_the_new(self):
+        """Each reader runs on its own thread. The last-report map was the
+        window's, shared by every open: a report the old reader still
+        delivered after a re-open became the new device's resting state, and
+        the new device's first report fired a button nobody pressed."""
+        handlers = []
+
+        def open_hid(ident, on_report):
+            handlers.append(on_report)
+            dev = mock.Mock(alive=True)
+            dev.name = ident
+            return dev
+
+        with mock.patch.object(main_controller.hid_input, "HidInput", open_hid):
+            desk = _Desk({"controller": {"kind": "hid", "device": "17cc:1500",
+                                         "bindings": {"next": "hid:1:2:0"}}})
+            desk._init_controller()
+            self.addCleanup(desk._controller_shutdown)
+            desk._disconnect_controller()
+            desk._connect_controller()
+        old, new = handlers
+        old(bytes([1, 0, 0]))       # the old reader, a moment late
+        new(bytes([1, 0, 1]))       # the new device at rest, button held
+        desk._on_remote_command.assert_not_called()
+
+
+
+class ControllerActionTest(unittest.TestCase):
+    """`_run_controller_action` called directly: the bound action, whatever
+    control sent it. Pinned before the if-chain becomes a lookup table."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def _desk(self):
+        desk = _Desk()
+        desk.cartwall = mock.Mock()
+        return desk
+
+    # ===== Acceptance criteria =====
+
+    def test_the_card_transport_buttons_run_on_the_card(self):
+        desk = self._desk()
+        desk._run_controller_action("seek_start", 1.0)
+        desk._run_controller_action("seek_back", 1.0)
+        desk._run_controller_action("seek_fwd", 1.0)
+        card = desk._big_player
+        card.seek_to_start.assert_called_once_with()
+        self.assertEqual(card.skip.call_args_list,
+                         [mock.call(-10_000), mock.call(10_000)])
+        desk._on_remote_command.assert_not_called()
+
+    def test_the_card_pause_buttons_run_on_the_card(self):
+        desk = self._desk()
+        desk._run_controller_action("to_pause", 1.0)
+        desk._run_controller_action("extend_pause", 1.0)
+        desk._big_player.jump_to_pause.assert_called_once_with()
+        desk._big_player.extend_pause.assert_called_once_with()
+        desk._on_remote_command.assert_not_called()
+
+    def test_the_loop_toggle_runs_on_the_card(self):
+        desk = self._desk()
+        desk._run_controller_action("loop", 1.0)
+        desk._big_player.toggle_loop.assert_called_once_with()
+        desk._on_remote_command.assert_not_called()
+
+    def test_the_tempo_toggles_run_on_the_card(self):
+        desk = self._desk()
+        desk._run_controller_action("tso", 1.0)
+        desk._run_controller_action("tempo_pin", 1.0)
+        desk._big_player.toggle_tso.assert_called_once_with()
+        desk._big_player.toggle_tempo_pin.assert_called_once_with()
+        desk._on_remote_command.assert_not_called()
+
+    def test_the_play_length_steps_click_the_panel_buttons(self):
+        desk = self._desk()
+        desk._run_controller_action("len_down", 1.0)
+        desk._run_controller_action("len_up", 1.0)
+        desk.play_panel.len_minus.click.assert_called_once_with()
+        desk.play_panel.len_plus.click.assert_called_once_with()
+
+    def test_auto_manual_is_the_phone_remote_switch(self):
+        desk = self._desk()
+        desk._run_controller_action("advance", 1.0)
+        desk._on_remote_command.assert_called_once_with("advance", None)
+
+    # ===== Core behavior =====
+
+    def test_cart_page_buttons_turn_the_wall_page(self):
+        desk = self._desk()
+        desk._run_controller_action("cart_page_next", 1.0)
+        desk._run_controller_action("cart_page_prev", 1.0)
+        self.assertEqual(desk.cartwall.step_page.call_args_list,
+                         [mock.call(1), mock.call(-1)])
+
+    def test_a_page_key_shows_that_wall_page(self):
+        desk = self._desk()
+        desk._run_controller_action("cart_page:3", 1.0)
+        desk.cartwall.show_page.assert_called_once_with(2)
+
+    def test_volume_steps_move_from_the_current_level(self):
+        desk = self._desk()
+        desk._mix.base, desk._mix.cart = 0.5, 0.5
+        desk._run_controller_action("vol_down", 1.0)
+        desk._run_controller_action("cart_vol_up", 1.0)
+        desk._set_base_volume.assert_called_once_with(0.5 - pctl.VOLUME_STEP)
+        desk._set_cart_volume.assert_called_once_with(0.5 + pctl.VOLUME_STEP)
+
+    def test_tempo_down_steps_the_tempo_down(self):
+        desk = self._desk()
+        desk._run_controller_action("tempo_down", 1.0)
+        desk._big_player.step_tempo.assert_called_once_with(False)
+
+    # ===== Coverage and null checks =====
+
+    def test_cart_page_buttons_without_a_wall_do_nothing(self):
+        desk = _Desk()
+        desk._run_controller_action("cart_page_next", 1.0)   # no wall: no error
+
+    def test_card_actions_without_a_card_do_nothing(self):
+        desk = self._desk()
+        desk._big_player = None
+        for action in CARD_ACTIONS:
+            with self.subTest(action=action):
+                desk._run_controller_action(action, 1.0)   # no card: no error
+        desk._on_remote_command.assert_not_called()
+
+    def test_an_unknown_action_does_nothing(self):
+        desk = self._desk()
+        desk._run_controller_action("warp_drive", 1.0)
+        desk._set_base_volume.assert_not_called()
+        desk.cartwall.step_page.assert_not_called()
 
 
 class HidInputAliveTest(unittest.TestCase):

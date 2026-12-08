@@ -14,18 +14,20 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from gui.decks.running_order import Row, RunningOrder
 from planner import i18n, terms
 from player.audio import announce
 from player.audio.announce import announce_secs, clip_secs
 from player.audio.between_dances import BetweenDances
+from player.window import main_pause
 from player.window.main_pause import ANNOUNCE_LEAD, ANNOUNCE_TAIL, PauseMusicMixin
 
 
 def _measure(path: Path, start_ms: int, end_ms: int):
     """Pretend the ffmpeg trim probe measured this clip."""
-    announce._BOUNDS[str(path)] = (start_ms, end_ms)
+    announce.BOUNDS[str(path)] = (start_ms, end_ms)
 
 
 class _ClipRoot(unittest.TestCase):
@@ -38,22 +40,22 @@ class _ClipRoot(unittest.TestCase):
             folder.mkdir(parents=True)
             for name in ("next_dance", "LW", "WCS", "heat", "1", "5"):
                 (folder / f"{name}.mp3").write_bytes(b"")
-        self._real_dir = announce._CLIP_DIR
-        announce._CLIP_DIR = self.root
-        self.addCleanup(setattr, announce, "_CLIP_DIR", self._real_dir)
-        self._real_bounds = dict(announce._BOUNDS)
+        self.real_dir = announce.CLIP_DIR
+        announce.CLIP_DIR = self.root
+        self.addCleanup(setattr, announce, "CLIP_DIR", self.real_dir)
+        self.real_bounds = dict(announce.BOUNDS)
         self.addCleanup(self._restore_bounds)
         # The clips are German; an English screen would ask for English ones.
-        real_lang, real_terms = i18n.active_language(), terms._english_terms
+        real_lang, real_terms = i18n.active_language(), terms.english_terms
         self.addCleanup(i18n.set_active, real_lang)
-        self.addCleanup(setattr, terms, "_english_terms", real_terms)
-        self.addCleanup(setattr, terms, "_german_kept", terms._german_kept)
+        self.addCleanup(setattr, terms, "english_terms", real_terms)
+        self.addCleanup(setattr, terms, "german_kept", terms.german_kept)
         i18n.set_active("de")
         terms.apply_settings({})
 
     def _restore_bounds(self):
-        announce._BOUNDS.clear()
-        announce._BOUNDS.update(self._real_bounds)
+        announce.BOUNDS.clear()
+        announce.BOUNDS.update(self.real_bounds)
 
     def clip(self, gender, name):
         return self.root / "german" / gender / f"{name}.mp3"
@@ -69,7 +71,7 @@ class ClipSecsTest(_ClipRoot):
         self.assertAlmostEqual(
             clip_secs([self.clip("female", "next_dance"),
                        self.clip("female", "LW")]),
-            2.0 + announce._CLIP_GAP_MS / 1000.0)
+            2.0 + announce.CLIP_GAP_MS / 1000.0)
 
     def test_only_the_spoken_span_counts_not_the_studio_silence(self):
         # The clip is 2 s long on disk but the word is the middle second —
@@ -86,7 +88,7 @@ class ClipSecsTest(_ClipRoot):
         machine without ffmpeg every one of them does. Guessing short would put
         the music back over the voice — the very thing the lead is for."""
         self.assertAlmostEqual(clip_secs([self.clip("female", "LW")]),
-                               announce._CLIP_ASSUMED_MS / 1000.0)
+                               announce.CLIP_ASSUMED_MS / 1000.0)
 
     def test_nothing_queued_takes_no_time(self):
         self.assertEqual(clip_secs([]), 0.0)
@@ -102,7 +104,7 @@ class AnnounceSecsTest(_ClipRoot):
         plain = announce_secs("WCS", root=self.root)
         with_heat = announce_secs("WCS", heat=5, root=self.root)
         self.assertAlmostEqual(with_heat - plain,
-                               2.0 + 2 * announce._CLIP_GAP_MS / 1000.0)
+                               2.0 + 2 * announce.CLIP_GAP_MS / 1000.0)
 
     def test_the_longer_voice_decides(self):
         """A mixed evening only picks the voice when it speaks, so the lead has
@@ -111,7 +113,7 @@ class AnnounceSecsTest(_ClipRoot):
             _measure(self.clip("female", name), 0, 800)
             _measure(self.clip("male", name), 0, 1400)
         self.assertAlmostEqual(announce_secs("LW", root=self.root),
-                               2.8 + announce._CLIP_GAP_MS / 1000.0)
+                               2.8 + announce.CLIP_GAP_MS / 1000.0)
 
     def test_over_the_music_there_is_no_lead_in_to_pay_for(self):
         for gender in ("female", "male"):
@@ -129,17 +131,17 @@ class AnnounceSecsTest(_ClipRoot):
 class _Panel:
     def __init__(self, heat=True, lead=True, heat_only=False):
         self._heat = heat
-        self._lead = lead
-        self._heat_only = heat_only
+        self.lead = lead
+        self.heat_only = heat_only
 
     def announce_heat(self):
         return self._heat
 
     def announce_lead(self):
-        return self._lead
+        return self.lead
 
     def announce_heat_only(self):
-        return self._heat_only
+        return self.heat_only
 
 
 class _Entry:
@@ -150,9 +152,9 @@ class _Entry:
 
 class _Deck:
     def __init__(self, dance, bpm=None):
-        self._row_meta = RunningOrder([Row(dance=dance, entry=_Entry(bpm))])
-        self._row_round_hdr = {}
-        self._current_play_row = -1
+        self.row_meta = RunningOrder([Row(dance=dance, entry=_Entry(bpm))])
+        self.row_round_hdr = {}
+        self.current_play_row = -1
 
 
 class AnnounceLeadTest(_ClipRoot):
@@ -161,7 +163,7 @@ class AnnounceLeadTest(_ClipRoot):
     def setUp(self):
         super().setUp()
         self.win = PauseMusicMixin()
-        self.win._play_panel = _Panel()
+        self.win.play_panel = _Panel()
         self.win._between = BetweenDances()
         self.win._between.pending = (_Deck("LW"), 0, "x.mp3")
 
@@ -205,11 +207,54 @@ class AnnounceLeadTest(_ClipRoot):
         self.win._between.pending = None
         self.assertAlmostEqual(self.win._announce_lead(), ANNOUNCE_LEAD)
 
+    def test_the_clips_are_looked_up_once_per_pause(self):
+        """The pause tick asks for the lead 5× a second; each answer used to
+        walk the voice folders and clip files again."""
+        with mock.patch.object(main_pause, "announce_secs",
+                               wraps=announce_secs) as timed:
+            for _ in range(5):
+                self.win._announce_lead()
+            self.assertEqual(timed.call_count, 1)
+            self.win._between.pending = (_Deck("WCS"), 0, "x.mp3")   # retargeted
+            self.win._announce_lead()
+            self.assertEqual(timed.call_count, 2)
+            self.win.play_panel = _Panel(lead=False)   # ⚙ changed mid-pause
+            self.win._announce_lead()
+            self.assertEqual(timed.call_count, 3)
+
+    def test_a_clip_measured_mid_pause_is_timed_anew(self):
+        """R4: the trim probe measures the clips in the background. A lead
+        kept from before counted them at CLIP_ASSUMED_MS for the whole pause."""
+        assumed = self.win._announce_lead()
+        for gender in ("female", "male"):
+            for name in ("next_dance", "LW"):
+                _measure(self.clip(gender, name), 0, 4000)
+        self.assertGreater(self.win._announce_lead(), assumed)
+
+    def test_the_next_pause_times_its_call_anew(self):
+        with mock.patch.object(main_pause, "announce_secs",
+                               wraps=announce_secs) as timed:
+            self.win._announce_lead()
+            self.win._between.arm(self.win._between.pending, 10.0, time.monotonic())
+            self.win._announce_lead()
+            self.assertEqual(timed.call_count, 2)
+
+    def test_a_new_spoken_language_times_its_call_anew(self):
+        with mock.patch.object(main_pause, "announce_secs",
+                               wraps=announce_secs) as timed:
+            self.win._announce_lead()
+            with mock.patch.object(main_pause, "clip_language",
+                                   return_value="english"), \
+                    mock.patch.object(announce, "clip_language",
+                                      return_value="english"):
+                self.win._announce_lead()
+            self.assertEqual(timed.call_count, 2)
+
     def test_the_dance_alone_is_timed_without_the_lead_in(self):
         """⚙ "Say Next dance" off: the pause calls just "Rumba", and the lead
         is timed from what is actually said."""
         self.win._between.pending = (_Deck("WCS"), 0, "x.mp3")
-        self.win._play_panel = _Panel(heat=False, lead=False)
+        self.win.play_panel = _Panel(heat=False, lead=False)
         for gender in ("female", "male"):
             for name in ("next_dance", "WCS"):
                 _measure(self.clip(gender, name), 0, 5000)
@@ -220,14 +265,14 @@ class AnnounceLeadTest(_ClipRoot):
         """🔢 Heat only: "Gruppe 1" is all that is said, so it is all that
         is timed."""
         self.win._between.pending = (_Deck("WCS"), 0, "x.mp3")
-        self.win._play_panel = _Panel(heat=False, heat_only=True)
+        self.win.play_panel = _Panel(heat=False, heat_only=True)
         for gender in ("female", "male"):
             for name in ("next_dance", "WCS"):
                 _measure(self.clip(gender, name), 0, 5000)
             for name in ("heat", "1"):
                 _measure(self.clip(gender, name), 0, 4000)
         self.assertAlmostEqual(self.win._announce_lead(),
-                               8.0 + announce._CLIP_GAP_MS / 1000.0
+                               8.0 + announce.CLIP_GAP_MS / 1000.0
                                + ANNOUNCE_TAIL)
 
 
@@ -247,27 +292,27 @@ class AnnounceNextLeadInTest(unittest.TestCase):
 
     def win(self, lead, heat_only=False):
         win = PauseMusicMixin()
-        win._play_panel = _Panel(heat=False, lead=lead, heat_only=heat_only)
+        win.play_panel = _Panel(heat=False, lead=lead, heat_only=heat_only)
         win._between = BetweenDances()
         win._between.pending = (_Deck("RB"), 0, "x.mp3")
-        win._announcer = _Speaker()
+        win.announcer = _Speaker()
         win._list_vals = lambda deck: {"announce": True}
         win._deck_advance = lambda deck: True
         win._maybe_announce_next()
         return win
 
     def test_with_the_lead_in(self):
-        self.assertEqual(self.win(lead=True)._announcer.said,
+        self.assertEqual(self.win(lead=True).announcer.said,
                          [("RB", False, None)])
 
     def test_the_dance_name_alone(self):
-        self.assertEqual(self.win(lead=False)._announcer.said,
+        self.assertEqual(self.win(lead=False).announcer.said,
                          [("RB", True, None)])
 
     def test_the_heat_alone_for_practice(self):
         """🔢 The heat is counted even with …with heat off: it is all there
         is to say."""
-        self.assertEqual(self.win(lead=True, heat_only=True)._announcer.said,
+        self.assertEqual(self.win(lead=True, heat_only=True).announcer.said,
                          [("RB", False, 1, "heat only")])
 
 
@@ -285,31 +330,31 @@ class AnnounceHoldTest(unittest.TestCase):
         self.win = PauseMusicMixin()
         self.win._between = BetweenDances()
         self.win._between.pending = (_Deck("LW"), 0, "x.mp3")
-        self.win._announcer = _Announcer()
+        self.win.announcer = _Announcer()
         self.win._between.quiet_until = 0.0
-        self.win._countdown = ""
-        self.win._set_countdown = lambda text: setattr(self.win, "_countdown",
+        self.win.countdown = ""
+        self.win._set_countdown = lambda text: setattr(self.win, "countdown",
                                                        text)
 
     def test_the_music_waits_while_the_voice_is_still_going(self):
-        self.win._announcer.speaking = True
+        self.win.announcer.speaking = True
         self.assertTrue(self.win._hold_for_announcement())
 
     def test_the_hall_says_what_it_is_waiting_for(self):
-        self.win._announcer.speaking = True
+        self.win.announcer.speaking = True
         self.win._hold_for_announcement()
-        self.assertIn("🔈", self.win._countdown)
+        self.assertIn("🔈", self.win.countdown)
 
     def test_it_still_waits_a_beat_after_the_last_word(self):
-        self.win._announcer.speaking = True
+        self.win.announcer.speaking = True
         self.win._hold_for_announcement()
-        self.win._announcer.speaking = False      # the voice stopped just now
+        self.win.announcer.speaking = False      # the voice stopped just now
         self.assertTrue(self.win._hold_for_announcement())
 
     def test_and_then_lets_the_music_in(self):
-        self.win._announcer.speaking = True
+        self.win.announcer.speaking = True
         self.win._hold_for_announcement()
-        self.win._announcer.speaking = False
+        self.win.announcer.speaking = False
         self.win._between.quiet_until = time.monotonic() - 0.01
         self.assertFalse(self.win._hold_for_announcement())
 
@@ -318,7 +363,7 @@ class AnnounceHoldTest(unittest.TestCase):
 
     def test_no_pause_running_means_nothing_to_hold(self):
         self.win._between.pending = None
-        self.win._announcer.speaking = True
+        self.win.announcer.speaking = True
         self.assertFalse(self.win._hold_for_announcement())
 
 

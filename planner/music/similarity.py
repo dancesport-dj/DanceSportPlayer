@@ -53,24 +53,24 @@ STRONG_TIMBRE = 0.80
 # Default timbre metric for the whole app (display + playlist scoring). The Gaussian /
 # symmetric-KL (Mandel-Ellis) model matches the Java app's good suggestions far better
 # than the summary-vector cosine, so it is the default everywhere.
-_DEFAULT_TIMBRE_METHOD = "gaussian_kl"
+DEFAULT_TIMBRE_METHOD = "gaussian_kl"
 
 # Calibration of the symmetric-KL (Jeffreys) divergence J → similarity 0..1.
 # These are ABSOLUTE anchors measured on real same-dance pools (so the 80 % the user
 # uses as the suggestion threshold is meaningful, not pool-relative):
-#   J ≲ _KL_FLOOR  → ~1.0   (near-identical timbre / duplicate)
+#   J ≲ KL_FLOOR  → ~1.0   (near-identical timbre / duplicate)
 #   J ≈ 8          → ~0.80  (genuine sound-alike — the top ~10 % of a same-dance pool)
 #   J ≈ median(11) → ~0.58
 #   J ≳ 30         → ~0.0
-# sim = exp(−(J − _KL_FLOOR) / _KL_SCALE), clamped to [0, 1].
-_KL_FLOOR = 5.5
-_KL_SCALE = 11.0
+# sim = exp(−(J − KL_FLOOR) / KL_SCALE), clamped to [0, 1].
+KL_FLOOR = 5.5
+KL_SCALE = 11.0
 
 # A symmetric-KL divergence this small means the two MFCC Gaussians are numerically
 # identical — i.e. the SAME audio content (a byte-identical / same-fingerprint file,
 # since the content-addressed cache shares one Gaussian per fingerprint). Only such a
 # pair may read a perfect 100 %; every genuinely different recording is capped at 99 %.
-_KL_IDENTICAL = 1e-6
+KL_IDENTICAL = 1e-6
 
 
 def kl_to_sim(j: float) -> float:
@@ -78,8 +78,8 @@ def kl_to_sim(j: float) -> float:
 
     Confidence is capped at 0.99 unless J ≈ 0 (identical Gaussian → same-fingerprint
     file): two different recordings should never claim a perfect 100 % match."""
-    sim = float(min(1.0, max(0.0, np.exp(-(j - _KL_FLOOR) / _KL_SCALE))))
-    if j > _KL_IDENTICAL:
+    sim = float(min(1.0, max(0.0, np.exp(-(j - KL_FLOOR) / KL_SCALE))))
+    if j > KL_IDENTICAL:
         sim = min(sim, 0.99)
     return sim
 
@@ -168,7 +168,7 @@ def _gaussian_kl_similarity(anchor: AudioFeatures,
     absolute (a song-pair score does not depend on what else is in the pool).
 
     The divergence is mapped to a 0..1 similarity with the ABSOLUTE calibration
-    `_kl_to_sim` (see _KL_FLOOR / _KL_SCALE): genuine sound-alikes read ≳ 0.80 — the
+    `_kl_to_sim` (see KL_FLOOR / KL_SCALE): genuine sound-alikes read ≳ 0.80 — the
     level the user treats as a suggestion — while the bulk of a same-dance pool spreads
     out below. The mapping is monotone in J, so the ranking is unchanged. Entries
     without a Gaussian (or when librosa is absent) get a neutral 0.5. Returns
@@ -206,12 +206,12 @@ def _gaussian_kl_similarity(anchor: AudioFeatures,
 def timbre_similarity(anchor: AudioFeatures,
                        entries: list[MusicEntry],
                        method: str | None = None) -> dict[str, float]:
-    """Dispatch to the app's timbre metric (default `_DEFAULT_TIMBRE_METHOD`).
+    """Dispatch to the app's timbre metric (default `DEFAULT_TIMBRE_METHOD`).
 
     The single entry point shared by display (`similar_tracks`) and playlist scoring
     (`_pick`, `anchor_similarity`) so the whole app uses one calibrated metric.
     """
-    method = method or _DEFAULT_TIMBRE_METHOD
+    method = method or DEFAULT_TIMBRE_METHOD
     if method == "gaussian_kl":
         return _gaussian_kl_similarity(anchor, entries)
     return _pool_similarity(anchor, entries)
@@ -220,7 +220,7 @@ def timbre_similarity(anchor: AudioFeatures,
 def timbre_measured(entry: MusicEntry, method: str | None = None) -> bool:
     """True when the timbre metric can place `entry` at all. One it cannot
     gets the neutral 0.5 from `_timbre_similarity`, a placeholder, not a match."""
-    if (method or _DEFAULT_TIMBRE_METHOD) == "gaussian_kl":
+    if (method or DEFAULT_TIMBRE_METHOD) == "gaussian_kl":
         return _gauss_of(entry.features)[0] is not None
     return entry.features is not None
 
@@ -230,7 +230,7 @@ SOUND_VIEWS = ("timbre", "groove", "melody")
 
 # Anchors whose rankings are kept: the event planner asks about a dozen per
 # dance, then one per heat — each a whole dance's worth of numbers.
-_SOUND_MEMO = 64
+SOUND_MEMO = 64
 
 
 def _z_cosines(query, rows) -> list[float]:
@@ -277,10 +277,10 @@ class SoundAlike:
     likewise to its MERT vector, which adds a fourth view, `mert`."""
 
     def __init__(self, lib, chroma=None, mert=None):
-        self._lib = lib
-        self._chroma = chroma
-        self._mert = mert
-        self._memo: dict[str, dict[str, dict[str, float]]] = {}
+        self.lib = lib
+        self.chroma = chroma
+        self.mert = mert
+        self.memo: dict[str, dict[str, dict[str, float]]] = {}
 
     def __call__(self, anchor, n: int = 10, same_dance: bool = True,
                  min_display: float = 0.0, method=None):
@@ -299,14 +299,14 @@ class SoundAlike:
         return _mean(views) if views else 0.0
 
     def _pool(self, anchor, same_dance: bool):
-        base = (self._lib.by_dance(anchor.dance) if same_dance and anchor.dance
-                else self._lib.entries)
+        base = (self.lib.by_dance(anchor.dance) if same_dance and anchor.dance
+                else self.lib.entries)
         return [e for e in base if e is not anchor and not e.is_xmas]
 
     def _ranks(self, anchor, same_dance: bool) -> dict[str, dict[str, float]]:
         key = f"{same_dance}:{anchor.path}"
-        if key in self._memo:
-            return self._memo[key]
+        if key in self.memo:
+            return self.memo[key]
         pool = self._pool(anchor, same_dance)
         views = {}
         f = anchor.features
@@ -323,8 +323,8 @@ class SoundAlike:
                     (str(e.path) for e in rows),
                     _z_cosines(vec(f), [vec(e.features) for e in rows]), strict=True))
         # MERT is a torch model, its vectors need no librosa to compare.
-        for view, vectors, ok in (("melody", self._chroma, HAS_LIBROSA),
-                                  ("mert", self._mert, True)):
+        for view, vectors, ok in (("melody", self.chroma, HAS_LIBROSA),
+                                  ("mert", self.mert, True)):
             own = vectors(anchor) if vectors and ok else None
             if own is None or vectors is None:
                 continue
@@ -341,7 +341,7 @@ class SoundAlike:
             got = {view: s[path] for view, s in shares.items() if path in s}
             if got:
                 out[path] = {view: got.get(view, 0.5) for view in shares}
-        if len(self._memo) >= _SOUND_MEMO:
-            self._memo.pop(next(iter(self._memo)))
-        self._memo[key] = out
+        if len(self.memo) >= SOUND_MEMO:
+            self.memo.pop(next(iter(self.memo)))
+        self.memo[key] = out
         return out

@@ -29,6 +29,7 @@ from PySide6.QtWidgets import QApplication
 
 from planner.playing import equalizer as eqs
 from player.audio import eq, pair_route, stretch_engines
+from player.widgets.eq_card import EqCardController
 from tests.qt_test_support import reap_widget, stub_window_startup
 
 MAIN_SETTINGS = json.loads(
@@ -60,7 +61,7 @@ class EqEveningTest(unittest.TestCase):
         self.addCleanup(reap_widget, self.win)
         # As on quit (aboutToQuit): the audio thread ends before the window goes.
         self.addCleanup(pair_route.stop_audio_thread)
-        self.device = self.win._audio_device
+        self.device = self.win.audio_device
         self.device.sync_eq()
 
     def set_eq(self, **kw):
@@ -68,7 +69,7 @@ class EqEveningTest(unittest.TestCase):
         self.device.sync_eq()
 
     def route(self, player):
-        return self.device._routes.get(id(player))
+        return self.device.routes.get(id(player))
 
     def assert_filtered(self, player, out, bands=None):
         """On the EQ path, filtering with `bands` (default: the settings')."""
@@ -77,14 +78,14 @@ class EqEveningTest(unittest.TestCase):
         self.assertIsNotNone(player.audioBufferOutput(), "the tap is off")
         self.assertIsNone(player.audioOutput(), "Qt's output plays alongside")
         want = eq.bands_for(self.win._settings, "music") if bands is None else bands
-        self.assertEqual(route._eq_bands, want)
+        self.assertEqual(route.eq_bands, want)
 
     def assert_qts_own(self, player, out):
         self.assertIs(player.audioOutput(), out)
         self.assertIsNone(player.audioBufferOutput())
 
     def deck(self):
-        return self.win._player, self.win._audio_out
+        return self.win.player, self.win.audio_out
 
     def spare(self):
         xf = self.win._between.xfade
@@ -94,7 +95,7 @@ class EqEveningTest(unittest.TestCase):
 
     def test_the_deck_starts_on_the_eq_path(self):
         self.assert_filtered(*self.deck())
-        self.assertTrue(self.win._big_player._tools_btn.property("lit"))
+        self.assertTrue(self.win._big_player.tools_btn.property("lit"))
 
     def test_a_crossfade_keeps_both_titles_filtered(self):
         """The new title comes in filtered, the old one fades out filtered:
@@ -112,7 +113,7 @@ class EqEveningTest(unittest.TestCase):
         self.win._spare_deck()
         self.win._swap_decks()
         self.device.release()
-        self.assertIsNone(self.win._player.audioOutput())
+        self.assertIsNone(self.win.player.audioOutput())
         self.device.ensure()
         self.assert_filtered(*self.deck())
         self.assert_filtered(*self.spare())
@@ -123,6 +124,15 @@ class EqEveningTest(unittest.TestCase):
         self.set_eq(on=False)
         self.assert_qts_own(*self.deck())
         self.assert_qts_own(*self.spare())
+
+    def test_the_mini_players_button_opens_the_equalizer(self):
+        anchor = self.win.preview
+        anchor.eqRequested.emit(anchor, "cue")
+        card = self.win.findChild(EqCardController).card
+        self.assertIsNotNone(card, "🎚 in the mini player opened nothing")
+        # The window itself is never shown here: isHidden, not isVisible.
+        self.assertFalse(card.isHidden())
+        self.assertIs(card.anchor(), anchor)
 
     # ===== Core behavior =====
 
@@ -142,6 +152,15 @@ class EqEveningTest(unittest.TestCase):
         self.set_eq(gain=-6.0)
         bands = eq.bands_for(self.win._settings, "music")
         self.assertTrue(any(abs(b.gain + 6.0) < 1e-9 for b in bands))
+        self.assert_filtered(*self.deck(), bands=bands)
+        self.assert_filtered(*self.spare(), bands=bands)
+
+    def test_a_controller_knob_is_heard_on_the_deck_and_the_spare(self):
+        """🎛 A knob bound to the bass (planner.playing.controller EQ_BANDS)."""
+        self.win._spare_deck()
+        self.win._run_controller_action("eq_bass", 0.0)
+        bands = eq.bands_for(self.win._settings, "music")
+        self.assertTrue(any(abs(b.gain + 12.0) < 1e-9 for b in bands))
         self.assert_filtered(*self.deck(), bands=bands)
         self.assert_filtered(*self.spare(), bands=bands)
 

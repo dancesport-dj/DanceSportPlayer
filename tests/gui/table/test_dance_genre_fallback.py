@@ -25,12 +25,12 @@ from gui.table.playlist_table import PlaylistTable
 from planner.models import MusicEntry
 from tests.qt_test_support import reap_widget
 
-_DIR = Path(tempfile.mkdtemp(prefix="dp_dancegenre_m_"))
-_COL_DANCE = 0
+DIR = Path(tempfile.mkdtemp(prefix="dp_dancegenre_m_"))
+COL_DANCE = 0
 
 
 def _e(title, dance=None, other_genre=None, tag_genre=None):
-    path = _DIR / f"{title}.mp3"
+    path = DIR / f"{title}.mp3"
     path.write_bytes(b"x")
     return MusicEntry(path=path, title=title, dance=dance, duration=150,
                       other_genre=other_genre, tag_genre=tag_genre)
@@ -62,8 +62,8 @@ class DanceColumnFallbackTest(unittest.TestCase):
         return t
 
     def cell_of(self, t, title):
-        row = next(r for r, m in t._row_meta.numbered() if m.entry.title == title)
-        return t.item(row, _COL_DANCE).text()
+        row = next(r for r, m in t.row_meta.numbered() if m.entry.title == title)
+        return t.item(row, COL_DANCE).text()
 
     def test_a_boogie_woogie_shows_its_genre(self):
         t = self.table()
@@ -95,8 +95,8 @@ class WishlistDanceColumnTest(unittest.TestCase):
         return t
 
     def cell_of(self, t, title):
-        row = next(r for r, m in t._row_meta.numbered() if m.entry.title == title)
-        return t.item(row, _COL_DANCE).text()
+        row = next(r for r, m in t.row_meta.numbered() if m.entry.title == title)
+        return t.item(row, COL_DANCE).text()
 
     def test_a_boogie_woogie_is_named_in_the_wishlist(self):
         t = self.wishlist([_e("Boogie 1", other_genre="Boogie Woogie")])
@@ -162,9 +162,9 @@ class ShortDanceGenreFallbackTest(unittest.TestCase):
         t.load_wishlist([_e("Boogie 1", other_genre="Boogie Woogie")],
                         play_cb=lambda *a: None, suggester=None)
         t.set_short_dances(True)
-        row = next(r for r, m in t._row_meta.numbered()
+        row = next(r for r, m in t.row_meta.numbered()
                    if m.entry.title == "Boogie 1")
-        self.assertEqual(t.item(row, _COL_DANCE).text(), "BW")
+        self.assertEqual(t.item(row, COL_DANCE).text(), "BW")
 
 
 if __name__ == "__main__":

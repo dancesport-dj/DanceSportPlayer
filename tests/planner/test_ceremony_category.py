@@ -34,11 +34,11 @@ from planner.models import (
 )
 from tests.qt_test_support import reap_widget
 
-_LIB = Path("F:/my music/tanzcds")
+LIB = Path("F:/my music/tanzcds")
 
 
 def _entry(*parts, **tags):
-    return MusicEntry(path=_LIB.joinpath(*parts), title=Path(parts[-1]).stem, **tags)
+    return MusicEntry(path=LIB.joinpath(*parts), title=Path(parts[-1]).stem, **tags)
 
 
 class _Case(unittest.TestCase):
@@ -100,7 +100,7 @@ class WordTest(_Case):
 class FolderTest(_Case):
 
     def test_everything_below_a_named_folder(self):
-        set_ceremony_match([], [str(_LIB / "Party" / "Ehrung")])
+        set_ceremony_match([], [str(LIB / "Party" / "Ehrung")])
         self.assertEqual(library_category(
             _entry("Party", "Ehrung", "x", "We are the Champions.mp3")), "ceremony")
         self.assertEqual(library_category(
@@ -136,9 +136,9 @@ class SettingsDialogTest(unittest.TestCase):
         dlg = SettingsDialog({"ceremony_words": ["Einmarsch"],
                               "ceremony_folders": ["F:\\m\\Ehrung"]})
         self.addCleanup(reap_widget, dlg)
-        self.assertEqual(dlg._ceremony_words_edit.text(), "Einmarsch")
-        dlg._ceremony_words_edit.setText(" Einmarsch ,, Fanfare,")
-        dlg._ceremony_edit.setPlainText("F:\\m\\Ehrung\n\nF:\\m\\Award")
+        self.assertEqual(dlg.ceremony_words_edit.text(), "Einmarsch")
+        dlg.ceremony_words_edit.setText(" Einmarsch ,, Fanfare,")
+        dlg.ceremony_edit.setPlainText("F:\\m\\Ehrung\n\nF:\\m\\Award")
         vals = dlg.values()
         self.assertEqual(vals["ceremony_words"], ["Einmarsch", "Fanfare"])
         self.assertEqual(vals["ceremony_folders"], ["F:\\m\\Ehrung", "F:\\m\\Award"])

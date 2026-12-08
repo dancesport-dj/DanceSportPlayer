@@ -55,17 +55,17 @@ class NumberColumnTest(unittest.TestCase):
         for state in (0, 1, 2):
             t.set_grouping(state)
             self.assertFalse(t.verticalHeader().isVisibleTo(t))
-            self.assertFalse(t._nb_label.isVisibleTo(t))
+            self.assertFalse(t.nb_label.isVisibleTo(t))
 
     def test_numbers_view_is_flat_with_an_nb_column(self):
         t = self.deck()
         t.set_grouping(3)
-        self.assertTrue(t._nogroup)
+        self.assertTrue(t.nogroup)
         self.assertTrue(t.verticalHeader().isVisibleTo(t))
-        self.assertEqual(t._nb_label.text(), "Nb.")
-        self.assertEqual(t._nb_label.font(), t.horizontalHeader().font())
-        self.assertTrue(t._nb_label.isVisibleTo(t))
-        songs = [t.song_number_label(r) for r in t._row_meta.song_rows()]
+        self.assertEqual(t.nb_label.text(), "Nb.")
+        self.assertEqual(t.nb_label.font(), t.horizontalHeader().font())
+        self.assertTrue(t.nb_label.isVisibleTo(t))
+        songs = [t.song_number_label(r) for r in t.row_meta.song_rows()]
         self.assertEqual(songs, ["1", "2", "3", "4"])
 
     def test_header_rows_get_no_number(self):
@@ -81,7 +81,7 @@ class NumberColumnTest(unittest.TestCase):
         t.set_grouping(3)
         t.set_grouping(0)
         self.assertFalse(t.verticalHeader().isVisibleTo(t))
-        self.assertFalse(t._nogroup)
+        self.assertFalse(t.nogroup)
 
 
 class WishlistNumbersTest(unittest.TestCase):
@@ -101,7 +101,7 @@ class WishlistNumbersTest(unittest.TestCase):
     def test_numbers_turn_the_nb_column_on(self):
         t = self.wishlist()
         t.set_grouping(3)
-        self.assertTrue(t._numbered)
+        self.assertTrue(t.numbered)
         self.assertFalse(t.verticalHeader().isHidden())
 
     def test_every_title_is_counted_from_one(self):
@@ -115,7 +115,7 @@ class WishlistNumbersTest(unittest.TestCase):
         t = self.wishlist()
         for state in (0, 1, 2):
             t.set_grouping(state)
-            self.assertFalse(t._numbered)
+            self.assertFalse(t.numbered)
             self.assertEqual(t.rowCount(), 3)
 
 
@@ -127,8 +127,8 @@ class CycleTest(unittest.TestCase):
         tables = DeckSet()
         tables.warmup_table, tables.wishlists = warm, [wish]
         tables.all_tables = [warm, wish]
-        w = SimpleNamespace(_compact_state=state, _deckset=tables, _settings={},
-                            _compact_btn=mock.Mock(),
+        w = SimpleNamespace(compact_state=state, _deckset=tables, _settings={},
+                            compact_btn=mock.Mock(),
                             _set_toolbar_btn_text=mock.Mock(),
                             statusBar=mock.Mock())
         w._set_compact_state = lambda s: DeckLayoutMixin._set_compact_state(w, s)
@@ -148,7 +148,7 @@ class CycleTest(unittest.TestCase):
             for state, nxt in ((0, 1), (1, 2), (2, 3), (3, 0)):
                 w = self.win(state)
                 DeckLayoutMixin._cycle_compact(w)
-                self.assertEqual(w._compact_state, nxt)
+                self.assertEqual(w.compact_state, nxt)
                 w._deckset.warmup_table.set_grouping.assert_called_once_with(nxt)
 
     def test_numbers_caption(self):

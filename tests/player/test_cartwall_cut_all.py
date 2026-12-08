@@ -22,7 +22,7 @@ from PySide6.QtWidgets import QApplication
 from player.audio import cart_voices
 from tests.player.test_cartwall_voices import _factory, _pad
 
-_app = QApplication.instance() or QApplication(sys.argv)
+app = QApplication.instance() or QApplication(sys.argv)
 
 A, B, C = (0, 0, 0), (0, 0, 1), (0, 0, 2)
 
@@ -41,7 +41,7 @@ class CutAllTest(unittest.TestCase):
         self.v.shutdown()
 
     def _silent(self):
-        for voice in self.v._pool:
+        for voice in self.v.pool:
             self.assertIsNone(voice.pad)
             self.assertEqual(voice.out.volume(), 0.0)
             self.assertEqual(voice.fade_step, 0.0)
@@ -67,7 +67,7 @@ class CutAllTest(unittest.TestCase):
         self.v.fire(A, _pad("one.mp3"))
         self.v.fire(B, _pad("two.mp3"))
         self.v.fire(C, _pad("three.mp3"))   # takes over the oldest: a steal ramp
-        self.assertTrue(any(v.then is not None for v in self.v._pool))
+        self.assertTrue(any(v.then is not None for v in self.v.pool))
         self.v.cut_all()
         self._silent()
         self.assertNotIn(C, self.v.playing_keys())

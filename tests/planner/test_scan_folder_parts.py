@@ -15,8 +15,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-import planner.music.db as pdb
 from planner.config import folders_below
+from planner.music import audio_cache
 from planner.music.library import MusicLibrary
 from tests.db_support import use_scratch_db
 
@@ -68,7 +68,7 @@ class ScanFolderPartsTest(unittest.TestCase):
 
         lib = MusicLibrary()
         with mock.patch.object(Path, "relative_to", relative_to):
-            lib.scan(pdb.AudioCache(), music_dir=self.root, learn=False, interactive=False)
+            lib.scan(audio_cache.AudioCache(), music_dir=self.root, learn=False, interactive=False)
         self.assertEqual(calls, [])
         # sox is hard-excluded, endrunden skipped, special/Hymnen loads as a category
         self.assertEqual(sorted(e.path.name for e in lib.entries),

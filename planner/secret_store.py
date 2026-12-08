@@ -13,11 +13,11 @@ from ctypes import wintypes
 
 log = logging.getLogger("dancesport.secrets")
 
-_PREFIX = "DancePlaylist:"
-_TYPE_GENERIC = 1
-_PERSIST_LOCAL_MACHINE = 2      # stays on this PC, never roams
-_ERROR_NOT_FOUND = 1168
-_BLOB_MAX = 2560                # CRED_MAX_CREDENTIAL_BLOB_SIZE
+PREFIX = "DancePlaylist:"
+TYPE_GENERIC = 1
+PERSIST_LOCAL_MACHINE = 2      # stays on this PC, never roams
+ERROR_NOT_FOUND = 1168
+BLOB_MAX = 2560                # CRED_MAX_CREDENTIAL_BLOB_SIZE
 
 
 class _Credential(ctypes.Structure):
@@ -51,13 +51,13 @@ def put(name: str, value: str) -> bool:
     try:
         lib = _advapi()
         blob = value.encode("utf-16-le")
-        if lib is None or not value or len(blob) > _BLOB_MAX:
+        if lib is None or not value or len(blob) > BLOB_MAX:
             return False
         buf = (ctypes.c_ubyte * len(blob)).from_buffer_copy(blob)
-        cred = _Credential(Type=_TYPE_GENERIC, TargetName=_PREFIX + name,
+        cred = _Credential(Type=TYPE_GENERIC, TargetName=PREFIX + name,
                            CredentialBlobSize=len(blob),
                            CredentialBlob=ctypes.cast(buf, ctypes.POINTER(ctypes.c_ubyte)),
-                           Persist=_PERSIST_LOCAL_MACHINE, UserName=name)
+                           Persist=PERSIST_LOCAL_MACHINE, UserName=name)
         if lib.CredWriteW(ctypes.byref(cred), 0):
             return True
         log.warning("⚠️ Credential store refused a secret\n"
@@ -76,8 +76,8 @@ def get(name: str) -> str | None:
         if lib is None:
             return None
         out = ctypes.POINTER(_Credential)()
-        if not lib.CredReadW(_PREFIX + name, _TYPE_GENERIC, 0, ctypes.byref(out)):
-            if ctypes.get_last_error() != _ERROR_NOT_FOUND:
+        if not lib.CredReadW(PREFIX + name, TYPE_GENERIC, 0, ctypes.byref(out)):
+            if ctypes.get_last_error() != ERROR_NOT_FOUND:
                 log.warning("⚠️ Credential store could not be read\n"
                             "name: %s\n"
                             "error: %s", name, ctypes.get_last_error())
@@ -99,9 +99,9 @@ def delete(name: str) -> bool:
         lib = _advapi()
         if lib is None:
             return False
-        if lib.CredDeleteW(_PREFIX + name, _TYPE_GENERIC, 0):
+        if lib.CredDeleteW(PREFIX + name, TYPE_GENERIC, 0):
             return True
-        return ctypes.get_last_error() == _ERROR_NOT_FOUND
+        return ctypes.get_last_error() == ERROR_NOT_FOUND
     except Exception as exc:
         log.warning("⚠️ Credential store not usable\n"
                     "error: %s", exc)

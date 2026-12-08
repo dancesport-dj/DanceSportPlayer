@@ -15,6 +15,7 @@ along in `apply_play_set()`; each set carries its own answer as a sibling key
 tournament set, pitch and all — see DeckComesBackToTheSetTest.
 """
 
+import dataclasses
 import os
 import tempfile
 import time
@@ -37,6 +38,7 @@ from planner.models import MusicEntry
 from planner.playing.play_sets import (
     PARTY_SET,
     TOURNAMENT_SET,
+    PlaySet,
     dblclick_ask_of,
     play_set_of,
     tso_of,
@@ -48,15 +50,20 @@ from player.audio.playback_state import PlaybackState
 from player.audio.resume_marks import ResumeMarks
 from player.widgets.play_mode_panel import PlayModePanel
 from player.window.main_player import PlayerControlMixin
-from shared.columns import _COL_TITLE
+from shared.columns import COL_TITLE
 from tests.qt_test_support import reap_widget
 
 # What the panel happens to be standing on before anything is applied — neither
 # set, the way an operator's hand leaves it.
-_HAND_PICKED = {"secs": 90, "fade": 3.0, "fade_inside": True,
+HAND_PICKED = {"secs": 90, "fade": 3.0, "fade_inside": True,
                 "advance": False, "pause_off": False,
                 "loudness": False, "announce": True, "dblclick": False,
                 "xfade": 4.0, "xfade_on": False, "xfade_curve": "equal"}
+
+
+# What the panel's `play_set()` reads out for the party set: the pause's seconds
+# are the panel's own setting (`pause_setting_secs`), not one of its play values.
+PANEL_PARTY = {k: v for k, v in PARTY_SET.items() if k != "pause_secs"}
 
 
 class _Panel:
@@ -65,41 +72,28 @@ class _Panel:
     as it would be in the app."""
 
     def __init__(self):
-        self._set = dict(_HAND_PICKED)
+        self._set = dict(HAND_PICKED)
         self.party_on = False
         self.tournament_lit = False
         self.pd_stop = True
+        self.pause_secs = 15
 
     def play_set(self) -> dict:
         return dict(self._set)
 
-    def apply_play_set(self, secs, advance, pause_off, loudness=None,
-                       announce=None, fade=None, dblclick=None,
-                       xfade=None, xfade_on=None, xfade_curve=None,
-                       fade_inside=None, pause_secs=None) -> list:
-        new = {"secs": secs, "advance": advance, "pause_off": pause_off}
-        if loudness is not None:
-            new["loudness"] = loudness
-        if announce is not None:
-            new["announce"] = announce
-        if fade is not None:
-            new["fade"] = fade
-        if dblclick is not None:
-            new["dblclick"] = dblclick
-        if xfade is not None:
-            new["xfade"] = xfade
-        if xfade_on is not None:
-            new["xfade_on"] = xfade_on
-        if xfade_curve is not None:
-            new["xfade_curve"] = xfade_curve
-        if fade_inside is not None:
-            new["fade_inside"] = fade_inside
+    def apply_play_set(self, play_set: PlaySet) -> list:
+        # None leaves a control alone, as on the real panel; pause_secs is
+        # not part of play_set() there either.
+        new = {k: v for k, v in dataclasses.asdict(play_set).items()
+               if v is not None and k != "pause_secs"}
         changed = [k for k, v in new.items() if self._set.get(k) != v]
         self._set.update(new)
+        if play_set.pause_secs is not None:
+            self.pause_secs = int(play_set.pause_secs)
         return changed
 
     def pause_setting_secs(self) -> int:
-        return 15
+        return self.pause_secs
 
     def pd_highlight_stop(self) -> bool:
         return self.pd_stop
@@ -131,19 +125,16 @@ class _Panel:
     def set_tournament_on(self, on: bool):
         self.tournament_lit = on
 
-    def tournament_on(self) -> bool:
-        return self.tournament_lit
-
 
 class _BigPlayer:
     def __init__(self, tso: bool = False):
-        self._tso = tso
+        self.tso = tso
 
     def tso_mode(self) -> bool:
-        return self._tso
+        return self.tso
 
     def set_tso_mode(self, on: bool):
-        self._tso = bool(on)
+        self.tso = bool(on)
 
 
 class _Desk(PlayerControlMixin, QWidget):
@@ -152,7 +143,7 @@ class _Desk(PlayerControlMixin, QWidget):
 
     def __init__(self, tso: bool = True, big_player: bool = True):
         QWidget.__init__(self)
-        self._play_panel = _Panel()
+        self.play_panel = _Panel()
         self._big_player = _BigPlayer(tso) if big_player else None
         self._settings = {}
         self.saves = 0
@@ -186,8 +177,8 @@ class PartySetTsoTest(unittest.TestCase):
         self.assertIs(TOURNAMENT_SET["dblclick"], False)
 
     def test_a_wishlist_only_cues_too(self):
-        from player.window.main_play_values import _WISHLIST_VALS
-        self.assertIs(_WISHLIST_VALS["dblclick"], False)
+        from player.window.main_play_values import WISHLIST_VALS
+        self.assertIs(WISHLIST_VALS["dblclick"], False)
 
     def test_both_sets_ask_before_a_double_click_stops_a_title(self):
         """❓ On by default in both: a stray double-click must not cut the
@@ -198,9 +189,9 @@ class PartySetTsoTest(unittest.TestCase):
     def test_the_two_sets_switch_it_over(self):
         self.desk._settings["party_set"] = {"dblclick": True}
         self.desk._set_party_mode(True)
-        self.assertIs(self.desk._play_panel.play_set()["dblclick"], True)
+        self.assertIs(self.desk.play_panel.play_set()["dblclick"], True)
         self.desk._apply_tournament_set()
-        self.assertIs(self.desk._play_panel.play_set()["dblclick"], False)
+        self.assertIs(self.desk.play_panel.play_set()["dblclick"], False)
 
     def test_switching_the_party_set_on_switches_tso_off(self):
         self.desk._set_party_mode(True)
@@ -233,13 +224,13 @@ class PartySetTsoTest(unittest.TestCase):
         """It is not one of the panel's controls — passing it would raise."""
         self.desk._set_party_mode(True)
         self.desk._set_party_mode(False)
-        self.assertNotIn("tso", self.desk._play_panel.play_set())
+        self.assertNotIn("tso", self.desk.play_panel.play_set())
 
     def test_the_two_sets_take_turns(self):
         self.desk._set_party_mode(True)
-        self.assertEqual(self.desk._play_panel.play_set(), PARTY_SET)
+        self.assertEqual(self.desk.play_panel.play_set(), PANEL_PARTY)
         self.desk._apply_tournament_set()
-        self.assertEqual(self.desk._play_panel.play_set(), TOURNAMENT_SET)
+        self.assertEqual(self.desk.play_panel.play_set(), TOURNAMENT_SET)
 
     def test_a_party_can_be_configured_to_keep_the_pitch(self):
         """⚙ Settings → 🎛 Playsets → 🎉 → 🎚 TSO: the operator's word wins."""
@@ -253,7 +244,7 @@ class PartySetTsoTest(unittest.TestCase):
         self.addCleanup(reap_widget, desk)
         desk._set_party_mode(True)
         desk._set_party_mode(False)
-        self.assertEqual(desk._play_panel.play_set(), _HAND_PICKED)
+        self.assertEqual(desk.play_panel.play_set(), HAND_PICKED)
 
 
 class TournamentSetTest(unittest.TestCase):
@@ -289,15 +280,14 @@ class TournamentSetTest(unittest.TestCase):
             self.assertNotIn("pd_highlight_stop", s)
             self.assertNotIn("pd", s)
 
-    def test_it_switches_the_paso_doble_stop_off(self):
-        """🐂 Cutting a competition Paso Doble on a detected highlight is not
-        reliable enough yet, and a heat stopped in the wrong bar is danced
-        twice — so pressing 🏆 puts it out."""
-        panel = PlayModePanel({"pd_highlight_stop": True})
+    def test_it_switches_the_paso_doble_stop_on(self):
+        """🐂 Marcel, 2026-12-06: the highlight stop on by default in the
+        tournament settings — pressing 🏆 puts it on."""
+        panel = PlayModePanel({"pd_highlight_stop": False})
         self.addCleanup(reap_widget, panel)
-        self.desk._play_panel = panel
+        self.desk.play_panel = panel
         self.desk._apply_tournament_set()
-        self.assertFalse(panel.pd_highlight_stop())
+        self.assertTrue(panel.pd_highlight_stop())
 
     def test_it_says_that_it_did(self):
         panel = PlayModePanel({"pd_highlight_stop": True})
@@ -313,7 +303,7 @@ class TournamentSetTest(unittest.TestCase):
         dance and the couples stand before the music; no wait is built in."""
         panel = PlayModePanel({"pd_start_delay": 3})
         self.addCleanup(reap_widget, panel)
-        self.desk._play_panel = panel
+        self.desk.play_panel = panel
         self.desk._apply_tournament_set()
         self.assertEqual(panel.pd_start_delay(), 0)
 
@@ -330,24 +320,24 @@ class TournamentSetTest(unittest.TestCase):
         for on in (True, False):
             panel = PlayModePanel({"pd_highlight_stop": on})
             self.addCleanup(reap_widget, panel)
-            panel.apply_play_set(**PARTY_SET)
+            panel.apply_play_set(PlaySet(**PARTY_SET))
             self.assertIs(panel.pd_highlight_stop(), on)
 
     def test_pressing_it_applies_the_competition_values(self):
         self.desk._apply_tournament_set()
-        self.assertEqual(self.desk._play_panel.play_set(), TOURNAMENT_SET)
+        self.assertEqual(self.desk.play_panel.play_set(), TOURNAMENT_SET)
 
     def test_it_switches_the_party_set_off(self):
         self.desk._set_party_mode(True)
         self.desk._apply_tournament_set()
-        self.assertFalse(self.desk._play_panel.party_on)
+        self.assertFalse(self.desk.play_panel.party_on)
 
     def test_the_party_button_can_be_used_again_afterwards(self):
         """_set_party_mode returns early when it thinks it is already on."""
         self.desk._set_party_mode(True)
         self.desk._apply_tournament_set()
         self.desk._set_party_mode(True)
-        self.assertEqual(self.desk._play_panel.play_set(), PARTY_SET)
+        self.assertEqual(self.desk.play_panel.play_set(), PANEL_PARTY)
 
     def test_it_is_persisted_like_every_other_play_setting(self):
         self.desk._apply_tournament_set()
@@ -368,12 +358,12 @@ class TournamentSetTest(unittest.TestCase):
 
     def test_pressing_it_lights_the_button(self):
         self.desk._apply_tournament_set()
-        self.assertTrue(self.desk._play_panel.tournament_on())
+        self.assertTrue(self.desk.play_panel.tournament_lit)
 
     def test_a_party_puts_the_light_out(self):
         self.desk._apply_tournament_set()
         self.desk._set_party_mode(True)
-        self.assertFalse(self.desk._play_panel.tournament_on())
+        self.assertFalse(self.desk.play_panel.tournament_lit)
 
 
 class SetOffGoesBackTest(unittest.TestCase):
@@ -401,20 +391,20 @@ class SetOffGoesBackTest(unittest.TestCase):
         self.addCleanup(patcher.stop)
 
     def lights(self):
-        p = self.desk._play_panel
-        return p.party_on, p.tournament_on()
+        p = self.desk.play_panel
+        return p.party_on, p.tournament_lit
 
     def test_clicking_the_party_off_brings_the_earlier_values_back(self):
         self.desk._set_party_mode(True)
         self.desk._set_party_mode(False)
-        self.assertEqual(self.desk._play_panel.play_set(), _HAND_PICKED)
+        self.assertEqual(self.desk.play_panel.play_set(), HAND_PICKED)
         self.assertEqual(self.lights(), (False, False))
 
     def test_clicking_the_lit_tournament_set_brings_them_back_too(self):
         self.desk._apply_tournament_set()
         self.assertEqual(self.lights(), (False, True))
         self.desk._apply_tournament_set()
-        self.assertEqual(self.desk._play_panel.play_set(), _HAND_PICKED)
+        self.assertEqual(self.desk.play_panel.play_set(), HAND_PICKED)
         self.assertEqual(self.lights(), (False, False))
 
     def test_the_pitch_from_before_comes_back(self):
@@ -426,26 +416,26 @@ class SetOffGoesBackTest(unittest.TestCase):
         self.assertFalse(desk._big_player.tso_mode())
 
     def test_the_paso_doble_stop_from_before_comes_back(self):
-        self.desk._play_panel.pd_stop = False
+        self.desk.play_panel.pd_stop = False
         self.desk._set_party_mode(True)
-        self.assertTrue(self.desk._play_panel.pd_stop)
+        self.assertTrue(self.desk.play_panel.pd_stop)
         self.desk._set_party_mode(False)
-        self.assertFalse(self.desk._play_panel.pd_stop)
+        self.assertFalse(self.desk.play_panel.pd_stop)
 
     def test_the_way_back_is_to_before_the_last_press(self):
         """🎉 then 🏆: switching 🏆 off returns to the party, not further."""
         self.desk._set_party_mode(True)
         self.desk._apply_tournament_set()
         self.desk._apply_tournament_set()
-        self.assertEqual(self.desk._play_panel.play_set(), PARTY_SET)
+        self.assertEqual(self.desk.play_panel.play_set(), PANEL_PARTY)
         self.assertEqual(self.lights(), (True, False))
 
     def test_switching_back_and_forth_cannot_drift(self):
         for _ in range(3):
             self.desk._set_party_mode(True)
-            self.assertEqual(self.desk._play_panel.play_set(), PARTY_SET)
+            self.assertEqual(self.desk.play_panel.play_set(), PANEL_PARTY)
             self.desk._set_party_mode(False)
-            self.assertEqual(self.desk._play_panel.play_set(), _HAND_PICKED)
+            self.assertEqual(self.desk.play_panel.play_set(), HAND_PICKED)
 
     def test_the_toast_says_the_set_is_off(self):
         self.desk._set_party_mode(True)
@@ -457,20 +447,20 @@ class SetOffGoesBackTest(unittest.TestCase):
     def test_with_nothing_to_go_back_to_the_set_stays_on(self):
         """A panel that started out on the 🏆 values was never pressed onto
         them: there is no 'before' to return to."""
-        self.desk._play_panel._set = dict(TOURNAMENT_SET)
+        self.desk.play_panel._set = dict(TOURNAMENT_SET)
         self.desk._refresh_set_lights()
         self.desk._apply_tournament_set()
-        self.assertEqual(self.desk._play_panel.play_set(), TOURNAMENT_SET)
+        self.assertEqual(self.desk.play_panel.play_set(), TOURNAMENT_SET)
         self.assertEqual(self.lights(), (False, True))
         self.assertIn("stays on", self.toasts[-1].split("\n")[0])
 
     def test_the_memory_is_spent_on_the_way_back(self):
         self.desk._apply_tournament_set()
         self.desk._apply_tournament_set()      # off: hand-picked again
-        self.desk._play_panel._set = dict(TOURNAMENT_SET)
+        self.desk.play_panel._set = dict(TOURNAMENT_SET)
         self.desk._refresh_set_lights()
         self.desk._apply_tournament_set()
-        self.assertEqual(self.desk._play_panel.play_set(), TOURNAMENT_SET)
+        self.assertEqual(self.desk.play_panel.play_set(), TOURNAMENT_SET)
         self.assertIn("stays on", self.toasts[-1].split("\n")[0])
 
 
@@ -492,28 +482,28 @@ class WhichSetIsOnTest(unittest.TestCase):
         self.addCleanup(reap_widget, self.desk)
 
     def lights(self):
-        p = self.desk._play_panel
-        return p.party_on, p.tournament_on()
+        p = self.desk.play_panel
+        return p.party_on, p.tournament_lit
 
     def test_a_control_moved_by_hand_puts_the_light_out(self):
         self.desk._apply_tournament_set()
         self.assertEqual(self.lights(), (False, True))
-        self.desk._play_panel._set["secs"] = 120      # as a hand on the spin box
+        self.desk.play_panel._set["secs"] = 120      # as a hand on the spin box
         self.desk._refresh_set_lights()
         self.assertEqual(self.lights(), (False, False))
 
     def test_putting_the_value_back_lights_it_again(self):
         self.desk._apply_tournament_set()
-        self.desk._play_panel._set["secs"] = 120
+        self.desk.play_panel._set["secs"] = 120
         self.desk._refresh_set_lights()
-        self.desk._play_panel._set["secs"] = TOURNAMENT_SET["secs"]
+        self.desk.play_panel._set["secs"] = TOURNAMENT_SET["secs"]
         self.desk._refresh_set_lights()
         self.assertEqual(self.lights(), (False, True))
 
     def test_the_party_light_follows_the_same_rule(self):
         self.desk._set_party_mode(True)
         self.assertEqual(self.lights(), (True, False))
-        self.desk._play_panel._set["announce"] = True
+        self.desk.play_panel._set["announce"] = True
         self.desk._refresh_set_lights()
         self.assertEqual(self.lights(), (False, False))
 
@@ -528,9 +518,9 @@ class WhichSetIsOnTest(unittest.TestCase):
         """The panel drifted off the party set during a party: 🎉 is a way back,
         the way 🏆 is, so a press puts the values on again."""
         self.desk._set_party_mode(True)
-        self.desk._play_panel._set["secs"] = 120
+        self.desk.play_panel._set["secs"] = 120
         self.desk._set_party_mode(True)
-        self.assertEqual(self.desk._play_panel.play_set(), PARTY_SET)
+        self.assertEqual(self.desk.play_panel.play_set(), PANEL_PARTY)
 
 
 class PlaySetDefaultsTest(unittest.TestCase):
@@ -588,7 +578,7 @@ class PlaySetDefaultsTest(unittest.TestCase):
         self.addCleanup(reap_widget, desk)
         desk._settings["party_set"] = dict(PARTY_SET, secs=45)
         desk._set_party_mode(True)
-        self.assertEqual(desk._play_panel.play_set()["secs"], 45)
+        self.assertEqual(desk.play_panel.play_set()["secs"], 45)
 
 
 class PartyPanelNoBreakTest(unittest.TestCase):
@@ -604,7 +594,7 @@ class PartyPanelNoBreakTest(unittest.TestCase):
                                     "auto_advance": False, "timed_enabled": True,
                                     "play_secs": 90})
         self.addCleanup(reap_widget, self.panel)
-        self.panel.apply_play_set(**PARTY_SET)
+        self.panel.apply_play_set(PlaySet(**PANEL_PARTY))
 
     def test_the_engine_sees_no_pause_at_all(self):
         self.assertEqual(self.panel.pause_secs(), 0)
@@ -621,8 +611,8 @@ class PartyPanelNoBreakTest(unittest.TestCase):
     def test_the_tournament_pause_is_only_switched_off_not_forgotten(self):
         """The spin box keeps the configured seconds so the way back is one click."""
         self.assertEqual(self.panel.pause_setting_secs(), 15)
-        self.panel.apply_play_set(secs=90, advance=False, pause_off=False,
-                                  loudness=False)
+        self.panel.apply_play_set(PlaySet(secs=90, advance=False, pause_off=False,
+                                  loudness=False))
         self.assertEqual(self.panel.pause_secs(), 15)
 
     def test_the_button_itself_drives_the_switch(self):
@@ -660,7 +650,7 @@ class PartyPanelNoBreakTest(unittest.TestCase):
     def test_the_two_lights_are_never_on_together(self):
         self.panel.set_tournament_on(True)
         self.panel.set_party_on(True)
-        self.assertFalse(self.panel.tournament_on())
+        self.assertFalse(self.panel.tournament_btn.isChecked())
 
     def test_lighting_the_tournament_button_does_not_ask_for_the_set(self):
         """`set_tournament_on` follows the engine; it must not re-apply anything."""
@@ -668,7 +658,7 @@ class PartyPanelNoBreakTest(unittest.TestCase):
         self.panel.tournamentSetRequested.connect(lambda: seen.append(1))
         self.panel.set_tournament_on(True)
         self.assertEqual(seen, [])
-        self.assertTrue(self.panel.tournament_on())
+        self.assertTrue(self.panel.tournament_btn.isChecked())
 
     def test_the_tournament_button_sits_above_the_party_one(self):
         # Both stand in the same group of the panel — the one the ─── rules
@@ -757,11 +747,11 @@ class PauseRowTest(unittest.TestCase):
 
     def test_a_play_set_moves_the_checkbox_and_says_so(self):
         panel = self._panel()
-        said = panel.apply_play_set(secs=0, advance=True, pause_off=True)
+        said = panel.apply_play_set(PlaySet(secs=0, advance=True, pause_off=True))
         self.assertFalse(panel.pause_check.isChecked())
         self.assertTrue([s for s in said if "pause" in s])
-        self.assertEqual(panel.apply_play_set(secs=0, advance=True,
-                                              pause_off=True), [],
+        self.assertEqual(panel.apply_play_set(PlaySet(secs=0, advance=True,
+                                              pause_off=True)), [],
                          "already there — nothing to report")
 
 
@@ -769,14 +759,14 @@ class _MediaStub:
     """A QMediaPlayer / audio output as much as the advance path touches one."""
 
     def __init__(self):
-        self._src = None
+        self.src = None
         self.played = 0
 
     def setSource(self, url):
-        self._src = url
+        self.src = url
 
     def source(self):
-        return self._src
+        return self.src
 
     def playbackState(self):
         return QMediaPlayer.PlaybackState.StoppedState
@@ -825,17 +815,17 @@ class _AdvanceDesk(PlayerControlMixin, QWidget):
 
     def __init__(self, table):
         QWidget.__init__(self)
-        self._play_panel = PlayModePanel({
+        self.play_panel = PlayModePanel({
             "pause_secs": 15, "pause_enabled": True, "auto_advance": False,
             "timed_enabled": True, "play_secs": 90})
         self._deckset = DeckSet()
         self._deckset.all_tables = [table]
         self._big_player = None
         self._mix = OutputMix()
-        self._player = _MediaStub()
-        self._library = SimpleNamespace(cache=None)  # → _await_loudness has nothing to measure
+        self.player = _MediaStub()
+        self.library = SimpleNamespace(cache=None)  # → _await_loudness has nothing to measure
         self._between = BetweenDances()
-        self._resume = ResumeMarks()   # ↩ the advance clears a title's marker
+        self.resume = ResumeMarks()   # ↩ the advance clears a title's marker
         self._playback = PlaybackState()
         self._between.pending = None
         self._between.round_start = None
@@ -843,9 +833,9 @@ class _AdvanceDesk(PlayerControlMixin, QWidget):
         self._between.announced = False
         self._between.quiet_until = 0.0
         self._fade_now = FadeNow()
-        self._announcer = _Announcer()
+        self.announcer = _Announcer()
         self._fade_timer = _TimerStub()
-        self._party_on = False
+        self.party_on = False
         self._settings = {}
         self.countdowns = []
 
@@ -889,7 +879,7 @@ class PartyAdvanceNoBreakTest(unittest.TestCase):
         return desk
 
     def _song_rows(self) -> list:
-        return [r for r, m in enumerate(self.table._row_meta)
+        return [r for r, m in enumerate(self.table.row_meta)
                 if m and m.entry is not None]
 
     def test_the_party_list_carries_a_section_header(self):
@@ -897,12 +887,12 @@ class PartyAdvanceNoBreakTest(unittest.TestCase):
         pass for the wrong reason."""
         self._desk()
         self.assertEqual(len(self._song_rows()), 4)
-        self.assertGreater(len(self.table._row_meta), 4)
+        self.assertGreater(len(self.table.row_meta), 4)
 
     def test_the_advance_is_armed_with_nothing_left_to_wait_for(self):
         desk = self._desk()
         rows = self._song_rows()
-        self.table._current_play_row = rows[0]
+        self.table.current_play_row = rows[0]
         desk._queue_auto_advance()
         self.assertIsNotNone(desk._between.pending)
         self.assertIsNone(desk._between.round_start)
@@ -911,30 +901,30 @@ class PartyAdvanceNoBreakTest(unittest.TestCase):
     def test_the_very_first_tick_starts_the_next_title(self):
         desk = self._desk()
         rows = self._song_rows()
-        self.table._current_play_row = rows[0]
+        self.table.current_play_row = rows[0]
         desk._queue_auto_advance()
         desk._on_play_tick()
         self.assertIsNone(desk._between.pending)
         self.assertEqual(self.played[-1],
-                         self.table._row_meta[rows[1]].entry.path)
+                         self.table.row_meta[rows[1]].entry.path)
 
     def test_a_section_header_does_not_end_the_party(self):
         """A tournament deck stops at 🏁 when the round changes. A party list
         has no rounds — its ─── headers are skipped and the music runs on."""
         desk = self._desk()
         rows = self._song_rows()
-        self.table._current_play_row = rows[1]   # last title before the header
+        self.table.current_play_row = rows[1]   # last title before the header
         desk._queue_auto_advance()
         self.assertIsNotNone(desk._between.pending)
         self.assertIsNone(desk._between.round_start)
         desk._on_play_tick()
         self.assertEqual(self.played[-1],
-                         self.table._row_meta[rows[2]].entry.path)
+                         self.table.row_meta[rows[2]].entry.path)
 
     def test_the_operator_never_sees_a_countdown(self):
         """⏸ on the panel would mean a pause is running — none ever is."""
         desk = self._desk()
-        self.table._current_play_row = self._song_rows()[0]
+        self.table.current_play_row = self._song_rows()[0]
         desk._queue_auto_advance()
         desk._on_play_tick()
         self.assertEqual([c for c in desk.countdowns if "⏸" in c], [])
@@ -960,39 +950,39 @@ class FocusNextWithoutAdvanceTest(unittest.TestCase):
             "🤸 Eintanzen", "both", "S", False, self.played.append, None)
         self.desk = _AdvanceDesk(self.table)
         self.addCleanup(reap_widget, self.desk)
-        self.rows = [r for r, m in enumerate(self.table._row_meta)
+        self.rows = [r for r, m in enumerate(self.table.row_meta)
                      if m and m.entry is not None]
 
     def test_the_fixture_really_has_the_advance_switched_off(self):
-        self.assertFalse(self.desk._play_panel.auto_advance())
+        self.assertFalse(self.desk.play_panel.auto_advance())
 
     def test_the_next_song_lands_under_the_cursor(self):
-        self.table._current_play_row = self.rows[0]
+        self.table.current_play_row = self.rows[0]
         self.desk._queue_auto_advance()
         self.assertEqual(self.table.currentRow(), self.rows[1])
 
     def test_nothing_is_armed_and_nothing_is_played(self):
-        self.table._current_play_row = self.rows[0]
+        self.table.current_play_row = self.rows[0]
         self.desk._queue_auto_advance()
         self.assertIsNone(self.desk._between.pending)
         self.assertEqual(self.played, [])
-        self.assertEqual(self.desk._player.played, 0)
+        self.assertEqual(self.desk.player.played, 0)
 
     def test_a_section_header_is_stepped_over(self):
-        self.table._current_play_row = self.rows[1]
+        self.table.current_play_row = self.rows[1]
         self.desk._queue_auto_advance()
         self.assertEqual(self.table.currentRow(), self.rows[2])
 
     def test_the_last_title_leaves_the_cursor_where_it_is(self):
-        self.table.setCurrentCell(self.rows[-1], _COL_TITLE)
-        self.table._current_play_row = self.rows[-1]
+        self.table.setCurrentCell(self.rows[-1], COL_TITLE)
+        self.table.current_play_row = self.rows[-1]
         self.desk._queue_auto_advance()
         self.assertEqual(self.table.currentRow(), self.rows[-1])
 
     def test_nothing_playing_moves_nothing(self):
         """No active row — an end nobody started (a stop, say)."""
-        self.table.setCurrentCell(self.rows[0], _COL_TITLE)
-        self.table._current_play_row = -1
+        self.table.setCurrentCell(self.rows[0], COL_TITLE)
+        self.table.current_play_row = -1
         self.desk._queue_auto_advance()
         self.assertEqual(self.table.currentRow(), self.rows[0])
 
@@ -1001,29 +991,29 @@ class FocusNextWithoutAdvanceTest(unittest.TestCase):
         with the player's loads recorded instead of performed."""
         desk = self.desk
         desk._playback = PlaybackState()
-        desk._playback.path = self.table._row_meta[row].entry.path
-        desk._now_playing = QLabel()
-        desk._preview = None
+        desk._playback.path = self.table.row_meta[row].entry.path
+        desk.now_playing = QLabel()
+        desk.preview = None
         desk._stop_play_timer = lambda: None
         desk._reset_aux_play_markers = lambda: None
-        desk._player.stop = lambda: None
-        desk._player.position = desk._player.duration = lambda: 0
+        desk.player.stop = lambda: None
+        desk.player.position = desk.player.duration = lambda: 0
         loads = []
         desk._play_or_stop = lambda path, start=True: loads.append(
-            (path, start, desk._player.source()))
-        self.table._current_play_row = row
+            (path, start, desk.player.source()))
+        self.table.current_play_row = row
         return loads
 
     def test_an_ended_title_cues_the_next_one(self):
         """Loaded on the card, not started: ⏯ is all the operator presses."""
         loads = self._ending(self.rows[0])
         self.desk._on_timed_end("fade-out finished")
-        nxt = self.table._row_meta[self.rows[1]].entry.path
+        nxt = self.table.row_meta[self.rows[1]].entry.path
         self.assertEqual([(nxt, False)], [load[:2] for load in loads])
         self.assertTrue(loads[0][2].isEmpty())   # after the old one is released
-        self.assertEqual(self.table._current_play_row, self.rows[1])
+        self.assertEqual(self.table.current_play_row, self.rows[1])
         self.assertEqual(self.played, [])
-        self.assertEqual(self.desk._player.played, 0)
+        self.assertEqual(self.desk.player.played, 0)
 
     def test_the_last_title_cues_nothing(self):
         loads = self._ending(self.rows[-1])

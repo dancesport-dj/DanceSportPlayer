@@ -28,18 +28,18 @@ class PdHighlightStopTest(unittest.TestCase):
         class Desk(_TickDesk, _player_mixin()):
             pass
         self.d = Desk(on=True, pos_ms=79_000)
-        self.d._pd_stop_at = 78.0
+        self.d.pd_stop_at = 78.0
         self.d._pd_verify_stop = False
         self.d._big_player = LOOP_FULL
 
     def test_the_highlight_stop_still_ends_a_looping_paso_doble(self):
         self.d._on_play_tick()
-        self.assertEqual(self.d._ended, ["PD highlight stop"])
+        self.assertEqual(self.d.ended, ["PD highlight stop"])
 
     def test_before_the_highlight_it_plays_on(self):
-        self.d._player._pos = 70_000
+        self.d.player._pos = 70_000
         self.d._on_play_tick()
-        self.assertEqual(self.d._ended, [])
+        self.assertEqual(self.d.ended, [])
 
 
 class _SilentDesk(AudioLevelMixin):
@@ -48,8 +48,8 @@ class _SilentDesk(AudioLevelMixin):
     def __init__(self):
         self._playback = SimpleNamespace(path=Path("song.mp3"), offset_ms=0,
                                          fade_in_from=None)
-        self._silences = {"song.mp3": [(95.0, 100.0)]}
-        self._player = SimpleNamespace(position=lambda: 98_000)
+        self.silences = {"song.mp3": [(95.0, 100.0)]}
+        self.player = SimpleNamespace(position=lambda: 98_000)
         self.ended = []
 
     def _track_duration(self, _path):

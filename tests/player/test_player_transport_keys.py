@@ -44,17 +44,17 @@ class _WindowTest(unittest.TestCase):
     def setUpClass(cls):
         from PySide6.QtCore import QSettings
 
-        cls._qs_dir = tempfile.mkdtemp(prefix="dp_keys_qs_")
+        cls.qs_dir = tempfile.mkdtemp(prefix="dp_keys_qs_")
         QSettings.setDefaultFormat(QSettings.Format.IniFormat)
         QSettings.setPath(QSettings.Format.IniFormat,
-                          QSettings.Scope.UserScope, cls._qs_dir)
+                          QSettings.Scope.UserScope, cls.qs_dir)
         cls.app = QApplication.instance() or QApplication([])
 
         cls.gui = stub_window_startup(cls, {"app_mode": "both"})
 
     def setUp(self):
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()   # closeEvent blocks a plain close()
+        self.win.loading_dlg.accept()   # closeEvent blocks a plain close()
         self.addCleanup(reap_widget, self.win)
         self.win.show()
         self.app.processEvents()
@@ -72,23 +72,23 @@ class TransportShortcutTest(_WindowTest):
         self.win._preview_skip = self.stepped.append   # where both ⏮/⏭ end up
 
     def test_they_are_the_keys_the_cheat_sheet_promises(self):
-        self.assertEqual(self.win._desk_keys["next"].key(),
+        self.assertEqual(self.win.desk_keys["next"].key(),
                          QKeySequence("Ctrl+Shift+Right"))
-        self.assertEqual(self.win._desk_keys["prev"].key(),
+        self.assertEqual(self.win.desk_keys["prev"].key(),
                          QKeySequence("Ctrl+Shift+Left"))
 
     def test_they_do_not_collide_with_seeking_inside_the_song(self):
         """Ctrl+←/→ belongs to the deck (seek ∓30 s) and must stay untouched."""
-        for sc in (self.win._desk_keys["next"], self.win._desk_keys["prev"]):
+        for sc in (self.win.desk_keys["next"], self.win.desk_keys["prev"]):
             self.assertNotIn(sc.key(), (QKeySequence("Ctrl+Right"),
                                         QKeySequence("Ctrl+Left")))
 
     def test_forward_steps_to_the_next_title(self):
-        self.win._desk_keys["next"].activated.emit()
+        self.win.desk_keys["next"].activated.emit()
         self.assertEqual(self.stepped, [+1])
 
     def test_back_steps_to_the_previous_title(self):
-        self.win._desk_keys["prev"].activated.emit()
+        self.win.desk_keys["prev"].activated.emit()
         self.assertEqual(self.stepped, [-1])
 
     def test_forward_during_a_pause_ends_the_pause_instead(self):
@@ -98,9 +98,54 @@ class TransportShortcutTest(_WindowTest):
         fired = []
         self.win._fire_pending_advance = lambda: fired.append(True)
         self.win._between.pending = (self.win._deckset.tableA, 0, Path("x.mp3"))
-        self.win._desk_keys["next"].activated.emit()
+        self.win.desk_keys["next"].activated.emit()
         self.assertEqual(fired, [True])
         self.assertEqual(self.stepped, [], "the deck was stepped as well")
+
+
+class PlayPanelKeyTest(_WindowTest):
+    """The ▶ play panel's switches and its play length, from a desk key —
+    through the panel's own buttons, so they are saved as a click is."""
+
+    # ===== Acceptance criteria =====
+
+    def test_the_play_length_keys_step_it_as_minus_and_plus_do(self):
+        panel = self.win.play_panel
+        panel._set_len(90)
+        self.win.desk_keys["len_down"].activated.emit()
+        self.assertEqual(panel._shown_secs(), 75)
+        self.win.desk_keys["len_up"].activated.emit()
+        self.win.desk_keys["len_up"].activated.emit()
+        self.assertEqual(panel._shown_secs(), 105)
+
+    def test_the_advance_key_switches_auto_and_manual(self):
+        check = self.win.play_panel.advance_check
+        before = check.isChecked()
+        self.win.desk_keys["advance"].activated.emit()
+        self.assertEqual(check.isChecked(), not before)
+
+    def test_the_announce_key_flips_the_panel_switch(self):
+        check = self.win.play_panel.announce_check
+        before = check.isChecked()
+        self.win.desk_keys["announce"].activated.emit()
+        self.assertEqual(check.isChecked(), not before)
+
+    # ===== Core behavior =====
+
+    def test_a_length_step_is_saved_as_a_click_is(self):
+        panel = self.win.play_panel
+        panel._set_len(90)
+        saved = []
+        panel.settingsChanged.connect(lambda: saved.append(True))
+        self.win.desk_keys["len_up"].activated.emit()
+        self.assertEqual(saved, [True])
+
+    def test_up_from_full_stays_at_full(self):
+        """+ is greyed out at full: the key does nothing either."""
+        panel = self.win.play_panel
+        panel._set_len(0)
+        self.win.desk_keys["len_up"].activated.emit()
+        self.assertEqual(panel._shown_secs(), 0)
 
 
 class HeldKeyTest(_WindowTest):
@@ -120,24 +165,24 @@ class HeldKeyTest(_WindowTest):
                                       0, 0, 0, "", repeat))
 
     def test_the_transport_shortcuts_do_not_repeat(self):
-        for name, sc in (("⏭", self.win._desk_keys["next"]), ("⏮", self.win._desk_keys["prev"])):
+        for name, sc in (("⏭", self.win.desk_keys["next"]), ("⏮", self.win.desk_keys["prev"])):
             with self.subTest(shortcut=name):
                 self.assertFalse(sc.autoRepeat())
 
     def test_the_cartwall_pads_do_not_repeat(self):
         """A held pad key would re-fire the sample over the running music."""
-        wall = self.win._cartwall
+        wall = self.win.cartwall
         wall._rebuild_shortcuts()
-        self.assertTrue(wall._shortcuts, "no pad keys bound to check")
-        for sc in wall._shortcuts:
+        self.assertTrue(wall.shortcuts, "no pad keys bound to check")
+        for sc in wall.shortcuts:
             with self.subTest(key=sc.key().toString()):
                 self.assertFalse(sc.autoRepeat())
 
     def test_a_held_space_does_not_play_stop_play(self):
         table = self.win._deckset.tableA
         played = []
-        table._on_play_click = lambda row, path: played.append(row)
-        table._selected_song_row = lambda: (0, Path("x.mp3"))
+        table.on_play_click = lambda row, path: played.append(row)
+        table.selected_song_row = lambda: (0, Path("x.mp3"))
         table._start_refused = lambda row, path: False   # x.mp3 is not on disk
 
         self._press(table, Qt.Key.Key_Space, repeat=False)
@@ -149,7 +194,7 @@ class HeldKeyTest(_WindowTest):
         table = self.win._deckset.tableA
         rolled = []
         table._regen = rolled.append
-        table._selected_song_row = lambda: (0, Path("x.mp3"))
+        table.selected_song_row = lambda: (0, Path("x.mp3"))
 
         self._press(table, Qt.Key.Key_R, Qt.KeyboardModifier.ControlModifier,
                     repeat=False)
@@ -161,7 +206,7 @@ class HeldKeyTest(_WindowTest):
         """The one action a repeat is meant for: running through a song."""
         table = self.win._deckset.tableA
         seeks = []
-        table._seek_cb = seeks.append
+        table.seek_cb = seeks.append
 
         self._press(table, Qt.Key.Key_Right, Qt.KeyboardModifier.ControlModifier,
                     repeat=False)
@@ -185,7 +230,7 @@ class DoubleTapSpaceTest(_WindowTest):
         self.clock = [100.0]
         fake = SimpleNamespace(monotonic=lambda: self.clock[0])
         for tick in (mock.patch("gui.table.table_actions.time", fake),
-                     mock.patch.object(self.gui, "time", fake, create=True)):
+                     mock.patch("gui.window.main_keys.time", fake)):
             tick.start()
             self.addCleanup(tick.stop)
 
@@ -197,8 +242,8 @@ class DoubleTapSpaceTest(_WindowTest):
     def test_the_deck_plays_once(self):
         table = self.win._deckset.tableA
         played = []
-        table._on_play_click = lambda row, path: played.append(row)
-        table._selected_song_row = lambda: (0, Path("x.mp3"))
+        table.on_play_click = lambda row, path: played.append(row)
+        table.selected_song_row = lambda: (0, Path("x.mp3"))
         table._start_refused = lambda row, path: False   # x.mp3 is not on disk
 
         table.keyPressEvent(self._space())
@@ -232,15 +277,15 @@ class TempoStepTest(_WindowTest):
 
     def setUp(self):
         super().setUp()
-        self.card._tempo.setValue(0)
+        self.card.tempo.setValue(0)
         # The volume slider has a − / + pair of its own.
-        volume = (self.card._vol_down_btn, self.card._vol_up_btn)
+        volume = (self.card.vol_down_btn, self.card.vol_up_btn)
         self.minus, self.plus = (b for b in self.card.findChildren(QToolButton)
                                  if b.text() in ("−", "+") and b not in volume)
 
     def test_plus_raises_the_tempo_by_a_tenth_of_a_percent(self):
         self.plus.click()
-        self.assertEqual(self.card._tempo.value(), player_parts.TEMPO_STEP)
+        self.assertEqual(self.card.tempo.value(), player_parts.TEMPO_STEP)
 
     def test_a_step_is_the_finest_the_fader_has(self):
         """0.1 % — the fader's own unit. A takt is hit by tenths."""
@@ -248,21 +293,21 @@ class TempoStepTest(_WindowTest):
 
     def test_minus_lowers_it_by_the_same(self):
         self.minus.click()
-        self.assertEqual(self.card._tempo.value(), -player_parts.TEMPO_STEP)
+        self.assertEqual(self.card.tempo.value(), -player_parts.TEMPO_STEP)
 
     def test_steps_accumulate(self):
         for _ in range(4):
             self.plus.click()
-        self.assertEqual(self.card._tempo.value(), 4 * player_parts.TEMPO_STEP)
+        self.assertEqual(self.card.tempo.value(), 4 * player_parts.TEMPO_STEP)
 
     def test_they_stop_at_the_ends_of_the_range(self):
         """Holding + at +16 % must not run the value past the fader."""
-        self.card._tempo.setValue(self.card._tempo.maximum())
+        self.card.tempo.setValue(self.card.tempo.maximum())
         self.plus.click()
-        self.assertEqual(self.card._tempo.value(), self.card._tempo.maximum())
-        self.card._tempo.setValue(self.card._tempo.minimum())
+        self.assertEqual(self.card.tempo.value(), self.card.tempo.maximum())
+        self.card.tempo.setValue(self.card.tempo.minimum())
         self.minus.click()
-        self.assertEqual(self.card._tempo.value(), self.card._tempo.minimum())
+        self.assertEqual(self.card.tempo.value(), self.card.tempo.minimum())
 
     def test_holding_one_glides(self):
         """The one control where auto-repeat is the point, not the hazard."""
@@ -274,12 +319,12 @@ class TempoStepTest(_WindowTest):
         """Every setPlaybackRate re-inits the resampler — an audible gap. The
         steps must debounce like a wheel notch and apply once at the end."""
         applied = []
-        self.card.apply_tempo = lambda: applied.append(self.card._tempo.value())
+        self.card.apply_tempo = lambda: applied.append(self.card.tempo.value())
         for _ in range(6):
             self.plus.click()
         self.assertEqual(applied, [], "the rate was set mid-glide")
-        self.assertTrue(self.card._tempo_apply.isActive())
-        self.card._tempo_apply.timeout.emit()
+        self.assertTrue(self.card.tempo_apply.isActive())
+        self.card.tempo_apply.timeout.emit()
         self.assertEqual(applied, [6 * player_parts.TEMPO_STEP])
 
     def test_clicks_by_hand_land_as_one_change(self):
@@ -287,28 +332,28 @@ class TempoStepTest(_WindowTest):
         A hand manages about three clicks a second, so the wait for the next
         one has to outlast 333 ms, not only a button's auto-repeat."""
         self.plus.click()
-        self.assertGreaterEqual(self.card._tempo_apply.interval(), 400)
+        self.assertGreaterEqual(self.card.tempo_apply.interval(), 400)
 
     def test_clicks_a_second_apart_are_still_one_change(self):
         """Marcel: "when i click - + once a second it still stucks." A button
         step waits longer than a wheel notch (750 ms against 450 ms)."""
         self.plus.click()
-        self.assertGreaterEqual(self.card._tempo_apply.interval(), 750)
-        self.card._tempo.setValue(self.card._tempo.value() + 1)   # a wheel notch
-        self.assertLess(self.card._tempo_apply.interval(), 750)
+        self.assertGreaterEqual(self.card.tempo_apply.interval(), 750)
+        self.card.tempo.setValue(self.card.tempo.value() + 1)   # a wheel notch
+        self.assertLess(self.card.tempo_apply.interval(), 750)
 
     def test_the_desk_keys_step_and_reset_it(self):
         """⌨ Ctrl+Shift+PgUp / PgDown are the + / − buttons from anywhere,
         Ctrl+Shift+Home the 0."""
-        self.win._desk_keys["tempo_up"].activated.emit()
-        self.win._desk_keys["tempo_up"].activated.emit()
-        self.win._desk_keys["tempo_down"].activated.emit()
-        self.assertEqual(self.card._tempo.value(), player_parts.TEMPO_STEP)
-        self.win._desk_keys["tempo_reset"].activated.emit()
-        self.assertEqual(self.card._tempo.value(), 0)
+        self.win.desk_keys["tempo_up"].activated.emit()
+        self.win.desk_keys["tempo_up"].activated.emit()
+        self.win.desk_keys["tempo_down"].activated.emit()
+        self.assertEqual(self.card.tempo.value(), player_parts.TEMPO_STEP)
+        self.win.desk_keys["tempo_reset"].activated.emit()
+        self.assertEqual(self.card.tempo.value(), 0)
 
     def test_held_step_keys_glide_the_reset_does_not_repeat(self):
-        keys = self.win._desk_keys
+        keys = self.win.desk_keys
         self.assertTrue(keys["tempo_up"].autoRepeat())
         self.assertTrue(keys["tempo_down"].autoRepeat())
         self.assertFalse(keys["tempo_reset"].autoRepeat())
@@ -316,40 +361,40 @@ class TempoStepTest(_WindowTest):
     def test_the_knob_spans_the_fader(self):
         """🎛 The controller's tempo knob: the ends are the fader's ends,
         the middle is ±0 %."""
-        for value, want in ((1.0, self.card._tempo.maximum()),
-                            (0.0, self.card._tempo.minimum()),
+        for value, want in ((1.0, self.card.tempo.maximum()),
+                            (0.0, self.card.tempo.minimum()),
                             (64 / 127, 0)):
             with self.subTest(value=value):
                 self.win._run_controller_action("tempo", value)
-                self.assertEqual(self.card._tempo.value(), want)
+                self.assertEqual(self.card.tempo.value(), want)
 
     def test_a_turn_of_the_knob_costs_one_rate_change(self):
         """A knob sends a reading per step while it turns; every
         setPlaybackRate is a gap. The rate lands once, when it stops."""
         applied = []
-        self.card.apply_tempo = lambda: applied.append(self.card._tempo.value())
+        self.card.apply_tempo = lambda: applied.append(self.card.tempo.value())
         for raw in range(64, 80):
             self.win._run_controller_action("tempo", raw / 127)
         self.assertEqual(applied, [], "the rate was set mid-turn")
-        self.card._tempo_apply.timeout.emit()
-        self.assertEqual(applied, [self.card._tempo.value()])
+        self.card.tempo_apply.timeout.emit()
+        self.assertEqual(applied, [self.card.tempo.value()])
 
     def test_the_readout_follows_every_step(self):
         self.plus.click()
-        self.assertIn("0.1", self.card._tempo_lbl.text())
+        self.assertIn("0.1", self.card.tempo_lbl.text())
 
     def test_a_heat_pitched_to_a_half_takt_says_so(self):
         """🎚 TSO on a round of a T24 and a T25 Rumba lands on 24.5. Printed as
         a whole takt it read T25 — the same thing a hard 25 would say."""
         self.card.set_takt(24)
         self.card.set_tempo_to_target(24.5)
-        self.assertIn("T24.5", self.card._tempo_lbl.text())
+        self.assertIn("T24.5", self.card.tempo_lbl.text())
 
     def test_a_whole_takt_keeps_its_bare_number(self):
         self.card.set_takt(24)
         self.card.set_tempo_to_target(26)
-        self.assertIn("T26", self.card._tempo_lbl.text())
-        self.assertNotIn("T26.0", self.card._tempo_lbl.text())
+        self.assertIn("T26", self.card.tempo_lbl.text())
+        self.assertNotIn("T26.0", self.card.tempo_lbl.text())
 
 
 class TempoDragTest(_WindowTest):
@@ -363,15 +408,15 @@ class TempoDragTest(_WindowTest):
 
     def setUp(self):
         super().setUp()
-        self.card._tempo.setValue(0)
+        self.card.tempo.setValue(0)
         self.applied = []
         self.card.apply_tempo = lambda: self.applied.append(
-            self.card._tempo.value())
+            self.card.tempo.value())
 
     def _drag_to(self, value: int):
         """Move the handle with the button down, as a real drag does."""
-        self.card._tempo.setSliderDown(True)
-        self.card._tempo.setValue(value)
+        self.card.tempo.setSliderDown(True)
+        self.card.tempo.setValue(value)
 
     def test_the_music_is_not_touched_while_the_handle_is_held(self):
         for v in (5, 30, 61, 4, -80):
@@ -380,23 +425,23 @@ class TempoDragTest(_WindowTest):
 
     def test_no_timer_is_left_armed_behind_the_drag(self):
         """A debounce started before the press must not fire mid-drag either."""
-        self.card._tempo_apply.start(220)
+        self.card.tempo_apply.start(220)
         self._drag_to(30)
-        self.assertFalse(self.card._tempo_apply.isActive())
+        self.assertFalse(self.card.tempo_apply.isActive())
 
     def test_releasing_the_handle_applies_the_final_value(self):
         self._drag_to(-77)
         # setSliderDown(False) emits sliderReleased by itself — emitting it as
         # well here would count one drag as two.
-        self.card._tempo.setSliderDown(False)
+        self.card.tempo.setSliderDown(False)
         self.assertEqual(self.applied, [-77], "one rate change per drag")
-        self.assertFalse(self.card._tempo_apply.isActive())
+        self.assertFalse(self.card.tempo_apply.isActive())
 
     def test_the_readout_follows_the_handle_live(self):
         """The one thing that is free, and the whole reason the drag can be
         silent: the number under the fader says where it is."""
         self._drag_to(123)
-        self.assertIn("12.3", self.card._tempo_lbl.text())
+        self.assertIn("12.3", self.card.tempo_lbl.text())
 
 
 class TempoClickTest(_WindowTest):
@@ -409,7 +454,7 @@ class TempoClickTest(_WindowTest):
 
     def setUp(self):
         super().setUp()
-        self.fader = self.card._tempo
+        self.fader = self.card.tempo
         self.fader.setValue(0)
         self.fader.resize(200, 20)
         self.applied = []
@@ -450,12 +495,12 @@ class TempoClickTest(_WindowTest):
         self._click_at(190)
         self.card._on_tempo_released()
         self.assertEqual(self.applied, [])
-        self.assertTrue(self.card._tempo_apply.isActive())
+        self.assertTrue(self.card.tempo_apply.isActive())
 
     def test_the_rate_lands_once_the_wait_is_over(self):
         self._click_at(190)
         self.card._on_tempo_released()
-        self.card._tempo_apply.timeout.emit()
+        self.card.tempo_apply.timeout.emit()
         self.assertEqual(self.applied, [self.fader.value()])
 
     def test_a_double_click_still_resets_the_fader(self):
@@ -485,11 +530,11 @@ class FaderWheelTest(_WindowTest):
     def _faders(self):
         """Volume, tempo and seek — with a value in the middle to move away
         from (the seek bar is empty until a track is loaded)."""
-        self.card._slider.setRange(0, 100_000)
-        for name, slider in (("volume", self.card._vol),
-                             ("tempo", self.card._tempo),
-                             ("seek", self.card._slider)):
-            slider.setValue(0 if slider is self.card._tempo else 50)
+        self.card.slider.setRange(0, 100_000)
+        for name, slider in (("volume", self.card.vol),
+                             ("tempo", self.card.tempo),
+                             ("seek", self.card.slider)):
+            slider.setValue(0 if slider is self.card.tempo else 50)
             yield name, slider
 
     def test_the_wheel_leaves_them_where_they_were(self):

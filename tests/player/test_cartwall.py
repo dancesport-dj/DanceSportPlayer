@@ -24,6 +24,7 @@ from planner.playing.cartwall import (
     default_label,
     dump_doc,
     fill_pads,
+    filled_keys,
     is_portrait,
     load_doc,
     missing_paths,
@@ -34,6 +35,7 @@ from planner.playing.cartwall import (
     pad_count,
     pad_title,
     parse_cell,
+    pick_step,
     remap_pads,
     resize_grid,
     set_pad,
@@ -124,6 +126,60 @@ class PadEditTest(unittest.TestCase):
         pages = _wall([(0, 0)])
         move_pad(pages, 0, (0, 0), 0, (0, 0))
         self.assertEqual(list(pages[0].pads), [(0, 0)])
+
+
+class PickStepTest(unittest.TestCase):
+    """The controller's cartwall cursor: an endless knob walks the pads."""
+
+    GRID = (2, 2)
+
+    # ===== Acceptance criteria =====
+
+    def test_a_turn_steps_over_empty_cells(self):
+        pages = _wall([(0, 0), (1, 1)])
+        self.assertEqual(pick_step(pages, self.GRID, 0, (0, 0, 0), 1), (0, 1, 1))
+
+    def test_past_the_last_pad_of_a_page_it_goes_on_to_the_next_page(self):
+        pages = _wall([(0, 0), (1, 1)]) + _wall([(0, 1)])
+        self.assertEqual(pick_step(pages, self.GRID, 0, (0, 1, 1), 1), (1, 0, 1))
+        self.assertEqual(pick_step(pages, self.GRID, 1, (1, 0, 1), -1), (0, 1, 1))
+
+    def test_without_a_cursor_the_first_turn_shows_the_pages_first_pad(self):
+        pages = _wall([(0, 0)]) + _wall([(1, 0), (1, 1)])
+        self.assertEqual(pick_step(pages, self.GRID, 1, None, 3), (1, 1, 0))
+
+    # ===== Core behavior =====
+
+    def test_it_stops_at_the_first_and_the_last_pad(self):
+        pages = _wall([(0, 0), (0, 1)])
+        self.assertEqual(pick_step(pages, self.GRID, 0, (0, 0, 1), 5), (0, 0, 1))
+        self.assertEqual(pick_step(pages, self.GRID, 0, (0, 0, 0), -5), (0, 0, 0))
+
+    def test_an_empty_page_is_stepped_over(self):
+        pages = _wall([(0, 0)]) + [blank_page()] + _wall([(1, 1)])
+        self.assertEqual(pick_step(pages, self.GRID, 0, (0, 0, 0), 1), (2, 1, 1))
+
+    def test_a_cursor_on_an_empty_page_lands_on_the_next_pad(self):
+        pages = _wall([(0, 0)]) + [blank_page()] + _wall([(1, 1)])
+        self.assertEqual(pick_step(pages, self.GRID, 1, None, 1), (2, 1, 1))
+
+    def test_a_cursor_on_a_cleared_cell_starts_again(self):
+        pages = _wall([(0, 1)])
+        self.assertEqual(pick_step(pages, self.GRID, 0, (0, 0, 0), 1), (0, 0, 1))
+
+    # ===== Coverage and null checks =====
+
+    def test_an_empty_wall_has_nowhere_to_go(self):
+        self.assertIsNone(pick_step([blank_page()], self.GRID, 0, None, 1))
+
+    def test_past_the_last_page_with_a_pad_it_stays_on_the_last_pad(self):
+        pages = _wall([(0, 0)]) + [blank_page()]
+        self.assertEqual(pick_step(pages, self.GRID, 1, None, 1), (0, 0, 0))
+
+    def test_filled_keys_reads_page_by_page_in_reading_order(self):
+        pages = _wall([(1, 0), (0, 1)]) + _wall([(0, 0)])
+        self.assertEqual(filled_keys(pages, self.GRID),
+                         [(0, 0, 1), (0, 1, 0), (1, 0, 0)])
 
 
 class MoveToPageTest(unittest.TestCase):

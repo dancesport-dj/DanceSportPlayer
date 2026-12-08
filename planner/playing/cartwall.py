@@ -18,6 +18,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, NamedTuple
 
+from planner.settings_defaults import setting
+
 CARTWALL_VERSION = 1
 
 # (cols, rows) offered in the page's grid combo. Tall shapes first: the wall
@@ -27,8 +29,8 @@ CARTWALL_VERSION = 1
 GRID_SIZES = ((2, 2), (2, 4), (2, 6), (2, 7), (2, 8), (2, 12), (3, 8), (4, 4),
               (4, 8), (6, 4), (8, 2), (8, 4), (8, 6), (10, 6))
 DEFAULT_GRID = (2, 8)
-_MAX_COLS = 12
-_MAX_ROWS = 12
+MAX_COLS = 12
+MAX_ROWS = 12
 
 # A fresh wall opens with a second page already there — the page nav is easy to
 # miss otherwise, and a wall you did not know had pages is a wall you fill up.
@@ -67,14 +69,14 @@ PAD_COLOURS = {
     "Amber": "#c8871a",
 }
 
-_HEX_COLOUR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+HEX_COLOUR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
 def clean_colour(value) -> str:
     """A colour read from cartwall.json: `#rrggbb` or "". The wall travels in
     venue packs and the colour goes into a style sheet, so anything else (CSS,
     a `url(...)`) is dropped."""
-    return value if isinstance(value, str) and _HEX_COLOUR_RE.match(value) else ""
+    return value if isinstance(value, str) and HEX_COLOUR_RE.match(value) else ""
 
 
 # What a starting title does to a running 🎶 background pad, under ⚙ Settings
@@ -158,7 +160,7 @@ def background_quiet_in_pd_wait(settings: dict) -> bool:
     """The 'cart_bg_pd_quiet' setting: a 🎶 background pad stays down while a
     Paso Doble waits for its 'Start after' seconds, as if the music already
     played. On unless switched off — the bed would swell up over the call."""
-    return settings.get("cart_bg_pd_quiet", True) is not False
+    return setting(settings, "cart_bg_pd_quiet") is not False
 
 
 def background_quiet_before_pd(settings: dict) -> bool:
@@ -167,7 +169,7 @@ def background_quiet_before_pd(settings: dict) -> bool:
     after' of 0 s: with a wait, that silent wait is the couples' sign and the
     bed dips out for it, so it may come back up in between."""
     return (background_quiet_in_pd_wait(settings)
-            and not settings.get("pd_start_delay", 0))
+            and not setting(settings, "pd_start_delay"))
 
 
 def background_overlaps(settings: dict) -> bool:
@@ -199,7 +201,7 @@ def loop_mode(settings: dict) -> str:
 SLOT_KEYS = tuple(f"Ctrl+{n}" for n in range(1, 10))
 
 # A slot list can name at most one key per cell of the biggest grid.
-_MAX_SLOT_KEYS = _MAX_COLS * _MAX_ROWS
+MAX_SLOT_KEYS = MAX_COLS * MAX_ROWS
 
 LABEL_MAX = 26
 
@@ -207,7 +209,9 @@ LABEL_MAX = 26
 # One setting for the whole wall, because most walls want one answer — and
 # overridable per pad, because a three-second fanfare should be gone at once
 # while a bed under the Siegerehrung wants seconds. 0 is a hard cut, which
-# clicks — allowed, but it is not the default for that reason.
+# clicks — allowed, but it is not the default for that reason. One second,
+# also after the music's fade-outs went to three (Marcel 2026-12-06: "keep
+# beds at 1s, thats fine").
 DEFAULT_FADE_MS = 1000
 MAX_FADE_MS = 8_000
 
@@ -225,9 +229,9 @@ Cell = tuple[int, int]          # (row, col)
 Grid = tuple[int, int]          # (cols, rows)
 
 # "01 - ", "003_", "12." at the front of a filename: track numbering, not a name.
-_LEAD_NUM = re.compile(r"^\d{1,3}\s*[\s._-]\s*")
+LEAD_NUM = re.compile(r"^\d{1,3}\s*[\s._-]\s*")
 # One trailing "(LW 29)" / "[instr]" group — the library's tempo/genre scaffolding.
-_TRAIL_TAG = re.compile(r"\s*[(\[][^()\[\]]*[)\]]\s*$")
+TRAIL_TAG = re.compile(r"\s*[(\[][^()\[\]]*[)\]]\s*$")
 
 
 @dataclass
@@ -306,7 +310,7 @@ def default_label(path) -> str:
     """A pad caption from the filename: no track number, no trailing "(LW 29)",
     underscores as spaces, short enough to read at a glance."""
     stem = Path(str(path)).stem
-    name = _TRAIL_TAG.sub("", _LEAD_NUM.sub("", stem)).replace("_", " ")
+    name = TRAIL_TAG.sub("", LEAD_NUM.sub("", stem)).replace("_", " ")
     name = re.sub(r"\s+", " ", name).strip(" -")
     if not name:
         name = stem.strip() or str(path)
@@ -342,6 +346,27 @@ def cells_in_order(grid: Grid) -> Iterator[Cell]:
     for row in range(rows):
         for col in range(cols):
             yield (row, col)
+
+
+def filled_keys(pages: list[Page], grid: Grid) -> list[tuple[int, int, int]]:
+    """(page, row, col) of every pad on the wall, page by page in reading
+    order: the path the 🎛 controller's cartwall cursor walks."""
+    return [(index, *cell) for index, page in enumerate(pages)
+            for cell in cells_in_order(grid) if cell in page.pads]
+
+
+def pick_step(pages: list[Page], grid: Grid, page: int, key, steps: int):
+    """Where the cartwall cursor goes when the knob turns `steps` from `key`:
+    over the empty cells, on into the next page, and no further than the
+    first or the last pad. A cursor that is not on a pad yet lands on the
+    first pad from `page` on, without a step. None: the wall is empty."""
+    keys = filled_keys(pages, grid)
+    if not keys:
+        return None
+    if key not in keys:
+        return next((k for k in keys if k[0] >= page), keys[-1])
+    index = max(0, min(len(keys) - 1, keys.index(key) + steps))
+    return keys[index]
 
 
 def transpose(grid: Grid, pages: list[Page]) -> tuple[Grid, list[Page]]:
@@ -393,7 +418,7 @@ def clean_slot_keys(raw) -> tuple[str, ...]:
     if not isinstance(raw, (list, tuple)):
         return SLOT_KEYS
     keys = [s.strip() if isinstance(s, str) else ""
-            for s in raw[:_MAX_SLOT_KEYS]]
+            for s in raw[:MAX_SLOT_KEYS]]
     while keys and not keys[-1]:
         keys.pop()
     return tuple(keys)
@@ -461,9 +486,13 @@ def move_to_page(pages: list[Page], cells: list[tuple[int, Cell]], dst: int,
 
 # ── The ▶ queue ──────────────────────────────────────────────────────────────
 def queued(pages: list[Page]) -> list[tuple[int, Cell, CartPad]]:
-    """Every queued pad as (page, cell, pad), in the order it plays."""
+    """Every queued pad as (page, cell, pad), in the order it plays.
+
+    🎶 background pads only: a title starting holds or stops those, and a
+    jingle in the run would play on under it. A pad queued on an old wall,
+    or unticked from 🎶 since, keeps its number but sits the run out."""
     found = [(idx, cell, pad) for idx, page in enumerate(pages)
-             for cell, pad in page.pads.items() if pad.queue > 0]
+             for cell, pad in page.pads.items() if pad.queue > 0 and pad.background]
     return sorted(found, key=lambda hit: (hit[2].queue, hit[0], hit[1]))
 
 
@@ -483,7 +512,10 @@ def queue_ranks(pages: list[Page]) -> dict[tuple[int, Cell], int]:
 def toggle_queue(pages: list[Page], page: int, cell: Cell,
                  bed_volume: float | None = None) -> bool:
     """Ctrl+click: put the pad at the end of the queue, or take it out.
-    Returns whether it is queued now; an empty cell never is.
+    Returns whether it is queued now; an empty cell never is, and neither
+    is a pad without 🎶 Background (Marcel 2026-12-06: "only background
+    tagged music can be put into a queue so the play and stop functions
+    correctly"). Such a pad still queued from an old wall can be taken out.
 
     A 🎶 pad joining at full volume drops to `bed_volume`, like a tick of
     🎶 Background does (Marcel: "if i have 3 backgroudn items in list queue and
@@ -493,6 +525,8 @@ def toggle_queue(pages: list[Page], page: int, cell: Cell,
         return False
     if pad.queue:
         pad.queue = 0
+        return False
+    if not pad.background:
         return False
     pad.queue = 1 + max((p.queue for pg in pages for p in pg.pads.values()),
                         default=0)
@@ -779,7 +813,7 @@ def _grid_from(data) -> Grid:
         cols, rows = int(data.get("cols")), int(data.get("rows"))
     except (AttributeError, TypeError, ValueError, OverflowError):
         return DEFAULT_GRID
-    if 1 <= cols <= _MAX_COLS and 1 <= rows <= _MAX_ROWS:
+    if 1 <= cols <= MAX_COLS and 1 <= rows <= MAX_ROWS:
         return (cols, rows)
     return DEFAULT_GRID
 

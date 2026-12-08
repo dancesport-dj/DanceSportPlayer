@@ -22,7 +22,7 @@ from PySide6.QtWidgets import QApplication, QWidget
 
 from gui.table.playlist_table import PlaylistTable
 from planner.models import MusicEntry
-from shared.columns import _COL_TITLE
+from shared.columns import COL_TITLE
 from tests.qt_test_support import reap_widget
 
 
@@ -48,7 +48,7 @@ class PageKeysScrollTest(unittest.TestCase):
         win.show()
         t.setFocus()
         self.app.processEvents()
-        t.setCurrentCell(0, _COL_TITLE)
+        t.setCurrentCell(0, COL_TITLE)
         self.app.processEvents()
         self.assertGreater(t.verticalScrollBar().maximum(), 0)
         return t
@@ -59,7 +59,7 @@ class PageKeysScrollTest(unittest.TestCase):
         self.app.processEvents()
 
     def visible(self, t) -> bool:
-        item = t.item(t.currentRow(), _COL_TITLE)
+        item = t.item(t.currentRow(), COL_TITLE)
         rect = t.visualItemRect(item)
         # Vertical only: Ctrl+End also lands in the last column, which scrolls
         # the view sideways, and that says nothing about the row being in sight.

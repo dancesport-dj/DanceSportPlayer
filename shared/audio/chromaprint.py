@@ -8,7 +8,6 @@ No Qt and no librosa, like the rest of the probes the player build keeps.
 """
 import logging
 import os
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -16,6 +15,7 @@ from pathlib import Path
 from planner.config import INSTALL_DIR
 from planner.music.chroma_match import Chroma, parse_raw
 from planner.music.paths import is_probeable
+from shared.path_lookup import find_tool
 
 log = logging.getLogger("dancesport.chroma")
 
@@ -26,14 +26,14 @@ TIMEOUT_SECS = 120
 
 # Next to the app / .exe, where a deployed build keeps it, then an unpacked
 # chromaprint release in the dev tree.
-_BUNDLED_FPCALC = (
+BUNDLED_FPCALC = (
     INSTALL_DIR / "fpcalc.exe",
     INSTALL_DIR / "fpcalc",
     *sorted(Path(__file__).parents[2].glob("chromaprint-fpcalc-*/fpcalc.exe"),
             reverse=True),
 )
 # After PATH, the package-manager prefixes a GUI launch does not have on PATH.
-_FPCALC_CANDIDATES = (
+FPCALC_CANDIDATES = (
     Path("/opt/homebrew/bin/fpcalc"),
     Path("/usr/local/bin/fpcalc"),
     Path("/opt/local/bin/fpcalc"),
@@ -43,20 +43,9 @@ _FPCALC_CANDIDATES = (
 
 
 def find_fpcalc() -> str | None:
-    """The bundled fpcalc, else fpcalc on PATH, else the usual Homebrew /
-    MacPorts prefixes, else None. On PATH never one in the current folder:
-    Windows' lookup tries that first, so a planted fpcalc.exe in a music folder
-    would run on every fingerprint."""
-    for cand in _BUNDLED_FPCALC:
-        if cand.is_file():
-            return str(cand)
-    exe = shutil.which("fpcalc")
-    if exe and Path(exe).resolve().parent != Path.cwd().resolve():
-        return exe
-    for cand in _FPCALC_CANDIDATES:
-        if cand.is_file():
-            return str(cand)
-    return None
+    """The bundled fpcalc, else fpcalc on PATH (never one in the current
+    folder), else the usual Homebrew / MacPorts prefixes, else None."""
+    return find_tool("fpcalc", BUNDLED_FPCALC, FPCALC_CANDIDATES)
 
 
 def parse_output(text: str) -> Chroma | None:

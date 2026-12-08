@@ -23,13 +23,15 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QDialog, QMainWindow, QMessageBox
 
 from gui.dialogs import UsbBundleFolderDialog
-from gui.window import main_export
-from gui.window.main_export import ExportMixin, bundle_name_guess
+from gui.window import main_bundle
+from gui.window.main_bundle import bundle_name_guess
+from gui.window.main_export import ExportMixin
 from planner.config import playlist_dir, set_playlist_dir
+from shared import ask
 from tests.gui.window.test_bundle_export_thread import _FakeBusy
-from tests.qt_test_support import reap_widget
+from tests.qt_test_support import reap_widget, route_boxes
 
-_app = QApplication.instance() or QApplication([])
+app = QApplication.instance() or QApplication([])
 DATED = f"Turnier_{date.today().isoformat()}"
 ROOT = playlist_dir()
 
@@ -58,7 +60,7 @@ class GuessTest(unittest.TestCase):
             ROOT / Path("2025/Cup/c.m3u")]), "Cup")
 
     def test_the_apps_own_output_folders_name_nothing(self):
-        out = main_export.OUTPUT_DIR
+        out = main_bundle.OUTPUT_DIR
         self.assertEqual(bundle_name_guess([out / "a.m3u"]), DATED)
         self.assertEqual(bundle_name_guess([out.parent / "wishlists" / "w.m3u"]),
                          DATED)
@@ -86,11 +88,11 @@ class DialogTest(unittest.TestCase):
         self.assertEqual(self.dialog(True).name(), "Gala")
 
     def test_at_the_top_there_is_no_straight_in(self):
-        self.assertIsNone(self.dialog(True)._into)
+        self.assertIsNone(self.dialog(True).into)
 
     def test_in_a_sub_folder_straight_in_is_offered(self):
         dlg = self.dialog(False)
-        dlg._into.click()
+        dlg.into.click()
         self.assertTrue(dlg.into_root())
         self.assertEqual(dlg.result(), QDialog.DialogCode.Accepted)
 
@@ -104,14 +106,14 @@ class DialogTest(unittest.TestCase):
         for at_top in (True, False):
             dlg = self.dialog(at_top)
             dlg.show()
-            dlg._edit.setFocus()
-            QTest.keyClick(dlg._edit, Qt.Key.Key_Return)
+            dlg.edit.setFocus()
+            QTest.keyClick(dlg.edit, Qt.Key.Key_Return)
             self.assertEqual(dlg.result(), QDialog.DialogCode.Accepted)
             self.assertFalse(dlg.into_root())
 
     def test_no_name_no_folder(self):
         dlg = self.dialog(True)
-        dlg._edit.setText("  ")
+        dlg.edit.setText("  ")
         self.assertFalse(dlg._create.isEnabled())
 
 
@@ -122,15 +124,15 @@ class PickTest(unittest.TestCase):
         self.host = mock.Mock()
 
     def pick(self, into=False, name="Gala", mount=False):
-        ask = mock.Mock()
-        ask.exec.return_value = QDialog.DialogCode.Accepted
-        ask.into_root.return_value = into
-        ask.name.return_value = name
-        with mock.patch.object(main_export.QFileDialog, "getExistingDirectory",
+        dialog = mock.Mock()
+        dialog.exec.return_value = QDialog.DialogCode.Accepted
+        dialog.into_root.return_value = into
+        dialog.name.return_value = name
+        with mock.patch.object(ask, "pick_folder",
                                return_value=str(self.dir)), \
-             mock.patch.object(main_export.os.path, "ismount", return_value=mount), \
-             mock.patch.object(main_export, "UsbBundleFolderDialog",
-                               return_value=ask) as dlg_cls:
+             mock.patch.object(main_bundle.os.path, "ismount", return_value=mount), \
+             mock.patch.object(main_bundle, "UsbBundleFolderDialog",
+                               return_value=dialog) as dlg_cls:
             got = ExportMixin._pick_bundle_dir(self.host, "Gala")
         return got, dlg_cls.call_args.args
 
@@ -202,17 +204,18 @@ class ReplaceTest(unittest.TestCase):
         self.gala.mkdir()
         _Box.click = "Replace"
         _Box.errors = []
+        route_boxes(self, _Box)
 
     def pick(self, in_use=()):
-        ask = mock.Mock()
-        ask.exec.return_value = QDialog.DialogCode.Accepted
-        ask.into_root.return_value = False
-        ask.name.return_value = "Gala"
-        with mock.patch.object(main_export.QFileDialog, "getExistingDirectory",
+        dialog = mock.Mock()
+        dialog.exec.return_value = QDialog.DialogCode.Accepted
+        dialog.into_root.return_value = False
+        dialog.name.return_value = "Gala"
+        with mock.patch.object(ask, "pick_folder",
                                return_value=str(self.dir)), \
-             mock.patch.object(main_export.os.path, "ismount", return_value=False), \
-             mock.patch.object(main_export, "UsbBundleFolderDialog", return_value=ask), \
-             mock.patch.object(main_export, "QMessageBox", _Box):
+             mock.patch.object(main_bundle.os.path, "ismount", return_value=False), \
+             mock.patch.object(main_bundle, "UsbBundleFolderDialog", return_value=dialog), \
+             mock.patch.object(main_bundle, "QMessageBox", _Box):
             return ExportMixin._pick_bundle_dir(mock.Mock(), "Gala", in_use)
 
     def an_older_export(self):
@@ -291,7 +294,7 @@ class ReplaceTest(unittest.TestCase):
 
     def test_a_locked_file_ends_in_a_message(self):
         self.an_older_export()
-        with mock.patch.object(main_export.shutil, "rmtree",
+        with mock.patch.object(main_bundle.shutil, "rmtree",
                                side_effect=PermissionError("in use")):
             self.assertIsNone(self.pick())
         self.assertEqual(len(_Box.errors), 1)
@@ -348,7 +351,7 @@ class StraightInTest(unittest.TestCase):
             self.gate.set()
 
         QTimer.singleShot(50, cancel)
-        with mock.patch.object(main_export, "BusyDialog", _FakeBusy):
+        with mock.patch.object(main_bundle, "BusyDialog", _FakeBusy):
             ExportMixin._write_bundle(self.host, self.dir,
                                       [("Final", self._write), ("Rest", self._write)],
                                       [], own_folder=False)

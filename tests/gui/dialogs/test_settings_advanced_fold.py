@@ -30,18 +30,18 @@ class AdvancedFoldTest(unittest.TestCase):
 
     def test_folded_by_default(self):
         dlg = self._dialog()
-        self.assertFalse(dlg._advanced_btn.isChecked())
-        self.assertTrue(dlg._advanced_box.isHidden())
+        self.assertFalse(dlg.advanced_btn.isChecked())
+        self.assertTrue(dlg.advanced_box.isHidden())
         self.assertFalse(dlg.values()["sound_advanced_open"])
 
     def test_opening_it_is_stored_and_restored(self):
         dlg = self._dialog()
-        dlg._advanced_btn.setChecked(True)
+        dlg.advanced_btn.setChecked(True)
         saved = dlg.values()["sound_advanced_open"]
         self.assertTrue(saved)
         again = self._dialog(sound_advanced_open=saved)
-        self.assertTrue(again._advanced_btn.isChecked())
-        self.assertFalse(again._advanced_box.isHidden())
+        self.assertTrue(again.advanced_btn.isChecked())
+        self.assertFalse(again.advanced_box.isHidden())
 
 
 if __name__ == "__main__":

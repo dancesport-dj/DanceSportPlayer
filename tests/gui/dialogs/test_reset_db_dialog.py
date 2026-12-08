@@ -14,11 +14,11 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 from PySide6.QtWidgets import QApplication, QTabWidget
 
 from gui.dialogs.reset_db_dialog import ResetDatabaseDialog
-from gui.dialogs.settings_dialog import SettingsDialog
+from gui.dialogs.settings_dialog import SettingsCallbacks, SettingsDialog
 from planner.music.db_upkeep import RESET_GROUPS
 from tests.qt_test_support import reap_widget
 
-_app = QApplication.instance() or QApplication([])
+app = QApplication.instance() or QApplication([])
 
 
 class ResetDialogTest(unittest.TestCase):
@@ -46,19 +46,19 @@ class SettingsButtonTest(unittest.TestCase):
 
     def test_the_button_sits_on_the_analysis_tab_and_calls_back(self):
         reset = mock.Mock()
-        dlg = SettingsDialog({}, None, reset_cb=reset)
+        dlg = SettingsDialog({}, None, callbacks=SettingsCallbacks(reset_cb=reset))
         self.addCleanup(reap_widget, dlg)
         tabs = dlg.findChild(QTabWidget)
         captions = [tabs.tabText(i) for i in range(tabs.count())]
         page = tabs.widget(captions.index("⚗ Analysis"))
-        self.assertTrue(page.isAncestorOf(dlg._reset_btn))
-        dlg._reset_btn.click()
+        self.assertTrue(page.isAncestorOf(dlg.reset_btn))
+        dlg.reset_btn.click()
         reset.assert_called_once_with()
 
     def test_without_a_callback_it_is_grey(self):
         dlg = SettingsDialog({}, None)
         self.addCleanup(reap_widget, dlg)
-        self.assertFalse(dlg._reset_btn.isEnabled())
+        self.assertFalse(dlg.reset_btn.isEnabled())
 
 
 if __name__ == "__main__":

@@ -38,19 +38,31 @@ class SaveM3uGeneratedDancesTest(unittest.TestCase):
 
     def setUp(self):
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()
+        self.win.loading_dlg.accept()
         self.addCleanup(reap_widget, self.win)
+        # The stub window has no library: a saved path comes back as itself,
+        # the way the app finds a library title.
+        resolver = mock.patch.object(self.win, "_resolve_entry",
+                                     side_effect=lambda p: _entry(Path(p).stem))
+        resolver.start()
+        self.addCleanup(resolver.stop)
 
     def test_a_dance_ticked_after_generate_is_not_saved(self):
         win = self.win
-        checks = win._cfg.dance_checks
+        checks = win.cfg.dance_checks
         extra = list(checks)[-1]
         checks[extra].setChecked(False)
-        _, age, cls, dances, _, _ = win._cfg.get_config()
+        _, age, cls, dances, _, _ = win.cfg.get_config()
         self.assertTrue(dances)
         self.assertNotIn(extra, dances)
-        win._age, win._dance_class, win._dances = age, cls, dances
-        win._playlist = {"Final": [[_entry(f"song_{d}", d) for d in dances]]}
+        win.age, win.dance_class, win.dances = age, cls, dances
+        win.playlist = {"Final": [[_entry(f"song_{d}", d) for d in dances]]}
+        from gui.table.table_load import HeatGrid
+        from planner.models import RoundConfig
+        win._deckset.table.load(
+            win.playlist, list(dances), [RoundConfig(name="Final", heats=1, tier="final")],
+            cls, play_cb=win._play_or_stop, suggester=None, use_timbre=False,
+            grid=HeatGrid(dynamic=True, capacity=[1]))
 
         checks[extra].setChecked(True)
         out_dir = Path(tempfile.mkdtemp(prefix="dp_save_m3u_dances_out_"))

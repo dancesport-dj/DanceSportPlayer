@@ -211,6 +211,28 @@ class IconThemeTest(unittest.TestCase):
 
     # ── widgets that paint their own colours ─────────────────────────────────
 
+    def test_every_shared_color_names_a_real_qcolor(self):
+        """`sync_shared_colors` finds each colour by module path and name, and
+        skips one it cannot find with nothing but a debug line. Moving a colour
+        to another module without its entry therefore leaves it out of dark
+        mode with no failure anywhere: this is that failure."""
+        import importlib
+
+        from PySide6.QtGui import QColor
+
+        missing = []
+        for module_name, attr, _role in theme.SHARED_COLORS:
+            try:
+                owner = importlib.import_module(module_name)
+                for part in attr.split("."):
+                    owner = getattr(owner, part)
+            except (ImportError, AttributeError) as exc:
+                missing.append(f"{module_name}.{attr}: {type(exc).__name__}")
+                continue
+            if not isinstance(owner, QColor):
+                missing.append(f"{module_name}.{attr}: a {type(owner).__name__}, not a QColor")
+        self.assertEqual(missing, [])
+
     def test_the_painted_widgets_follow_the_theme(self):
         """A QPainter is the third thing a stylesheet cannot reach.
 
@@ -221,32 +243,32 @@ class IconThemeTest(unittest.TestCase):
 
         The colours are mutated IN PLACE and the transform does not invert, so
         every value is snapshotted and put back."""
-        from gui.table import playlist_table
+        from gui.table import number_gutter
         from player.widgets import panel_parts
 
-        painted = ((playlist_table._NumberHeader, "_BG", "ground"),
-                   (playlist_table._NumberHeader, "_FG", "ink"),
-                   (playlist_table._NumberHeader, "_LINE", "line"),
-                   (panel_parts.Toggle, "_OFF_TRACK", "ground"),
-                   (panel_parts.Toggle, "_DISABLED_TEXT", "ink"))
+        painted = ((number_gutter.NumberHeader, "BG", "ground"),
+                   (number_gutter.NumberHeader, "FG", "ink"),
+                   (number_gutter.NumberHeader, "LINE", "line"),
+                   (panel_parts.Toggle, "OFF_TRACK", "ground"),
+                   (panel_parts.Toggle, "DISABLED_TEXT", "ink"))
         saved = [(getattr(owner, name), getattr(owner, name).rgba())
                  for owner, name, _role in painted]
         try:
             theme.set_active("dark", theme.ACCENT_DEFAULT)
             theme.sync_shared_colors()
-            gutter = playlist_table._NumberHeader._BG
+            gutter = number_gutter.NumberHeader.BG
             self.assertLess(gutter.lightness(), 90,
                             f"the Nb. gutter stayed light ({gutter.name()})")
             self.assertGreaterEqual(
                 round(theme.contrast_ratio(
-                    playlist_table._NumberHeader._FG.name(), gutter.name()), 2),
+                    number_gutter.NumberHeader.FG.name(), gutter.name()), 2),
                 4.5, "the row numbers are not readable on their own gutter")
-            track = panel_parts.Toggle._OFF_TRACK
+            track = panel_parts.Toggle.OFF_TRACK
             self.assertLess(track.lightness(), 90,
                             f"the off switch stayed a bright pill ({track.name()})")
             self.assertGreaterEqual(
                 round(theme.contrast_ratio(
-                    panel_parts.Toggle._KNOB.name(), track.name()), 2),
+                    panel_parts.Toggle.KNOB.name(), track.name()), 2),
                 3.0, "the knob no longer stands out on its track")
         finally:
             for color, rgba in saved:
@@ -259,10 +281,10 @@ class IconThemeTest(unittest.TestCase):
         module-level constants, which is the only reason they were missed —
         `_SHARED_COLORS` resolves a dotted path perfectly well. Unregistered,
         a pastel red row stayed a bright stripe across a dark table."""
-        from gui import dialogs
+        from gui.dialogs import library_gaps_dialog
 
-        marks = ((dialogs.LibraryGapsDialog, "_C_BAD"),
-                 (dialogs.LibraryGapsDialog, "_C_WARN"))
+        marks = ((library_gaps_dialog.LibraryGapsDialog, "C_BAD"),
+                 (library_gaps_dialog.LibraryGapsDialog, "C_WARN"))
         saved = [(getattr(owner, name), getattr(owner, name).rgba())
                  for owner, name in marks]
         try:
@@ -284,7 +306,7 @@ class IconThemeTest(unittest.TestCase):
     def test_the_on_switch_keeps_the_green_that_means_on(self):
         theme.set_active("dark", theme.ACCENT_DEFAULT)
         from player.widgets import panel_parts
-        green = panel_parts.Toggle._ON_TRACK.name()
+        green = panel_parts.Toggle.ON_TRACK.name()
         self.assertEqual(theme.shade(green, "ground"), green)
 
     def test_the_player_ink_still_reads_on_the_panel_it_was_recoloured_with(self):

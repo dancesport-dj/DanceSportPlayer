@@ -19,10 +19,12 @@ import random
 import unittest
 from pathlib import Path
 
+from planner.generate.round_pattern import ROUND_PATTERN_PRESETS
 from planner.generate.warmup import (
     WARMUP_BALLROOM,
     WARMUP_LATIN,
     WARMUP_MODE,
+    WarmupOptions,
     build_warmup_playlist,
 )
 from planner.models import MusicEntry
@@ -30,13 +32,13 @@ from planner.playlist import party_check as pc
 
 # One in-band takt per dance, so the takt rule stays quiet unless a test asks
 # for it. Mid-band on purpose: T29 is the middle of 28–30.
-_TAKT = {'LW': 29, 'TG': 32, 'WW': 59, 'SF': 29, 'QS': 51,
+TAKT = {'LW': 29, 'TG': 32, 'WW': 59, 'SF': 29, 'QS': 51,
          'CC': 31, 'SA': 51, 'RB': 25, 'PD': 59, 'JI': 42}
 
-_COUNTER = [0]
+COUNTER = [0]
 
 # Titles far enough apart that the near-duplicate rule has nothing to say.
-_SOCIAL_TITLES = ("alpha", "bravo", "charlie", "delta", "echo", "foxtrot",
+SOCIAL_TITLES = ("alpha", "bravo", "charlie", "delta", "echo", "foxtrot",
                   "golf", "hotel", "india", "juliett", "kilo", "lima", "mike",
                   "november", "oscar", "papa", "quebec", "romeo", "sierra",
                   "victor")
@@ -44,13 +46,13 @@ _SOCIAL_TITLES = ("alpha", "bravo", "charlie", "delta", "echo", "foxtrot",
 
 def song(code, *, title=None, bpm=None, duration=180, path=None):
     """One library track of `code`, unique unless told otherwise."""
-    _COUNTER[0] += 1
-    n = _COUNTER[0]
+    COUNTER[0] += 1
+    n = COUNTER[0]
     return MusicEntry(
         path=Path(path or f"C:/lib/{code}/{code}_{n}.mp3"),
         title=title or f"{code} {n}",
         dance=code,
-        bpm=_TAKT[code] if bpm is None else bpm,
+        bpm=TAKT[code] if bpm is None else bpm,
         duration=duration)
 
 
@@ -451,16 +453,66 @@ class GeneratedListTest(unittest.TestCase):
         # is shallow and drawn from often, so numbered titles one digit apart
         # trip the near-duplicate rule, which is right to say so.
         pool = self.pool() + [song(c, title=w, bpm=30)
-                              for c in WARMUP_MODE for w in _SOCIAL_TITLES]
+                              for c in WARMUP_MODE for w in SOCIAL_TITLES]
         for seed in range(12):
             with self.subTest(seed=seed):
                 random.seed(seed)
-                built = build_warmup_playlist(list(pool), max_tracks=60,
-                                              include_modetaenze=True)
+                built = build_warmup_playlist(list(pool), WarmupOptions(include_modetaenze=True), max_tracks=60)
                 found = pc.party_findings(built)
                 self.assertEqual(
                     [f.text for f in found], [],
                     "the builder produced a list its own check rejects")
+
+    def test_lists_built_with_every_round_order_preset_break_no_rule(self):
+        pool = self.pool() + [song(c, title=w, bpm=30)
+                              for c in WARMUP_MODE for w in SOCIAL_TITLES]
+        for pattern in ROUND_PATTERN_PRESETS:
+            for seed in range(6):
+                with self.subTest(pattern=pattern, seed=seed):
+                    random.seed(seed)
+                    built = build_warmup_playlist(
+                        list(pool), WarmupOptions(include_modetaenze=True,
+                                                  round_pattern=pattern),
+                        max_tracks=60)
+                    found = pc.party_findings(built, round_pattern=pattern)
+                    self.assertEqual([f.text for f in found], [])
+
+
+class RoundOrderCheckTest(unittest.TestCase):
+    """Rounds of four or five, as a round order like "S5 L5 M2" builds them."""
+
+    def test_a_round_of_four_is_full_when_the_order_asks_for_five(self):
+        entries = listing('LW', 'TG', 'SF', 'QS',
+                          'SA', 'CC', 'RB', 'JI',
+                          'TG', 'SF', 'QS', 'LW',
+                          'SA', 'CC', 'RB', 'JI')
+        found = texts(pc.party_findings(entries, round_pattern="S5 L5 M2"), pc.ROUNDS)
+        self.assertEqual(found, [])
+
+    def test_a_round_of_three_is_short_when_the_order_asks_for_five(self):
+        entries = listing('LW', 'TG', 'SF', 'QS',
+                          'SA', 'CC', 'RB',
+                          'TG', 'SF', 'QS', 'LW',
+                          'SA', 'CC', 'RB', 'JI')
+        found = texts(pc.party_findings(entries, round_pattern="S5 L5"), pc.ROUNDS)
+        self.assertTrue(any("“Lateinrunde 1” is 3 titles long, not 4" in t
+                            for t in found), found)
+
+    def test_rounds_of_five_open_with_the_samba_and_the_slow_foxtrot(self):
+        entries = listing('LW', 'TG', 'QS', 'WW',
+                          'CC', 'RB', 'JI', 'PD')
+        found = texts(pc.party_findings(entries, round_pattern="S5 L5"), pc.ROUNDS)
+        self.assertTrue(any("“Lateinrunde 1” opens the section with" in t
+                            and "Samba" in t for t in found), found)
+
+    def test_the_samba_in_every_round_of_five_is_no_finding(self):
+        entries = listing('LW', 'TG', 'SF', 'QS',
+                          'SA', 'CC', 'RB', 'JI',
+                          'TG', 'SF', 'QS', 'LW',
+                          'SA', 'CC', 'RB', 'JI')
+        found = texts(pc.party_findings(entries, round_pattern="S4 L4"), pc.ROUNDS)
+        self.assertFalse(any("Samba" in t for t in found), found)
+
 
 
 if __name__ == "__main__":

@@ -28,7 +28,7 @@ from player.widgets.player import BigPlayerWidget
 from tests.player.test_cartwall_queue import _Desk, _samples
 from tests.qt_test_support import reap_widget
 
-_app = QApplication.instance() or QApplication(sys.argv)
+app = QApplication.instance() or QApplication(sys.argv)
 
 STOPPED = QMediaPlayer.PlaybackState.StoppedState
 PLAYING = QMediaPlayer.PlaybackState.PlayingState
@@ -62,9 +62,9 @@ class _Case(unittest.TestCase):
         self.addCleanup(reap_widget, self.w)
         self.w.set_wall((2, 2), [page])
         self.desk: Any = _Desk(self.w)
-        self.v = self.desk._cart_voices
+        self.v = self.desk.cart_voices
         self.addCleanup(self.v.shutdown)
-        self.desk._player = _Deck()
+        self.desk.player = _Deck()
         self.desk._big_player = self.card = _Card()
 
     def play(self, cell):
@@ -90,7 +90,7 @@ class PauseMusicSlidersTest(_Case):
 
     def test_the_next_title_brings_them_back(self):
         self.play((0, 0))
-        self.desk._player.state = PLAYING
+        self.desk.player.state = PLAYING
         self.desk._cart_follow_deck(PLAYING)
         self.assertFalse(self.locked())
 
@@ -108,7 +108,7 @@ class PauseMusicSlidersTest(_Case):
         self.assertFalse(self.locked())
 
     def test_a_bed_under_a_playing_title_leaves_them_on(self):
-        self.desk._player.state = PLAYING
+        self.desk.player.state = PLAYING
         self.play((0, 0))
         self.assertFalse(self.locked())
 
@@ -131,12 +131,21 @@ class BigPlayerPauseMusicTest(unittest.TestCase):
 
     def sliders(self):
         c = self.card
-        return (c._vol, c._vol_down_btn, c._vol_up_btn, c._vol_lbl,
-                c._tempo, c._tempo_down_btn, c._tempo_up_btn)
+        return (c.tempo, c.tempo_down_btn, c.tempo_up_btn)
+
+    def volume(self):
+        c = self.card
+        return (c.vol, c.vol_down_btn, c.vol_up_btn, c.vol_lbl)
 
     # ===== Acceptance criteria =====
 
-    def test_on_greys_volume_and_tempo(self):
+    def test_on_the_volume_stays_usable_for_the_next_title(self):
+        """Marcel, 2026-12-06: "Remove the locked volume buttons when
+        background plays. We sometimes need to adjust main volume in this time"."""
+        self.card.set_pause_music(True)
+        self.assertTrue(all(w.isEnabled() for w in self.volume()))
+
+    def test_on_greys_the_tempo(self):
         self.card.set_pause_music(True)
         self.assertFalse(any(w.isEnabled() for w in self.sliders()))
 
@@ -150,47 +159,46 @@ class BigPlayerPauseMusicTest(unittest.TestCase):
         deactivated" - the card's skin painted them the same either way."""
         self.card.resize(420, 400)
         self.card.show()
-        self.card._vol.setValue(60)
-        self.card._tempo.setValue(50)
+        self.card.vol.setValue(60)
+        self.card.tempo.setValue(50)
         QApplication.processEvents()
-        before = [w.grab().toImage() for w in (self.card._vol, self.card._tempo)]
+        before = [w.grab().toImage() for w in (self.card.tempo,)]
         self.card.set_pause_music(True)
         QApplication.processEvents()
-        after = [w.grab().toImage() for w in (self.card._vol, self.card._tempo)]
+        after = [w.grab().toImage() for w in (self.card.tempo,)]
         for b, a in zip(before, after, strict=True):
             self.assertNotEqual(b, a)
 
     # ===== Core behavior =====
 
     def test_the_tooltip_says_why(self):
-        tip = self.card._vol.toolTip()
+        tip = self.card.tempo.toolTip()
+        vol_tip = self.card.vol.toolTip()
         self.card.set_pause_music(True)
-        self.assertIn("pause music", self.card._vol.toolTip())
-        self.assertIn("pause music", self.card._tempo.toolTip())
-        self.assertIn("level", self.card._vol.toolTip())
-        self.assertIn("own tempo", self.card._tempo.toolTip())
-        self.assertNotIn("level", self.card._tempo.toolTip())
+        self.assertIn("pause music", self.card.tempo.toolTip())
+        self.assertIn("own tempo", self.card.tempo.toolTip())
+        self.assertEqual(self.card.vol.toolTip(), vol_tip)
         self.card.set_pause_music(False)
-        self.assertEqual(self.card._vol.toolTip(), tip)
+        self.assertEqual(self.card.tempo.toolTip(), tip)
 
     def test_the_rest_of_the_card_stays_usable(self):
         self.card.set_pause_music(True)
-        self.assertTrue(self.card._panic_btn.isEnabled())
-        self.assertTrue(self.card._duck_btn.isEnabled())
+        self.assertTrue(self.card.panic_btn.isEnabled())
+        self.assertTrue(self.card.duck_btn.isEnabled())
 
     def test_the_duck_tooltip_says_it_ducks_the_pause_music(self):
         """Marcel kept 🔉 working on the pause music (it lowers the pads too,
         Mix.cartwall × desk_level); its tooltip says so meanwhile."""
         self.card.set_duck_level(30)
-        tip = self.card._duck_btn.toolTip()
+        tip = self.card.duck_btn.toolTip()
         self.card.set_pause_music(True)
-        self.assertIn("30", self.card._duck_btn.toolTip())
-        self.assertIn("pause music", self.card._duck_btn.toolTip())
+        self.assertIn("30", self.card.duck_btn.toolTip())
+        self.assertIn("pause music", self.card.duck_btn.toolTip())
         self.card.set_duck_level(40)
-        self.assertIn("pause music", self.card._duck_btn.toolTip())
+        self.assertIn("pause music", self.card.duck_btn.toolTip())
         self.card.set_pause_music(False)
         self.card.set_duck_level(30)
-        self.assertEqual(self.card._duck_btn.toolTip(), tip)
+        self.assertEqual(self.card.duck_btn.toolTip(), tip)
 
 
 if __name__ == "__main__":

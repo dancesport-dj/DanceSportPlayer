@@ -17,7 +17,7 @@ def _library_pass():
     # that resolve the GUI state files at import time.
     os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                           tempfile.mkdtemp(prefix="dp_pass_"))
-    from gui.workers import LibraryPass
+    from gui.analysis_workers import LibraryPass
     return LibraryPass
 
 
@@ -51,13 +51,13 @@ def _pass_class(**over):
 # A failure is only counted when the file is really there: one that is gone
 # from disk can never be measured, whatever the pass does (see the skip test
 # at the bottom). So the tracks under test have to exist.
-_MUSIC = Path(tempfile.mkdtemp(prefix="dp_pass_music_"))
+MUSIC = Path(tempfile.mkdtemp(prefix="dp_pass_music_"))
 
 
 def _paths(*names):
     out = []
     for n in names:
-        p = _MUSIC / n
+        p = MUSIC / n
         p.touch()
         out.append(p)
     return out
@@ -142,6 +142,27 @@ class LibraryPassTest(unittest.TestCase):
         cache, seen = self._run(_paths("a.mp3"), _Broken)
         self.assertEqual(seen["error"], [("no cache table",)])
         self.assertEqual(seen["done"], [])
+
+    def test_a_pass_that_throws_midway_keeps_what_it_measured(self):
+        """Review 2026-12-03: the error path skipped the closing save, so up
+        to `save_every` - 1 measured tracks were lost, and the log had no
+        traceback for the error."""
+        base = _library_pass()
+
+        class _DiesOnThird(base):
+            def todo(self):
+                return list(self.paths)
+
+            def measure(self, path):
+                if path.name == "c.mp3":
+                    raise RuntimeError("database is locked")
+                return True
+
+        with self.assertLogs("dancesport.workers", "ERROR") as logged:
+            cache, seen = self._run(_paths("a.mp3", "b.mp3", "c.mp3"), _DiesOnThird)
+        self.assertEqual(seen["error"], [("database is locked",)])
+        self.assertEqual(cache.saves, 1)
+        self.assertIn("Traceback", "\n".join(logged.output))
 
     def test_an_empty_pass_still_finishes(self):
         cache, seen = self._run(_paths("cached.mp3"))

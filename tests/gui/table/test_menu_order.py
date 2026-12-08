@@ -24,17 +24,18 @@ from PySide6.QtWidgets import QApplication, QMenu
 
 from gui.table import table_menu
 from gui.table.playlist_table import PlaylistTable
+from gui.table.table_load import HeatGrid
 from planner.models import MusicEntry, RoundConfig
 from tests.qt_test_support import reap_widget
 
-_app = QApplication.instance() or QApplication([])
+app = QApplication.instance() or QApplication([])
 
 # The groups, top to bottom, each by how its entries begin.
 GROUPS = (("🔎", "⭐", "🌱", "📜"),
           ("⇅", "↺", "⬇"),
           ("🔁",),
           ("📌",),
-          ("📋", "📂  Show", "🔭", "🎵", "🏷", "↩"),
+          ("🎧", "📋", "📂  Show", "🔭", "🎵", "🏷", "📝", "↩"),
           ("➕",),
           ("🗑", "⬆"),
           ("🔒", "🔓", "↔"),
@@ -88,7 +89,7 @@ class MenuOrderTest(unittest.TestCase):
     def lists(self):
         return {"party": self.party(), "free order": self.free_order(),
                 "wishlist": self.wishlist(), "static deck": self.grid(),
-                "dynamic deck": self.grid(dynamic=True, capacity=[1, 1])}
+                "dynamic deck": self.grid(grid=HeatGrid(dynamic=True, capacity=[1, 1]))}
 
     @staticmethod
     def menu(t):
@@ -100,7 +101,7 @@ class MenuOrderTest(unittest.TestCase):
                 seen.extend(None if a.isSeparator() else a.text()
                             for a in self.actions())
 
-        row = t._row_meta.song_rows()[0]
+        row = t.row_meta.song_rows()[0]
         pos = QPoint(5, t.rowViewportPosition(row) + 2)
         with mock.patch.object(table_menu, "QMenu", _Menu):
             t.contextMenuEvent(QContextMenuEvent(
@@ -132,7 +133,7 @@ class MenuOrderTest(unittest.TestCase):
 
     def test_swap_and_move_stand_together(self):
         t = self.party()
-        rows = t._row_meta.song_rows()
+        rows = t.row_meta.song_rows()
         t.setSelectionMode(t.SelectionMode.MultiSelection)
         t.selectRow(rows[0])
         t.selectRow(rows[1])

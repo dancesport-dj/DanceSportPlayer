@@ -5,7 +5,7 @@ Run:  py -m unittest tests.player.test_auto_start_marker -v
 
 Marcel: "if a title has a time marker and we are in auto mode we play it from
 the beginning, only if clicked single we asks". A click on ▶ (or Space, or a
-double-click) asks where the marked title starts (`_ask_resume_mark`). The list
+double-click) asks where the marked title starts (`ask_resume_mark`). The list
 walking on by itself has nobody to ask, so a title it starts — after the pause,
 by the crossfade, or as the failover for a title that would not play — starts
 from the top and its marker goes, exactly as "From the beginning" does.
@@ -20,6 +20,7 @@ from types import SimpleNamespace
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_automark_"))
 
+from gui.decks.running_order import Row, RunningOrder
 from player.audio.between_dances import BetweenDances
 from player.audio.resume_marks import ResumeMarks
 
@@ -39,11 +40,9 @@ class _Table:
     def __init__(self, host):
         self.host = host
         self.started = []
-        self._row_meta = SimpleNamespace(
-            at=lambda row: SimpleNamespace(path_str=str(MARKED)),
-            numbered=lambda: [(1, SimpleNamespace(path_str=str(MARKED)))])
+        self.row_meta = RunningOrder([None, Row(entry=SimpleNamespace(path=MARKED))])
 
-    def _on_play_click(self, row, path):
+    def on_play_click(self, row, path):
         self.started.append((row, path, self.host._resume_mark_for(path)))
 
     def scroll_row_into_play_view(self, row):
@@ -57,7 +56,7 @@ class _Host:
                      "_resume_mark_for", "remember_pos"):
             setattr(self, name, getattr(mixin, name).__get__(self))
         self._settings = {"remember_pos": True}
-        self._resume = ResumeMarks()
+        self.resume = ResumeMarks()
         self._between = BetweenDances()
         self.table = _Table(self)
         self._big_player = None
@@ -76,8 +75,8 @@ class _Host:
         return SimpleNamespace(showMessage=lambda *a, **k: None)
 
     def mark(self, path):
-        self._resume.note(path, 60_000, 180_000)
-        assert self._resume.get(path) == 60_000
+        self.resume.note(path, 60_000, 180_000)
+        assert self.resume.get(path) == 60_000
 
 
 class AutoStartDropsTheMarkerTest(unittest.TestCase):
@@ -90,12 +89,12 @@ class AutoStartDropsTheMarkerTest(unittest.TestCase):
         self.host._between.pending = (self.host.table, 1, MARKED)
         self.host._fire_pending_advance()
         self.assertEqual(self.host.table.started, [(1, MARKED, None)])
-        self.assertIsNone(self.host._resume.get(MARKED))
+        self.assertIsNone(self.host.resume.get(MARKED))
 
     def test_the_failover_starts_from_the_top(self):
         self.host._start_failover((self.host.table, 1, MARKED))
         self.assertEqual(self.host.table.started, [(1, MARKED, None)])
-        self.assertIsNone(self.host._resume.get(MARKED))
+        self.assertIsNone(self.host.resume.get(MARKED))
 
     def test_the_badge_follows(self):
         self.host._between.pending = (self.host.table, 1, MARKED)
@@ -106,7 +105,7 @@ class AutoStartDropsTheMarkerTest(unittest.TestCase):
         self.host.mark(OTHER)
         self.host._between.pending = (self.host.table, 1, MARKED)
         self.host._fire_pending_advance()
-        self.assertEqual(self.host._resume.get(OTHER), 60_000)
+        self.assertEqual(self.host.resume.get(OTHER), 60_000)
 
     def test_a_title_without_a_marker_starts_as_before(self):
         host = _Host()
@@ -115,7 +114,7 @@ class AutoStartDropsTheMarkerTest(unittest.TestCase):
         self.assertEqual(host.table.started, [(1, MARKED, None)])
 
     def test_a_click_is_not_the_engine_so_the_marker_stands_for_the_question(self):
-        # The ▶ route asks first (`_confirm_marked_start`) and only then clears
+        # The ▶ route asks first (`confirm_marked_start`) and only then clears
         # on "From the beginning"; nothing here may spend the marker before that.
         self.assertEqual(self.host._resume_mark_for(MARKED), 60_000)
 

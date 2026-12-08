@@ -25,13 +25,15 @@ import planner.music.db_upkeep
 import planner.music.scan_caches
 import planner.playlist.m3u
 from gui.window import main_global as mg
+from gui.window import main_upkeep as mu
+from gui.window.library_service import LibraryService
 from gui.window.main_global import GlobalIndexMixin
-from tests.qt_test_support import reap_widget
+from tests.qt_test_support import FakeRepositoryLoader, reap_widget
 
-_app = QApplication.instance() or QApplication([])
+app = QApplication.instance() or QApplication([])
 
-_YES = QMessageBox.StandardButton.Yes
-_NO = QMessageBox.StandardButton.No
+YES = QMessageBox.StandardButton.Yes
+NO = QMessageBox.StandardButton.No
 
 
 def _entry(name, features=None):
@@ -49,13 +51,16 @@ def _running(flag=True):
 class _Host(QMainWindow, GlobalIndexMixin):
     def __init__(self, lib=None, global_lib=None, cache=None, settings=None):
         super().__init__()
-        self._library = SimpleNamespace(lib=lib, global_lib=global_lib, cache=cache,
-                                        cache_loader=None, global_loader=None,
-                                        load_bar=None, preloader=None, preload_busy=None)
+        self.library = LibraryService(self)
+        self.library.lib = lib
+        self.library.global_lib = global_lib
+        self.library.cache = cache
+        self.preload_busy = None
+        self.whole_waiting = False
         self._settings = dict(settings or {})
         self._busy = None
-        self._sim_worker = None
-        self._cfg = mock.Mock()
+        self.sim_worker = None
+        self.cfg = mock.Mock()
         self.refreshed = 0
         self.analyses = []
 
@@ -69,7 +74,7 @@ class _Host(QMainWindow, GlobalIndexMixin):
 class _Dialogs:
     """Records every QMessageBox static call; question() answers `answer`."""
 
-    def __init__(self, test, answer=_YES):
+    def __init__(self, test, answer=YES):
         self.calls = []
         self.answer = answer
         for kind in ("information", "warning", "critical", "question"):
@@ -95,6 +100,7 @@ class _TestBase(unittest.TestCase):
     def setUp(self):
         self.dialogs = _Dialogs(self)
         self.busy = self.patch(mg, "BusyDialog")
+        self.patch(mu, "BusyDialog", new=self.busy)   # the upkeep runs show it too
 
     def host(self, **kw):
         win = _Host(**kw)
@@ -120,14 +126,31 @@ class LibraryErrorTest(_TestBase):
     def test_the_splash_goes_and_the_error_is_shown(self):
         icon = self.patch(mg, "apply_taskbar_icon")
         win = self.host()
-        win._loading_dlg = mock.Mock()
+        win.loading_dlg = mock.Mock()
         win._on_library_error("disk gone")
-        win._loading_dlg.accept.assert_called_once()
+        win.loading_dlg.accept.assert_called_once()
         icon.assert_called_once_with(win)
-        win._cfg.set_library_status.assert_called_once_with(
+        win.cfg.set_library_status.assert_called_once_with(
             "Error loading library:\ndisk gone")
         self.assertEqual(self.status(win), "Library error: disk gone")
         self.assertEqual(self.dialogs.kinds(), ["critical"])
+
+    def test_a_failure_before_the_restore_keeps_the_saved_session(self):
+        """Review 2026-11-29: the cache failed to open, so the last session
+        was never restored, and the first edit wrote the empty desk over it."""
+        self.patch(mg, "apply_taskbar_icon")
+        kept = self.patch(mg, "keep_autosave_copy")
+        win = self.host()
+        win.loading_dlg = mock.Mock()
+        win._on_library_error("cache gone")
+        kept.assert_called_once_with()
+
+    def test_a_failure_after_the_restore_keeps_no_copy(self):
+        kept = self.patch(mg, "keep_autosave_copy")
+        win = self.host()
+        win.library.load_bar = mock.Mock(running=True)
+        win._on_library_error("scan failed")
+        kept.assert_not_called()
 
 
 class FileDropTest(_TestBase):
@@ -157,22 +180,22 @@ class FileDropTest(_TestBase):
 
     def test_a_search_already_running_is_left_alone(self):
         win = self.drop_host()
-        win._sim_worker = _running()
+        win.sim_worker = _running()
         win._on_file_dropped("C:/a.mp3")
         self.start.assert_not_called()
 
     def test_the_favorites_library_is_searched_by_default(self):
         win = self.drop_host()
         win._on_file_dropped("C:/a.mp3")
-        self.start.assert_called_once_with("C:/a.mp3", win._library.lib)
+        self.start.assert_called_once_with("C:/a.mp3", win.library.lib)
 
     def test_global_search_uses_the_repository_or_loads_it_first(self):
         win = self.drop_host(settings={"global_search": True})
         win._on_file_dropped("C:/a.mp3")
         self.ensure.assert_called_once_with(then_drop="C:/a.mp3")
-        win._library.global_lib = _lib()
+        win.library.global_lib = _lib()
         win._on_file_dropped("C:/b.mp3")
-        self.start.assert_called_once_with("C:/b.mp3", win._library.global_lib)
+        self.start.assert_called_once_with("C:/b.mp3", win.library.global_lib)
 
 
 class SimilarSearchTest(_TestBase):
@@ -182,7 +205,7 @@ class SimilarSearchTest(_TestBase):
         lib = _lib()
         win = self.host(lib=lib, cache=mock.Mock())
         win._start_similar_worker("C:/m/song.mp3", lib)
-        make.assert_called_once_with(lib, win._library.cache, "C:/m/song.mp3", n=100,
+        make.assert_called_once_with(lib, win.library.cache, "C:/m/song.mp3", n=100,
                                      min_display=0.5, parent=win)
         worker = make.return_value
         worker.done.connect.assert_called_once_with(win._on_similar_ready)
@@ -195,7 +218,7 @@ class SimilarSearchTest(_TestBase):
         win = self.host(lib=lib, global_lib=lib if is_global else None)
         win._busy = mock.Mock()
         if analyzer is not None:
-            win._analyzer = analyzer
+            win.analyzer = analyzer
         win._on_similar_ready(SimpleNamespace(title="Src"), [])
         win._busy.finish.assert_called_once()
         self.assertEqual(self.status(win), "No similar tracks found.")
@@ -219,16 +242,16 @@ class SimilarSearchTest(_TestBase):
         dialog = self.patch(mg, "SimilarTracksDialog")
         lib = _lib()
         win = self.host(lib=lib)
-        win._prehear, win._prehear_seek = mock.Mock(), mock.Mock()
+        win.prehear, win.prehear_seek = mock.Mock(), mock.Mock()
         win.current_wishlist_paths = lambda: {"C:/w.mp3"}
-        win._sim_lib = lib
+        win.sim_lib = lib
         source = SimpleNamespace(title="Src")
         win._on_similar_ready(source, [("hit", 0.9)])
         self.assertEqual(self.status(win), "Found 1 similar to Src (the favorites library)")
         kw = dialog.call_args.kwargs
         self.assertEqual((kw["lib"], kw["is_global"], kw["wishlist_paths"]),
                          (lib, False, {"C:/w.mp3"}))
-        self.assertIs(kw["seek_cb"], win._prehear_seek, "🎧 seeks what it pre-listens")
+        self.assertIs(kw["seek_cb"], win.prehear_seek, "🎧 seeks what it pre-listens")
         dialog.return_value.exec.assert_called_once()
 
     def test_a_failed_search_is_reported(self):
@@ -241,104 +264,94 @@ class SimilarSearchTest(_TestBase):
 
 
 class GlobalLibraryTest(_TestBase):
+    """The window's side of LibraryService's whole-library load; the load
+    itself is tested in tests/gui/window/test_library_service.py."""
 
     def setUp(self):
         super().setUp()
+        self.busy.return_value.is_finished.return_value = True
         self.count = self.patch(planner.music.scan_caches, "global_index_count", return_value=0)
-        self.cache_loader = self.patch(mg, "GlobalCacheLoader")
-        self.scanner = self.patch(mg, "GlobalLibraryLoader")
+        self.caches, self.walks = [], []
+        self.cache_loader = self.patch(mg, "GlobalCacheLoader",
+                                       side_effect=self.loader(self.caches))
+        self.scanner = self.patch(mg, "GlobalLibraryLoader",
+                                  side_effect=self.loader(self.walks))
+
+    @staticmethod
+    def loader(made):
+        def make(*_a, **_kw):
+            made.append(FakeRepositoryLoader())
+            return made[-1]
+        return make
 
     def test_no_repository_folder_says_where_to_set_it(self):
         win = self.host(settings={"global_dir": "C:/does/not/exist"})
-        win._ensure_global_lib(then_build=lambda: None)
-        self.assertIsNone(win._pending_after_global)
+        build = mock.Mock()
+        win._ensure_global_lib(then_build=build)
         self.assertIn("⚙ Settings", self.dialogs.text())
-        win._start_global_scan("C:/a.mp3")
+        build.assert_not_called()
         self.scanner.assert_not_called()
 
-    def test_a_built_index_loads_from_the_warm_cache(self):
-        self.count.return_value = 3
-        win = self.host(cache=mock.Mock(), settings={"global_dir": self.folder()})
-        win._ensure_global_lib(then_drop="C:/a.mp3")
-        self.assertEqual(win._pending_drop, "C:/a.mp3")
-        loader = self.cache_loader.return_value
-        loader.done.connect.assert_called_once_with(win._on_global_cache_loaded)
-        loader.start.assert_called_once()
-        win._library.cache_loader = _running()
-        win._ensure_global_lib()
-        self.cache_loader.assert_called_once()
-
-    def test_a_cold_cache_walks_the_repository(self):
+    def test_the_loaders_belong_to_the_window_and_share_the_favorites(self):
         gdir = self.folder()
-        win = self.host(cache=mock.Mock(), settings={"global_dir": gdir})
-        win._ensure_global_lib(then_drop="C:/a.mp3")
-        self.scanner.assert_called_once_with(win._library.cache, gdir, win,
-                                             share_from=win._library.lib)
-        scan = self.scanner.return_value
-        self.busy.return_value.cancel_requested.connect.assert_called_once_with(scan.cancel)
-        scan.done.connect.assert_called_once_with(win._on_global_ready)
-        scan.cancelled.connect.assert_called_once_with(win._on_global_cancelled)
-        scan.start.assert_called_once()
-        win._library.global_loader = _running()
-        win._start_global_scan("C:/b.mp3")
-        self.assertEqual(win._pending_drop, "C:/b.mp3")
-        self.scanner.assert_called_once()
+        win = self.host(lib=_lib(), cache=mock.Mock(), settings={"global_dir": gdir})
+        self.assertEqual(win.repository_folder(), gdir)
+        win.make_cache_loader()
+        self.cache_loader.assert_called_once_with(win.library.cache, win,
+                                                  share_from=win.library.lib)
+        win.make_repository_scanner(gdir)
+        self.scanner.assert_called_once_with(win.library.cache, gdir, win,
+                                             share_from=win.library.lib)
 
-    def test_an_empty_cache_falls_back_to_a_scan(self):
+    def test_the_walk_dialog_can_cancel_it(self):
         win = self.host()
-        win._busy = mock.Mock()
-        win._pending_drop = "C:/a.mp3"
-        scan = self.patch(win, "_start_global_scan")
-        win._on_global_cache_loaded(_lib())
-        scan.assert_called_once_with("C:/a.mp3")
-        self.assertIsNone(win._library.global_lib)
+        cancel = mock.Mock()
+        self.assertTrue(win.open_scan_dialog(cancel))
+        self.assertEqual(self.busy.call_args.kwargs, {"cancelable": True})
+        self.busy.return_value.cancel_requested.connect.assert_called_once_with(cancel)
 
-    def loaded(self, handler, message):
+    def loaded(self, made, message):
         local = _lib()
-        win = self.host(lib=local)
-        win._busy = mock.Mock()
-        win._pending_drop = "C:/a.mp3"
-        after = mock.Mock()
-        win._pending_after_global = after
+        win = self.host(lib=local, cache=mock.Mock(), settings={"global_dir": self.folder()})
         start = self.patch(win, "_start_similar_worker")
+        after = mock.Mock()
+        win._ensure_global_lib(then_drop="C:/a.mp3")
+        win._ensure_global_lib(then_build=after)   # joins the load
+        self.assertEqual(len(made), 1)
         repo = _lib(_entry("a", features=[1.0]), _entry("b"))
-        getattr(win, handler)(repo)
+        made[0].finish(repo)
         repo.share_playlist_index_from.assert_called_once_with(local)
-        self.assertIs(win._library.global_lib, repo)
+        self.assertIs(win.library.global_lib, repo)
         self.assertEqual(win.refreshed, 1)
         self.assertEqual(self.status(win), message)
         start.assert_called_once_with("C:/a.mp3", repo)
-        after.assert_called_once()
-        self.assertIsNone(win._pending_drop)
-        self.assertIsNone(win._pending_after_global)
+        after.assert_called_once_with()
+        self.busy.return_value.finish.assert_called_once()
 
     def test_the_cached_repository_resumes_the_drop_and_the_build(self):  # overconfidence:short-test-ok - asserts in the helper
-        self.loaded("_on_global_cache_loaded", "Global library ready from cache — 2 files.")
+        self.count.return_value = 3
+        self.loaded(self.caches, "Global library ready from cache — 2 files.")
 
     def test_the_scanned_repository_resumes_the_drop_and_the_build(self):  # overconfidence:short-test-ok - asserts in the helper
-        self.loaded("_on_global_ready", "Global index: 2 files, 1 analyzed.")
+        self.loaded(self.walks, "Global index: 2 files, 1 analyzed.")
 
-    def test_a_repository_without_a_local_library_shares_nothing(self):
-        win = self.host()
-        repo = _lib(_entry("a"))
-        win._pending_drop = None
-        win._pending_after_global = None
-        win._on_global_ready(repo)
-        repo.share_playlist_index_from.assert_not_called()
-        self.assertIs(win._library.global_lib, repo)
-
-    def test_an_error_or_a_cancel_drops_what_was_pending(self):
-        win = self.host()
-        win._busy = mock.Mock()
-        win._pending_drop, win._pending_after_global = "C:/a.mp3", mock.Mock()
-        win._on_global_error("walk failed")
-        # A drop kept here would run on the next, unrelated repository load.
-        self.assertEqual((win._pending_drop, win._pending_after_global), (None, None))
+    def test_an_error_or_a_cancel_is_reported(self):
+        win = self.host(cache=mock.Mock(), settings={"global_dir": self.folder()})
+        win._ensure_global_lib(then_drop="C:/a.mp3")
+        self.walks[0].fail("walk failed")
         self.assertEqual(self.status(win), "Global index failed.")
         self.assertEqual(self.dialogs.calls, [("critical", "Global Index Error", "walk failed")])
-        win._pending_drop, win._pending_after_global = "C:/a.mp3", mock.Mock()
+        win._ensure_global_lib(then_drop="C:/a.mp3")
+        self.walks[1].cancelled.emit()
+        self.assertEqual(self.status(win), "Repository scan cancelled.")
+        self.assertEqual(self.busy.return_value.finish.call_count, 2)
+
+    def test_the_index_builds_own_walk_reports_its_end_too(self):
+        win = self.host()
+        win._busy = mock.Mock()
+        win._on_global_error("walk failed")
+        self.assertEqual(self.status(win), "Global index failed.")
         win._on_global_cancelled()
-        self.assertEqual((win._pending_drop, win._pending_after_global), (None, None))
         self.assertEqual(self.status(win), "Repository scan cancelled.")
         self.assertEqual(win._busy.finish.call_count, 2)
 
@@ -347,7 +360,7 @@ class BuildIndexTest(_TestBase):
 
     def setUp(self):
         super().setUp()
-        self.saved = self.patch(mg, "save_settings")
+        self.saved = self.patch(mg, "save_settings_now")
         self.scanner = self.patch(mg, "GlobalLibraryLoader")
 
     def build_host(self, scope, **kw):
@@ -381,25 +394,25 @@ class BuildIndexTest(_TestBase):
         gdir = self.folder()
         win = self.build_host("both", cache=mock.Mock(), settings={"global_dir": gdir})
         win._build_global_index()
-        self.assertEqual(win._librosa_scope, "both")
-        self.scanner.assert_called_once_with(win._library.cache, gdir, win,
-                                             share_from=win._library.lib)
+        self.assertEqual(win.librosa_scope, "both")
+        self.scanner.assert_called_once_with(win.library.cache, gdir, win,
+                                             share_from=win.library.lib)
         scan = self.scanner.return_value
         scan.done.connect.assert_called_once_with(win._on_global_index_scanned)
-        scan.progress.connect.assert_called_once_with(win._on_global_scan_progress)
+        scan.progress.connect.assert_called_once_with(win.show_scan_progress)
         scan.start.assert_called_once()
-        win._library.global_loader = _running()
+        win.library.global_loader = _running()
         win._build_global_index()
         self.scanner.assert_called_once()
 
     def test_scan_progress_goes_to_the_busy_dialog_and_the_status_bar(self):
         win = self.host()
-        win._on_global_scan_progress(1, 2, "a.mp3", False)   # no dialog: ignored
+        win.show_scan_progress(1, 2, "a.mp3", False)   # no dialog: ignored
         win._busy = mock.Mock()
-        win._on_global_scan_progress(3, 0, "a.mp3", True)
+        win.show_scan_progress(3, 0, "a.mp3", True)
         win._busy.set_progress.assert_called_with(3, 0, "♻️ a.mp3")
         self.assertEqual(self.status(win), "")
-        win._on_global_scan_progress(1_000, 1_500, "b.mp3", False)
+        win.show_scan_progress(1_000, 1_500, "b.mp3", False)
         win._busy.set_progress.assert_called_with(1_000, 1_500, "🔍 b.mp3")
         self.assertEqual(self.status(win), "Scanning repository… 1,000/1,500  (500 left)")
 
@@ -408,11 +421,11 @@ class BuildIndexTest(_TestBase):
         local = _lib(a_again, b)
         win = self.host(lib=local)
         win._busy = mock.Mock()
-        win._librosa_scope = "both"
+        win.librosa_scope = "both"
         repo = _lib(a)
         win._on_global_index_scanned(repo)
         repo.share_playlist_index_from.assert_called_once_with(local)
-        self.assertIs(win._library.global_lib, repo)
+        self.assertIs(win.library.global_lib, repo)
         self.assertEqual(win.analyses, [([a, b], "the whole repository + favorites library")])
 
     def test_the_repository_alone_is_analyzed_by_default(self):
@@ -429,14 +442,14 @@ class _Settings:
     look_touched = False
 
     def __init__(self, settings, parent, **kw):
-        self._given = dict(settings)
+        self.given = dict(settings)
 
     def exec(self):
         return (QDialog.DialogCode.Accepted if _Settings.accepted
                 else QDialog.DialogCode.Rejected)
 
     def values(self):
-        return {**self._given, **_Settings.edits}
+        return {**self.given, **_Settings.edits}
 
     def running_look_touched(self):
         return _Settings.look_touched
@@ -453,7 +466,7 @@ class SettingsTest(_TestBase):
         self.addCleanup(setattr, _Settings, "edits", {})
         self.addCleanup(setattr, _Settings, "accepted", True)
         self.addCleanup(setattr, _Settings, "look_touched", False)
-        self.saved = self.patch(mg, "save_settings")
+        self.saved = self.patch(mg, "save_settings_now")
         self.patch(planner.playlist.m3u, "set_m3u_format")
         self.patch(mg, "set_no_class_exclusion")
         self.hidden = self.patch(mg, "set_hidden_folders")
@@ -463,11 +476,15 @@ class SettingsTest(_TestBase):
         self.win = mock.Mock()
         self.win._settings = {"app_mode": "both", "library_dir": "L", "global_dir": "G",
                               "playlist_dir": "P", "media_backend": "ffmpeg"}
-        self.win._library.lib = None
+        self.win.library.lib = None
         self.win.cart_wall_settings.return_value = {}
         # The real restart offer, so its calls reach the mocked _offer_restart.
         self.win._offer_settings_restart = MethodType(
             GlobalIndexMixin._offer_settings_restart, self.win)
+        # …and the real steps that apply the settings, so their calls reach the mocks.
+        for name in ("_store_settings", "_apply_library_settings", "_apply_player_settings",
+                     "_apply_moved_folders", "_apply_view_settings"):
+            setattr(self.win, name, MethodType(getattr(GlobalIndexMixin, name), self.win))
 
     def open(self, **edits):
         _Settings.edits = edits
@@ -477,16 +494,16 @@ class SettingsTest(_TestBase):
         _Settings.accepted = False
         self.open(global_dir="G2")
         self.saved.assert_not_called()
-        self.assertIsNone(self.win._settings_dlg)
+        self.assertIsNone(self.win.settings_dlg)
 
     def test_new_folders_reset_relearn_and_ask_for_a_restart(self):
-        self.win._library.global_lib = _lib()
+        self.win.library.global_lib = _lib()
         self.open(global_dir="G2", playlist_dir="P2", library_dir="L2", preview_player=False)
-        self.assertIsNone(self.win._library.global_lib)
+        self.assertIsNone(self.win.library.global_lib)
         self.playlist_dir.assert_called_once_with("P2")
         self.win._relearn_playlists.assert_called_once()
         self.assertIn("Restart the app to load the new library", self.dialogs.text())
-        self.win._preview.hide.assert_called_once()
+        self.win.preview.hide.assert_called_once()
         self.win._offer_restart.assert_not_called()
         self.saved.assert_called_once_with(self.win._settings, report=False)
         self.assertEqual(self.win._settings["global_dir"], "G2")
@@ -506,10 +523,10 @@ class SettingsTest(_TestBase):
         self.assertEqual(self.win._offer_restart.call_args.args[0], "🎨 Look")
 
     def test_hidden_folders_apply_and_offer_a_restart(self):
-        self.win._library.global_lib = _lib()
+        self.win.library.global_lib = _lib()
         self.open(hidden_folders=["F:/m/Party"])
         self.hidden.assert_called_with(["F:/m/Party"])
-        self.assertIsNone(self.win._library.global_lib)
+        self.assertIsNone(self.win.library.global_lib)
         self.assertEqual(self.win._offer_restart.call_args.args[0], "🙈 Excluded folders")
 
     def test_unchanged_hidden_folders_offer_nothing(self):
@@ -520,33 +537,49 @@ class SettingsTest(_TestBase):
     def test_ceremony_words_apply_and_refilter_the_library(self):
         self.open(ceremony_words=["Fanfare"], ceremony_folders=["F:/m/Ehrung"])
         self.ceremony.assert_called_with(["Fanfare"], ["F:/m/Ehrung"])
-        self.win._lib_browser.refilter.assert_called_once_with()
+        self.win.lib_browser.refilter.assert_called_once_with()
         self.win._offer_restart.assert_not_called()
 
     def test_unchanged_ceremony_words_leave_the_library_alone(self):
         self.open(app_mode="both")
-        self.win._lib_browser.refilter.assert_not_called()
+        self.win.lib_browser.refilter.assert_not_called()
 
 
 class MaintenanceTest(_TestBase):
 
     def setUp(self):
         super().setUp()
-        self.worker = self.patch(mg, "DbMaintenanceWorker")
+        self.worker = self.patch(mu, "DbMaintenanceWorker")
         db = Path(self.folder()) / "audio_features.db"
         db.write_bytes(b"x" * 2_000_000)
         self.patch(planner.config, "audio_db_file", return_value=db)
 
     def test_cleanup_runs_only_on_a_yes(self):
         win = self.host()
-        self.dialogs.answer = _NO
+        self.dialogs.answer = NO
         win._run_db_maintenance()
         self.assertIn("audio_features.db (2 MB)", self.dialogs.text())
         self.worker.assert_not_called()
-        self.dialogs.answer = _YES
+        self.dialogs.answer = YES
         win._run_db_maintenance()
         self.worker.return_value.done.connect.assert_called_once_with(win._on_maintenance_done)
         self.worker.return_value.start.assert_called_once()
+
+    def test_the_question_shows_the_transcripts_it_keeps(self):
+        """The review: the operator could not see what the lyrics take up.
+        Clean up does not remove them, and the question says so."""
+        win = self.host()
+        self.dialogs.answer = NO
+        with mock.patch.object(mu.lyrics_store, "transcripts", return_value=(1234, 640_000)):
+            win._run_db_maintenance()
+        self.assertIn("1,234 transcripts (625 KB)", self.dialogs.text())
+
+    def test_without_transcripts_the_question_does_not_mention_them(self):
+        win = self.host()
+        self.dialogs.answer = NO
+        with mock.patch.object(mu.lyrics_store, "transcripts", return_value=(0, 0)):
+            win._run_db_maintenance()
+        self.assertNotIn("transcripts", self.dialogs.text())
 
     def test_the_report_names_what_was_removed(self):
         win = self.host()
@@ -573,8 +606,8 @@ class ResetDatabaseTest(_TestBase):
 
     def setUp(self):
         super().setUp()
-        self.worker = self.patch(mg, "DbResetWorker")
-        self.dlg = self.patch(mg, "ResetDatabaseDialog")
+        self.worker = self.patch(mu, "DbResetWorker")
+        self.dlg = self.patch(mu, "ResetDatabaseDialog")
 
     def answer(self, accepted, chosen):
         self.dlg.return_value.exec.return_value = (
@@ -602,7 +635,7 @@ class ResetDatabaseTest(_TestBase):
         win._busy.finish.assert_called_once()
         title, question = win._offer_restart.call_args.args
         self.assertEqual(title, "🗑 Reset database")
-        self.assertIn("Removed rows: deleted tracks 3, tag_edits 2.", question)
+        self.assertIn("Removed rows: deleted tracks 3, tag edits 2.", question)
         self.assertIn("Restart now?", question)
 
     def test_a_failed_reset_is_reported(self):
@@ -678,7 +711,8 @@ class RestoreUserDataTest(_TestBase):
         super().setUp()
         self.pick = self.patch(QFileDialog, "getOpenFileName", return_value=("", ""))
         self.patch(planner.music.db_upkeep, "_backup_dir", return_value=Path("C:/backups"))
-        self.restore = self.patch(planner.music.db_upkeep, "restore_user_data", return_value=(4, 2, 7))
+        self.restore = self.patch(planner.music.db_upkeep, "restore_user_data",
+                                  return_value=planner.music.db_upkeep.RestoredCounts(4, 2, 7, 3, 5))
 
     def test_nothing_picked_restores_nothing(self):
         self.host()._restore_user_data()
@@ -689,8 +723,9 @@ class RestoreUserDataTest(_TestBase):
         self.pick.return_value = ("C:/backups/user-data-1.db", "")
         self.host()._restore_user_data()
         self.restore.assert_called_once_with(Path("C:/backups/user-data-1.db"))
-        self.assertIn("4 tag edit(s) and 2 hand-set Paso Doble highlight(s) restored, "
-                      "7 played title(s)", self.dialogs.text())
+        self.assertIn("4 tag edit(s), 2 hand-set Paso Doble highlight(s), 3 kid flag(s) "
+                      "and 5 title(s) left out of lyrics runs restored, 7 played title(s)",
+                      self.dialogs.text())
 
     def test_a_file_that_is_no_backup_is_refused(self):
         self.pick.return_value = ("C:/backups/x.db", "")
@@ -698,11 +733,18 @@ class RestoreUserDataTest(_TestBase):
         self.host()._restore_user_data()
         self.assertIn("This is no user data backup:\n\nno user_data table", self.dialogs.text())
 
+    def test_an_unreadable_file_is_a_warning_not_a_crash(self):
+        """A backup on a gone USB stick or a locked file raises OSError."""
+        self.pick.return_value = ("E:/user-data-1.db", "")
+        self.restore.side_effect = PermissionError("locked")
+        self.host()._restore_user_data()
+        self.assertIn("Could not read file:\nlocked", self.dialogs.text())
+
 
 class RelearnTest(_TestBase):
 
     def test_while_the_library_loads_it_asks_to_wait(self):
-        make = self.patch(mg, "PlaylistRelearnWorker")
+        make = self.patch(mu, "PlaylistRelearnWorker")
         self.host()._relearn_playlists()
         make.assert_not_called()
         self.assertIn("still loading", self.dialogs.text())

@@ -22,10 +22,10 @@ class _Player(QMediaPlayer):
 
     def __init__(self, rate: float, pos: int):
         super().__init__()
-        self._rate, self._pos = rate, pos
+        self.rate, self._pos = rate, pos
 
     def playbackRate(self):
-        return self._rate
+        return self.rate
 
     def position(self):
         return self._pos
@@ -40,7 +40,7 @@ class CardFloorTimeTest(unittest.TestCase):
     def _card(self, rate: float, pos: int, dur: int = 200_000):
         card = BigPlayerWidget(_Player(rate, pos))
         self.addCleanup(reap_widget, card)
-        card._dur = dur
+        card.dur = dur
         return card
 
     # ===== Acceptance criteria =====
@@ -48,18 +48,18 @@ class CardFloorTimeTest(unittest.TestCase):
     def test_the_cut_reads_as_the_play_length_at_minus_16(self):
         card = self._card(0.84, 0)
         card.set_limit(75_600)
-        self.assertIn("01:30 /", card._limit_lbl.text())
+        self.assertIn("01:30 /", card.limit_lbl.text())
 
     def test_the_cut_reads_as_the_play_length_at_plus_16(self):
         card = self._card(1.16, 0)
         card.set_limit(104_400)
-        self.assertIn("01:30 /", card._limit_lbl.text())
+        self.assertIn("01:30 /", card.limit_lbl.text())
 
     def test_remaining_is_what_the_floor_still_hears(self):
         card = self._card(0.84, 50_400)   # 60 s danced at 0.84
         card.set_limit(75_600)            # 1:30 on the floor
-        self.assertEqual(card._remaining.text(), "-00:30")
-        self.assertEqual(card._elapsed.text(), "01:00")
+        self.assertEqual(card.remaining.text(), "-00:30")
+        self.assertEqual(card.elapsed.text(), "01:00")
 
     # ===== Core behavior =====
 
@@ -68,15 +68,15 @@ class CardFloorTimeTest(unittest.TestCase):
         card = self._card(0.84, 60_000)
         card.floor_secs_at = lambda pos: 60.0 + (pos - 60_000) / 1000 / 0.84
         card.set_limit(60_000 + 25_200)   # 30 s more at 0.84
-        self.assertIn("01:30 /", card._limit_lbl.text())
-        self.assertEqual(card._elapsed.text(), "01:00")
-        self.assertEqual(card._remaining.text(), "-00:30")
+        self.assertIn("01:30 /", card.limit_lbl.text())
+        self.assertEqual(card.elapsed.text(), "01:00")
+        self.assertEqual(card.remaining.text(), "-00:30")
 
     def test_normal_tempo_is_file_time(self):
         card = self._card(1.0, 30_000)
         card.set_limit(90_000)
-        self.assertIn("01:30 / 03:20", card._limit_lbl.text())
-        self.assertEqual(card._elapsed.text(), "00:30")
+        self.assertIn("01:30 / 03:20", card.limit_lbl.text())
+        self.assertEqual(card.elapsed.text(), "00:30")
 
 
 if __name__ == "__main__":

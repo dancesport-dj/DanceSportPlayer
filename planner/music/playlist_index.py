@@ -8,7 +8,6 @@ planner.music.library.
 """
 
 import copy
-import hashlib
 import logging
 import os
 import re
@@ -29,21 +28,25 @@ from planner.event.competition import (  # auto-resolved
 from planner.models import (  # auto-resolved
     MusicEntry,
 )
-from planner.music.parsing import (  # auto-resolved
-    LIBRARY_EXTS,
-    _title_key,
-    detect_dance,
-    norm_title,
-    playlist_class_of,
-    song_title_key,
-    song_title_key_of_stem,
-    stem_key,
-    title_key_of_stem,
-)
+from planner.music.parsing import LIBRARY_EXTS, detect_dance, playlist_class_of
 from planner.music.scan_caches import (
     PlaylistIndexCache,
 )
-from planner.playlist.playlist_text import PlaylistEncodingError, read_playlist_text
+from planner.music.song_titles import (
+    norm_title,
+    song_title_key,
+    song_title_key_of_stem,
+    stem_key,
+    title_key,
+    title_key_of_stem,
+)
+from planner.playlist.playlist_text import (
+    PLAYLIST_SUFFIXES,
+    PlaylistEncodingError,
+    playlist_line_path,
+    read_playlist_text,
+    split_playlist_lines,
+)
 
 if TYPE_CHECKING:
     from planner.music.library import MusicLibrary
@@ -66,11 +69,11 @@ def _is_warmup_list_name(name: str) -> bool:
 
 
 # (path, "mtime:size") for one file under the playlist dir.
-_TreeFile = tuple[Path, str]
+TreeFile = tuple[Path, str]
 
 
 def _playlist_tree(unlisted: list[str] | None = None
-                   ) -> tuple[list[_TreeFile], list[_TreeFile]]:
+                   ) -> tuple[list[TreeFile], list[TreeFile]]:
     """One walk over PLAYLIST_DIR returning its .m3u files and its music files
     (LIBRARY_EXTS: MP3, FLAC, M4A, Ogg, Opus) with a change signature each.
 
@@ -81,8 +84,8 @@ def _playlist_tree(unlisted: list[str] | None = None
     `unlisted`, when given, receives every folder or file the walk could not
     read: what is missing from the result is then not known to be gone.
     """
-    m3us: list[_TreeFile] = []
-    mp3s: list[_TreeFile] = []
+    m3us: list[TreeFile] = []
+    mp3s: list[TreeFile] = []
     stack = [str(playlist_dir())]
     while stack:
         folder = stack.pop()
@@ -99,7 +102,7 @@ def _playlist_tree(unlisted: list[str] | None = None
                     stack.append(de.path)
                     continue
                 low = de.name.lower()
-                bucket = (m3us if low.endswith((".m3u", ".m3u8"))
+                bucket = (m3us if low.endswith(PLAYLIST_SUFFIXES)
                           else mp3s if low.endswith(LIBRARY_EXTS) else None)
                 if bucket is not None:
                     st = de.stat()
@@ -115,25 +118,30 @@ def _playlist_tree(unlisted: list[str] | None = None
 
 # A 4-digit year in a playlist path ('Turnier 2019 …') — the only date a plain
 # M3U carries, and what 'last played' is read from.
-_PLAYLIST_YEAR_RE = re.compile(r"(?<!\d)(?:19|20)\d{2}(?!\d)")
+PLAYLIST_YEAR_RE = re.compile(r"(?<!\d)(?:19|20)\d{2}(?!\d)")
 
 
 def playlist_year(path_str: str) -> int | None:
-    """Newest year in a playlist's path, None when it carries no date."""
-    years = [int(m.group(0)) for m in _PLAYLIST_YEAR_RE.finditer(path_str)]
+    """Newest year in a playlist's path, None when it carries no date. Only
+    the part below the playlist folder counts: a folder named 'Turniere 2015'
+    would otherwise date every list in it."""
+    root = str(playlist_dir()).rstrip("\\/") + os.sep
+    if path_str.startswith(root):
+        path_str = path_str[len(root):]
+    years = [int(m.group(0)) for m in PLAYLIST_YEAR_RE.finditer(path_str)]
     return max(years) if years else None
 
 
 # Round stages as `_round_stages_in_name` numbers them: 50 is the Halbfinale,
 # 60 the Endrunde. Those two are the rounds worth remembering — they are the
 # ones a DJ picks by hand, one track per dance.
-_SEMI_STAGE = 50
-_FINAL_STAGE = 60
+SEMI_STAGE = 50
+FINAL_STAGE = 60
 
 # A trailing block only counts as a round when the list uses at least this many
 # dances. A one- or two-line list has a "last round without a repeated dance"
 # too, and it says nothing at all about who danced a final.
-_FINAL_MIN_DANCES = 3
+FINAL_MIN_DANCES = 3
 
 
 def _split_last_round(lines: list[str], dances: list[str | None],
@@ -182,8 +190,8 @@ def dq(dance: str | None, key: str) -> str:
     return f"{dance}\x1f{key}" if dance else key
 
 
-# What `_apply_popularity` sets on an entry — copied over by `adopt_playlist_index`.
-_POPULARITY_FIELDS = ("popularity", "class_plays", "final_plays", "semi_plays",
+# What `apply_popularity` sets on an entry — copied over by `adopt_playlist_index`.
+POPULARITY_FIELDS = ("popularity", "class_plays", "final_plays", "semi_plays",
                       "last_played", "source_info")
 
 
@@ -199,27 +207,17 @@ class PlaylistIndexMixin:
     """🎼 The playlist index of MusicLibrary: learning it, sharing it, reading it."""
 
     # Set up by MusicLibrary.__init__, see there.
-    _track_playlists: dict[str, set[str]]
-    _playlist_cls: dict[str, str | None]
-    _playlist_year: dict[str, int | None]
-    _track_finals: dict[str, set[str]]
-    _track_semis: dict[str, set[str]]
-    _stem_dance: dict[str, str | None]
-    _line_key_memo: dict[str, set[str]]
+    track_playlists: dict[str, set[str]]
+    playlist_cls: dict[str, str | None]
+    playlist_year: dict[str, int | None]
+    track_finals: dict[str, set[str]]
+    track_semis: dict[str, set[str]]
+    stem_dance: dict[str, str | None]
+    line_key_memo: dict[str, set[str]]
 
     if TYPE_CHECKING:
         @property
         def entries(self) -> list[MusicEntry]: ...
-
-    def _dance_map_digest(self) -> str:
-        """Fingerprint of the stem → dance map `_line_keys` qualifies its keys by.
-
-        The cached keys of an untouched playlist are only still correct while this
-        is unchanged — see `PlaylistIndexCache`."""
-        h = hashlib.blake2b(digest_size=16)
-        for stem in sorted(self._stem_dance):
-            h.update(f"{stem}\x1f{self._stem_dance[stem] or ''}\n".encode("utf-8", "ignore"))
-        return h.hexdigest()
 
     def _index_playlist(self, cache: PlaylistIndexCache, pl_id: str, sig: str,
                         derive: Callable[[], tuple[str | None, list[str],
@@ -232,15 +230,15 @@ class PlaylistIndexMixin:
             hit = derive()
             cache.put(pl_id, sig, *hit)
         cls, keys, final_keys, semi_keys = hit
-        self._playlist_cls[pl_id] = cls
+        self.playlist_cls[pl_id] = cls
         for k in keys:
-            self._track_playlists[k].add(pl_id)
+            self.track_playlists[k].add(pl_id)
         for k in final_keys:
-            self._track_finals[k].add(pl_id)
+            self.track_finals[k].add(pl_id)
         for k in semi_keys:
-            self._track_semis[k].add(pl_id)
+            self.track_semis[k].add(pl_id)
 
-    def _learn_playlists(self) -> int:
+    def learn_playlists(self) -> int:
         count = 0
         root = playlist_dir()
         if not root.exists():
@@ -248,7 +246,7 @@ class PlaylistIndexMixin:
         self._refresh_stem_dance()   # so lines qualify by the file's calculated dance
         unlisted: list[str] = []
         m3us, mp3s = _playlist_tree(unlisted)
-        cache = PlaylistIndexCache(root, self._dance_map_digest())
+        cache = PlaylistIndexCache(root, self.stem_dance)
         seen: set[str] = set()
         failed = 0
         for m3u, sig in m3us:
@@ -296,17 +294,19 @@ class PlaylistIndexMixin:
         An OSError (a file locked by another program, a share briefly away) is
         raised, not read as an empty list: the index caches what this returns
         under the file's mtime, so an empty answer would stick until the file
-        changed. `_learn_playlists` skips the file and tries it next time."""
+        changed. `learn_playlists` skips the file and tries it next time."""
         try:
-            raw = read_playlist_text(m3u)[0].splitlines()
+            raw = split_playlist_lines(read_playlist_text(m3u)[0])
         except PlaylistEncodingError as exc:
             warn_unreadable(m3u, exc)
             return [], [], []
-        lines = [ln.strip() for ln in raw
+        # The files the lines name: the final and semifinal are cut by each
+        # line's dance, which a raw file: URL's %28LW%2029%29 does not tell.
+        lines = [str(playlist_line_path(ln, None)) for ln in raw
                  if ln.strip() and not ln.strip().startswith('#')]
         return self._keys_and_rounds(m3u.stem, lines)
 
-    def _folder_keys(self, folder: Path, files: list[_TreeFile]
+    def _folder_keys(self, folder: Path, files: list[TreeFile]
                      ) -> tuple[list[str], list[str], list[str]]:
         """`_m3u_keys` for a tournament folder — the copied files ARE its lines."""
         return self._keys_and_rounds(folder.name, [str(mp3) for mp3, _sig in files])
@@ -324,8 +324,8 @@ class PlaylistIndexMixin:
             keys |= self._line_keys(line)
         stage = _named_stage(name)
         if stage is not None:
-            final_lines = lines if stage == _FINAL_STAGE else []
-            semi_lines = lines if stage == _SEMI_STAGE else []
+            final_lines = lines if stage == FINAL_STAGE else []
+            semi_lines = lines if stage == SEMI_STAGE else []
         else:
             final_lines, semi_lines = self._late_lines(lines)
 
@@ -355,7 +355,7 @@ class PlaylistIndexMixin:
         stray misread washes out, while a miss is a fact nothing can recover."""
         dances = [self._line_dance(line) for line in lines]
         known = {d for d in dances if d}
-        if len(known) < _FINAL_MIN_DANCES:
+        if len(known) < FINAL_MIN_DANCES:
             return [], []
         final, rest = _split_last_round(lines, dances, known)
         if not final:
@@ -364,7 +364,7 @@ class PlaylistIndexMixin:
         return final, semi
 
     def _learn_playlist_folders(self, cache: PlaylistIndexCache, seen: set[str],
-                                m3us: list[_TreeFile], mp3s: list[_TreeFile]) -> int:
+                                m3us: list[TreeFile], mp3s: list[TreeFile]) -> int:
         """Learn popularity + co-occurrence from tournament FOLDER trees: not
         everyone writes .m3u files — many DJs just copy the music into one folder
         per tournament (e.g. 'H:\\DM Latein 2026\\HGR S Lat\\Finale\\…').
@@ -384,7 +384,7 @@ class PlaylistIndexMixin:
         for m3u, _sig in m3us:
             folders = folders_below(str(m3u), root)
             m3u_tops.add(folders[0] if folders else "")
-        groups: dict[Path, list[_TreeFile]] = defaultdict(list)
+        groups: dict[Path, list[TreeFile]] = defaultdict(list)
         for mp3, sig in mp3s:
             groups[mp3.parent].append((mp3, sig))
         count = 0
@@ -407,50 +407,42 @@ class PlaylistIndexMixin:
             count += 1
         return count
 
-    def relearn_playlists(self) -> int:
-        """Re-learn playlist popularity + co-occurrence from PLAYLIST_DIR alone.
-
-        No filesystem walk and no audio analysis: the existing `entries` are kept;
-        only the M3U-derived index (co-occurrence + playlist classes) is rebuilt
-        from scratch and popularity re-applied per entry — so a freshly exported
-        tournament counts without a full library reload.
-        Returns the number of M3U files analyzed."""
-        return self.adopt_playlist_index(self.learn_playlist_index())
-
     def learn_playlist_index(self) -> LearnedPlaylistIndex:
-        """The slow half of `relearn_playlists`, safe on a worker thread.
+        """The slow half of the 📜 re-learn, safe on a worker thread: only the
+        M3U-derived index is rebuilt from PLAYLIST_DIR (no folder walk, no audio
+        analysis), so a freshly exported tournament counts without a reload.
 
         Builds the index into a scratch copy of this library and works out every
         entry's popularity from it on a copy of the entry — this library and its
         entries stay exactly as they were, so a Generate meanwhile still draws
         from the whole old index. `adopt_playlist_index` swaps the result in."""
         scratch = copy.copy(self)
-        scratch._track_playlists = defaultdict(set)
-        scratch._playlist_cls = {}
-        scratch._track_finals = defaultdict(set)
-        scratch._track_semis = defaultdict(set)
-        scratch._line_key_memo = {}
-        scratch._playlist_year = dict(self._playlist_year)
-        n = scratch._learn_playlists()
+        scratch.track_playlists = defaultdict(set)
+        scratch.playlist_cls = {}
+        scratch.track_finals = defaultdict(set)
+        scratch.track_semis = defaultdict(set)
+        scratch.line_key_memo = {}
+        scratch.playlist_year = dict(self.playlist_year)
+        n = scratch.learn_playlists()
         values = []
         for e in list(self.entries):
             probe = copy.copy(e)
-            probe.source_info = ""   # _apply_popularity only overwrites on a hit
-            scratch._apply_popularity(probe)
-            values.append((e, {f: getattr(probe, f) for f in _POPULARITY_FIELDS}))
+            probe.source_info = ""   # apply_popularity only overwrites on a hit
+            scratch.apply_popularity(probe)
+            values.append((e, {f: getattr(probe, f) for f in POPULARITY_FIELDS}))
         return LearnedPlaylistIndex(n, scratch, values)
 
     def adopt_playlist_index(self, learned: LearnedPlaylistIndex) -> int:
         """Swap a `learn_playlist_index` result in — plain assignments, for the GUI
         thread. Returns the number of playlists analyzed."""
         scratch = learned.scratch
-        self._track_playlists = scratch._track_playlists
-        self._playlist_cls = scratch._playlist_cls
-        self._track_finals = scratch._track_finals
-        self._track_semis = scratch._track_semis
-        self._stem_dance = scratch._stem_dance
-        self._line_key_memo = scratch._line_key_memo
-        self._playlist_year = scratch._playlist_year
+        self.track_playlists = scratch.track_playlists
+        self.playlist_cls = scratch.playlist_cls
+        self.track_finals = scratch.track_finals
+        self.track_semis = scratch.track_semis
+        self.stem_dance = scratch.stem_dance
+        self.line_key_memo = scratch.line_key_memo
+        self.playlist_year = scratch.playlist_year
         for e, values in learned.values:
             for field, value in values.items():
                 setattr(e, field, value)
@@ -460,15 +452,15 @@ class PlaylistIndexMixin:
         """(Re)build the stem-key → calculated-dance map from the current entries, so
         `_line_keys` can qualify a playlist line by the SAME dance the library assigned
         the file (genre tag wins over the filename — see `_make_entry`)."""
-        self._stem_dance = {stem_key(str(e.path)): e.dance for e in self.entries}
-        self._line_key_memo.clear()   # the map the memoized keys were derived from
+        self.stem_dance = {stem_key(str(e.path)): e.dance for e in self.entries}
+        self.line_key_memo.clear()   # the map the memoized keys were derived from
 
     def _line_dance(self, line: str) -> str | None:
         """Dance for a playlist line: the calculated dance of the library file it points
         at (via stem key), else detected from the filename / path. This keeps the line's
         qualifier consistent with the entry's `dance` even when an ID3 genre tag overrode
         the filename guess."""
-        d = self._stem_dance.get(stem_key(line))
+        d = self.stem_dance.get(stem_key(line))
         if d:
             return d
         return detect_dance(Path(line).name) or detect_dance(line)
@@ -482,18 +474,21 @@ class PlaylistIndexMixin:
         Memoized on the raw line, and never mutated by a caller. 2000 playlists
         hold ~141k lines but only ~8k distinct ones — a well-used track derives
         the same keys twenty times over, which was ~4 s of every single start."""
-        hit = self._line_key_memo.get(line)
+        hit = self.line_key_memo.get(line)
         if hit is not None:
             return hit
-        d = self._line_dance(line)
-        keys = {stem_key(line)}
-        tkey = _title_key(line)
+        # The file the line names: quotes dropped, a file: URL decoded — its
+        # %20s and %C3%BCs matched no title.
+        track = str(playlist_line_path(line, None))
+        d = self._line_dance(track)
+        keys = {stem_key(track)}
+        tkey = title_key(track)
         if tkey:
             keys.add(dq(d, tkey))
-        skey = song_title_key(line)
+        skey = song_title_key(track)
         if len(skey) >= 3:
             keys.add(dq(d, skey))
-        self._line_key_memo[line] = keys
+        self.line_key_memo[line] = keys
         return keys
 
     def _match_keys(self, entry: MusicEntry) -> set[str]:
@@ -536,16 +531,16 @@ class PlaylistIndexMixin:
         recomputed per entry from the shared index (filename-matched, so it works
         even when the repo lives on a different drive than the playlists).
         """
-        if other is self or not getattr(other, "_track_playlists", None):
+        if other is self or not getattr(other, "track_playlists", None):
             return
-        if self._track_playlists is other._track_playlists:
+        if self.track_playlists is other.track_playlists:
             return   # adopted already (by the loader thread); a relearn swaps the dict
-        self._track_playlists = other._track_playlists
-        self._playlist_cls = getattr(other, "_playlist_cls", {})
-        self._track_finals = getattr(other, "_track_finals", {})
-        self._track_semis = getattr(other, "_track_semis", {})
+        self.track_playlists = other.track_playlists
+        self.playlist_cls = getattr(other, "playlist_cls", {})
+        self.track_finals = getattr(other, "track_finals", {})
+        self.track_semis = getattr(other, "track_semis", {})
         for e in self.entries:
-            self._apply_popularity(e)
+            self.apply_popularity(e)
 
     def playlists_for(self, entry: MusicEntry) -> set[str]:
         """Which past playlists this track turns up in — for anything outside
@@ -556,21 +551,21 @@ class PlaylistIndexMixin:
         """Union of every playlist this entry appears in, across all match keys.
 
         `keys` lets a caller that already has `_match_keys(entry)` (regex-heavy)
-        pass it in rather than have this recompute it — see `_apply_popularity`."""
+        pass it in rather than have this recompute it — see `apply_popularity`."""
         out: set[str] = set()
         for k in keys if keys is not None else self._match_keys(entry):
-            pls = self._track_playlists.get(k)
+            pls = self.track_playlists.get(k)
             if pls:
                 out |= pls
         return out
 
     def _finals_for(self, entry: MusicEntry, keys: set[str] | None = None) -> set[str]:
         """…of those, the ones that danced it in their FINAL round."""
-        return self._round_playlists_for(entry, self._track_finals, keys)
+        return self._round_playlists_for(entry, self.track_finals, keys)
 
     def _semis_for(self, entry: MusicEntry, keys: set[str] | None = None) -> set[str]:
         """…and the ones that danced it in their SEMIFINAL."""
-        return self._round_playlists_for(entry, self._track_semis, keys)
+        return self._round_playlists_for(entry, self.track_semis, keys)
 
     def _round_playlists_for(self, entry: MusicEntry, index: dict[str, set[str]],
                              keys: set[str] | None = None) -> set[str]:
@@ -581,7 +576,7 @@ class PlaylistIndexMixin:
                 out |= pls
         return out
 
-    def _apply_popularity(self, entry: MusicEntry) -> None:
+    def apply_popularity(self, entry: MusicEntry) -> None:
         """Set entry.popularity + source_info from the playlist index.
 
         popularity = number of DISTINCT (non-eintanzen) playlists this track appears
@@ -599,7 +594,7 @@ class PlaylistIndexMixin:
         # be detected still count toward `popularity`, just not toward any class.
         cls_counts: Counter = Counter()
         for p in pls:
-            c = self._playlist_cls.get(p)
+            c = self.playlist_cls.get(p)
             if c:
                 cls_counts[c] += 1
         entry.class_plays = dict(cls_counts) or None
@@ -614,9 +609,9 @@ class PlaylistIndexMixin:
         # only ever appears in those stays None rather than counting as old.
         years = []
         for p in pls:
-            if p not in self._playlist_year:
-                self._playlist_year[p] = playlist_year(p)
-            y = self._playlist_year[p]
+            if p not in self.playlist_year:
+                self.playlist_year[p] = playlist_year(p)
+            y = self.playlist_year[p]
             if y:
                 years.append(y)
         entry.last_played = max(years) if years else None

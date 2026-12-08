@@ -17,7 +17,6 @@ import tempfile
 import unittest
 from collections import defaultdict
 from pathlib import Path
-from types import SimpleNamespace
 from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -28,15 +27,16 @@ from PySide6.QtWidgets import QApplication
 
 import gui.workers
 from gui.window import main_global as mg
+from gui.window.library_service import LibraryService
 from planner.models import MusicEntry
 from planner.music.library import MusicLibrary
 
-_app = QApplication.instance() or QApplication([])
+app = QApplication.instance() or QApplication([])
 
 
 def _favorites():
     fav = MusicLibrary()
-    fav._track_playlists = defaultdict(set, {"song": {"pl1"}})
+    fav.track_playlists = defaultdict(set, {"song": {"pl1"}})
     return fav
 
 
@@ -51,7 +51,7 @@ class AdoptOnceTest(unittest.TestCase):
 
     def test_the_same_index_is_not_applied_twice(self):
         fav, repo = _favorites(), _repo(3)
-        with mock.patch.object(MusicLibrary, "_apply_popularity") as apply:
+        with mock.patch.object(MusicLibrary, "apply_popularity") as apply:
             repo.share_playlist_index_from(fav)
             self.assertEqual(apply.call_count, 3)
             repo.share_playlist_index_from(fav)
@@ -59,9 +59,9 @@ class AdoptOnceTest(unittest.TestCase):
 
     def test_a_relearned_index_is_applied_again(self):
         fav, repo = _favorites(), _repo(2)
-        with mock.patch.object(MusicLibrary, "_apply_popularity") as apply:
+        with mock.patch.object(MusicLibrary, "apply_popularity") as apply:
             repo.share_playlist_index_from(fav)
-            fav._track_playlists = defaultdict(set, {"other": {"pl2"}})  # relearn swaps it
+            fav.track_playlists = defaultdict(set, {"other": {"pl2"}})  # relearn swaps it
             repo.share_playlist_index_from(fav)
             self.assertEqual(apply.call_count, 4)
 
@@ -106,9 +106,13 @@ class LoaderThreadTest(unittest.TestCase):
 
 class _Host(mg.GlobalIndexMixin):
     def __init__(self, gdir):
-        self._library = SimpleNamespace(
-            lib=_favorites(), global_lib=None, cache=mock.Mock(), cache_loader=None,
-            global_loader=None, load_bar=mock.Mock(running=False), repo_bar=mock.Mock())
+        self.library = LibraryService(self)
+        self.library.lib = _favorites()
+        self.library.cache = mock.Mock()
+        self.library.load_bar = mock.Mock(running=False)
+        self.library.repo_bar = mock.Mock()
+        self._busy = None
+        self.preload_busy = None
         self._settings = {"global_dir": gdir}
 
     def _library_still_loading(self):
@@ -125,7 +129,7 @@ class WindowPassesTheFavoritesTest(unittest.TestCase):
         self.win = _Host(tempfile.mkdtemp(prefix="dp_wholepop_dir_"))
 
     def favorites_given(self, loader_cls):
-        self.assertIs(loader_cls.call_args.kwargs.get("share_from"), self.win._library.lib)
+        self.assertIs(loader_cls.call_args.kwargs.get("share_from"), self.win.library.lib)
 
     def test_the_cache_load(self):
         with mock.patch.object(mg.planner.music.scan_caches, "global_index_count",

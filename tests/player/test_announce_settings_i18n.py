@@ -66,7 +66,7 @@ class AnnounceWhenCaptionTest(_AnnouncePanel):
         i18n.install_text_hook()
         dlg = SettingsDialog({})
         self.addCleanup(reap_widget, dlg)
-        return [dlg._lead_over_radio, dlg._lead_wait_radio]
+        return [dlg.lead_over_radio, dlg.lead_wait_radio]
 
     def test_both_fit_the_panel_in_english(self):
         for r in self.radios("en"):
@@ -104,7 +104,7 @@ class VoiceComboTest(_AnnouncePanel):
         return dlg
 
     def voices(self, language):
-        combo = self.dialog(language)._voice_combo
+        combo = self.dialog(language).voice_combo
         return [combo.itemText(i) for i in range(combo.count())]
 
     def test_english_is_unchanged(self):
@@ -117,7 +117,7 @@ class VoiceComboTest(_AnnouncePanel):
         """The combo is read by data, so a German screen writes the same
         settings file as an English one."""
         dlg = self.dialog("de", announce_voice="male")
-        self.assertEqual(dlg._voice_combo.currentText(), "Männlich")
+        self.assertEqual(dlg.voice_combo.currentText(), "Männlich")
         self.assertEqual(dlg.values()["announce_voice"], "male")
 
     def test_the_panel_names_the_choice_in_german(self):

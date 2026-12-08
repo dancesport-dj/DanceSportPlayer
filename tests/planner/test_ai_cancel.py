@@ -21,7 +21,7 @@ from unittest import mock
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_ai_cancel_"))
 
-from planner.generate import ai, llm
+from planner.generate import ai, llm, llm_backend
 from tests.planner.test_tls import has_certifi_roots
 
 
@@ -31,33 +31,132 @@ class _Proc:
     def __init__(self, on_wait=None):
         self.killed = False
         self.waits = 0
-        self._on_wait = on_wait
+        self.on_wait = on_wait
         self.returncode = None
 
     def communicate(self, input=None, timeout=None):
         if self.killed:
             return "", ""
         self.waits += 1
-        if self._on_wait:
-            self._on_wait()
+        if self.on_wait:
+            self.on_wait()
         raise subprocess.TimeoutExpired("claude", timeout)
+
+    pid = 4242
 
     def kill(self):
         self.killed = True
         self.returncode = 1
 
 
+class _ShimProc(_Proc):
+    """The claude.cmd npm shim: kill() ends cmd.exe, but the node it started
+    keeps the pipes open, so draining them waits for node."""
+
+    def __init__(self, **kw):
+        super().__init__(**kw)
+        self.node_alive = threading.Event()
+        self.node_alive.set()
+        self.node_dead = threading.Event()
+
+    def kill_node(self):
+        self.node_alive.clear()
+        self.node_dead.set()
+
+    def communicate(self, input=None, timeout=None):
+        if not self.killed:
+            return super().communicate(input, timeout)
+        if self.node_alive.is_set():
+            if timeout is None:
+                # The real one would wait forever; 10 s stands in for that.
+                self.node_dead.wait(10)
+                raise AssertionError("drained the pipes with no timeout")
+            if not self.node_dead.wait(timeout):
+                raise subprocess.TimeoutExpired("claude", timeout)
+        return "", ""
+
+
+class _Answers:
+    """A `claude -p` that answers at once."""
+    pid = 4242
+    returncode = 0
+
+    def communicate(self, input=None, timeout=None):
+        return "the answer", ""
+
+
+class CliFolderTest(unittest.TestCase):
+
+    @unittest.skipUnless(os.name == "nt", "only Windows refuses to delete an open file")
+    def test_a_file_left_open_in_its_folder_keeps_the_answer(self):
+        """Review 2026-11-29: a file the CLI (or a node it left behind) still
+        held open in its empty folder made the cleanup raise PermissionError,
+        after the answer was in, and the run counted as failed."""
+        held = []
+
+        def start(*_a, cwd, **_kw):
+            f = open(os.path.join(cwd, "lock"), "w")   # noqa: SIM115 (held open on purpose)
+            held.append(f)
+            self.addCleanup(f.close)
+            return _Answers()
+
+        with mock.patch.object(llm_backend, "resolve_claude_bin", return_value="claude.exe"), \
+             mock.patch.object(llm_backend.subprocess, "Popen", side_effect=start):
+            self.assertEqual(llm_backend.call_claude_cli("hi"), "the answer")
+
+
 class CliCancelTest(unittest.TestCase):
 
-    def _run(self, proc, **kw):
-        with mock.patch.object(llm, "resolve_claude_bin", return_value="claude.exe"), \
-             mock.patch.object(llm.subprocess, "Popen", return_value=proc):
-            return llm.call_claude_cli("hi", **kw)
+    def _run(self, proc, run=None, **kw):
+        with mock.patch.object(llm_backend, "resolve_claude_bin", return_value="claude.exe"), \
+             mock.patch.object(llm_backend.subprocess, "Popen", return_value=proc), \
+             mock.patch.object(llm_backend.subprocess, "run", run or mock.Mock()):
+            return llm_backend.call_claude_cli("hi", **kw)
+
+    # ===== Acceptance criteria =====
+    def test_stopping_the_npm_shim_kills_its_whole_tree_on_windows(self):
+        cancel = threading.Event()
+        proc = _ShimProc(on_wait=cancel.set)
+        run = mock.Mock(side_effect=lambda *_a, **_kw: proc.kill_node())
+        started = time.monotonic()
+        with mock.patch.object(llm_backend, "WINDOWS", True), self.assertRaises(llm_backend.Cancelled):
+            self._run(proc, run=run, cancel=cancel, timeout=600)
+        self.assertLess(time.monotonic() - started, 3)
+        self.assertEqual(run.call_args.args[0], ["taskkill", "/T", "/F", "/PID", "4242"])
+
+    def test_a_tree_that_outlives_the_kill_does_not_hang_the_stop(self):
+        cancel = threading.Event()
+        proc = _ShimProc(on_wait=cancel.set)    # taskkill leaves node running
+        started = time.monotonic()
+        with mock.patch.object(llm_backend, "WINDOWS", True), \
+             mock.patch.object(llm_backend, "DRAIN_SECS", 0.2), \
+             self.assertRaises(llm_backend.Cancelled):
+            self._run(proc, cancel=cancel, timeout=600)
+        self.assertLess(time.monotonic() - started, 3)
+
+    def test_a_timeout_that_outlives_the_kill_does_not_hang_either(self):
+        proc = _ShimProc()
+        started = time.monotonic()
+        with mock.patch.object(llm_backend, "WINDOWS", True), \
+             mock.patch.object(llm_backend, "DRAIN_SECS", 0.2), \
+             self.assertRaises(subprocess.TimeoutExpired):
+            self._run(proc, timeout=0)
+        self.assertLess(time.monotonic() - started, 3)
+
+    # ===== Core behavior =====
+    def test_off_windows_the_cli_is_killed_without_taskkill(self):
+        cancel = threading.Event()
+        proc = _Proc(on_wait=cancel.set)
+        run = mock.Mock()
+        with mock.patch.object(llm_backend, "WINDOWS", False), self.assertRaises(llm_backend.Cancelled):
+            self._run(proc, run=run, cancel=cancel, timeout=600)
+        self.assertTrue(proc.killed)
+        run.assert_not_called()
 
     def test_stopping_kills_the_cli_that_is_still_thinking(self):
         cancel = threading.Event()
         proc = _Proc(on_wait=cancel.set)      # stop is pressed while it runs
-        with self.assertRaises(llm.Cancelled):
+        with self.assertRaises(llm_backend.Cancelled):
             self._run(proc, cancel=cancel, timeout=600)
         self.assertTrue(proc.killed)
         self.assertEqual(proc.waits, 1)
@@ -93,7 +192,7 @@ class AskCancelTest(unittest.TestCase):
         cli = mock.Mock(side_effect=overloaded)
         chat = mock.Mock(return_value="from the other")
         started = time.monotonic()
-        with self.assertRaises(llm.Cancelled):
+        with self.assertRaises(llm_backend.Cancelled):
             self._ask(cli, chat, cancel)
         self.assertLess(time.monotonic() - started, 5, "the 10 s wait was cut short")
         self.assertEqual(cli.call_count, 1)
@@ -106,13 +205,13 @@ class AskCancelTest(unittest.TestCase):
             cancel.set()
             return "too late"
 
-        with self.assertRaises(llm.Cancelled):
+        with self.assertRaises(llm_backend.Cancelled):
             self._ask(mock.Mock(side_effect=late), mock.Mock(), cancel)
 
     def test_a_stopped_search_round_is_not_swept_over(self):
         cancel = threading.Event()
         cancel.set()
-        with mock.patch.object(llm, "_ask", side_effect=llm.Cancelled()), self.assertRaises(llm.Cancelled):
+        with mock.patch.object(llm, "_ask", side_effect=llm_backend.Cancelled()), self.assertRaises(llm_backend.Cancelled):
             llm.search_rows("rules", "task", [], cancel=cancel)
 
 
@@ -193,7 +292,7 @@ class HttpCancelTest(unittest.TestCase):
         with mock.patch.object(llm, "call_claude_cli",
                                side_effect=RuntimeError("no CLI")), \
              mock.patch.object(ai, "load_openrouter_config", return_value=cfg), \
-             self.assertRaises(llm.Cancelled):
+             self.assertRaises(llm_backend.Cancelled):
             llm._ask("s", "u", model="opus", config_dir="", timeout=30,
                      cancel=cancel)
         self.assertLess(time.monotonic() - started, 5, "not the 30 s timeout")

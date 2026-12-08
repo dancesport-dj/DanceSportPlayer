@@ -8,6 +8,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
+from shared import ask
+
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtWidgets import QApplication, QMessageBox, QWidget
@@ -19,7 +21,7 @@ from tests.qt_test_support import reap_widget
 
 class _Table:
     def __init__(self, paths):
-        self._row_meta = SimpleNamespace(numbered=lambda: [
+        self.row_meta = SimpleNamespace(numbered=lambda: [
             (i, SimpleNamespace(entry=SimpleNamespace(path=Path(p))))
             for i, p in enumerate(paths)])
 
@@ -35,15 +37,17 @@ class _Cache:
 class _Win(QWidget, DuplicateCheckMixin):
     def __init__(self, cache, paths):
         super().__init__()
-        self._library = SimpleNamespace(cache=cache)
-        self._paths = paths
+        self.library = SimpleNamespace(cache=cache)
+        self.paths = paths
         self.passes = []
+        self.slot_free = True
 
     def _dup_check_tables(self):
-        return [_Table(self._paths)]
+        return [_Table(self.paths)]
 
     def _run_library_pass(self, worker, *a, **kw):
         self.passes.append((worker, kw))
+        return self.slot_free
 
 
 class OfferTest(unittest.TestCase):
@@ -58,7 +62,7 @@ class OfferTest(unittest.TestCase):
 
     def ask(self, w, answer, fpcalc="fpcalc"):
         with mock.patch.object(main_dupes, "find_fpcalc", return_value=fpcalc), \
-                mock.patch.object(main_dupes.QMessageBox, "question",
+                mock.patch.object(ask.QMessageBox, "question",
                                   return_value=answer) as q:
             return w._offer_chroma_pass(), q
 
@@ -67,6 +71,14 @@ class OfferTest(unittest.TestCase):
         started, _q = self.ask(w, QMessageBox.StandardButton.Yes)
         self.assertTrue(started)
         self.assertEqual(w.passes[0][0].paths, [Path("b.mp3")])
+
+    def test_a_pass_another_job_kept_from_starting_lets_the_check_go_on(self):
+        """Review 2026-12-07: the offer said "started" although the busy slot
+        was taken, and the duplicate dialog it promised never opened."""
+        w = self.win(_Cache(), ["a.mp3"])
+        w.slot_free = False
+        started, _q = self.ask(w, QMessageBox.StandardButton.Yes)
+        self.assertFalse(started)
 
     def test_no_means_the_check_goes_on(self):
         w = self.win(_Cache(), ["a.mp3"])

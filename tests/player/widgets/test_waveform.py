@@ -98,7 +98,7 @@ class StripTest(unittest.TestCase):
         self.drag(w, -40)               # past the left edge
         self.assertEqual(seen, [])      # the seek waits for the release
         self.assertEqual(scrubbed, [150_000, 60_000, 0])
-        self.assertEqual(w.x_for(w._pos), 0)   # the playhead follows the mouse
+        self.assertEqual(w._x_for(w._pos), 0)   # the playhead follows the mouse
         w.set_position(151_000)         # playback ticks do not pull it back
         self.assertEqual(w._pos, 0)
         self.release(w, -40)
@@ -121,10 +121,35 @@ class StripTest(unittest.TestCase):
         self.click(w, 100)
         self.assertEqual(seen, [])
 
+    def test_a_lost_grab_ends_the_scrub_without_a_seek(self):
+        """A dialog popping up mid-scrub takes the mouse: no release ever
+        comes. The next move without the button held ends the scrub, and
+        playback has the playhead again."""
+        w = self.strip()
+        seen, ended = [], []
+        w.seekRequested.connect(seen.append)
+        w.scrubCancelled.connect(lambda: ended.append(True))
+        self.press(w, 300)
+        w.mouseMoveEvent(_mouse(QMouseEvent.Type.MouseMove, 120,
+                                Qt.MouseButton.NoButton, buttons=False))
+        self.assertEqual(ended, [True])
+        self.assertEqual(seen, [])
+        w.set_position(1_000)
+        self.assertEqual(w._pos, 1_000)
+
+    def test_hiding_the_strip_mid_scrub_ends_it(self):
+        w = self.strip()
+        w.show()
+        ended = []
+        w.scrubCancelled.connect(lambda: ended.append(True))
+        self.press(w, 300)
+        w.hide()
+        self.assertEqual(ended, [True])
+
     def test_the_bar_runs_to_the_actual_end_like_the_seek_bar(self):
         w = self.strip()
-        self.assertEqual(w.x_for(200_000), 400)
-        self.assertEqual(w.x_for(100_000), 200)
+        self.assertEqual(w._x_for(200_000), 400)
+        self.assertEqual(w._x_for(100_000), 200)
 
     def test_it_paints_everything_it_is_given(self):
         w = self.strip()
@@ -291,95 +316,133 @@ class CardTest(unittest.TestCase):
         self.track.write_bytes(b"not really an mp3")
 
     def test_the_strip_is_on_by_default_and_can_be_switched_off(self):
-        self.assertTrue(self.card._wave.isVisible())
+        self.assertTrue(self.card.wave.isVisible())
         self.card.set_waveform_enabled(False)
-        self.assertFalse(self.card._wave.isVisible())
+        self.assertFalse(self.card.wave.isVisible())
 
     def test_switched_off_it_decodes_nothing(self):
         self.card.set_waveform_enabled(False)
         asked = []
-        self.card._wave_loader.request = lambda path: asked.append(path)
+        self.card.wave_loader.request = lambda path: asked.append(path)
         self.card.set_waveform_track(self.track)
         self.assertEqual(asked, [])
 
     def test_switching_it_on_loads_the_track_already_playing(self):
         self.card.set_waveform_enabled(False)
         self.card.set_waveform_track(self.track)
-        self.card._wave_loader.request = lambda path: [0.5, 1.0]
+        self.card.wave_loader.request = lambda path: [0.5, 1.0]
         self.card.set_waveform_enabled(True)
-        self.assertEqual(self.card._wave._peaks, [0.5, 1.0])
+        self.assertEqual(self.card.wave.peaks, [0.5, 1.0])
 
     def test_late_peaks_land_only_on_their_own_track(self):
-        self.card._wave_loader.request = lambda path: None
+        self.card.wave_loader.request = lambda path: None
         self.card.set_waveform_track(self.track)
         self.card._on_wave_ready(str(self.track.with_name("other.mp3")), [1.0])
-        self.assertIsNone(self.card._wave._peaks)
+        self.assertIsNone(self.card.wave.peaks)
         self.card._on_wave_ready(str(self.track), [0.3, 1.0])
-        self.assertEqual(self.card._wave._peaks, [0.3, 1.0])
+        self.assertEqual(self.card.wave.peaks, [0.3, 1.0])
 
     def test_the_highlights_and_the_cut_reach_the_strip(self):
-        self.card._dur = 240_000
+        self.card.dur = 240_000
         self.card.set_limit(180_000)
         self.card.set_pd_marks([90.0, 150.0], 150.0)
-        self.assertEqual(self.card._wave._span, 180_000)
-        self.assertEqual(self.card._wave._marks, [90_000, 150_000])
-        self.assertEqual(self.card._wave._armed, 150_000)
+        self.assertEqual(self.card.wave.span, 180_000)
+        self.assertEqual(self.card.wave.marks, [90_000, 150_000])
+        self.assertEqual(self.card.wave.armed, 150_000)
 
     def test_stopping_clears_the_strip(self):
-        self.card._wave_loader.request = lambda path: [1.0]
+        self.card.wave_loader.request = lambda path: [1.0]
         self.card.set_waveform_track(self.track)
         self.card.set_wave_overlay([(0.0, 2.0)], 170_000, 5_000, 9_000)
-        self.assertEqual(self.card._wave._start_at, 5_000)
-        self.assertEqual(self.card._wave._fade_in_end, 9_000)
+        self.assertEqual(self.card.wave.start_at, 5_000)
+        self.assertEqual(self.card.wave.fade_in_end, 9_000)
         self.card.set_now("")
-        self.assertIsNone(self.card._wave._peaks)
-        self.assertEqual(self.card._wave._silences, [])
-        self.assertIsNone(self.card._wave._fade_at)
-        self.assertEqual(self.card._wave._start_at, 0)
-        self.assertIsNone(self.card._wave._fade_in_end)
+        self.assertIsNone(self.card.wave.peaks)
+        self.assertEqual(self.card.wave.silences, [])
+        self.assertIsNone(self.card.wave.fade_at)
+        self.assertEqual(self.card.wave.start_at, 0)
+        self.assertIsNone(self.card.wave.fade_in_end)
 
     def test_the_strip_sits_above_the_seek_bar(self):
-        self.assertLess(self.card._wave.geometry().top(),
-                        self.card._slider.geometry().top())
+        self.assertLess(self.card.wave.geometry().top(),
+                        self.card.slider.geometry().top())
         self.card.set_wide(True)
-        self.assertLess(self.card._wave.geometry().top(),
-                        self.card._slider.geometry().top())
+        self.assertLess(self.card.wave.geometry().top(),
+                        self.card.slider.geometry().top())
 
     def test_the_strip_or_the_seek_bar_never_both(self):
         """The strip seeks on a click over the same stretch, so the seek bar
         under it says nothing new; without it the seek bar is the timeline."""
         self.card.set_waveform_enabled(True)
-        self.assertFalse(self.card._slider.isVisible())
-        self.assertTrue(self.card._wave.isVisible())
+        self.assertFalse(self.card.slider.isVisible())
+        self.assertTrue(self.card.wave.isVisible())
         self.card.set_waveform_enabled(False)
-        self.assertTrue(self.card._slider.isVisible())
-        self.assertFalse(self.card._wave.isVisible())
+        self.assertTrue(self.card.slider.isVisible())
+        self.assertFalse(self.card.wave.isVisible())
         self.assertFalse(hasattr(self.card, "set_seek_bar_hidden"))
 
     def test_scrubbing_the_strip_moves_the_seek_bar_and_seeks_on_release(self):
-        self.card._slider.setRange(0, 200_000)
-        self.card._wave.set_span(200_000, 200_000)
+        self.card.slider.setRange(0, 200_000)
+        self.card.wave.set_span(200_000, 200_000)
         sought = []
-        self.card._player.setPosition = sought.append
-        self.card._wave.scrubbed.emit(30_000)
-        self.assertEqual(self.card._slider.value(), 30_000)
+        self.card.player.setPosition = sought.append
+        self.card.wave.scrubbed.emit(30_000)
+        self.assertEqual(self.card.slider.value(), 30_000)
         from player.widgets.player_parts import fmt_ms
-        self.assertEqual(self.card._elapsed.text(), fmt_ms(30_000))
+        self.assertEqual(self.card.elapsed.text(), fmt_ms(30_000))
         self.card._on_position(90_000)              # a playback tick mid-drag
-        self.assertEqual(self.card._slider.value(), 30_000)
-        self.card._wave.seekRequested.emit(0)
+        self.assertEqual(self.card.slider.value(), 30_000)
+        self.card.wave.seekRequested.emit(0)
         self.assertEqual(sought, [0])
         self.card._on_position(1_000)
-        self.assertEqual(self.card._slider.value(), 1_000)
+        self.assertEqual(self.card.slider.value(), 1_000)
+
+    def test_a_lost_strip_grab_lets_the_seek_bar_follow_playback_again(self):
+        self.card.slider.setRange(0, 200_000)
+        wave = self.card.wave
+        wave.resize(400, 34)
+        wave.set_span(200_000, 200_000)
+        wave.mousePressEvent(_mouse(QMouseEvent.Type.MouseButtonPress, 100,
+                                    Qt.MouseButton.LeftButton))
+        wave.mouseMoveEvent(_mouse(QMouseEvent.Type.MouseMove, 120,
+                                   Qt.MouseButton.NoButton, buttons=False))
+        self.card._on_position(90_000)
+        self.assertEqual(self.card.slider.value(), 90_000)
+
+    def test_a_title_change_mid_scrub_does_not_seek_the_new_title(self):
+        self.card.slider.setRange(0, 200_000)
+        wave = self.card.wave
+        wave.resize(400, 34)
+        wave.set_span(200_000, 200_000)
+        sought = []
+        self.card.player.setPosition = sought.append
+        wave.mousePressEvent(_mouse(QMouseEvent.Type.MouseButtonPress, 100,
+                                    Qt.MouseButton.LeftButton))
+        self.card.set_waveform_track(self.track)    # the next title loads
+        wave.mouseReleaseEvent(_mouse(QMouseEvent.Type.MouseButtonRelease, 300,
+                                      Qt.MouseButton.LeftButton, buttons=False))
+        self.assertEqual(sought, [])
+        self.card._on_position(1_000)
+        self.assertEqual(self.card.slider.value(), 1_000)
+
+    def test_a_title_change_mid_drag_does_not_seek_the_new_title(self):
+        self.card.slider.setRange(0, 200_000)
+        sought = []
+        self.card.player.setPosition = sought.append
+        self.card.slider.sliderPressed.emit()
+        self.card.slider.setValue(150_000)
+        self.card.set_waveform_track(self.track)    # the next title loads
+        self.card.slider.sliderReleased.emit()
+        self.assertEqual(sought, [])
 
     def test_the_end_warning_turns_the_strip_red_with_the_seek_bar(self):
         from PySide6.QtMultimedia import QMediaPlayer
         playing = QMediaPlayer.PlaybackState.PlayingState
-        self.card._player.playbackState = lambda: playing
+        self.card.player.playbackState = lambda: playing
         self.card._update_end_flash(5_000, 180_000)
-        self.assertTrue(self.card._wave._ending)
+        self.assertTrue(self.card.wave.ending)
         self.card._stop_end_flash()
-        self.assertFalse(self.card._wave._ending)
+        self.assertFalse(self.card.wave.ending)
 
 
 class LoaderTest(unittest.TestCase):
@@ -440,6 +503,7 @@ class StoredLoaderTest(unittest.TestCase):
         decoded = []
         loader = waveform.WaveformLoader(
             compute=lambda p: decoded.append(p) or [0.9], cache_of=lambda: store)
+        self._decoded(loader, song)
         self.assertEqual(loader.request(song), [0.2, 1.0])
         self.assertEqual(decoded, [])
 
@@ -459,11 +523,105 @@ class StoredLoaderTest(unittest.TestCase):
         self._decoded(loader, Path("C:/m/c.mp3"))
         self.assertEqual(store.put, [])
 
+    def test_a_failed_decode_is_tried_again_when_the_title_comes_back(self):
+        """Review 2026-11-29: the [] went into the session cache, so a file
+        busy on a stick drew a flat line until 64 other titles pushed it out."""
+        from player.widgets import waveform
+        results = [[], [0.4, 1.0]]
+        loader = waveform.WaveformLoader(compute=lambda p: results.pop(0))
+        song = Path("C:/m/e.mp3")
+        self._decoded(loader, song)
+        self._decoded(loader, song)
+        self.assertEqual(loader.request(song), [0.4, 1.0])
+
     def test_no_library_loaded_yet_still_decodes(self):
         from player.widgets import waveform
         loader = waveform.WaveformLoader(compute=lambda p: [1.0], cache_of=lambda: None)
         self._decoded(loader, Path("C:/m/d.mp3"))
         self.assertEqual(loader.request(Path("C:/m/d.mp3")), [1.0])
+
+
+class LoaderThreadTest(unittest.TestCase):
+    """Skipping through a list asks for one outline per title: one decode at
+    a time, the newest title first, and the database never on the GUI thread."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = qapp()
+
+    def _wait_for(self, loader, count):
+        from PySide6.QtCore import QEventLoop, QTimer
+        got = []
+        loop = QEventLoop()
+
+        def landed(key, _peaks):
+            got.append(key)
+            if len(got) == count:
+                loop.quit()
+        loader.ready.connect(landed)
+        QTimer.singleShot(5000, loop.quit)
+        return got, loop
+
+    def test_a_burst_of_titles_decodes_on_one_thread(self):
+        import threading
+
+        from player.widgets import waveform
+        gate = threading.Event()
+        decoders = set()
+
+        def compute(_path):
+            decoders.add(threading.current_thread())
+            gate.wait(5)
+            return [1.0]
+        loader = waveform.WaveformLoader(compute=compute)
+        got, loop = self._wait_for(loader, 20)
+        for i in range(20):
+            loader.request(Path(f"C:/m/{i}.mp3"))
+        gate.set()
+        loop.exec()
+        self.assertEqual(len(got), 20)
+        self.assertEqual(len(decoders), 1)
+
+    def test_the_newest_title_is_decoded_next(self):
+        import threading
+
+        from player.widgets import waveform
+        gate = threading.Event()
+
+        def compute(_path):
+            gate.wait(5)
+            return [1.0]
+        loader = waveform.WaveformLoader(compute=compute)
+        got, loop = self._wait_for(loader, 3)
+        for name in ("a", "b", "c"):
+            loader.request(Path(f"C:/m/{name}.mp3"))
+        gate.set()
+        loop.exec()
+        self.assertLess(got.index(str(Path("C:/m/c.mp3"))),
+                        got.index(str(Path("C:/m/b.mp3"))))
+
+    def test_the_database_is_read_and_written_off_the_gui_thread(self):
+        import threading
+
+        from player.widgets import waveform
+        threads = []
+
+        class Store(_Store):
+            def get_waveform(self, path):
+                threads.append(threading.current_thread())
+                return super().get_waveform(path)
+
+            def put_waveform(self, path, peaks):
+                threads.append(threading.current_thread())
+                super().put_waveform(path, peaks)
+        store = Store()
+        loader = waveform.WaveformLoader(compute=lambda p: [0.5, 1.0],
+                                         cache_of=lambda: store)
+        got, loop = self._wait_for(loader, 1)
+        loader.request(Path("C:/m/e.mp3"))
+        loop.exec()
+        self.assertEqual(len(threads), 2)
+        self.assertNotIn(threading.main_thread(), threads)
 
 
 class PanelToggleTest(unittest.TestCase):

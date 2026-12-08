@@ -3,7 +3,7 @@
 
 Run:  py -m unittest tests.gui.test_play_cursor -v
 
-`_current_play_row` used to be a bare row number. Every edit that moved rows —
+`current_play_row` used to be a bare row number. Every edit that moved rows —
 a swap, a drag, a removal above it, a sort, a re-render — had to work out where
 the playing title went and write the new number back, and each of the twenty
 places that did so did it its own way: by row arithmetic, by entry identity,
@@ -32,7 +32,7 @@ from gui.table.playlist_table import PlaylistTable
 from planner.models import MusicEntry, RoundConfig
 from tests.qt_test_support import reap_widget
 
-_app = QApplication.instance() or QApplication(sys.argv)
+app = QApplication.instance() or QApplication(sys.argv)
 
 
 def _e(dance: str, n: int) -> MusicEntry:
@@ -143,23 +143,23 @@ class MarkerFollowsThePlacementTest(unittest.TestCase):
         pd = _e("PD", 1)
         self._load({"Vorrunde": [[pd, _e("JI", 1)]],
                     "Finale": [[pd, _e("JI", 2)]]}, ("PD", "JI"))
-        final_row = next(r for r, m in self.t._row_meta.numbered()
+        final_row = next(r for r, m in self.t.row_meta.numbered()
                          if m.round_name == "Finale" and m.entry is pd)
-        self.t._current_play_row = final_row
+        self.t.current_play_row = final_row
         self.t.set_grouping(2)          # re-render without the headers
-        m = self.t._row_meta.at(self.t._current_play_row)
+        m = self.t.row_meta.at(self.t.current_play_row)
         self.assertEqual((m.round_name, m.entry), ("Finale", pd))
 
     def test_the_row_number_is_looked_up_not_kept(self):
         self._load({"Finale": [[_e("PD", 1), _e("JI", 1)]]}, ("PD", "JI"))
-        rows = self.t._row_meta.song_rows()
-        self.t._current_play_row = rows[1]
-        uid = self.t._row_meta[rows[1]].uid
+        rows = self.t.row_meta.song_rows()
+        self.t.current_play_row = rows[1]
+        uid = self.t.row_meta[rows[1]].uid
         self.t.removeRow(rows[0])
-        del self.t._row_meta[rows[0]]
-        self.assertEqual(self.t._current_play_row,
-                         self.t._row_meta.row_of(uid))
-        self.assertEqual(self.t._current_play_row, rows[1] - 1)
+        del self.t.row_meta[rows[0]]
+        self.assertEqual(self.t.current_play_row,
+                         self.t.row_meta.row_of(uid))
+        self.assertEqual(self.t.current_play_row, rows[1] - 1)
 
 
 if __name__ == "__main__":

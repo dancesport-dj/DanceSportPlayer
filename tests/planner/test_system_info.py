@@ -15,7 +15,7 @@ from unittest import mock
 
 from planner import system_info
 
-_VM_STAT = """Mach Virtual Memory Statistics: (page size of 16384 bytes)
+VM_STAT = """Mach Virtual Memory Statistics: (page size of 16384 bytes)
 Pages free:                               10000.
 Pages active:                            200000.
 Pages inactive:                           20000.
@@ -23,8 +23,8 @@ Pages speculative:                         5000.
 Pages wired down:                         90000.
 Pages purgeable:                           1000.
 """
-_MEMINFO = "MemTotal:       16303428 kB\nMemFree:  1000 kB\nMemAvailable:    8151714 kB\n"
-_CPUINFO = "processor\t: 0\nmodel name\t: Intel(R) Core(TM) i5-8250U CPU @ 1.60GHz\n"
+MEMINFO = "MemTotal:       16303428 kB\nMemFree:  1000 kB\nMemAvailable:    8151714 kB\n"
+CPUINFO = "processor\t: 0\nmodel name\t: Intel(R) Core(TM) i5-8250U CPU @ 1.60GHz\n"
 
 
 class ThisMachineTest(unittest.TestCase):
@@ -64,7 +64,7 @@ class ThisMachineTest(unittest.TestCase):
 class MacTest(unittest.TestCase):
     def run_as_mac(self, fn):
         answers = {"hw.memsize": "17179869184\n", "machdep.cpu.brand_string": "Apple M2\n",
-                   "vm_stat": _VM_STAT, "rss=": "524288\n"}
+                   "vm_stat": VM_STAT, "rss=": "524288\n"}
 
         def run(*cmd):
             return next(v for k, v in answers.items() if k in cmd)
@@ -90,15 +90,38 @@ class LinuxTest(unittest.TestCase):
             return fn()
 
     def test_memory_from_proc(self):
-        total, avail = self.run_as_linux(system_info.ram, _MEMINFO)
+        total, avail = self.run_as_linux(system_info.ram, MEMINFO)
         self.assertEqual(total, 16303428 * 1024)
         self.assertEqual(avail, 8151714 * 1024)
 
     def test_cpu_and_app_memory_from_proc(self):
-        self.assertEqual(self.run_as_linux(system_info.cpu_name, _CPUINFO),
+        self.assertEqual(self.run_as_linux(system_info.cpu_name, CPUINFO),
                          "Intel(R) Core(TM) i5-8250U CPU @ 1.60GHz")
         self.assertEqual(self.run_as_linux(system_info.app_ram, "VmRSS:\t  204800 kB\n"),
                          200 * 1024 ** 2)
+
+
+class RaiseProcessPriorityTest(unittest.TestCase):
+    """🔊 The app above the other programs: on a busy PC, Qt's own output
+    started the music 1.6-4 s after ▶."""
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows priority classes")
+    def test_windows_puts_the_app_above_normal(self):
+        kernel32 = ctypes.WinDLL("kernel32")
+        kernel32.GetCurrentProcess.restype = ctypes.c_void_p
+        kernel32.GetPriorityClass.argtypes = [ctypes.c_void_p]
+        kernel32.SetPriorityClass.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+        me = kernel32.GetCurrentProcess()
+        self.addCleanup(kernel32.SetPriorityClass, me, kernel32.GetPriorityClass(me))
+        system_info.raise_process_priority()
+        self.assertEqual(kernel32.GetPriorityClass(me), 0x8000)  # ABOVE_NORMAL_PRIORITY_CLASS
+
+    def test_other_systems_are_left_as_they_are(self):
+        # Raising a process there takes root (Linux) or is not offered (macOS).
+        with mock.patch.object(system_info.sys, "platform", "linux"), \
+                mock.patch.object(system_info.ctypes, "WinDLL", create=True) as windll:
+            system_info.raise_process_priority()
+        windll.assert_not_called()
 
 
 class LowerThreadPriorityTest(unittest.TestCase):

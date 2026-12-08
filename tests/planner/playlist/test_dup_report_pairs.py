@@ -23,18 +23,18 @@ from planner.playlist.checks import (
     pair_dups,
 )
 
-_TITLES = ["moon river", "moon rivers", "moon river waltz", "tennessee waltz",
+TITLES = ["moon river", "moon rivers", "moon river waltz", "tennessee waltz",
            "tennessee waltzs", "butterfly waltz", "butterfly waltz from twilight",
            "sway", "beautiful", "espana cani", "higher", "riche",
            "fly me to the moon", "fly me to the moon remix", "save the last dance"]
-_DANCES = ["LW", "SW", "CC", "PD", None]
+DANCES = ["LW", "SW", "CC", "PD", None]
 
 
 def _fp(seed: int, n: int = 800) -> np.ndarray:
     return np.random.default_rng(seed).integers(0, 2**32, n, dtype=np.uint32)
 
 
-_BASES = [_fp(100 + k) for k in range(4)]
+BASES = [_fp(100 + k) for k in range(4)]
 
 
 def _old_cross(files: list) -> list:
@@ -68,13 +68,13 @@ def _random_files(seed: int) -> list:
     for n in range(rnd.randint(2, 12)):
         recs = []
         for idx in range(1, rnd.randint(1, 6) + 1):
-            title = rnd.choice(_TITLES)
+            title = rnd.choice(TITLES)
             keys = [title] if rnd.random() < 0.9 else []
             roll = rnd.random()
             if roll < 0.4:
                 chroma = None
             elif roll < 0.8:
-                base = rnd.choice(_BASES)
+                base = rnd.choice(BASES)
                 start = rnd.randint(0, 60)
                 chroma = base[start:start + rnd.randint(300, 700)].copy()
                 if rnd.random() < 0.3:      # another encode: some words changed
@@ -84,7 +84,7 @@ def _random_files(seed: int) -> list:
                 chroma = _fp(rnd.randint(1000, 9999))
             exact = f"fp:{rnd.randint(0, 5)}" if rnd.random() < 0.3 else f"p:{seed}:{n}:{idx}"
             recs.append({"idx": idx, "title": title, "path": f"C:/m/{title}.mp3",
-                         "exact": exact, "tkeys": keys, "dance": rnd.choice(_DANCES),
+                         "exact": exact, "tkeys": keys, "dance": rnd.choice(DANCES),
                          "chroma": chroma})
         files.append((f"list{n}.m3u", recs))
     return files

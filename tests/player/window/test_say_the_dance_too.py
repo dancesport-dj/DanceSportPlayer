@@ -5,6 +5,7 @@ Run:  py -m unittest tests.player.window.test_say_the_dance_too -v
 import unittest
 from unittest import mock
 
+from planner.playing.announce_style import AnnounceStyle
 from player.window.main_pause import PauseMusicMixin
 
 
@@ -12,7 +13,7 @@ class _Host(PauseMusicMixin):
 
     def __init__(self, settings):
         self._settings = settings
-        self._play_panel = mock.Mock()
+        self.play_panel = mock.Mock()
 
 
 class SayTheDanceTooTest(unittest.TestCase):
@@ -43,8 +44,8 @@ class SayTheDanceTooTest(unittest.TestCase):
         host, _ = self.run_it({"announce_heat_only": True, "announce_voice": "male",
                                "announce_wait": False, "announce_lead": True},
                               with_heat=True)
-        host._play_panel.set_announce_style.assert_called_once_with(
-            "male", True, False, True, False)
+        host.play_panel.set_announce_style.assert_called_once_with(
+            AnnounceStyle("male", heat=True, lead=True))
 
 
 if __name__ == "__main__":

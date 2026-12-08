@@ -27,15 +27,15 @@ from PySide6.QtWidgets import QApplication, QHeaderView
 
 from gui.table.playlist_table import PlaylistTable
 from shared.columns import (
-    _COL_ALBUM,
-    _COL_ARTIST,
-    _COL_BPM,
-    _COL_DANCE,
-    _COL_POP,
-    _COL_TITLE,
-    _N_COLS,
+    COL_ALBUM,
+    COL_ARTIST,
+    COL_BPM,
+    COL_DANCE,
     COL_HEAT,
+    COL_POP,
     COL_REGEN,
+    COL_TITLE,
+    N_COLS,
 )
 from tests.qt_test_support import reap_widget
 
@@ -59,7 +59,7 @@ class ResizableTest(_TableTest):
     def test_every_column_can_be_dragged(self):
         """Stretch is not draggable — that is why Title's handle did nothing."""
         hh = self.table().horizontalHeader()
-        for c in range(_N_COLS):
+        for c in range(N_COLS):
             self.assertEqual(hh.sectionResizeMode(c),
                              QHeaderView.ResizeMode.Interactive,
                              f"column {c} is not user-resizable")
@@ -70,9 +70,9 @@ class ResizableTest(_TableTest):
         t.show()
         t.resize(1500, 400)   # every column shows in a bare table
         QApplication.processEvents()
-        others = sum(t.columnWidth(c) for c in range(_N_COLS)
-                     if c != _COL_TITLE and not t.isColumnHidden(c))
-        self.assertAlmostEqual(t.columnWidth(_COL_TITLE),
+        others = sum(t.columnWidth(c) for c in range(N_COLS)
+                     if c != COL_TITLE and not t.isColumnHidden(c))
+        self.assertAlmostEqual(t.columnWidth(COL_TITLE),
                                t.viewport().width() - others, delta=2)
 
     def test_a_narrower_table_shrinks_the_title_not_the_rest(self):
@@ -80,36 +80,36 @@ class ResizableTest(_TableTest):
         t.show()
         t.resize(1500, 400)
         QApplication.processEvents()
-        artist = t.columnWidth(_COL_ARTIST)
-        wide = t.columnWidth(_COL_TITLE)
+        artist = t.columnWidth(COL_ARTIST)
+        wide = t.columnWidth(COL_TITLE)
         t.resize(1300, 400)
         QApplication.processEvents()
-        self.assertEqual(t.columnWidth(_COL_ARTIST), artist)
-        self.assertLess(t.columnWidth(_COL_TITLE), wide)
+        self.assertEqual(t.columnWidth(COL_ARTIST), artist)
+        self.assertLess(t.columnWidth(COL_TITLE), wide)
 
     def test_a_dragged_width_survives_until_the_table_is_resized(self):
         t = self.table()
         t.show()
         t.resize(1000, 400)
         QApplication.processEvents()
-        t.setColumnWidth(_COL_ARTIST, 320)
+        t.setColumnWidth(COL_ARTIST, 320)
         QApplication.processEvents()
-        self.assertEqual(t.columnWidth(_COL_ARTIST), 320)
+        self.assertEqual(t.columnWidth(COL_ARTIST), 320)
 
 
 class HideColumnsTest(_TableTest):
 
     def test_a_hidden_column_is_hidden(self):
         t = self.table()
-        t.set_hidden_columns([COL_HEAT, _COL_POP])
+        t.set_hidden_columns([COL_HEAT, COL_POP])
         self.assertTrue(t.isColumnHidden(COL_HEAT))
-        self.assertTrue(t.isColumnHidden(_COL_POP))
-        self.assertFalse(t.isColumnHidden(_COL_DANCE))
+        self.assertTrue(t.isColumnHidden(COL_POP))
+        self.assertFalse(t.isColumnHidden(COL_DANCE))
 
     def test_what_is_hidden_reads_back(self):
         t = self.table()
-        t.set_hidden_columns([_COL_POP, COL_HEAT])
-        self.assertEqual(t.hidden_columns(), [COL_HEAT, _COL_POP])
+        t.set_hidden_columns([COL_POP, COL_HEAT])
+        self.assertEqual(t.hidden_columns(), [COL_HEAT, COL_POP])
 
     def test_showing_them_again_restores_the_width_they_had(self):
         """A column that comes back 0 px wide reads as still missing."""
@@ -117,29 +117,29 @@ class HideColumnsTest(_TableTest):
         t.show()
         t.resize(1000, 400)
         QApplication.processEvents()
-        was = t.columnWidth(_COL_POP)
-        t.set_hidden_columns([_COL_POP])
+        was = t.columnWidth(COL_POP)
+        t.set_hidden_columns([COL_POP])
         t.set_hidden_columns([])
         QApplication.processEvents()
-        self.assertFalse(t.isColumnHidden(_COL_POP))
-        self.assertEqual(t.columnWidth(_COL_POP), was)
+        self.assertFalse(t.isColumnHidden(COL_POP))
+        self.assertEqual(t.columnWidth(COL_POP), was)
 
     def test_the_title_column_cannot_be_put_away(self):
         """Without it a row cannot be told apart from any other."""
         t = self.table()
-        t.set_hidden_columns([_COL_TITLE, _COL_POP])
-        self.assertFalse(t.isColumnHidden(_COL_TITLE))
-        self.assertEqual(t.hidden_columns(), [_COL_POP])
+        t.set_hidden_columns([COL_TITLE, COL_POP])
+        self.assertFalse(t.isColumnHidden(COL_TITLE))
+        self.assertEqual(t.hidden_columns(), [COL_POP])
 
     def test_the_leftover_width_is_re_shared_when_a_column_goes(self):
         t = self.table()
         t.show()
         t.resize(1700, 400)   # every column shows in a bare table
         QApplication.processEvents()
-        before = t.columnWidth(_COL_TITLE)
-        t.set_hidden_columns([_COL_DANCE, COL_HEAT, _COL_POP])
+        before = t.columnWidth(COL_TITLE)
+        t.set_hidden_columns([COL_DANCE, COL_HEAT, COL_POP])
         QApplication.processEvents()
-        self.assertGreater(t.columnWidth(_COL_TITLE), before)
+        self.assertGreater(t.columnWidth(COL_TITLE), before)
 
 
 class ColumnWidthTest(_TableTest):
@@ -148,60 +148,60 @@ class ColumnWidthTest(_TableTest):
 
     def flush(self, t):
         """Fire the debounce the way Qt would — only if a save is pending."""
-        if t._width_timer.isActive():
-            t._width_timer.stop()
-            t._width_timer.timeout.emit()
+        if t.width_timer.isActive():
+            t.width_timer.stop()
+            t.width_timer.timeout.emit()
 
     def test_the_widths_read_back_for_every_column_but_title(self):
         t = self.table()
         w = t.column_widths()
-        self.assertEqual(sorted(w), [c for c in range(_N_COLS)
-                                     if c != _COL_TITLE])
-        self.assertEqual(w[_COL_ARTIST], t.columnWidth(_COL_ARTIST))
+        self.assertEqual(sorted(w), [c for c in range(N_COLS)
+                                     if c != COL_TITLE])
+        self.assertEqual(w[COL_ARTIST], t.columnWidth(COL_ARTIST))
 
     def test_title_is_never_saved(self):
         """It is the leftover width, recomputed on every resize — storing it
         would only fight _fill_title_column on the next start."""
-        self.assertNotIn(_COL_TITLE, self.table().column_widths())
+        self.assertNotIn(COL_TITLE, self.table().column_widths())
 
     def test_a_saved_width_is_applied(self):
         t = self.table()
-        t.set_column_widths({_COL_ARTIST: 321, _COL_BPM: 77})
-        self.assertEqual(t.columnWidth(_COL_ARTIST), 321)
-        self.assertEqual(t.columnWidth(_COL_BPM), 77)
+        t.set_column_widths({COL_ARTIST: 321, COL_BPM: 77})
+        self.assertEqual(t.columnWidth(COL_ARTIST), 321)
+        self.assertEqual(t.columnWidth(COL_BPM), 77)
 
     def test_json_string_keys_survive_the_round_trip(self):
         """gui_settings.json has no integer keys."""
         t = self.table()
         t.set_column_widths({"3": 210, "5": 64})
-        self.assertEqual(t.columnWidth(_COL_ARTIST), 210)
-        self.assertEqual(t.columnWidth(_COL_BPM), 64)
+        self.assertEqual(t.columnWidth(COL_ARTIST), 210)
+        self.assertEqual(t.columnWidth(COL_BPM), 64)
 
     def test_a_hidden_column_keeps_the_width_it_had(self):
         """Qt reports 0 for a hidden section; saving that would bring the column
         back as an invisible sliver."""
         t = self.table()
-        t.set_column_widths({_COL_POP: 90})
-        t.set_hidden_columns([_COL_POP])
-        self.assertEqual(t.column_widths()[_COL_POP], 90)
+        t.set_column_widths({COL_POP: 90})
+        t.set_hidden_columns([COL_POP])
+        self.assertEqual(t.column_widths()[COL_POP], 90)
 
     def test_dragging_a_column_tells_the_window(self):
         t = self.table(kind="wishlist")
         seen = []
         t.set_widths_callback(lambda kind, w: seen.append((kind, w)))
-        t.setColumnWidth(_COL_ARTIST, 260)
+        t.setColumnWidth(COL_ARTIST, 260)
         self.flush(t)
         self.assertEqual(len(seen), 1)
         self.assertEqual(seen[0][0], "wishlist")
-        self.assertEqual(seen[0][1][_COL_ARTIST], 260)
-        self.assertEqual(t.column_widths()[_COL_ARTIST], 260)
+        self.assertEqual(seen[0][1][COL_ARTIST], 260)
+        self.assertEqual(t.column_widths()[COL_ARTIST], 260)
 
     def test_a_whole_drag_saves_once_not_once_per_pixel(self):
         t = self.table()
         seen = []
         t.set_widths_callback(lambda kind, w: seen.append(w))
         for px in range(200, 240):
-            t.setColumnWidth(_COL_ARTIST, px)
+            t.setColumnWidth(COL_ARTIST, px)
         self.flush(t)
         self.assertEqual(len(seen), 1, f"{len(seen)} saves for one drag")
 
@@ -223,7 +223,7 @@ class ColumnWidthTest(_TableTest):
         t = self.table()
         seen = []
         t.set_widths_callback(lambda kind, w: seen.append(w))
-        t.set_column_widths({_COL_ARTIST: 300})
+        t.set_column_widths({COL_ARTIST: 300})
         self.flush(t)
         self.assertEqual(seen, [])
 
@@ -236,7 +236,7 @@ class ColumnMenuTest(_TableTest):
         # A column tick carries its column in data(); the short-dance-names
         # option under them is checkable too, and carries none.
         ticks = {a.text(): a for a in menu.actions() if a.data() is not None}
-        self.assertEqual(len(ticks), _N_COLS - 1)   # Title is not offered
+        self.assertEqual(len(ticks), N_COLS - 1)   # Title is not offered
         self.assertTrue(all(a.isChecked() for a in ticks.values()))
         menu.deleteLater()
 
@@ -285,8 +285,8 @@ class ColumnOrderTest(_TableTest):
 
     def test_album_starts_right_after_title(self):
         order = self.visual(self.table())
-        self.assertEqual(order[order.index(_COL_ARTIST):order.index(_COL_ARTIST) + 3],
-                         [_COL_ARTIST, _COL_TITLE, _COL_ALBUM])
+        self.assertEqual(order[order.index(COL_ARTIST):order.index(COL_ARTIST) + 3],
+                         [COL_ARTIST, COL_TITLE, COL_ALBUM])
 
     def test_the_header_sections_can_be_dragged(self):
         self.assertTrue(self.table().horizontalHeader().sectionsMovable())
@@ -294,26 +294,26 @@ class ColumnOrderTest(_TableTest):
     def test_the_order_reads_back(self):
         t = self.table()
         self.assertEqual(t.column_order(), self.visual(t))
-        self.assertEqual(sorted(t.column_order()), list(range(_N_COLS)))
+        self.assertEqual(sorted(t.column_order()), list(range(N_COLS)))
 
     def test_dragging_a_column_tells_the_window(self):
         t = self.table(kind="wishlist")
         seen = []
         t.set_column_order_callback(lambda kind, order: seen.append((kind, order)))
         hh = t.horizontalHeader()
-        hh.moveSection(hh.visualIndex(_COL_BPM), hh.visualIndex(_COL_ARTIST))
+        hh.moveSection(hh.visualIndex(COL_BPM), hh.visualIndex(COL_ARTIST))
         self.assertEqual(len(seen), 1)
         self.assertEqual(seen[0][0], "wishlist")
         self.assertEqual(seen[0][1], t.column_order())
-        self.assertLess(seen[0][1].index(_COL_BPM), seen[0][1].index(_COL_ARTIST))
+        self.assertLess(seen[0][1].index(COL_BPM), seen[0][1].index(COL_ARTIST))
 
     def test_a_saved_order_is_applied_and_is_not_a_save(self):
         t = self.table()
         seen = []
         t.set_column_order_callback(lambda kind, order: seen.append(order))
         want = list(t.column_order())
-        want.remove(_COL_POP)
-        want.insert(1, _COL_POP)
+        want.remove(COL_POP)
+        want.insert(1, COL_POP)
         t.set_column_order(want)
         self.assertEqual(self.visual(t), want)
         self.assertEqual(seen, [])
@@ -321,8 +321,8 @@ class ColumnOrderTest(_TableTest):
     def test_json_string_entries_count(self):
         t = self.table()
         want = list(t.column_order())
-        want.remove(_COL_POP)
-        want.insert(1, _COL_POP)
+        want.remove(COL_POP)
+        want.insert(1, COL_POP)
         t.set_column_order([str(c) for c in want])
         self.assertEqual(self.visual(t), want)
 
@@ -330,7 +330,7 @@ class ColumnOrderTest(_TableTest):
         """Saved before a column was added: it does not name every column."""
         t = self.table()
         before = t.column_order()
-        t.set_column_order(list(range(_N_COLS - 1)))
+        t.set_column_order(list(range(N_COLS - 1)))
         self.assertEqual(self.visual(t), before)
 
     def test_every_column_can_be_dragged_including_dance_and_regen(self):
@@ -338,12 +338,12 @@ class ColumnOrderTest(_TableTest):
         and a saved order is applied exactly as it is."""
         t = self.table()
         hh = t.horizontalHeader()
-        target = self.visual(t).index(_COL_BPM)
-        hh.moveSection(hh.visualIndex(_COL_DANCE), target)
-        self.assertEqual(self.visual(t)[target], _COL_DANCE)
+        target = self.visual(t).index(COL_BPM)
+        hh.moveSection(hh.visualIndex(COL_DANCE), target)
+        self.assertEqual(self.visual(t)[target], COL_DANCE)
         hh.moveSection(hh.visualIndex(COL_REGEN), 1)
         self.assertEqual(self.visual(t)[1], COL_REGEN)
-        want = [c for c in range(_N_COLS) if c != _COL_DANCE] + [_COL_DANCE]
+        want = [c for c in range(N_COLS) if c != COL_DANCE] + [COL_DANCE]
         t.set_column_order(want)
         self.assertEqual(self.visual(t), want)
 
@@ -353,14 +353,14 @@ class ColumnOrderTest(_TableTest):
         t = self.table()
         bg = QColor("#223344")
         row = t._add_span_row("Waltz", bg, QColor("#ffffff"), True)
-        self.assertEqual(t.item(row, _COL_DANCE).text(), "Waltz")
+        self.assertEqual(t.item(row, COL_DANCE).text(), "Waltz")
         hh = t.horizontalHeader()
-        hh.moveSection(hh.visualIndex(_COL_DANCE), 3)
+        hh.moveSection(hh.visualIndex(COL_DANCE), 3)
         left = hh.logicalIndex(0)
-        self.assertNotEqual(left, _COL_DANCE)
+        self.assertNotEqual(left, COL_DANCE)
         self.assertEqual(t.item(row, left).text(), "Waltz")
-        self.assertEqual(t.item(row, _COL_DANCE).text(), "")
-        for c in range(_N_COLS):
+        self.assertEqual(t.item(row, COL_DANCE).text(), "")
+        for c in range(N_COLS):
             self.assertEqual(t.item(row, c).background().color(), bg,
                              f"column {c} is not part of the header band")
 
@@ -396,7 +396,7 @@ class ColumnOrderTest(_TableTest):
         regen = t._add_span_row("Waltz", QColor("#223344"), QColor("#ffffff"), True,
                                 regen_cb=lambda: None)
         hh = t.horizontalHeader()
-        hh.moveSection(hh.visualIndex(_COL_DANCE), 3)
+        hh.moveSection(hh.visualIndex(COL_DANCE), 3)
         self.assertEqual(self.label_width(t, plain), self.band_width(t, plain))
         self.assertEqual(self.label_width(t, regen), self.band_width(t, regen, COL_REGEN))
         hh.moveSection(hh.visualIndex(COL_REGEN), 3)

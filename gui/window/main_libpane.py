@@ -26,7 +26,7 @@ class LibraryPaneMixin(MainWindowHost):
     # ── 🎼 The library pane below the decks ─────────────────────────────────────
     def _on_library_pane_toggled(self, on: bool):
         """📚 toolbar toggle: show / hide the library browser entirely."""
-        self._lib_tabs.setVisible(on)
+        self.lib_tabs.setVisible(on)
         self._settings["library_pane"] = on
         save_settings(self._settings)
         self.statusBar().showMessage(
@@ -36,10 +36,10 @@ class LibraryPaneMixin(MainWindowHost):
                               plays: str = "", added: str = ""):
         """Reveal the 📚 library pane on ONE filtered view — 📊 the gap
         dashboard sends the user here to browse a thin dance × class."""
-        if not self._lib_btn.isChecked():
-            self._lib_btn.setChecked(True)   # fires _on_library_pane_toggled
-        self._lib_tabs.setCurrentWidget(self._lib_browser)
-        self._lib_browser.focus_filter(dance=dance, cls=cls, plays=plays,
+        if not self.lib_btn.isChecked():
+            self.lib_btn.setChecked(True)   # fires _on_library_pane_toggled
+        self.lib_tabs.setCurrentWidget(self.lib_browser)
+        self.lib_browser.focus_filter(dance=dance, cls=cls, plays=plays,
                                        added=added)
         self.statusBar().showMessage(
             i18n.t("📚 Library filtered: %s")
@@ -50,12 +50,12 @@ class LibraryPaneMixin(MainWindowHost):
     def _focus_library(self):
         """📚 A controller's focus button: the library pane comes on screen,
         unfolded, and takes the keyboard, so browsing and Space work in it."""
-        if not self._lib_btn.isChecked():
-            self._lib_btn.setChecked(True)   # fires _on_library_pane_toggled
-        self._lib_tabs.setCurrentWidget(self._lib_browser)
-        if self._lib_browser.is_folded():
-            self._lib_browser.set_folded(False)
-        self._lib_browser._table.setFocus(Qt.FocusReason.ShortcutFocusReason)
+        if not self.lib_btn.isChecked():
+            self.lib_btn.setChecked(True)   # fires _on_library_pane_toggled
+        self.lib_tabs.setCurrentWidget(self.lib_browser)
+        if self.lib_browser.is_folded():
+            self.lib_browser.set_folded(False)
+        self.lib_browser.table.setFocus(Qt.FocusReason.ShortcutFocusReason)
 
     def _on_lib_columns_reordered(self, order: list):
         self._settings["library_columns"] = list(order)
@@ -77,12 +77,21 @@ class LibraryPaneMixin(MainWindowHost):
         self._settings["library_folder_view"] = bool(on)
         save_settings(self._settings)
 
+    def _on_lib_view_state(self, state: dict):
+        """🔁 Filters, sort, folder and selection, for the next start."""
+        self._settings["library_view"] = state
+        save_settings(self._settings)
+
     def _on_lib_dance_names(self, short: bool):
         self._settings["library_short_dances"] = bool(short)
         save_settings(self._settings)
 
     def _on_lib_date_only(self, on: bool):
         self._settings["library_date_only"] = bool(on)
+        save_settings(self._settings)
+
+    def _on_lib_numbers(self, on: bool):
+        self._settings["library_numbers"] = bool(on)
         save_settings(self._settings)
 
     def _on_columns_changed(self, kind: str, hidden: list):
@@ -140,9 +149,9 @@ class LibraryPaneMixin(MainWindowHost):
         self._settings["tso_equalize"] = bool(on)
         save_settings(self._settings)
         # …and it is the value of the list the card is serving.
-        t = getattr(self, "_tso_list", None) or self._engine_list()
+        t = getattr(self, "tso_list", None) or self._engine_list()
         if t is not None:
-            self._list_vals(t)["tso"] = bool(on)
+            self._list_vals(t).set("tso", on)
             self._autosave_playlist()
         if on:
             self._equalize_heat_tempo(auto=True)
@@ -152,7 +161,7 @@ class LibraryPaneMixin(MainWindowHost):
         and a title playing over the top tempo is slowed down at once."""
         t = self._engine_list()
         if t is not None:
-            self._list_vals(t)["gemuetlich"] = bool(on)
+            self._list_vals(t).set("gemuetlich", on)
             self._autosave_playlist()
         if on:
             self._hold_gemuetlich(auto=True)
@@ -160,19 +169,31 @@ class LibraryPaneMixin(MainWindowHost):
     def _on_lib_tab_changed(self, index: int):
         """The fold clamps the whole pane, so a folded library would leave the
         🏆 tab a sliver — switching tabs unfolds it."""
-        if index and self._lib_browser.is_folded():
-            self._lib_browser.set_folded(False)
+        if index and self.lib_browser.is_folded():
+            self.lib_browser.set_folded(False)
 
     def _on_lib_play(self, path: Path | None, row: int, pane=None):
         """▶ / double-click in the library — or the tournament — pane: heard
         on the 🎧 pre-listen player, with its mini player anchored to the
         clicked row. Never the main player: the deck and the card stay as
         they are. `pane` is which of the two asked for it."""
-        pane = pane if pane is not None else self._lib_browser
+        pane = pane if pane is not None else self.lib_browser
         self._reset_aux_play_markers(keep=pane)
-        self._prehear(path, always=True)
+        self.prehear(path, always=True)
         if path is not None:
-            self._show_cue_view(pane._table, row, Path(path).stem)
+            self._show_cue_view(pane.table, row, Path(path).stem)
+
+    def _prehear_list_row(self, table, row: int, path: Path):
+        """🎧 A wishlist row's Pre-listen: heard like ▶ in the 📚 pane, with
+        the mini player under the row, while ▶ on the row stays the hall's
+        music. Picked again while it plays, it stops."""
+        cue = self._cue_player()
+        if cue is not None and cue.path == path:
+            self.prehear(None, always=True)
+            return
+        self._reset_aux_play_markers(keep=table)
+        self.prehear(path, always=True)
+        self._show_cue_view(table, row, path.stem)
 
     def _on_lib_unplanned_toggled(self, on: bool):
         """🆕 filter switched in the library pane — feed it the planned set."""
@@ -184,19 +205,19 @@ class LibraryPaneMixin(MainWindowHost):
         to the library browser. Matches by full path AND by content fingerprint, so a
         renamed/relocated copy of a planned track is hidden too; the 📁 folder view
         keeps such a copy and marks it, so those are handed over apart as well."""
-        if getattr(self, "_lib_browser", None) is None:
+        if getattr(self, "lib_browser", None) is None:
             return
-        if not self._lib_browser.unplanned_active():
+        if not self.lib_browser.unplanned_active():
             return
-        paths, fps = self._deck_dedup_index()
+        paths, fps = self.deck_dedup_index()
         copies = set()
-        fingerprint = (self._library.cache.recorded_fingerprint
-                       if self._library.cache is not None else None)
+        fingerprint = (self.library.cache.recorded_fingerprint
+                       if self.library.cache is not None else None)
         # 🌐 lists the global index, whose tracks need not be favorites.
-        for lib in (self._library.lib, self._library.global_lib):
+        for lib in (self.library.lib, self.library.global_lib):
             for e in (lib.entries if lib is not None else ()):
                 p = getattr(e, "path", None)
                 # The browser looks each track up by its `path_key`, as `paths` holds it.
                 if is_planned(p, paths, fps, fingerprint) and path_key(p) not in paths:
                     copies.add(path_key(p))
-        self._lib_browser.set_planned_paths(paths | copies, copies=copies)
+        self.lib_browser.set_planned_paths(paths | copies, copies=copies)

@@ -11,19 +11,21 @@ mini player off the top edge and it looked like playback had lost its window.
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_anchor_"))
 
-from PySide6.QtCore import QPoint
+from PySide6.QtCore import QCoreApplication, QEvent, QPoint
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
-from PySide6.QtWidgets import QApplication, QTableWidget, QTableWidgetItem
+from PySide6.QtWidgets import QApplication, QMenu, QTableWidget, QTableWidgetItem, QToolButton
 
+from player.widgets import preview_overlay
 from player.widgets.player import PreviewOverlay
 from tests.qt_test_support import reap_widget
 
-_app = QApplication.instance() or QApplication([])
+app = QApplication.instance() or QApplication([])
 
 
 class PreviewAnchorTest(unittest.TestCase):
@@ -40,7 +42,7 @@ class PreviewAnchorTest(unittest.TestCase):
 
     def _scroll(self, value: int):
         self.table.verticalScrollBar().setValue(value)
-        _app.processEvents()
+        app.processEvents()
 
     def test_it_survives_a_scroll(self):
         self.ov.show_for(self.table, 2, "some song")
@@ -51,10 +53,10 @@ class PreviewAnchorTest(unittest.TestCase):
     def test_a_dragged_overlay_keeps_its_new_spot(self):
         """The user's own placement is the one position that outranks the anchor."""
         self.ov.show_for(self.table, 2, "some song")
-        self.ov._drag_off = QPoint(10, 5)      # as if the title bar were held
+        self.ov.drag_off = QPoint(10, 5)      # as if the title bar were held
         self.ov.move(20, 60)
-        self.ov._drag_off = None
-        self.ov._user_pos = self.ov._anchor = self.ov.pos()
+        self.ov.drag_off = None
+        self.ov.user_pos = self.ov._anchor = self.ov.pos()
         self._scroll(40)
         self.assertEqual(self.ov.pos(), QPoint(20, 60))
 
@@ -78,6 +80,26 @@ class PreviewAnchorTest(unittest.TestCase):
         self.assertNotEqual(self.ov.pos(), first)
         self.assertEqual(self.ov.pos().y(),
                          self.table.rowViewportPosition(0) + self.table.rowHeight(0) + 2)
+
+
+
+class _NoPopup(QMenu):
+    def exec(self, *_a, **_k):
+        return None
+
+
+class PreviewGearMenuTest(unittest.TestCase):
+
+    def test_the_gear_menu_leaves_no_menu_behind(self):
+        """Each ⚙ click built a QMenu owned by the overlay and none was deleted."""
+        ov = PreviewOverlay(QMediaPlayer(), QAudioOutput())
+        self.addCleanup(reap_widget, ov)
+        anchor = QToolButton(ov)
+        with mock.patch.object(preview_overlay, "QMenu", _NoPopup):
+            for _ in range(3):
+                ov._gear_menu(anchor)
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        self.assertEqual(ov.findChildren(QMenu), [])
 
 
 if __name__ == "__main__":

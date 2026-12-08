@@ -18,9 +18,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-_ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[2]
 
-_SCRIPT = r"""
+SCRIPT = r"""
 import atexit, logging, os, sys
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 import dancesport_gui as dg
@@ -34,7 +34,7 @@ dg.exit_app(3)
 """
 
 # A windowed build (PyInstaller console=False) has no console: both streams are None.
-_WINDOWED_SCRIPT = r"""
+WINDOWED_SCRIPT = r"""
 import os, sys
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 import dancesport_gui as dg
@@ -49,9 +49,9 @@ class QuitFastTest(unittest.TestCase):
     def test_exit_skips_teardown_but_keeps_log_and_code(self):
         with tempfile.TemporaryDirectory() as tmp:
             log_path = Path(tmp) / "session.log"
-            env = dict(os.environ, PYTHONPATH=str(_ROOT), PYTHONIOENCODING="utf-8")
-            proc = subprocess.run([sys.executable, "-c", _SCRIPT, str(log_path)],
-                                  cwd=_ROOT, env=env, capture_output=True, text=True,
+            env = dict(os.environ, PYTHONPATH=str(ROOT), PYTHONIOENCODING="utf-8")
+            proc = subprocess.run([sys.executable, "-c", SCRIPT, str(log_path)],
+                                  cwd=ROOT, env=env, capture_output=True, text=True,
                                   encoding="utf-8", timeout=60)
             self.assertEqual(proc.returncode, 3, proc.stderr[-2000:])
             self.assertNotIn("teardown ran", proc.stdout)
@@ -59,9 +59,9 @@ class QuitFastTest(unittest.TestCase):
                           log_path.read_text(encoding="utf-8"))
 
     def test_exit_without_a_console(self):
-        env = dict(os.environ, PYTHONPATH=str(_ROOT), PYTHONIOENCODING="utf-8")
-        proc = subprocess.run([sys.executable, "-c", _WINDOWED_SCRIPT],
-                              cwd=_ROOT, env=env, capture_output=True, text=True,
+        env = dict(os.environ, PYTHONPATH=str(ROOT), PYTHONIOENCODING="utf-8")
+        proc = subprocess.run([sys.executable, "-c", WINDOWED_SCRIPT],
+                              cwd=ROOT, env=env, capture_output=True, text=True,
                               encoding="utf-8", timeout=60)
         self.assertEqual(proc.returncode, 4, proc.stderr[-2000:])
 

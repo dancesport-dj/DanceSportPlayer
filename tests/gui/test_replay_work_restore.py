@@ -27,7 +27,7 @@ def _host():
     h = mock.MagicMock(name="win")
     h._playlist_from_grid.return_value = {}
     h._effective_replay_pools.return_value = None
-    h._replay_work = {}
+    h.replay_work = {}
     h._restore_replay_work = types.MethodType(
         persist.PersistenceMixin._restore_replay_work, h)
     return h
@@ -45,33 +45,33 @@ class RestoreReplayWorkTest(unittest.TestCase):
         }
 
     def loaded(self, h):
-        return h._deckset.table.load.call_args.kwargs
+        return h._deckset.table.load.call_args.kwargs["carry"]
 
     def test_marks_and_pins_come_back(self):
         h = _host()
-        h._replay_work[0] = self.work(marked=["a.mp3"], pinned=["b.mp3"])
+        h.replay_work[0] = self.work(marked=["a.mp3"], pinned=["b.mp3"])
         h._restore_replay_work(0)
-        kw = self.loaded(h)
-        self.assertEqual(kw["marked"], {"a.mp3"})
-        self.assertEqual(kw["pinned"], {"b.mp3"})
+        carry = self.loaded(h)
+        self.assertEqual(carry.marked, {"a.mp3"})
+        self.assertEqual(carry.pinned, {"b.mp3"})
 
     def test_hidden_dances_come_back(self):
         h = _host()
         work = self.work()
         work["grid"]["rounds"] = [{"name": "Final", "skip_dances": ["Samba"]}]
-        h._replay_work[0] = work
+        h.replay_work[0] = work
         h._restore_replay_work(0)
-        self.assertEqual(self.loaded(h)["round_skip_dances"],
+        self.assertEqual(self.loaded(h).round_skip_dances,
                          {"Final": {"Samba"}})
 
     def test_a_grid_without_any_of_them_loads_clean(self):
         h = _host()
-        h._replay_work[0] = self.work()
+        h.replay_work[0] = self.work()
         h._restore_replay_work(0)
-        kw = self.loaded(h)
-        self.assertEqual(kw["marked"], set())
-        self.assertEqual(kw["pinned"], set())
-        self.assertEqual(kw["round_skip_dances"], {})
+        carry = self.loaded(h)
+        self.assertEqual(carry.marked, set())
+        self.assertEqual(carry.pinned, set())
+        self.assertEqual(carry.round_skip_dances, {})
 
 
 if __name__ == "__main__":

@@ -22,12 +22,12 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 
-import gui.library_browser as library_browser
+import gui.library_fill as library_fill
 from gui.library_browser import LibraryBrowser
 from planner.models import MusicEntry
 from tests.qt_test_support import reap_widget
 
-_TRANSPARENT = Qt.WidgetAttribute.WA_TransparentForMouseEvents
+TRANSPARENT = Qt.WidgetAttribute.WA_TransparentForMouseEvents
 
 
 def _entries(n, prefix="repo"):
@@ -46,8 +46,8 @@ class LoadOverlayTest(unittest.TestCase):
         self.b.resize(700, 500)
         self.b.show()
         self.b.set_entries(_entries(3, "favs"))
-        self.o = self.b._overlay
-        self.vp = self.b._table.viewport()
+        self.o = self.b.overlay
+        self.vp = self.b.table.viewport()
 
     def pump(self, turns=50):
         for _ in range(turns):
@@ -55,9 +55,9 @@ class LoadOverlayTest(unittest.TestCase):
 
     def big_fill(self):
         """A fill that takes several steps and is "long" from the start."""
-        n = library_browser._FILL_FIRST + 3 * library_browser._FILL_CHUNK
-        patches = (mock.patch.object(library_browser, "_FILL_BUDGET", 0.0),
-                   mock.patch.object(library_browser, "_PROGRESS_AFTER", 0.0))
+        n = library_fill.FILL_FIRST + 3 * library_fill.FILL_CHUNK
+        patches = (mock.patch.object(library_fill, "FILL_BUDGET", 0.0),
+                   mock.patch.object(library_fill, "PROGRESS_AFTER", 0.0))
         for p in patches:
             p.start()
             self.addCleanup(p.stop)
@@ -69,7 +69,7 @@ class LoadOverlayTest(unittest.TestCase):
         self.assertEqual(self.o.geometry(), self.vp.geometry())
         self.assertIn("Loading the whole library", self.o.label.text())
         self.assertEqual(self.o.bar.maximum(), 0, "a busy bar: the loader tells no count")
-        self.assertFalse(self.o.testAttribute(_TRANSPARENT),
+        self.assertFalse(self.o.testAttribute(TRANSPARENT),
                          "the favorites under it are not what was asked for")
 
     def test_the_cover_goes_when_the_wait_ends(self):
@@ -87,25 +87,25 @@ class LoadOverlayTest(unittest.TestCase):
         n = self.big_fill()
         self.b.set_whole_entries(_entries(n))
         self.assertTrue(self.o.isVisible())
-        self.assertIn(f"{library_browser._FILL_FIRST:,} / {n:,}", self.o.label.text())
+        self.assertIn(f"{library_fill.FILL_FIRST:,} / {n:,}", self.o.label.text())
         self.assertIn("whole library", self.o.label.text())
         self.assertEqual((self.o.bar.value(), self.o.bar.maximum()),
-                         (library_browser._FILL_FIRST, n))
+                         (library_fill.FILL_FIRST, n))
         vp = self.vp.geometry()
         self.assertEqual(self.o.geometry().bottom(), vp.bottom())
         self.assertLess(self.o.height(), vp.height() // 3)
-        self.assertTrue(self.o.testAttribute(_TRANSPARENT),
+        self.assertTrue(self.o.testAttribute(TRANSPARENT),
                         "clicks go through to the rows already written")
 
     def test_the_strip_goes_when_the_last_row_is_in(self):
         n = self.big_fill()
         self.b.set_whole_entries(_entries(n))
         self.pump()
-        self.assertEqual(self.b._table.rowCount(), n)
+        self.assertEqual(self.b.table.rowCount(), n)
         self.assertFalse(self.o.isVisible())
 
     def test_a_short_fill_never_shows_it(self):
-        self.b.set_entries(_entries(library_browser._FILL_FIRST + 10, "favs"))
+        self.b.set_entries(_entries(library_fill.FILL_FIRST + 10, "favs"))
         self.assertFalse(self.o.isVisible())
         self.pump()
         self.assertFalse(self.o.isVisible())

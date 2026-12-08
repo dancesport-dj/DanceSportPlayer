@@ -20,6 +20,7 @@ from pathlib import Path
 from unittest import mock
 
 import planner.music.db as pdb
+from planner.music import audio_cache
 from planner.music.analysis import AUDIO_FEAT_DIM
 from planner.music.library import MusicLibrary
 from tests.db_support import use_scratch_db
@@ -27,13 +28,16 @@ from tests.db_support import use_scratch_db
 
 class _GlobalCache:
     def __init__(self, paths):
-        self._paths = paths
+        self.paths = paths
 
     def all_entries(self):
-        return [(str(p), {"title": p.stem, "dance": "LW"}) for p in self._paths]
+        return [(str(p), {"title": p.stem, "dance": "LW"}) for p in self.paths]
 
-    def put(self, path, data):
+    def put(self, path, data, mtime=None):
         pass
+
+    def recorded_mtime(self, path):
+        return 0
 
 
 class ListingTest(unittest.TestCase):
@@ -42,8 +46,8 @@ class ListingTest(unittest.TestCase):
         self.dir = Path(tempfile.mkdtemp(prefix="dp_global_listing_"))
         self.addCleanup(shutil.rmtree, self.dir, ignore_errors=True)
         use_scratch_db(self, self.dir / "scratch.db")
-        pack = pdb.AudioCache._pack_mfcc
-        conn = pdb._db()
+        pack = audio_cache.AudioCache._pack_mfcc
+        conn = pdb.db()
         self.songs = []
         for i, folder in enumerate(("Album A", "Album B")):
             song = self.dir / "repo" / folder / f"Moon River {i} (LW 29).mp3"
@@ -56,10 +60,10 @@ class ListingTest(unittest.TestCase):
                 (f"fp{i}", 29.0 + i, 1500.0, 0.1, pack([0.5] * AUDIO_FEAT_DIM),
                  pack([0.1] * 20), pack([0.2] * 400)))
         conn.commit()
-        self.cache = pdb.AudioCache()
+        self.cache = audio_cache.AudioCache()
         for i, song in enumerate(self.songs):
-            self.cache._fp[self.cache._key(song)] = f"fp{i}"
-            self.cache._feat_fps.add(f"fp{i}")
+            self.cache.fp[self.cache._key(song)] = f"fp{i}"
+            self.cache.feat_fps.add(f"fp{i}")
 
     def load(self, paths=None):
         lib = MusicLibrary()
@@ -83,16 +87,16 @@ class ListingTest(unittest.TestCase):
         """One SELECT per title was 1.2 s of the 54 368-title load; one pass
         over the table 0.5 s."""
         reads = []
-        pdb._db().set_trace_callback(
+        pdb.db().set_trace_callback(
             lambda sql: reads.append(sql) if "FROM features" in sql else None)
-        self.addCleanup(pdb._db().set_trace_callback, None)
+        self.addCleanup(pdb.db().set_trace_callback, None)
         got = self.load()
         self.assertEqual([got[s].bpm for s in self.songs], [29.0, 30.0])
         self.assertEqual(len(reads), 1, reads)
 
     def test_a_short_stale_vector_still_comes_as_none(self):
-        pdb._db().execute("UPDATE features SET mfcc = ? WHERE fp = 'fp1'",
-                          (pdb.AudioCache._pack_mfcc([0.5] * 60),))
+        pdb.db().execute("UPDATE features SET mfcc = ? WHERE fp = 'fp1'",
+                          (audio_cache.AudioCache._pack_mfcc([0.5] * 60),))
         got = self.load()
         self.assertEqual(got[self.songs[0]].bpm, 29.0)
         self.assertIsNone(got[self.songs[1]])

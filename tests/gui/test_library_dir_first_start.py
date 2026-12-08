@@ -20,13 +20,8 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 
 from PySide6.QtWidgets import QApplication, QFileDialog
 
-from gui import dialogs
-from gui.dialogs import (
-    ASK_LIBRARY_DIR,
-    LibraryDirQuestion,
-    ensure_app_mode,
-    ensure_library_dir,
-)
+from gui.dialogs import ASK_LIBRARY_DIR, first_run
+from gui.dialogs.first_run import LibraryDirQuestion, ensure_app_mode, ensure_library_dir
 from planner import config
 from tests.qt_test_support import reap_widget
 
@@ -48,8 +43,8 @@ class _Stubbed(unittest.TestCase):
                                              "mode": lambda s: "both",
                                              "screen_mode": lambda s: "auto"})()),
                            ("warn_if_ffmpeg_missing", lambda *a: None)):
-            self.addCleanup(setattr, dialogs, name, getattr(dialogs, name))
-            setattr(dialogs, name, repl)
+            self.addCleanup(setattr, first_run, name, getattr(first_run, name))
+            setattr(first_run, name, repl)
 
     def _make_question(self, guess, *_a, **_kw):
         self.asked.append(guess)

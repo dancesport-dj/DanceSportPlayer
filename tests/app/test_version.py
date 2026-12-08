@@ -113,8 +113,8 @@ class ShownTest(unittest.TestCase):
 
     def test_an_error_report_names_the_release(self):
         from shared import error_reports
-        self.addCleanup(setattr, error_reports, "_active", False)
-        error_reports._active = False
+        self.addCleanup(setattr, error_reports, "active", False)
+        error_reports.active = False
         with mock.patch.object(error_reports, "dsn",
                                return_value="https://k@errors.example.invalid/1"), \
                 mock.patch.object(error_reports, "app_version", return_value="1.2.0"), \

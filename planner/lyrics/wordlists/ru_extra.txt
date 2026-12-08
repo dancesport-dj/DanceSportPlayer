@@ -1,0 +1,26 @@
+# Cyrillic stems LDNOOBW's ru list lacks (it is half Latin transliteration).
+# A line ending in * matches every word that starts with it; the others match
+# as whole words. Ours, not LDNOOBW's.
+бля
+блять
+бляд*
+пизд*
+хуй*
+хуя*
+хуе*
+хуё*
+ебан*
+ёбан*
+ебал*
+ебат*
+ебу
+ебёт*
+сука
+суки
+сучк*
+мудак*
+залуп*
+пидор*
+пидар*
+шлюх*
+долбоёб*

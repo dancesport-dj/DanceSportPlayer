@@ -14,17 +14,19 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
+from PySide6.QtCore import QThread
 from PySide6.QtWidgets import QApplication, QMainWindow, QMessageBox
 
 import gui.window.main_embed as me
+from gui.window.main_allcache import AllCacheMixin
 from gui.window.main_embed import EmbeddingIndexMixin
 from planner.music import embeddings as ae
 from tests.qt_test_support import reap_widget
 
-_app = QApplication.instance() or QApplication([])
+app = QApplication.instance() or QApplication([])
 
-_YES = QMessageBox.StandardButton.Yes
-_NO = QMessageBox.StandardButton.No
+YES = QMessageBox.StandardButton.Yes
+NO = QMessageBox.StandardButton.No
 
 
 def _entry(name, features=None):
@@ -36,13 +38,16 @@ def _lib(*entries):
 
 
 class _Host(QMainWindow, EmbeddingIndexMixin):
+    _run_behind_busy = AllCacheMixin._run_behind_busy
+
     def __init__(self, lib=None, global_lib=None, cache=None):
         super().__init__()
-        self._library = SimpleNamespace(lib=lib, global_lib=global_lib, cache=cache)
+        self.library = SimpleNamespace(lib=lib, global_lib=global_lib, cache=cache)
         self._busy = None
         self.refreshed = 0
         self.global_loads = []
         self.unavailable = ""
+        self.probed_on_gui_thread = []
 
     def _refresh_library_status(self):
         self.refreshed += 1
@@ -54,13 +59,14 @@ class _Host(QMainWindow, EmbeddingIndexMixin):
         self.global_loads.append(then_build)
 
     def _librosa_unavailable(self, entries):
+        self.probed_on_gui_thread.append(QThread.currentThread() is app.thread())
         return self.unavailable
 
 
 class _Dialogs:
     """Records every QMessageBox static call; question() answers `answer`."""
 
-    def __init__(self, test, answer=_YES):
+    def __init__(self, test, answer=YES):
         self.calls = []
         for kind in ("information", "warning", "critical", "question"):
             patcher = mock.patch.object(QMessageBox, kind, side_effect=self._record(kind, answer))
@@ -182,8 +188,16 @@ class LibrosaAnalysisTest(_TestBase):
         self.assertEqual(dialogs.calls, [("warning", "Audio analysis unavailable",
                                           "librosa is missing")])
 
+    def test_the_decode_probe_runs_off_the_gui_thread(self):
+        # It decodes up to three files: seconds the first time, longer on a
+        # sleeping network drive, and the window stood frozen meanwhile.
+        _Dialogs(self, answer=NO)
+        win = self.host(cache=object())
+        win._run_librosa_analysis([_entry("a")], "S")
+        self.assertEqual(win.probed_on_gui_thread, [False])
+
     def test_declining_the_run_starts_nothing(self):
-        _Dialogs(self, answer=_NO)
+        _Dialogs(self, answer=NO)
         self.host(cache=object())._run_librosa_analysis([_entry("a")], "S")
         self.analyzer.assert_not_called()
 
@@ -201,7 +215,7 @@ class LibrosaAnalysisTest(_TestBase):
         worker.done.connect.assert_called_once_with(win._on_index_done)
         worker.cancelled.connect.assert_called_once_with(win._on_index_cancelled)
         worker.error.connect.assert_called_once_with(win._on_index_error)
-        self.assertEqual(win._index_scope_label, "S")
+        self.assertEqual(win.index_scope_label, "S")
 
 
 class LibrosaOutcomeTest(_TestBase):
@@ -225,7 +239,7 @@ class LibrosaOutcomeTest(_TestBase):
         dialogs = _Dialogs(self)
         win = self.host()
         win._busy = mock.Mock()
-        win._index_scope_label = "the favorites library"
+        win.index_scope_label = "the favorites library"
         win._on_index_done(5, 1)
         win._busy.finish.assert_called_once()
         self.assertEqual(win.refreshed, 1)
@@ -304,7 +318,7 @@ class EmbeddingBuildTest(_TestBase):
         build.assert_called_once_with({}, "mert", "local")
 
     def test_declining_starts_no_worker(self):
-        _Dialogs(self, answer=_NO)
+        _Dialogs(self, answer=NO)
         self.host(cache=object(), lib=_lib(_entry("a")))._do_build_embedding_index(
             {}, "mert", "local")
         self.worker.assert_not_called()
@@ -344,7 +358,7 @@ class EmbeddingOutcomeTest(_TestBase):
     def host_busy(self):
         win = self.host()
         win._busy = mock.Mock()
-        win._emb_store_cache = object()
+        win.emb_store_cache = object()
         return win
 
     def test_everything_failing_is_an_error_with_the_first_cause(self):
@@ -355,7 +369,7 @@ class EmbeddingOutcomeTest(_TestBase):
         self.assertIn("All 3 file(s) failed", dialogs.calls[0][2])
         self.assertIn("no model", dialogs.calls[0][2])
         self.assertIn("failed", win.statusBar().currentMessage())
-        self.assertIsNone(win._emb_store_cache)
+        self.assertIsNone(win.emb_store_cache)
 
     def test_some_failures_are_counted(self):
         dialogs = _Dialogs(self)
@@ -376,7 +390,7 @@ class EmbeddingOutcomeTest(_TestBase):
     def test_cancelled_drops_the_stale_store_and_says_what_is_kept(self):
         win = self.host_busy()
         win._on_embedding_index_cancelled("MERT", 2)
-        self.assertIsNone(win._emb_store_cache)
+        self.assertIsNone(win.emb_store_cache)
         self.assertEqual(win.refreshed, 1)
         self.assertIn("2 embedded so far", win.statusBar().currentMessage())
 

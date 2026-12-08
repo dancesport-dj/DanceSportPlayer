@@ -94,17 +94,17 @@ class DecodePcmMonoTest(unittest.TestCase):
     """`decode_pcm_mono` is librosa.load's replacement: samples at one rate."""
 
     def setUp(self):
-        self._tmp = Path(tempfile.mkdtemp(prefix="dp_pcm_"))
+        self.tmp = Path(tempfile.mkdtemp(prefix="dp_pcm_"))
 
     def test_length_matches_the_requested_rate(self):
-        src = self._tmp / "sine.wav"
+        src = self.tmp / "sine.wav"
         write_sine(src, 2.0)
         y = gw.decode_pcm_mono(src, sr=22050)
         # Resamplers pad by a few samples; 2 s at 22050 is 44100 of them.
         self.assertAlmostEqual(y.size / 22050, 2.0, delta=0.05)
 
     def test_samples_are_float32_in_range(self):
-        src = self._tmp / "sine.wav"
+        src = self.tmp / "sine.wav"
         write_sine(src, 0.5)
         y = gw.decode_pcm_mono(src, sr=22050)
         self.assertEqual(y.dtype, np.dtype("<f4"))
@@ -114,7 +114,7 @@ class DecodePcmMonoTest(unittest.TestCase):
     def test_a_missing_file_is_empty_not_an_error(self):
         """Every caller reads an empty array as 'no data' — a raise here would
         take down the background worker instead."""
-        self.assertEqual(gw.decode_pcm_mono(self._tmp / "nope.mp3").size, 0)
+        self.assertEqual(gw.decode_pcm_mono(self.tmp / "nope.mp3").size, 0)
 
     def test_a_url_is_refused(self):
         """ffmpeg would fetch an http:// input; imported .m3u lines carry them."""
@@ -126,11 +126,11 @@ class DetectHighlightsTest(unittest.TestCase):
     """The detector end to end, on audio with no crash in it."""
 
     def setUp(self):
-        self._tmp = Path(tempfile.mkdtemp(prefix="dp_pd_"))
+        self.tmp = Path(tempfile.mkdtemp(prefix="dp_pd_"))
 
     def test_a_steady_tone_has_no_highlight_but_still_ends(self):
         """No dip anywhere, so h1/h2 stay None and h3 falls back to the end."""
-        src = self._tmp / "flat.wav"
+        src = self.tmp / "flat.wav"
         write_sine(src, 8.0)
         h1, h2, h3 = gw.detect_pd_highlights(src)
         self.assertIsNone(h1)
@@ -139,7 +139,7 @@ class DetectHighlightsTest(unittest.TestCase):
 
     def test_an_unreadable_file_is_not_analysed(self):
         # None, not []: the next play or 🐂 pass must try again.
-        self.assertIsNone(gw.detect_pd_highlights(self._tmp / "nope.mp3"))
+        self.assertIsNone(gw.detect_pd_highlights(self.tmp / "nope.mp3"))
 
 
 @unittest.skipUnless(HAS_NUMPY, "needs numpy")

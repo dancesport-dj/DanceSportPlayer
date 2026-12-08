@@ -40,21 +40,21 @@ class _Table:
     """A deck reduced to what the clean reads — and to what it writes, which is
     the point of the test: `cleared` stays None on a deck nobody may touch."""
 
-    _flat_mode = False
-    _warmup = False
+    flat_mode = False
+    warmup = False
 
     def __init__(self, entries, confirm=True):
-        self._row_meta = RunningOrder(
+        self.row_meta = RunningOrder(
             [Row(entry=e, dance=(e.dance or "")) for e in entries])
-        self._confirm = confirm
+        self.confirm = confirm
         self.asked = None
         self.cleared = None
 
-    def _confirm_delete(self, title, text):
+    def confirm_delete(self, title, text):
         self.asked = text
-        return self._confirm
+        return self.confirm
 
-    def _clear_slots_at(self, rows):
+    def clear_slots_at(self, rows):
         self.cleared = sorted(rows)
         return bool(rows)
 
@@ -68,17 +68,17 @@ class DeckCleanTest(unittest.TestCase):
 
         class Win(md.DuplicateCheckMixin):
             def __init__(self, tables):
-                self._library = SimpleNamespace(cache=None)
-                self._tables = list(tables)
+                self.library = SimpleNamespace(cache=None)
+                self.tables = list(tables)
 
             def _visible_deck_tables(self):
-                return self._tables
+                return self.tables
 
-            def _planned_source_tables(self):
-                return self._tables
+            def planned_source_tables(self):
+                return self.tables
 
             def deck(self, table):
-                return Deck(table, name=f"Playlist {self._tables.index(table) + 1}")
+                return Deck(table, name=f"Playlist {self.tables.index(table) + 1}")
 
         cls.Win = Win
 
@@ -168,7 +168,7 @@ class DeckCleanTest(unittest.TestCase):
     def test_eight_decks_open_means_the_other_seven(self):
         decks = [_Table([_e(f"Waltz {i}")]) for i in range(8)]
         target = decks[0]
-        target._row_meta.append(Row(entry=_e("Waltz 7"), dance="LW"))
+        target.row_meta.append(Row(entry=_e("Waltz 7"), dance="LW"))
         self.assertEqual(self._win(*decks)._clean_deck_against_others(target), 1)
         self.assertEqual(target.cleared, [1])
 
@@ -183,7 +183,7 @@ class DeckCleanTest(unittest.TestCase):
         """It has its own action, and it is a list of candidates — being in a
         playlist is not the same reason to drop it."""
         a = _Table([_e("Waltz B")])
-        a._flat_mode = True
+        a.flat_mode = True
         b = _Table([_e("Waltz B")])
         self.assertEqual(self._win(a, b)._clean_deck_against_others(a), 0)
         self.assertIsNone(a.cleared)

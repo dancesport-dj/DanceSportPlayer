@@ -17,7 +17,7 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 from PySide6.QtWidgets import QApplication, QMainWindow
 
 import dancesport_gui as dg
-from gui.window import main_global
+from gui.window import main_upkeep
 from gui.window.library_service import LibraryService
 
 
@@ -30,12 +30,12 @@ class RelearnReentryTest(unittest.TestCase):
         win = dg.MainWindow.__new__(dg.MainWindow)
         QMainWindow.__init__(win)
         self.addCleanup(win.deleteLater)
-        win._library = LibraryService()
-        win._library.lib = mock.Mock()
+        win.library = LibraryService()
+        win.library.lib = mock.Mock()
         worker = mock.Mock()
         worker.isRunning.return_value = True
-        with mock.patch.object(main_global, "BusyDialog"), \
-             mock.patch.object(main_global, "PlaylistRelearnWorker",
+        with mock.patch.object(main_upkeep, "BusyDialog"), \
+             mock.patch.object(main_upkeep, "PlaylistRelearnWorker",
                                return_value=worker) as make:
             win._relearn_playlists()
             win._relearn_playlists()

@@ -44,15 +44,15 @@ class ImportRemapWiringTest(unittest.TestCase):
         self.dir = Path(tempfile.mkdtemp(prefix="dp_impremap_lib_"))
         self.root = self.dir / "tanzcds"
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()
+        self.win.loading_dlg.accept()
         self.addCleanup(reap_widget, self.win)
-        self.win._library.lib = MusicLibrary()
+        self.win.library.lib = MusicLibrary()
         self.foreign = []
         for sub, name, dance in TRACKS:
             local = self.root / "lateincd" / sub / name
             local.parent.mkdir(parents=True, exist_ok=True)
             local.write_bytes(b"\0" * 16)
-            self.win._library.lib.entries.append(
+            self.win.library.lib.entries.append(
                 MusicEntry(path=local, title=local.stem, dance=dance,
                            bpm=50, duration=180))
             self.foreign.append(FOREIGN.format(sub, name))
@@ -67,7 +67,7 @@ class ImportRemapWiringTest(unittest.TestCase):
         return m
 
     def _deck_paths(self) -> list[Path]:
-        return [Path(e.path) for e in self.win._deckset.table._row_meta.entries()]
+        return [Path(e.path) for e in self.win._deckset.table.row_meta.entries()]
 
     def test_the_search_folder_setting_reaches_the_import(self):
         self.win._settings["remap_paths"] = [str(self.root)]
@@ -98,11 +98,20 @@ class ImportRemapWiringTest(unittest.TestCase):
         self.assertEqual(self.shown[0][0]["moved"], 0)
         self.assertEqual(self.shown[0][0]["missing"], 2)
 
+    def test_the_imports_undo_step_keeps_the_playlist_file(self):
+        """Review 2026-12-07: the file was set after the autosave that made
+        the undo step, so undoing back to the import lost the file link."""
+        self.win._settings["remap_paths"] = [str(self.root)]
+        m3u = self._m3u()
+        self.win._import_playlist_path(str(m3u))
+        step = self.win.undo_timeline.current
+        self.assertEqual(Path(step["m3u_paths"]["deck_a"]), m3u)
+
     def test_a_playlist_that_needs_nothing_shows_no_dialog(self):
         """The Windows case — every path resolves as written."""
         m = self.dir / "local.m3u"
         m.write_text("#EXTM3U\n" + "\n".join(
-            str(e.path) for e in self.win._library.lib.entries) + "\n", encoding="utf-8")
+            str(e.path) for e in self.win.library.lib.entries) + "\n", encoding="utf-8")
         self.win._settings["remap_paths"] = [str(self.root)]
         self.win._import_playlist_path(str(m))
         self.assertEqual(self.shown, [])

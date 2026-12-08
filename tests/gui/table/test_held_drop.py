@@ -25,15 +25,16 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from gui.table.playlist_table import PlaylistTable
+from gui.table.table_load import HeatGrid
 from planner.models import MusicEntry, RoundConfig
 from tests.qt_test_support import reap_widget
 
-_app = QApplication.instance() or QApplication([])
-_DIR = Path(tempfile.mkdtemp(prefix="dp_held_m_"))
+app = QApplication.instance() or QApplication([])
+DIR = Path(tempfile.mkdtemp(prefix="dp_held_m_"))
 
 
 def _e(title, dance="LW"):
-    path = _DIR / f"{title}.mp3"
+    path = DIR / f"{title}.mp3"
     path.write_bytes(title.encode())
     return MusicEntry(path=path, title=title, dance=dance, duration=150)
 
@@ -117,7 +118,7 @@ class _Base(unittest.TestCase):
                     "Finale": [[_e("LW 2"), _e("TG 2", "TG")]]}
         rounds = [RoundConfig(name=n, heats=1, tier="final") for n in playlist]
         suggester = _Suggester()
-        kw = {"dynamic": True, "capacity": [1, 1]} if dynamic else {}
+        kw = {"grid": HeatGrid(dynamic=True, capacity=[1, 1])} if dynamic else {}
         t.load(playlist, ["LW", "TG"], rounds, "S", style="Standard", play_cb=None,
                suggester=suggester, use_timbre=False, **kw)
         suggester.lib.known = {str(e.path): e for h in playlist.values()
@@ -126,11 +127,11 @@ class _Base(unittest.TestCase):
 
     @staticmethod
     def titles(t):
-        return [e.title for e in t._row_meta.entries()]
+        return [e.title for e in t.row_meta.entries()]
 
     @staticmethod
     def row_of(t, title):
-        return next(r for r, m in t._row_meta.numbered() if m.entry.title == title)
+        return next(r for r, m in t.row_meta.numbered() if m.entry.title == title)
 
     def answer(self, t, choice):
         """What the dialog will say, and a record of what it was offered."""
@@ -140,11 +141,11 @@ class _Base(unittest.TestCase):
 
     def drop(self, t, title, row=-1, gap=0, mods=Qt.KeyboardModifier.NoModifier,
              source=None):
-        path = _DIR / f"{title}.mp3"
+        path = DIR / f"{title}.mp3"
         t._wishlist_droppables = lambda _e: [path]
         t._drop_index = lambda _e: gap
         t._drop_static(_Ev(mods, source), row)
-        _app.processEvents()
+        app.processEvents()
 
     def choices(self, ask):
         return ask.call_args.args[2]
@@ -153,7 +154,7 @@ class _Base(unittest.TestCase):
 class PartyDropTest(_Base):
 
     def first_gap(self, t):
-        return t._row_meta.song_rows()[0]
+        return t.row_meta.song_rows()[0]
 
     def test_marcels_example_swaps_the_two_titles(self):
         t = self.party("Used to Love", "Other", "Stuck on You")
@@ -198,26 +199,30 @@ class PartyDropTest(_Base):
     def test_a_title_the_list_does_not_hold_is_still_just_added(self):
         t = self.party("Used to Love")
         new = _e("New")
-        t._suggester.lib.known[str(new.path)] = new
+        t.suggester.lib.known[str(new.path)] = new
         ask = self.answer(t, "swap")
         self.drop(t, "New", gap=self.first_gap(t))
         ask.assert_not_called()
         self.assertEqual(self.titles(t), ["New", "Used to Love"])
 
-    def test_the_marker_follows_a_running_title_and_the_music_goes_on(self):
+    def test_the_marker_follows_a_running_title_and_the_music_goes_on_at_the_desk(self):
+        """A planning preview plays the title swapped in instead
+        (test_playing_replace)."""
         t = self.party("Used to Love", "Other", "Stuck on You")
-        t._play_cb = mock.Mock()
-        t._current_play_row = self.row_of(t, "Stuck on You")
+        t.play_cb = mock.Mock()
+        t.current_play_row = self.row_of(t, "Stuck on You")
         self.answer(t, "swap")
-        self.drop(t, "Stuck on You", gap=self.first_gap(t))
-        t._play_cb.assert_not_called()
-        self.assertEqual(t._current_play_row, self.row_of(t, "Stuck on You"))
+        with mock.patch.object(PlaylistTable, "pauses_on_stop", return_value=True), \
+                mock.patch.object(PlaylistTable, "sync_play_glyph"):
+            self.drop(t, "Stuck on You", gap=self.first_gap(t))
+        t.play_cb.assert_not_called()
+        self.assertEqual(t.current_play_row, self.row_of(t, "Stuck on You"))
 
     def test_the_source_list_keeps_the_title_and_asks_nothing_more(self):
         """The list that was dragged from took no part in this: the title only
         changed place in the list it was dropped on."""
         src = self.party("Stuck on You", running_order=True)
-        src._drag_src_rows = [self.row_of(src, "Stuck on You")]
+        src.drag_src_rows = [self.row_of(src, "Stuck on You")]
         t = self.party("Used to Love", "Other", "Stuck on You")
         t._confirm_remove_already_planned = mock.Mock(return_value=True)
         self.answer(t, "swap")
@@ -249,10 +254,25 @@ class ShiftDropTest(_Base):
         """Taking it out would stop the music, and a replace never cuts the
         floor (see test_playing_replace)."""
         t = self.party("Used to Love", "Stuck on You")
-        t._current_play_row = self.row_of(t, "Used to Love")
+        t.current_play_row = self.row_of(t, "Used to Love")
         ask = self.answer(t, "")
-        self.drop(t, "Stuck on You", row=t._current_play_row, mods=self.SHIFT)
+        self.drop(t, "Stuck on You", row=t.current_play_row, mods=self.SHIFT)
         self.assertEqual(self.choices(ask), ["swap"])
+
+    def test_a_title_that_started_running_while_asked_is_not_overwritten(self):
+        """The box does not block: the music goes on, and by the time Replace is
+        clicked the title it would throw out may be the one playing."""
+        t = self.party("Used to Love", "Other", "Stuck on You", running_order=True)
+        later = []
+        t._ask_held_drop = lambda _t, _l, choices, done: later.append((choices, done))
+        target = self.row_of(t, "Used to Love")
+        self.drop(t, "Stuck on You", row=target, mods=self.SHIFT)
+        choices, done = later[0]
+        self.assertIn("replace", choices)
+        t.current_play_row = target        # the floor moved on meanwhile
+        done("replace")
+        app.processEvents()
+        self.assertIn("Used to Love", self.titles(t))
 
 
 class SlotDropTest(_Base):
@@ -269,8 +289,8 @@ class SlotDropTest(_Base):
         self.answer(t, "replace")
         self.drop(t, "LW 1", row=self.row_of(t, "LW 2"))
         self.assertEqual(self.titles(t), ["TG 1", "LW 1", "TG 2"])
-        self.assertEqual(t._playlist["Finale"][0][0].title, "LW 1")
-        self.assertIsNone(t._playlist["Vorrunde"][0][0])
+        self.assertEqual(t.playlist["Finale"][0][0].title, "LW 1")
+        self.assertIsNone(t.playlist["Vorrunde"][0][0])
 
     def test_a_refused_move_loses_no_title(self):
         """A slot only holds its own dance: the swap says so and stays put, and
@@ -285,12 +305,12 @@ class SlotDropTest(_Base):
     def test_an_empty_slot_offers_the_move_alone(self):
         t = self.deck()
         target = self.row_of(t, "LW 2")
-        t._clear_slots_at({target})
+        t.clear_slots_at({target})
         ask = self.answer(t, "move")
         self.drop(t, "LW 1", row=target)
         self.assertEqual(self.choices(ask), ["move"])
-        self.assertEqual(t._playlist["Finale"][0][0].title, "LW 1")
-        self.assertIsNone(t._playlist["Vorrunde"][0][0])
+        self.assertEqual(t.playlist["Finale"][0][0].title, "LW 1")
+        self.assertIsNone(t.playlist["Vorrunde"][0][0])
 
     def test_do_nothing_leaves_the_grid(self):
         t = self.deck()
@@ -303,8 +323,8 @@ class SlotDropTest(_Base):
         t = self.deck()
         ask = self.answer(t, "swap")
         target = self.row_of(t, "LW 2")
-        t._clear_slots_at({target})
-        path = t._row_meta[self.row_of(t, "LW 1")].entry.path
+        t.clear_slots_at({target})
+        path = t.row_meta[self.row_of(t, "LW 1")].entry.path
         self.assertEqual(t._fill_empty_slots_with([path], 0), [])
         ask.assert_not_called()
         self.information.assert_called_once()
@@ -313,10 +333,10 @@ class SlotDropTest(_Base):
 class DynamicDropTest(_Base):
 
     def dropped(self, t, title, row, replace=False):
-        held = t._row_meta[self.row_of(t, title)].entry
+        held = t.row_meta[self.row_of(t, title)].entry
         t._collect_drop_entries = lambda _e: [copy.copy(held)]
         settled = t._dynamic_drop(_Ev(), row, replace=replace)
-        _app.processEvents()
+        app.processEvents()
         return settled
 
     def test_a_ctrl_drop_asks_instead_of_refusing(self):
@@ -324,21 +344,44 @@ class DynamicDropTest(_Base):
         ask = self.answer(t, "swap")
         self.dropped(t, "LW 1", self.row_of(t, "LW 2"), replace=True)
         ask.assert_called_once()
-        self.assertEqual(t._playlist["Finale"][0][0].title, "LW 1")
-        self.assertEqual(t._playlist["Vorrunde"][0][0].title, "LW 2")
+        self.assertEqual(t.playlist["Finale"][0][0].title, "LW 1")
+        self.assertEqual(t.playlist["Vorrunde"][0][0].title, "LW 2")
 
     def test_a_plain_drop_on_a_filled_slot_asks_too(self):
         t = self.deck(dynamic=True)
         ask = self.answer(t, "replace")
         self.dropped(t, "LW 1", self.row_of(t, "LW 2"))
         ask.assert_called_once()
-        self.assertEqual(t._playlist["Finale"][0][0].title, "LW 1")
-        self.assertIsNone(t._playlist["Vorrunde"][0][0])
+        self.assertEqual(t.playlist["Finale"][0][0].title, "LW 1")
+        self.assertIsNone(t.playlist["Vorrunde"][0][0])
 
     def test_the_source_stays_out_of_it(self):
         t = self.deck(dynamic=True)
         self.answer(t, "")
         self.assertTrue(self.dropped(t, "LW 1", self.row_of(t, "LW 2")))
+
+    def test_a_wish_moved_onto_the_deck_is_one_saved_state(self):
+        """Every change report snapshots the whole desk for ↶ Undo: one given
+        halfway through the move would hold the wish in both lists."""
+        t = self.deck(dynamic=True)
+        src = self.table()
+        wish = _e("LW 9")
+        src.load_wishlist([wish, _e("Keeps")], play_cb=None, suggester=None)
+        src.drag_src_rows = [0]
+        seen = []
+
+        def changed():
+            seen.append((tuple(self.titles(t)), tuple(self.titles(src))))
+
+        t.set_change_callback(changed)
+        src.set_change_callback(changed)
+        t._collect_drop_entries = lambda _e: [copy.copy(wish)]
+        t._can_dynamic_drop = lambda _e: True
+        t._dynamic_drop_row = lambda _e: -1
+        t._drop_dynamic(_Ev(source=src))
+        app.processEvents()
+        self.assertIn("LW 9", self.titles(t))
+        self.assertEqual({s[1] for s in seen}, {("Keeps",)})
 
 
 class AddItHereTooTest(_Base):
@@ -347,12 +390,12 @@ class AddItHereTooTest(_Base):
 
     def playing(self, *titles):
         t = self.party(*titles)
-        t._play_hl_enabled = True
+        t.play_hl_enabled = True
         return t
 
     def source(self, title):
         src = self.party(title, "Keeps")
-        src._drag_src_rows = [self.row_of(src, title)]
+        src.drag_src_rows = [self.row_of(src, title)]
         return src
 
     def test_playing_mode_offers_it(self):
@@ -379,51 +422,67 @@ class AddItHereTooTest(_Base):
         t = self.playing("Used to Love", "Stuck on You")
         self.answer(t, "add")
         self.drop(t, "Stuck on You", gap=self.row_of(t, "Used to Love"))
-        rows = t._row_meta.song_rows()
-        self.assertIsNot(t._row_meta[rows[0]].entry, t._row_meta[rows[2]].entry)
+        rows = t.row_meta.song_rows()
+        self.assertIsNot(t.row_meta[rows[0]].entry, t.row_meta[rows[2]].entry)
 
     def test_the_new_one_is_selected(self):
         t = self.playing("Used to Love", "Stuck on You")
         self.answer(t, "add")
         self.drop(t, "Stuck on You", gap=self.row_of(t, "Used to Love"))
         self.assertEqual([i.row() for i in t.selectionModel().selectedRows()],
-                         [t._row_meta.song_rows()[0]])
+                         [t.row_meta.song_rows()[0]])
 
     def test_the_running_title_stays_marked(self):
         t = self.playing("Used to Love", "Stuck on You")
         running = self.row_of(t, "Stuck on You")
-        t._current_play_row = running
-        held = t._row_meta[running].entry
+        t.current_play_row = running
+        held = t.row_meta[running].entry
         self.answer(t, "add")
         self.drop(t, "Stuck on You", gap=self.row_of(t, "Used to Love"))
-        self.assertIs(t._row_meta[t._current_play_row].entry, held)
-        self.assertEqual(t._current_play_row, t._row_meta.song_rows()[2])
+        self.assertIs(t.row_meta[t.current_play_row].entry, held)
+        self.assertEqual(t.current_play_row, t.row_meta.song_rows()[2])
 
     def test_a_played_title_comes_back_grey(self):
         """Report it: grey only colours, the new row still plays when it's up."""
         t = self.playing("Used to Love", "Stuck on You")
-        t._played_paths.add(str(_DIR / "Stuck on You.mp3"))
+        t.played_paths.add(str(DIR / "Stuck on You.mp3"))
         self.answer(t, "add")
         self.drop(t, "Stuck on You", gap=self.row_of(t, "Used to Love"))
-        new_row = t._row_meta.song_rows()[0]
-        self.assertTrue(any(r == new_row for r, _c in t._played_saved))
+        new_row = t.row_meta.song_rows()[0]
+        self.assertTrue(any(r == new_row for r, _c in t.played_saved))
 
     def test_a_wish_leaves_the_wishlist_without_a_second_question(self):
         t = self.playing("Used to Love", "Stuck on You")
         src = self.table()
         wish = _e("Stuck on You")
         src.load_wishlist([wish], play_cb=None, suggester=None)
-        src._drag_src_rows = [src._row_meta.song_rows()[0]]
+        src.drag_src_rows = [src.row_meta.song_rows()[0]]
         self.answer(t, "add")
         self.drop(t, "Stuck on You", gap=self.row_of(t, "Used to Love"), source=src)
         self.question.assert_not_called()
         self.assertEqual(self.titles(src), [])
 
+    def test_a_wish_leaves_the_wishlist_when_answered_after_the_drag(self):
+        """The box does not block: it is answered once the drag is over and the
+        source has forgotten which rows were dragged."""
+        t = self.playing("Used to Love", "Stuck on You")
+        src = self.table()
+        src.load_wishlist([_e("Other wish"), _e("Stuck on You")], play_cb=None,
+                          suggester=None)
+        src.drag_src_rows = [self.row_of(src, "Stuck on You")]
+        later = []
+        t._ask_held_drop = lambda _t, _l, _c, done: later.append(done)
+        self.drop(t, "Stuck on You", gap=self.row_of(t, "Used to Love"), source=src)
+        src.drag_src_rows = []             # drag.exec() returned
+        later[0]("add")
+        app.processEvents()
+        self.assertEqual(self.titles(src), ["Other wish"])
+
     def test_a_ctrl_drop_is_a_copy_as_ever(self):
         t = self.playing("Used to Love", "Stuck on You")
         src = self.table()
         src.load_wishlist([_e("Stuck on You")], play_cb=None, suggester=None)
-        src._drag_src_rows = [src._row_meta.song_rows()[0]]
+        src.drag_src_rows = [src.row_meta.song_rows()[0]]
         self.answer(t, "add")
         self.drop(t, "Stuck on You", gap=self.row_of(t, "Used to Love"), source=src,
                   mods=Qt.KeyboardModifier.ControlModifier)
@@ -449,41 +508,41 @@ class SwapFlashTest(_Base):
 
     def test_a_swap_flashes_both_rows_and_paints_them_back(self):
         t = self.party("Used to Love", "Stuck on You")
-        a, c = t._row_meta.song_rows()[:2]
+        a, c = t.row_meta.song_rows()[:2]
         base = t.item(a, 0).background().color()
         t._swap_song_rows(a, c)
-        self.assertIsNotNone(t._pulse)
-        self.assertEqual(sorted(t._pulse[1]), sorted([a, c]))
-        t._pulse[0].setCurrentTime(300)
-        _app.processEvents()
+        self.assertIsNotNone(t.pulse)
+        self.assertEqual(sorted(t.pulse[1]), sorted([a, c]))
+        t.pulse[0].setCurrentTime(300)
+        app.processEvents()
         self.assertNotEqual(t.item(a, 0).background().color(), base)
         t._end_pulse()
-        self.assertIsNone(t._pulse)
-        self.assertEqual(t.item(a, 0).background().color(), t._row_base_bg(a, t._row_meta.at(a)))
+        self.assertIsNone(t.pulse)
+        self.assertEqual(t.item(a, 0).background().color(), t._row_base_bg(a, t.row_meta.at(a)))
 
 
     def _flashed_titles(self, t):
-        self.assertIsNotNone(t._pulse)
-        return [getattr(t._row_meta.at(r).entry, "title", None) for r in sorted(t._pulse[1])]
+        self.assertIsNotNone(t.pulse)
+        return [getattr(t.row_meta.at(r).entry, "title", None) for r in sorted(t.pulse[1])]
 
     def test_a_replace_into_a_gap_flashes_landing_and_old_place(self):
         t = self.party("Used to Love", "Other", "Stuck on You")
         old = self.row_of(t, "Stuck on You")
         self.answer(t, "replace")
-        self.drop(t, "Stuck on You", gap=t._row_meta.song_rows()[0])
-        _app.processEvents()
+        self.drop(t, "Stuck on You", gap=t.row_meta.song_rows()[0])
+        app.processEvents()
         # the landing row AND the place it came from, so the eye sees both
-        self.assertIn(old, t._pulse[1])
+        self.assertIn(old, t.pulse[1])
         self.assertIn("Stuck on You", self._flashed_titles(t))
-        self.assertEqual(len(t._pulse[1]), 2)
+        self.assertEqual(len(t.pulse[1]), 2)
 
     def test_a_replace_onto_a_slot_flashes_landing_and_old_place(self):
         t = self.deck()
         self.answer(t, "replace")
         old = self.row_of(t, "LW 1")
         self.drop(t, "LW 1", row=self.row_of(t, "LW 2"))
-        _app.processEvents()
-        self.assertIn(old, t._pulse[1])
+        app.processEvents()
+        self.assertIn(old, t.pulse[1])
         self.assertIn("LW 1", self._flashed_titles(t))
         t._end_pulse()
 
@@ -495,14 +554,14 @@ class RealDialogTest(_Base):
         got, seen = [], {}
         t = self.party("Used to Love")
         t._ask_held_drop(title, lines, choices, got.append)
-        box = t._held_box
+        box = t.held_box
         seen["buttons"] = [b.text() for b in box.buttons()]
         seen["text"] = box.text() + "\n" + box.informativeText()
         seen["default"] = box.defaultButton().text()
         seen["modal"] = box.isModal()
         seen["tips"] = {b.text(): b.toolTip() for b in box.buttons()}
         go(box)
-        _app.processEvents()
+        app.processEvents()
         return (got[0] if got else None), seen
 
     @staticmethod

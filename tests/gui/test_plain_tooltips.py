@@ -20,19 +20,19 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 from PySide6.QtGui import QColor, QImage
 from PySide6.QtWidgets import QApplication, QLabel
 
-from dancesport_planner import RoundConfig
-from gui.library_browser import LIB_COL_COMMENT, LIB_COL_CUSTOM, LIB_COL_FILE, LibraryBrowser
+from gui.library_browser import LibraryBrowser
+from gui.library_columns import LIB_COL_COMMENT, LIB_COL_CUSTOM, LIB_COL_FILE
 from gui.table.playlist_table import PlaylistTable
-from planner.models import MusicEntry
+from planner.models import MusicEntry, RoundConfig
 from tests.qt_test_support import reap_widget
 
-_app = QApplication.instance() or QApplication([])
+app = QApplication.instance() or QApplication([])
 
-_TMP = tempfile.mkdtemp(prefix="dp_plain_tips_png_")
-PNG = os.path.join(_TMP, "probe.png").replace("\\", "/")
-_img = QImage(300, 400, QImage.Format.Format_RGB32)
-_img.fill(QColor("red"))
-_img.save(PNG)
+TMP = tempfile.mkdtemp(prefix="dp_plain_tips_png_")
+PNG = os.path.join(TMP, "probe.png").replace("\\", "/")
+img = QImage(300, 400, QImage.Format.Format_RGB32)
+img.fill(QColor("red"))
+img.save(PNG)
 
 BAIT = f'Cha Cha <img src="{PNG}"> (Remix)'
 
@@ -68,7 +68,7 @@ class DeckTooltipTest(unittest.TestCase):
                    [RoundConfig(name="Final", heats=1, tier="final")], "S",
                    play_cb=lambda *_: None, suggester=None,
                    use_timbre=False, style="Standard")
-        row = next(r for r, m in enumerate(table._row_meta) if m and m.entry is entry)
+        row = next(r for r, m in enumerate(table.row_meta) if m and m.entry is entry)
         checked = 0
         for col in range(table.columnCount()):
             item = table.item(row, col)
@@ -87,7 +87,7 @@ class LibraryTooltipTest(unittest.TestCase):
         pane.set_entries([_entry()])
         for col in (LIB_COL_COMMENT, LIB_COL_CUSTOM, LIB_COL_FILE):
             with self.subTest(col=col):
-                tip = pane.cell_tooltip(0, col)
+                tip = pane._cell_tooltip(0, col)
                 self.assertTrue(tip)
                 self.assertLess(shown_height(tip), 200)
 

@@ -10,6 +10,7 @@ guessed, a path is only rewritten to a file that exists.
 """
 
 import logging
+import os
 import re
 import sys
 from pathlib import Path
@@ -20,7 +21,11 @@ log = logging.getLogger("dancesport.paths")
 
 # `F:\…`, `C:/…` — a volume of the machine that wrote the path, and never a
 # folder to look for anywhere else.
-_DRIVE_RE = re.compile(r"^[A-Za-z]:$")
+DRIVE_RE = re.compile(r"^[A-Za-z]:$")
+
+# The " (2)" the 📦 venue pack adds to a second file of the same folder and
+# name (planner.event.venue_pack._arcname), just before the extension.
+PACK_COPY_NUMBER = re.compile(r" \(\d+\)(?=\.[^.]+$)")
 
 
 def foreign_parts(path) -> tuple[str, ...]:
@@ -34,7 +39,7 @@ def foreign_parts(path) -> tuple[str, ...]:
     of the other machine, so the part worth matching starts behind it."""
     text = str(path).strip().strip('"')
     parts = [p for p in re.split(r"[\\/]+", text) if p not in ("", ".")]
-    if parts and _DRIVE_RE.match(parts[0]):
+    if parts and DRIVE_RE.match(parts[0]):
         parts = parts[1:]
     return tuple(parts)
 
@@ -160,22 +165,22 @@ def is_own_share(path, settings) -> bool:
     return False
 
 
-_own_shares: dict = {}
+own_shares: dict = {}
 
 
 def set_own_shares(settings) -> None:
     """Remember which network folders the user configured themself, for the
     callers that have no settings at hand (the audio probes, the playlist
     reader). Called wherever the settings are loaded or replaced."""
-    global _own_shares
+    global own_shares
     settings = settings or {}
-    _own_shares = {key: settings.get(key) for key in
+    own_shares = {key: settings.get(key) for key in
                    ("library_dir", "global_dir", "reference_path", "remap_paths")}
 
 
 def is_foreign_network(path) -> bool:
     """A network path that is NOT under a share the user configured."""
-    return is_network_path(path) and not is_own_share(path, _own_shares)
+    return is_network_path(path) and not is_own_share(path, own_shares)
 
 
 def is_probeable(path) -> bool:
@@ -197,17 +202,57 @@ class PathRemapper:
 
     def __init__(self, roots):
         self.roots = [Path(r) for r in parse_remap_paths(list(roots or []))]
+        # root → {lowercase filename: files of that name}, walked on first need
+        self.names: dict[Path, dict[str, list[Path]]] = {}
 
     def __bool__(self) -> bool:
         return bool(self.roots)
 
     def remap(self, broken) -> Path | None:
-        """The real file behind `broken`, or None when no root holds it."""
+        """The real file behind `broken`, or None when no root holds it.
+
+        A folder chain that lines up beats a bare filename, in any root."""
         for root in self.roots:
             hit = self._under(broken, root)
             if hit is not None:
                 return hit
+        for root in self.roots:
+            hit = self._by_name(broken, root)
+            if hit is not None:
+                return hit
         return None
+
+    def _by_name(self, broken, root: Path) -> Path | None:
+        """The one file under `root` named like `broken`, wherever it sits.
+
+        For a path that lost folders on the way: the 📦 venue pack keeps only a
+        track's own folder, so the Mac names `~/vlt/x.mp3` for what is
+        `tanzcds\\lateincd\\vlt\\x.mp3` here, and no tail of it joins onto the
+        root. Two files of that name are told apart by the folder the path
+        still names; otherwise there is no answer, never a guess. A name the
+        pack numbered to keep two of them apart (`x (2).mp3`) is tried
+        without the number once the name as it is finds nothing. The home
+        folder (a Mac's fallback root) is not walked: all of it for one name
+        would stall an import."""
+        parts = foreign_parts(broken)
+        if not parts or root == Path.home():
+            return None
+        index = self._name_index(root)
+        name = parts[-1].lower()
+        cands = index.get(name) or index.get(PACK_COPY_NUMBER.sub("", name), [])
+        if len(cands) > 1 and len(parts) > 1:
+            cands = [c for c in cands if c.parent.name.lower() == parts[-2].lower()]
+        return cands[0] if len(cands) == 1 else None
+
+    def _name_index(self, root: Path) -> dict[str, list[Path]]:
+        """Every file under `root` by its lowercase name, walked once per root."""
+        if root not in self.names:
+            index: dict[str, list[Path]] = {}
+            for folder, _, files in os.walk(root):
+                for name in files:
+                    index.setdefault(name.lower(), []).append(Path(folder, name))
+            self.names[root] = index
+        return self.names[root]
 
     @staticmethod
     def _under(broken, root: Path) -> Path | None:

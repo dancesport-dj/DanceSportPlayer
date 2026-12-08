@@ -48,14 +48,14 @@ from planner.playing import equalizer as eqs
 from player.audio import pair_route, stretch_engines, stretch_ffmpeg, stretch_signalsmith
 from player.widgets.player import BigPlayerWidget
 from shared.audio.playback import audible_played_secs, tempo_shift_secs
-from tests.player.audio.test_pair_route import _PIECE, _RouteCase
+from tests.player.audio.test_pair_route import PIECE, _RouteCase
 from tests.player.test_audio_idle import _Desk
 from tests.qt_test_support import reap_widget
 
-_RATE = 48000
-_AMP = 0.3
+RATE = 48000
+AMP = 0.3
 # The fader's range (±16 %) and two steps inside it.
-_FADER = (0.84, 0.92, 1.08, 1.16)
+FADER = (0.84, 0.92, 1.08, 1.16)
 
 
 def _engines() -> list[str]:
@@ -69,15 +69,15 @@ def _engines() -> list[str]:
 
 
 def _tone(seconds: float, freq: float = 440.0) -> np.ndarray:
-    t = np.arange(int(_RATE * seconds)) / _RATE
-    mono = (_AMP * np.sin(2 * np.pi * freq * t)).astype(np.float32)
+    t = np.arange(int(RATE * seconds)) / RATE
+    mono = (AMP * np.sin(2 * np.pi * freq * t)).astype(np.float32)
     return np.column_stack([mono, mono])
 
 
 def _beats(seconds: float, period: float = 0.5, on: float = 0.2) -> np.ndarray:
     """A 440 Hz beep every `period` seconds: a beat at 120 per minute."""
     frames = _tone(seconds)
-    t = np.arange(len(frames)) / _RATE
+    t = np.arange(len(frames)) / RATE
     frames[(t % period) >= on] = 0
     return frames
 
@@ -88,7 +88,7 @@ def _stream(engine: str, frames: np.ndarray, rates: list[float],
     pieces Qt hands over (~26 ms). `rates`: the tempo for each equal part of
     the title (one entry: the whole title at that tempo). `real_time`: the
     pieces come as fast as Qt hands them over at that tempo."""
-    stretch = stretch_engines.make(_RATE, engine)
+    stretch = stretch_engines.make(RATE, engine)
     try:
         stretch.set_rate(rates[0])
         if hasattr(stretch, "ready"):
@@ -96,12 +96,12 @@ def _stream(engine: str, frames: np.ndarray, rates: list[float],
         part = -(-len(frames) // len(rates))
         out = []
         due = time.perf_counter()
-        for i in range(0, len(frames), _PIECE):
+        for i in range(0, len(frames), PIECE):
             rate = rates[min(i // part, len(rates) - 1)]
             stretch.set_rate(rate)
-            out.append(stretch.process(frames[i:i + _PIECE]))
+            out.append(stretch.process(frames[i:i + PIECE]))
             if real_time:
-                due += _PIECE / _RATE / rate
+                due += PIECE / RATE / rate
                 time.sleep(max(0.0, due - time.perf_counter()))
         out.append(stretch.flush())
     finally:
@@ -112,7 +112,7 @@ def _stream(engine: str, frames: np.ndarray, rates: list[float],
 
 def _ffmpeg_rubberband(frames: np.ndarray, rate: float) -> np.ndarray:
     """The same frames through a plain `ffmpeg -af rubberband`, no app code."""
-    raw = ["-f", "f32le", "-ar", str(_RATE), "-ac", "2"]
+    raw = ["-f", "f32le", "-ar", str(RATE), "-ac", "2"]
     cmd = [stretch_ffmpeg._ffmpeg(), "-hide_banner", "-loglevel", "error",
            *raw, "-i", "pipe:0", "-af", "rubberband=tempo=%.6f" % rate, *raw, "pipe:1"]
     out = subprocess.run(cmd, input=frames.astype(np.float32).tobytes(),
@@ -128,7 +128,7 @@ def _length_at(frames: np.ndarray, rates: list[float]) -> float:
 
 def _middle(mono: np.ndarray) -> np.ndarray:
     """Without the first and last 0.3 s, where a stretch ramps in and out."""
-    edge = int(0.3 * _RATE)
+    edge = int(0.3 * RATE)
     return mono[edge:len(mono) - edge]
 
 
@@ -140,12 +140,12 @@ def _envelope(mono: np.ndarray, window: int = 240) -> np.ndarray:
 
 def _peak_hz(mono: np.ndarray) -> float:
     spectrum = np.abs(np.fft.rfft(mono * np.hanning(len(mono))))
-    return float(np.fft.rfftfreq(len(mono), 1 / _RATE)[np.argmax(spectrum)])
+    return float(np.fft.rfftfreq(len(mono), 1 / RATE)[np.argmax(spectrum)])
 
 
 def _level_db(mono: np.ndarray) -> float:
     """Against the input tone's own RMS."""
-    return float(20 * np.log10(np.sqrt((mono ** 2).mean()) / (_AMP / np.sqrt(2))))
+    return float(20 * np.log10(np.sqrt((mono ** 2).mean()) / (AMP / np.sqrt(2))))
 
 
 def _beat_ratio(mono: np.ndarray, rate: float, period: float = 0.5) -> float:
@@ -169,7 +169,7 @@ class _AppCase(unittest.TestCase):
 class EnginesTest(unittest.TestCase):
     """Every tapped engine over the fader's range, in Qt-sized pieces."""
 
-    def each(self, engines=None, rates=_FADER):
+    def each(self, engines=None, rates=FADER):
         """(engine, rate) for every engine this machine has, as subtests."""
         for engine in engines or _engines():
             for rate in rates:
@@ -201,11 +201,15 @@ class EnginesTest(unittest.TestCase):
 
     @unittest.skipUnless(stretch_ffmpeg.available(), "no ffmpeg with rubberband")
     def test_rubberband_in_the_app_sounds_as_ffmpeg_makes_it(self):
-        """The pipe, the pieces and the spare process add nothing."""
-        for rate in _FADER:
+        """The pipe, the pieces and the spare process add nothing.
+
+        Fed at the pace Qt hands the pieces over, as in the app: fed faster,
+        a healthy ffmpeg holds a send back longest, and on a loaded machine
+        past SEND_TIMEOUT_S, so Signalsmith took over and was compared."""
+        for rate in FADER:
             with self.subTest(rate=rate):
                 source = _tone(4.0)
-                ours = _stream("rubberband", source, [rate])
+                ours = _stream("rubberband", source, [rate], real_time=True)
                 theirs = _ffmpeg_rubberband(source, rate)
                 self.assertEqual(len(ours), len(theirs))
                 diff = np.sqrt(((ours - theirs) ** 2).mean() / (theirs ** 2).mean())
@@ -271,7 +275,7 @@ class EntryPointsTest(_AppCase):
         return w
 
     def rate(self, w) -> float:
-        return round(w._tempo_player.playbackRate(), 6)
+        return round(w.tempo_player.playbackRate(), 6)
 
     # ===== Acceptance criteria =====
 
@@ -283,7 +287,7 @@ class EntryPointsTest(_AppCase):
         for (takt, target), (rate, plays) in main.items():
             with self.subTest(takt=takt, target=target):
                 w = self.card()
-                w._takt = takt
+                w.takt = takt
                 got = w.set_tempo_to_target(target)
                 self.assertEqual(self.rate(w), rate)
                 self.assertAlmostEqual(got, plays, places=6)
@@ -295,9 +299,9 @@ class EntryPointsTest(_AppCase):
         for (start, pct), rate in main.items():
             with self.subTest(start=start, pct=pct):
                 w = self.card()
-                w._tempo.setValue(start)
+                w.tempo.setValue(start)
                 w.apply_tempo()
-                w.apply_takt_correction(pct)
+                w._apply_takt_correction(pct)
                 self.assertEqual(self.rate(w), rate)
 
     def test_a_controller_knob_pitches_as_on_main(self):
@@ -324,7 +328,7 @@ class EntryPointsTest(_AppCase):
 
     def test_the_reset_brings_the_title_back_to_its_own_tempo(self):
         w = self.card()
-        w._tempo.setValue(120)
+        w.tempo.setValue(120)
         w.apply_tempo()
         w.reset_tempo()
         self.assertEqual(self.rate(w), 1.0)
@@ -334,7 +338,7 @@ class EntryPointsTest(_AppCase):
         w = self.card()
         seen = []
         w.tempoChanging.connect(lambda old, new, pos: seen.append((old, new)))
-        w._tempo.setValue(80)
+        w.tempo.setValue(80)
         w.apply_tempo()
         self.assertEqual(len(seen), 1)
         self.assertAlmostEqual(seen[0][0], 1.0)
@@ -391,7 +395,7 @@ class TapsTest(_AppCase):
         cfg["on"] = eq_on
         self.desk.settings["equalizer"] = {"music": cfg}
         self.desk.device.sync_eq()
-        return self.desk.device._music_eq
+        return self.desk.device.music_eq
 
     # ===== Acceptance criteria =====
 
@@ -420,8 +424,9 @@ class RouteTest(_RouteCase):
         self.addCleanup(stretch_engines.set_engine, stretch_engines.chosen())
         super().setUp()
 
-    def check(self, choice: str, rate: float = 1.08):
-        """A 3 s tone through the route under `choice` at `rate`."""
+    def check(self, choice: str, rate: float = 1.08) -> float:
+        """A 3 s tone through the route under `choice` at `rate`: its length
+        against the length it should have at that tempo (1.0 is right)."""
         engine = self.WANT[choice]
         if engine not in _engines():
             self.skipTest(f"{engine} not on this machine")
@@ -429,28 +434,28 @@ class RouteTest(_RouteCase):
         self.route.set_device(self.card, 1)
         self.player.go(QMediaPlayer.PlaybackState.PlayingState)
         self.player.setPlaybackRate(rate)
-        pump = self.route._pump
-        if hasattr(pump._stretch, "ready"):
-            pump._stretch.ready(5.0)
+        pump = self.route.pump
+        if hasattr(pump.stretch, "ready"):
+            pump.stretch.ready(5.0)
         source = _tone(3.0)
-        out = [pump._at_tempo(source[i:i + _PIECE]) for i in range(0, len(source), _PIECE)]
-        out.append(pump._stretch.flush())
+        out = [pump._at_tempo(source[i:i + PIECE]) for i in range(0, len(source), PIECE)]
+        out.append(pump.stretch.flush())
         mono = np.vstack(out)[:, 0]
-        self.assertEqual(pump._stretch.engine, engine)
-        self.assertAlmostEqual(len(mono) / (len(source) / rate), 1.0, delta=0.01)
+        self.assertEqual(pump.stretch.engine, engine)
         if engine != "rubberband":   # see the module docstring
             self.assertAlmostEqual(_peak_hz(_middle(mono)), 440, delta=1)
+        return len(mono) / (len(source) / rate)
 
     # ===== Acceptance criteria =====
 
     def test_qt_with_the_eq_on_keeps_the_pitch_on_a_tapped_title(self):
-        self.check("qt")
+        self.assertAlmostEqual(self.check("qt"), 1.0, delta=0.01)
 
     def test_signalsmith_keeps_the_pitch_on_a_tapped_title(self):
-        self.check("signalsmith")
+        self.assertAlmostEqual(self.check("signalsmith"), 1.0, delta=0.01)
 
     def test_rubberband_plays_a_tapped_title_at_its_tempo(self):
-        self.check("rubberband")
+        self.assertAlmostEqual(self.check("rubberband"), 1.0, delta=0.01)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,334 @@
+"""⏭ What plays next when a title ends: the next title of the list (or the
+list again when it loops), the pause armed into it, the ▶ next-up line, and
+the 🌙 closing song after a planned stop.
+
+Split off player.window.main_player as a MainWindow mixin;
+PlayerControlMixin inherits it, so MainWindow keeps importing that one name.
+"""
+import logging
+import time
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from PySide6.QtCore import Qt
+from PySide6.QtGui import (
+    QColor,
+)
+from PySide6.QtWidgets import QApplication
+
+from planner import i18n, terms
+from planner.music.paths import resolve_file
+from planner.terms import dance_name
+from player.window.main_pause import live_target
+from shared.columns import (
+    COL_TITLE,
+)
+
+# The desk's table, named in annotations only: the evening is handed one
+# and never builds one, so it must not import the desk at runtime.
+if TYPE_CHECKING:
+    from gui.table.playlist_table import PlaylistTable
+
+if TYPE_CHECKING:
+    from gui.window.hosts import MainWindowHost
+else:
+    MainWindowHost = object
+
+log = logging.getLogger("dancesport.gui.player")
+
+
+class AutoAdvanceMixin(MainWindowHost):
+    """Which title follows the one that ends, and the pause into it."""
+
+    def _next_song_to_advance(self) -> tuple[PlaylistTable, int, Path] | None:
+        """(table, row, path) of the song AFTER the one currently playing, or
+        None. Must be resolved BEFORE the play buttons are reset — afterwards
+        no table remembers which row was active."""
+        for t in self._deckset.all_tables:
+            row = t.current_play_row
+            if row < 0:
+                continue
+            if self._looping():
+                m = t.row_meta.at(row)
+                if m is not None and m.entry is not None:
+                    return t, row, m.entry.path
+            nrow, npath = t.next_song_row(row, +1)
+            if nrow >= 0 and npath:
+                return t, nrow, npath
+            return self._list_starts_again(t)
+        return None
+
+    def _looping(self) -> bool:
+        """🔁 on the player card: this title starts again instead of whatever
+        would otherwise follow it."""
+        return self._big_player is not None and self._big_player.loop_mode()
+
+    def _loop_runs_full(self) -> bool:
+        """🔁 on and not answered with "play length": the title runs its file."""
+        bp = self._big_player
+        return self._looping() and bp is not None and not bp.loop_cut()
+
+    def _list_starts_again(self, t) -> tuple[PlaylistTable, int, Path] | None:
+        """The list has run out: with 🔁 on, its own first song is what comes
+        next. Off — the tournament case — nothing does.
+
+        Not `repeat_list()`: that ANDs the panel's auto-advance, and the deck
+        this list is on may have an answer of its own."""
+        if not (self.play_panel.repeat_setting_on() and self._deck_advance(t)):
+            return None
+        nrow, npath = t.next_song_row(-1, +1)
+        if nrow < 0 or not npath:
+            return None
+        return t, nrow, npath
+
+    def _refresh_next_up(self):
+        """Put what comes AFTER the running song on the big player card — and
+        warn one song early when the round ends here, instead of only flashing
+        🏁 once it is already over."""
+        if not self._big_player:
+            return
+        # ⏹ A planned stop at the end of this title is what comes next.
+        stop = self.play_panel.stop_text()
+        if stop and self.play_panel.stop_due(
+                datetime.now() + timedelta(seconds=self._music_left() or 0)):
+            self._big_player.set_next_up(i18n.t("⏹  Stops after this title"))
+            return
+        tail = f"  ·  {stop}" if stop else ""
+        # During the auto-advance pause nothing is "playing", so no table can
+        # resolve a follower — the armed advance IS the next song.
+        nxt = self._next_song_to_advance() or live_target(self._between.pending)
+        if nxt is None:
+            self._big_player.set_next_up(stop)
+            return
+        t, nrow, npath = nxt
+        if self._looping():
+            # Nothing "comes after" a looping title — it comes again.
+            self._big_player.set_next_up(f"🔁  {npath.stem}  ·  again{tail}")
+            return
+        row = t.current_play_row
+        nmeta = t.row_meta.at(nrow)
+        if t.row_meta.ends_round(row, nrow):
+            cur = t.row_meta.at(row)
+            assert cur is not None   # ends_round: the row is in the list
+            self._big_player.set_next_up(f"🏁  {terms.round_name(cur.round_name) or 'Round'} ends here")
+            return
+        code = nmeta.dance if nmeta is not None else ""
+        dance = dance_name(code, code)
+        self._big_player.set_next_up(
+            (f"⏭  {dance}  ·  {npath.stem}" if dance else f"⏭  {npath.stem}") + tail)
+
+    def _focus_next_song(self):
+        """Put the cursor on the song that comes next.
+
+        With auto-advance off nothing starts by itself, so the operator has to
+        find the next row and press play on it — the one moment they are busy
+        watching the floor. Selecting it (and scrolling it into view) means the
+        row is already under the finger, exactly as the 🏁 end-of-round case
+        does. Nothing is played; the end cues it (see _cue_next_song).
+        """
+        nxt = self._next_song_to_advance()
+        if nxt is None:
+            return
+        t, nrow, _npath = nxt
+        t.setCurrentCell(nrow, COL_TITLE)   # scrolls it into view by itself
+        self._hand_keys_to(t)
+        self._between.cue_next = nxt
+
+    def _hand_keys_to(self, table):
+        """⏎ Enter is the list's own key (Space is caught app-wide), so the row
+        put under the finger needs the keyboard too: a click on the player's
+        controls during the title took it away (Marcel, 2026-12-03). Not from
+        a field being typed into, and not while another window is in front."""
+        fw = QApplication.focusWidget()
+        if QApplication.activeWindow() is not self or (
+                fw is not None and fw.testAttribute(Qt.WidgetAttribute.WA_InputMethodEnabled)):
+            return
+        table.setFocus(Qt.FocusReason.OtherFocusReason)
+
+    def _cue_next_song(self):
+        """Load the title `_focus_next_song` picked — on the card, silent — so
+        ⏯ starts it. Called once the end has released the old title: cued
+        before that, the end would unload it again.
+
+        🌙 After a planned stop with a closing song, that song plays first;
+        the next title keeps waiting and is cued when the song ends."""
+        closing, self._between.closing = self._between.closing, None
+        if closing is not None:
+            self._playback.closing = closing
+            log.info("🌙 Closing song\n"
+                     "file: %s", closing.name)
+            self._play_or_stop(closing)
+            return
+        nxt = live_target(self._between.cue_next)
+        self._between.cue_next = None
+        if nxt is None:
+            return
+        t, nrow, npath = nxt
+        self._play_or_stop(npath, start=False)
+        t.cue_row(nrow, scroll=False)
+
+    def _queue_auto_advance(self):
+        """Arm the between-songs pause if Playing mode + auto-advance are on.
+
+        Auto-advance as the PLAYING deck has it — every list carries its own
+        answer (see `_deck_advance`)."""
+        if self._closing_on_air():
+            # 🌙 The closing song has ended: the title the stop put under the
+            # cursor is still waiting — `_cue_next_song` cues it now.
+            self._playback.closing = None
+            return
+        self._between.cue_next = None
+        if not self._is_playing_mode():
+            return
+        advancing = self._playing_advance()
+        # 🔁 holds the evening on ONE title. That is not the list walking on, so
+        # it does not wait for the switch that walks it.
+        if not self._looping() and not advancing:
+            self._focus_next_song()
+            return
+        # ⏹ The planned stop. A 🔀 crossfade has already brought the next
+        # title in: that end still counts, but it cannot stop anything.
+        crossfading = self._between.xfade.fading
+        if self.play_panel.stop_title_ended(datetime.now(), can_stop=not crossfading):
+            self._set_countdown(i18n.t("⏹  Stopped as planned"))
+            self._focus_next_song()
+            closing = self._between.closing = self._closing_song_path()
+            self.statusBar().showMessage(
+                i18n.t("⏹ Stopped as planned — 🌙 the closing song plays, then ⏯ the next title.")
+                if closing is not None else
+                i18n.t("⏹ Stopped as planned — ⏯ plays the next title."), 8000)
+            log.info("⏹ Stopped as planned\n"
+                     "closing song: %s\n"
+                     "next title cued, waiting for ⏯",
+                     closing.name if closing is not None else "none")
+            return
+        nxt = self._next_song_to_advance()
+        if nxt is None:
+            return
+        t, nrow, _npath = nxt
+        row = t.current_play_row
+        if t.row_meta.ends_round(row, nrow):
+            # 🏁 The round is over — tournament flow: the couples change,
+            # the operator starts the next round manually.
+            cur = t.row_meta.at(row)
+            assert cur is not None   # ends_round: the row is in the list
+            rn = cur.round_name or i18n.t("Round")
+            self._set_countdown(i18n.t("🏁  %s finished") % rn)
+            self.statusBar().showMessage(
+                i18n.t("🏁 %s finished — auto-advance stopped.") % rn, 8000)
+            # ⏯ on the big player picks up here with the next round.
+            self._between.round_start = nxt
+            # Point the operator at what comes next: focus + flash the
+            # following round's header and its first song row.
+            t.setCurrentCell(nrow, COL_TITLE)
+            self._hand_keys_to(t)
+            hdr = t.row_round_hdr.get(nrow, -1)   # -1 = 🚫 no-grouping view
+            flash = [hdr, nrow] if hdr >= 0 else [nrow]
+            t.flash_rows(flash, QColor(187, 222, 251))
+            return
+        if self._looping() or nrow <= row:
+            log.info("🔁 Repeat\n"
+                     "what: %s\n"
+                     "next: %s",
+                     "this title" if self._looping() else "the list from the top",
+                     Path(nxt[2]).name)
+        # Both halves, not the seconds alone: 🔁 can reach this line with ⏭
+        # auto-advance off, and the panel calls a pause impossible in that
+        # state — so a gap here would be one the app says does not exist.
+        # `pause_available()` asks the panel's switch; this deck's is what
+        # counts.
+        gap = self._engine_pause_secs() if advancing else 0
+        self._between.arm(nxt, gap, time.monotonic())
+        if self._big_player:
+            self._big_player.set_pause_active(True)   # show ⏱➕ extend
+        # ⏩ Preload: hand the next file to the backend NOW, so the end of the
+        # pause is a bare play() instead of a full open-and-probe of the file
+        # (the WMF backend takes a noticeable moment for that).
+        if self.player:
+            url = self._source_url(nxt[2])
+            if self.player.source() != url:   # 🔀 a crossfade opened it already
+                # Errors still queued for the title that just ended are not
+                # this file's (see _load_track): it would be skipped for nothing.
+                self._set_deck_source(url)
+        # …and measure its loudness in the same breath, if nobody ever did: the
+        # pause is exactly the room for that decode, so the advance itself never
+        # has to hold the next title back to get its level right.
+        self._await_loudness(Path(nxt[2]), False)
+        if getattr(self, "cart_voices", None) is not None:
+            self._start_pause_pads()   # ▶ the wall's 🎶 queue fills the pause
+            self._cart_follow_deck(None)   # 🎶 a Paso Doble next keeps the bed down
+        self._fade_timer.start()
+
+    def _fire_pending_advance(self):
+        """End the between-songs pause now and start the queued next song."""
+        if self._between.pending is None:
+            return
+        nxt = live_target(self._between.release())
+        self._set_fade_indicator(False)
+        if self._big_player:
+            self._big_player.set_pause_active(False)
+        if nxt is None:
+            # Its title was taken out of the deck during the pause — whatever
+            # sits on the old row now is not what the hall was told comes next.
+            self.statusBar().showMessage(
+                "⏹ The next title was removed during the pause — nothing "
+                "was started.", 8000)
+            return
+        t, nrow, npath = nxt
+        self._between.lead_in()
+        # ↩ The list walking on has nobody to ask where a marked title starts
+        # (a click does): from the top, as "From the beginning" would.
+        self._clear_resume(npath)
+        t.on_play_click(nrow, npath)   # handles the ▶/■ markers + playback
+        t.scroll_row_into_play_view(nrow)
+
+    def _on_player_next(self):
+        """⏭ on the big player: during a running auto-advance pause, skip the
+        rest of the pause and start the next song; the wall's 🎶 beds dip
+        under it on their own. A call still to come is kept: it starts at
+        once and the title follows it (`_skip_to_call`). Outside a pause,
+        just step the deck
+        to the next row."""
+        if self._between.pending is not None:
+            if self._skip_to_call():
+                return
+            self.announcer.stop()   # the cue was for THIS pause, which is over
+            self._fire_pending_advance()
+            return
+        if self._crossfade_skip():   # 🔀 fades into the next title instead
+            return
+        self._preview_skip(+1)
+
+    def _closing_song_path(self) -> Path | None:
+        """🌙 The closing song set on the ▶ panel, if its file is there."""
+        raw = self.play_panel.closing_song()
+        if not raw:
+            return None
+        if resolve_file(raw, self._settings) is None:
+            log.warning("🌙 Closing song not found\n"
+                        "file: %s", raw)
+            self.statusBar().showMessage(
+                i18n.t("🌙 Closing song not found: %s") % Path(raw).name, 8000)
+            return None
+        return Path(raw)
+
+    def _closing_on_air(self) -> bool:
+        """🌙 The closing song is the deck's title."""
+        c = self._playback.closing
+        return c is not None and c == self._playback.path
+
+    def _closing_tick(self) -> bool:
+        """🌙 One tick of the closing song: at the music's level, the
+        countdown running to its file's end. True while it plays — no play
+        length, no "played" mark, no stop rule applies to it."""
+        player = self.player
+        if not self._closing_on_air() or player is None:
+            return False
+        if self._mix.fade != 1.0:
+            self._mix.fade = 1.0
+            self._apply_volume()
+        left = max(0, player.duration() - player.position()) / 1000.0
+        r = int(left / max(0.01, player.playbackRate()) + 0.999)
+        self._set_countdown(f"🌙  {r // 60}:{r % 60:02d}")
+        return True

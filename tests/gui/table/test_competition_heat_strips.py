@@ -22,15 +22,15 @@ from gui.table.playlist_table import PlaylistTable
 from planner.models import MusicEntry
 from tests.qt_test_support import reap_widget
 
-_DIR = Path(tempfile.mkdtemp(prefix="dp_heatstrips_m_"))
-_DANCES = ["SA", "CC", "RB"]
+DIR = Path(tempfile.mkdtemp(prefix="dp_heatstrips_m_"))
+DANCES = ["SA", "CC", "RB"]
 
 
 def _entries(passes):
     out = []
     for p in range(passes):
-        for d in _DANCES:
-            path = _DIR / f"{d}{p}.mp3"
+        for d in DANCES:
+            path = DIR / f"{d}{p}.mp3"
             path.write_bytes(b"x")
             out.append(MusicEntry(path=path, title=f"{d}{p}", dance=d, duration=150))
     return out
@@ -55,7 +55,7 @@ class CompetitionHeatStripsTest(unittest.TestCase):
         self.addCleanup(reap_widget, win)
         t.load_warmup(_entries(4), "Competition Training Latin S", "Latin", "S",
                       True, play_cb=None, suggester=None, heat_plan=heat_plan)
-        return [name for name, _songs in t._warmup_sections(t._row_meta.entries())], t
+        return [name for name, _songs in t._warmup_sections(t.row_meta.entries())], t
 
     def test_the_passes_are_grouped_into_rounds_and_a_final(self):
         names, t = self.strips([("Runde 1", 3, 9), ("Finale", 1, 3)])

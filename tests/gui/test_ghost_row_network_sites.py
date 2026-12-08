@@ -82,7 +82,7 @@ class GhostSitesTest(unittest.TestCase):
             raw_edits=lambda e: {})
         written, stored = [], []
         host = SimpleNamespace(
-            _library=SimpleNamespace(
+            library=SimpleNamespace(
                 lib=SimpleNamespace(edit_tags=lambda es, c, ch: stored.append(ch) or []),
                 cache=object()),
             _copies_of=lambda e: [e],

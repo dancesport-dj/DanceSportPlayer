@@ -16,8 +16,8 @@ from planner import i18n
 from planner.models import MusicEntry
 from planner.playlist.checks import grid_structure_findings, track_issues
 
-_BEATS_PER_BAR = {"LW": 3, "TG": 2, "WW": 3, "SF": 4, "QS": 4}
-_TEMPO_RATIOS = (1.0, 2.0, 0.5, 3.0, 1 / 3, 4.0, 0.25, 1.5, 2 / 3)
+BEATS_PER_BAR = {"LW": 3, "TG": 2, "WW": 3, "SF": 4, "QS": 4}
+TEMPO_RATIOS = (1.0, 2.0, 0.5, 3.0, 1 / 3, 4.0, 0.25, 1.5, 2 / 3)
 
 
 def _e(dance, takt=None, measured=None, duration=0, title=None):
@@ -28,7 +28,7 @@ def _e(dance, takt=None, measured=None, duration=0, title=None):
 
 
 def _issues(e, **kw):
-    args = dict(beats_per_bar=_BEATS_PER_BAR, tempo_ratios=_TEMPO_RATIOS,
+    args = dict(beats_per_bar=BEATS_PER_BAR, tempo_ratios=TEMPO_RATIOS,
                 tempo_pct=10.0, min_secs=105, max_secs=240)
     args.update(kw)
     return track_issues(e, **args)
@@ -79,7 +79,7 @@ class GermanGridFindingsTest(unittest.TestCase):
     def test_uneven_dance_counts(self):
         pl = {"Vorrunde": [[_e("LW", 29), _e("WW", 58)],
                            [_e("LW", 29), None]]}
-        self.assertEqual(_text(grid_structure_findings(pl, ["LW", "WW"], _BEATS_PER_BAR)),
+        self.assertEqual(_text(grid_structure_findings(pl, ["LW", "WW"], BEATS_PER_BAR)),
                          ["„Vorrunde“: ungleiche Tanzanzahl — Wiener Walzer 1/2 "
                           "(fehlt in Gruppe 2)"])
 
@@ -87,13 +87,13 @@ class GermanGridFindingsTest(unittest.TestCase):
         pl = {"Vorrunde": [[_e("WW", 59)]] * 3,
               "Semi": [[_e("WW", 59)]] * 3,
               "Endrunde": [[_e("WW", 59)]] * 2}
-        self.assertEqual(_text(grid_structure_findings(pl, ["WW"], _BEATS_PER_BAR)),
+        self.assertEqual(_text(grid_structure_findings(pl, ["WW"], BEATS_PER_BAR)),
                          ["Finale „Endrunde“ hat 2 Gruppen, erwartet 1.",
                           "Semifinale „Semi“ hat 3 Gruppen, erwartet 2."])
 
     def test_heat_tempo_spread(self):
         pl = {"Vorrunde": [[_e("WW", 58, title="A")], [_e("WW", 60, title="B")]]}
-        self.assertEqual(_text(grid_structure_findings(pl, ["WW"], _BEATS_PER_BAR)),
+        self.assertEqual(_text(grid_structure_findings(pl, ["WW"], BEATS_PER_BAR)),
                          ["„Vorrunde“: Die Wiener Walzer-Gruppen weichen um 2 Takte ab "
                           "(erlaubt: 1) — Gruppe 1: T58 „A“, Gruppe 2: T60 „B“"])
 
@@ -108,7 +108,7 @@ class EnglishUnchangedTest(unittest.TestCase):
 
     def test_heat_tempo_spread(self):
         pl = {"Vorrunde": [[_e("WW", 58, title="A")], [_e("WW", 60, title="B")]]}
-        self.assertEqual(_text(grid_structure_findings(pl, ["WW"], _BEATS_PER_BAR)),
+        self.assertEqual(_text(grid_structure_findings(pl, ["WW"], BEATS_PER_BAR)),
                          ["“Vorrunde”: Wiener Walzer heats differ by 2 takte (allowed: 1) — "
                           "heat 1: T58 “A”, heat 2: T60 “B”"])
 

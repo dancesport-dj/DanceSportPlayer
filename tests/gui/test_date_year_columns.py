@@ -12,15 +12,10 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 
 from PySide6.QtWidgets import QApplication
 
-from gui.library_browser import (
-    LIB_COL_ADDED,
-    LIB_COL_CREATED,
-    LIB_COL_MODIFIED,
-    LIB_COL_YEAR,
-    LibraryBrowser,
-)
+from gui.library_browser import LibraryBrowser
+from gui.library_columns import LIB_COL_ADDED, LIB_COL_CREATED, LIB_COL_MODIFIED, LIB_COL_YEAR
 from planner.models import MusicEntry
-from planner.music.library import library_mp3s, listed_mtimes
+from planner.music.library import listed_times, walk_library
 from tests.qt_test_support import reap_widget
 
 
@@ -48,7 +43,7 @@ class DateYearColumnsTest(unittest.TestCase):
     def test_they_come_last_and_start_hidden(self):
         lb = self.browser(MusicEntry(path=Path("a.mp3"), title="a"))
         self.assertEqual((LIB_COL_CREATED, LIB_COL_MODIFIED, LIB_COL_YEAR), (16, 17, 18))  # pinned: saved layouts index by number
-        self.assertEqual(lb._table.columnCount(), 19)
+        self.assertEqual(lb.table.columnCount(), 20)   # 🧒 Kids came after them
         for c in (LIB_COL_MODIFIED, LIB_COL_YEAR):
             self.assertIn(c, lb.hidden_columns())
 
@@ -58,7 +53,7 @@ class DateYearColumnsTest(unittest.TestCase):
         lb = self.browser(MusicEntry(path=Path("a.mp3"), title="a", year=1998,
                                      created=created, modified=modified,
                                      added=created + 86400))
-        t = lb._table
+        t = lb.table
         self.assertEqual(t.item(0, LIB_COL_CREATED).text(), "2025-03-04 17:30")
         self.assertEqual(t.item(0, LIB_COL_ADDED).text(), "2025-03-05 17:30")
         self.assertEqual(t.item(0, LIB_COL_MODIFIED).text(), "2026-01-02 09:05")
@@ -69,7 +64,7 @@ class DateYearColumnsTest(unittest.TestCase):
         lb = self.browser(MusicEntry(path=Path("a.mp3"), title="a", created=created,
                                      modified=created, added=created))
         lb.set_date_only(True)
-        t = lb._table
+        t = lb.table
         for c in (LIB_COL_ADDED, LIB_COL_CREATED, LIB_COL_MODIFIED):
             self.assertEqual(t.item(0, c).text(), "2025-03-04")
         lb.set_date_only(False)
@@ -84,7 +79,7 @@ class DateYearColumnsTest(unittest.TestCase):
         self.assertEqual(len(act), 1)
         act[0].trigger()
         self.assertEqual(seen, [True])
-        self.assertTrue(lb.date_only())
+        self.assertTrue(lb._date_only)
 
     def test_a_new_fill_keeps_date_only(self):
         created = datetime(2025, 3, 4, 17, 30).timestamp()
@@ -92,12 +87,12 @@ class DateYearColumnsTest(unittest.TestCase):
         lb.set_date_only(True)
         lb.set_entries([MusicEntry(path=Path("b.mp3"), title="b", created=created)])
         self.app.processEvents()
-        self.assertEqual(lb._table.item(0, LIB_COL_CREATED).text(), "2025-03-04")
+        self.assertEqual(lb.table.item(0, LIB_COL_CREATED).text(), "2025-03-04")
 
     def test_unknown_values_are_blank(self):
         lb = self.browser(MusicEntry(path=Path("a.mp3"), title="a"))
         for c in (LIB_COL_CREATED, LIB_COL_MODIFIED, LIB_COL_YEAR):
-            self.assertEqual(lb._table.item(0, c).text(), "")
+            self.assertEqual(lb.table.item(0, c).text(), "")
 
     def test_the_listing_hands_over_the_creation_time(self):
         # The whole-library view lists folders instead of walking, and used to
@@ -105,8 +100,7 @@ class DateYearColumnsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             f = Path(d) / "x.mp3"
             f.write_bytes(b"")
-            created = {}
-            listed_mtimes([d], created)
+            _mtimes, created = listed_times([d])
             self.assertGreater(created[str(f)], 0)
 
     def test_the_walk_hands_over_the_mtime(self):
@@ -114,9 +108,7 @@ class DateYearColumnsTest(unittest.TestCase):
             f = Path(d) / "x.mp3"
             f.write_bytes(b"")
             os.utime(f, (1_700_000_000, 1_700_000_000))
-            mtimes = {}
-            library_mp3s(Path(d), mtimes)
-            self.assertEqual(mtimes[str(f)], 1_700_000_000)
+            self.assertEqual(walk_library(Path(d)).mtimes[str(f)], 1_700_000_000)
 
 
 if __name__ == "__main__":

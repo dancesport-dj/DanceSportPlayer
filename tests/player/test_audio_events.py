@@ -25,20 +25,20 @@ from PySide6.QtWidgets import QApplication, QDialog, QPushButton
 from gui.window import main_global
 from tests.qt_test_support import reap_widget, stub_window_startup
 
-_MAYA = "MAYA44USB Ch12 (3- ESI Audio Device (WDM) - MAYA44USB)"
+MAYA = "MAYA44USB Ch12 (3- ESI Audio Device (WDM) - MAYA44USB)"
 
 
 class _Dialog:
     """⚙ Settings, answered with OK and the settings it was opened with."""
 
     def __init__(self, settings, parent, **_kw):
-        self._given = dict(settings)
+        self.given = dict(settings)
 
     def exec(self):
         return QDialog.DialogCode.Accepted
 
     def values(self):
-        return dict(self._given)
+        return dict(self.given)
 
     def running_look_touched(self):
         return False
@@ -57,39 +57,39 @@ class AudioEventsTest(unittest.TestCase):
 
     def setUp(self):
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()
+        self.win.loading_dlg.accept()
         self.addCleanup(reap_widget, self.win)
-        self.device = self.win._audio_device
-        if self.win._player is None:
+        self.device = self.win.audio_device
+        if self.win.player is None:
             self.skipTest("no Qt Multimedia")
 
     def _clock_reset(self):
         self.device.idle_since = None
-        self.device._idle_timer.stop()
+        self.device.idle_timer.stop()
 
     @unittest.skipUnless(sys.platform == "win32", "the signal was measured on Windows")
     def test_no_two_second_poll_on_windows(self):
-        self.assertIsNone(getattr(self.win, "_device_watch", None))
+        self.assertIsNone(getattr(self.win, "device_watch", None))
 
     def test_the_first_silence_after_the_start_counts(self):
         self.app.processEvents()
         self.assertIsNotNone(self.device.idle_since)
-        self.assertTrue(self.device._idle_timer.isActive())
+        self.assertTrue(self.device.idle_timer.isActive())
 
     def test_a_pad_falling_silent_starts_the_clock(self):
-        if self.win._cart_voices is None:
+        if self.win.cart_voices is None:
             self.skipTest("no cartwall pool")
         self._clock_reset()
-        self.win._cart_voices.activeChanged.emit(0)
-        self.assertTrue(self.device._idle_timer.isActive())
+        self.win.cart_voices.activeChanged.emit(0)
+        self.assertTrue(self.device.idle_timer.isActive())
 
     def test_an_announcement_ending_starts_the_clock(self):
         self._clock_reset()
         self.win._on_announcer_speaking(False)
-        self.assertTrue(self.device._idle_timer.isActive())
+        self.assertTrue(self.device.idle_timer.isActive())
 
     def test_a_card_plugged_in_while_muted_is_muted_too(self):
-        with (mock.patch.object(self.device._system_sounds, "active", True),
+        with (mock.patch.object(self.device.system_sounds, "active", True),
               mock.patch.object(self.device, "hold_system_sounds") as hold):
             self.device.on_outputs_changed()
         hold.assert_called_once_with(True)
@@ -104,15 +104,15 @@ class AudioEventsTest(unittest.TestCase):
         applied on OK instead of on the next tick."""
         self._clock_reset()
         for name, value in (("SettingsDialog", _Dialog),
-                            ("save_settings", lambda s, **_: None)):
+                            ("save_settings_now", lambda s, **_: None)):
             patch = mock.patch.object(main_global, name, value)
             patch.start()
             self.addCleanup(patch.stop)
-        with mock.patch.object(self.device, "music_card", return_value=_MAYA):
+        with mock.patch.object(self.device, "music_card", return_value=MAYA):
             self.win._open_settings()
         badge = self.win.statusBar().findChild(QPushButton, "soundBadge")
         self.assertFalse(badge.isHidden())
-        self.assertTrue(self.device._idle_timer.isActive())
+        self.assertTrue(self.device.idle_timer.isActive())
 
 
 if __name__ == "__main__":

@@ -23,17 +23,18 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QApplication, QWidget
 
 from gui.table.playlist_table import PlaylistTable
+from gui.table.table_find import C_FIND_BG
 from planner.models import MusicEntry
-from shared.columns import _COL_TITLE
+from shared.columns import COL_TITLE
 from tests.qt_test_support import reap_widget
 
 # Real files: a row whose file is not on disk is painted light red.
-_MUSIC = Path(tempfile.mkdtemp(prefix="dp_remove_marks_music_"))
-_GREY = QColor("#a8aeb8")
+MUSIC = Path(tempfile.mkdtemp(prefix="dp_remove_marks_music_"))
+GREY = QColor("#a8aeb8")
 
 
 def _e(n):
-    path = _MUSIC / f"SW{n}.mp3"
+    path = MUSIC / f"SW{n}.mp3"
     path.write_bytes(b"x")
     return MusicEntry(path=path, title=f"SW {n}", dance="SW", duration=150)
 
@@ -64,29 +65,63 @@ class RemoveRowsMarksTest(unittest.TestCase):
         self.table.set_play_highlight_enabled(True)
 
     def row_of(self, title):
-        return next(r for r, m in self.table._row_meta.numbered()
+        return next(r for r, m in self.table.row_meta.numbered()
                     if m.entry.title == title)
 
     def greyed(self):
-        return {m.entry.title for r, m in self.table._row_meta.numbered()
-                if self.table.item(r, _COL_TITLE).foreground().color() == _GREY}
+        return {m.entry.title for r, m in self.table.row_meta.numbered()
+                if self.table.item(r, COL_TITLE).foreground().color() == GREY}
 
     def test_the_frame_stays_on_the_playing_title(self):
         t = self.table
-        t._current_play_row = self.row_of("SW 3")
-        t._update_play_row_hl()
-        t._remove_rows([self.row_of("SW 1")])
-        row = t._current_play_row
-        self.assertEqual(t._row_meta.at(row).entry.title, "SW 3")
-        self.assertEqual(t._play_row_hl.geometry().y(), t.rowViewportPosition(row))
+        t.current_play_row = self.row_of("SW 3")
+        t.update_play_row_hl()
+        t.remove_rows([self.row_of("SW 1")])
+        row = t.current_play_row
+        self.assertEqual(t.row_meta.at(row).entry.title, "SW 3")
+        self.assertEqual(t.play_row_hl.geometry().y(), t.rowViewportPosition(row))
 
     def test_a_played_title_that_moved_up_is_not_grey_in_planning_mode(self):
         t = self.table
         t.mark_path_played(str(self.entries[2].path))     # "SW 3" was heard
-        t._remove_rows([self.row_of("SW 1")])
+        t.remove_rows([self.row_of("SW 1")])
         self.assertEqual(self.greyed(), {"SW 3"})
         t.set_play_highlight_enabled(False)
         self.assertEqual(self.greyed(), set())
+
+    def test_a_found_title_that_moved_up_loses_its_tint_with_the_next_find(self):
+        # Review B11: the find tint is saved by (row, column) too. After a
+        # removal the next find put the saved colours on the wrong rows and
+        # left the found title amber for good.
+        t = self.table
+        t._mark_find_rows([self.row_of("SW 3")])
+        t.remove_rows([self.row_of("SW 1")])
+        t._clear_find_marks()
+        amber = {m.entry.title for r, m in t.row_meta.numbered()
+                 if t.item(r, COL_TITLE).background().color() == C_FIND_BG}
+        self.assertEqual(amber, set())
+        self.assertEqual(t.find_rows, [])
+
+    def amber(self):
+        t = self.table
+        return {m.entry.title for r, m in t.row_meta.numbered()
+                if t.item(r, COL_TITLE).background().color() == C_FIND_BG}
+
+    def test_the_found_titles_that_stay_keep_their_tint_and_their_place(self):
+        # Review W9: the removal dropped the whole find, so the surviving
+        # matches lost their tint and "next match" had nothing tinted to show.
+        t = self.table
+        t._mark_find_rows([self.row_of("SW 1"), self.row_of("SW 3"), self.row_of("SW 4")])
+        t.remove_rows([self.row_of("SW 1")])
+        self.assertEqual(self.amber(), {"SW 3", "SW 4"})
+        self.assertEqual(t.find_rows, [self.row_of("SW 3"), self.row_of("SW 4")])
+
+    def test_the_tint_that_moved_with_its_rows_is_taken_back_off_them(self):
+        t = self.table
+        t._mark_find_rows([self.row_of("SW 3")])
+        t.remove_rows([self.row_of("SW 1")])
+        t._clear_find_marks()
+        self.assertEqual(self.amber(), set())
 
 
 if __name__ == "__main__":

@@ -47,16 +47,21 @@ titles and those of every subfolder below it, as a drop of those files would.
 
 | Filter | Shows |
 |---|---|
-| 🔍 text field | Titles whose title, artist or comment tag contains the text. Tags are markers like `vocal_f`, `classic`, `eintanzen`. |
+| 🔍 text field | Titles whose title, artist, album or comment tag contains the text. Tags are markers like `vocal_f`, `classic`, `eintanzen`. |
 | All dances | One dance, or all Standard or all Latin dances. |
 | All classes | Titles suited to one of the ticked start classes. A click ticks or unticks a class and leaves the list open, so several can be ticked; All classes clears them, and ticking the last class switches back to All classes and closes the list. Titles without a class tag show only under All classes; social dances have no classes and stay. |
 | All categories | 🏆 **Tournament only** hides anthems, background music, wrong-tempo files, duplicates and seasonal folders. You can also pick one of those categories, which is handy for a party. A title outside those folders joins a category when its comment carries the category's name as a tag, e.g. `background`, `anthems`, `wrong tempo`, `duplicates` or `seasonal`; the German names work too. **🏷 No class** lists the competition titles whose comment carries no class tag, so you can tag them. It stays empty until at least one title in the library has a class tag. |
 | ⋯ Filters | When the pane has room, every filter shows on one line and this button is gone. Otherwise it shows the next three filters, vocal, plays and added date, and hides them again. While some of them are set, the button counts them, e.g. **⋯ Filters (2)**. |
+| 🧹 Clear filters | Resets every filter at once: the search text, the lists, the ticks and the 📁 folder. The whole library shows again. On a narrow pane it sits behind ⋯ Filters with the less-used filters, so the row stays one line. |
 | Vocal + instr. | Only 🎤 vocal or only 🎻 instrumental titles. |
 | Plays: all | ✦ **Never played**, ★ **Rarely**, ★ **Proven**, or 📅 **Not since 1 y** (played, but not in any playlist of the last year). |
-| Added: all | Files created in the last 30 or 90 days, or the last 12 or 18 months. Combine it with ✦ Never played to find what you copied in but never used. |
+| Added: all | Files created in the last 30 or 90 days, or the last 12, 18 or 24 months. Combine it with ✦ Never played to find what you copied in but never used. |
 | 🆕 Unplanned | Only titles that are in none of the open decks. |
 | 🏷 Only with a class | Hides the competition titles without a class tag, which show when no class or every class is ticked. Social dances have no classes and stay. |
+
+The filters, the sort, the 📁 folder and the selected titles come back on
+the next start, scrolled to the selected titles. **🌐 Whole library** does
+not stay on: the app always starts on ⭐ Favorites.
 
 - **▶** in a row plays the title on the player. **Space** does the same for
   the selected row. With a [🎧 pre-listen output](04-playing.md#-pre-listening-on-headphones)
@@ -71,8 +76,8 @@ titles and those of every subfolder below it, as a drop of those files would.
   field.
 - **Right-click** a row for **📋 Copy file path**, **📂 Show in Explorer**,
   **🎧 Open in external player**, **🏷 Re-read MP3 tags** and
-  **🏷 Edit tags…**. With several rows selected, the tag editor edits them all.
-  See [chapter 5](05-tags.md).
+  **🏷 Edit tags…** (**Ctrl+T**). With several rows selected, the tag editor
+  edits them all. See [chapter 5](05-tags.md).
 - **Right-click the column header** to choose the columns, or to switch to
   short dance names (LW, SB). The **★** rating, **Custom**, **Filename**,
   **Album**, **Comment** and **Plays** columns are hidden at first and can be
@@ -80,7 +85,10 @@ titles and those of every subfolder below it, as a drop of those files would.
   in its tooltip; Album is the album tag of the MP3, Comment its comment as
   written, and Plays how often the title played in the last 24 hours, as in
   the [playlists](03-playlists.md), with **Reset the play counters** in the same menu. **Map Custom to an MP3 tag…** fills
-  Custom from a tag of your choice.
+  Custom from a tag of your choice. **Date only (no hour)** writes the dates
+  without their time. **🔢 Numbers (place in the list)** puts the playlists' Nb.
+  column in front of the rows: each row shows its place among the rows the
+  filters leave shown, so you can see how far down the list you are.
 
 ## 🏆 Tournaments
 

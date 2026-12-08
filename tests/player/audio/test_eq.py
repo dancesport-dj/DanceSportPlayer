@@ -16,22 +16,22 @@ from planner.playing import equalizer
 from player.audio import eq
 from player.audio.eq import Band, EqFilter
 
-_RATE = 48000
-_PIECE = 4458
+RATE = 48000
+PIECE = 4458
 
 
 def _sine(freq: float, seconds: float = 1.0, amp: float = 0.5) -> np.ndarray:
-    t = np.arange(int(_RATE * seconds)) / _RATE
+    t = np.arange(int(RATE * seconds)) / RATE
     mono = (amp * np.sin(2 * np.pi * freq * t)).astype(np.float32)
     return np.column_stack([mono, mono])
 
 
-def _in_pieces(filt: EqFilter, frames: np.ndarray, piece: int = _PIECE) -> np.ndarray:
+def _in_pieces(filt: EqFilter, frames: np.ndarray, piece: int = PIECE) -> np.ndarray:
     return np.vstack([filt.process(frames[i:i + piece])
                       for i in range(0, len(frames), piece)])
 
 
-def _db(x: float) -> float:
+def db(x: float) -> float:
     return 20 * np.log10(x)
 
 
@@ -42,11 +42,11 @@ def _rms(frames: np.ndarray) -> float:
 def _gain_at(bands, freq: float) -> float:
     """What the filter really does to a steady sine at `freq`, in dB."""
     filt = EqFilter()
-    filt.set_bands(bands, _RATE)
+    filt.set_bands(bands, RATE)
     tone = _sine(freq, 1.0)
     out = _in_pieces(filt, tone)
-    settled = slice(_RATE // 2, None)   # past the start-up and the fade-in
-    return _db(_rms(out[settled]) / _rms(tone[settled]))
+    settled = slice(RATE // 2, None)   # past the start-up and the fade-in
+    return db(_rms(out[settled]) / _rms(tone[settled]))
 
 
 class EqFilterTest(unittest.TestCase):
@@ -55,8 +55,8 @@ class EqFilterTest(unittest.TestCase):
 
     def test_flat_bands_leave_the_sound_untouched(self):
         filt = EqFilter()
-        filt.set_bands([Band("peak", 1000, 0.0), Band("highshelf", 10000, 0.0)], _RATE)
-        noise = np.random.default_rng(1).uniform(-1, 1, (3 * _PIECE, 2)).astype(np.float32)
+        filt.set_bands([Band("peak", 1000, 0.0), Band("highshelf", 10000, 0.0)], RATE)
+        noise = np.random.default_rng(1).uniform(-1, 1, (3 * PIECE, 2)).astype(np.float32)
         self.assertTrue(np.array_equal(_in_pieces(filt, noise), noise))
 
     def test_a_peak_band_changes_its_frequency_by_its_gain(self):
@@ -75,16 +75,16 @@ class EqFilterTest(unittest.TestCase):
                  Band("highshelf", 10000, 12.0)]
         for freq in (60, 2500, 14000):
             filt = EqFilter()   # each tone on its own: no jump from the one before
-            filt.set_bands(bands, _RATE)
+            filt.set_bands(bands, RATE)
             out = _in_pieces(filt, _sine(freq, 0.5, amp=1.0))
             self.assertLessEqual(float(np.max(np.abs(out))), 1.02, freq)
 
     def test_pieces_join_without_a_seam(self):
         bands = [Band("lowcut", 30), Band("peak", 250, -4.0), Band("highshelf", 10000, 3.0)]
-        noise = np.random.default_rng(2).uniform(-0.5, 0.5, (10 * _PIECE, 2)).astype(np.float32)
+        noise = np.random.default_rng(2).uniform(-0.5, 0.5, (10 * PIECE, 2)).astype(np.float32)
         whole, pieced = EqFilter(), EqFilter()
         for filt in (whole, pieced):
-            filt.set_bands(bands, _RATE)
+            filt.set_bands(bands, RATE)
             filt.process(np.zeros((1, 2), np.float32))   # the switch-on fade, out of the way
         np.testing.assert_allclose(_in_pieces(pieced, noise, 1000),
                                    whole.process(noise), atol=1e-5)
@@ -93,24 +93,24 @@ class EqFilterTest(unittest.TestCase):
 
     def test_the_low_cut_is_3_db_down_at_its_frequency(self):
         bands = [Band("lowcut", 100, q=1 / np.sqrt(2))]
-        self.assertAlmostEqual(_db(abs(eq.response(bands, _RATE, [100])[0])), -3.0, delta=0.1)
-        self.assertAlmostEqual(_db(abs(eq.response(bands, _RATE, [1000])[0])), 0.0, delta=0.1)
-        self.assertLess(_db(abs(eq.response(bands, _RATE, [25])[0])), -20)
+        self.assertAlmostEqual(db(abs(eq.response(bands, RATE, [100])[0])), -3.0, delta=0.1)
+        self.assertAlmostEqual(db(abs(eq.response(bands, RATE, [1000])[0])), 0.0, delta=0.1)
+        self.assertLess(db(abs(eq.response(bands, RATE, [25])[0])), -20)
 
     def test_shelves_reach_their_gain_past_their_corner(self):
         low = [Band("lowshelf", 100, 6.0)]
         high = [Band("highshelf", 10000, -6.0)]
-        self.assertAlmostEqual(_db(abs(eq.response(low, _RATE, [20])[0])), 6.0, delta=0.3)
-        self.assertAlmostEqual(_db(abs(eq.response(low, _RATE, [2000])[0])), 0.0, delta=0.2)
-        self.assertAlmostEqual(_db(abs(eq.response(high, _RATE, [20000])[0])), -6.0, delta=0.5)
+        self.assertAlmostEqual(db(abs(eq.response(low, RATE, [20])[0])), 6.0, delta=0.3)
+        self.assertAlmostEqual(db(abs(eq.response(low, RATE, [2000])[0])), 0.0, delta=0.2)
+        self.assertAlmostEqual(db(abs(eq.response(high, RATE, [20000])[0])), -6.0, delta=0.5)
 
     def test_a_change_is_faded_in_without_a_jump(self):
         filt = EqFilter()
-        filt.set_bands([], _RATE)
+        filt.set_bands([], RATE)
         tone = _sine(80, 2.0)
-        first = _in_pieces(filt, tone[:4 * _PIECE])
-        filt.set_bands([Band("lowshelf", 100, -12.0)], _RATE)
-        second = filt.process(tone[4 * _PIECE:5 * _PIECE])
+        first = _in_pieces(filt, tone[:4 * PIECE])
+        filt.set_bands([Band("lowshelf", 100, -12.0)], RATE)
+        second = filt.process(tone[4 * PIECE:5 * PIECE])
         joined = np.vstack([first, second])[:, 0]
         # An 80 Hz sine at 0.5 moves at most ~0.005 per sample: a step would be far more.
         self.assertLess(float(np.max(np.abs(np.diff(joined)))), 0.01)
@@ -122,12 +122,12 @@ class EqFilterTest(unittest.TestCase):
         tone = _sine(80, 1.0)
         heard, dragged = EqFilter(), EqFilter()
         for filt in (heard, dragged):
-            filt.set_bands([], _RATE)
-            _in_pieces(filt, tone[:4 * _PIECE])
-        dragged.set_bands([Band("lowshelf", 100, 12.0)], _RATE)   # never heard
+            filt.set_bands([], RATE)
+            _in_pieces(filt, tone[:4 * PIECE])
+        dragged.set_bands([Band("lowshelf", 100, 12.0)], RATE)   # never heard
         for filt in (heard, dragged):
-            filt.set_bands([Band("lowshelf", 100, -12.0)], _RATE)
-        piece = tone[4 * _PIECE:5 * _PIECE]
+            filt.set_bands([Band("lowshelf", 100, -12.0)], RATE)
+        piece = tone[4 * PIECE:5 * PIECE]
         np.testing.assert_allclose(dragged.process(piece), heard.process(piece), atol=1e-6)
 
     def test_a_change_fades_from_the_old_eq_not_from_the_dry_sound(self):
@@ -138,10 +138,10 @@ class EqFilterTest(unittest.TestCase):
         tone = _sine(80, 1.0)
         changed, stays_old, was_new = EqFilter(), EqFilter(), EqFilter()
         for filt, bands in ((changed, old), (stays_old, old), (was_new, new)):
-            filt.set_bands(bands, _RATE)
-            _in_pieces(filt, tone[:4 * _PIECE])
-        changed.set_bands(new, _RATE)
-        piece = tone[4 * _PIECE:5 * _PIECE]
+            filt.set_bands(bands, RATE)
+            _in_pieces(filt, tone[:4 * PIECE])
+        changed.set_bands(new, RATE)
+        piece = tone[4 * PIECE:5 * PIECE]
         before, after = stays_old.process(piece), was_new.process(piece)
         ramp = np.linspace(0.0, 1.0, len(piece), dtype=np.float32)[:, None]
         np.testing.assert_allclose(changed.process(piece),
@@ -150,8 +150,8 @@ class EqFilterTest(unittest.TestCase):
     def test_reset_forgets_what_came_before(self):
         bands = [Band("peak", 1000, 5.0)]
         used, fresh = EqFilter(), EqFilter()
-        used.set_bands(bands, _RATE)
-        fresh.set_bands(bands, _RATE)
+        used.set_bands(bands, RATE)
+        fresh.set_bands(bands, RATE)
         used.process(_sine(440, 0.2))
         fresh.process(np.zeros((10, 2), np.float32))   # past its own fade-in
         used.process(np.zeros((10, 2), np.float32))
@@ -164,9 +164,9 @@ class EqFilterTest(unittest.TestCase):
         bands = [Band("peak", 1000, -6.0)]
         filt = EqFilter()
         filt.set_bands(bands, 44100)
-        kernel = filt._kernel
+        kernel = filt.kernel
         filt.set_bands(bands, 48000)
-        self.assertIsNot(filt._kernel, kernel)
+        self.assertIsNot(filt.kernel, kernel)
         self.assertAlmostEqual(_gain_at(bands, 1000), -6.0, delta=0.1)
 
     def test_headroom_is_the_top_of_the_combined_curve(self):
@@ -182,20 +182,20 @@ class EqFilterTest(unittest.TestCase):
     def test_a_band_switched_off_does_nothing(self):
         self.assertTrue(eq.is_flat([Band("peak", 1000, 6.0, on=False),
                                     Band("lowcut", 30, on=False)]))
-        self.assertIsNone(eq.design_kernel([Band("peak", 1000, 6.0, on=False)], _RATE))
+        self.assertIsNone(eq.design_kernel([Band("peak", 1000, 6.0, on=False)], RATE))
 
     def test_gain_is_held_to_12_db(self):
-        wild = eq.response([Band("peak", 1000, 40.0)], _RATE, [1000])[0]
-        self.assertAlmostEqual(_db(abs(wild)), 12.0, delta=0.05)
+        wild = eq.response([Band("peak", 1000, 40.0)], RATE, [1000])[0]
+        self.assertAlmostEqual(db(abs(wild)), 12.0, delta=0.05)
 
     def test_an_empty_piece_comes_back_empty(self):
         filt = EqFilter()
-        filt.set_bands([Band("peak", 1000, 3.0)], _RATE)
+        filt.set_bands([Band("peak", 1000, 3.0)], RATE)
         self.assertEqual(len(filt.process(np.zeros((0, 2), np.float32))), 0)
 
     def test_an_unknown_band_kind_is_refused(self):
         with self.assertRaises(ValueError):
-            eq.biquad(Band("notch", 1000), _RATE)
+            eq.biquad(Band("notch", 1000), RATE)
 
 
 class SettingsBridgeTest(unittest.TestCase):

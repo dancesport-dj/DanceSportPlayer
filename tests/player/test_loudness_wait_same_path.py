@@ -18,9 +18,9 @@ class SamePathProbeTest(unittest.TestCase):
         worker.path = running_path
         worker.key = str(running_path)   # the title it reports under
         return SimpleNamespace(
-            _lufs_pending=None, _lufs_token=None, _pending=PendingWork(), _lufs_worker=worker, _lufs_failed=set(),
+            lufs_pending=None, lufs_token=None, pending=PendingWork(), lufs_worker=worker, lufs_failed=set(),
             _pv=lambda _k: True,
-            _library=SimpleNamespace(cache=SimpleNamespace(get_lufs=lambda _p: None)),
+            library=SimpleNamespace(cache=SimpleNamespace(get_lufs=lambda _p: None)),
             _playback=SimpleNamespace(token=7),
             _resume_after_loudness=mock.Mock())
 
@@ -34,8 +34,8 @@ class SamePathProbeTest(unittest.TestCase):
         dlg = self.fake(path)
         stand_down, single = self.run_await(dlg, path, True)
         self.assertTrue(stand_down)
-        self.assertEqual(dlg._lufs_pending, path)
-        self.assertEqual(dlg._lufs_token, 7)
+        self.assertEqual(dlg.lufs_pending, path)
+        self.assertEqual(dlg.lufs_token, 7)
         single.assert_called_once()
 
     def test_a_cue_during_the_same_probe_still_does_not_wait(self):
@@ -43,7 +43,7 @@ class SamePathProbeTest(unittest.TestCase):
         dlg = self.fake(path)
         stand_down, single = self.run_await(dlg, path, False)
         self.assertFalse(stand_down)
-        self.assertIsNone(dlg._lufs_pending)
+        self.assertIsNone(dlg.lufs_pending)
         single.assert_not_called()
 
 
@@ -53,8 +53,8 @@ class SamePathProbeTest(unittest.TestCase):
         for the probe that is still running."""
         path = Path("a.mp3")
         dlg = self.fake(path)
-        dlg._lufs_pending = path
-        dlg._lufs_token = 7
+        dlg.lufs_pending = path
+        dlg.lufs_token = 7
         calls = []
 
         def load(p, start):
@@ -65,7 +65,28 @@ class SamePathProbeTest(unittest.TestCase):
             AudioLevelMixin._resume_after_loudness(dlg, path)
         self.assertEqual(calls, [False])        # stands down for nobody
         single.assert_not_called()
-        self.assertIsNone(dlg._lufs_pending)
+        self.assertIsNone(dlg.lufs_pending)
+
+
+class StoredLoudnessUnreadableTest(unittest.TestCase):
+    """Audio review 2026-12-01: a stored loudness that could not be read (a
+    locked database) let the title start unmeasured and said nothing, so a
+    wrong level could not be explained from session.log."""
+
+    def test_the_title_plays_on_and_the_reason_is_logged(self):
+        import sqlite3
+
+        def locked(_path):
+            raise sqlite3.OperationalError("database is locked")
+        dlg = SimpleNamespace(
+            lufs_pending=None, pending=PendingWork(), lufs_failed=set(),
+            _pv=lambda _k: True,
+            library=SimpleNamespace(cache=SimpleNamespace(get_lufs=locked)))
+        with self.assertLogs("dancesport.gui.audio", "WARNING") as logs:
+            stand_down = AudioLevelMixin._await_loudness(dlg, Path("a.mp3"), True)
+        self.assertFalse(stand_down)
+        self.assertIn("a.mp3", logs.output[0])
+        self.assertIn("database is locked", logs.output[0])
 
 
 if __name__ == "__main__":

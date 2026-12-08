@@ -9,12 +9,12 @@ title (`song_title_key`), the way the duplicate drop does.
 from collections.abc import Iterable
 from pathlib import Path
 
-from planner.music.parsing import song_title_key
 from planner.music.paths import is_foreign_network
+from planner.music.song_titles import song_title_key
 
 LIMIT = 50
 # A title this short is contained in far too many others to say anything.
-_MIN_CONTAINED = 5
+MIN_CONTAINED = 5
 
 
 def _same_dance(a: str | None, b: str | None) -> bool:
@@ -28,7 +28,7 @@ def _rank(mine: str, other: str) -> int | None:
     if mine == other:
         return 0
     short, long_ = sorted((mine, other), key=len)
-    if len(short) >= _MIN_CONTAINED and f" {short} " in f" {long_} ":
+    if len(short) >= MIN_CONTAINED and f" {short} " in f" {long_} ":
         return 1
     return None
 

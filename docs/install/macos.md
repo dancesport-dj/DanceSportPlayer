@@ -49,6 +49,16 @@ Check duplicates finds the same recording under different file names only with
 Settings and playlists are kept in
 `~/Library/Application Support/DanceSport-Planner-Player`.
 
+With *Check for new versions* on, a newer release can be installed from its
+notice: *Download and install* fetches the .dmg, checks it and copies the new
+app out of it, both with a progress bar. After your OK the app closes, the new
+app takes the place of the old one within a second, and it starts. Your settings
+and playlists stay. macOS then asks again for access to your music folders;
+allow it, as on the first start. If macOS blocks the new version, System
+Settings opens at **Privacy & Security**: click **Open Anyway** there, as
+described above. That needs an Applications folder you may write to (an admin
+account); otherwise install the new .dmg by hand.
+
 ---
 
 # DanceSport Player für macOS
@@ -102,3 +112,14 @@ dann:
 
 Einstellungen und Playlisten liegen in
 `~/Library/Application Support/DanceSport-Planner-Player`.
+
+Ist *Nach neuen Versionen suchen* an, lässt sich ein neueres Release aus
+seiner Meldung installieren: *Herunterladen und installieren* holt die .dmg,
+prüft sie und kopiert die neue App heraus, beides mit Fortschrittsbalken. Nach
+deinem OK schließt sich die App, die neue nimmt binnen einer Sekunde den Platz
+der alten ein und startet. Einstellungen und Playlisten bleiben. macOS fragt
+danach wieder nach dem Zugriff auf deine Musikordner; das wie beim ersten Start
+erlauben. Blockiert macOS die neue Version, öffnen sich die Systemeinstellungen
+bei **Datenschutz & Sicherheit**: dort auf **Trotzdem öffnen** klicken, wie oben
+beschrieben. Das geht nur mit einem Programme-Ordner, in den du schreiben darfst
+(Administrator-Konto); sonst die neue .dmg von Hand installieren.

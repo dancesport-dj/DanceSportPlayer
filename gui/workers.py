@@ -1,72 +1,66 @@
 #!/usr/bin/env python3
 """Background QThread workers of the Dancesport Playlist Planner GUI.
 
-Extracted from dancesport_gui.py (light split): every long-running job the GUI
+Extracted from dancesport_gui.py (light split): the long-running jobs the GUI
 runs off the UI thread — library scans (favorites + whole repo + warm-cache
-reload), librosa audio analysis, deep-embedding index/rank jobs, the
-similar-to-dropped-file pipeline and the OpenRouter chat / model fetches.
-Pure logic + signals only, no widgets.
+reload), the database jobs, the warm-up builder, the AI playlist and event
+runs and the OpenRouter chat / model fetches. The jobs that read the audio
+itself (librosa analysis, the library passes, the deep-embedding jobs) live
+in gui.analysis_workers. Pure logic + signals only, no widgets.
 """
 
-import itertools
 import logging
 import sqlite3
 import threading
-import time
-from collections import deque
-from concurrent.futures import CancelledError, ThreadPoolExecutor
-from contextlib import closing
 from pathlib import Path
 
-from PySide6.QtCore import QThread, Signal
+from PySide6.QtCore import QObject, QThread, Signal
 
 log = logging.getLogger("dancesport.workers")
 
 from planner import i18n
-from planner.event import event_plan
-from planner.generate import llm
+from planner.event import event_plan, event_refine
+from planner.generate import ask_ai, llm, llm_backend
 from planner.generate.ai import (
     match_suggestions_to_library,
     openrouter_chat,
     openrouter_free_models,
     openrouter_models,
 )
-from planner.generate.warmup import (
+from planner.generate.training import (
+    CompetitionTraining,
     build_class_warmup,
     build_competition_training,
-    build_warmup_playlist,
 )
+from planner.generate.warmup import WarmupOptions, build_warmup_playlist, seeded_rng
+from planner.lyrics import ai_check, translate
+from planner.lyrics import store as store_lyrics
+from planner.lyrics.rederive import rederive_stale
 from planner.models import ALLOW_REPEAT, ScanCancelled
 from planner.music import analysis as planner_analysis
 from planner.music import custom_field
-from planner.music.analysis import probe_decode_backend, probe_decode_backend_any
+from planner.music.audio_cache import AudioCache
 from planner.music.chroma_twins import twin_paths
-from planner.music.db import AudioCache
-from planner.music.db_upkeep import db_maintenance, reset_database
-from planner.music.library import MusicLibrary
+from planner.music.db_merge import merge_database, plan_merge
+from planner.music.db_upkeep import db_maintenance, export_database, reset_database
+from planner.music.library import MusicLibrary, ScanHooks
 from planner.music.parsing import detect_dance
 from planner.music.scan_caches import GlobalScanCache
 from planner.playlist.planned import path_key
-from planner.playlist.playlist_text import read_playlist_text
+from planner.playlist.playlist_text import (
+    PLAYLIST_SUFFIXES,
+    playlist_line_path,
+    read_playlist_text,
+    split_playlist_lines,
+)
 from planner.system_info import lower_thread_priority
 from shared.audio.audio_probes import (
     decode_pcm_mono,
-    detect_pd_highlights,
-    detect_silences,
-    measure_loudness,
 )
-from shared.audio.chromaprint import fingerprint_file
 
 # librosa 1.0 reads through libsndfile only: .m4a and .wma go through ffmpeg.
 planner_analysis.fallback_decoder = decode_pcm_mono
 
-# A QThread runs on the platform's default stack unless told otherwise: 512 KiB
-# on macOS. numba compiles librosa's kernels on whichever thread first touches
-# them, and LLVM's arm64 code generator ran off the bottom of that stack (the
-# Full .app's crash of 2026-11-04). Every thread that can reach librosa, numba
-# or torch asks for what CPython gives its own threads on macOS. It is address
-# space, not memory: only the pages the thread really uses get committed.
-AUDIO_STACK_SIZE = 16 * 1024 * 1024
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Orphaned workers
@@ -74,7 +68,7 @@ AUDIO_STACK_SIZE = 16 * 1024 * 1024
 # Qt aborts the process (0xC0000409, no traceback) when a QThread is destroyed
 # while it still runs. A window that goes away mid-job hands its workers here:
 # they run out unparented and silent, held until they are done.
-_ORPHANS: list = []
+ORPHANS: list = []
 
 
 def adopt_running(worker) -> bool:
@@ -84,7 +78,7 @@ def adopt_running(worker) -> bool:
     slots it would reach belong to a window that is gone. Finished orphans are
     let go on the next adoption, not from their own `finished`: that slot would
     run in the worker's thread and free the QThread from inside itself."""
-    _ORPHANS[:] = [w for w in _ORPHANS if w.isRunning()]
+    ORPHANS[:] = [w for w in ORPHANS if w.isRunning()]
     if not worker.isRunning():
         return False
     cancel = getattr(worker, "cancel", None)
@@ -92,8 +86,16 @@ def adopt_running(worker) -> bool:
         cancel()
     worker.blockSignals(True)
     worker.setParent(None)
-    _ORPHANS.append(worker)
+    ORPHANS.append(worker)
     return True
+
+
+def adopt_running_children(owner) -> None:
+    """Hand every worker `owner` parents that still runs to ORPHANS. For a
+    dialog's close path: a modal dialog is deleted after `exec()`, and its
+    running request would go down with it."""
+    for worker in owner.findChildren(QThread):
+        adopt_running(worker)
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Library Loader (background QThread)
@@ -116,9 +118,9 @@ class LibraryLoader(QThread):
 
     def __init__(self, music_dir=None, parent=None):
         super().__init__(parent)
-        self._music_dir = Path(music_dir) if music_dir else None
+        self.music_dir = Path(music_dir) if music_dir else None
         self._cancel = False
-        self._paused = False
+        self.paused = False
         self._stop = False
         self._go = threading.Event()
 
@@ -129,7 +131,7 @@ class LibraryLoader(QThread):
     def pause(self, on: bool):
         """Hold the scan (the status bar's pause button). It lets go of the
         database's write lock while it waits."""
-        self._paused = bool(on)
+        self.paused = bool(on)
 
     def stop(self):
         """End the scan early (the status bar's stop button). The titles read
@@ -159,15 +161,16 @@ class LibraryLoader(QThread):
                 return
             self.status.emit("Scanning music files…")
             lib = MusicLibrary()
-            lib.scan(cache, music_dir=self._music_dir, interactive=False,
-                     progress_cb=self._report,
-                     should_cancel=lambda: self._cancel,
-                     should_pause=lambda: self._paused,
-                     should_stop=lambda: self._stop)
+            lib.scan(cache, music_dir=self.music_dir, interactive=False,
+                     hooks=ScanHooks(progress_cb=self._report,
+                                     should_cancel=lambda: self._cancel,
+                                     should_pause=lambda: self.paused,
+                                     should_stop=lambda: self._stop))
             self.finished_ok.emit(lib, cache)
         except ScanCancelled:
             pass          # the window is going; there is nobody to tell
         except Exception as exc:
+            log.exception("📚 Loading the library failed")
             self.error.emit(str(exc))
 
     def _report(self, done: int, total: int, path: Path, _reused: bool):
@@ -208,11 +211,11 @@ class GlobalLibraryLoader(QThread):
 
     def __init__(self, cache, music_dir, parent=None, share_from=None):
         super().__init__(parent)
-        self._cache = cache
-        self._dir = Path(music_dir)
-        self._share_from = share_from
+        self.cache = cache
+        self.dir = Path(music_dir)
+        self.share_from = share_from
         self._cancel = False
-        self._paused = False
+        self.paused = False
         self._stop = False
 
     def cancel(self):
@@ -220,7 +223,7 @@ class GlobalLibraryLoader(QThread):
 
     def pause(self, on: bool):
         """Hold the walk (🔄's status-bar pause button), like LibraryLoader.pause."""
-        self._paused = bool(on)
+        self.paused = bool(on)
 
     def stop(self):
         """End the walk early: the titles read so far become the index, and
@@ -232,20 +235,21 @@ class GlobalLibraryLoader(QThread):
         lower_thread_priority()
         try:
             lib = MusicLibrary()
-            lib.scan(self._cache, music_dir=self._dir,
+            lib.scan(self.cache, music_dir=self.dir,
                      skip_special=False, learn=False, analyze=False,
-                     global_cache=GlobalScanCache(),
-                     progress_cb=lambda done, total, path, reused:
-                         self.progress.emit(done, total, path.name, reused),
-                     should_cancel=lambda: self._cancel,
-                     interactive=False,
-                     should_pause=lambda: self._paused,
-                     should_stop=lambda: self._stop)
-            _adopt_playlist_index(lib, self._share_from)
+                     global_cache=GlobalScanCache(), interactive=False,
+                     hooks=ScanHooks(
+                         progress_cb=lambda done, total, path, reused:
+                             self.progress.emit(done, total, path.name, reused),
+                         should_cancel=lambda: self._cancel,
+                         should_pause=lambda: self.paused,
+                         should_stop=lambda: self._stop))
+            _adopt_playlist_index(lib, self.share_from)
             self.done.emit(lib)
         except ScanCancelled:
             self.cancelled.emit()
         except Exception as exc:
+            log.exception("🌐 Indexing the whole repository failed")
             self.error.emit(str(exc))
 
 
@@ -262,18 +266,19 @@ class GlobalCacheLoader(QThread):
 
     def __init__(self, cache, parent=None, share_from=None):
         super().__init__(parent)
-        self._cache = cache
-        self._share_from = share_from
+        self.cache = cache
+        self.share_from = share_from
 
     def run(self):
         # Mostly loaded after startup, behind the open window: the GUI and the player go first.
         lower_thread_priority()
         try:
             lib = MusicLibrary()
-            lib.load_from_global_cache(self._cache, GlobalScanCache())
-            _adopt_playlist_index(lib, self._share_from)
+            lib.load_from_global_cache(self.cache, GlobalScanCache())
+            _adopt_playlist_index(lib, self.share_from)
             self.done.emit(lib)
         except Exception as exc:
+            log.exception("🌐 Loading the whole repository from its cache failed")
             self.error.emit(str(exc))
 
 
@@ -299,7 +304,109 @@ class DbMaintenanceWorker(QThread):
         try:
             self.done.emit(db_maintenance())
         except Exception as exc:
+            log.exception("🗄️ Database maintenance failed")
             self.error.emit(_db_error_text(exc))
+
+
+class LyricsRederiveWorker(QThread):
+    """📝 Derives the stored transcripts again after a word-list change
+    (planner.lyrics.rederive), at low priority: ~30 s for a whole library.
+    A failure (a scan holding the write lock) is logged, and the next start
+    tries again; the stale rows are still stale then."""
+    done = Signal(int)   # how many transcripts were derived again
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.stop_wanted = False
+
+    def cancel(self):
+        self.stop_wanted = True
+
+    def run(self):
+        lower_thread_priority()
+        try:
+            self.done.emit(rederive_stale(lambda: self.stop_wanted))
+        except sqlite3.Error as exc:
+            log.warning("📝 Lyrics: deriving the transcripts again failed\nerror: %s", exc)
+        except Exception:
+            log.exception("📝 Lyrics: deriving the transcripts again failed unexpectedly")
+            self.done.emit(0)
+
+
+class KidVerdictNews(QObject):
+    """🧒 Tells the window that a kid verdict was stored. A worker of a closed
+    dialog has its own signals blocked (adopt_running), this one is not."""
+    stored = Signal()
+
+
+KID_VERDICTS = KidVerdictNews()
+
+
+class JevAskWorker(QThread):
+    """📝🤖 Asks Jev about one transcript (planner.lyrics.ai_check) and
+    stores the answer here, off the UI thread, so it is kept even when the
+    dialog that asked is closed. ai_check.ask times out on its own."""
+    done = Signal()
+    failed = Signal(str)
+
+    def __init__(self, api_key: str, fp: str, text: str, title: str, parent=None):
+        super().__init__(parent)
+        self.api_key = api_key
+        self.fp = fp
+        self.text = text
+        self.title = title
+
+    def run(self):
+        try:
+            answers = ai_check.ask(self.api_key, self.text, self.title)
+            store_lyrics.put_ai(self.fp, ai_check.MODEL, answers)
+        except (ai_check.AiCheckError, sqlite3.Error) as exc:
+            log.warning("📝🤖 Asking Jev failed\nerror: %s", exc)
+            self.failed.emit(str(exc))
+            return
+        except Exception as exc:
+            # The dialog's button waits for a signal: without one it stays at
+            # "Asking Jev…".
+            log.exception("📝🤖 Asking Jev failed unexpectedly")
+            self.failed.emit(str(exc))
+            return
+        KID_VERDICTS.stored.emit()
+        self.done.emit()
+
+
+class TranslateWorker(QThread):
+    """📝🌐 One transcript in English (planner.lyrics.translate), off the UI
+    thread: Google answers in a second or two, and not at all without a
+    network. `lang` is the sung language, for MyMemory when Google refuses.
+    Stores the translation for `fp` itself, like JevAskWorker: a dialog closed
+    meanwhile blocks its signals (adopt_running)."""
+    done = Signal(str)
+    failed = Signal(str)
+
+    def __init__(self, fp: str, text: str, lang: str | None, parent=None):
+        super().__init__(parent)
+        self.fp = fp
+        self.text = text
+        self.lang = lang
+
+    def run(self):
+        try:
+            english = translate.to_english(self.text, self.lang)
+        except translate.TranslateError as exc:
+            log.warning("📝🌐 Online translation failed\nerror: %s", exc.detail or exc)
+            self.failed.emit(str(exc))
+            return
+        except Exception:
+            # Still one of translate's own messages: the dialog shows it
+            # translated, and the exception's text is the service's, not ours.
+            log.exception("📝🌐 Online translation failed unexpectedly")
+            self.failed.emit(translate.NOTHING_BACK)
+            return
+        try:
+            store_lyrics.put_translation(self.fp, self.text, english)
+        except sqlite3.Error as exc:     # shown all the same, only not kept
+            log.warning("📝🌐 The translation could not be kept\nerror: %s", exc)
+        self.done.emit(english)
 
 
 class DbResetWorker(QThread):
@@ -309,12 +416,69 @@ class DbResetWorker(QThread):
 
     def __init__(self, groups, parent=None):
         super().__init__(parent)
-        self._groups = set(groups)
+        self.groups = set(groups)
 
     def run(self):
         try:
-            self.done.emit(reset_database(self._groups))
+            self.done.emit(reset_database(self.groups))
         except Exception as exc:
+            log.exception("🗄️ Database reset failed")
+            self.error.emit(_db_error_text(exc))
+
+
+class DbMergePlanWorker(QThread):
+    """Runs planner plan_merge(src, parts) off the UI thread: reading a big
+    database's analysis takes a while."""
+    done = Signal(object)   # the MergePlan
+    error = Signal(str)
+
+    def __init__(self, src: Path, parts: set[str], parent=None):
+        super().__init__(parent)
+        self.src = src
+        self.parts = parts
+
+    def run(self):
+        try:
+            self.done.emit(plan_merge(self.src, self.parts))
+        except Exception as exc:
+            log.exception("🗄️ Planning the database merge failed")
+            self.error.emit(_db_error_text(exc))
+
+
+class DbMergeWorker(QThread):
+    """Runs planner merge_database(plan, replace) off the UI thread: a big
+    database takes a while to write."""
+    done = Signal(object)   # {table or part: rows written}
+    error = Signal(str)
+
+    def __init__(self, plan, replace: set, parent=None):
+        super().__init__(parent)
+        self.plan = plan
+        self.replace = replace
+
+    def run(self):
+        try:
+            self.done.emit(merge_database(self.plan, self.replace))
+        except Exception as exc:
+            log.exception("🗄️ Database merge failed")
+            self.error.emit(_db_error_text(exc))
+
+
+class DbExportWorker(QThread):
+    """Writes planner export_database(dest) off the UI thread: a whole
+    database takes a while to copy."""
+    done = Signal(str)      # the file written
+    error = Signal(str)
+
+    def __init__(self, dest: Path, parent=None):
+        super().__init__(parent)
+        self.dest = dest
+
+    def run(self):
+        try:
+            self.done.emit(str(export_database(self.dest)))
+        except Exception as exc:
+            log.exception("🗄️ Database export failed")
             self.error.emit(_db_error_text(exc))
 
 
@@ -331,12 +495,13 @@ class PlaylistRelearnWorker(QThread):
 
     def __init__(self, lib: MusicLibrary, parent=None):
         super().__init__(parent)
-        self._lib = lib
+        self.lib = lib
 
     def run(self):
         try:
-            self.done.emit(self._lib.learn_playlist_index())
+            self.done.emit(self.lib.learn_playlist_index())
         except Exception as exc:
+            log.exception("📋 Learning the playlist index again failed")
             self.error.emit(str(exc))
 
 
@@ -348,13 +513,13 @@ class CustomFieldReader(QThread):
 
     def __init__(self, paths: list[str], parent=None):
         super().__init__(parent)
-        self._paths = paths
+        self.paths = paths
 
     def run(self):
         # One file that raises must not kill the thread: `done` would never
         # come and the window would refuse every later mapping.
         values = {}
-        for p in self._paths:
+        for p in self.paths:
             try:
                 values[p] = custom_field.read_file(p)
             except Exception:
@@ -362,152 +527,6 @@ class CustomFieldReader(QThread):
                           "file: %s", p, exc_info=True)
                 values[p] = ""
         self.done.emit(values)
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Audio Analyzer (background QThread)
-# ─────────────────────────────────────────────────────────────────────────────
-def _minutes_seconds(seconds: float) -> str:
-    m, s = divmod(int(max(seconds, 0)), 60)
-    return f"{m}m{s:02d}s"
-
-
-class _RunLog:
-    """What a long run over the library tells the log: that it started, a
-    line every 5 % with the file and the time left, and how it ended. The
-    busy dialog shows the same while it runs; the log keeps it afterwards."""
-
-    def __init__(self, label: str):
-        self.label = label
-        self._step = -1
-        self.t0 = time.monotonic()
-
-    def start(self, files: int, of: int | None = None):
-        if of is None:
-            log.info("%s started\n"
-                     "files: %d", self.label, files)
-        else:
-            log.info("%s started\n"
-                     "files to do: %d\n"
-                     "already done: %d", self.label, files, of - files)
-
-    def progress(self, done: int, total: int, name: str, eta: float,
-                 errors: int | None = None):
-        step = done * 20 // total if total > 0 else 20
-        if step <= self._step:
-            return
-        self._step = step
-        extra = "" if errors is None else f"\nerrors: {errors}"
-        if eta >= 0:
-            extra += f"\nremaining: ~{_minutes_seconds(eta)}"
-        log.info("%s %d%% (%d/%d)\n"
-                 "file: %s%s", self.label, done * 100 // max(total, 1),
-                 done, total, name, extra)
-
-    def finish(self, ok: int, errors: int, skipped: int = 0,
-               reasons: dict | None = None):
-        extra = f"\nskipped: {skipped}" if skipped else ""
-        extra += "".join(f"\n{why}: {n}" for why, n in (reasons or {}).items())
-        log.info("%s finished\n"
-                 "ok: %d\n"
-                 "errors: %d\n"
-                 "time: %s%s", self.label, ok, errors,
-                 _minutes_seconds(time.monotonic() - self.t0), extra)
-
-    def stopped(self, ok: int):
-        log.info("⏹ %s stopped\n"
-                 "ok so far: %d\n"
-                 "time: %s", self.label, ok, _minutes_seconds(time.monotonic() - self.t0))
-
-
-class AudioAnalyzer(QThread):
-    """Runs librosa analysis on files missing from cache; emits per-file progress.
-
-    Byte-identical duplicates are analyzed once (shared MFCC bucket), and the run
-    can be cancelled cooperatively via cancel().
-    """
-    progress = Signal(int, int, int, str, float)  # (done, total, errors, name, eta_seconds)
-    # NOT named `finished`: QThread already has a built-in `finished` signal and
-    # shadowing it breaks native thread-lifecycle connections (e.g. deleteLater).
-    done = Signal(int, int)             # (ok, errors)
-    report = Signal(dict)               # {ok, errors, skipped, reasons}
-    cancelled = Signal(int)             # (analyzed so far)
-    error = Signal(str)                 # died outside the per-file try
-
-    def __init__(self, cache: AudioCache, entries: list, parent=None, force: bool = False):
-        super().__init__(parent)
-        self.setStackSize(AUDIO_STACK_SIZE)
-        self._cache = cache
-        self._entries = entries
-        self._cancel = False
-        self._force = force
-
-    def cancel(self):
-        self._cancel = True
-
-    def run(self):
-        # Why files failed, and how many of those failures no retry could ever
-        # fix: a track the library still lists but that is gone from disk is
-        # reported as skipped, not as an error.
-        reasons: dict[str, int] = {}
-        skipped = 0
-
-        def note(path: Path, exc: Exception):
-            nonlocal skipped
-            if not path.exists():
-                why = "not on disk any more"
-                skipped += 1
-            else:
-                why = str(exc)[:120] or exc.__class__.__name__
-            reasons[why] = reasons.get(why, 0) + 1
-
-        runlog = _RunLog("🎵 Audio features")
-        runlog.start(len(self._entries))
-
-        def progress(done, total, errors, path, eta):
-            self.progress.emit(done, total, errors, path.name, eta)
-            runlog.progress(done, total, path.name, eta, errors)
-
-        try:
-            ok, errors, was_cancelled = self._cache.analyze_entries(
-                self._entries,
-                progress_cb=progress,
-                should_cancel=lambda: self._cancel,
-                force=self._force,
-                on_error=note)
-        except Exception as exc:
-            # The per-file try leaves the DB calls and the save outside: a
-            # locked DB or a full disk ended the thread without `done`.
-            log.exception("🎵 Audio features failed")
-            self.error.emit(str(exc))
-            return
-        if was_cancelled:
-            runlog.stopped(ok)
-            self.cancelled.emit(ok)
-        else:
-            runlog.finish(ok, errors - skipped, skipped, reasons)
-            self.report.emit({"ok": ok, "errors": errors - skipped,
-                              "skipped": skipped, "reasons": reasons})
-            self.done.emit(ok, errors - skipped)
-
-
-class BackgroundAnalyzer(AudioAnalyzer):
-    """🔬 The same analysis with nobody waiting for it: below the music in
-    priority, and the decode probe the button does up front runs on this
-    thread, because on the window's it would hold up whoever just came to
-    start the music. A machine that cannot decode ends here, in the log."""
-
-    def run(self):
-        lower_thread_priority()
-        probe = self._entries[0].path
-        why = probe_decode_backend_any((e.path for e in self._entries[:3]),
-                                       probe=probe_decode_backend)
-        if why is not None:
-            log.warning("🔬 Background analysis skipped\n"
-                        "reason: %s\n"
-                        "probe: %s", why, probe)
-            return
-        super().run()
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -528,52 +547,50 @@ class WarmupBuilder(QThread):
     def __init__(self, entries, mode, params, parent=None, cache=None,
                  title_twins=None):
         super().__init__(parent)
-        self._entries = list(entries)
-        self._mode = mode
-        self._params = dict(params)
-        self._cache = cache   # for the Chroma twins of a competition training
+        self.entries = list(entries)
+        self.mode = mode
+        self.params = dict(params)
+        self.cache = cache   # for the Chroma twins of a competition training
         # The library's title twins (MusicLibrary.title_twins), called here:
         # its first build takes seconds on a big library.
-        self._title_twins = title_twins
+        self.title_twins = title_twins
 
     def run(self):
         try:
-            twins = (twin_paths(self._cache, [e.path for e in self._entries])
-                     if self._mode in ("class", "competition", "etds") else None)
-            titles = self._title_twins() if twins is not None and self._title_twins else {}
+            twins = (twin_paths(self.cache, [e.path for e in self.entries])
+                     if self.mode in ("class", "competition", "etds") else None)
+            titles = self.title_twins() if twins is not None and self.title_twins else {}
             if titles and twins is not None:
                 # A song filed under two names counts once, as in the generator.
                 merged = dict(titles)
                 for path, others in twins.items():
                     merged[path] = merged.get(path, frozenset()) | others
                 twins = merged
-            if self._mode == "class":
-                params = dict(self._params)
+            rng = seeded_rng(self.mode)
+            if self.mode == "class":
+                params = dict(self.params)
                 style = params.pop("style")
                 dance_class = params.pop("dance_class")
                 res = build_class_warmup(
-                    self._entries, style, dance_class,
+                    self.entries, style, dance_class,
                     progress_cb=lambda d, t: self.progress.emit(d, t),
-                    twins=twins, **params)
-            elif self._mode == "competition":
-                params = dict(self._params)
-                style = params.pop("style")
-                dance_class = params.pop("dance_class")
-                dances = params.pop("dances")
+                    twins=twins, rng=rng, **params)
+            elif self.mode == "competition":
                 res = build_competition_training(
-                    self._entries, style, dance_class, dances,
+                    self.entries, CompetitionTraining(**self.params),
                     progress_cb=lambda d, t: self.progress.emit(d, t),
-                    twins=twins, **params)
+                    twins=twins, rng=rng)
             else:
+                params = dict(self.params)
+                max_tracks = params.pop("max_tracks", None)
                 res = build_warmup_playlist(
-                    self._entries,
+                    self.entries, WarmupOptions(**params), max_tracks=max_tracks,
                     progress_cb=lambda d, t: self.progress.emit(d, t),
-                    twins=twins, **self._params)
+                    twins=twins, rng=rng)
             self.done.emit(res)
         except Exception as exc:
             log.exception("🤸 warm-up build failed")
             self.error.emit(str(exc))
-
 
 
 class AiPlaylistWorker(QThread):
@@ -590,19 +607,19 @@ class AiPlaylistWorker(QThread):
     def __init__(self, rules, task, candidates, model, config_dir, parent=None,
                  dance_class=None, used_paths=(), lib=None):
         super().__init__(parent)
-        self._rules = rules
-        self._task = task
-        self._candidates = list(candidates)
-        self._model = model
-        self._config_dir = config_dir
+        self.rules = rules
+        self.task = task
+        self.candidates = list(candidates)
+        self.model = model
+        self.config_dir = config_dir
         # Only used to describe a track to the model: the play count is weighted
         # for the start class, and "used" means an open deck already took it.
-        self._dance_class = dance_class
-        self._used_paths = set(used_paths)
+        self.dance_class = dance_class
+        self.used_paths = set(used_paths)
         # The library's playlist index, so the model can be told which of the
         # tracks on the table have been played in the same events. Read-only
         # lookups in a dict of sets — safe to reach into from this thread.
-        self._lib = lib
+        self.lib = lib
         self._cancel = threading.Event()
 
     def cancel(self):
@@ -614,14 +631,14 @@ class AiPlaylistWorker(QThread):
     def run(self):
         try:
             picks, notes, backend = llm.ask_playlist(
-                self._rules, self._task, self._candidates,
-                model=self._model, config_dir=self._config_dir,
-                dance_class=self._dance_class, used_paths=self._used_paths,
+                self.rules, self.task, self.candidates,
+                model=self.model, config_dir=self.config_dir,
+                dance_class=self.dance_class, used_paths=self.used_paths,
                 on_step=self.step.emit,
-                playlists_of=self._lib.playlists_for if self._lib else None,
+                playlists_of=self.lib.playlists_for if self.lib else None,
                 cancel=self._cancel)
             self.done.emit(picks, notes, backend)
-        except llm.Cancelled:
+        except llm_backend.Cancelled:
             log.info("⏹ AI playlist stopped")
             self.cancelled.emit()
         except Exception as exc:
@@ -629,56 +646,127 @@ class AiPlaylistWorker(QThread):
             self.error.emit(str(exc))
 
 
+class AskPlanWorker(QThread):
+    """✨ Ask AI, turn 1: the model reads the request and answers with a plan
+    (or a question back) off the UI thread. The plan itself runs in the
+    dialog's AskRunWorker, once the whole repository is loaded if it needs it."""
+    done = Signal(object)              # {"plan": [...], "notes": str} or {"clarify": str}
+    error = Signal(str)
+    step = Signal(str, str, str)       # (role, title, text) — the conversation
+    cancelled = Signal()
+
+    def __init__(self, request, setup, parent=None):
+        super().__init__(parent)
+        self.request = request
+        self.setup = setup
+        self.stop_flag = threading.Event()
+
+    def cancel(self):
+        """Ask the run to stop; safe from the UI thread (see AiPlaylistWorker)."""
+        self.stop_flag.set()
+
+    def run(self):
+        try:
+            self.done.emit(ask_ai.ask_for_plan(self.request, self.setup,
+                                               on_step=self.step.emit, cancel=self.stop_flag))
+        except llm_backend.Cancelled:
+            log.info("⏹ Ask AI stopped")
+            self.cancelled.emit()
+        except Exception as exc:
+            log.exception("✨ Ask AI plan failed")
+            self.error.emit(str(exc))
+
+
+class AskRateWorker(QThread):
+    """✨ Ask AI, turn 2: the model scores the result's titles. Writes the
+    scores into `run.items`, so the dialog leaves the run alone meanwhile."""
+    done = Signal(object, str)         # (the run, what to say about the 200 cap)
+    error = Signal(str)
+    step = Signal(str, str, str)
+    cancelled = Signal()
+
+    def __init__(self, run, request, setup, sound=None, lyrics=None, parent=None):
+        super().__init__(parent)
+        self.ask_run = run
+        self.request = request
+        self.setup = setup
+        self.sound = sound
+        self.lyrics = lyrics
+        self.stop_flag = threading.Event()
+
+    def cancel(self):
+        self.stop_flag.set()
+
+    def run(self):
+        try:
+            message = ask_ai.rate_items(self.ask_run, self.request, self.setup, sound=self.sound,
+                                        lyrics=self.lyrics, on_step=self.step.emit, cancel=self.stop_flag)
+            self.done.emit(self.ask_run, message)
+        except llm_backend.Cancelled:
+            log.info("⏹ Ask AI rating stopped")
+            self.cancelled.emit()
+        except Exception as exc:
+            log.exception("✨ Ask AI rating failed")
+            self.error.emit(str(exc))
+
+
 class EventPlanWorker(QThread):
     """🏆 Event: plans the day's variants off the UI thread and, if asked, has
     the AI check them — one question per competition, all at once.
-
-    Handed `variants` and `cands_list` of an earlier run it gathers and plans
-    nothing and only asks again, for the competitions in `only` (the ones a
-    rate limit held back, or the second round)."""
-    done = Signal(object, object)      # (event_plan.RefineResult, cands_list)
+    `ask_again` builds one that only asks again about an earlier run."""
+    done = Signal(object, object)      # (event_refine.RefineResult, cands_list)
     error = Signal(str)
     step = Signal(str, str, str)       # (role, title, text) — the live transcript
     cancelled = Signal()
 
     def __init__(self, lib, specs, editions, *, profiles=(), use_class=True,
                  new_share=None, rare_share=None, ask_ai=True, rules="", model="",
-                 config_dir="",
-                 variants=None, cands_list=None, only=None, ask=None,
-                 similar=None, parent=None):
+                 config_dir="", ask=None, similar=None, parent=None):
         super().__init__(parent)
-        self._lib = lib
+        self.lib = lib
         self._specs = list(specs)
-        self._editions = list(editions)
-        self._profiles = list(profiles)
-        self._use_class = use_class
-        self._new_share = new_share
-        self._rare_share = rare_share
-        self._ask_ai = ask_ai or variants is not None
-        self._rules = rules
-        self._model = model
-        self._config_dir = config_dir
-        self._variants = variants
-        self._cands_list = cands_list
-        self._only = only
-        self._ask = ask            # tests: stands in for the model
-        self._similar = similar    # tests: stands in for the timbre look-up
+        self.editions = list(editions)
+        self.profiles = list(profiles)
+        self.use_class = use_class
+        self.new_share = new_share
+        self.rare_share = rare_share
+        self.ask_ai = ask_ai
+        self.rules = rules
+        self.model = model
+        self.config_dir = config_dir
+        self.variants = None
+        self.cands_list = None
+        self.only = None
+        self.ask = ask            # tests: stands in for the model
+        self.similar = similar    # tests: stands in for the timbre look-up
         self._cancel = threading.Event()
+
+    @classmethod
+    def ask_again(cls, variants, cands_list, only, *, rules="", model="",
+                  config_dir="", ask=None, parent=None) -> EventPlanWorker:
+        """A worker that gathers and plans nothing and only asks the AI again
+        about the `variants` and `cands_list` of an earlier run, for the
+        competitions in `only` (the ones a rate limit held back, or the
+        second round)."""
+        worker = cls(None, [], [], rules=rules, model=model, config_dir=config_dir,
+                     ask=ask, parent=parent)
+        worker.variants, worker.cands_list, worker.only = variants, cands_list, only
+        return worker
 
     def cancel(self):
         self._cancel.set()
 
     def run(self):
         try:
-            cands_list = self._cands_list
+            cands_list = self.cands_list
             if cands_list is None:
                 cands_list = []
                 for spec in self._specs:
                     if self._cancel.is_set():
-                        raise llm.Cancelled()
+                        raise llm_backend.Cancelled()
                     cands_list.append(event_plan.gather_candidates(
-                        self._lib, spec, self._editions, similar=self._similar,
-                        use_class=self._use_class))
+                        self.lib, spec, self.editions, similar=self.similar,
+                        use_class=self.use_class))
                 self.step.emit("note", "Titles to choose from", "\n".join(
                     f"{c.spec.label}: "
                     + i18n.t("%d from this event's past years, %d from other "
@@ -691,509 +779,28 @@ class EventPlanWorker(QThread):
                         sum(len(picks) for picks in c.new.values()),
                         sum(len(picks) for picks in c.rare.values()))
                     for c in cands_list))
-            variants = self._variants
+            variants = self.variants
             if variants is None:
                 if self._cancel.is_set():
-                    raise llm.Cancelled()
+                    raise llm_backend.Cancelled()
                 variants = {p: event_plan.plan_variant(
-                                cands_list, p, new_share=self._new_share,
-                                rare_share=self._rare_share)
-                            for p in self._profiles}
-            if self._ask_ai:
-                result = event_plan.refine_with_ai(
-                    variants, cands_list, rules=self._rules, ask=self._ask,
-                    model=self._model, config_dir=self._config_dir,
+                                cands_list, p, new_share=self.new_share,
+                                rare_share=self.rare_share)
+                            for p in self.profiles}
+            if self.ask_ai:
+                result = event_refine.refine_with_ai(
+                    variants, cands_list, rules=self.rules, ask=self.ask,
+                    model=self.model, config_dir=self.config_dir,
                     on_step=self.step.emit, cancel=self._cancel,
-                    only=self._only)
+                    only=self.only)
             else:
-                result = event_plan.RefineResult(variants)
+                result = event_refine.RefineResult(variants)
             self.done.emit(result, cands_list)
-        except llm.Cancelled:
+        except llm_backend.Cancelled:
             log.info("⏹ event plan stopped")
             self.cancelled.emit()
         except Exception as exc:
             log.exception("🏆 event plan failed")
-            self.error.emit(str(exc))
-
-
-class LibraryPass(QThread):
-    """One measurement pass over a list of library tracks.
-
-    A pass says two things about itself — `todo()`, the tracks that still need
-    the measurement, and `measure(path)`, how one track is measured and stored.
-    Everything around them lives here: the cooperative cancel, the save cadence,
-    the live ETA, the error tally and the four signals the GUI wires up. That is
-    what the four passes below had a copy of each, and a fix to one copy (the
-    save-on-cancel, say) reached only the pass it was made in.
-
-    Results are content-fingerprint-keyed by the cache, so byte-identical files
-    share one measurement whichever pass wrote it.
-    """
-    progress = Signal(int, int, int, str, float)   # (done, total, errors, name, eta)
-    done = Signal(int, int)                        # (measured, errors)
-    # What the run ran into, for the closing report: counts plus {reason: files}.
-    # Separate from `done` so the pipeline keeps one flow signal.
-    report = Signal(dict)                          # {ok, errors, skipped, reasons}
-    cancelled = Signal(int)                        # (measured so far)
-    error = Signal(str)
-
-    save_every = 20
-    fail_hint = "the measurement failed, see the log"
-    # How the pass is named in the log.
-    label = "🔬 Library pass"
-    # How many tracks may be measured side by side. 1 keeps the pass strictly
-    # serial (`measure`); above that the pass must split itself into `compute`
-    # (expensive, cache-free, runs in the pool) and `store` (writes, always on
-    # this thread — SQLite keeps one writer and the save cadence is unchanged).
-    # Measured 2026-09-18 over the 3859-track library, cold: one ffmpeg at a
-    # time is 30 min with 15 of 16 cores idle, four is 7.5, eight is 5.0,
-    # twelve is 4.2. Eight is where the curve flattens.
-    workers = 1
-
-    def __init__(self, cache: AudioCache, paths: list, parent=None):
-        super().__init__(parent)
-        self.setStackSize(AUDIO_STACK_SIZE)
-        self.cache = cache
-        self.paths = paths
-        self._cancel = False
-        self._pool = None
-
-    def cancel(self):
-        self._cancel = True
-        pool = self._pool
-        if pool is not None:
-            # Drop what has not started; the few already decoding run out.
-            pool.shutdown(wait=False, cancel_futures=True)
-
-    def todo(self) -> list:
-        """The subset of `paths` this pass still has work for."""
-        raise NotImplementedError
-
-    def measure(self, path: Path) -> bool:
-        """Measure one track and put it in the cache; False when it failed.
-
-        The serial form, and still the whole of a pass that sets `workers = 1`.
-        A parallel pass overrides `compute`/`store` instead and never gets here.
-        """
-        raise NotImplementedError
-
-    def compute(self, path: Path):
-        """The expensive half of the measurement, or None when it failed.
-
-        Runs in a worker thread, possibly several at once, so it must touch
-        nothing shared — above all not the cache, whose SQLite connection is
-        thread-local. Only called when `workers` > 1."""
-        raise NotImplementedError
-
-    def store(self, path: Path, result) -> bool:
-        """Put one computed result in the cache; False when it was no good.
-        Always on the pass thread, one track at a time."""
-        raise NotImplementedError
-
-    def _measured(self, todo: list):
-        """Yield (path, ok-flag-or-result) for each track, in the order of
-        `todo`, measuring `workers` of them at a time.
-
-        Order matters: progress, the ETA and the closing report all read as if
-        the pass walked the list, and it does — only the decoding runs ahead.
-        The window is bounded so a 4000-track pass does not submit 4000 jobs
-        and lose the ability to stop."""
-        if self.workers <= 1:
-            for path in todo:
-                # Before the measurement, not after: a cancelled serial pass has
-                # always stopped without decoding one more track.
-                if self._cancel:
-                    return
-                yield path, self.measure(path)
-            return
-        pool = ThreadPoolExecutor(max_workers=self.workers,
-                                  thread_name_prefix="pass")
-        self._pool = pool
-
-        def submit(path) -> bool:
-            # cancel() shuts the pool down from the GUI thread, and it may land
-            # after `_cancel` was looked at: the refused submit is that cancel.
-            try:
-                pending.append((path, pool.submit(self.compute, path)))
-            except RuntimeError:
-                if not self._cancel:
-                    raise
-                return False
-            return True
-
-        try:
-            pending = deque()
-            nxt = iter(todo)
-            # Keep one full window in flight ahead of what is being stored.
-            for path in itertools.islice(nxt, self.workers * 2):
-                if not submit(path):
-                    return
-            while pending:
-                path, fut = pending.popleft()
-                if self._cancel:
-                    return
-                try:
-                    result = fut.result()
-                except CancelledError:
-                    return
-                yield path, (self.store(path, result)
-                             if result is not None else False)
-                follow = next(nxt, None)
-                if follow is not None and not self._cancel and not submit(follow):
-                    return
-        finally:
-            self._pool = None
-            # Wait for the decodes already running: a pass that has returned
-            # must not leave ffmpeg or Demucs behind it (see `run`).
-            pool.shutdown(wait=True, cancel_futures=True)
-
-    def failure(self, path: Path) -> tuple[bool, str]:
-        """Why `measure` failed on `path`, and whether it counts as a failure.
-
-        A file that is not on disk any more cannot be measured by any number of
-        retries: it is reported as skipped, never as an error, so a library that
-        still lists a deleted track does not colour a run that did everything it
-        could do.
-        """
-        if not path.exists():
-            return False, "not on disk any more"
-        return True, self.fail_hint
-
-    def run(self):
-        try:
-            todo = self.todo()
-            total = len(todo)
-            runlog = _RunLog(self.label)
-            runlog.start(total, of=len(self.paths))
-            ok = errors = skipped = 0
-            reasons: dict[str, int] = {}
-            t0 = time.monotonic()
-            measured_all = self._measured(todo)
-            # Closed before `cancelled` goes out, which waits for the decodes
-            # still in flight: the signal frees the GUI to start the next pass,
-            # and a pass that has returned is what quitting no longer waits for.
-            with closing(measured_all):
-                for i, (path, measured) in enumerate(measured_all, 1):
-                    if self._cancel:
-                        break
-                    if measured:
-                        ok += 1
-                    else:
-                        counts, why = self.failure(path)
-                        reasons[why] = reasons.get(why, 0) + 1
-                        if counts:
-                            errors += 1
-                        else:
-                            skipped += 1
-                    if i % self.save_every == 0:
-                        self.cache.save()
-                    elapsed = time.monotonic() - t0
-                    eta = (elapsed / i) * (total - i) if elapsed > 0 else -1.0
-                    self.progress.emit(i, total, errors, path.name, eta)
-                    runlog.progress(i, total, path.name, eta, errors)
-            if self._cancel:
-                self.cache.save()
-                runlog.stopped(ok)
-                self.cancelled.emit(ok)
-                return
-            self.cache.save()
-            runlog.finish(ok, errors, skipped, reasons)
-            self.report.emit({"ok": ok, "errors": errors, "skipped": skipped,
-                              "reasons": reasons})
-            self.done.emit(ok, errors)
-        except Exception as exc:
-            self.error.emit(str(exc))
-
-
-class AudioFpAnalyzer(LibraryPass):
-    """Records the tag-free audio fingerprint of every file that has none yet.
-
-    Not a measurement but insurance: it is what lets a LATER mp3tag edit keep the
-    track's analysis instead of orphaning it (AudioCache.reattach_retagged), and
-    once the tag editor has written, the audio fingerprint of the file as it was
-    can never be recovered. Two ~64 KB reads per track and no decoding, so this is
-    by far the cheapest pass — and after one run it has nothing left to do.
-    """
-    save_every = 200
-    label = "🔑 Audio fingerprints"
-    fail_hint = "the file could not be read"
-    # Stays serial, unlike the decoding passes: measured at 0.19 s per 120 cold
-    # files, the whole library is ~6 s, and `ensure_audio_fp` interleaves its DB
-    # reads with the file reads, so splitting it would mean restructuring
-    # AudioCache to save four seconds.
-
-    def todo(self) -> list:
-        have = self.cache.audio_fp_keys()
-        # An unhashed file has no known fingerprint yet → None, which is never in
-        # `have`, so it is included and gets hashed here.
-        return [p for p in self.paths if self.cache.known_fingerprint(p) not in have]
-
-    def measure(self, path: Path) -> bool:
-        """False only when the file itself cannot be read — one already on record
-        is not a failure."""
-        return self.cache.ensure_audio_fp(path) or self.cache.fingerprint(path) is not None
-
-
-class SilenceAnalyzer(LibraryPass):
-    """Probes the silent stretches of every file not yet in the silences table.
-
-    Playback fills this table one track at a time (`SilenceWorker`); doing the
-    whole library up front means no ffmpeg decode ever runs during a tournament,
-    where it competes with the player for the same disk."""
-
-    fail_hint = "ffmpeg could not read it"
-    label = "🔇 Silence"
-
-    def __init__(self, cache: AudioCache, paths: list, ffmpeg: str, parent=None):
-        super().__init__(cache, paths, parent)
-        self.ffmpeg = ffmpeg
-
-    workers = 8
-
-    def todo(self) -> list:
-        return [p for p in self.paths if self.cache.get_silences(p) is None]
-
-    def compute(self, path: Path):
-        return detect_silences(self.ffmpeg, path)
-
-    def store(self, path: Path, result) -> bool:
-        self.cache.put_silences(path, result)
-        return True
-
-
-class LoudnessAnalyzer(LibraryPass):
-    """Measures EBU R128 loudness for entries not yet in the loudness table."""
-
-    fail_hint = "ffmpeg could not read it"
-    label = "📊 Loudness"
-
-    def __init__(self, cache: AudioCache, paths: list, ffmpeg: str, parent=None):
-        super().__init__(cache, paths, parent)
-        self.ffmpeg = ffmpeg
-
-    workers = 8
-
-    def todo(self) -> list:
-        # A track measured before the true peak was read is measured again.
-        return [p for p in self.paths
-                if self.cache.get_lufs(p) is None or self.cache.get_tp(p) is None]
-
-    def compute(self, path: Path):
-        return measure_loudness(self.ffmpeg, path)
-
-    def store(self, path: Path, result) -> bool:
-        self.cache.put_lufs(path, *result)
-        return True
-
-
-class ChromaAnalyzer(LibraryPass):
-    """Reads the Chromaprint (fpcalc) of every track that has none yet, so the
-    duplicate check can find one recording under different files."""
-
-    fail_hint = "fpcalc could not read it"
-    label = "🎼 Chromaprint"
-    workers = 4
-
-    def __init__(self, cache: AudioCache, paths: list, fpcalc: str, parent=None):
-        super().__init__(cache, paths, parent)
-        self.fpcalc = fpcalc
-
-    def todo(self) -> list:
-        return [p for p in self.paths if self.cache.get_chroma(p) is None]
-
-    def compute(self, path: Path):
-        return fingerprint_file(self.fpcalc, path)
-
-    def store(self, path: Path, result) -> bool:
-        self.cache.put_chroma(path, result.words, result.duration)
-        return True
-
-
-class VocalShareAnalyzer(LibraryPass):
-    """Measures the Demucs vocal-stem share for entries not yet in the vocals
-    table (🎙️ Analyze vocals — needs the optional demucs install).
-
-    Expensive (~7 s of CPU per track), so results are saved often and cancel
-    loses nothing."""
-    save_every = 5
-    fail_hint = "the vocal separation failed, see the log"
-    label = "🎙️ Vocal share"
-    # Only two: torch already spreads one separation over the cores, so the
-    # measured gain is 1.5× (7.6 s → 5.1 s per track), not 8×, and every
-    # separation in flight holds its own tensors. The shared htdemucs model is
-    # read-only during inference (see planner.music.vocals._get_demucs_model).
-    workers = 2
-
-    def todo(self) -> list:
-        return [p for p in self.paths if self.cache.get_vocal_share(p) is None]
-
-    def compute(self, path: Path):
-        from planner.music.vocals import measure_vocal_share
-        try:
-            return measure_vocal_share(path)
-        except Exception as exc:
-            log.warning("🎙️ Vocal separation failed\n"
-                        "file: %s\n"
-                        "error: %s", path, exc)
-            return None
-
-    def store(self, path: Path, result) -> bool:
-        self.cache.put_vocal_share(path, result)
-        return True
-
-
-class PdHighlightAnalyzer(LibraryPass):
-    """Detects highlights for every Paso Doble not yet in the pd_highlights
-    table, so playback can arm the highlight stop instantly from the DB.
-
-    force=True also redoes the tracks that already have highlights — for when
-    the detector itself changed. Hand-set 🎯 marks are never touched: they are
-    the operator's ear, and no detector run should overrule it."""
-    save_every = 10
-    label = "🐂 Paso Doble highlights"
-
-    def __init__(self, cache: AudioCache, paths: list, parent=None,
-                 force: bool = False):
-        super().__init__(cache, paths, parent)
-        self.force = force
-
-    @staticmethod
-    def select_todo(cache, paths: list, force: bool) -> list:
-        """The tracks that actually need decoding: the ones never analyzed,
-        plus — with force — the auto-detected ones. Hand-set 🎯 marks are left
-        alone either way."""
-        return [p for p in paths
-                if cache.get_pd_highlights(p) is None
-                or (force and not cache.is_pd_manual(p))]
-
-    def todo(self) -> list:
-        return self.select_todo(self.cache, self.paths, self.force)
-
-    def measure(self, path: Path) -> bool:
-        try:
-            times = detect_pd_highlights(path)
-            if times is None:
-                raise OSError("no audio decoded")
-            self.cache.put_pd_highlights(path, times)
-        except Exception as exc:
-            log.warning("🐂 Paso Doble highlight detection failed\n"
-                        "file: %s\n"
-                        "error: %s", path, exc)
-            return False
-        return True
-
-
-class EmbeddingIndexWorker(QThread):
-    """Builds a deep-embedding index (MERT or Chroma) over entries; cancelable.
-
-    Each unique audio (by content fingerprint) is embedded once and cached in the
-    shared SQLite `embeddings` table. The neural model is loaded lazily on first use.
-    """
-    progress = Signal(int, int, str, float)   # (done, total, current filename, eta_seconds)
-    done = Signal(int, int, str)              # (computed, errors, first_error or "")
-    cancelled = Signal(int)                   # (computed so far)
-    error = Signal(str)
-
-    def __init__(self, store, model: str, entries: list, parent=None):
-        super().__init__(parent)
-        self.setStackSize(AUDIO_STACK_SIZE)
-        self._store, self._model, self._entries = store, model, entries
-        self._cancel = False
-
-    def cancel(self):
-        self._cancel = True
-
-    def _emit_progress(self, done: int, total: int, name: str):
-        # Measure the rate from the FIRST callback onwards so the (one-time, slow)
-        # neural-model load isn't baked into the per-file estimate.
-        now = time.monotonic()
-        if self._t0 is None:
-            self._t0, self._done0 = now, done
-            self.progress.emit(done, total, name, -1.0)
-            return
-        elapsed = now - self._t0
-        steps = done - self._done0
-        eta = (elapsed / steps) * (total - done) if steps > 0 and elapsed > 0 else -1.0
-        self.progress.emit(done, total, name, eta)
-        self._runlog.progress(done, total, name, eta)
-
-    def _emit_download(self, done: int, total: int):
-        # The model's first download, in MB: told apart from the analysis,
-        # and kept out of the ETA's start. Each MB once; no size yet, no bar.
-        done_mb, total_mb = done // 1_000_000, total // 1_000_000
-        if total_mb <= 0 or done_mb == self._download_mb:
-            return
-        if self._download_mb < 0:
-            log.info("⬇ Downloading the MERT model\n"
-                     "size: %d MB", total_mb)
-        if done_mb >= total_mb:
-            log.info("⬇ MERT model downloaded\n"
-                     "time: %s", _minutes_seconds(time.monotonic() - self._runlog.t0))
-        self._download_mb = done_mb
-        self.progress.emit(done_mb, total_mb,
-                           i18n.t("⬇ Downloading the MERT model (once) — MB"), -1.0)
-
-    def run(self):
-        try:
-            from planner.music import embeddings as ae
-            self._t0 = None
-            self._done0 = 0
-            self._download_mb = -1
-            name = {ae.MODEL_CHROMA: "Chroma"}.get(self._model, "MERT")
-            self._runlog = _RunLog(f"🧠 {name} index")
-            self._runlog.start(len(self._entries))
-            computed, errors, first_error = ae.build_index(
-                self._entries, self._model, self._store,
-                progress_cb=self._emit_progress,
-                should_cancel=lambda: self._cancel,
-                download_cb=self._emit_download)
-            if self._cancel:
-                self._runlog.stopped(computed)
-                self.cancelled.emit(computed)
-            else:
-                self._runlog.finish(computed, errors)
-                self.done.emit(computed, errors, first_error or "")
-        except Exception as exc:
-            self.error.emit(str(exc))
-
-
-class EmbeddingRankWorker(QThread):
-    """Runs a deep-embedding ranking (similar-tracks) off the UI
-    thread. `fn` is a no-arg callable returning (label, results). The first call also
-    loads the model, which is why this must not block the UI."""
-    done = Signal(object, object)   # (source-or-prompt, results)
-    error = Signal(str)
-
-    def __init__(self, fn, parent=None):
-        super().__init__(parent)
-        self.setStackSize(AUDIO_STACK_SIZE)
-        self._fn = fn
-
-    def run(self):
-        try:
-            label, results = self._fn()
-            self.done.emit(label, results)
-        except Exception as exc:
-            self.error.emit(str(exc))
-
-
-class SimilarFromFileWorker(QThread):
-    """Analyzes a dropped file (librosa) then finds similar library tracks."""
-    done = Signal(object, object)    # (source MusicEntry, results list)
-    error = Signal(str)
-
-    def __init__(self, lib, cache, path: str, n: int = 12, min_display: float = 0.0, parent=None):
-        super().__init__(parent)
-        self.setStackSize(AUDIO_STACK_SIZE)
-        self._lib, self._cache, self._path, self._n = lib, cache, Path(path), n
-        self._min_display = min_display
-
-    def run(self):
-        try:
-            entry, results = self._lib.similar_to_file(
-                self._path, self._cache, n=self._n, min_display=self._min_display)
-            self.done.emit(entry, results)
-        except Exception as exc:
             self.error.emit(str(exc))
 
 
@@ -1205,14 +812,15 @@ class OpenRouterChatWorker(QThread):
 
     def __init__(self, api_key, model, system, user, parent=None, base_url=""):
         super().__init__(parent)
-        self._key, self._model, self._system, self._user = api_key, model, system, user
-        self._base = base_url
+        self.key, self.model, self.system, self.user = api_key, model, system, user
+        self.base = base_url
 
     def run(self):
         try:
-            self.done.emit(openrouter_chat(self._key, self._model, self._system,
-                                           self._user, base_url=self._base))
+            self.done.emit(openrouter_chat(self.key, self.model, self.system,
+                                           self.user, base_url=self.base))
         except Exception as exc:
+            log.exception("🤖 OpenRouter chat request failed")
             self.error.emit(str(exc))
 
 
@@ -1224,12 +832,13 @@ class SuggestionMatchWorker(QThread):
 
     def __init__(self, lib, suggestions, parent=None):
         super().__init__(parent)
-        self._lib, self._suggestions = lib, suggestions
+        self.lib, self.suggestions = lib, suggestions
 
     def run(self):
         try:
-            self.done.emit(match_suggestions_to_library(self._lib, self._suggestions))
+            self.done.emit(match_suggestions_to_library(self.lib, self.suggestions))
         except Exception as exc:
+            log.exception("🤖 Matching the AI suggestions to the library failed")
             self.error.emit(str(exc))
 
 
@@ -1241,16 +850,16 @@ class OpenRouterModelsWorker(QThread):
 
     def __init__(self, api_key, parent=None, base_url="", free_only=True):
         super().__init__(parent)
-        self._key = api_key
-        self._base = base_url
-        self._fetch = openrouter_free_models if free_only else openrouter_models
+        self.key = api_key
+        self.base = base_url
+        self.fetch = openrouter_free_models if free_only else openrouter_models
 
     def run(self):
         try:
-            self.done.emit(self._fetch(self._key, base_url=self._base))
+            self.done.emit(self.fetch(self.key, base_url=self.base))
         except Exception as exc:
+            log.exception("🤖 Fetching the OpenRouter models failed")
             self.error.emit(str(exc))
-
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1263,15 +872,14 @@ def parse_m3u_blocks(m3u: Path) -> list:
     Relative paths are resolved against the playlist's own folder. Raises
     PlaylistEncodingError for a file it can't decode and OSError for one it can't
     open: the run fails with it, an unreadable reference is not "nothing to remove"."""
-    lines = read_playlist_text(m3u)[0].splitlines()
+    lines = split_playlist_lines(read_playlist_text(m3u)[0])
     base = Path(m3u).parent
     blocks: list = []
     buf: list = []
     for ln in lines:
         s = ln.strip()
         if s and not s.startswith("#"):
-            p = Path(s)
-            p = p if p.is_absolute() else base / p
+            p = playlist_line_path(s, base)
             title = None
             for b in buf:
                 if b.strip().upper().startswith("#EXTINF") and "," in b:
@@ -1303,10 +911,10 @@ class ReferenceCleanWorker(QThread):
 
     def __init__(self, ref_path, tournament_paths, cache, parse_m3u, parent=None):
         super().__init__(parent)
-        self._ref = Path(ref_path)
-        self._tours = [Path(p) for p in tournament_paths]
-        self._cache = cache
-        self._parse_m3u = parse_m3u    # Callable[[Path], List[Path]]
+        self.ref = Path(ref_path)
+        self.tours = [Path(p) for p in tournament_paths]
+        self.cache = cache
+        self.parse_m3u = parse_m3u    # Callable[[Path], List[Path]]
         self._cancel = False
 
     def cancel(self):
@@ -1323,7 +931,7 @@ class ReferenceCleanWorker(QThread):
         """Content fingerprint (byte-identical / re-encoded copies collapse), else
         the lowercased path."""
         try:
-            fp = self._cache.fingerprint(path)
+            fp = self.cache.fingerprint(path)
         except Exception:
             log.debug("🔑 No fingerprint, keyed by path\n"
                       "file: %s", path, exc_info=True)
@@ -1331,15 +939,15 @@ class ReferenceCleanWorker(QThread):
         return f"fp:{fp}" if fp else f"p:{path_key(path)}"
 
     def _tracks_of(self, p: Path) -> list:
-        if p.suffix.lower() in (".m3u", ".m3u8"):
-            return list(self._parse_m3u(p))
+        if p.suffix.lower() in PLAYLIST_SUFFIXES:
+            return list(self.parse_m3u(p))
         return [p]
 
     def run(self):
         try:
-            ref_blocks = parse_m3u_blocks(self._ref)
+            ref_blocks = parse_m3u_blocks(self.ref)
             tour_tracks: list = []
-            for t in self._tours:
+            for t in self.tours:
                 tour_tracks.extend(self._tracks_of(t))
             total = len(tour_tracks) + len(ref_blocks)
             done = 0
@@ -1380,11 +988,12 @@ class ReferenceCleanWorker(QThread):
                     self.progress.emit(done, total)
 
             self.done.emit({
-                "ref_path": self._ref,
+                "ref_path": self.ref,
                 "kept_blocks": kept_blocks,
                 "removed": removed,
                 "ref_total": len(ref_blocks),
                 "pd_kept": pd_kept,
             })
         except Exception as exc:
+            log.exception("🧹 Cleaning the reference base failed")
             self.failed.emit(str(exc))

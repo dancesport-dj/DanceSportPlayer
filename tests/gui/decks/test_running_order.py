@@ -166,5 +166,83 @@ class BackupTest(unittest.TestCase):
         self.assertEqual(o.heat_rows(), {1})
 
 
+class RoundSeamTest(unittest.TestCase):
+    """Where a round ends: the auto-advance, the next-up card and the
+    crossfade stop there, the failover hands over only inside one."""
+
+    def setUp(self):
+        self.o = RunningOrder([
+            None,                                   # 0 Vorrunde header
+            _slot("a", round_name="Vorrunde"),      # 1
+            _slot("b", round_name="Vorrunde"),      # 2
+            None,                                   # 3 Finale header
+            _slot("c", round_name="Finale"),        # 4
+        ])
+
+    # ===== Acceptance criteria =====
+
+    def test_walking_on_into_another_round_ends_this_one(self):
+        cases = [
+            ("the next title of the same round", 1, 2, False),
+            ("the first title of the next round", 2, 4, True),
+            ("🔁 the list starting over above it", 4, 1, False),
+            ("a row that holds no track", 2, 3, False),
+            ("no row playing", -1, 1, False),
+        ]
+        for name, row, nxt, ends in cases:
+            with self.subTest(name):
+                self.assertEqual(self.o.ends_round(row, nxt), ends)
+
+    def test_the_failover_hands_over_only_inside_a_known_round(self):
+        cases = [
+            ("the next title of the same round", 1, 2, True),
+            ("the next round", 2, 4, False),
+            ("a row that holds no track", 2, 3, False),
+            ("past the end", 4, -1, False),
+        ]
+        for name, row, other, same in cases:
+            with self.subTest(name):
+                self.assertEqual(self.o.same_round(row, other), same)
+
+
+class RefindTest(unittest.TestCase):
+    """An armed advance's row, looked up again after a re-render."""
+
+    PATH = str(Path(r"C:\music\b.mp3"))
+
+    # ===== Acceptance criteria =====
+
+    def test_a_title_still_on_its_row_stays_there(self):
+        o = RunningOrder([_slot("a"), _slot("b")])
+        self.assertEqual(o.refind(1, self.PATH), 1)
+
+    def test_a_moved_title_is_found_on_its_new_row(self):
+        o = RunningOrder([None, _slot("b"), _slot("a")])
+        self.assertEqual(o.refind(2, self.PATH), 1)
+
+    # ===== Core behavior =====
+
+    def test_of_two_copies_the_nearest_one_is_meant(self):
+        o = RunningOrder([_slot("b"), _slot("a"), _slot("x"), _slot("y"), _slot("b")])
+        self.assertEqual(o.refind(3, self.PATH), 4)
+
+    def test_a_title_no_longer_in_the_list_is_gone(self):
+        o = RunningOrder([_slot("a")])
+        self.assertIsNone(o.refind(0, self.PATH))
+
+
+class AdoptTest(unittest.TestCase):
+
+    def test_a_row_that_gets_its_id_back_mints_no_new_one(self):
+        # Review appendix A (nit): adopt drew a fresh id for every row, also
+        # for the ones handed their old id back, and threw it away.
+        o = RunningOrder([_slot("a"), _slot("b")])
+        placed = o.placements()
+        before = Row().uid
+        o.adopt(placed)
+        self.assertEqual([r.uid for r in o], [pl[0] for pl in placed])
+        self.assertEqual(Row().uid, before + 1)
+
+
 if __name__ == "__main__":
     unittest.main()

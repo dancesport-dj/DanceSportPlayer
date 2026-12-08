@@ -39,7 +39,7 @@ class VenuePackDropTest(unittest.TestCase):
 
     def setUp(self):
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()
+        self.win.loading_dlg.accept()
         self.addCleanup(reap_widget, self.win)
         self.win.show()
         self.app.processEvents()
@@ -55,7 +55,7 @@ class VenuePackDropTest(unittest.TestCase):
         return enter.isAccepted(), ev.isAccepted()
 
     def test_the_toolbar_has_no_import_button(self):
-        texts = [b.property("fullText") for b in self.win._toolbar_btns]
+        texts = [b.property("fullText") for b in self.win.toolbar_btns]
         self.assertNotIn("📥  Import venue pack", texts)
 
     def test_a_dropped_pack_starts_the_import(self):

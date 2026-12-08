@@ -5,6 +5,8 @@ The count runs the real ETDS builder many times (`estimate_warmup_counts`), whic
 takes up to a few seconds for a long party, so it runs on its own thread and
 starts over whenever the hours or the dialog's options change.
 """
+import logging
+
 from PySide6.QtCore import QThread, QTimer, Signal
 from PySide6.QtWidgets import QDoubleSpinBox, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
@@ -16,7 +18,9 @@ from planner.generate.warmup import (
 )
 from planner.terms import dance_name
 
-_SECTIONS = (("Standard", WARMUP_BALLROOM), ("Latin", WARMUP_LATIN),
+log = logging.getLogger("dancesport.gui")
+
+SECTIONS = (("Standard", WARMUP_BALLROOM), ("Latin", WARMUP_LATIN),
              ("Social", WARMUP_MODE))
 
 
@@ -25,7 +29,7 @@ def estimate_text(counts, total, hours) -> str:
     of songs to have ready (the stock, enough for 9 of 10 lists)."""
     lines = [f"⏱ {hours:g} h: about {round(total[0])} songs "
              f"(have {total[1]} ready)"]
-    for name, codes in _SECTIONS:
+    for name, codes in SECTIONS:
         cells = [f"{dance_name(c, c) if c in WARMUP_MODE else c} {counts[c][1]}"
                  for c in codes if c in counts]
         if cells:
@@ -36,21 +40,28 @@ def estimate_text(counts, total, hours) -> str:
 class WarmupEstimator(QThread):
     """Runs one `estimate_warmup_counts` off the UI thread."""
     done = Signal(object, object)      # (counts, total)
+    failed = Signal()
 
     def __init__(self, lengths, hours, options, parent=None):
         super().__init__(parent)
-        self._lengths = lengths
-        self._hours = hours
-        self._options = options
-        self._cancelled = False
+        self.lengths = lengths
+        self.hours = hours
+        self.options = options
+        self.cancelled = False
 
     def cancel(self):
-        self._cancelled = True
+        self.cancelled = True
 
     def run(self):
-        res = estimate_warmup_counts(self._lengths, self._hours,
-                                     should_stop=lambda: self._cancelled,
-                                     **self._options)
+        try:
+            res = estimate_warmup_counts(self.lengths, self.hours,
+                                         should_stop=lambda: self.cancelled,
+                                         **self.options)
+        except Exception:
+            # The box shows "calculating…" until a signal comes.
+            log.exception("⏱ Warm-up estimate failed\nhours: %s", self.hours)
+            self.failed.emit()
+            return
         if res is not None:
             self.done.emit(*res)
 
@@ -66,11 +77,11 @@ class WarmupEstimateBox(QWidget):
 
     def __init__(self, lengths, options_cb, parent=None):
         super().__init__(parent)
-        self._lengths = lengths
-        self._options_cb = options_cb
-        self._worker = None
-        self._stale = False
-        self._hours_picked = False
+        self.lengths = lengths
+        self.options_cb = options_cb
+        self.worker = None
+        self.stale = False
+        self.hours_picked = False
 
         lyt = QVBoxLayout(self)
         lyt.setContentsMargins(0, 0, 0, 0)
@@ -99,47 +110,53 @@ class WarmupEstimateBox(QWidget):
         lyt.addWidget(self.label)
 
         # Spinning through the hours shouldn't start a run per step.
-        self._debounce = QTimer(self)
-        self._debounce.setSingleShot(True)
-        self._debounce.setInterval(250)
-        self._debounce.timeout.connect(self._start)
+        self.debounce = QTimer(self)
+        self.debounce.setSingleShot(True)
+        self.debounce.setInterval(250)
+        self.debounce.timeout.connect(self._start)
         self.hours_spin.valueChanged.connect(lambda *_: self._on_hours())
         self.refresh()
 
     def _on_hours(self):
-        self._hours_picked = True
+        self.hours_picked = True
         self.refresh()
 
     def refresh(self):
-        self._debounce.start()
+        self.debounce.start()
 
     def _start(self):
-        if self._worker is not None and self._worker.isRunning():
+        if self.worker is not None and self.worker.isRunning():
             # One run at a time: stop it and start over once it has let go.
-            self._stale = True
-            self._worker.cancel()
+            self.stale = True
+            self.worker.cancel()
             return
-        self._stale = False
+        self.stale = False
         self.label.setText("⏱ calculating…")
-        self._worker = WarmupEstimator(self._lengths, self.hours_spin.value(),
-                                       self._options_cb(), self)
-        self._worker.done.connect(self._show)
-        self._worker.finished.connect(self._on_finished)
-        self._worker.start()
+        self.worker = WarmupEstimator(self.lengths, self.hours_spin.value(),
+                                       self.options_cb(), self)
+        self.worker.done.connect(self._show)
+        self.worker.failed.connect(self._on_failed)
+        self.worker.finished.connect(self._on_finished)
+        self.worker.start()
 
     def _show(self, counts, total):
-        if not self._stale:
+        if not self.stale:
             self.label.setText(estimate_text(counts, total, self.hours_spin.value()))
-            if self._hours_picked:
+            if self.hours_picked:
                 self.songsNeeded.emit(round(total[0]))
 
+    def _on_failed(self):
+        # The error is in the log; "calculating…" would wait forever.
+        if not self.stale:
+            self.label.setText("")
+
     def _on_finished(self):
-        if self._stale:
+        if self.stale:
             self._start()
 
     def stop(self):
-        self._debounce.stop()
-        self._stale = False
-        if self._worker is not None and self._worker.isRunning():
-            self._worker.cancel()
-            self._worker.wait()
+        self.debounce.stop()
+        self.stale = False
+        if self.worker is not None and self.worker.isRunning():
+            self.worker.cancel()
+            self.worker.wait()

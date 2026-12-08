@@ -17,7 +17,7 @@ from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QCoreApplication
+from PySide6.QtWidgets import QApplication
 
 from gui.workers import ReferenceCleanWorker, adopt_running
 
@@ -42,7 +42,7 @@ class ReferenceCleanCancelTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.app = QCoreApplication.instance() or QCoreApplication([])
+        cls.app = QApplication.instance() or QApplication([])
 
     def test_an_adopted_compare_stops_fingerprinting(self):
         cache = _SlowCache()

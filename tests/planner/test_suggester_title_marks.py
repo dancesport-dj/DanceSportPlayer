@@ -10,7 +10,7 @@ really called "Title Moon River".
 import unittest
 from pathlib import Path
 
-from planner.generate.suggester import _TITLE_MARK, PlaylistSuggester
+from planner.generate.suggester import TITLE_MARK, PlaylistSuggester
 from planner.models import MusicEntry
 from planner.music.library import MusicLibrary
 
@@ -25,13 +25,13 @@ def _suggester() -> PlaylistSuggester:
 class TitleMarksTest(unittest.TestCase):
 
     def test_a_title_mark_passes_through_unchanged(self):
-        mark = _TITLE_MARK + "moon river"
-        self.assertEqual(_suggester().expand_used({mark}), {mark})
+        mark = TITLE_MARK + "moon river"
+        self.assertEqual(_suggester()._expand_used({mark}), {mark})
 
     def test_a_path_still_brings_its_title(self):
         path = r"C:\music\StandardCD\Moon River (LW 29).mp3"
-        used = _suggester().expand_used({path})
-        self.assertEqual(used, {path, _TITLE_MARK + "moon river"})
+        used = _suggester()._expand_used({path})
+        self.assertEqual(used, {path, TITLE_MARK + "moon river"})
 
 
 if __name__ == "__main__":

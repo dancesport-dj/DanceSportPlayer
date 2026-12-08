@@ -41,10 +41,10 @@ class ImportStyleTest(unittest.TestCase):
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp(prefix="dp_impstyle_lib_"))
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()
+        self.win.loading_dlg.accept()
         self.addCleanup(reap_widget, self.win)
         self.lib = MusicLibrary()
-        self.win._library.lib = self.lib
+        self.win.library.lib = self.lib
         self.win._show_import_remap_report = lambda reports: None
 
     def _import(self, stem: str, tracks) -> str | None:

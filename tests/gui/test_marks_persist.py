@@ -22,12 +22,10 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_marks_"))
 
-from dancesport_planner import (
-    MusicEntry,
-    MusicLibrary,
-    PlaylistSuggester,
-    RoundConfig,
-)
+from gui.table.table_load import HeatGrid
+from planner.generate.suggester import PlaylistSuggester
+from planner.models import MusicEntry, RoundConfig
+from planner.music.library import MusicLibrary
 from tests.qt_test_support import reap_widget, stub_window_startup
 
 
@@ -44,24 +42,24 @@ class MarkPersistenceTest(unittest.TestCase):
         from PySide6.QtCore import QSettings
         from PySide6.QtWidgets import QApplication
 
-        cls._settings_dir = tempfile.mkdtemp(prefix="dp_marks_qs_")
+        cls.settings_dir = tempfile.mkdtemp(prefix="dp_marks_qs_")
         QSettings.setDefaultFormat(QSettings.Format.IniFormat)
         QSettings.setPath(QSettings.Format.IniFormat,
-                          QSettings.Scope.UserScope, cls._settings_dir)
+                          QSettings.Scope.UserScope, cls.settings_dir)
         cls.app = QApplication.instance() or QApplication([])
 
         cls.gui = stub_window_startup(cls)
 
     def setUp(self):
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()   # closeEvent blocks a plain close()
+        self.win.loading_dlg.accept()   # closeEvent blocks a plain close()
         self.addCleanup(reap_widget, self.win)
 
         self.cha = _entry("Cha One (CC 30)", "CC")
         self.rum = _entry("Rum One (RB 25)", "RB")
         lib = MusicLibrary()
         lib.entries.extend([self.cha, self.rum])
-        self.win._library.lib = lib
+        self.win.library.lib = lib
 
         # Deck B (not the active deck) so _deck_meta falls back to the stored
         # context instead of the live combos.
@@ -74,12 +72,12 @@ class MarkPersistenceTest(unittest.TestCase):
             play_cb=self.win._play_or_stop,
             suggester=PlaylistSuggester(lib),
             use_timbre=False, style="Latin",
-            dynamic=True, capacity=[1],
+            grid=HeatGrid(dynamic=True, capacity=[1]),
         )
 
     def _song_row(self, entry) -> int:
         """Grid row showing `entry` (skips header/spacer rows)."""
-        for r, m in enumerate(self.table._row_meta):
+        for r, m in enumerate(self.table.row_meta):
             if m and m.entry is entry:
                 return r
         self.fail(f"no row for {entry.title}")
@@ -97,22 +95,22 @@ class MarkPersistenceTest(unittest.TestCase):
 
     def test_stale_marks_are_not_saved(self):
         """A mark left behind by a re-rolled/removed song must not pile up."""
-        self.table._marked_paths.add(r"C:\music\tanzcds\lateincd\CC\Gone (CC 30).mp3")
-        self.table._marked_paths.add(str(self.rum.path))
+        self.table.marked_paths.add(r"C:\music\tanzcds\lateincd\CC\Gone (CC 30).mp3")
+        self.table.marked_paths.add(str(self.rum.path))
         state = self.win._serialize_playlist_state(self.table)
         self.assertEqual(state["marked"], [str(self.rum.path)])
 
     def test_marking_asks_for_an_autosave(self):
         """A mark was only saved when some later edit happened to autosave."""
         calls = []
-        self.table._change_cb = lambda: calls.append(1)
+        self.table.change_cb = lambda: calls.append(1)
         self.table._toggle_mark({self._song_row(self.cha)})
         self.assertEqual(len(calls), 1)
 
     def test_clearing_all_marks_asks_for_an_autosave(self):
         self.table._toggle_mark({self._song_row(self.cha)})
         calls = []
-        self.table._change_cb = lambda: calls.append(1)
+        self.table.change_cb = lambda: calls.append(1)
         self.table._reset_all_marks()
         self.assertEqual(len(calls), 1)
 
@@ -125,7 +123,7 @@ class MarkPersistenceTest(unittest.TestCase):
         self.win._blank_deck(self.table)
         self.win._restore_into_deck(self.table, state)
 
-        self.assertEqual(self.table._marked_paths, {str(self.rum.path)})
+        self.assertEqual(self.table.marked_paths, {str(self.rum.path)})
         # …and the restored deck still snapshots them (round-trip is stable).
         self.assertEqual(
             self.win._serialize_playlist_state(self.table)["marked"],
@@ -135,12 +133,12 @@ class MarkPersistenceTest(unittest.TestCase):
         state = self.win._serialize_playlist_state(self.table)   # no marks
         self.table._toggle_mark({self._song_row(self.cha)})
         self.win._restore_into_deck(self.table, state)
-        self.assertEqual(self.table._marked_paths, set())
+        self.assertEqual(self.table.marked_paths, set())
 
     def test_blanking_a_deck_drops_its_marks(self):
         self.table._toggle_mark({self._song_row(self.cha)})
         self.win._blank_deck(self.table)
-        self.assertEqual(self.table._marked_paths, set())
+        self.assertEqual(self.table.marked_paths, set())
 
     def test_a_fresh_load_starts_unmarked(self):
         """Generating into the deck again must not hand a re-picked song the
@@ -152,18 +150,18 @@ class MarkPersistenceTest(unittest.TestCase):
             [RoundConfig(name="Runde 1", heats=1, tier="final")],
             "S",
             play_cb=self.win._play_or_stop,
-            suggester=PlaylistSuggester(self.win._library.lib),
+            suggester=PlaylistSuggester(self.win.library.lib),
             use_timbre=False, style="Latin",
-            dynamic=True, capacity=[1],
+            grid=HeatGrid(dynamic=True, capacity=[1]),
         )
-        self.assertEqual(self.table._marked_paths, set())
+        self.assertEqual(self.table.marked_paths, set())
 
     def test_an_in_place_rebuild_keeps_the_marks(self):
         """Structural re-renders (drop, add heat, compact toggle) go through
         _rebuild_dynamic — the marks must ride along."""
         self.table._toggle_mark({self._song_row(self.cha)})
         self.table._rebuild_dynamic()
-        self.assertEqual(self.table._marked_paths, {str(self.cha.path)})
+        self.assertEqual(self.table.marked_paths, {str(self.cha.path)})
 
     # ----- who may mark at all ------------------------------------------------
 
@@ -178,9 +176,9 @@ class MarkPersistenceTest(unittest.TestCase):
             [RoundConfig(name="Runde 1", heats=1, tier="final")],
             "S",
             play_cb=self.win._play_or_stop,
-            suggester=PlaylistSuggester(self.win._library.lib),
+            suggester=PlaylistSuggester(self.win.library.lib),
             use_timbre=False, style="Latin",
-            dynamic=False,
+            grid=HeatGrid(dynamic=False),
         )
         self.assertFalse(self.table._marks_allowed())
 
@@ -221,14 +219,14 @@ class FreeOrderMarkTest(MarkPersistenceTest):
             [RoundConfig(name="Runde 1", heats=1, tier="final")],
             "S",
             play_cb=self.win._play_or_stop,
-            suggester=PlaylistSuggester(self.win._library.lib),
+            suggester=PlaylistSuggester(self.win.library.lib),
             use_timbre=False, style="Latin",
-            dynamic=True, capacity=[1],
+            grid=HeatGrid(dynamic=True, capacity=[1]),
         )
         self.table._toggle_mark({self._song_row(self.rum)})
         self.table.become_player_list()
-        self.assertTrue(self.table._player_list)
-        self.assertEqual(self.table._marked_paths, {str(self.rum.path)})
+        self.assertTrue(self.table.player_list)
+        self.assertEqual(self.table.marked_paths, {str(self.rum.path)})
 
 
 if __name__ == "__main__":

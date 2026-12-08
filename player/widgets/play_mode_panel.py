@@ -8,6 +8,7 @@ import logging
 from datetime import datetime
 from pathlib import Path
 
+import shiboken6
 from PySide6.QtCore import (
     QSize,
     Qt,
@@ -19,30 +20,26 @@ from PySide6.QtGui import (
     QFontMetrics,
 )
 from PySide6.QtWidgets import (
-    QFileDialog,
     QFrame,
     QLabel,
     QMessageBox,
     QSizePolicy,
-    QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
 from planner import i18n
+from planner.playing.announce_style import AnnounceStyle
 from planner.playing.party_stop import parse_stop_time, stop_time_choices
-from planner.playing.play_sets import (
-    LEN_MAX,
-    LEN_STEP,
-    LEN_TYPED_MAX,
-    LEN_TYPED_MIN,
-    parse_play_length,
-)
+from planner.playing.play_sets import PlaySet
 from player.presenter.presenter import (  # auto-resolved
     screen_choices,
 )
-from player.widgets.panel_parts import FlowLayout, InlineEdit, Rows, Toggle
+from player.widgets.panel_parts import FlowLayout, Rows, Toggle, move_to_layout
+from player.widgets.play_mode_length import LengthRowMixin
+from player.widgets.play_mode_pd import PdRowsMixin
 from player.widgets.play_mode_setup import PlayModeSetupMixin
+from shared import ask
 from shared.plain_text import plain_tip
 from shared.widgets import (
     hsep,
@@ -54,7 +51,7 @@ log = logging.getLogger("dancesport.gui.play_mode")
 # riding in it reads as part of the same machine instead of a light board
 # screwed to its side. Kept here rather than imported: the player card sets it
 # on itself with an #BigPlayer id rule, and a panel is not that widget.
-_STRIP_QSS = (
+STRIP_QSS = (
     # The panel itself must not paint: a widget with a style sheet fills its
     # background from the palette, and the palette here is the window's light
     # grey — which is exactly the pale board this skin exists to get rid of.
@@ -83,7 +80,7 @@ _STRIP_QSS = (
     "QToolButton:hover { background:#3a4a68; }")
 
 # Down the side the system's disabled grey is barely off its live white, so
-class PlayModePanel(PlayModeSetupMixin, QWidget):
+class PlayModePanel(PlayModeSetupMixin, PdRowsMixin, LengthRowMixin, QWidget):
     """Tournament-floor controls: timed play length with auto fade-out.
 
     Shown instead of the ConfigPanel when the user flips the left-side mode
@@ -102,7 +99,6 @@ class PlayModePanel(PlayModeSetupMixin, QWidget):
     presenterToggled = Signal(bool)      # 🖥 Presenter screen on/off
     presenterScreenChanged = Signal(int)   # another monitor picked for it
     timetableRequested = Signal()          # 🕒 edit the evening's running order
-    remoteRequested = Signal()           # 📱 the phone remote's window
     partySetToggled = Signal(bool)       # 🎉 party play set on/off
     tournamentSetRequested = Signal()    # 🏆 back to the competition values
     celebrateToggled = Signal(bool)       # 🥇 the playing title's switch
@@ -116,17 +112,17 @@ class PlayModePanel(PlayModeSetupMixin, QWidget):
         super().__init__(parent)
         self.setMinimumWidth(250)
         self.setMaximumWidth(640)
-        self.setObjectName("PlayModePanel")   # see _STRIP_QSS
+        self.setObjectName("PlayModePanel")   # see STRIP_QSS
         # What the panel stood on before 🎉/🏆 was pressed, on a desk with no
         # lists — the way back when the lit set is clicked off (`_leave_set`).
-        self._before_set: dict | None = None
-        lyt = self._lyt = QVBoxLayout(self)
+        self.before_set: dict | None = None
+        lyt = self.lyt = QVBoxLayout(self)
         lyt.setContentsMargins(8, 8, 8, 8)
         lyt.setSpacing(6)
 
-        self._title_row = QLabel("▶  Playing mode")
-        self._title_row.setStyleSheet("font-weight:bold; font-size:14px;")
-        lyt.addWidget(self._title_row)
+        self.title_row = QLabel("▶  Playing mode")
+        self.title_row.setStyleSheet("font-weight:bold; font-size:14px;")
+        lyt.addWidget(self.title_row)
         lyt.addWidget(hsep())
         self._setup_length_row(lyt, settings)
         self._setup_paso_doble(lyt, settings)
@@ -147,11 +143,11 @@ class PlayModePanel(PlayModeSetupMixin, QWidget):
         # shape there is. Cut at the rules, those groups become blocks that
         # can just as well be dealt out side by side — which is what the wide
         # player strip does with them: it has width to spare and no height.
-        self._sections = self._harvest_sections()
-        self._wide = False
-        self._parked = set()    # rows this shape has no place for
-        self._body = QWidget()
-        self._lyt.addWidget(self._body)
+        self.sections = self._harvest_sections()
+        self.wide = False
+        self.parked = set()    # rows this shape has no place for
+        self.body = QWidget()
+        self.lyt.addWidget(self.body)
         self._relayout()
 
     def _harvest_sections(self):
@@ -163,7 +159,7 @@ class PlayModePanel(PlayModeSetupMixin, QWidget):
         back is the rows themselves, not a box around them — the box belongs
         to a shape, and the panel has two: (rule above it, its rows, does it
         soak up spare height)."""
-        lyt = self._lyt
+        lyt = self.lyt
         sections = []
         sep = None
         rows = []
@@ -178,6 +174,12 @@ class PlayModePanel(PlayModeSetupMixin, QWidget):
             if item is None:
                 break
             w = item.widget()
+            is_stretch = item.spacerItem() is not None
+            # takeAt hands the item over and PySide never deletes it: alive,
+            # it stays the widget's registered one, and the body's new item
+            # then keeps its height for a width for good (Marcel 2026-12-07,
+            # the orange note under the digits after another list's dance line).
+            shiboken6.delete(item)
             if isinstance(w, QFrame) and w.frameShape() == QFrame.Shape.HLine:
                 _close()
                 sep = w
@@ -187,7 +189,7 @@ class PlayModePanel(PlayModeSetupMixin, QWidget):
                 # parent at all is a window of its own on the desktop.
                 w.setParent(self)
                 rows.append(w)
-            elif item.spacerItem() is not None:   # the stretch pinning ⚙ down
+            elif is_stretch:   # the stretch pinning ⚙ down
                 grow = True
         _close()
         return sections
@@ -196,12 +198,12 @@ class PlayModePanel(PlayModeSetupMixin, QWidget):
         """Lay the panel out in columns instead of down one — how it stands
         when it rides in the wide player strip above the decks."""
         on = bool(on)
-        if on != self._wide:
-            self._wide = on
+        if on != self.wide:
+            self.wide = on
             self._relayout()
 
     def is_wide(self) -> bool:
-        return self._wide
+        return self.wide
 
     def sizeHint(self) -> QSize:
         """Across the strip, how deep the panel is IS a question about width.
@@ -216,7 +218,7 @@ class PlayModePanel(PlayModeSetupMixin, QWidget):
         Down the side nothing wraps, so there the plain hint is the answer.
         """
         hint = super().sizeHint()
-        if not self._wide:
+        if not self.wide:
             return hint
         return QSize(hint.width(), self.heightForWidth(self.width()
                                                        or hint.width()))
@@ -227,12 +229,12 @@ class PlayModePanel(PlayModeSetupMixin, QWidget):
         # The sub-groups lie down with the panel: a Paso Doble block four rows
         # deep would set the height of the whole strip on its own.
         for group in self.findChildren(Rows):
-            group.set_wide(self._wide)
+            group.set_wide(self.wide)
         # Built with its parent from the start: a parentless widget shown is a
         # window of its own on the desktop.
         body = QWidget(self)
         dealt = set()
-        if self._wide:
+        if self.wide:
             lyt = FlowLayout(body)
             lyt.setContentsMargins(0, 0, 0, 0)
             # Row by row, not group by group. Kept whole, a group is one word
@@ -241,11 +243,11 @@ class PlayModePanel(PlayModeSetupMixin, QWidget):
             # deeper than the width called for. Loose rows pack tight; they
             # keep their reading order, so a group still reads as a group
             # wherever the line doesn't break through it.
-            for sep, rows, _grow in self._sections:
+            for sep, rows, _grow in self.sections:
                 for w in rows:
                     if w in self._strip_drops():
                         continue
-                    lyt.addWidget(w)
+                    move_to_layout(w, lyt)
                     dealt.add(w)
                 if sep is not None:
                     sep.setParent(self)     # rules divide columns, not lines
@@ -254,15 +256,15 @@ class PlayModePanel(PlayModeSetupMixin, QWidget):
             lyt = QVBoxLayout(body)
             lyt.setContentsMargins(0, 0, 0, 0)
             lyt.setSpacing(6)
-            for sep, rows, grow in self._sections:
+            for sep, rows, grow in self.sections:
                 if sep is not None:
                     # Into the layout first, shown second: a widget shown
                     # while it still hangs off the panel flashes where it used
                     # to be before the body takes it.
-                    lyt.addWidget(sep)
+                    move_to_layout(sep, lyt)
                     sep.setVisible(True)
                 for w in rows:
-                    lyt.addWidget(w)
+                    move_to_layout(w, lyt)
                     dealt.add(w)
                 if grow:
                     lyt.addStretch(1)
@@ -273,27 +275,27 @@ class PlayModePanel(PlayModeSetupMixin, QWidget):
             if w not in dealt:
                 w.setParent(self)
                 w.hide()
-                self._parked.add(w)
-            elif w in self._parked:
+                self.parked.add(w)
+            elif w in self.parked:
                 w.show()
-                self._parked.discard(w)
+                self.parked.discard(w)
         # Down the side it is one column and wants its 250; across the strip
         # it takes the width it is given and answers with a height.
-        self.setMinimumWidth(0 if self._wide else 250)
-        self.setMaximumWidth(16777215 if self._wide else 640)
+        self.setMinimumWidth(0 if self.wide else 250)
+        self.setMaximumWidth(16777215 if self.wide else 640)
         pol = QSizePolicy(
             QSizePolicy.Policy.Preferred,
-            QSizePolicy.Policy.Preferred if self._wide
+            QSizePolicy.Policy.Preferred if self.wide
             else QSizePolicy.Policy.Expanding)
         # A layout reads the wrapping off the panel's own layout, but whoever
         # sizes it by the POLICY — a splitter, a scroll area — has to be told,
         # or it takes the hint's one number for the depth at every width.
-        pol.setHeightForWidth(self._wide)
+        pol.setHeightForWidth(self.wide)
         self.setSizePolicy(pol)
-        self._lyt.setContentsMargins(*((10, 6, 10, 6) if self._wide
+        self.lyt.setContentsMargins(*((10, 6, 10, 6) if self.wide
                                        else (8, 8, 8, 8)))
-        old, self._body = self._body, body
-        self._lyt.replaceWidget(old, body)
+        old, self.body = self.body, body
+        self.lyt.replaceWidget(old, body)
         # A widget built parentless starts out hidden, and a panel that is
         # already on screen has no show() left to come and reveal it.
         body.show()
@@ -309,19 +311,19 @@ class PlayModePanel(PlayModeSetupMixin, QWidget):
 
         Only what a stylesheet cannot reach is set by hand: the readouts and
         the labels carry their own colours from the build."""
-        self.setStyleSheet(_STRIP_QSS if self._wide else "")
-        ink = "#7fb2f0" if self._wide else "#1565c0"
+        self.setStyleSheet(STRIP_QSS if self.wide else "")
+        ink = "#7fb2f0" if self.wide else "#1565c0"
         self.len_lbl.setStyleSheet(
             "QLabel#playLen{font-size:34px; font-weight:bold;"
             f"font-family:Consolas,monospace; color:{ink};}}")
         for lbl in (self.pause_hint_lbl, self.closing_lbl):
             lbl.setStyleSheet(
-                f"color:{'#9fb0c8' if self._wide else '#555'}; font-style:italic;")
+                f"color:{'#9fb0c8' if self.wide else '#555'}; font-style:italic;")
         for pill in self.findChildren(Toggle):
-            pill.set_ink(QColor("#dfe8f6") if self._wide else None)
+            pill.set_ink(QColor("#dfe8f6") if self.wide else None)
 
     def _all_rows(self):
-        return [w for _sep, rows, _grow in self._sections for w in rows]
+        return [w for _sep, rows, _grow in self.sections for w in rows]
 
     def _strip_drops(self) -> set:
         """What the strip does not repeat.
@@ -329,19 +331,12 @@ class PlayModePanel(PlayModeSetupMixin, QWidget):
         The heading names a mode the strip itself is announcing, and the
         countdown is the player's own clock a hand's width to the left —
         twice the same second, in two different fonts."""
-        return {self._title_row, self.countdown_lbl}
+        return {self.title_row, self.countdown_lbl}
 
 
-    def set_announce_style(self, voice: str, heat: bool, wait: bool,
-                           lead: bool = False, heat_only: bool = False):
-        """🎙 The voice, the heat number, the lead, 📣 whether "Nächster
-        Tanz" is said and 🔢 whether only the heat is, as ⚙ Settings saved
-        them."""
-        self._announce_voice = voice
-        self._announce_heat = bool(heat)
-        self._announce_wait = bool(wait)
-        self._announce_lead = bool(lead)
-        self._announce_heat_only = bool(heat_only)
+    def set_announce_style(self, style: AnnounceStyle):
+        """🎙 How the calls are made, as ⚙ Settings saved it."""
+        self.announce_style = style
         self._refresh_announce_style()
 
     def warn_heat_only(self, on: bool):
@@ -351,7 +346,7 @@ class PlayModePanel(PlayModeSetupMixin, QWidget):
         is made, and no dance is ever named. Asks once: only the dance (the
         default), the dance with its heat, or leave it at only the heat. The
         first two are handed to the window, which owns the settings."""
-        if not on or not self._announce_heat_only:
+        if not on or not self.announce_style.heat_only:
             return
         choice = self._ask_heat_choice()
         if choice != "heat":
@@ -389,17 +384,17 @@ class PlayModePanel(PlayModeSetupMixin, QWidget):
         · over the music'. The lead is left out while titles cross over —
         the crossfade names the dance after the crossover, whatever it says."""
         text = {"female": i18n.t("Female voice"),
-                "male": i18n.t("Male voice")}.get(self._announce_voice,
+                "male": i18n.t("Male voice")}.get(self.announce_style.voice,
                                                   i18n.t("Mixed voices"))
-        if self._announce_heat_only:
+        if self.announce_style.heat_only:
             text += " · " + i18n.t("heat only")
         else:
-            if self._announce_lead:
+            if self.announce_style.lead:
                 text += " · " + i18n.t("Next dance")
-            if self._announce_heat:
+            if self.announce_style.heat:
                 text += " · " + i18n.t("with heat")
         if not self._crossfade_runs():
-            text += " · " + i18n.t("before the music" if self._announce_wait
+            text += " · " + i18n.t("before the music" if self.announce_style.wait
                                    else "over the music")
         self.announce_style_lbl.setText(text)
 
@@ -410,15 +405,15 @@ class PlayModePanel(PlayModeSetupMixin, QWidget):
 
     def set_settings_visible(self, on: bool):
         """Show the ⚙ gear — only a player-only install needs its own."""
-        self._gear_box.setVisible(on)
+        self.gear_box.setVisible(on)
 
     def set_player_widget(self, w: QWidget):
         """Dock the big master player on top of the panel (UltraMixer-style)."""
-        self._lyt.insertWidget(0, w)
+        self.lyt.insertWidget(0, w)
 
     def _pick_closing_song(self):
         start = str(Path(self._closing_song).parent) if self._closing_song else ""
-        path, _ = QFileDialog.getOpenFileName(
+        path = ask.open_file(
             self, "Choose the closing song", start,
             "Audio (*.mp3 *.wav *.flac *.m4a *.ogg);;All files (*)")
         if path:
@@ -446,200 +441,9 @@ class PlayModePanel(PlayModeSetupMixin, QWidget):
     def _sync_closing_row(self):
         """🌙 Only with a stop to follow: ⏭ on and a rule armed."""
         self.closing_box.setVisible(
-            self.advance_check.isChecked() and self._party_stop.kind is not None)
+            self.advance_check.isChecked() and self.party_stop.kind is not None)
 
-    @staticmethod
-    def _load_secs(settings: dict) -> int:
-        """The stored play length, kept exactly as it was left.
-
-        It used to snap to the nearest ladder rung — a migration for the
-        pre-ladder free slider. It cannot any more: a length typed into the
-        readout is deliberately off the ladder, and snapping would quietly
-        turn 1:37 back into 1:30 on the next start. An unticked pre-ladder
-        on/off box is still the modern 'full'."""
-        if not settings.get("timed_enabled", True):
-            return 0
-        secs = int(settings.get("play_secs", 105))
-        if secs <= 0:
-            return 0
-        return max(LEN_TYPED_MIN, min(LEN_TYPED_MAX, secs))
-
-    def _step_len(self, direction: int):
-        """One rung up or down. Up from 2:30 lands on 'full'; down from 'full'
-        comes back to 2:30. Both ends stop there instead of wrapping around —
-        a mis-tap must never jump from full length to 15 s."""
-        secs = self._shown_secs()
-        if direction > 0:
-            secs = 0 if secs == 0 or secs + LEN_STEP > LEN_MAX else secs + LEN_STEP
-        elif secs == 0:
-            secs = LEN_MAX
-        else:
-            secs = max(LEN_TYPED_MIN, secs - LEN_STEP)
-        self._set_len(secs)
-
-    def _shown_secs(self) -> int:
-        """The length the readout shows: a dance's own, or the list's."""
-        return self._dance_len[2] if self._dance_len is not None else self._secs
-
-    def _set_len(self, secs: int):
-        """A new length from −/+ or typing. While a dance's own length is shown
-        it is that one that moves — the 🏆 set's, kept in ⚙ Settings — and the
-        list's own length stays where it was."""
-        if self._dance_len is not None:
-            code, name, _old = self._dance_len
-            self._dance_len = (code, name, secs)
-            self._refresh_len_lbl()
-            self.danceLenChanged.emit(code, secs)
-            return
-        self._secs = secs
-        self._refresh_len_lbl()
-        self.settingsChanged.emit()
-
-    def set_dance_len(self, code: str, name: str, secs: int | None,
-                      plays_on: bool = False):
-        """Show the 🏆 set's own length of dance `code` (named `name`), or —
-        with no `secs` — the list's one length again. `plays_on`: the title
-        is a final's that comes back up after its cut (🥇)."""
-        self._dance_len = (code, name, int(secs)) if code and secs is not None else None
-        self._plays_on = bool(plays_on)
-        self._refresh_len_lbl()
-
-    def _on_len_typed(self, _event=None):
-        """Double-click on the readout: type the length into the big blue
-        digits themselves, rather than into a box on top of them.
-
-        In place because the desk is already looking at that number, and a
-        modal dialog over the panel mid-heat is one thing too many to dismiss.
-        The editor is made once and then reused."""
-        if self._len_edit is None:
-            self._len_edit = InlineEdit(self.len_lbl)
-            self._len_edit.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            # The label's own type, so the digits do not jump on the switch.
-            # Transparent, so the panel background shows through whatever the
-            # theme has made it; the border is what says "this is editable".
-            # Styled by its name only, like the readout: the tooltip takes the
-            # editor's style sheet too and would come up in 34 px bold.
-            self._len_edit.setObjectName("playLenEdit")
-            self._len_edit.setStyleSheet(
-                "QLineEdit#playLenEdit{font-size:34px; font-weight:bold; color:#1565c0;"
-                "font-family:Consolas,monospace; background:transparent;"
-                "border:2px solid #1565c0; border-radius:6px;}")
-            self._len_edit.setToolTip("m:ss, seconds, or 'full' — "
-                                      "Enter to keep, Esc to abandon")
-            self._len_edit.editingFinished.connect(self._commit_len_typed)
-            self._len_edit.escaped.connect(self._close_len_edit)
-        self._len_edit.setGeometry(self.len_lbl.rect())
-        self._len_edit.setText(self.len_lbl.text())
-        # The editor is transparent so the panel's own background shows through
-        # it — which means the label's digits would show through too, printed
-        # underneath the ones being typed. Blank it for as long as it is open.
-        self.len_lbl.setText("")
-        self._len_edit.show()
-        self._len_edit.selectAll()
-        self._len_edit.setFocus()
-
-    def _close_len_edit(self):
-        """Put the editor away and the readout back. Also the Esc path."""
-        if self._len_edit is not None:
-            self._len_edit.hide()
-        self._refresh_len_lbl()
-
-    def _commit_len_typed(self):
-        """Enter, or the focus moving on to something else.
-
-        Unparseable input is refused rather than guessed at, so an abandoned
-        half-typed '1:' leaves the length exactly as it was."""
-        # isHidden, not isVisible: the question is whether the editor is open,
-        # and isVisible would also answer "no" for a panel that is merely on a
-        # tab nobody is looking at.
-        edit = self._len_edit
-        if edit is None or edit.isHidden():
-            return          # editingFinished comes again on the focus-out
-        text = edit.text()
-        self._close_len_edit()
-        secs = parse_play_length(text)
-        if secs is None:
-            log.info("⏱️ Play length not understood\n"
-                     "typed: %s\n"
-                     "keeping: %s s", text, self._secs)
-            return
-        if secs == self._shown_secs():
-            return
-        self._set_len(secs)
-
-    def _on_pd_on(self, on: bool):
-        """Fold the Paso Doble's fine print away with its switch.
-
-        Edit mode goes with it: left running behind a hidden button it would
-        keep the highlight stop suspended with nothing on screen saying so."""
-        if not on and self.pd_edit_btn.isChecked():
-            self.pd_edit_btn.setChecked(False)
-        self.pd_sub_box.setVisible(on)
-
-    def _on_pd_edit(self, on: bool):
-        self.pd_edit_btn.setText("✔  Done editing" if on else "✏️  Edit highlights")
-        self.pd_marks_box.setVisible(on)
-        self.pdEditToggled.emit(on)
-
-    def pd_editing(self) -> bool:
-        return self.pd_edit_btn.isChecked()
-
-    def set_pd_edit(self, on: bool):
-        """Leave edit mode from the outside (a new title cancels it, so its
-        highlight stop isn't left suspended)."""
-        self.pd_edit_btn.setChecked(on)
-
-    def set_pd_loaded(self, on: bool):
-        """The marking tools work on the Paso Doble on the deck: with another
-        title on it, or none, they are not on the panel, and edit mode ends
-        with them (see _on_pd_on)."""
-        if not on:
-            self.set_pd_edit(False)
-        self.pd_learn_box.setVisible(on)
-        self.pd_edit_btn.setVisible(on)
-
-    def set_pd_marks(self, marks: list[float]):
-        """Rebuild the deletable mark chips. Only visible while editing."""
-        while self.pd_marks_lyt.count():
-            item = self.pd_marks_lyt.takeAt(0)
-            w = item.widget() if item is not None else None
-            if w is not None:
-                w.deleteLater()
-        for t in marks:
-            # −/+ move the mark by a tenth: a 🎯 tap lands a little early or late.
-            minus = self._pd_nudge_button("−", t, -0.1,
-                                          i18n.t("Move this highlight 0.1 s earlier"))
-            self.pd_marks_lyt.addWidget(minus)
-            chip = QToolButton()
-            chip.setText(f"{int(t) // 60}:{t % 60:04.1f}  ✕")
-            chip.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-            chip.setToolTip(i18n.t("Delete the highlight at %s s") % f"{t:.1f}")
-            chip.setStyleSheet(
-                "QToolButton { background:#ffe0b2; border:1px solid #ff9800;"
-                " border-radius:9px; padding:1px 6px; }")
-            chip.clicked.connect(lambda _=False, v=float(t):
-                                 self.pdMarkDeleteRequested.emit(v))
-            self.pd_marks_lyt.addWidget(chip)
-            self.pd_marks_lyt.addWidget(self._pd_nudge_button(
-                "+", t, 0.1, i18n.t("Move this highlight 0.1 s later")))
-        if not marks:
-            hint = QLabel("🎯  no marks — scrub to a crash and mark it")
-            hint.setStyleSheet("color:#777; font-style:italic; font-size:11px;")
-            self.pd_marks_lyt.addWidget(hint)
-        self.pd_marks_lyt.addStretch(1)
-
-    def _pd_nudge_button(self, text: str, secs: float, delta: float,
-                         tip: str) -> QToolButton:
-        btn = QToolButton()
-        btn.setText(text)
-        btn.setFixedWidth(18)
-        btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        btn.setToolTip(tip)
-        btn.clicked.connect(lambda _=False, v=float(secs):
-                            self.pdMarkNudgeRequested.emit(v, delta))
-        return btn
-
-    def _fill_screens(self, select: int | None = None):
+    def fill_screens(self, select: int | None = None):
         """(Re)list the connected monitors. The wanted one is found by name
         wherever the list now has it; while it is unplugged the index stands
         in, clamped to what is there. `select` is that index from a setting
@@ -652,21 +456,21 @@ class PlayModePanel(PlayModeSetupMixin, QWidget):
             combo.addItem(label, name)
         n = combo.count()
         if n:
-            found = combo.findData(self._screen_name) if self._screen_name else -1
+            found = combo.findData(self.screen_name) if self.screen_name else -1
             combo.setCurrentIndex(found if found >= 0 else max(0, min(n - 1, want)))
-            if not self._screen_name:
-                self._screen_name = str(combo.currentData() or "")
+            if not self.screen_name:
+                self.screen_name = str(combo.currentData() or "")
         combo.blockSignals(False)
 
     def _on_screen_picked(self, _index: int):
-        self._screen_name = str(self.presenter_screen_combo.currentData() or "")
+        self.screen_name = str(self.presenter_screen_combo.currentData() or "")
 
     def presenter_screen(self) -> int:
         return max(0, self.presenter_screen_combo.currentIndex())
 
     def presenter_screen_name(self) -> str:
         """The monitor picked for the presenter — also while it is unplugged."""
-        return self._screen_name
+        return self.screen_name
 
     def keep_awake(self) -> bool:
         """Whether the screensaver and the display timeout are held off while
@@ -694,77 +498,87 @@ class PlayModePanel(PlayModeSetupMixin, QWidget):
                 "xfade_on": self.xfade_on(),
                 "xfade_curve": self.xfade_curve()}
 
-    def apply_play_set(self, secs: int, advance: bool, pause_off: bool,
-                       loudness: bool | None = None, announce: bool | None = None,
-                       fade: float | None = None, dblclick: bool | None = None,
-                       xfade: float | None = None,
-                       xfade_on: bool | None = None,
-                       xfade_curve: str | None = None,
-                       fade_inside: bool | None = None,
-                       pause_secs: int | None = None) -> list[str]:
+    def apply_play_set(self, play_set: PlaySet) -> list[str]:
         """Put them onto the given values and report what really changed,
         phrased for a toast ("play length → full"). `loudness`, `announce`,
         `fade`, `dblclick` and the crossfade's are optional: a list stored
         before they joined the set doesn't carry them, and must then leave
         those controls alone."""
-        changed: list[str] = []
-        if secs != self._secs:
-            self._secs = secs
-            self._refresh_len_lbl()
-            changed.append(i18n.t("play length → %s")
-                           % (i18n.t("full") if secs == 0
-                              else "%d:%02d" % (secs // 60, secs % 60)))
-        if fade is not None and float(fade) != self.fade_spin.value():
-            self.fade_spin.setValue(float(fade))
+        ps = play_set
+        changed = [
+            *self._apply_length(ps.secs),
+            *self._apply_fade(ps),
+            *self._switch(self.advance_check, ps.advance,
+                          i18n.t("auto-advance → on"), i18n.t("auto-advance → off")),
+            *self._apply_pause(ps),
+            *self._switch(self.loudness_check, ps.loudness,
+                          i18n.t("equalize volume → on"), i18n.t("equalize volume → off")),
+            *self._switch(self.announce_check, ps.announce,
+                          i18n.t("announce next dance → on"),
+                          i18n.t("announce next dance → off")),
+            *self._switch(self.dblclick_check, ps.dblclick,
+                          i18n.t("double-click → starts the title"),
+                          i18n.t("double-click → cues it")),
+            *self._apply_xfade(ps),
+        ]
+        if changed:
+            self.settingsChanged.emit()
+        return changed
+
+    @staticmethod
+    def _switch(check, value, said_on: str, said_off: str) -> list[str]:
+        """Tick `check` as `value` says; what changed, or nothing when the set
+        does not carry it (None) or the box already shows it."""
+        if value is None or bool(value) == check.isChecked():
+            return []
+        check.setChecked(bool(value))
+        return [said_on if value else said_off]
+
+    def _apply_length(self, secs: int) -> list[str]:
+        if secs == self._secs:
+            return []
+        self._secs = secs
+        self._refresh_len_lbl()
+        return [i18n.t("play length → %s")
+                % (i18n.t("full") if secs == 0 else "%d:%02d" % (secs // 60, secs % 60))]
+
+    def _apply_fade(self, ps: PlaySet) -> list[str]:
+        changed = []
+        if ps.fade is not None and float(ps.fade) != self.fade_spin.value():
+            self.fade_spin.setValue(float(ps.fade))
             # :g so a whole second reads "3 s" and not "3.0 s".
-            changed.append(i18n.t("fade-out → %s s") % ("%g" % float(fade)))
-        if (fade_inside is not None
-                and bool(fade_inside) != self.fade_inside_check.isChecked()):
-            self.fade_inside_check.setChecked(bool(fade_inside))
-            changed.append(i18n.t("fade-out → within the length") if fade_inside
-                           else i18n.t("fade-out → after the length"))
-        if advance != self.advance_check.isChecked():
-            self.advance_check.setChecked(advance)
-            changed.append(i18n.t("auto-advance → on") if advance
-                           else i18n.t("auto-advance → off"))
-        if pause_off == self.pause_check.isChecked():
-            self.pause_check.setChecked(not pause_off)
-            changed.append(i18n.t("pause between songs → off (no break music)")
-                           if pause_off else i18n.t("pause between songs → on"))
-        if pause_secs is not None and int(pause_secs) != self.pause_spin.value():
-            self.pause_spin.setValue(int(pause_secs))   # kept even while it is off
-            if not pause_off:
-                changed.append(i18n.t("pause → %s s") % int(pause_secs))
-        if loudness is not None and loudness != self.loudness_check.isChecked():
-            self.loudness_check.setChecked(loudness)
-            changed.append(i18n.t("equalize volume → on") if loudness
-                           else i18n.t("equalize volume → off"))
-        if announce is not None and announce != self.announce_check.isChecked():
-            self.announce_check.setChecked(announce)
-            changed.append(i18n.t("announce next dance → on") if announce
-                           else i18n.t("announce next dance → off"))
-        if dblclick is not None and dblclick != self.dblclick_check.isChecked():
-            self.dblclick_check.setChecked(dblclick)
-            changed.append(i18n.t("double-click → starts the title") if dblclick
-                           else i18n.t("double-click → cues it"))
-        # 🔀 Said as it is heard: the seconds of a crossfade that stays off
-        # change nothing on the floor, so they are not reported.
+            changed.append(i18n.t("fade-out → %s s") % ("%g" % float(ps.fade)))
+        return changed + self._switch(self.fade_inside_check, ps.fade_inside,
+                                      i18n.t("fade-out → within the length"),
+                                      i18n.t("fade-out → after the length"))
+
+    def _apply_pause(self, ps: PlaySet) -> list[str]:
+        changed = self._switch(self.pause_check, not ps.pause_off,
+                               i18n.t("pause between songs → on"),
+                               i18n.t("pause between songs → off (no break music)"))
+        if ps.pause_secs is not None and int(ps.pause_secs) != self.pause_spin.value():
+            self.pause_spin.setValue(int(ps.pause_secs))   # kept even while it is off
+            if not ps.pause_off:
+                changed.append(i18n.t("pause → %s s") % int(ps.pause_secs))
+        return changed
+
+    def _apply_xfade(self, ps: PlaySet) -> list[str]:
+        """🔀 Said as it is heard: the seconds of a crossfade that stays off
+        change nothing on the floor, so they are not reported."""
         was, was_curve = self.xfade_secs(), self.xfade_curve()
-        if xfade is not None:
-            self.xfade_spin.setValue(float(xfade))
-        if xfade_on is not None:
-            self.xfade_check.setChecked(bool(xfade_on))
-        if xfade_curve is not None:
-            self.xfade_curves.set_curve(xfade_curve)
+        if ps.xfade is not None:
+            self.xfade_spin.setValue(float(ps.xfade))
+        if ps.xfade_on is not None:
+            self.xfade_check.setChecked(bool(ps.xfade_on))
+        if ps.xfade_curve is not None:
+            self.xfade_curves.set_curve(ps.xfade_curve)
         now = self.xfade_secs()
+        changed = []
         if now != was:
             changed.append(i18n.t("crossfade → %s s") % ("%g" % now)
                            if now > 0 else i18n.t("crossfade → off"))
         if now > 0 and self.xfade_curve() != was_curve:
-            changed.append(i18n.t("crossfade curve → %s")
-                           % self.xfade_curves.curve_name())
-        if changed:
-            self.settingsChanged.emit()
+            changed.append(i18n.t("crossfade curve → %s") % self.xfade_curves.curve_name())
         return changed
 
     def set_party_on(self, on: bool):
@@ -797,9 +611,6 @@ class PlayModePanel(PlayModeSetupMixin, QWidget):
         self.tournament_btn.setChecked(bool(on))
         self.tournament_btn.blockSignals(False)
         self._sync_set_toggle()
-
-    def tournament_on(self) -> bool:
-        return self.tournament_btn.isChecked()
 
     def _on_pause_on(self, on: bool):
         """The pause was switched on or off: follow it in the row, and let the
@@ -846,29 +657,7 @@ class PlayModePanel(PlayModeSetupMixin, QWidget):
         self.pause_sub_box.setVisible(pausing)
         self._sync_announce_when()
 
-    def _refresh_len_lbl(self):
-        secs = self._shown_secs()
-        self.len_lbl.setText("full" if secs == 0
-                             else f"{secs // 60}:{secs % 60:02d}")
-        self.len_plus.setEnabled(secs != 0)
-        self._sync_celebrate_enabled()
-        dance = self._dance_len
-        # 🥇 With "full" nothing is cut, so there is nothing to play on after.
-        plays_on = self._plays_on and secs != 0
-        self.len_dance_lbl.setVisible(dance is not None or plays_on)
-        if dance is not None:
-            self.len_dance_lbl.setText(
-                i18n.t("%s — its own length, then plays on" if plays_on
-                       else "%s — its own length") % dance[1])
-        elif plays_on:
-            self.len_dance_lbl.setText(i18n.t("Plays on after its length"))
-
     # ── Values read by MainWindow's playback engine ──
-
-    def play_secs(self) -> int:
-        """Seconds per song, 0 = play to the track's own end (see
-        `timed_enabled`, which every caller checks first)."""
-        return self._secs
 
     def fade_secs(self) -> float:
         return self.fade_spin.value()
@@ -931,12 +720,20 @@ class PlayModePanel(PlayModeSetupMixin, QWidget):
         A value switched on by hand in the meantime is left alone: what is
         remembered is what to restore, never what to enforce."""
         if advancing:
-            if self._announce_before_manual:
+            if self.announce_before_manual:
                 self.announce_check.setChecked(True)
-            self._announce_before_manual = False
+            self.announce_before_manual = False
         else:
-            self._announce_before_manual = self.announce_check.isChecked()
+            self.announce_before_manual = self.announce_check.isChecked()
             self.announce_check.setChecked(False)
+
+    def switch_manual_memory(self, old, new):
+        """The panel goes from list `old` to list `new`. ✋ Manual's
+        remembered 🔈 belongs to the list it was switched on: `old`'s is kept
+        for it and `new`'s comes out, so ⏭ Auto on one list never brings back
+        the announcement of another."""
+        self.manual_memory_by_list[old] = self.announce_before_manual
+        self.announce_before_manual = self.manual_memory_by_list.pop(new, False)
 
     def repeat_list(self) -> bool:
         """Whether the end of the list is followed by its own beginning.
@@ -954,7 +751,7 @@ class PlayModePanel(PlayModeSetupMixin, QWidget):
         times = [at.strftime("%H:%M") for at in stop_time_choices(datetime.now())]
         combo.clear()
         combo.addItems(times)
-        armed = self._party_stop.at
+        armed = self.party_stop.at
         typed = armed is not None and armed.strftime("%H:%M") == kept
         combo.setCurrentText(
             kept if kept in times or typed
@@ -974,7 +771,7 @@ class PlayModePanel(PlayModeSetupMixin, QWidget):
 
     def _show_stop_time(self):
         """Put back the time the rule stands on, or the first one offered."""
-        at = self._party_stop.at
+        at = self.party_stop.at
         shown = at.strftime("%H:%M") if at is not None else ""
         self.stop_time_combo.setCurrentText(
             shown or self.stop_time_combo.itemText(0))
@@ -988,7 +785,7 @@ class PlayModePanel(PlayModeSetupMixin, QWidget):
     def _on_stop_rule(self):
         """⏹ A choice in the stop row: arm the rule it shows."""
         mode = self.stop_combo.currentData()
-        stop = self._party_stop
+        stop = self.party_stop
         if mode == "this":
             stop.arm_count(1)
         elif mode == "count":
@@ -1004,7 +801,7 @@ class PlayModePanel(PlayModeSetupMixin, QWidget):
     def _show_stop_rule(self):
         """The stop row as the rule stands: a count running down beside its
         spinner, at 1 "after this title", a spent rule back on "never"."""
-        stop = self._party_stop
+        stop = self.party_stop
         mode = {"count": "this" if stop.left <= 1 else "count",
                 "time": "time"}.get(stop.kind or "", "never")
         for w in (self.stop_combo, self.stop_count_spin):
@@ -1022,7 +819,7 @@ class PlayModePanel(PlayModeSetupMixin, QWidget):
     def stop_due(self, end: datetime) -> bool:
         """Whether the title ending at `end` is the last one. Needs ⏭
         auto-advance, like the row it is set in."""
-        return self.auto_advance() and self._party_stop.due(end)
+        return self.auto_advance() and self.party_stop.due(end)
 
     def stop_at_mode(self) -> str:
         """How an "At …" time ends the title on air: "end", "fade", "hybrid"."""
@@ -1031,21 +828,21 @@ class PlayModePanel(PlayModeSetupMixin, QWidget):
     def stop_fade_due(self, now: datetime, played_secs: float) -> bool:
         """Whether the title on air fades out now because the "At …" time
         has come (see PartyStop.fade_due)."""
-        return self.auto_advance() and self._party_stop.fade_due(
+        return self.auto_advance() and self.party_stop.fade_due(
             now, played_secs, self.stop_at_mode())
 
     def stop_title_ended(self, now: datetime, can_stop: bool = True) -> bool:
         """A title has ended: True when the music stops here."""
-        if not self.auto_advance() or self._party_stop.kind is None:
+        if not self.auto_advance() or self.party_stop.kind is None:
             return False
-        stopped = self._party_stop.title_ended(now, can_stop)
+        stopped = self.party_stop.title_ended(now, can_stop)
         self._show_stop_rule()
         self.stopRuleChanged.emit()
         return stopped
 
     def stop_text(self) -> str:
         """The armed rule for the player card, "" when there is none."""
-        return self._party_stop.text() if self.auto_advance() else ""
+        return self.party_stop.text() if self.auto_advance() else ""
 
     def repeat_setting_on(self) -> bool:
         """The tick as shown, kept across an auto-advance off/on toggle."""
@@ -1081,26 +878,26 @@ class PlayModePanel(PlayModeSetupMixin, QWidget):
         crossfade names the title it mixes in over the bars of the one before.
         A title it does not reach (the first, the one after a 🐂 highlight)
         still waits: that call uses `announce_wait_setting_on`."""
-        return self._announce_wait and not self._crossfade_runs()
+        return self.announce_style.wait and not self._crossfade_runs()
 
     def announce_wait_setting_on(self) -> bool:
         """The lead as ⚙ Settings saved it, kept while a crossfade runs."""
-        return self._announce_wait
+        return self.announce_style.wait
 
     def announce_heat(self) -> bool:
-        return self._announce_heat
+        return self.announce_style.heat
 
     def announce_lead(self) -> bool:
         """📣 Whether the pause call opens with "Nächster Tanz"."""
-        return self._announce_lead
+        return self.announce_style.lead
 
     def announce_heat_only(self) -> bool:
         """🔢 Whether every call says just "Gruppe 1" (a practice evening)."""
-        return self._announce_heat_only
+        return self.announce_style.heat_only
 
     def announce_voice(self) -> str:
         """'female', 'male' or 'random' — which recorded voice to announce in."""
-        return self._announce_voice
+        return self.announce_style.voice
 
     def dblclick_plays(self) -> bool:
         """True where a double-click in a deck starts the title, False where it
@@ -1119,87 +916,6 @@ class PlayModePanel(PlayModeSetupMixin, QWidget):
         data is available yet — so the preference survives a restart."""
         return self.loudness_check.isChecked()
 
-    def loudness_active(self) -> bool:
-        """Whether equalization should be applied right now. Per-track: active
-        whenever the box is ticked — `_loudness_gain` then pulls each MEASURED
-        track towards the target and leaves unmeasured tracks at unity (original
-        volume), so the dB readout shows for any measured track being played."""
-        return self.loudness_check.isChecked()
-
-    def pd_highlight_stop(self) -> bool:
-        return self.pd_check.isChecked()
-
-    def set_pd_highlight_stop(self, on: bool) -> list[str]:
-        """Switch the 🐂 stop and report it the way `apply_play_set` does — the
-        🏆 tournament set switches it off, its detection being too unreliable to
-        cut a competition Paso Doble on."""
-        if bool(on) == self.pd_check.isChecked():
-            return []
-        self.pd_check.setChecked(bool(on))   # …which reports the change itself
-        return [i18n.t("🐂 Paso Doble highlight stop → on") if on
-                else i18n.t("🐂 Paso Doble highlight stop → off")]
-
-    def pd_highlight_n(self) -> int:
-        if self._pd_own_n is not None:
-            return self._pd_own_n   # the spin shows a round's pick meanwhile
-        return self.pd_spin.value()
-
-    def set_pd_highlight_n(self, n: int) -> list[str]:
-        """Set which highlight stops the dance and report it the way
-        `apply_play_set` does — the 🏆 set carries its own."""
-        if int(n) == self.pd_highlight_n():
-            return []
-        if self._pd_own_n is not None:
-            self._pd_own_n = int(n)   # shown once the round's pick lets go
-            self.settingsChanged.emit()
-        else:
-            self.pd_spin.setValue(int(n))
-        return [i18n.t("🐂 Paso Doble stop after highlight → %d") % int(n)]
-
-    def _on_pd_spin(self, n: int):
-        """The spin turned by hand: over a round's pick it is the list's own
-        pick for that round, which MainWindow keeps — else the panel's own."""
-        if self._pd_own_n is not None:
-            self.roundPdPicked.emit(n)
-        self.settingsChanged.emit()
-
-    def set_round_pd_n(self, n: int | None, round_label: str = ""):
-        """🏆 Show the round's own Paso Doble pick in the spin — the one that
-        decides the stop — or, with None, the panel's own number again. A
-        round played in full reads as the 3rd highlight, the music's own end.
-        A turn of the spin meanwhile is the list's own pick (`roundPdPicked`)."""
-        spin = self.pd_spin
-        if n is None:
-            if self._pd_own_n is not None:
-                spin.blockSignals(True)
-                spin.setValue(self._pd_own_n)
-                spin.blockSignals(False)
-                self._pd_own_n = None
-            spin.setToolTip(self._pd_spin_tip)
-            return
-        if self._pd_own_n is None:
-            self._pd_own_n = spin.value()
-        spin.blockSignals(True)
-        spin.setValue(int(n) or 3)
-        spin.blockSignals(False)
-        spin.setToolTip(plain_tip(
-            i18n.t("The Paso Doble pick for %s in ⚙ Settings → 🎛 Playsets\n"
-                   "(played in full reads as the 3rd highlight). A change here\n"
-                   "holds for this list only.") % round_label))
-
-    def pd_start_delay(self) -> float:
-        """Seconds a Paso Doble waits after the call before the music starts
-        (0 = start at once), in half seconds."""
-        return self.pd_delay_spin.value()
-
-    def set_pd_start_delay(self, secs: float) -> list[str]:
-        """Set 'Start after' and report it the way `apply_play_set` does — the
-        🏆 tournament set puts it at 0 s, the chairman's call being the wait."""
-        if float(secs) == self.pd_delay_spin.value():
-            return []
-        self.pd_delay_spin.setValue(float(secs))
-        return [i18n.t("🐂 Paso Doble start after → %s s") % f"{float(secs):g}"]
-
     def set_loudness_available(self, available: bool, missing: int = 0):
         """Equalize-volume is only offerable when every playlist track has a
         measured loudness (`missing` = unanalyzed count, -1 = no data at all) —
@@ -1207,7 +923,7 @@ class PlayModePanel(PlayModeSetupMixin, QWidget):
         # Per-track equalization: the box always works (measured tracks are pulled
         # to the target, unmeasured ones play untouched), so this only updates the
         # tooltip to flag how many open-playlist tracks aren't measured yet.
-        self._loudness_available = available
+        self.loudness_available = available
         base = ("Compensate loudness differences between tracks on playback:\n"
                 "each song's measured EBU R128 loudness is pulled towards a\n"
                 "common target, so quiet old recordings and loud modern\n"
@@ -1229,9 +945,9 @@ class PlayModePanel(PlayModeSetupMixin, QWidget):
         # Fit-to-width: start at the full 22px clock font and only step down
         # as far as needed so longer statuses ("🐂 detecting highlights…",
         # "🏁 Hauptrunde finished") stay fully visible at maximum size.
-        if text == self._countdown_text:
+        if text == self.countdown_text:
             return
-        self._countdown_text = text
+        self.countdown_text = text
         if text:
             avail = max(self.countdown_lbl.width() - 8, 160)
             font = QFont("Consolas")

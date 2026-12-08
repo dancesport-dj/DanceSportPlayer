@@ -11,7 +11,11 @@ from typing import TYPE_CHECKING
 from PySide6.QtCore import QTimer
 
 from planner import i18n
-from player.audio.announce import announce_secs
+from planner.dances import TOURNAMENT_ORDER
+from planner.playing.announce_style import AnnounceStyle
+from planner.settings_defaults import setting
+from player.audio import announce
+from player.audio.announce import announce_secs, clip_language
 from shared.stores import save_settings
 
 if TYPE_CHECKING:
@@ -47,14 +51,13 @@ ANNOUNCE_TAIL = 1.2
 # this, not _ANNOUNCE_TAIL, if the call and the music sit too close.
 # 0.35 was the first nudge and the hall still heard it as a wait, so it is
 # 0.20 now: a breath, not a beat.
-_START_TAIL = 0.20
+START_TAIL = 0.20
 # ⏳ How often the held-back start looks to see whether the voice is done.
-# Granularity, so it is added to _START_TAIL on top: kept well under it.
-_ANNOUNCE_POLL_MS = 25
+# Granularity, so it is added to START_TAIL on top: kept well under it.
+ANNOUNCE_POLL_MS = 25
 # 🔈 Test in ⚙ Settings walks the ten dances, and the heats 1-8 (all that
 # were recorded) beside them, so each click is another call.
-_TEST_DANCES = ("LW", "TG", "WW", "SF", "QS", "SA", "CC", "RB", "PD", "JI")
-_test_calls = itertools.count()
+test_calls = itertools.count()
 
 
 def live_target(nxt):
@@ -67,14 +70,10 @@ def live_target(nxt):
     if nxt is None:
         return None
     t, row, path = nxt
-    want = str(path)
-    meta = t._row_meta.at(row)
-    if meta is not None and meta.path_str == want:
-        return nxt
-    rows = [r for r, m in t._row_meta.numbered() if m.path_str == want]
-    if not rows:
+    now = t.row_meta.refind(row, str(path))
+    if now is None:
         return None
-    return t, min(rows, key=lambda r: abs(r - row)), path
+    return nxt if now == row else (t, now, path)
 
 
 class PauseMusicMixin(MainWindowHost):
@@ -90,13 +89,13 @@ class PauseMusicMixin(MainWindowHost):
         round strip. None when the operator didn't ask for the heat at all
         (…with heat off, and no 🔢 heat-only call either).
         """
-        panel = self._play_panel
+        panel = self.play_panel
         if table is None or not (panel.announce_heat()
                                  or panel.announce_heat_only()):
             return None
-        if not (0 <= row < len(table._row_meta)):
+        if not (0 <= row < len(table.row_meta)):
             return None
-        meta = table._row_meta[row]
+        meta = table.row_meta[row]
         if not meta:
             return None
         if meta.round_name:
@@ -113,11 +112,11 @@ class PauseMusicMixin(MainWindowHost):
         dance = meta.dance or ""
         if not dance:
             return None
-        section = table._row_round_hdr.get(row, -1)
+        section = table.row_round_hdr.get(row, -1)
         return sum(1 for r in range(row + 1)
-                   for m in (table._row_meta[r],)
+                   for m in (table.row_meta[r],)
                    if m and (m.dance or "") == dance
-                   and table._row_round_hdr.get(r, -1) == section) or None
+                   and table.row_round_hdr.get(r, -1) == section) or None
 
     def _say_the_dance_too(self, with_heat):
         """🔢 → 🔈 The panel's question was answered with the dance: the call
@@ -126,12 +125,7 @@ class PauseMusicMixin(MainWindowHost):
         self._settings["announce_heat_only"] = False
         self._settings["announce_heat"] = bool(with_heat)
         save_settings(self._settings)
-        s = self._settings
-        self._play_panel.set_announce_style(
-            str(s.get("announce_voice", "random")),
-            bool(s.get("announce_heat", False)),
-            bool(s.get("announce_wait", False)),
-            bool(s.get("announce_lead", False)), False)
+        self.play_panel.set_announce_style(AnnounceStyle.from_settings(self._settings))
 
     def _announce_dance_of(self, nxt) -> tuple[str, int | None]:
         """(dance code, heat) of a (table, row, path) advance target."""
@@ -139,7 +133,7 @@ class PauseMusicMixin(MainWindowHost):
         if nxt is None:
             return "", None
         t, nrow, _npath = nxt
-        meta = t._row_meta[nrow] if 0 <= nrow < len(t._row_meta) else None
+        meta = t.row_meta[nrow] if 0 <= nrow < len(t.row_meta) else None
         if not meta:
             return "", None
         return meta.dance or "", self._heat_of(t, nrow)
@@ -158,11 +152,21 @@ class PauseMusicMixin(MainWindowHost):
         if self._between.pending is None:
             return ANNOUNCE_LEAD
         code, heat = self._announce_dance_of(self._between.pending)
-        secs = announce_secs(code, now=not self._play_panel.announce_lead(),
-                             heat=heat,
-                             heat_only=self._play_panel.announce_heat_only())
-        return max(ANNOUNCE_LEAD, secs + ANNOUNCE_TAIL) if secs \
-            else ANNOUNCE_LEAD
+        now = not self.play_panel.announce_lead()
+        heat_only = self.play_panel.announce_heat_only()
+        # The pause tick asks 5× a second; timing the clips walks the voice
+        # folders and files, so it is done once per pause and what is said —
+        # in which language, and with how many clips the trim probe has
+        # measured by now (it only ever adds to BOUNDS).
+        key = (self._between.pending, code, heat, now, heat_only,
+               clip_language(), len(announce.BOUNDS))
+        memo = self._between.announce_lead_memo
+        if memo is not None and memo[0] == key:
+            return memo[1]
+        secs = announce_secs(code, now=now, heat=heat, heat_only=heat_only)
+        lead = max(ANNOUNCE_LEAD, secs + ANNOUNCE_TAIL) if secs else ANNOUNCE_LEAD
+        self._between.announce_lead_memo = (key, lead)
+        return lead
 
     def _hold_for_announcement(self) -> bool:
         """The pause has run out but the voice has not — True to keep waiting.
@@ -178,7 +182,7 @@ class PauseMusicMixin(MainWindowHost):
         if self._between.pending is None:
             return False
         now = time.monotonic()
-        if self._announcer.speaking:
+        if self.announcer.speaking:
             self._between.quiet_until = now + ANNOUNCE_TAIL
         if now >= self._between.quiet_until:
             return False
@@ -190,7 +194,7 @@ class PauseMusicMixin(MainWindowHost):
         in the pause, so `_pv` would read the list the panel shows — a tab
         the operator clicked meanwhile, not the one the next title is from."""
         pending = self._between.pending
-        return pending is not None and bool(self._list_vals(pending[0])["announce"])
+        return pending is not None and self._list_vals(pending[0])["announce"]
 
     def _maybe_announce_next(self):
         """Speak the coming dance once per pause, shortly before it ends."""
@@ -205,9 +209,9 @@ class PauseMusicMixin(MainWindowHost):
         if not code:
             return
         # 📣 "Nächster Tanz" off in ⚙ Settings: the bare dance, as over the music.
-        self._announcer.speak(code, now=not self._play_panel.announce_lead(),
+        self.announcer.speak(code, now=not self.play_panel.announce_lead(),
                               heat=heat,
-                              heat_only=self._play_panel.announce_heat_only())
+                              heat_only=self.play_panel.announce_heat_only())
 
     def _skip_to_call(self) -> bool:
         """⏭ in a pause whose call is still to come: the call starts at once
@@ -228,17 +232,17 @@ class PauseMusicMixin(MainWindowHost):
                 or not self._announce_dance_of(b.pending)[0]):
             return False
         b.advance_at = min(b.advance_at, time.monotonic())
-        voices = getattr(self, "_cart_voices", None)
+        voices = getattr(self, "cart_voices", None)
         if voices is not None:
-            voices.set_music_playing(True)   # 🎶 the beds dip, as under a title
+            voices.set_music_playing(True, reason="announcement of the next dance")   # 🎶 the beds dip, as under a title
         self._maybe_announce_next()
         return True
 
     def _playing_row(self):
         """(deck, row) of the row that is actually playing (the one with a
         marked ▶), or (None, -1)."""
-        t = next((t for t in self._deckset.all_tables if t._current_play_row >= 0), None)
-        return (t, t._current_play_row) if t is not None else (None, -1)
+        t = next((t for t in self._deckset.all_tables if t.current_play_row >= 0), None)
+        return (t, t.current_play_row) if t is not None else (None, -1)
 
     def _wants_start_call(self) -> bool:
         """Whether this start names its dance at all.
@@ -255,16 +259,16 @@ class PauseMusicMixin(MainWindowHost):
                     and self._pv("announce")
                     and self._playing_advance()
                     and not self._playback.called_in_pause
-                    and self._between.xfade.state is None
+                    and not self._between.xfade.fading
                     and self._playback.dance)
 
     def _speak_start_call(self) -> bool:
         """Name the dance that is starting ("Langsamer Walzer", not "Nächster
         Tanz: …"). False when nothing was said."""
-        return self._announcer.speak(
+        return self.announcer.speak(
             self._playback.dance, now=True,
             heat=self._heat_of(*self._playing_row()),
-            heat_only=self._play_panel.announce_heat_only())
+            heat_only=self.play_panel.announce_heat_only())
 
     def _announce_start_first(self, ent) -> bool:
         """⏳ Call the dance into silence and hold the music for it.
@@ -280,7 +284,7 @@ class PauseMusicMixin(MainWindowHost):
         # The saved choice, not the one the panel names under a crossfade: a
         # title that starts here is one no crossover mixes in (`_wants_start_call`
         # leaves those out), the first of a list among them.
-        if (not self._play_panel.announce_wait_setting_on()
+        if (not self.play_panel.announce_wait_setting_on()
                 or not self._wants_start_call()):
             return False
         return bool(self._speak_start_call())
@@ -292,7 +296,7 @@ class PauseMusicMixin(MainWindowHost):
         is the dance named, a breath, and the music — which is the whole point
         of asking for it. The wait is measured, not estimated, the same way the
         pause measures it in `_hold_for_announcement`."""
-        self._between.quiet_until = time.monotonic() + _START_TAIL
+        self._between.quiet_until = time.monotonic() + START_TAIL
         self._poll_announcement(self._playback.token, path)
 
     def _poll_announcement(self, token: int, path):
@@ -304,10 +308,10 @@ class PauseMusicMixin(MainWindowHost):
             self._release_after_call(token, path)   # ■, or the next title took
             return                                  # the player meanwhile
         now = time.monotonic()
-        if self._announcer.speaking:
-            self._between.quiet_until = now + _START_TAIL
+        if self.announcer.speaking:
+            self._between.quiet_until = now + START_TAIL
         if now < self._between.quiet_until:
-            QTimer.singleShot(_ANNOUNCE_POLL_MS,
+            QTimer.singleShot(ANNOUNCE_POLL_MS, self,
                               lambda: self._poll_announcement(token, path))
             return
         self._release_after_call(token, path)
@@ -330,29 +334,28 @@ class PauseMusicMixin(MainWindowHost):
         Not under ⏳: there the call was made before the music started, by
         `_announce_start_first`, and naming it again would be the call arriving
         after the thing it announced."""
-        if (self._play_panel.announce_wait_setting_on()
+        if (self.play_panel.announce_wait_setting_on()
                 or not self._wants_start_call()):
             return
         self._speak_start_call()
 
-    def _announce_test(self, voice: str, heat: bool, lead: bool = True,
-                       heat_only: bool = False):
+    def _announce_test(self, style: AnnounceStyle):
         """🔈 Test in ⚙ Settings — hear voice and level before the round.
 
         Speaks the dialog's unsaved pick, then puts the saved voice back: the
         clips are chosen as `speak` starts, so the sample keeps its voice, and
         a Cancel afterwards leaves the evening announcing as before. Each
         click says another dance and heat."""
-        n = next(_test_calls)
-        self._announcer.set_voice(voice)
+        n = next(test_calls)
+        self.announcer.set_voice(style.voice)
         try:
-            spoken = self._announcer.speak(
-                _TEST_DANCES[n % len(_TEST_DANCES)], now=not lead,
-                heat=n % 8 + 1 if heat or heat_only else None,
-                heat_only=heat_only)
+            spoken = self.announcer.speak(
+                TOURNAMENT_ORDER[n % len(TOURNAMENT_ORDER)], now=not style.lead,
+                heat=n % 8 + 1 if style.heat or style.heat_only else None,
+                heat_only=style.heat_only)
         finally:
-            self._announcer.set_voice(
-                str(self._settings.get("announce_voice", "random")))
+            self.announcer.set_voice(
+                str(setting(self._settings, "announce_voice")))
         if not spoken:
             self.statusBar().showMessage(
                 "🔈 No announcement recordings found for this voice.", 6000)
@@ -369,7 +372,7 @@ class PauseMusicMixin(MainWindowHost):
             return   # already in the pause
         if not self._is_playing_mode() or self._playback.path is None:
             return
-        if (self._player is not None and self._player.playbackState()
+        if (self.player is not None and self.player.playbackState()
                 == QMediaPlayer.PlaybackState.PlayingState):
             self._fade_out_now()
             return
@@ -388,8 +391,7 @@ class PauseMusicMixin(MainWindowHost):
                 "No auto-advance pause is running to extend.", 4000)
             return
         extra = max(4, self._engine_pause_secs())
-        self._between.advance_at += extra
-        self._between.shown = True   # 🖥 held by hand — now the hall should see it
+        self._between.extend(extra)   # 🖥 held by hand — now the hall should see it
         r = int(self._between.advance_at - time.monotonic() + 0.999)
         self._set_countdown(f"⏸  {r} s")
         self.statusBar().showMessage(
@@ -405,16 +407,16 @@ class PauseMusicMixin(MainWindowHost):
             self._between.round_start = None
             return False    # its title left the deck: ⏯ does what it always does
         t, nrow, npath = nxt
-        if not t._confirm_marked_start(nrow, npath):
+        if not t.confirm_marked_start(nrow, npath):
             return True
         self._between.round_start = None
-        t._on_play_click(nrow, npath)
+        t.on_play_click(nrow, npath)
         t.scroll_row_into_play_view(nrow)
         return True
 
     def _show_pause_status(self):
         """Pause display: the title line and the card say 'Auto-advance'."""
-        self._now_playing.setText("⏸  Auto-advance…")
+        self.now_playing.setText("⏸  Auto-advance…")
         if self._big_player:
             self._big_player.set_now("", status="Auto-advance…",
                                      sub_icon="pause_circle")

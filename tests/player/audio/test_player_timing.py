@@ -178,10 +178,10 @@ class _HallLanguage(unittest.TestCase):
     """Restores the screen language and the German-terms switch."""
 
     def setUp(self):
-        real_lang, real_terms = i18n.active_language(), terms._english_terms
+        real_lang, real_terms = i18n.active_language(), terms.english_terms
         self.addCleanup(i18n.set_active, real_lang)
-        self.addCleanup(setattr, terms, "_english_terms", real_terms)
-        self.addCleanup(setattr, terms, "_german_kept", terms._german_kept)
+        self.addCleanup(setattr, terms, "english_terms", real_terms)
+        self.addCleanup(setattr, terms, "german_kept", terms.german_kept)
 
     def hall(self, lang, german_terms=False):
         i18n.set_active(lang)
@@ -440,10 +440,10 @@ class ClipLanguageTest(unittest.TestCase):
     dances in (planner.terms)."""
 
     def setUp(self):
-        real_lang, real_terms = i18n.active_language(), terms._english_terms
+        real_lang, real_terms = i18n.active_language(), terms.english_terms
         self.addCleanup(i18n.set_active, real_lang)
-        self.addCleanup(setattr, terms, "_english_terms", real_terms)
-        self.addCleanup(setattr, terms, "_german_kept", terms._german_kept)
+        self.addCleanup(setattr, terms, "english_terms", real_terms)
+        self.addCleanup(setattr, terms, "german_kept", terms.german_kept)
 
     def test_an_english_screen_announces_in_english(self):
         i18n.set_active("en")
@@ -475,17 +475,17 @@ class _Deck:
     which ─── strip each row hangs under."""
 
     def __init__(self, metas, headers=None):
-        self._row_meta = RunningOrder(metas)
-        self._row_round_hdr = dict(headers or {})
-        self._current_play_row = -1
+        self.row_meta = RunningOrder(metas)
+        self.row_round_hdr = dict(headers or {})
+        self.current_play_row = -1
 
 
 class _Panel:
     def __init__(self, on=True):
-        self._on = on
+        self.on = on
 
     def announce_heat(self):
-        return self._on
+        return self.on
 
     def announce_heat_only(self):
         return False
@@ -498,7 +498,7 @@ class HeatOfRowTest(unittest.TestCase):
 
     def setUp(self):
         self.win = PauseMusicMixin()
-        self.win._play_panel = _Panel()
+        self.win.play_panel = _Panel()
 
     def flat(self, dances, headers=None):
         return _Deck([Row(dance=d) for d in dances], headers)
@@ -532,7 +532,7 @@ class HeatOfRowTest(unittest.TestCase):
         self.assertIsNone(self.win._heat_of(_Deck([None]), 0))
 
     def test_nothing_is_called_when_the_operator_didnt_ask(self):
-        self.win._play_panel = _Panel(on=False)
+        self.win.play_panel = _Panel(on=False)
         self.assertIsNone(self.win._heat_of(self.flat(["SA"]), 0))
 
     def test_no_deck_and_no_row_are_survived(self):
@@ -558,7 +558,7 @@ class ClipTrimTest(unittest.TestCase):
         # 0.0-0.4 silence, word, 1.5-2.0 silence. The pre-roll is kept ahead of
         # the word, 30 ms of decay after it.
         self.assertEqual(self.bounds("00:00:02.00", (0.0, 0.4), (1.5, 2.0)),
-                         (400 - announce._PREROLL_MS, 1530))
+                         (400 - announce.PREROLL_MS, 1530))
 
     def test_the_word_keeps_silence_ahead_for_the_backend_to_start_in(self):
         """Qt's FFmpeg backend drops up to ~30 ms of audio somewhere in the
@@ -570,13 +570,13 @@ class ClipTrimTest(unittest.TestCase):
     def test_the_lead_outlasts_the_hole_at_a_call_start(self):
         """A clip started after a few seconds of quiet gets one more hole, ~2
         ms, 150-178 ms after its start (9 calls in 96 on the loopback)."""
-        self.assertGreater(announce._PREROLL_MS, 178)
+        self.assertGreater(announce.PREROLL_MS, 178)
 
     def test_the_breath_between_words_stays_as_it_was(self):
         """Heard between two words: the gap, the lead ahead of the next one and
         the decay after the last. A longer lead is taken out of the gap."""
-        self.assertEqual(announce._CLIP_GAP_MS + announce._PREROLL_MS
-                         + announce._TRIM_PAD_MS, 240)
+        self.assertEqual(announce.CLIP_GAP_MS + announce.PREROLL_MS
+                         + announce.TRIM_PAD_MS, 240)
 
     def test_the_lead_silence_is_measured_from_the_head(self):
         self.assertEqual(announce.lead_silence_ms(
@@ -587,7 +587,7 @@ class ClipTrimTest(unittest.TestCase):
         # treated female "sechs"); the word still starts at the second's end.
         text = self.probe("00:00:01.00", (0.0, 0.066), (0.0668, 0.12))
         self.assertEqual(announce.lead_silence_ms(text), 120)
-        self.assertEqual(parse_bounds(text)[0], max(0, 120 - announce._PREROLL_MS))
+        self.assertEqual(parse_bounds(text)[0], max(0, 120 - announce.PREROLL_MS))
 
     def test_a_word_from_the_first_sample_has_no_lead(self):
         self.assertEqual(announce.lead_silence_ms(
@@ -657,9 +657,9 @@ class _ClipRunBase(_HallLanguage):
         (root / "german" / "female").mkdir(parents=True)
         for name in ("next_dance", "LW"):
             (root / "german" / "female" / f"{name}.mp3").write_bytes(b"")
-        self._real_dir = announce._CLIP_DIR
-        announce._CLIP_DIR = root
-        self.addCleanup(setattr, announce, "_CLIP_DIR", self._real_dir)
+        self.real_dir = announce.CLIP_DIR
+        announce.CLIP_DIR = root
+        self.addCleanup(setattr, announce, "CLIP_DIR", self.real_dir)
 
         self.ducked = []
         self.played = []
@@ -667,18 +667,18 @@ class _ClipRunBase(_HallLanguage):
         self.ann._clip_engine = lambda: object()   # no real player in a test
         self.ann._start_clip = self._start_clip
         # The media statuses, standing in for QMediaPlayer.MediaStatus.
-        self.ann._clip_end = "end"
-        self.ann._clip_loaded = "loaded"
-        self.ann._clip_ready = ("loaded", "buffered")
+        self.ann.clip_end = "end"
+        self.ann.clip_loaded = "loaded"
+        self.ann.clip_ready = ("loaded", "buffered")
 
     def _start_clip(self, path):
         """What the real one does, minus the Qt player: a fresh token and a
         fragment that has not ended yet."""
         self.played.append(path.name)
-        self.ann._token += 1
-        self.ann._clip_seeked = False
-        self.ann._clip_over = False
-        self.ann._clip_playing = False
+        self.ann.token += 1
+        self.ann.clip_seeked = False
+        self.ann.clip_over = False
+        self.ann.clip_playing = False
 
 class AnnouncerClipRunTest(_ClipRunBase):
     """How the clips are played one after another, and what the music does
@@ -694,7 +694,7 @@ class AnnouncerClipRunTest(_ClipRunBase):
         self.ann.speak("LW")
         self.ann._on_clip_status("end")          # lead-in over
         self.assertEqual(self.ducked, [True])    # the gap is not a way out
-        self.ann._next_clip(self.ann._token)     # …after the gap
+        self.ann._next_clip(self.ann.token)     # …after the gap
         self.assertEqual(self.played, ["next_dance.mp3", "LW.mp3"])
         self.ann._on_clip_status("end")          # dance over
         self.assertEqual(self.ducked, [True, False])
@@ -706,16 +706,16 @@ class AnnouncerClipRunTest(_ClipRunBase):
         self.ann.speak("LW")
         self.ann._on_clip_status("end")
         self.ann._on_clip_status("end")
-        self.ann._next_clip(self.ann._token)
+        self.ann._next_clip(self.ann.token)
         self.assertEqual(self.played, ["next_dance.mp3", "LW.mp3"])
 
     def test_a_tail_cut_left_over_from_the_last_fragment_is_ignored(self):
         # The cut is armed per fragment; one arriving late must not end the one
         # that is playing NOW.
         self.ann.speak("LW")
-        stale = self.ann._token
+        stale = self.ann.token
         self.ann._on_clip_status("end")
-        self.ann._next_clip(self.ann._token)
+        self.ann._next_clip(self.ann.token)
         self.ann._cut_tail(stale, True)
         self.assertEqual(self.ducked, [True])
 
@@ -734,14 +734,14 @@ class AnnouncerClipRunTest(_ClipRunBase):
             def setVoice(self, _voice):
                 pass
 
-        self.ann._engine = lambda: _Tts()
-        self.ann._tts = _Tts()
+        self.ann.engine = lambda: _Tts()
+        self.ann.tts = _Tts()
         self.assertFalse(self.ann.speak("QS"))
         self.assertEqual((said, self.played, self.ducked), ([], [], []))
 
     def test_a_stop_mid_announcement_drops_what_is_left(self):
         self.ann.speak("LW")
-        token = self.ann._token
+        token = self.ann.token
         self.ann.stop()
         self.assertEqual(self.ducked, [True, False])
         self.ann._next_clip(token)               # the gap timer, arriving late
@@ -758,14 +758,14 @@ class AnnouncerClipRunTest(_ClipRunBase):
 
             def stop(self):
                 stopped.append(self.name)
-        self.ann._clip_player = _Engine("clip")
-        self.ann._tts = _Engine("tts")
+        self.ann.clip_player = _Engine("clip")
+        self.ann.tts = _Engine("tts")
         self.ann.speak("LW")
-        token = self.ann._token
+        token = self.ann.token
         self.ann._give_up(token)
         self.assertEqual(self.ducked, [True, False])
         self.assertEqual(sorted(stopped), ["clip", "tts"])
-        self.assertNotEqual(self.ann._token, token,
+        self.assertNotEqual(self.ann.token, token,
                             "a gap or tail-cut timer still out is void")
 
     def test_a_clip_that_never_plays_lets_the_music_back_up(self):
@@ -780,7 +780,7 @@ class AnnouncerClipRunTest(_ClipRunBase):
         self.assertEqual(self.ducked, [True, False])
 
     def test_a_mixed_evening_alternates_the_voices(self):
-        male = announce._CLIP_DIR / "german" / "male"
+        male = announce.CLIP_DIR / "german" / "male"
         male.mkdir()
         for name in ("next_dance", "LW"):
             (male / f"{name}.mp3").write_bytes(b"")
@@ -793,7 +793,7 @@ class AnnouncerClipRunTest(_ClipRunBase):
 
     def test_the_voice_can_be_changed_while_the_app_runs(self):
         self.ann.set_voice("male")               # nothing recorded for him
-        self.assertEqual(self.ann._voice_mode, "male")
+        self.assertEqual(self.ann.voice_mode, "male")
         self.ann.speak("LW")                     # falls back to the female clips
         self.assertEqual(self.played, ["next_dance.mp3"])
 
@@ -824,7 +824,7 @@ class AnnouncerClipEndTest(_ClipRunBase):
         self.ann.speak("LW")                     # lead-in + dance
         self._play_through()
         self.assertEqual(self.ducked, [True])    # the gap is not a way out
-        self.ann._next_clip(self.ann._token)
+        self.ann._next_clip(self.ann.token)
         self.assertEqual(self.played, ["next_dance.mp3", "LW.mp3"])
         self._play_through()
         self.assertEqual(self.ducked, [True, False])
@@ -852,9 +852,9 @@ class AnnouncerClipEndTest(_ClipRunBase):
         self.ann.speak("LW")
         self.ann._on_clip_status("loaded")
         self.ann._on_clip_status("buffered")
-        self.ann._clip_done(self.ann._token)     # the tail cut
+        self.ann._clip_done(self.ann.token)     # the tail cut
         self.ann._on_clip_status("loaded")
-        self.ann._next_clip(self.ann._token)
+        self.ann._next_clip(self.ann.token)
         self.assertEqual(self.played, ["next_dance.mp3", "LW.mp3"])
 
 
@@ -902,7 +902,7 @@ class TempoChangingHandlerTest(unittest.TestCase):
         from player.window.main_player import PlayerControlMixin
         player = mock.Mock(**{"position.return_value": 60_000,
                               "playbackRate.return_value": 0.84})
-        win = SimpleNamespace(_playback=PlaybackState(path=Path("a.mp3")), _player=player,
+        win = SimpleNamespace(_playback=PlaybackState(path=Path("a.mp3")), player=player,
                               _sync_big_player_limit=mock.Mock())
         PlayerControlMixin._on_tempo_changing(win, 1.0, 0.84, 60_000)
         PlayerControlMixin._rewind_tempo(win)   # playing on: nothing to undo

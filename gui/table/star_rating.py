@@ -14,8 +14,8 @@ from PySide6.QtWidgets import QStyle, QStyledItemDelegate, QStyleOptionViewItem
 
 RATING_ROLE = Qt.ItemDataRole.UserRole + 41
 STARS = 5
-_C_STAR_ON = QColor(215, 150, 0)      # amber, the Pop column's family
-_C_STAR_OFF = QColor(0, 0, 0, 38)     # faint: the cell reads empty but clickable
+C_STAR_ON = QColor(215, 150, 0)      # amber, the Pop column's family
+C_STAR_OFF = QColor(0, 0, 0, 38)     # faint: the cell reads empty but clickable
 
 
 def stars_of(index: QModelIndex) -> int:
@@ -52,7 +52,7 @@ class StarDelegate(QStyledItemDelegate):
 
     def __init__(self, on_rate: Callable[[QModelIndex, int], None], parent=None):
         super().__init__(parent)
-        self._on_rate = on_rate
+        self.on_rate = on_rate
 
     def paint(self, painter, option, index):
         opt = QStyleOptionViewItem(option)
@@ -67,7 +67,7 @@ class StarDelegate(QStyledItemDelegate):
         painter.save()
         painter.setFont(opt.font)
         for i, r in enumerate(star_rects(option.rect, opt.fontMetrics)):
-            painter.setPen(_C_STAR_ON if i < n else _C_STAR_OFF)
+            painter.setPen(C_STAR_ON if i < n else C_STAR_OFF)
             painter.drawText(r, Qt.AlignmentFlag.AlignCenter, "★")
         painter.restore()
 
@@ -77,6 +77,6 @@ class StarDelegate(QStyledItemDelegate):
                 and index.data(RATING_ROLE) is not None
                 and option.rect.contains(event.position().toPoint())):
             star = star_at(option.rect, option.fontMetrics, int(event.position().x()))
-            self._on_rate(index, clicked_rating(stars_of(index), star))
+            self.on_rate(index, clicked_rating(stars_of(index), star))
             return True
         return super().editorEvent(event, model, option, index)

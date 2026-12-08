@@ -57,7 +57,7 @@ class _Cache:
 
     def __init__(self, measured=(), vocals=0):
         self._measured = set(measured)
-        self._vocals = vocals
+        self.vocals = vocals
 
     def coverage_counts(self, paths, audio_fps=None):
         n = sum(1 for p in paths if Path(p).name in self._measured)
@@ -70,7 +70,7 @@ class _Cache:
         return f"FP:{Path(path).name}"
 
     def vocal_share_count(self):
-        return self._vocals
+        return self.vocals
 
 
 class _Cfg:
@@ -92,11 +92,11 @@ class _Win:
     _global_index_line = glb.GlobalIndexMixin._global_index_line
 
     def __init__(self, lib, cache=None, global_lib=None, global_search=False):
-        self._library = SimpleNamespace(
+        self.library = SimpleNamespace(
             lib=lib, cache=cache if cache is not None else _Cache(),
             global_lib=global_lib)
         self._settings = {"global_search": global_search}
-        self._cfg = _Cfg()
+        self.cfg = _Cfg()
 
     def _embedding_store(self):
         return None
@@ -122,7 +122,7 @@ class LibraryStatusI18nTest(unittest.TestCase):
                    cache=kw.pop("cache", None) or _Cache(measured={"A.mp3"}),
                    **kw)
         win._refresh_library_status()
-        return win._cfg.msg
+        return win.cfg.msg
 
     # ── English must not move ────────────────────────────────────────────
     def test_english_is_unchanged(self):
@@ -141,6 +141,7 @@ class LibraryStatusI18nTest(unittest.TestCase):
             "📊 Loudness: Favorites 1/2",
             "🔇 Silences: Favorites 1/2",
             "🐂 PD highlights: no Paso Doble in the library",
+            "📝 Lyrics: Favorites 0/2",
         )))
 
     # ── German ───────────────────────────────────────────────────────────

@@ -5,7 +5,7 @@ Run:  py -m unittest tests.planner.test_db_init_per_file -v
 
 `_DB_INITIALIZED` was one flag for the process. A thread still migrating the
 database a test had just moved away from set it after the next test had reset
-it for its own scratch file, and that test's `_db()` then skipped the
+it for its own scratch file, and that test's `db()` then skipped the
 migrations: "no such table: tag_edits" on its first insert.
 """
 
@@ -14,6 +14,7 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import planner.music.db as pdb
 from tests.db_support import use_scratch_db
@@ -32,13 +33,13 @@ class InitPerFileTest(unittest.TestCase):
         opened, go, done = threading.Event(), threading.Event(), threading.Event()
 
         def straggler():
-            # A worker of the earlier test inside _db(): connected to the old
-            # file, it reaches the rest of _db() only after the swap.
+            # A worker of the earlier test inside db(): connected to the old
+            # file, it reaches the rest of db() only after the swap.
             conn = sqlite3.connect(str(old), isolation_level=None)
             opened.set()
             go.wait(5)
             try:
-                pdb._DB_LOCAL.conn = conn
+                pdb.DB_LOCAL.conn = conn
                 pdb._init_db(conn)
             finally:
                 conn.close()
@@ -52,10 +53,21 @@ class InitPerFileTest(unittest.TestCase):
         self.assertTrue(done.wait(10))
         t.join()
 
-        conn = pdb._db()
+        conn = pdb.db()
         tables = {r[0] for r in conn.execute(
             "SELECT name FROM sqlite_master WHERE type='table'")}
         self.assertIn("tag_edits", tables)
+
+    def test_the_start_backup_runs_outside_the_init_lock(self):
+        """Review 2026-11-29: the backup can write to a slow Dropbox or
+        network folder; inside DB_INIT_LOCK it held up every other thread's
+        first db() call."""
+        self._point_at("a.db")
+        held = []
+        with mock.patch("planner.music.db_upkeep.backup_safely",
+                        lambda: held.append(pdb.DB_INIT_LOCK.locked())):
+            pdb.db()
+        self.assertEqual(held, [False])
 
 
 if __name__ == "__main__":

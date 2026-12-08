@@ -5,16 +5,19 @@ Opened from the ❔ button's menu. The version is the one the build baked in
 (planner.version), so a screenshot of this dialog names the release a problem
 was seen in.
 """
+import contextlib
 import html
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QUrl
+from PySide6.QtCore import QObject, Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import QDialog, QLabel, QPushButton, QVBoxLayout
+from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
 
+from gui.dialogs import update_notice
 from planner import i18n
 from planner.music.embeddings import mert_available
 from planner.version import app_version
+from shared import update_check
 from shared.widgets import app_icon
 
 REPO_URL = "https://github.com/dancesport-dj/DanceSportPlayer"
@@ -31,6 +34,11 @@ ELEVENLABS_URL = "https://elevenlabs.io"
 # The FULL build's 🧠 MERT weights are CC BY-NC 4.0: credit, licence named,
 # non-commercial use (THIRD_PARTY_LICENSES.md).
 MERT_URL = "https://huggingface.co/m-a-p/MERT-v1-95M"
+# 📝 The lyrics analysis, in every build: the Whisper small weights (MIT, by
+# OpenAI), its engines, PyAV, whose FFmpeg carries libx264/libx265 and so is
+# GPL-2.0+, and the LDNOOBW word lists, CC BY 4.0, which want the credit.
+LDNOOBW_URL = ("https://github.com/LDNOOBW/"
+               "List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words")
 # Every bundled library and its licence; the About dialog names the copyleft ones.
 THIRD_PARTY_URL = f"{REPO_URL}/blob/main/THIRD_PARTY_LICENSES.md"
 # The first line of LICENSE (tests.gui.dialogs.test_about keeps the two in step).
@@ -61,6 +69,10 @@ def about_html(name: str, version: str) -> str:
         *([(i18n.t("Model"), f"MERT (m-a-p) · CC BY-NC 4.0 · "
                              f"{_link(MERT_URL, 'huggingface.co')}")]
           if mert_available() else []),
+        (i18n.t("Lyrics"), "Whisper small (OpenAI) · faster-whisper · whisper.cpp (MIT)<br>"
+                           "PyAV with FFmpeg (GPL-2.0+)<br>"
+                           + i18n.t("Word lists: %s")
+                           % f"{_link(LDNOOBW_URL, 'LDNOOBW')} (Shutterstock, CC BY 4.0)"),
         # Three short lines, so the longest row doesn't widen the dialog.
         (i18n.t("Libraries"), "Qt / PySide6 (LGPL-3.0) · mutagen (GPL-2.0+)<br>"
                               "FFmpeg (LGPL-2.1+, ffmpeg.exe GPL-3.0)<br>"
@@ -93,14 +105,67 @@ def about_dialog(parent, name: str) -> QDialog:
     text.setOpenExternalLinks(True)
     text.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
     lyt.addWidget(text)
+    buttons = QHBoxLayout()
+    _add_update_check(dlg, buttons)
     close_btn = QPushButton("Close")
     close_btn.clicked.connect(dlg.accept)
-    lyt.addWidget(close_btn, alignment=Qt.AlignmentFlag.AlignRight)
+    buttons.addWidget(close_btn)
+    lyt.addLayout(buttons)
     return dlg
 
 
+class UpdateAnswer(QObject):
+    """Carries the check's answer from its thread to the dialog's."""
+    arrived = Signal(object)     # (version, page) or None
+
+
+def _add_update_check(dlg: QDialog, row: QHBoxLayout) -> None:
+    """🔔 Check for updates: asks GitHub now, whatever the start-up setting,
+    and says in the line beside it what came back."""
+    button = QPushButton("🔔  Check for updates")
+    button.setObjectName("aboutUpdateBtn")
+    status = QLabel()
+    status.setObjectName("aboutUpdateStatus")
+    row.addWidget(button)
+    row.addWidget(status, 1)
+    if not update_check.available():
+        button.setEnabled(False)
+        button.setToolTip("Only a release build with internet access can check.")
+        return
+    answer = UpdateAnswer(dlg)
+    answer.arrived.connect(
+        lambda found: _show_update_answer(dlg, button, status, found))
+
+    def deliver(found):
+        # A dialog closed before GitHub answered has taken `answer` with it.
+        with contextlib.suppress(RuntimeError):
+            answer.arrived.emit(found)
+
+    def ask():
+        button.setEnabled(False)
+        status.setText(i18n.t("Asking GitHub…"))
+        update_check.ask_in_background(deliver)
+    button.clicked.connect(ask)
+
+
+def _show_update_answer(dlg, button, status, found) -> None:
+    button.setEnabled(True)
+    if found is None:
+        status.setText(i18n.t("GitHub could not be reached. Try again later."))
+        return
+    version, url = found
+    if not update_check.is_newer(version, update_check.app_version()):
+        status.setText(i18n.t("You have the latest version (%s).") % version)
+        return
+    status.setText(i18n.t("Version %s is out.") % version)
+    update_notice.mark_seen(dlg.parent(), version)
+    update_notice.show_new_version(dlg, version, url)
+
+
 def show_about(parent, name: str):
-    about_dialog(parent, name).exec()
+    dlg = about_dialog(parent, name)
+    dlg.exec()
+    dlg.deleteLater()      # a child of the window: kept, every open adds one
 
 
 def manual_pdf(lang: str | None = None) -> Path | None:

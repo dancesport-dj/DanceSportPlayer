@@ -31,7 +31,7 @@ Der Reiter **⚙ Allgemein**.
 | **🎛 DJ-Controller** | **🎛 Einrichten…** öffnet das Fenster für einen USB-MIDI- oder HID-Controller. Siehe [Kapitel 4](04-playing.md#-ein-dj-controller). **⌨ Tasten…** legt dieselben Aktionen auf Tasten und enthält auch die Tasten der Cartwall, siehe [Kapitel 4](04-playing.md#-pult-tasten). |
 | **🐞 Fehlerberichte senden** | Nur in Builds, die sie senden können. Stößt die App auf einen Fehler, schickt sie die technischen Details an den Entwickler: den Fehler, die letzten Protokollzeilen, das System und die App-Version. Nie deine Musik oder Wiedergabelisten. Standardmäßig aus. |
 | **🐞 Fehler & Ideen** | Keine Einstellung: ❔ ▸ ℹ Über… verlinkt auf ein neues GitHub-Issue für einen Fehler oder eine Funktion, die du dir wünschst, und nennt eine Mailadresse für alle ohne GitHub-Konto. |
-| **🔔 Nach neuen Versionen suchen** | Einmal pro Start bei GitHub (api.github.com) fragen, ob ein neueres Release erschienen ist, und es einmal mit einem Link zur Downloadseite ankündigen. Die Anfrage enthält nichts über dich oder deine Musik; GitHub sieht die IP-Adresse, von der sie kommt. Es wird nichts heruntergeladen oder installiert. Standardmäßig aus; der erste Start fragt. Gilt ab dem nächsten Start. |
+| **🔔 Nach neuen Versionen suchen** | Einmal pro Start bei GitHub (api.github.com) fragen, ob ein neueres Release erschienen ist, und es einmal mit einem Link zur Downloadseite ankündigen. Die Anfrage enthält nichts über dich oder deine Musik; GitHub sieht die IP-Adresse, von der sie kommt. Heruntergeladen oder installiert wird nur, wenn du es willst: Beim Windows-Player, der mit seinem Setup installiert ist, beim Linux-Player in einem Ordner, in den du schreiben darfst, und beim Mac-Player (Apple-Chip) in einem Programme-Ordner, in den du schreiben darfst, bietet die Meldung auch **Herunterladen und installieren** an. Der Download kommt aus dem Release auf github.com und wird gegen die SHA-256 geprüft, die GitHub dazu nennt; nach deinem OK schließt sich das Programm wie mit ✕, die neue Version wird eingespielt und startet. Auf dem Mac fragt macOS danach wieder nach dem Zugriff auf deine Musikordner, wie nach jeder neuen Version; blockiert es den Start, öffnen sich die Systemeinstellungen bei Datenschutz & Sicherheit, wo **Trotzdem öffnen** ihn erlaubt. Standardmäßig aus; der erste Start fragt. Gilt ab dem nächsten Start. ❔ ▸ ℹ Über… ▸ **🔔 Nach Updates suchen** fragt sofort, auch wenn diese Einstellung aus ist. |
 
 ## Pfade
 
@@ -125,10 +125,10 @@ Der Reiter **🎨 Aussehen**.
 
 Erscheinungsbild, Akzentfarbe und Sprache wirken nach einem Neustart.
 
-- **⛶ Uhr im Vollbild: nur die Uhrzeit (20:45:12), ohne Datum**: die Uhr in
-  der Statusleiste, solange das Fenster im
-  [Vollbild](01-getting-started.md#-vollbild) ist. Sie wechselt innerhalb
-  einer Sekunde nach dem Speichern.
+- **⛶ Uhr im Vollbild**: die Uhr in der Statusleiste, solange das Fenster im
+  [Vollbild](01-getting-started.md#-vollbild) ist: **Datum und Uhrzeit** (die
+  Vorgabe), **Nur die Uhrzeit** (20:45:12) oder **Aus**, dann gibt es keine
+  Uhr. Sie wechselt innerhalb einer Sekunde nach dem Speichern.
 - **🖥 Präsentation**: die Farben der
   [Präsentation](04-playing.md#-präsentation). *Default* ist die schwarze
   Hallenanzeige. *Light* ist cremefarbenes Papier mit warmer brauner Schrift,
@@ -144,6 +144,7 @@ Der Reiter **🔊 Ton & Player**.
 | **🔊 Audio-Backend** | Die Engine, über die jeder Titel spielt. Unter Windows: *FFmpeg* (die Vorgabe) oder *Windows Media Foundation*. Ändere es nur, wenn ein Titel nicht spielt oder ein Tempowechsel eine Lücke reißt. Wirkt nach einem Neustart. |
 | **🔇 Die Soundkarte zwischen den Titeln freigeben** | Eine Onboard-Soundkarte legt ein Rauschen auf die Anlage, solange eine App sie offen hält. Diese Einstellung gibt das Gerät nach ein paar Sekunden Stille zurück. Der Preis ist ein leises Klicken, wenn der nächste Titel startet, schalte sie also nur ein, wenn du das Rauschen hörst. |
 | **🔕 Systemklänge stummschalten, solange der Abend läuft** | Kein Fehler-Ding und kein Benachrichtigungston über die Lautsprecher. Die Systemklänge kommen zurück, wenn du die App schließt. |
+| **📊 Pegel angleichen auf** | Die Lautheit, auf die 🔊 Pegel angleichen jeden Titel bringt: −14 LUFS (der Pegel der Streamingdienste, die Vorgabe), −12, −10 oder −9 LUFS. Die meisten Tanztitel sind lauter als −14 und werden darauf leiser gemacht. Ist der Abend zu leise, obwohl der Verstärker schon am Anschlag steht, wähle einen lauteren Wert: Die lauten Titel werden dann weniger abgesenkt. Ein leiser Titel wird nie über −1 dB unter Vollaussteuerung angehoben. Gilt ab dem nächsten Titel. |
 | **🎧 Vorhör-Player** | Ein Mini-Player (Spulen, Springen, Lautstärke) schwebt über dem Deck, wenn du auf ein ▶ in einer Zeile klickst. |
 | **🖼 Cover anzeigen** | Ein Cover neben dem Titel auf der Player-Karte. Es nimmt das eigene Bild der Wiedergabeliste (`#EXTIMG`), eine Cover-Datei im Ordner oder das Bild in der MP3. |
 | **〰 Wellenform anzeigen** | Die [Wellenform](04-playing.md#-die-wellenform) des Titels auf der Player-Karte anstelle des Suchbalkens. |
@@ -196,7 +197,7 @@ es.
 | **🌅 Jeden Titel einblenden über** | Ab Werk aus. Der große Player startet jeden Titel in der Stille und blendet ihn über 0,5 bis 10 s Musik ein. Ein Titel, den ein 🔀 Überblenden hereinholt, behält seine eigene Rampe. Paare starten auf dem ersten Taktschlag, lass es für ein Turnier also aus. |
 | **↩ An einer Zeitmarke einblenden über** | Ab Werk 2 s. Ein Titel, der an seiner ↩ Zeitmarke weiterläuft, kommt über 0,5 bis 10 s Musik hoch, statt mit voller Lautstärke einzusetzen. *aus* überlässt es 🌅 darüber. Ein Paso Doble setzt an seiner Zeitmarke immer abrupt ein, egal was 🌅 sagt: Die Paare stehen und gehen auf den Schlag los. |
 | **🔉↓ Von Hand ausblenden über** | Wie lange 🔉↓ Jetzt ausblenden, 🛑 Ausblenden und halten, ein ⏹ Stopp zu einer Uhrzeit und das Ausblenden vor dem Beenden dauern, bis 10 s. Ab Werk *wie das Ausblenden der Liste*. Das Ausblenden am Ende der Spieldauer behält immer die eigene Ausblendzeit der Liste. |
-| **✂️ Abrupt endenden Titel ausblenden über** | Ab Werk 2 s, 0,5 bis 5 s, oder *aus*. Ein Titel, dessen Datei in voller Lautstärke abbricht, ohne Ausklang, wird über diese Zeit heruntergefahren, so hört der Saal ein Ausblenden statt eines Schnitts. Ein Titel, der von selbst ausklingt, wie ein Gong, bleibt, wie er ist. |
+| **✂️ Abrupt endenden Titel ausblenden über** | Ab Werk 3 s, 0,5 bis 5 s, oder *aus*. Ein Titel, dessen Datei in voller Lautstärke abbricht, ohne Ausklang, wird über diese Zeit heruntergefahren, so hört der Saal ein Ausblenden statt eines Schnitts. Ein Titel, der von selbst ausklingt, wie ein Gong, bleibt, wie er ist. |
 | **🔇 Duck- und Stumm-Tasten ausblenden über** | Ab Werk 0,3 s, bis 2 s; 0 schaltet sofort. Wie lange die Absenk- und Stumm-Stufen des 🔊 am Player und das 🔊 der Cartwall zum Hinunter- und Zurückgehen brauchen. |
 | **⏩ Jeden Titel so weit drin starten** | Ab Werk aus. Der große Player überspringt die ersten 1 bis 30 s jedes Titels, und diese Sekunden zählen nicht zur Spieldauer. Ein Titel, der an seiner ↩ Marke weiterläuft, startet stattdessen dort, und ein stilles Intro wird zusätzlich übersprungen. |
 
@@ -318,16 +319,22 @@ Alles wird zwischengespeichert, ein zweiter Lauf macht also nur, was neu ist.
 
 Der Player braucht drei davon:
 
-- **📊 Lautheit analysieren (R128)**: für *Lautstärke angleichen*.
+- **📊 Lautheit analysieren (R128)**: für *Pegel angleichen*.
 - **🐂 PD-Highlights analysieren**: für den Paso-Doble-Stopp.
 - **🔇 Stillen prüfen**: zum Überspringen von Stille am Anfang und Ende.
 
 **📤 Manuelle PD-Marken exportieren / 📥 importieren** bringt die Höhepunkte,
-die du von Hand markiert hast, auf einen anderen PC. Aus der vollen App
+die du von Hand markiert hast, auf einen anderen PC. **📝 Liedtext
+analysieren…** schreibt mit Whisper die Liedtexte aller Titel mit, etwa 40 s
+pro Titel; schon erfasste Titel werden übersprungen, und ein abgebrochener
+Lauf behält, was er hat. Beim ersten Lauf fragt die App, bevor sie das
+Whisper-Modell (etwa 465 MB) herunterlädt. Davon lebt **📝 Liedtext anzeigen…** (Strg+L) an
+einem Titel im Deck. Aus der vollen App
 gestartet, listet der Reiter weitere Analysen; der Player-Build zeigt nur
 diese.
 
-Die von Hand gesetzten PD-Marken, die in der App geänderten Tags und das
+Die von Hand gesetzten PD-Marken, die Kinder-Kennzeichen, die in der App
+geänderten Tags und das
 Protokoll der [gespielten Titel](04-playing.md#-gespielte-titel) sind die
 einzigen Daten, die keine Analyse wiederfindet, deshalb sichert die App sie
 selbst: beim ersten Start jedes Tages schreibt sie eine kleine Datei in den
@@ -339,8 +346,35 @@ einen eigenen Unterordner mit seinem Namen.
 **♻ Sicherung der eigenen Daten zurückholen…** spielt eine davon wieder ein;
 sie wirkt nach einem Neustart.
 
+**🔀 Andere Datenbank zusammenführen…** holt herein, was ein anderer PC hat,
+etwa ein Mac. Zuerst zeigt die App diese Datenbank: ihre Größe und je Tabelle
+die Spalten und Zeilen. Dann hakst du an, was übernommen wird: die Analyse
+(Lautheit, Stillen, PD-Highlights und die übrigen Messungen), von Hand
+gesetzte PD-Highlights und Kinder-Kennzeichen, Tag-Änderungen und das
+Spielprotokoll. Was die andere Datenbank gar nicht hat, lässt sich nicht
+anhaken. Die Titel werden an der Musik selbst erkannt, nicht am Pfad, die
+Musik darf dort also in anderen Ordnern liegen.
+
+Was dieser PC selbst gemessen hat, bleibt. Wo beide Datenbanken einen anderen
+eigenen Wert haben, eine von Hand gesetzte PD-Marke, ein Kinder-Kennzeichen
+oder einen geänderten Tag, fragt die App nach, so wie Windows beim Kopieren,
+wenn die Datei schon da ist: den Wert der anderen Datenbank übernehmen oder den
+dieses PCs behalten. Mit **Bei den nächsten … dieser Art genauso entscheiden**
+gilt die Antwort für alle übrigen derselben Art. **Abbrechen** beendet das
+Zusammenführen, ohne etwas zu schreiben. Bevor die App etwas ersetzt, legt sie
+eine Sicherung der eigenen Daten an. Übernommene gespielte Titel behalten die
+Dateipfade des anderen PCs. Die neuen Zeilen zeigt die App nach einem
+Neustart, den sie anbietet.
+
+**📤 Datenbank exportieren…** schreibt die ganze Datenbank in eine Datei,
+vorgeschlagen ist `dancesport-<PC-Name>-<Datum>.db` im Benutzerordner: in die
+Dropbox oder auf einen Stick damit, und 🔀 Andere Datenbank zusammenführen…
+auf dem anderen PC liest sie. Die App läuft weiter, während die Datei geschrieben wird.
+
 **🧱 ALLE Caches aufbauen…** lässt jede Analyse der Reihe nach laufen, für
-eine Bibliothek deiner Wahl. Sie lässt sich abbrechen.
+eine Bibliothek deiner Wahl. Sie lässt sich abbrechen. Der Balken nennt den
+Schritt, an dem sie gerade ist („Schritt 2 von 6: Lautheit“), und zählt vor
+jedem Schritt die Titel durch, während sie prüft, was schon aufgebaut ist.
 
 **🧹 Datenbank aufräumen…** entfernt zwischengespeicherte Zeilen für Dateien,
 die es nicht mehr gibt, und verdichtet die Datenbank. Sie läuft nicht, wenn
@@ -354,6 +388,12 @@ Minuten), **🎚 Audio-Analyse** (⚗ Analyse baut sie neu auf, Stunden) und
 **✋ Meine eigenen Daten** (Tag-Änderungen, von Hand gesetzte PD-Marken, das
 📜 Abspielprotokoll). Deine eigenen Daten werden in jedem Fall vorher
 gesichert, **♻ Sicherung der eigenen Daten zurückholen…** holt sie zurück.
+
+Die Kopie vor dem Zurücksetzen, oder bevor das Zusammenführen etwas ersetzt,
+ist eine eigene Datei: `user-data-before-reset-<Zeit>.db` oder
+`user-data-before-merge-<Zeit>.db` im Sicherungsordner. Ein Beenden am selben
+Tag überschreibt sie nicht, und die sieben Tagessicherungen lassen sie
+unberührt; von jeder Art bleiben die neuesten fünf.
 
 ## Spiel-Sets
 
@@ -392,7 +432,7 @@ Für jedes Set:
   25 s.
 - **⏭ Automatisch weiter**,
   **⏸ Keine Pause zwischen den Titeln**, **🔈 Nächsten Tanz ansagen**,
-  **🔊 Lautstärke angleichen**, **▶️ Doppelklick startet den Titel**,
+  **🔊 Pegel angleichen**, **▶️ Doppelklick startet den Titel**,
   **❓ Fragen, bevor ein Doppelklick den Titel anhält** und
   **🎚 TSO: auf den Takt der Gruppe ziehen**. Das 🎉 Set hat an dessen Stelle
   **🛋 Gemütlich: jeden Tanz auf sein Höchsttempo begrenzen**, ab Werk aus.
@@ -437,9 +477,9 @@ zeigt die Längen dieser Wahl. Beide gelten, egal welche gerade zu sehen ist.
   etwa eine Partyliste, nimmt nur die Längen pro Tanz.
 
 Jedes Set hat auch den 🐂 Paso Doble: **Stopp nach Highlight** (und nach
-welchem) und **Start nach**, in halben Sekunden. Von Haus aus ist im Turnier-Set der Stopp aus,
-weil die Erkennung nicht zuverlässig genug ist, um einen Paso Doble im
-Turnier zu schneiden, und Start nach steht auf 0 s. Das Party-Set stoppt
+welchem) und **Start nach**, in halben Sekunden. Von Haus aus stoppt das Turnier-Set
+nach dem 2. Highlight, außer eine Runde hat ihre eigene Wahl (etwa ein Finale
+in voller Länge), und Start nach steht auf 0 s. Das Party-Set stoppt
 nach dem 2. Highlight und wartet 1 s, damit die Paare ihre Ausgangsposition
 einnehmen können; das Trainings-Set tut dasselbe und wartet 2 s.
 
@@ -470,9 +510,10 @@ fest, auf welches Tempo der Knopf TSO eine Gruppe zieht:
 ## Hallenpaket
 
 Das **📦 Hallenpaket** bringt das ganze Pult in einer Datei auf einen anderen
-PC: die Einstellungen, jedes Deck und jede Wunschliste und die 🎛 Cartwall mit
-ihren Pads und Tasten. Wenn du willst, kommt auch die Musik mit, die sie
-benutzen.
+PC: die Einstellungen, jedes Deck und jede Wunschliste, die 🎛 Cartwall mit
+ihren Pads und Tasten und die 📝 Notizen. Wenn du willst, kommt auch die
+Musik mit, die sie benutzen. Ein leeres Notizblatt bleibt zu Hause, damit es
+die Notizen auf dem anderen PC nicht löscht.
 
 - **📦 Hallenpaket exportieren…** schreibt die Datei. Ein Fortschrittsfenster
   zeigt, wie weit es ist, und kann abbrechen. Vorgeschlagen wird
@@ -480,7 +521,8 @@ benutzen.
   Musik mit hineinkommt.
 - **📥 Hallenpaket importieren…** lädt es auf dem anderen PC. Es fragt erst,
   was das Paket auf diesem PC ersetzen soll: **⚙ Einstellungen**, **🎼 Decks
-  und Playlists** und **🎛 Cartwall — Pads und Tasten**, alle angehakt. Was
+  und Playlists**, **🎛 Cartwall — Pads und Tasten** und **📝 Notizen**, alle
+  angehakt. Was
   angehakt bleibt, übernimmt es beim nächsten Start; was es ersetzt, wird
   in einem Ordner `before-venue-import` daneben aufgehoben. Musik im Paket
   wird in einen Ordner deiner Wahl ausgepackt, und jedes Deck und jedes Pad

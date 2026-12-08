@@ -28,3 +28,17 @@ def tls_context() -> SSLContext | None:
         return ctx
     ctx.load_verify_locations(certifi.where())
     return ctx
+
+
+def use_os_certificates() -> None:
+    """Make every ssl context of the process check against the system store
+    (truststore), for libraries that bring their own requests calls and so
+    never see tls_context(): requests trusts certifi alone, and failed with
+    CERTIFICATE_VERIFY_FAILED behind a virus scanner's https check.
+    Best effort: without truststore the default bundle stays."""
+    try:
+        import truststore  # pyright: ignore[reportMissingImports]
+        truststore.inject_into_ssl()
+    except Exception as exc:
+        import logging
+        logging.getLogger(__name__).debug("🔐 truststore not active\nerror: %s", exc)

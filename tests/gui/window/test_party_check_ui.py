@@ -43,17 +43,17 @@ from planner.models import MusicEntry
 from planner.playlist import party_check as pc
 from tests.qt_test_support import reap_widget
 
-_TAKT = {'LW': 29, 'TG': 32, 'WW': 59, 'SF': 29, 'QS': 51,
+TAKT = {'LW': 29, 'TG': 32, 'WW': 59, 'SF': 29, 'QS': 51,
          'CC': 31, 'SA': 51, 'RB': 25, 'PD': 59, 'JI': 42}
 
-_BEATS_PER_BAR = {"LW": 3, "TG": 2, "WW": 3, "SF": 4, "QS": 4,
+BEATS_PER_BAR = {"LW": 3, "TG": 2, "WW": 3, "SF": 4, "QS": 4,
                   "SA": 2, "CC": 4, "RB": 4, "PD": 2, "JI": 4}
 
 
 def _e(dance, n, **kw):
     return MusicEntry(path=Path(rf"C:\music\{dance}{n}.mp3"),
                       title=kw.pop("title", f"{dance} {n}"), dance=dance,
-                      bpm=_TAKT[dance], duration=150, **kw)
+                      bpm=TAKT[dance], duration=150, **kw)
 
 
 class _Win(MusicCheckMixin, QWidget):
@@ -65,16 +65,16 @@ class _Win(MusicCheckMixin, QWidget):
     deck machinery a bare QWidget has none of, and what matters here is which
     row it was handed."""
 
-    _BEATS_PER_BAR = _BEATS_PER_BAR
+    BEATS_PER_BAR = BEATS_PER_BAR
 
     def __init__(self):
         super().__init__()
         self._settings = {"app_mode": "both"}
         self._deckset = DeckSet()
-        self._warmup_opts = {}
-        self._party_dlg = None
-        self._warmup_closed = False
-        self._warmup_folded = False
+        self.warmup_opts = {}
+        self.party_dlg = None
+        self.warmup_closed = False
+        self.warmup_folded = False
         self.jumped = []
 
     def _reveal_warmup_row(self, row):
@@ -103,8 +103,8 @@ class PartyCheckUiTest(unittest.TestCase):
     def buttons(self, style=""):
         host, t = self.table(('LW', 'TG', 'QS', 'CC', 'RB', 'JI'), style=style)
         shuffle_btn, check_btn = QToolButton(host), QToolButton(host)
-        w = SimpleNamespace(_deckset=DeckSet(), _warmup_shuffle_btn=shuffle_btn,
-                            _warmup_check_btn=check_btn)
+        w = SimpleNamespace(_deckset=DeckSet(), warmup_shuffle_btn=shuffle_btn,
+                            warmup_check_btn=check_btn)
         w._deckset.warmup_table = t
         return w, t, check_btn
 
@@ -123,7 +123,7 @@ class PartyCheckUiTest(unittest.TestCase):
     def test_the_check_button_is_hidden_on_an_empty_panel(self):
         w, t, btn = self.buttons()
         t.setRowCount(0)
-        t._row_meta.clear()
+        t.row_meta.clear()
         GenerateMixin._sync_warmup_shuffle_btn(w)
         self.assertTrue(btn.isHidden())
 
@@ -136,7 +136,7 @@ class PartyCheckUiTest(unittest.TestCase):
         self.assertTrue(any("late WW" in f.text for f in found),
                         [f.text for f in found])
 
-        host._warmup_opts = {"etds": {"late_ww": False, "late_pd": True}}
+        host.warmup_opts = {"etds": {"late_ww": False, "late_pd": True}}
         self.assertEqual(
             [f.text for f in host._party_findings()
              if f.category == pc.SPACING], [])
@@ -144,7 +144,7 @@ class PartyCheckUiTest(unittest.TestCase):
     def test_the_openers_come_from_the_dances_it_was_built_from(self):
         codes = ('LW', 'TG', 'SF', 'CC', 'RB', 'JI')
         host, _t = self.table(codes)
-        host._warmup_opts = {"dances": {'LW', 'TG', 'SF', 'CC', 'RB', 'JI'}}
+        host.warmup_opts = {"dances": {'LW', 'TG', 'SF', 'CC', 'RB', 'JI'}}
         self.assertEqual(
             [f.text for f in host._party_findings()
              if "opens the section" in f.text], [])
@@ -159,8 +159,8 @@ class PartyCheckUiTest(unittest.TestCase):
     def report(self, host):
         host._show_party_report(
             host._party_findings(),
-            len(host._deckset.warmup_table._row_meta.song_rows()))
-        dlg = host._party_dlg
+            len(host._deckset.warmup_table.row_meta.song_rows()))
+        dlg = host.party_dlg
         self.addCleanup(reap_widget, dlg)
         return dlg
 
@@ -169,7 +169,7 @@ class PartyCheckUiTest(unittest.TestCase):
         points at title 4 — which is table row 5, the ═══ headers counted."""
         host, t = self.table(('LW', 'TG', 'QS', 'CC', 'SA', 'JI'))
         dlg = self.report(host)
-        song_rows = t._row_meta.song_rows()
+        song_rows = t.row_meta.song_rows()
         self.assertNotEqual(song_rows, list(range(len(song_rows))),
                             "the panel grew no section headers to jump past")
 
@@ -203,7 +203,7 @@ class PartyCheckUiTest(unittest.TestCase):
         host, _t = self.table(('LW', 'SF', 'QS',                 # not LW TG QS
                                'CC', 'RB', 'JI',
                                'WW', 'TG', 'LW'))       # WW on title 7 of 12
-        host._deckset.warmup_table._row_meta.entries()[0].duration = 400
+        host._deckset.warmup_table.row_meta.entries()[0].duration = 400
         dlg = self.report(host)
         texts = " ".join(w.text() for w in dlg.findChildren(QLabel))
         self.assertIn("🔁 Rounds", texts)
@@ -221,7 +221,7 @@ class PartyCheckUiTest(unittest.TestCase):
         findings = [pc._finding(pc.SPACING, (f"WW too early, row {i}.", 0))
                     for i in range(300)]
         host._show_party_report(findings, 400)
-        dlg = host._party_dlg
+        dlg = host.party_dlg
         self.addCleanup(reap_widget, dlg)
         QApplication.processEvents()
         screen = dlg.screen().availableGeometry()
@@ -237,10 +237,10 @@ class PartyCheckUiTest(unittest.TestCase):
     def test_checking_an_empty_panel_opens_nothing(self):
         host, t = self.table(('LW', 'TG', 'QS'))
         t.setRowCount(0)
-        t._row_meta.clear()
+        t.row_meta.clear()
         host.statusBar = mock.Mock()
         host._check_party_list()
-        self.assertIsNone(host._party_dlg)
+        self.assertIsNone(host.party_dlg)
 
 
 if __name__ == "__main__":

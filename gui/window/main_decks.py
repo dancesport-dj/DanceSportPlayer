@@ -1,4 +1,4 @@
-"""Deck layout, folding, tabs, inline rename and wishlist wiring.
+"""Deck layout: the decks, their grid, modes, view and focus.
 
 Extracted from dancesport_gui.py (controller split) as a MainWindow mixin.
 """
@@ -7,29 +7,11 @@ import re
 
 from PySide6.QtCore import (
     Qt,
-    Signal,
 )
 from PySide6.QtWidgets import (
-    QBoxLayout,
-    QHBoxLayout,
-    QInputDialog,
-    QLabel,
-    QLineEdit,
     QMenu,
-    QMessageBox,
-    QSizePolicy,
-    QToolButton,
-    QVBoxLayout,
-    QWidget,
 )
 
-from gui.common import (
-    DANCE_SHORT,
-    fmt_track_secs,
-    plain_tooltip,
-    platform_keys,
-    reveal_in_explorer,
-)
 from gui.decks.deck import Deck, DeckContext
 from gui.dialogs import (  # auto-resolved
     app_mode_of,
@@ -38,6 +20,9 @@ from gui.dialogs import (  # auto-resolved
 from gui.table.playlist_table import (  # auto-resolved
     PlaylistTable,
 )
+from gui.table.table_load import DeckCarry, HeatGrid
+from gui.window.main_deck_box import DeckBoxMixin
+from gui.window.main_deck_tabs import DeckTabsMixin
 from gui.window.main_fold import FoldMixin
 from gui.window.main_libpane import LibraryPaneMixin
 from gui.window.main_wish import WishlistMixin
@@ -45,51 +30,24 @@ from gui.window.session_env import ALL_DECK_KEYS, WISH_KEYS
 from planner import i18n
 from planner.config import player_build
 from planner.generate.suggester import PlaylistSuggester
-from planner.generate.warmup import WARMUP_ORDER, warmup_code
 from planner.playing.play_sets import upgrade_xfade
-from planner.playlist.m3u import grid_from_running_order
+from planner.playlist.m3u_import import grid_from_running_order
+from shared import ask
 from shared.stores import (
     save_settings,
 )
 
 log = logging.getLogger("dancesport.gui.decks")
 
-# The labels of the two Group tabs while the user has not named them.
-GROUP_TAB_DEFAULTS = ("Group A–D", "Group E–H")
-
-
-def dance_counts_line(entries) -> str:
-    """Songs per dance in running order — "LW 3 · TG 3 · DF 2 · other 1".
-    Social dances go by their short code; a track of no known dance counts as
-    "other"."""
-    counts: dict = {}
-    for e in entries:
-        code = warmup_code(e)
-        counts[code] = counts.get(code, 0) + 1
-    order = sorted(counts, key=lambda c: (c is None, WARMUP_ORDER.get(c, 99), c or ""))
-    return " · ".join(
-        f"{i18n.t('other') if c is None else DANCE_SHORT.get(c, c)}"
-        f" {counts[c]}" for c in order)
-
-
-class _TotalBadge(QLabel):
-    """The Σ badge under a playlist; a click opens / closes its per-dance line."""
-    clicked = Signal()
-
-    def mousePressEvent(self, ev):
-        if ev.button() == Qt.MouseButton.LeftButton:
-            self.clicked.emit()
-            ev.accept()
-            return
-        super().mousePressEvent(ev)
-
-
-class DeckLayoutMixin(LibraryPaneMixin, FoldMixin, WishlistMixin):
+class DeckLayoutMixin(LibraryPaneMixin, FoldMixin, WishlistMixin, DeckTabsMixin,
+                      DeckBoxMixin):
     """The decks themselves: their boxes, tabs, names, modes and totals.
 
     What grew around them lives next door still: 📐 folding (gui.window.main_fold),
-    ⭐ the wishlists (gui.window.main_wish) and 🎼 the library pane that sits under
-    them (gui.window.main_libpane). MainWindow keeps importing this one name.
+    ⭐ the wishlists (gui.window.main_wish), 🎼 the library pane that sits under
+    them (gui.window.main_libpane), the tab strip (gui.window.main_deck_tabs) and
+    each deck's box with its header and totals (gui.window.main_deck_box).
+    MainWindow keeps importing this one name.
     """
 
     def deck(self, table: PlaylistTable) -> Deck:
@@ -132,14 +90,14 @@ class DeckLayoutMixin(LibraryPaneMixin, FoldMixin, WishlistMixin):
         All grids are listed; callers scope to what's visible via `_box_shown`."""
         d = self._deckset.day_decks
         return (
-            (self._grid.decks_col1, (self._deckset.tableA, self._deckset.tableC), self._grid.decks_split),
-            (self._grid.decks_col2, (self._deckset.tableB, self._deckset.tableD), self._grid.decks_split),
-            (self._grid.decks_col3, (self._deckset.tableE, self._deckset.tableG), self._grid.decks_split2),
-            (self._grid.decks_col4, (self._deckset.tableF, self._deckset.tableH), self._grid.decks_split2),
-            (self._grid.day_col1, (d[0], d[2]), self._grid.day_split),
-            (self._grid.day_col2, (d[1], d[3]), self._grid.day_split),
-            (self._grid.day_col3, (d[4], d[6]), self._grid.day_split2),
-            (self._grid.day_col4, (d[5], d[7]), self._grid.day_split2),
+            (self.grid.decks_col1, (self._deckset.tableA, self._deckset.tableC), self.grid.decks_split),
+            (self.grid.decks_col2, (self._deckset.tableB, self._deckset.tableD), self.grid.decks_split),
+            (self.grid.decks_col3, (self._deckset.tableE, self._deckset.tableG), self.grid.decks_split2),
+            (self.grid.decks_col4, (self._deckset.tableF, self._deckset.tableH), self.grid.decks_split2),
+            (self.grid.day_col1, (d[0], d[2]), self.grid.day_split),
+            (self.grid.day_col2, (d[1], d[3]), self.grid.day_split),
+            (self.grid.day_col3, (d[4], d[6]), self.grid.day_split2),
+            (self.grid.day_col4, (d[5], d[7]), self.grid.day_split2),
         )
 
     def _deck_col_pair(self, table: PlaylistTable):
@@ -154,7 +112,7 @@ class DeckLayoutMixin(LibraryPaneMixin, FoldMixin, WishlistMixin):
         for col, pair, _grid in self._deck_columns():
             if table in pair:
                 return col
-        return self._grid.decks_col1
+        return self.grid.decks_col1
 
     def _deck_is_top(self, table: PlaylistTable) -> bool:
         """True for the upper deck of its column (folds up / expands down).
@@ -169,441 +127,7 @@ class DeckLayoutMixin(LibraryPaneMixin, FoldMixin, WishlistMixin):
         return table in (self._deckset.tableA, self._deckset.tableC, self._deckset.tableE, self._deckset.tableG,
                          d[0], d[2], d[4], d[6])
 
-    def _deck_tab_index(self, table: PlaylistTable) -> int:
-        """Which top-level tab page (Group A–D, Group E–H or 📅 Tournament
-        day) holds this deck."""
-        if table in self._deckset.day_decks:
-            return self._grid.day_page()
-        return self._grid.group_page(table in (
-            self._deckset.tableE, self._deckset.tableF,
-            self._deckset.tableG, self._deckset.tableH))
-
-    def _day_tab_index(self, table: PlaylistTable) -> int:
-        """Which 📅 sub-tab (Group A–D or Group E–H) holds this day deck."""
-        return self._grid.day_group_page(table in self._deckset.day_decks[4:])
-
-    def _day_plan_active(self) -> bool:
-        """True while any 📅 day deck holds tracks — drives the visibility of the
-        Tournament-day tab (its decks are only ever filled by the day planner)."""
-        return any(t.rowCount() > 0 for t in self._deckset.day_decks)
-
-    def _set_day_tab_title(self, title: str):
-        """Label the 📅 top-level tab: the competition/event name when the user
-        renamed it (persisted in the autosave env), the generic default otherwise."""
-        self._day_tab_title = (title or "").strip()
-        self._grid.deck_tabs.setTabText(
-            self._grid.day_page(), f"📅 {self._day_tab_title}" if self._day_tab_title
-            else "📅 Tournament day")
-
-    def _rename_day_tab(self):
-        """Double-click on the 📅 tab: rename it to the competition name,
-        e.g. "DanceComp 2026" (empty input restores the default label)."""
-        title, ok = QInputDialog.getText(
-            self, "Rename tournament day",
-            "Competition name (empty = default):",
-            text=getattr(self, "_day_tab_title", ""))
-        if not ok:
-            return
-        self._set_day_tab_title(title)
-        self._autosave_playlist()
-
-    def _set_group_tab_title(self, second: bool, title: str):
-        """Label the Group A–D (or with `second` E–H) tab: the name the user
-        gave it (persisted in the autosave env), the default label otherwise."""
-        title = (title or "").strip()
-        self._grid.group_titles[int(second)] = title
-        page = self._grid.group_page(second)
-        if not title:
-            self._grid.deck_tabs.setTabText(page, GROUP_TAB_DEFAULTS[int(second)])
-            return
-        with i18n.verbatim():   # a name typed by hand is data, not chrome
-            self._grid.deck_tabs.setTabText(page, title)
-
-    def _rename_group_tab(self, page: int):
-        """Double-click on a Group tab: give it a name of its own, e.g.
-        "Standard Senioren" (empty input restores the default label)."""
-        second = page == self._grid.group_page(True)
-        title, ok = QInputDialog.getText(
-            self, "Rename tab", "Name (empty = default):",
-            text=self._grid.group_titles[int(second)])
-        if not ok:
-            return
-        self._set_group_tab_title(second, title)
-        self._autosave_playlist()
-
-    def _close_day_plan(self):
-        """✕ on the 📅 tab: clear every day deck and retire the whole tab view
-        (confirmed first while any day deck still holds tracks)."""
-        filled = [t for t in self._deckset.day_decks if t.rowCount() > 0]
-        if filled:
-            n = len(filled)
-            ans = QMessageBox.question(
-                self, "Close tournament day",
-                (i18n.t("Close the tournament-day view? This clears %d day playlist.")
-                 if n == 1 else
-                 i18n.t("Close the tournament-day view? This clears %d day playlists."))
-                % n,
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                QMessageBox.StandardButton.No,
-            )
-            if ans != QMessageBox.StandardButton.Yes:
-                return
-        for t in self._deckset.day_decks:
-            self._blank_deck(t)
-        self._set_day_tab_title("")
-        self._day_tab_keep = False
-        self._apply_deck_view()
-        self._autosave_playlist()
-        self.statusBar().showMessage("📅 Tournament day closed.")
-
-    def _clear_day_plan(self):
-        """🧹 on the 📅 tab: empty every day playlist (confirmed first). The tab
-        stays open with its name kept — only ✕ Close retires it."""
-        filled = [t for t in self._deckset.day_decks if t.rowCount() > 0]
-        if not filled:
-            return
-        n = len(filled)
-        ans = QMessageBox.question(
-            self, "Clear tournament day",
-            (i18n.t("Clear the %d day playlist?") if n == 1
-             else i18n.t("Clear all %d day playlists?")) % n,
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No,
-        )
-        if ans != QMessageBox.StandardButton.Yes:
-            return
-        for t in self._deckset.day_decks:
-            self._blank_deck(t)
-        self._day_tab_keep = True
-        self._apply_deck_view()
-        self._autosave_playlist()
-        self.statusBar().showMessage("🧹 Tournament-day playlists cleared.")
-
-    def _group_tab_menu(self, page: int, global_pos):
-        """Right-click on a Group A–D / E–H tab: save that page's decks as .m3u
-        files, clear them, or rename the tab."""
-        decks = [t for t in self._deckset.decks if self._deck_tab_index(t) == page]
-        filled = any(t.rowCount() > 0 for t in decks)
-        menu = QMenu(self)
-        save = menu.addAction("💾  Save all playlists as M3U")
-        save.setEnabled(filled)
-        clear = menu.addAction("🧹  Clear all playlists")
-        clear.setEnabled(filled)
-        rename = menu.addAction("✏️  Rename tab…")
-        menu.addSeparator()
-        new_day = self._add_new_day_action(menu)
-        act = menu.exec(global_pos)
-        if act is save:
-            self._save_all_playlists(decks=decks)
-        elif act is clear:
-            self._clear_group_tab(page)
-        elif act is rename:
-            self._rename_group_tab(page)
-        elif act is new_day:
-            self._new_day_tab()
-
-    def _add_new_day_action(self, menu: QMenu):
-        """📅 New tournament day… — greyed out while the one 📅 tab is shown."""
-        act = menu.addAction("📅  New tournament day…")
-        act.setEnabled(not self._grid.deck_tabs.isTabVisible(self._grid.day_page()))
-        return act
-
-    def _tab_strip_menu(self, global_pos):
-        """Right-click on the tab strip beside the tabs: open a 📅 tab."""
-        menu = QMenu(self)
-        new_day = self._add_new_day_action(menu)
-        if menu.exec(global_pos) is new_day:
-            self._new_day_tab()
-
-    def _new_day_tab(self):
-        """Open the 📅 tab empty under a competition name typed by hand, for a
-        day put together without the day planner. It stays open like after
-        🧹 Clear until ✕ retires it."""
-        title, ok = QInputDialog.getText(
-            self, "New tournament day", "Competition name:")
-        if not ok or not title.strip():
-            return
-        self._set_day_tab_title(title)
-        self._day_tab_keep = True
-        self._apply_deck_view()
-        self._grid.deck_tabs.setCurrentWidget(self._grid.day_tabs)
-        self._autosave_playlist()
-
-    def _clear_group_tab(self, page: int):
-        """Empty every deck on one Group tab page (confirmed first) — the other
-        page, the 📅 day decks and the wishlists stay untouched."""
-        decks = [t for t in self._deckset.decks if self._deck_tab_index(t) == page]
-        filled = [t for t in decks if t.rowCount() > 0]
-        if not filled:
-            return
-        n = len(filled)
-        ans = QMessageBox.question(
-            self, "Clear playlists",
-            (i18n.t("Clear the %d playlist on “%s”?") if n == 1
-             else i18n.t("Clear all %d playlists on “%s”?"))
-            % (n, self._grid.deck_tabs.tabText(page)),
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No,
-        )
-        if ans != QMessageBox.StandardButton.Yes:
-            return
-        for t in filled:
-            self._blank_deck(t)
-        self._autosave_playlist()
-        self.statusBar().showMessage(
-            i18n.t("🧹 %s playlists cleared.") % self._grid.deck_tabs.tabText(page))
-
-    def _day_tab_menu(self, global_pos):
-        """Right-click on the 📅 tab: save every competition as its own M3U
-        (and file them in 🏆 Tournaments), or reach the clear / rename / close
-        actions without the ✕ / double-click gestures."""
-        menu = QMenu(self)
-        save = menu.addAction("💾  Save all competition M3Us")
-        save.setEnabled(self._day_plan_active())
-        file_in = menu.addAction("🏆  Save all and add to Tournaments")
-        file_in.setEnabled(self._day_plan_active())
-        clear = menu.addAction("🧹  Clear all playlists")
-        clear.setEnabled(self._day_plan_active())
-        rename = menu.addAction("✏️  Rename tab…")
-        close = menu.addAction("✕  Close tournament day")
-        act = menu.exec(global_pos)
-        if act is save:
-            self._save_day_plan_m3us()
-        elif act is file_in:
-            self._save_day_plan_m3us(file_in_tree=True)
-        elif act is clear:
-            self._clear_day_plan()
-        elif act is rename:
-            self._rename_day_tab()
-        elif act is close:
-            self._close_day_plan()
-
-    def _ensure_deck_tab_visible(self, table: PlaylistTable):
-        """Bring the tab page holding `table` to the front (whenever that tab is
-        shown — 8-deck mode or an active 📅 day plan; day decks also front
-        their sub-tab)."""
-        if self._is_deck(table):
-            idx = self._deck_tab_index(table)
-            if self._grid.deck_tabs.isTabVisible(idx):
-                self._grid.deck_tabs.setCurrentIndex(idx)
-                if table in self._deckset.day_decks:
-                    self._grid.day_tabs.setCurrentIndex(self._day_tab_index(table))
-
-    def _on_deck_tab_changed(self, index: int):
-        """Focus the first open deck on the page the user switched to, so
-        Generate / Save / ↺ target a deck you can actually see."""
-        if getattr(self, "_restoring", False):
-            return
-        self._refit_deck_section()
-        if index == self._grid.day_page():
-            self._on_day_tab_changed(self._grid.day_tabs.currentIndex())
-            return
-        for t in self._deckset.decks:
-            if self._deck_tab_index(t) == index and not self.deck(t).folded:
-                self._set_active_table(t)
-                break
-
-    def _on_day_tab_changed(self, index: int):
-        """Focus the first open 📅 day deck on the sub-tab the user switched to."""
-        if getattr(self, "_restoring", False):
-            return
-        decks = (self._deckset.day_decks[4:] if index == self._grid.day_group_page(True)
-                 else self._deckset.day_decks[:4])
-        for t in decks:
-            if not self.deck(t).folded:
-                self._set_active_table(t)
-                break
-
-    def _make_deck_box(self, table: PlaylistTable, title: str) -> QWidget:
-        """A titled container (header label + table) used for each deck/wishlist.
-        Click the header to focus the deck; double-click it to rename."""
-        box = QWidget()
-        self.deck(table).box = box
-        v = QVBoxLayout(box)
-        v.setContentsMargins(0, 0, 0, 0)
-        v.setSpacing(2)
-        hdr = QLabel()
-        hdr.setTextFormat(Qt.TextFormat.PlainText)      # a deck name is text
-        hdr.setStyleSheet(self._DECK_HDR_IDLE)
-        hdr.setToolTip("Click to focus · right-click or double-click to rename")
-        plain_tooltip(hdr)
-        hdr.mouseDoubleClickEvent = lambda _e, t=table: self._begin_inline_rename(t)
-        if table in self._deckset.wishlists:
-            # Wishlist headers can be dragged onto one another to swap the two
-            # wishlists' position (their tracks + name trade places). Works in the
-            # 2-up row and the 2×2 grid alike, since it just swaps content.
-            hdr.setAcceptDrops(True)
-            hdr.mousePressEvent = lambda e, t=table: self._wish_header_press(e, t)
-            hdr.mouseMoveEvent = lambda e, t=table: self._wish_header_move(e, t)
-            hdr.dragEnterEvent = self._wish_header_drag_enter
-            hdr.dragMoveEvent = self._wish_header_drag_enter
-            hdr.dropEvent = lambda e, t=table: self._wish_header_drop(e, t)
-        else:
-            hdr.mousePressEvent = lambda e, t=table: self._on_header_press(e, t)
-        self.deck(table).header = hdr
-        self.deck(table).name = title
-        self.deck(table).default_name = title
-        hdr.setText(self._deck_header_text(table, False))
-        # Per-deck mode button, cycling 🔒 static → 🔓 dynamic → ✋ free order
-        # (decks only; the flat wishlist has none).
-        hb = QHBoxLayout()
-        hb.setContentsMargins(0, 0, 0, 0)
-        hb.setSpacing(3)
-        if self._is_deck(table):
-            # Parented to the box straight away: _refresh_mode_btn below calls
-            # setVisible(), and on a widget that has no parent yet that means
-            # "show a top-level WINDOW" — sixteen 44×19 windows flashing across
-            # the desktop before the loading splash even appears.
-            mode_btn = QToolButton(box)
-            mode_btn.setText("🔒")
-            mode_btn.setAutoRaise(True)
-            mode_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-            mode_btn.clicked.connect(lambda _=False, t=table: self._cycle_deck_mode(t))
-            self.deck(table).mode_btn = mode_btn
-            self._refresh_mode_btn(table)   # glyph + tooltip for the current mode
-            hb.addWidget(mode_btn)
-        # Fold-to-tab toggle (decks AND wishlists): collapse to the header strip so
-        # the other open playlists dynamically get the space. The stand-alone warm-up
-        # panel has no fold (it's a single full-width list).
-        hb.addWidget(hdr, stretch=1)
-        if self._is_deck(table) or table in self._deckset.wishlists:
-            fold_btn = QToolButton()
-            fold_btn.setAutoRaise(True)
-            fold_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-            fold_btn.clicked.connect(lambda _=False, t=table: self._toggle_deck_fold(t))
-            self.deck(table).fold_btn = fold_btn
-            self._refresh_fold_btn(table)   # arrow + tooltip for the open state
-            hb.addWidget(fold_btn)
-        # The stand-alone warm-up (Eintanzen) panel gets a compact toggle (fold to a
-        # header tab), the twin of the decks' fold. Showing / hiding it entirely is
-        # the 🤸 Eintanzen toolbar toggle (mirrors the ⭐ wishlist toggle).
-        if table is self._deckset.warmup_table:
-            self._add_warmup_buttons(table, hb)
-        v.addLayout(hb)
-        v.addWidget(table, stretch=1)
-        row = self._make_badge_row(table)
-        v.addWidget(row)
-        # Zero-stretch spacer: invisible while the table is shown, but when the
-        # playlist is folded it soaks up any leftover height so the header tab
-        # stays pinned to the TOP of the box instead of floating centered.
-        v.addStretch(0)
-        return box
-
-    def _add_warmup_buttons(self, table, hb):
-        """🔀 shuffle, 🩺 check-up and ▾ fold on the warm-up panel's header."""
-        # 🔀 only on the ETDS party list: the same titles in a fresh order.
-        self._warmup_shuffle_btn = QToolButton()
-        self._warmup_shuffle_btn.setText("🔀")
-        self._warmup_shuffle_btn.setAutoRaise(True)
-        self._warmup_shuffle_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self._warmup_shuffle_btn.setToolTip(
-            "Shuffle — put the same titles in a fresh order,\n"
-            "as if the party list were built again from scratch.")
-        self._warmup_shuffle_btn.clicked.connect(
-            lambda _=False: self._shuffle_warmup())
-        hb.addWidget(self._warmup_shuffle_btn)
-        # 🩺 the rules the list was built from, read back off the list as
-        # it now stands — it gets edited after the build, and nothing else
-        # re-checks it. A check-up, not a tick: ✓ read as "this list is
-        # fine" when the button is what goes looking.
-        self._warmup_check_btn = QToolButton()
-        self._warmup_check_btn.setText("🩺")
-        self._warmup_check_btn.setAutoRaise(True)
-        self._warmup_check_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self._warmup_check_btn.setToolTip(
-            "Check the party list — rounds, the late WW / PD rules,\n"
-            "duplicates, takt and over-long titles.")
-        self._warmup_check_btn.clicked.connect(
-            lambda _=False: self._check_party_list())
-        hb.addWidget(self._warmup_check_btn)
-        # ✋ the list as a running order edited by hand: any row dragged
-        # anywhere, nothing re-cut or re-rolled. A switch: pressed = manual,
-        # a second click builds the automatic grouping again. On the LEFT of
-        # the header, where a deck's 🔒/🔓/✋ mode button sits.
-        manual_btn = QToolButton()
-        manual_btn.setText("✋")
-        manual_btn.setAutoRaise(True)
-        manual_btn.setCheckable(True)
-        manual_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        manual_btn.clicked.connect(
-            lambda _=False: self._warmup_toggle_manual(manual_btn))
-        hb.insertWidget(0, manual_btn)
-        table.loaded.connect(lambda *_: self._sync_warmup_manual_btn(manual_btn))
-        table.cleared.connect(lambda *_: self._sync_warmup_manual_btn(manual_btn))
-        self._sync_warmup_manual_btn(manual_btn)
-        # Connected after the window's own cleared handler, so it sees the
-        # list already wiped.
-        table.loaded.connect(self._sync_warmup_shuffle_btn)
-        table.cleared.connect(self._sync_warmup_shuffle_btn)
-        self._sync_warmup_shuffle_btn()
-        self._warmup_fold_btn = QToolButton()
-        self._warmup_fold_btn.setText("▾")
-        self._warmup_fold_btn.setAutoRaise(True)
-        self._warmup_fold_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self._warmup_fold_btn.setToolTip(
-            i18n.t("Compact the %s panel to its header tab —\n"
-                   "click the tab (or this arrow) to open it again.")
-            % self._warmup_default_name())
-        self._warmup_fold_btn.clicked.connect(
-            lambda _=False: self._toggle_warmup_fold())
-        hb.addWidget(self._warmup_fold_btn)
-
-    def _make_badge_row(self, table):
-        """The bar under the table: Σ or count badge, and the ⏭/✋ switch."""
-        # The bar under the table: the song counter filling it, the ⏭/✋
-        # auto-advance switch on the right. The switch used to float in the
-        # table's own bottom-right corner, where it covered the last rows and
-        # ended up across the middle of the list once the rows scrolled under
-        # it; down here it is next to the count and covers nothing.
-        badge = None
-        # Σ total play time badge below each deck (the whole playlist) — the
-        # Eintanzen / party panel is a playlist too, so it gets one as well.
-        if self._is_deck(table) or table is self._deckset.warmup_table:
-            tot = _TotalBadge("")
-            tot.setStyleSheet(
-                "color:#2c4a73; background:#eef3fb; border:1px solid #c9d6ea; "
-                "border-radius:4px; padding:2px 6px; font-size:11px;")
-            tot.setToolTip("Total play time of this playlist\n"
-                           "(↳ backup rows not counted — they only play as stand-ins)\n"
-                           "Click ▸ for the songs per dance")
-            plain_tooltip(tot)
-            tot.setCursor(Qt.CursorShape.PointingHandCursor)
-            tot.clicked.connect(self._toggle_totals_by_dance)
-            tot.setVisible(False)
-            self.deck(table).total_lbl = tot
-            badge = tot
-        # Title-count badge below each wishlist (like the "✦new" fresh indicator).
-        if table in self._deckset.wishlists:
-            cnt = QLabel("")
-            cnt.setStyleSheet(
-                "color:#7a5b00; background:#fff8e6; border:1px solid #e6d28a; "
-                "border-radius:4px; padding:2px 6px; font-size:11px;")
-            cnt.setToolTip("Number of titles in this wishlist")
-            plain_tooltip(cnt)
-            self.deck(table).count_lbl = cnt
-            badge = cnt
-        row = QWidget()
-        rl = QHBoxLayout(row)
-        rl.setContentsMargins(0, 0, 0, 0)
-        rl.setSpacing(6)
-        # The badge takes the width instead of a spacer, so its highlight runs
-        # the length of the bar the way it did before the switch moved down
-        # here — no stripe of bare background between the count and the switch.
-        if badge is not None:
-            rl.addWidget(badge, 1)
-        # No alignment flag, so the switch is given the whole height of the bar
-        # and grows with it: opened to its per-dance line the Σ badge is two
-        # rows tall, and a one-row switch pinned to the top of it read as a
-        # button dropped beside a badge rather than the other half of one strip.
-        # The width is still its own — the badge above takes the stretch.
-        switch = table.advance_toggle()
-        switch.setSizePolicy(QSizePolicy.Policy.Fixed,
-                             QSizePolicy.Policy.Ignored)
-        rl.addWidget(switch, 0)
-        self.deck(table).badge_row = row
-        return row
-
-    def _set_deck_name(self, table: PlaylistTable, name: str):
+    def set_deck_name(self, table: PlaylistTable, name: str):
         """Set a deck/wishlist header title and refresh its label (keeps focus mark)."""
         name = (name or "").strip()
         if not name:
@@ -619,7 +143,7 @@ class DeckLayoutMixin(LibraryPaneMixin, FoldMixin, WishlistMixin):
             hdr.setText(self._deck_header_text(table, active))
         # The title is part of the saved session. Generate/Import set it AFTER the
         # content autosave already ran, so persist it here too (skipped mid-restore).
-        if not getattr(self, "_restoring", False):
+        if not getattr(self, "restoring", False):
             self._autosave_playlist()
 
     def _warmup_default_name(self) -> str:
@@ -630,9 +154,9 @@ class DeckLayoutMixin(LibraryPaneMixin, FoldMixin, WishlistMixin):
         """Eintanzen panel title with its 🤸 logo pinned in front of the name
         (and never doubled up if the label already carries one)."""
         label = (label or self._warmup_default_name()).strip()
-        while label.startswith(self._WARMUP_LOGO):
-            label = label[len(self._WARMUP_LOGO):].strip()
-        return f"{self._WARMUP_LOGO}  {label}" if label else self._WARMUP_LOGO
+        while label.startswith(self.WARMUP_LOGO):
+            label = label[len(self.WARMUP_LOGO):].strip()
+        return f"{self.WARMUP_LOGO}  {label}" if label else self.WARMUP_LOGO
 
     def _favorites_deck_name(self, age: str, cls: str, style: str) -> str:
         """Deck title for a Favorites playlist — the export name without the date."""
@@ -642,7 +166,7 @@ class DeckLayoutMixin(LibraryPaneMixin, FoldMixin, WishlistMixin):
     # ── Dynamic mode (per-deck drag-to-build) ───────────────────────────────────
     def _current_capacity(self) -> list[int]:
         """Per-round heat capacity from the '6-3-2-1' Rounds field (default 6-3-2-1)."""
-        raw = self._cfg.rounds_edit.text().strip()
+        raw = self.cfg.rounds_edit.text().strip()
         try:
             caps = [int(p) for p in re.split(r"[-,\s]+", raw) if p]
         except ValueError:
@@ -651,9 +175,9 @@ class DeckLayoutMixin(LibraryPaneMixin, FoldMixin, WishlistMixin):
         return caps or [6, 3, 2, 1]
 
     # The three ways a deck can take a drag, in the order the button cycles them.
-    _DECK_MODES = ("static", "dynamic", "free")
-    _DECK_MODE_GLYPH = {"static": "🔒", "dynamic": "🔓", "free": "✋"}
-    _DECK_MODE_TIP = {
+    DECK_MODES = ("static", "dynamic", "free")
+    DECK_MODE_GLYPH = {"static": "🔒", "dynamic": "🔓", "free": "✋"}
+    DECK_MODE_TIP = {
         "static": ("Static deck — drops replace a single slot.\n"
                    "Click to switch to Dynamic: drag songs in to\n"
                    "build rounds & heats automatically."),
@@ -664,7 +188,7 @@ class DeckLayoutMixin(LibraryPaneMixin, FoldMixin, WishlistMixin):
                  "and a dropped song lands where you drop it.\n"
                  "Click to go back to a planned Static grid."),
     }
-    _DECK_MODE_MSG = {
+    DECK_MODE_MSG = {
         "static": "🔒 Static mode — a drop now replaces a single slot",
         "dynamic": ("🔓 Dynamic mode — drag songs from the wishlist or another "
                     "deck to build rounds & heats"),
@@ -677,9 +201,9 @@ class DeckLayoutMixin(LibraryPaneMixin, FoldMixin, WishlistMixin):
 
         This is the one that gets SAVED: a deck that is only free because nobody
         plans here must not come back free in an install that does."""
-        if getattr(table, "_player_list", False):
+        if getattr(table, "player_list", False):
             return "free"
-        return "dynamic" if table._dynamic else "static"
+        return "dynamic" if table.dynamic else "static"
 
     def _deck_mode(self, table: PlaylistTable) -> str:
         """Which of the three drag modes a deck is in right now.
@@ -694,7 +218,7 @@ class DeckLayoutMixin(LibraryPaneMixin, FoldMixin, WishlistMixin):
     def _cycle_deck_mode(self, table: PlaylistTable):
         """The mode button: static → dynamic → free order → static again."""
         cur = self._deck_mode(table)
-        nxt = self._DECK_MODES[(self._DECK_MODES.index(cur) + 1) % len(self._DECK_MODES)]
+        nxt = self.DECK_MODES[(self.DECK_MODES.index(cur) + 1) % len(self.DECK_MODES)]
         self._set_deck_mode(table, nxt)
 
     def _set_deck_mode(self, table: PlaylistTable, mode: str):
@@ -704,7 +228,7 @@ class DeckLayoutMixin(LibraryPaneMixin, FoldMixin, WishlistMixin):
         flat running order — the way back builds a fresh grid out of that list
         (see `_regrid_deck`), which is what makes the third state a state and not
         a one-way door."""
-        if not self._is_deck(table) or mode not in self._DECK_MODES:
+        if not self._is_deck(table) or mode not in self.DECK_MODES:
             return
         cur = self._deck_mode(table)
         if cur == mode:
@@ -722,12 +246,18 @@ class DeckLayoutMixin(LibraryPaneMixin, FoldMixin, WishlistMixin):
                 extra = (i18n.t(" — %d track(s) of no known dance left out")
                          % unknown)
         elif mode == "dynamic":
-            table._enter_dynamic(self._current_capacity())
+            table.enter_dynamic(self._current_capacity())
         else:
-            table._dynamic = False
+            table.dynamic = False
+        # The deck's grid is the table's now: none in free order, the rebuilt one
+        # on the way back. The old one, loaded again by a strategy re-roll,
+        # replaced the list and its edits (review 12-07 F3).
+        ctx = self.deck(table).ctx
+        if ctx is not None:
+            ctx.playlist = table.playlist
         self._refresh_mode_btn(table)
         self._autosave_playlist()
-        self.statusBar().showMessage(i18n.t(self._DECK_MODE_MSG[mode]) + extra)
+        self.statusBar().showMessage(i18n.t(self.DECK_MODE_MSG[mode]) + extra)
 
     def _restore_deck_modes(self, modes: dict):
         """Put the decks that came back EMPTY into the mode they were left in.
@@ -748,12 +278,12 @@ class DeckLayoutMixin(LibraryPaneMixin, FoldMixin, WishlistMixin):
         player_only = app_mode_of(self._settings) == "player"
         for key, table in zip(ALL_DECK_KEYS, self._deckset.decks + self._deckset.day_decks, strict=True):
             mode = modes.get(key)
-            if mode not in self._DECK_MODES or table._row_meta or player_only:
+            if mode not in self.DECK_MODES or table.row_meta or player_only:
                 continue
             if mode == "free":
                 table.become_player_list()
             elif mode == "dynamic":
-                table._enter_dynamic(self._current_capacity())
+                table.enter_dynamic(self._current_capacity())
             self._refresh_mode_btn(table)
 
     def _restore_list_play(self, list_play: dict, legacy_advance: dict):
@@ -767,17 +297,17 @@ class DeckLayoutMixin(LibraryPaneMixin, FoldMixin, WishlistMixin):
                               self._deckset.decks + self._deckset.day_decks
                               + self._deckset.wishlists + [self._deckset.warmup_table], strict=True):
             if isinstance(list_play.get(key), dict):
-                table._play_vals = None
+                table.play_vals = None
                 self._list_vals(table).update(upgrade_xfade(list_play[key]))
             elif key in legacy_advance:
-                self._list_vals(table)["advance"] = bool(legacy_advance[key])
+                self._list_vals(table).set("advance", legacy_advance[key])
             else:
                 continue
             table.refresh_advance_toggle()
         # The panel shows its list — show that list's restored values.
         panel_list = self._panel_list()
-        if panel_list is not None and panel_list._play_vals is not None:
-            self._panel_table = None
+        if panel_list is not None and panel_list.play_vals is not None:
+            self.panel_table = None
             self._bind_panel(panel_list)
 
     def _regrid_deck(self, table: PlaylistTable, dynamic: bool) -> int | None:
@@ -790,17 +320,17 @@ class DeckLayoutMixin(LibraryPaneMixin, FoldMixin, WishlistMixin):
         screen. Returns how many tracks had no detectable dance (they have no
         column to sit in and are left out), or None when nothing danceable is
         left at all — the deck then stays free rather than going blank."""
-        entries = table._row_meta.entries()
+        entries = table.row_meta.entries()
         # The rounds as the STRIPS read them, not the raw map behind them: a song
         # dropped in while the list was free belongs to no round of its own and
         # is shown inside the one it landed in — that is where it goes back, too.
         # With no rounds known at all the strips name DANCES, which would cut a
         # round per dance: leave the rounds to the import heuristic instead.
-        labels = (table._player_section_labels(entries)
-                  if getattr(table, "_player_sections", None) else None)
+        labels = (table.player_section_labels(entries)
+                  if getattr(table, "player_sections", None) else None)
         res = grid_from_running_order(entries, labels)
         if not res["playlist"] or not res["dances"]:
-            QMessageBox.information(
+            ask.inform(
                 self, "Free order",
                 "None of these tracks says which dance it is, so there is no "
                 "grid to build from them — the list stays a free running order.")
@@ -813,15 +343,12 @@ class DeckLayoutMixin(LibraryPaneMixin, FoldMixin, WishlistMixin):
         # reason is in the number too.
         lost = len(entries) - int(res["total"])
         if lost > 0:
-            go = QMessageBox.question(
-                self, "Free order",
+            go = ask.confirm(self, "Free order",
                 i18n.t("%d of these %d tracks say nothing about which "
                        "dance they are. A grid has no column to put them in, so "
                        "building one leaves them out of the deck.\n\n"
-                       "Build the grid without them?") % (lost, len(entries)),
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                QMessageBox.StandardButton.No)
-            if go != QMessageBox.StandardButton.Yes:
+                       "Build the grid without them?") % (lost, len(entries)), default=False)
+            if not go:
                 log.info("🧩 Grid declined — the list stays free\n"
                          "deck: %s\n"
                          "would have lost: %s", self.deck(table).name, lost)
@@ -837,20 +364,20 @@ class DeckLayoutMixin(LibraryPaneMixin, FoldMixin, WishlistMixin):
                  len(res["rounds"]), lost)
         table.load(
             res["playlist"], dances, res["rounds"],
-            table._dance_class or "S",
-            play_cb=table._play_cb,
-            suggester=table._suggester,
-            use_timbre=bool(table._use_timbre),
+            table.dance_class or "S",
+            play_cb=table.play_cb,
+            suggester=table.suggester,
+            use_timbre=bool(table.use_timbre),
             style=style,
-            dynamic=dynamic,
-            capacity=[int(getattr(r, "heats", 0) or 0) for r in res["rounds"]],
-            backups=res["backups"],
+            grid=HeatGrid(dynamic,
+                          [int(getattr(r, "heats", 0) or 0) for r in res["rounds"]],
+                          res["backups"]),
             # Keyed by path, so they hold across the rebuilt rounds — the free
             # list painted its rows from them, and the load resets what it is not
             # handed. (Round-keyed state is not: the rounds were re-derived.)
-            marked=set(table._marked_paths),
-            pinned=set(table._pinned_paths),
-            m3u_path=table._m3u_path,
+            carry=DeckCarry(marked=set(table.marked_paths),
+                            pinned=set(table.pinned_paths),
+                            m3u_path=table.m3u_path),
         )
         return lost
 
@@ -870,13 +397,13 @@ class DeckLayoutMixin(LibraryPaneMixin, FoldMixin, WishlistMixin):
         # toggle back in an install that hides it.
         btn.setVisible(not table.player_only() and not self.deck(table).folded)
         mode = self._deck_mode(table)
-        btn.setText(self._DECK_MODE_GLYPH[mode])
-        btn.setToolTip(self._DECK_MODE_TIP[mode])
+        btn.setText(self.DECK_MODE_GLYPH[mode])
+        btn.setToolTip(self.DECK_MODE_TIP[mode])
 
     def _warmup_has_content(self) -> bool:
         """True when the Eintanzen panel holds a warm-up list (something to show)."""
         t = self._deckset.warmup_table
-        return bool(getattr(t, "_warmup", False) and t._row_meta)
+        return bool(getattr(t, "warmup", False) and t.row_meta)
 
     def _decks_to_player_lists(self) -> int:
         """Re-render every deck that still shows a planned grid as the running
@@ -888,7 +415,7 @@ class DeckLayoutMixin(LibraryPaneMixin, FoldMixin, WishlistMixin):
         songs, in the same order, become one list that can be dragged freely."""
         changed = 0
         for t in self._deckset.decks + self._deckset.day_decks:
-            if t.plays_flat() and not t._player_list and t._row_meta:
+            if t.plays_flat() and not t.player_list and t.row_meta:
                 t.become_player_list()
                 changed += 1
         if changed:
@@ -906,9 +433,9 @@ class DeckLayoutMixin(LibraryPaneMixin, FoldMixin, WishlistMixin):
         self._deckset.warmup_table.load_warmup(
             [], label, style="", dance_class="S", relax=True,
             play_cb=self._play_or_stop,
-            suggester=PlaylistSuggester(self._library.lib) if self._library.lib else None,
+            suggester=PlaylistSuggester(self.library.lib) if self.library.lib else None,
         )
-        self._set_deck_name(self._deckset.warmup_table, label)
+        self.set_deck_name(self._deckset.warmup_table, label)
 
     def _on_warmup_toggle(self, on: bool):
         """🤸 Eintanzen toolbar toggle: show / hide the warm-up panel. When nothing
@@ -916,10 +443,10 @@ class DeckLayoutMixin(LibraryPaneMixin, FoldMixin, WishlistMixin):
         Eintanzen .m3u (mirror of the ⭐ wishlist toggle)."""
         if on:
             self._ensure_empty_warmup()
-        self._warmup_closed = not on
-        self._grid.warmup_box.setVisible(on)
-        if not on and self._focused_table is self._deckset.warmup_table:
-            self._set_active_table(self._deckset.tableA)
+        self.warmup_closed = not on
+        self.grid.warmup_box.setVisible(on)
+        if not on and self.focused_table is self._deckset.warmup_table:
+            self.set_active_table(self._deckset.tableA)
         self._autosave_playlist()
         name = self._warmup_default_name()
         if on:
@@ -932,12 +459,12 @@ class DeckLayoutMixin(LibraryPaneMixin, FoldMixin, WishlistMixin):
     def _sync_warmup_toggle(self):
         """Reconcile the 🤸 Eintanzen toolbar toggle with the panel's state: always
         clickable (opens an empty panel on demand), checked when it's shown."""
-        btn = getattr(self, "_warmup_toggle_btn", None)
+        btn = getattr(self, "warmup_toggle_btn", None)
         if btn is None:
             return
         btn.setEnabled(True)
         btn.blockSignals(True)
-        btn.setChecked(self._warmup_has_content() and not self._warmup_closed)
+        btn.setChecked(self._warmup_has_content() and not self.warmup_closed)
         btn.blockSignals(False)
 
     def _on_deck_dynamic_changed(self, table: PlaylistTable):
@@ -948,209 +475,23 @@ class DeckLayoutMixin(LibraryPaneMixin, FoldMixin, WishlistMixin):
     def _ensure_deck_ready(self, table: PlaylistTable):
         """Wire a never-generated deck with a suggester / play callback / cache so a
         dynamic drop onto an empty deck can resolve and render tracks."""
-        if self._library.lib is None:
+        if self.library.lib is None:
             return
-        if table._suggester is None:
-            table._suggester = self._suggester or PlaylistSuggester(self._library.lib)
-        if table._play_cb is None:
-            table._play_cb = self._play_or_stop
-        if table._cache is None:
-            table._cache = self._library.cache
+        if table.suggester is None:
+            table.suggester = self.suggester or PlaylistSuggester(self.library.lib)
+        if table.play_cb is None:
+            table.play_cb = self._play_or_stop
+        if table.cache is None:
+            table.cache = self.library.cache
 
-    def _on_header_press(self, e, table: PlaylistTable):
-        """Left-click focuses the deck (and clears its row selection, so a following
-        Del wipes the whole playlist); right-click opens rename + 💾 save + the
-        static⇄dynamic toggle (decks), or rename + 📂 Show in Explorer + 💾 save +
-        fold (wishlists)."""
-        if e.button() == Qt.MouseButton.RightButton:
-            if self._is_deck(table):
-                is_folded = self.deck(table).folded
-                menu = QMenu(self)
-                ren = menu.addAction("✏  Rename")
-                ren.setEnabled(not is_folded)
-                # The playlist's own file, like the song rows offer theirs.
-                m3u = table._m3u_path
-                reveal = menu.addAction("📂  Show in Explorer" if m3u else
-                                        "📂  Show in Explorer (not saved as a file yet)")
-                reveal.setEnabled(m3u is not None)
-                save_acts = self._add_header_save_actions(menu, table)
-                mode_acts = {}
-                if not table.player_only():   # nothing to switch where nobody plans
-                    menu.addSeparator()
-                    cur_mode = self._deck_mode(table)
-                    for mode, label in (
-                            ("static", "🔒  Static — a drop replaces one slot"),
-                            ("dynamic", "🔓  Dynamic — drops build rounds & heats"),
-                            ("free", "✋  Free order — drag any row anywhere")):
-                        act = menu.addAction(label)
-                        act.setCheckable(True)
-                        act.setChecked(mode == cur_mode)
-                        act.setEnabled(not is_folded)
-                        mode_acts[act] = mode
-                fold_btn = self.deck(table).fold_btn
-                # Under a 🎨 look the arrow is the button's icon, not its text.
-                fold_arrow = ((fold_btn.property("lookGlyph") or fold_btn.text())
-                              if fold_btn is not None else "▾")
-                fold = menu.addAction(
-                    f"{fold_arrow}  " + i18n.t("Unfold this playlist" if is_folded
-                                               else "Fold to a tab"))
-                menu.addSeparator()
-                clear = menu.addAction("🧹  Empty this playlist")
-                clear.setEnabled(table.rowCount() > 0)
-                # With 1–4 playlists there is no tab bar to right-click.
-                new_day = self._add_new_day_action(menu)
-                gp = (e.globalPosition().toPoint() if hasattr(e, "globalPosition")
-                      else e.globalPos())
-                chosen = menu.exec(gp)
-                if chosen is ren:
-                    self._begin_inline_rename(table)
-                elif chosen is reveal and m3u is not None:
-                    reveal_in_explorer(m3u, self)
-                elif chosen in save_acts:
-                    save_acts[chosen]()
-                elif chosen in mode_acts:
-                    self._set_deck_mode(table, mode_acts[chosen])
-                elif chosen is fold:
-                    self._toggle_deck_fold(table, not is_folded)
-                elif chosen is clear:
-                    table._clear_entire()
-                elif chosen is new_day:
-                    self._new_day_tab()
-            elif table is self._deckset.warmup_table:
-                if self._warmup_folded:
-                    self._toggle_warmup_fold(False)
-                else:
-                    self._begin_inline_rename(table)
-            else:
-                # A wishlist: rename, its file and the fold — the deck menu minus the
-                # planning modes.
-                is_folded = self.deck(table).folded
-                menu = QMenu(self)
-                ren = menu.addAction("✏  Rename")
-                ren.setEnabled(not is_folded)
-                m3u = table._m3u_path
-                reveal = menu.addAction("📂  Show in Explorer" if m3u else
-                                        "📂  Show in Explorer (not saved as a file yet)")
-                reveal.setEnabled(m3u is not None)
-                save_acts = self._add_header_save_actions(menu, table)
-                fold = menu.addAction("Unfold this wishlist" if is_folded
-                                      else "Fold to a tab")
-                caption = self._wish_expand_caption(table)
-                expand = menu.addAction(caption) if caption else None
-                if expand is not None:
-                    expand.setText(platform_keys(expand.text()))
-                gp = (e.globalPosition().toPoint() if hasattr(e, "globalPosition")
-                      else e.globalPos())
-                chosen = menu.exec(gp)
-                if chosen is ren:
-                    self._begin_inline_rename(table)
-                elif chosen is reveal and m3u is not None:
-                    reveal_in_explorer(m3u, self)
-                elif chosen in save_acts:
-                    save_acts[chosen]()
-                elif chosen is fold:
-                    self._toggle_deck_fold(table, not is_folded)
-                elif expand is not None and chosen is expand:
-                    self._expand_wishlist(table)
-        else:
-            # Clicking a folded tab re-opens the deck.
-            if table is self._deckset.warmup_table:
-                if self._warmup_folded:
-                    self._toggle_warmup_fold(False)
-            elif self.deck(table).folded:
-                self._toggle_deck_fold(table, False)
-            table.clearSelection()
-            table.setFocus(Qt.FocusReason.MouseFocusReason)
-
-    def _add_header_save_actions(self, menu: QMenu, table: PlaylistTable) -> dict:
-        """💾 Save as M3U… (and 🏆 filing, where a Tournaments tree is kept) in a
-        header menu, as a song row offers them: {action: what it runs}."""
-        has_songs = table._row_meta.has_songs()
-        save = menu.addAction("💾  Save as M3U…")
-        save.setEnabled(has_songs)
-        acts = {save: lambda: self._on_table_save_requested(table)}
-        if getattr(self, "_tourney_tree", None) is not None:
-            tree = menu.addAction("🏆  Save and add to Tournaments…")
-            tree.setEnabled(has_songs)
-            acts[tree] = lambda: self._on_table_save_requested(table, file_in_tree=True)
-        return acts
-
-    _WISH_REORDER_MIME = "application/x-wishlist-reorder"
-
-    def _begin_inline_rename(self, table: PlaylistTable):
-        """Edit a deck/wishlist title in place (tab-style) — no dialog. The header
-        label is swapped for a QLineEdit; Enter / focus-out commits, Esc cancels."""
-        hdr = self.deck(table).header
-        if hdr is None or self.deck(table).folded:
-            return   # no in-place rename inside a folded tab strip
-        # Tear down any rename still open (commit it). A stale edit that never got
-        # focus-out would otherwise block EVERY future rename — the "can't rename"
-        # symptom — so never silently bail on a dangling editor.
-        if getattr(self, "_rename_edit", None) is not None:
-            self._commit_inline_rename()
-        box = hdr.parentWidget()
-        lyt = box.layout() if box else None
-        if lyt is None:
-            return
-        # Deck headers sit in a nested HBox (mode toggle + label); indexOf on the
-        # outer VBox returns -1 there, which used to append the editor at the
-        # BOTTOM of the deck box — find the layout that actually holds the label.
-        idx = lyt.indexOf(hdr)
-        if idx < 0:
-            for i in range(lyt.count()):
-                item = lyt.itemAt(i)
-                sub = item.layout() if item is not None else None
-                if sub is not None and sub.indexOf(hdr) >= 0:
-                    lyt = sub
-                    idx = sub.indexOf(hdr)
-                    break
-        if idx < 0 or not isinstance(lyt, QBoxLayout):
-            return
-        edit = QLineEdit(self.deck(table).name)
-        edit.setStyleSheet(self._DECK_HDR_IDLE)
-        hdr.setVisible(False)
-        lyt.insertWidget(idx, edit)
-        self._rename_edit = edit
-        edit.selectAll()
-        edit.setFocus(Qt.FocusReason.MouseFocusReason)
-
-        def _finish(commit: bool):
-            if self._rename_edit is not edit:
-                return   # already torn down (guards the editingFinished/Esc race)
-            self._rename_edit = None
-            self._rename_finish = None
-            if commit:
-                txt = edit.text().strip()
-                if txt:
-                    self._set_deck_name(table, txt)   # autosaves the new title
-            lyt.removeWidget(edit)
-            edit.deleteLater()
-            hdr.setVisible(True)
-
-        def _key(e, _orig=edit.keyPressEvent):
-            if e.key() == Qt.Key.Key_Escape:
-                _finish(False)
-                return
-            _orig(e)
-
-        # Expose the active editor's teardown so a re-entrant rename can flush it.
-        self._rename_finish = _finish
-        edit.keyPressEvent = _key
-        edit.returnPressed.connect(lambda: _finish(True))
-        edit.editingFinished.connect(lambda: _finish(True))
-
-    def _commit_inline_rename(self):
-        """Flush the in-progress inline rename (if any), committing its text."""
-        finish = getattr(self, "_rename_finish", None)
-        if finish is not None:
-            finish(True)
+    WISH_REORDER_MIME = "application/x-wishlist-reorder"
 
     def _on_table_focused(self, table: PlaylistTable):
-        self._focused_table = table  # Ctrl+S target (deck OR wishlist)
-        self._set_active_table(table)
+        self.focused_table = table  # Ctrl+S target (deck OR wishlist)
+        self.set_active_table(table)
         self._bind_panel(table)   # the play panel shows THIS list's values
 
-    def _set_active_table(self, table: PlaylistTable):
+    def set_active_table(self, table: PlaylistTable):
         """Mark `table` as focused. Decks (not the wishlist) also become the target
         of Generate / Save / ↺, with their generation context swapped in."""
         # Highlight whichever of the tables has focus.
@@ -1172,22 +513,22 @@ class DeckLayoutMixin(LibraryPaneMixin, FoldMixin, WishlistMixin):
                 # without re-picking the mode. Only the per-deck CONTENT starts empty
                 # so nothing leaks in from the deck we just left. (Clearing a deck
                 # still resets the combos — that's _blank_deck.)
-                deck.ctx = self._focused_ctx().carried_over(self._cfg.get_mode())
+                deck.ctx = self.focused_ctx().carried_over(self.cfg.get_mode())
             self._deckset.table = table
             self._ensure_deck_tab_visible(table)   # 8-mode: front its tab page
             if not fresh:
                 self._show_deck_ctx(table)         # this deck's context on the combos
-            self._cfg.save_btn.setEnabled(bool(table._row_meta))
+            self.cfg.save_btn.setEnabled(bool(table.row_meta))
         elif table in self._deckset.wishlists or table is self._deckset.warmup_table:
-            self._cfg.save_btn.setEnabled(bool(table._row_meta))
+            self.cfg.save_btn.setEnabled(bool(table.row_meta))
 
-    def _focused_ctx(self) -> DeckContext:
+    def focused_ctx(self) -> DeckContext:
         """The focused deck's generation context: what `self._style` and the
         other DeckFields read and write. Before the decks exist, the one deck
         A starts with; a deck focused without ever being generated starts
         from the defaults."""
         if not self._deckset.deck_of:
-            return self._boot_ctx
+            return self.boot_ctx
         deck = self.deck(self._deckset.table)
         if deck.ctx is None:
             deck.ctx = DeckContext()
@@ -1201,17 +542,17 @@ class DeckLayoutMixin(LibraryPaneMixin, FoldMixin, WishlistMixin):
         # `_dances` got clobbered by an edit/generate elsewhere).
         deck_dances = table.current_dances()
         if deck_dances:
-            self._dances = deck_dances
+            self.dances = deck_dances
         # Mirror the restored context into the visible combos so the controls follow
         # the focused deck. Drive the mode combo from _ui_mode so a Past-Competitions
         # deck comes back as "Past Competitions", not the engine's "Favorites".
-        self._cfg.apply_config(
-            mode=getattr(self, "_ui_mode", None) or getattr(self, "_mode", None),
+        self.cfg.apply_config(
+            mode=getattr(self, "ui_mode", None) or getattr(self, "mode", None),
             style=getattr(self, "_style", None),
-            age=getattr(self, "_age", None),
-            cls=getattr(self, "_dance_class", None),
-            dances=getattr(self, "_dances", None),
-            replay_idx=getattr(self, "_active_replay_idx", None),
+            age=getattr(self, "age", None),
+            cls=getattr(self, "dance_class", None),
+            dances=getattr(self, "dances", None),
+            replay_idx=getattr(self, "active_replay_idx", None),
         )
 
     def _max_decks(self) -> int:
@@ -1230,32 +571,32 @@ class DeckLayoutMixin(LibraryPaneMixin, FoldMixin, WishlistMixin):
         self._deckset.deck_count = n   # a restored 8-deck layout lands here in a player build
         # No-playlist view: hide the whole deck-tab area so the Eintanzen /
         # wishlist / library panes below take over the space.
-        self._grid.deck_tabs.setVisible(n >= 1)
+        self.grid.deck_tabs.setVisible(n >= 1)
         if n == 0:
-            self._dual_btn.setProperty("countText", "0")
-            self._set_toolbar_btn_text(self._dual_btn, "No playlist")
+            self.dual_btn.setProperty("countText", "0")
+            self._set_toolbar_btn_text(self.dual_btn, "No playlist")
             self._update_wish_area()
             return
         eight = (n == 8)
         g1 = min(n, 4)   # decks shown on the first grid (tab "Group A–D")
-        self._grid.decks_col2.setVisible(g1 >= 2)   # right column (decks B+D)
-        self._grid.deckC_box.setVisible(g1 >= 4)    # bottom decks only at 4+
-        self._grid.deckD_box.setVisible(g1 >= 4)
+        self.grid.decks_col2.setVisible(g1 >= 2)   # right column (decks B+D)
+        self.grid.deckC_box.setVisible(g1 >= 4)    # bottom decks only at 4+
+        self.grid.deckD_box.setVisible(g1 >= 4)
         # Second grid (E–H) is a full 2×2; it shows on its own tab in 8-mode. The
         # 📅 Tournament-day tab (its own eight day decks in two sub-tabs) shows
         # whenever a day plan is loaded, independent of the deck-count view.
-        for b in (self._grid.deckE_box, self._grid.deckF_box, self._grid.deckG_box, self._grid.deckH_box):
+        for b in (self.grid.deckE_box, self.grid.deckF_box, self.grid.deckG_box, self.grid.deckH_box):
             b.setVisible(True)
-        day = self._day_plan_active() or getattr(self, "_day_tab_keep", False)
-        self._grid.deck_tabs.setTabVisible(self._grid.group_page(), True)
-        self._grid.deck_tabs.setTabVisible(self._grid.group_page(True), eight)
-        self._grid.deck_tabs.setTabVisible(self._grid.day_page(), day)
-        self._grid.deck_tabs.tabBar().setVisible(eight or day)
-        if not self._grid.deck_tabs.isTabVisible(self._grid.deck_tabs.currentIndex()):
-            self._grid.deck_tabs.setCurrentWidget(self._grid.decks_split)
-        self._dual_btn.setProperty("countText", str(n))
+        day = self._day_plan_active() or getattr(self, "day_tab_keep", False)
+        self.grid.deck_tabs.setTabVisible(self.grid.group_page(), True)
+        self.grid.deck_tabs.setTabVisible(self.grid.group_page(True), eight)
+        self.grid.deck_tabs.setTabVisible(self.grid.day_page(), day)
+        self.grid.deck_tabs.tabBar().setVisible(eight or day)
+        if not self.grid.deck_tabs.isTabVisible(self.grid.deck_tabs.currentIndex()):
+            self.grid.deck_tabs.setCurrentWidget(self.grid.decks_split)
+        self.dual_btn.setProperty("countText", str(n))
         self._set_toolbar_btn_text(
-            self._dual_btn,
+            self.dual_btn,
             (i18n.t("%d playlist") if n == 1 else i18n.t("%d playlists")) % n)
         self._update_wish_area()
         # Single-playlist view must never end up as a lone folded tab.
@@ -1264,7 +605,7 @@ class DeckLayoutMixin(LibraryPaneMixin, FoldMixin, WishlistMixin):
         # Which decks count as "whole column folded" depends on visibility.
         self._sync_col_fold_constraints()
         if self._deckset.table is not None and not self._box_shown(self._deckset.table):
-            self._set_active_table(self._deckset.tableA)
+            self.set_active_table(self._deckset.tableA)
 
     def _cycle_deck_view(self, back: bool = False):
         """Cycle the deck view 1 → 2 → 4 → 8 → 0 (no playlists) → 1, stopping at
@@ -1314,7 +655,7 @@ class DeckLayoutMixin(LibraryPaneMixin, FoldMixin, WishlistMixin):
             self._ensure_deck_tab_visible(table)
         if self.deck(table).folded:   # deck folded to a slim tab strip
             self._toggle_deck_fold(table, folded=False)
-        self._set_active_table(table)
+        self.set_active_table(table)
 
     def _focus_list(self, kind: str, n: int) -> None:
         """🎯 A controller's focus button: playlist n ("deck") or wishlist n
@@ -1333,13 +674,13 @@ class DeckLayoutMixin(LibraryPaneMixin, FoldMixin, WishlistMixin):
             return
         wl = self._deckset.wishlists[n - 1]
         self._show_wishlist(wl)
-        self._set_active_table(wl)
+        self.set_active_table(wl)
         wl.setFocus(Qt.FocusReason.ShortcutFocusReason)
 
     def _show_wishlist(self, wl: PlaylistTable) -> None:
         """Wishlist `wl` on screen and unfolded: the area opens up to it."""
         n = self._deckset.wishlists.index(wl) + 1
-        if self._wish_state < n:
+        if self.wish_state < n:
             self._set_wish_state(n)
         if self.deck(wl).folded:
             self._toggle_deck_fold(wl, folded=False)
@@ -1371,15 +712,15 @@ class DeckLayoutMixin(LibraryPaneMixin, FoldMixin, WishlistMixin):
                     n == cur, lambda n=n: self._set_deck_view(n))
                    for n in counts]
         choices += [None, ("No playlist", cur == 0, lambda: self._set_deck_view(0))]
-        self._pick_view(self._dual_btn, choices)
+        self._pick_view(self.dual_btn, choices)
 
     def _pick_compact(self):
         """🗜 click: one of the four header views. The button is checkable, so
         the click already flipped it: the label is set back from the state
         whatever the menu did."""
         captions = ("Full headers", "🗜  Compact", "🚫  No groups", "🔢  Numbers")
-        self._pick_view(self._compact_btn, [
-            (caption, i == self._compact_state,
+        self._pick_view(self.compact_btn, [
+            (caption, i == self.compact_state,
              lambda i=i: self._set_compact_state(i))
             for i, caption in enumerate(captions)])
         self._apply_compact_label()
@@ -1387,7 +728,7 @@ class DeckLayoutMixin(LibraryPaneMixin, FoldMixin, WishlistMixin):
     def _cycle_compact(self, back: bool = False):
         """🗜 wheel: full headers → compact → no grouping → numbers → full, or
         the other way round (`back`)."""
-        self._set_compact_state((self._compact_state + (-1 if back else 1)) % 4)
+        self._set_compact_state((self.compact_state + (-1 if back else 1)) % 4)
 
     def _set_compact_state(self, state: int):
         """Apply a header view (0 full · 1 🗜 compact · 2 🚫 no grouping ·
@@ -1395,7 +736,7 @@ class DeckLayoutMixin(LibraryPaneMixin, FoldMixin, WishlistMixin):
 
         The wishlists included: they are flat, so steps 0-2 have no headers to
         drop there, but 🔢 numbers their titles like any other list."""
-        self._compact_state = state
+        self.compact_state = state
         for t in self._deckset.all_tables:
             t.set_grouping(state)
         self._apply_compact_label()
@@ -1409,15 +750,15 @@ class DeckLayoutMixin(LibraryPaneMixin, FoldMixin, WishlistMixin):
 
     def _apply_compact_label(self):
         """Caption + pressed look of the 🗜 button for the current state."""
-        self._compact_btn.setChecked(self._compact_state > 0)
+        self.compact_btn.setChecked(self.compact_state > 0)
         self._set_toolbar_btn_text(
-            self._compact_btn,
-            {2: "🚫  No groups", 3: "🔢  Numbers"}.get(self._compact_state,
+            self.compact_btn,
+            {2: "🚫  No groups", 3: "🔢  Numbers"}.get(self.compact_state,
                                                       "🗜  Compact"))
 
     def _on_deck_play(self, source: PlaylistTable):
         """One shared player: when a deck starts a song, clear the others' ■ markers."""
-        self._preview_src = source   # anchor for the preview overlay in _play_or_stop
+        self.preview_src = source   # anchor for the preview overlay in _play_or_stop
         for t in self._deckset.all_tables:
             if t is not source:
                 t.on_playback_stopped()
@@ -1444,20 +785,20 @@ class DeckLayoutMixin(LibraryPaneMixin, FoldMixin, WishlistMixin):
         another widget took it over. `keep` is the pane that just STARTED
         playing, if any. While 🎧 pre-listen plays, the panes' ■ is its
         own: only a pane starting one moves it."""
-        cue = getattr(getattr(self, "_audio_device", None), "cue", None)
+        cue = getattr(getattr(self, "audio_device", None), "cue", None)
         if keep is None and cue is not None and cue.path is not None:
             return
-        for pane in (getattr(self, "_lib_browser", None),
-                     getattr(self, "_tourney_tree", None),
-                     getattr(self, "_event_compare", None)):
+        for pane in (getattr(self, "lib_browser", None),
+                     getattr(self, "tourney_tree", None),
+                     getattr(self, "event_compare", None)):
             if pane is not None and pane is not keep:
                 pane.on_playback_stopped()
-        dlg = getattr(self, "_bpm_dlg", None)
+        dlg = getattr(self, "bpm_dlg", None)
         if dlg is not None:
             try:
                 dlg.reset_play_marker()
             except RuntimeError:   # dialog already deleted
-                self._bpm_dlg = None
+                self.bpm_dlg = None
 
     # ----- duplicate detection / resolution -----------------------------------
     def _visible_deck_tables(self) -> list[PlaylistTable]:
@@ -1475,13 +816,13 @@ class DeckLayoutMixin(LibraryPaneMixin, FoldMixin, WishlistMixin):
             tables += self._deckset.day_decks
         return tables
 
-    def _planned_source_tables(self) -> list[PlaylistTable]:
+    def planned_source_tables(self) -> list[PlaylistTable]:
         """Every list that counts as "already planned": the playlists in view and
         the party / competition list, while it is open and holds titles."""
         tables = list(self._visible_deck_tables())
         party = self._deckset.warmup_table
-        if (self._warmup_has_content() and not self._warmup_closed
-                and party._row_meta.has_songs()):
+        if (self._warmup_has_content() and not self.warmup_closed
+                and party.row_meta.has_songs()):
             tables.append(party)
         return tables
 
@@ -1489,37 +830,4 @@ class DeckLayoutMixin(LibraryPaneMixin, FoldMixin, WishlistMixin):
         """Every deck that currently HOLDS tracks — across all tabs / view modes,
         not just the on-screen ones. This is what the Music check scans, so an
         'open' playlist sitting on the inactive 8-mode tab still gets checked."""
-        return [t for t in self._deckset.decks + self._deckset.day_decks if t._row_meta.has_songs()]
-
-    def _update_deck_totals(self):
-        """Refresh the Σ total-play-time badge under each deck (whole playlist)
-        and under the Eintanzen / party panel."""
-        by_dance = bool(self._settings.get("totals_by_dance"))
-        for d in self._deckset.deck_of.values():
-            lbl = d.total_lbl
-            if lbl is None:
-                continue
-            table = d.table
-            entries = table._row_meta.heat_entries()
-            n = len(entries)
-            secs = sum(int(getattr(e, "duration", 0) or 0) for e in entries)
-            if n:
-                # Two whole keys rather than a word glued onto a number: the
-                # plural is not an "s" in every language.
-                count = (i18n.t("Σ  %d song") if n == 1
-                         else i18n.t("Σ  %d songs")) % n
-                lbl.setText(f"{'▾' if by_dance else '▸'}  " + count
-                            + (f"  ·  ~{fmt_track_secs(secs)}" if secs else "")
-                            + (f"\n{dance_counts_line(entries)}" if by_dance else ""))
-            else:
-                lbl.setText("")
-            folded = (self._warmup_folded if table is self._deckset.warmup_table
-                      else self.deck(table).folded)
-            lbl.setVisible(bool(n) and not folded)
-
-    def _toggle_totals_by_dance(self):
-        """▸ / ▾ on a Σ badge: show or hide the songs per dance — under every
-        playlist at once, remembered across restarts."""
-        self._settings["totals_by_dance"] = not self._settings.get("totals_by_dance")
-        save_settings(self._settings)
-        self._update_deck_totals()
+        return [t for t in self._deckset.decks + self._deckset.day_decks if t.row_meta.has_songs()]

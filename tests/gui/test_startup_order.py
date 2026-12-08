@@ -42,7 +42,7 @@ class StartupOrderTest(unittest.TestCase):
         orig_left = dg.MainWindow._setup_left_panel
 
         def left_panel(win):
-            order.append(f"left panel, splash visible={win._loading_dlg.isVisible()}")
+            order.append(f"left panel, splash visible={win.loading_dlg.isVisible()}")
             return orig_left(win)
 
         orig_pump = QApplication.processEvents

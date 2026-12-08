@@ -24,10 +24,10 @@ from PySide6.QtWidgets import QApplication
 from planner import i18n, terms
 from planner.models import MusicEntry
 from planner.music.library import MusicLibrary
-from shared.columns import _COL_DANCE
+from shared.columns import COL_DANCE
 from tests.qt_test_support import reap_widget, stub_window_startup
 
-_STD = ("LW", "TG", "WW", "SF", "QS")
+STD = ("LW", "TG", "WW", "SF", "QS")
 
 
 class EnglishDanceTermsTest(unittest.TestCase):
@@ -45,15 +45,15 @@ class EnglishDanceTermsTest(unittest.TestCase):
 
     def setUp(self):
         self.addCleanup(i18n.set_active, i18n.active_language())
-        self.addCleanup(setattr, terms, "_english_terms", terms._english_terms)
-        self.addCleanup(setattr, terms, "_german_kept", terms._german_kept)
+        self.addCleanup(setattr, terms, "english_terms", terms.english_terms)
+        self.addCleanup(setattr, terms, "german_kept", terms.german_kept)
         i18n.set_active("en")
         terms.apply_settings({})
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()
+        self.win.loading_dlg.accept()
         self.addCleanup(reap_widget, self.win)
         self.lib = MusicLibrary()
-        self.win._library.lib = self.lib
+        self.win.library.lib = self.lib
         self.table = self.win._deckset.warmup_table
 
     def _m3u(self, name, dances):
@@ -70,19 +70,19 @@ class EnglishDanceTermsTest(unittest.TestCase):
     def strips(self):
         out = []
         for r in range(self.table.rowCount()):
-            if self.table._row_meta[r] is None:
+            if self.table.row_meta[r] is None:
                 it = self.table.item(r, 0) or self.table.item(r, 3)
                 text = (it.text() if it else "").strip(" ▼▶─")
                 out.append(text.split("   (")[0].strip())
         return out
 
     def dance_cells(self):
-        return [self.table.item(r, _COL_DANCE).text()
+        return [self.table.item(r, COL_DANCE).text()
                 for r in range(self.table.rowCount())
-                if self.table._row_meta[r] is not None]
+                if self.table.row_meta[r] is not None]
 
     def test_a_party_list_has_english_rounds_and_dances(self):
-        self.win._load_warmup_from_m3u(self.table, self._m3u("eintanzen", _STD * 8))
+        self.win._load_warmup_from_m3u(self.table, self._m3u("eintanzen", STD * 8))
         self.assertEqual(self.strips(),
                          [f"Standard round {n}" for n in range(1, 9)])
         self.assertEqual(self.dance_cells()[:5],
@@ -90,16 +90,16 @@ class EnglishDanceTermsTest(unittest.TestCase):
                           "Slowfox", "Quickstep"])
 
     def test_a_running_order_has_english_rounds(self):
-        self.win._load_warmup_from_m3u(self.table, self._m3u("HGR_D", _STD * 3))
+        self.win._load_warmup_from_m3u(self.table, self._m3u("HGR_D", STD * 3))
         self.assertEqual(self.strips(),
                          ["Round 1", "Round 2", "Final"])
 
     def test_the_list_itself_keeps_its_german_sections(self):
         """Only the screen is translated: the rounds the panel stores and
         writes back are the data's own words."""
-        self.win._load_warmup_from_m3u(self.table, self._m3u("eintanzen2", _STD * 8))
+        self.win._load_warmup_from_m3u(self.table, self._m3u("eintanzen2", STD * 8))
         sections = [s for s, _songs in self.table._warmup_sections(
-            [m.entry for m in self.table._row_meta if m])]
+            [m.entry for m in self.table.row_meta if m])]
         self.assertEqual(sections, [f"Standardrunde {n}" for n in range(1, 9)])
 
     def test_argentine_tango_by_its_genre_reads_english(self):
@@ -116,7 +116,7 @@ class EnglishDanceTermsTest(unittest.TestCase):
 
     def test_the_setting_keeps_the_german_words(self):
         terms.apply_settings({"german_dance_terms": True})
-        self.win._load_warmup_from_m3u(self.table, self._m3u("eintanzen3", _STD * 8))
+        self.win._load_warmup_from_m3u(self.table, self._m3u("eintanzen3", STD * 8))
         self.assertEqual(self.strips()[:2], ["Standardrunde 1", "Standardrunde 2"])
         self.assertEqual(self.dance_cells()[0], "Langsamer Walzer")
 
@@ -135,14 +135,14 @@ class SettingsCheckboxTest(unittest.TestCase):
 
     def test_it_is_off_by_default_and_saved_when_ticked(self):
         dlg = self._dialog({})
-        self.assertFalse(dlg._german_terms_chk.isChecked())
+        self.assertFalse(dlg.german_terms_chk.isChecked())
         self.assertFalse(dlg.values()["german_dance_terms"])
-        dlg._german_terms_chk.setChecked(True)
+        dlg.german_terms_chk.setChecked(True)
         self.assertTrue(dlg.values()["german_dance_terms"])
 
     def test_a_saved_choice_is_shown(self):
         dlg = self._dialog({"german_dance_terms": True})
-        self.assertTrue(dlg._german_terms_chk.isChecked())
+        self.assertTrue(dlg.german_terms_chk.isChecked())
 
 
 if __name__ == "__main__":

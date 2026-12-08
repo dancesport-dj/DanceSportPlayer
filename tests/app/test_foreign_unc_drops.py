@@ -26,7 +26,7 @@ from gui.window.main_paths import PathFixMixin
 from planner.music import paths
 from planner.music.library import MusicLibrary
 
-_app = QApplication.instance() or QApplication(sys.argv)
+app = QApplication.instance() or QApplication(sys.argv)
 
 FOREIGN = r"\\evil-host\share\x.mp3"
 

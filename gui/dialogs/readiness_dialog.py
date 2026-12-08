@@ -25,10 +25,10 @@ from PySide6.QtWidgets import (
 from planner import i18n
 from planner.event.readiness import FAIL, OK, WARN, overall
 
-_LIGHT = {OK: "🟢", WARN: "🟡", FAIL: "🔴"}
+LIGHT = {OK: "🟢", WARN: "🟡", FAIL: "🔴"}
 
 # The caption of each fix, by the action key a finding names.
-_FIX_TEXT = {
+FIX_TEXT = {
     "paths": "🧭  Fix paths…",
     "loudness": "📊  Measure loudness…",
     "silences": "🔇  Probe silences…",
@@ -38,10 +38,16 @@ _FIX_TEXT = {
     "outputs": "⚙  Choose outputs…",
     "controller": "🎛  Open the controller…",
     "awake": "☀  Keep it awake",
+    "kids": "🧒  Show the titles…",
+    "youth": "🧑  Show the titles…",
 }
 
+# Fixes shown on a green line too: the kids' table is worth a look before
+# every event, flagged titles or not (Marcel 2026-12-06).
+ALWAYS_SHOWN = {"kids", "youth"}
+
 # Lines whose heading opens the whole tool behind them, green or not.
-_TOOL = {"files": "paths", "duplicates": "duplicates", "music": "music"}
+TOOL = {"files": "paths", "duplicates": "duplicates", "music": "music"}
 
 
 class ReadinessDialog(QDialog):
@@ -52,23 +58,23 @@ class ReadinessDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle(i18n.t("🚦  Ready for the event?"))
         self.setMinimumWidth(560)
-        self._grade = grade
-        self._fixes = fixes
+        self.grade = grade
+        self.fixes = fixes
         self.level = OK
         self.fix_buttons: dict[str, QPushButton] = {}
         self.tool_links: dict[str, QLabel] = {}   # finding key → its linked heading
 
         lyt = QVBoxLayout(self)
-        self._headline = QLabel()
-        font = QFont(self._headline.font())
+        self.headline = QLabel()
+        font = QFont(self.headline.font())
         font.setPointSizeF(font.pointSizeF() * 1.4)
         font.setBold(True)
-        self._headline.setFont(font)
-        lyt.addWidget(self._headline)
-        self._body = QWidget()
-        self._grid = QGridLayout(self._body)
-        self._grid.setColumnStretch(1, 1)
-        lyt.addWidget(self._body)
+        self.headline.setFont(font)
+        lyt.addWidget(self.headline)
+        self.body = QWidget()
+        self.grid = QGridLayout(self.body)
+        self.grid.setColumnStretch(1, 1)
+        lyt.addWidget(self.body)
         lyt.addStretch(1)
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
@@ -81,19 +87,19 @@ class ReadinessDialog(QDialog):
 
     def refresh(self):
         """Grade anew and redraw every line."""
-        findings = self._grade()
+        findings = self.grade()
         self.level = overall(findings)
         # Red is a title that will not play — or, with every file there, a
         # card the hall would not hear the evening on.
         files_red = any(f.key == "files" and f.level == FAIL for f in findings)
-        self._headline.setText({
+        self.headline.setText({
             OK: i18n.t("🟢  Ready — every check is green."),
             WARN: i18n.t("🟡  Playable, with loose ends."),
             FAIL: (i18n.t("🔴  Not ready — some titles will not play.") if files_red
                    else i18n.t("🔴  Not ready — a sound output is not connected.")),
         }[self.level])
-        while self._grid.count():
-            item = self._grid.takeAt(0)
+        while self.grid.count():
+            item = self.grid.takeAt(0)
             w = item.widget() if item is not None else None
             if w is not None:
                 w.deleteLater()
@@ -101,34 +107,35 @@ class ReadinessDialog(QDialog):
         self.tool_links = {}
         self.paths_btn = None
         for row, f in enumerate(findings):
-            light = QLabel(_LIGHT[f.level])
+            light = QLabel(LIGHT[f.level])
             light.setAlignment(Qt.AlignmentFlag.AlignTop)
             heading = f"<b>{html.escape(f.title)}</b>"
-            tool = self._fixes.get(_TOOL.get(f.key))
+            tool = self.fixes.get(TOOL.get(f.key))
             if tool is not None:
                 heading = f'<a href="#">{heading}</a>'
             detail = html.escape(f.detail).replace("\n", "<br>")
             head = text = QLabel(heading + "<br>" + detail)
             text.setWordWrap(True)
             text.setTextFormat(Qt.TextFormat.RichText)
-            paths = self._fixes.get("paths") if f.key == "files" else None
+            paths = self.fixes.get("paths") if f.key == "files" else None
             if paths is not None:
                 # 🧭 Fix paths stands in the button column, green or not,
                 # so the path fixer is a button away before every event.
-                self.paths_btn = QPushButton(i18n.t(_FIX_TEXT["paths"]))
+                self.paths_btn = QPushButton(i18n.t(FIX_TEXT["paths"]))
                 self.paths_btn.clicked.connect(lambda _c=False, a=paths: a())
-                self._grid.addWidget(self.paths_btn, row, 2, Qt.AlignmentFlag.AlignTop)
+                self.grid.addWidget(self.paths_btn, row, 2, Qt.AlignmentFlag.AlignTop)
                 if f.level != OK:
                     self.fix_buttons["paths"] = self.paths_btn
             if tool is not None:
                 head.setToolTip(i18n.t("Click the heading to open the full tool."))
                 head.linkActivated.connect(lambda _href, a=tool: a())
                 self.tool_links[f.key] = head
-            self._grid.addWidget(light, row, 0)
-            self._grid.addWidget(text, row, 1)
-            action = self._fixes.get(f.fix) if f.level != OK else None
+            self.grid.addWidget(light, row, 0)
+            self.grid.addWidget(text, row, 1)
+            action = (self.fixes.get(f.fix)
+                      if f.level != OK or f.fix in ALWAYS_SHOWN else None)
             if action is not None and f.fix not in self.fix_buttons:
-                btn = QPushButton(i18n.t(_FIX_TEXT[f.fix]))
+                btn = QPushButton(i18n.t(FIX_TEXT[f.fix]))
                 btn.clicked.connect(lambda _c=False, a=action: a())
-                self._grid.addWidget(btn, row, 2, Qt.AlignmentFlag.AlignTop)
+                self.grid.addWidget(btn, row, 2, Qt.AlignmentFlag.AlignTop)
                 self.fix_buttons[f.fix] = btn

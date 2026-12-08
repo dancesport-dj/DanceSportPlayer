@@ -56,23 +56,25 @@ TEMPO_STEP_SETTLE_MS = 750
 # One − / + click on the music volume, in per cent. Held, the buttons glide:
 # half to full in under three seconds. A figure already known is typed.
 VOL_STEP = 2
+# ⏪ / ⏩ on the card and their desk keys: the playhead moves 10 s a press.
+SKIP_MS = 10_000
 
 
 # ⏱ How a title over an hour reads: "hours" → 1:04:00, "minutes" → 64:00.
 # ⚙ Settings → 🔊 Sound & player; one switch for every player time label.
-_time_format = "hours"
+time_format = "hours"
 
 
 def set_time_format(fmt: str | None):
-    global _time_format
-    _time_format = "minutes" if fmt == "minutes" else "hours"
+    global time_format
+    time_format = "minutes" if fmt == "minutes" else "hours"
 
 
 def fmt_ms(ms: int) -> str:
     """Milliseconds → mm:ss for the player's time labels — h:mm:ss from an
     hour on, unless ⚙ Settings asks for minutes past 59."""
     s = max(0, int(ms) // 1000)
-    if s >= 3600 and _time_format == "hours":
+    if s >= 3600 and time_format == "hours":
         return f"{s // 3600}:{s % 3600 // 60:02d}:{s % 60:02d}"
     return f"{s // 60:02d}:{s % 60:02d}"
 
@@ -114,13 +116,20 @@ class ClickSlider(_NoWheelSlider):
     handle lands under the cursor, so the same press continues as a drag."""
 
     clickJumped = Signal(int)   # value the user clicked to (fires before drag)
+    jumped_to: int | None = None   # where this press jumped, if it did
+
+    def release_seeks(self) -> bool:
+        """Whether the release of this press still has to seek: not when the
+        press jumped to the track and the handle stayed there — clickJumped
+        has seeked to it already."""
+        return self.jumped_to is None or self.value() != self.jumped_to
 
     def set_marks(self, marks, armed=None):
         """Positions (slider values) to draw on the groove — the Paso Doble
         highlights. `armed` is the one that will stop the song; it is drawn
         wider and brighter so it stands out from the others."""
-        self._marks = [int(m) for m in (marks or [])]
-        self._armed_mark = int(armed) if armed else None
+        self.marks = [int(m) for m in (marks or [])]
+        self.armed_mark = int(armed) if armed else None
         self.update()
 
     def _x_for(self, value: int) -> int:
@@ -129,10 +138,10 @@ class ClickSlider(_NoWheelSlider):
 
     def paintEvent(self, event):
         super().paintEvent(event)
-        marks = getattr(self, "_marks", None)
+        marks = getattr(self, "marks", None)
         if not marks or self.maximum() <= self.minimum():
             return
-        armed = getattr(self, "_armed_mark", None)
+        armed = getattr(self, "armed_mark", None)
         p = QPainter(self)
         p.setPen(Qt.PenStyle.NoPen)
         h = self.height()
@@ -156,6 +165,7 @@ class ClickSlider(_NoWheelSlider):
     def mousePressEvent(self, event):
         # A press on the handle is a grab: Qt's own press below starts the drag
         # from where the handle is. Only a press on the track jumps.
+        self.jumped_to = None
         if (event.button() == Qt.MouseButton.LeftButton
                 and self.maximum() > self.minimum()
                 and not self._on_handle(event.position().toPoint())):
@@ -163,6 +173,7 @@ class ClickSlider(_NoWheelSlider):
                 self.minimum(), self.maximum(),
                 round(event.position().x()), max(1, self.width()))
             self.setValue(val)
+            self.jumped_to = val
             self.clickJumped.emit(val)
         super().mousePressEvent(event)
 
@@ -178,16 +189,16 @@ class TempoSlider(ClickSlider):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self._press_at = 0.0
+        self.press_at = 0.0
 
     def mousePressEvent(self, event):
-        self._press_at = time.monotonic()
+        self.press_at = time.monotonic()
         super().mousePressEvent(event)
 
     def click_pending(self) -> bool:
         """True while the value change a click just caused could still turn out
         to be the first half of a double-click reset."""
-        return ((time.monotonic() - self._press_at) * 1000
+        return ((time.monotonic() - self.press_at) * 1000
                 < QApplication.doubleClickInterval())
 
     def mouseDoubleClickEvent(self, event):
@@ -203,6 +214,11 @@ def heard_percent(vol: float, ducked: bool, muted: bool, duck_pct: int) -> int:
     duck or a mute moves it too."""
     factor = 0.0 if muted else duck_pct / 100 if ducked else 1.0
     return max(0, min(100, round(vol * factor * 100)))
+
+
+def duck_icon(ducked: bool, muted: bool) -> str:
+    """The duck button's icon for each of its three states."""
+    return "mute" if muted else "volume_low" if ducked else "volume"
 
 
 def block(layout) -> QWidget:

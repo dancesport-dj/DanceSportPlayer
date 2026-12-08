@@ -14,10 +14,13 @@ On a Mac, read **Cmd** for **Ctrl** below: **Cmd + F** finds a title. The app's 
 | **Ctrl + ← / →** | Seek 30 s back / forward while playing. |
 | **Ctrl + Shift + ← / →** | Previous / next title, the same as ⏮ / ⏭ on the player. ⏭ also ends a running pause. |
 | **Ctrl + Shift + P / F / H** | Play / pause, fade out now, fade out and hold. |
-| **Ctrl + Shift + D / A** | Duck the music on / off, announce the next dance on / off. |
+| **Ctrl + Shift + D / A** | Duck, mute, back to full (a step per press), announce the next dance on / off. |
+| **Ctrl + Shift + W** | 🔀 Crossfade into the next title now: over the crossfade's length, or over the fade-out time where the crossfade is off. |
 | **Ctrl + Shift + ↑ / ↓** | Music volume up / down by 5 %. |
 | **Ctrl + Shift + X** | Stop all cartwall pads. |
-| **Ctrl + S** | Save the focused playlist or wishlist as M3U. |
+| **Alt + 1 … 8**, **Alt + Q / W / E / R**, **Alt + L** | Bring playlist 1–8, wishlist 1–4 or the 📚 library to the front and make it the active list. |
+| **Alt + ↑ / ↓**, **Alt + P / A / D** | Move the selection in the active list; play the selected title, add it to the active playlist, add it to the wishlist. |
+| **Ctrl + S** | Save the focused playlist or wishlist as M3U. In the 📝 notes, export the notes instead. |
 | **Ctrl + Shift + S** | Save the whole session: decks, wishlists, layout. |
 | **Ctrl + Z / Ctrl + Y** | Undo / redo. **Ctrl + Shift + Z** also redoes. |
 | **Ctrl + X** or **Ctrl + W** | Close the active dialog. |
@@ -26,6 +29,7 @@ On a Mac, read **Cmd** for **Ctrl** below: **Cmd + F** finds a title. The app's 
 | **Del** with nothing selected | Clear that whole playlist or wishlist, after asking. The same when every title is selected. |
 | **Ctrl + Shift + Del** | Clear the focused playlist or wishlist, after asking, wherever the cursor is. |
 | **Ctrl + Shift + E** | The focused wishlist gets the whole area and the others fold to tabs; pressed again, all open. |
+| **Ctrl + Shift + N** | Your notes: opens the 📝 notes sheet with the keyboard in it, goes into a sheet that is already open, and from inside the sheet closes it. In the sheet **Ctrl + B** / **Ctrl + I** set bold / italic and **Esc** leaves it. |
 | **Ctrl + M** | Mark or unmark the selected titles (orange row), for example as titles to swap later. **Ctrl + 1** does the same while the cartwall is hidden. |
 | **Alt + S** | Swap the two selected titles of the same dance in the Party panel. |
 | **Alt + End** | Send the selected titles to the end of the list, like the context menu's entry. |
@@ -36,6 +40,7 @@ On a Mac, read **Cmd** for **Ctrl** below: **Cmd + F** finds a title. The app's 
 | **Ctrl + E** | Show the selected title in Explorer. |
 | **Ctrl + T** | Edit the tags of the selected titles. |
 | **Ctrl + Shift + C** | Copy the file path of the selected title. |
+| **Ctrl + L** in the 📚 library | 📝 Show the lyrics of the selected title, like the context menu's entry. |
 | **T** on the 🖥 presenter | Switch between the titles and the timetable page. |
 | **Esc** on the 🖥 presenter | Close the presenter screen. |
 | **F12** / **Ctrl + Alt + S** | Open ⚙ Settings, also under ❔ at the end of the toolbar. |

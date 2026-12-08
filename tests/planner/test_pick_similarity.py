@@ -18,9 +18,11 @@ from unittest import mock
 
 import numpy as np
 
-from dancesport_planner import MusicEntry, MusicLibrary, PlaylistSuggester
 from planner.generate import suggester as suggester_mod
+from planner.generate.suggester import PlaylistSuggester
+from planner.models import MusicEntry
 from planner.music.analysis import AudioFeatures
+from planner.music.library import MusicLibrary
 
 ANCHOR_A = object()
 ANCHOR_B = object()

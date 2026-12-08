@@ -36,7 +36,7 @@ def last_played_year(lib, entry) -> int | None:
     """Newest 4-digit year found in the paths of the playlists this entry
     appears in — a rough 'last played' date. None when nothing is dateable.
 
-    A scanned library has this on the entry already (`_apply_popularity`); the
+    A scanned library has this on the entry already (`apply_popularity`); the
     walk is only for entries that never went through it."""
     cached = getattr(entry, "last_played", None)
     if cached:

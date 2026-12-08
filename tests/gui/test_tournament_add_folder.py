@@ -17,14 +17,16 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_tree_add_folder_"))
 
-from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
+from PySide6.QtWidgets import QApplication, QFileDialog
 
+from gui import tournament_edit as te
 from gui import tournament_tree as gt
 from planner.store import JsonStore
+from shared import ask
 from tests.qt_test_support import reap_widget
 
-_app = QApplication.instance() or QApplication(sys.argv)
-_CAPTION = "📂  Add a folder of playlists…"
+app = QApplication.instance() or QApplication(sys.argv)
+CAPTION = "📂  Add a folder of playlists…"
 
 
 class AddFolderTest(unittest.TestCase):
@@ -33,9 +35,9 @@ class AddFolderTest(unittest.TestCase):
         self.dir = Path(tempfile.mkdtemp(prefix="dp_tree_add_folder_"))
         self.pane = gt.TournamentTree(JsonStore.at(self.dir / "t.json"))
         self.addCleanup(reap_widget, self.pane)
-        self.pane._nodes.append({"name": "Saison 2026", "children": []})
+        self.pane.nodes.append({"name": "Saison 2026", "children": []})
         self.pane._rebuild()
-        self.pane._tree.setCurrentItem(self.pane._tree.topLevelItem(0))
+        self.pane.tree.setCurrentItem(self.pane.tree.topLevelItem(0))
         self.weekend = self.dir / "DanceComp"
         (self.weekend / "Samstag").mkdir(parents=True)
         for f in (self.weekend / "Freitag T1.m3u",
@@ -52,24 +54,24 @@ class AddFolderTest(unittest.TestCase):
                 offered.extend(a.text() for a in self.actions())
                 return next((a for a in self.actions() if a.text() == caption), None)
 
-        tree = self.pane._tree
+        tree = self.pane.tree
         pos = tree.visualItemRect(tree.topLevelItem(0)).center()
-        with mock.patch.object(gt, "QMenu", _Menu), \
+        with mock.patch.object(te, "QMenu", _Menu), \
                 mock.patch.object(QFileDialog, "getExistingDirectory",
                                   return_value=str(folder)), \
-                mock.patch.object(QMessageBox, "information"):
+                mock.patch.object(ask, "inform"):
             self.pane._on_context_menu(pos)
         return offered
 
     def test_it_sits_beside_add_playlists(self):
         offered = self.choose("", "")
-        self.assertIn(_CAPTION, offered)
-        self.assertEqual(offered.index(_CAPTION),
+        self.assertIn(CAPTION, offered)
+        self.assertEqual(offered.index(CAPTION),
                          offered.index("＋  Add playlists…") + 1)
 
     def test_the_folder_arrives_as_its_branch_in_the_picked_folder(self):
-        self.choose(_CAPTION, self.weekend)
-        self.assertEqual(self.pane._nodes[0]["children"], [
+        self.choose(CAPTION, self.weekend)
+        self.assertEqual(self.pane.nodes[0]["children"], [
             {"name": "DanceComp", "children": [
                 {"name": "Samstag", "children": [
                     {"name": "T2", "m3u": str(self.weekend / "Samstag" / "T2.m3u")}]},
@@ -78,14 +80,14 @@ class AddFolderTest(unittest.TestCase):
              "source": str(self.weekend)}])
 
     def test_cancelling_the_dialog_files_nothing(self):
-        self.choose(_CAPTION, "")
-        self.assertEqual(self.pane._nodes[0]["children"], [])
+        self.choose(CAPTION, "")
+        self.assertEqual(self.pane.nodes[0]["children"], [])
 
     def test_a_folder_without_playlists_files_nothing(self):
         empty = self.dir / "leer"
         empty.mkdir()
-        self.choose(_CAPTION, empty)
-        self.assertEqual(self.pane._nodes[0]["children"], [])
+        self.choose(CAPTION, empty)
+        self.assertEqual(self.pane.nodes[0]["children"], [])
 
 
 if __name__ == "__main__":

@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""A10: production code imports the planner module that owns a name, not the
-`dancesport_planner` facade.
+"""A10: code imports the planner module that owns a name, never
+`dancesport_planner`.
 
 Run:  py -m unittest tests.app.test_facade_imports -v
 
-The facade re-exports every public planner name so the command line and old
-call sites keep working. Production modules that went through it hid where a
-name lives, and `planner/music/embeddings.py` imported its own package's facade. The
-facade stays for the CLI and the tests; nothing under planner/, gui/, player/
-or tools/, nor the GUI launcher, may import it.
+The file re-exported every public planner name so old call sites kept working.
+Modules that went through it hid where a name lives, and
+`planner/music/embeddings.py` imported its own package's facade. Production
+left it first; the tests followed, and the re-exports went. It is now only the
+command line's launcher, so nothing imports it: not planner/, gui/, player/,
+shared/, tools/ or tests/, nor the GUI launcher.
 
 Importing the facade also re-wrapped a cp1252 console as UTF-8, and the GUI
 logs emoji to stdout. The launcher now does that itself, which the second test
@@ -24,7 +25,7 @@ import unittest
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-PACKAGES = ("planner", "gui", "player", "shared", "tools")
+PACKAGES = ("planner", "gui", "player", "shared", "tools", "tests")
 
 
 def facadeImports(path: Path) -> list[int]:
@@ -41,7 +42,7 @@ def facadeImports(path: Path) -> list[int]:
 
 class FacadeImportTest(unittest.TestCase):
 
-    def test_no_production_module_imports_the_facade(self):
+    def test_nothing_imports_the_command_line_launcher(self):
         files = [REPO / "dancesport_gui.py"]
         for pkg in PACKAGES:
             files += sorted((REPO / pkg).rglob("*.py"))

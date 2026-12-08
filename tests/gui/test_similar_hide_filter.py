@@ -26,7 +26,7 @@ from gui.dialogs.similar_dialog import SimilarTracksDialog
 from planner.models import MusicEntry
 from tests.qt_test_support import reap_widget
 
-_app = QApplication.instance() or QApplication(sys.argv)
+app = QApplication.instance() or QApplication(sys.argv)
 
 
 def _entry(title: str) -> MusicEntry:
@@ -34,8 +34,8 @@ def _entry(title: str) -> MusicEntry:
                       title=title, dance="LW", bpm=29)
 
 
-_SOURCE = _entry("source")
-_RANKED = [(0.9, _entry("gamma")), (0.8, _entry("zeta"))]
+SOURCE = _entry("source")
+RANKED = [(0.9, _entry("gamma")), (0.8, _entry("zeta"))]
 
 
 def _hide_gamma(results):
@@ -46,25 +46,25 @@ class SimilarHideFilterTest(unittest.TestCase):
 
     def _open(self, hide_fn):
         lib = mock.Mock()
-        lib.similar_tracks.return_value = list(_RANKED)
+        lib.similar_tracks.return_value = list(RANKED)
         with mock.patch.object(SimilarTracksDialog, "_sound_alike",
-                               lambda _self: lambda *a, **k: list(_RANKED)):
-            dlg = SimilarTracksDialog(_SOURCE, [(0.8, _entry("zeta"))], lib=lib,
+                               lambda _self: lambda *a, **k: list(RANKED)):
+            dlg = SimilarTracksDialog(SOURCE, [(0.8, _entry("zeta"))], lib=lib,
                                       cache=mock.Mock(), hide_fn=hide_fn)
         self.addCleanup(reap_widget, dlg)
         return dlg
 
     def _shown(self, dlg):
-        return [e.title for e in dlg._row_entries]
+        return [e.title for e in dlg.row_entries]
 
     def test_the_default_ranking_keeps_them_hidden(self):
         dlg = self._open(_hide_gamma)
-        self.assertEqual(dlg._method_combo.currentData(), "combined")
+        self.assertEqual(dlg.method_combo.currentData(), "combined")
         self.assertEqual(self._shown(dlg), ["zeta"])
 
     def test_another_method_keeps_them_hidden(self):
         dlg = self._open(_hide_gamma)
-        combo = dlg._method_combo
+        combo = dlg.method_combo
         combo.setCurrentIndex(combo.findData("gaussian_kl"))
         self.assertEqual(self._shown(dlg), ["zeta"])
 

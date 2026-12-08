@@ -23,6 +23,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from tools.dev.process_tree import kill_tree
+
 ROOT = Path(__file__).resolve().parents[2]
 WORKERS = min(8, os.cpu_count() or 1)
 BATCH = 4
@@ -56,18 +58,18 @@ def child_env() -> dict[str, str]:
 
 
 def run_batch(batch: list[str]) -> tuple[int, str]:
-    try:
-        proc = subprocess.run([sys.executable, "-m", "unittest", "-q", *batch],
-                              cwd=ROOT, env=child_env(),
-                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                              encoding="utf-8", errors="replace",
-                              timeout=BATCH_TIMEOUT)
-    except subprocess.TimeoutExpired as exc:
-        partial = exc.output
-        if isinstance(partial, bytes):
-            partial = partial.decode("utf-8", errors="replace")
-        return HUNG, f"{partial or ''}\n⏱ timed out after {BATCH_TIMEOUT} s: {' '.join(batch)}\n"
-    return proc.returncode, proc.stdout or ""
+    with subprocess.Popen([sys.executable, "-m", "unittest", "-q", *batch],
+                          cwd=ROOT, env=child_env(),
+                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                          encoding="utf-8", errors="replace",
+                          start_new_session=sys.platform != "win32") as proc:
+        try:
+            output, _ = proc.communicate(timeout=BATCH_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            kill_tree(proc)
+            partial, _ = proc.communicate()
+            return HUNG, f"{partial or ''}\n⏱ timed out after {BATCH_TIMEOUT} s: {' '.join(batch)}\n"
+    return proc.returncode, output or ""
 
 
 def tests_ran(output: str) -> int:

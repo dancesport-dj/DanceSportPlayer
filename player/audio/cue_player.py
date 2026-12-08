@@ -32,13 +32,13 @@ class CuePlayer(QObject):
     def __init__(self, parent=None):
         super().__init__(parent)
         quiet_ffmpeg_log()
-        self._player = QMediaPlayer(self)
-        self._out = QAudioOutput(self)
-        self._player.setAudioOutput(self._out)
-        prime_disconnect_notify(self._player, self._out)
-        self._route = PairRoute(self._player, self._out, self)
-        self._player.mediaStatusChanged.connect(self._on_status)
-        self._player.errorOccurred.connect(self._on_error)
+        self.player = QMediaPlayer(self)
+        self.out = QAudioOutput(self)
+        self.player.setAudioOutput(self.out)
+        prime_disconnect_notify(self.player, self.out)
+        self.route = PairRoute(self.player, self.out, self)
+        self.player.mediaStatusChanged.connect(self._on_status)
+        self.player.errorOccurred.connect(self._on_error)
         self._path: Path | None = None
         # Its own mini player (a PreviewOverlay), set by the window.
         self.view: PreviewOverlay | None = None
@@ -50,22 +50,22 @@ class CuePlayer(QObject):
 
     @property
     def media_player(self) -> QMediaPlayer:
-        return self._player
+        return self.player
 
     @property
     def audio_output(self) -> QAudioOutput:
-        return self._out
+        return self.out
 
     def play(self, path: Path, device, pair: int = 0) -> None:
         """Play `path` on `device` (a QAudioDevice), or on its channel pair
         `pair` (player.audio.pair_route), from the top."""
-        if (pair or self._route.pair
-                or device_id(self._out.device()) != device_id(device)):
+        if (pair or self.route.pair
+                or device_id(self.out.device()) != device_id(device)):
             # only on a change: it re-opens the card
-            self._route.set_device(device, pair)
+            self.route.set_device(device, pair)
         self._path = Path(path)
-        self._player.setSource(QUrl.fromLocalFile(str(path)))
-        self._player.play()
+        self.player.setSource(QUrl.fromLocalFile(str(path)))
+        self.player.play()
         log.info("🎧 Pre-listen\n"
                  "title: %s\n"
                  "output: %s\n"
@@ -74,23 +74,23 @@ class CuePlayer(QObject):
 
     def set_eq(self, bands) -> None:
         """🎚 The pre-listen output's EQ (see PairRoute.set_eq)."""
-        self._route.set_eq(bands)
+        self.route.set_eq(bands)
 
     def seek(self, delta_ms: int) -> None:
         """Ctrl+←/→: move by delta_ms, kept inside the title."""
-        dur = self._player.duration()
-        pos = max(0, self._player.position() + delta_ms)
+        dur = self.player.duration()
+        pos = max(0, self.player.position() + delta_ms)
         if dur > 0:
             pos = min(pos, dur)
-        self._player.setPosition(pos)
+        self.player.setPosition(pos)
 
     def stop(self) -> None:
         if self._path is None:
             return
         self._path = None
-        self._player.stop()
+        self.player.stop()
         # Let go of the file and of the card: nothing is left open on it.
-        self._player.setSource(QUrl())
+        self.player.setSource(QUrl())
         self.stopped.emit()
 
     def _on_status(self, status):

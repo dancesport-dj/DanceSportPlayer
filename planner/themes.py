@@ -37,26 +37,75 @@ def load_user_themes() -> tuple[dict[str, dict], dict[str, list[str]]]:
         "track_themes": { "songfilename stem": ["Hochzeit", "90er"] }
       }
     Returns (custom_themes, track_themes) with track stems lower-cased.
+
+    The store answers for the file; this answers for its shape — it is meant
+    to be hand-edited, so anything can be in there. A broken part or theme is
+    left out on its own; the rest still counts.
     """
-    custom: dict[str, dict] = {}
-    track: dict[str, list[str]] = {}
     data = USER_THEMES.read({})
-    try:
-        # The store answers for the file; this answers for its shape — it is
-        # meant to be hand-edited, so anything can be in there.
-        custom = data.get('custom_themes', {}) or {}
-        if not isinstance(custom, dict):
-            raise TypeError("custom_themes is not an object")
-        for stem, names in (data.get('track_themes', {}) or {}).items():
-            if isinstance(names, str):
-                names = [names]     # list("abc") would split it into letters
-            track[stem.lower()] = list(names)
-    except Exception as exc:
-        custom = {}
-        log.warning("⚠️ Malformed themes file\n"
-                    "error: %s\n"
-                    "instead: using built-in themes only", exc)
-    return custom, track
+    if not isinstance(data, dict):
+        _warn_malformed("themes file", "not an object")
+        return {}, {}
+    return _custom_themes(data.get('custom_themes') or {}), \
+        _track_themes(data.get('track_themes') or {})
+
+
+def _custom_themes(raw) -> dict[str, dict]:
+    if not isinstance(raw, dict):
+        _warn_malformed("custom_themes", "not an object")
+        return {}
+    custom: dict[str, dict] = {}
+    for name, spec in raw.items():
+        problem = _spec_problem(spec)
+        if problem:
+            _warn_malformed(f"theme {name!r}", problem)
+        else:
+            custom[name] = spec
+    return custom
+
+
+def _spec_problem(spec) -> str:
+    """Why a theme spec would break the theme combo or Generate, or ""."""
+    if not isinstance(spec, dict):
+        return "not an object"
+    if not isinstance(spec.get('label', ''), str):
+        return "label is not text"
+    years = spec.get('year_range')
+    if years is not None and not (
+            isinstance(years, (list, tuple)) and len(years) == 2
+            and all(_is_number(y) for y in years)):
+        return "year_range is not two years"
+    dances = spec.get('dances')
+    if dances is not None and not (
+            isinstance(dances, list) and all(isinstance(d, str) for d in dances)):
+        return "dances is not a list of dance codes"
+    if not _is_number(spec.get('min_pop', 0)):
+        return "min_pop is not a number"
+    return ""
+
+
+def _is_number(value) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _track_themes(raw) -> dict[str, list[str]]:
+    if not isinstance(raw, dict):
+        _warn_malformed("track_themes", "not an object")
+        return {}
+    track: dict[str, list[str]] = {}
+    for stem, names in raw.items():
+        if isinstance(names, str):
+            names = [names]     # list("abc") would split it into letters
+        if isinstance(names, list):
+            track[stem.lower()] = [n for n in names if isinstance(n, str)]
+    return track
+
+
+def _warn_malformed(part: str, problem: str) -> None:
+    log.warning("⚠️ Malformed themes file\n"
+                "part: %s\n"
+                "error: %s\n"
+                "instead: left out", part, problem)
 
 
 def all_themes() -> dict[str, dict]:

@@ -1,9 +1,12 @@
 """tools.dev.mutation: which tests a module gets, and how a session is counted."""
+import io
 import os
 import shlex
 import tempfile
+import threading
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from cosmic_ray import work_item
 from cosmic_ray.work_db import WorkDB, use_db
@@ -101,6 +104,37 @@ class AnnotationTest(unittest.TestCase):
         self.assertEqual(results, {"arg": WorkerOutcome.SKIPPED, "ret": WorkerOutcome.SKIPPED,
                                    "var": WorkerOutcome.SKIPPED})
         self.assertEqual(pending, ["code"])
+
+
+class _DeadWorker:
+    """A worker process that died at start: its stdout is at its end."""
+
+    def __init__(self, *args, **kwargs):
+        self.stdin = io.StringIO()
+        self.stdout = io.StringIO("")
+
+    def wait(self):
+        return 1
+
+
+class DeadWorkerTest(unittest.TestCase):
+    """Review 12-07 F74: a worker that died sent "", json.loads raised in the
+    feeder thread, and the main loop waited for its result forever."""
+
+    def test_a_dead_worker_ends_the_run_with_its_job_marked_abnormal(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with use_db(os.path.join(tmp, "s.sqlite"), WorkDB.Mode.create) as db:
+                db.add_work_item(WorkItem.single("one", MutationSpec(
+                    Path("m.py"), "core/NumberReplacer", 0, (1, 0), (1, 1))))
+                with mock.patch.object(mu.subprocess, "Popen", _DeadWorker):
+                    run = threading.Thread(target=mu.run_mutants,
+                                           args=(db, [Path(tmp)], "pytest", 10.0), daemon=True)
+                    run.start()
+                    run.join(10)
+                self.assertFalse(run.is_alive())
+                results = {item.job_id: result.worker_outcome
+                           for item, result in db.completed_work_items}
+        self.assertEqual(results, {"one": WorkerOutcome.ABNORMAL})
 
 
 if __name__ == "__main__":

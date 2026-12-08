@@ -35,7 +35,10 @@ class _StemCache:
         row = self.rows.get(path.stem)
         return dict(row) if row else None
 
-    def put(self, path, data):
+    def is_outdated(self, path):
+        return False
+
+    def put(self, path, data, raw=None):
         self.rows[path.stem] = dict(data)
 
 
@@ -47,11 +50,13 @@ class FolderDanceCacheTest(unittest.TestCase):
 
     def setUp(self):
         self.cache = _StemCache()
-        for target, value in (("get_raw_genre_tag", None),
-                              ("get_comment_tag", None),
-                              ("get_title_artist_tags", (None, None, "")),
-                              ("read_duration", 180)):
-            patch = mock.patch(f"planner.music.library.{target}", return_value=value)
+        # The paths do not exist: a real read would be a FailedRead, never cached.
+        for target, value in (("library.read_tags_once", (None, 0)),
+                              ("raw_tags.get_raw_genre_tag", None),
+                              ("raw_tags.comment_frames", []),
+                              ("raw_tags.get_title_artist_tags", (None, None, "")),
+                              ("library_scan.read_duration", 180)):
+            patch = mock.patch(f"planner.music.{target}", return_value=value)
             patch.start()
             self.addCleanup(patch.stop)
 
@@ -90,7 +95,7 @@ class FolderDanceCacheTest(unittest.TestCase):
         self.assertIsNone(self.cache.rows["Some Title"]["other_genre"])
 
     def test_a_genre_tag_still_wins_over_the_folder(self):
-        with mock.patch("planner.music.library.get_raw_genre_tag",
+        with mock.patch("planner.music.raw_tags.get_raw_genre_tag",
                         return_value="SL"):
             self.social("Forro")
         self.assertEqual(self.social("Forro").other_genre, "Salsa")
@@ -107,7 +112,7 @@ class OldRowsTest(unittest.TestCase):
     def setUp(self):
         folder = Path(tempfile.mkdtemp(prefix="dp_folder_dance_"))
         use_scratch_db(self, folder / "scratch.db")
-        self.conn = db._db()
+        self.conn = db.db()
         self.conn.execute("DELETE FROM app_meta WHERE key = 'path_meta_dropped'")
         for ckey, dance, other in (
                 ("fp1::Some Title", "RB", None),        # a folder's, or a tag's
@@ -125,18 +130,18 @@ class OldRowsTest(unittest.TestCase):
         return sorted(c for (c,) in self.conn.execute("SELECT ckey FROM scan_meta"))
 
     def test_only_rows_the_folder_may_have_filled_are_dropped(self):
-        db._drop_path_derived_meta(self.conn)
+        db.drop_path_derived_meta(self.conn)
         self.assertEqual(self.kept(), ["fp2::Artist - Title RB 25",
                                        "fp4::Forro de Rua", "fp5::Some Title"])
 
     def test_it_runs_once(self):
-        db._drop_path_derived_meta(self.conn)
+        db.drop_path_derived_meta(self.conn)
         self.put("fp6::Another Title", "SA", None)
-        db._drop_path_derived_meta(self.conn)
+        db.drop_path_derived_meta(self.conn)
         self.assertIn("fp6::Another Title", self.kept())
 
     def test_the_detection_version_does_not_clear_the_whole_library(self):
-        self.assertEqual(db._DANCE_DETECT_VERSION, 12)
+        self.assertEqual(db.DANCE_DETECT_VERSION, 12)
 
 
 if __name__ == "__main__":

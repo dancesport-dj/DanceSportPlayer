@@ -73,7 +73,7 @@ class PrintDroppedFilesTest(unittest.TestCase):
     def test_a_dropped_playlist_and_a_loose_file_print(self):
         tracks = {"Echo": _entry("Echo"), "Foxtrot": _entry("Foxtrot")}
         win = SimpleNamespace(
-            _library=SimpleNamespace(lib=object(), cache=object()),
+            library=SimpleNamespace(lib=object(), cache=object()),
             _external_entry=lambda p: tracks.get(Path(p).stem),
             _m3u_track_paths=lambda p: [Path("Echo.mp3")])
         decks = PrintMixin._dropped_print_decks(
@@ -91,16 +91,16 @@ class SerializeBackupsTest(unittest.TestCase):
     @staticmethod
     def _state(*rows):
         table = SimpleNamespace(
-            _row_meta=RunningOrder(rows),
-            _player_list=False,
-            _dynamic=False,
-            _dynamic_dances=[],
-            _dynamic_capacity=[],
-            _use_timbre=False,
-            _marked_paths=set(),
-            _pinned_paths=set(),
-            _round_ctx={},
-            _round_skip_dances={},
+            row_meta=RunningOrder(rows),
+            player_list=False,
+            dynamic=False,
+            dynamic_dances=[],
+            dynamic_capacity=[],
+            use_timbre=False,
+            marked_paths=set(),
+            pinned_paths=set(),
+            round_ctx={},
+            round_skip_dances={},
         )
         win = SimpleNamespace(_deck_meta=lambda t: {
             "mode": "Favorites", "ui_mode": "Favorites", "style": "Standard",

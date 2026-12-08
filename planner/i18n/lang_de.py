@@ -67,6 +67,7 @@ CATALOG = {
         "Ausblenden → in der Spieldauer",
     "fade-out → after the length": "Ausblenden → nach der Spieldauer",
     "Fade-out:": "Ausblenden:",
+    "Own colour": "Eigene Farbe",
     "Own fade-out": "Eigenes Ausblenden",
     "Play length:": "Spieldauer:",
     "Start after:": "Start nach:",
@@ -112,6 +113,8 @@ CATALOG = {
     "Library loaded — %s MP3 files, %s favorites songs, %s audio cached.":
         "Bibliothek geladen — %s MP3-Dateien, %s Favoriten-Titel, "
         "%s im Audio-Cache.",
+    "📁 This folder is not there — no playlist history is learned.":
+        "📁 Diesen Ordner gibt es nicht — es wird kein Playlist-Verlauf gelernt.",
     "— Indexes (analyzed / total) —":
         "— Indizes (analysiert / gesamt) —",
     "🔗 Fingerprints: %s": "🔗 Fingerabdrücke: %s",
@@ -122,6 +125,8 @@ CATALOG = {
         "🎙️ Demucs-Gesang: %s gemessen",
     "🌐 Global index: %s files, %s analyzed":
         "🌐 Globaler Index: %s Dateien, %s analysiert",
+    "🌐 The repository changed while it loaded — please try again.":
+        "🌐 Das Repository hat sich beim Laden geändert — bitte noch einmal versuchen.",
     "🌐 Global index: %s files built "
     "(loads on first global search)":
         "🌐 Globaler Index: %s Dateien gebaut "
@@ -198,6 +203,10 @@ CATALOG = {
         "🧱  Suche nach ffmpeg und den KI-Backends…",
     "🧱  Checking what this machine can build…":
         "🧱  Prüfen, was dieser Rechner bauen kann…",
+    "🔬  Checking that audio can be decoded…":
+        "🔬  Prüfen, ob sich Audio dekodieren lässt…",
+    "🎵  Measuring the tempo…":
+        "🎵  Tempo wird gemessen…",
     "librosa is not installed, so tempo and timbre cannot be "
     "measured and similar-track search stays unavailable.\n\n"
     "Install it, then restart the app:\n"
@@ -232,6 +241,20 @@ CATALOG = {
     "Build all caches — librosa: analyzing %s files…":
         "Alle Caches aufbauen — librosa: %s Dateien werden analysiert…",
     "Build all caches — %s…": "Alle Caches aufbauen — %s…",
+    "Build all caches — step %s of %s: %s…": "Alle Caches aufbauen — Schritt %s von %s: %s…",
+    "🔁 Endless repeat: plays over and over until tapped again or ⏹": "🔁 Endlos wiederholen: spielt immer wieder, bis erneut angetippt oder ⏹",
+    "🔁 Own crossover: %s s": "🔁 Eigene Überblendung: %s s",
+    "🎶 Background: steps aside while a title plays, back in the pauses": "🎶 Hintergrund: tritt zurück, solange ein Titel läuft, und kommt in den Pausen wieder",
+    "↓ Pulls the main music down while it plays": "↓ Senkt die Hauptmusik ab, solange es läuft",
+    "↓ Pulls the other pads down while it plays": "↓ Senkt die anderen Pads ab, solange es läuft",
+    "🅂 Stops the other pads when it starts": "🅂 Stoppt beim Start die anderen Pads",
+    "🔇 Starts where the music does and ends where it stops": "🔇 Beginnt, wo die Musik einsetzt, und endet, wo sie aufhört",
+    "🔉 Plays at %d %% of its level": "🔉 Spielt mit %d %% seiner Lautstärke",
+    "⏱ Own fade-out: hard cut": "⏱ Eigenes Ausblenden: harter Schnitt",
+    "⏱ Own fade-out: %s s": "⏱ Eigenes Ausblenden: %s s",
+    "🎶 Only background pads can join the queue.\nTick 🎶 Background in the pad's settings first.":
+        "🎶 Nur Hintergrund-Pads können in die Warteschlange.\nSetz zuerst in den Einstellungen des Pads den Haken bei 🎶 Hintergrund.",
+    "🔎 Checking what is already built…": "🔎 Prüfe, was schon aufgebaut ist…",
     "Build all caches — %s embeddings…":
         "Alle Caches aufbauen — %s-Embeddings…",
     "mostly: %s": "meist: %s",
@@ -460,6 +483,9 @@ CATALOG = {
     "Previous page": "Vorherige Seite",
     "Keep all": "Alle behalten",
     "Keep both": "Beide behalten",
+    "Replace all": "Alle ersetzen",
+    "Keep it": "Behalten",
+    "🔈 Music volume": "🔈 Musiklautstärke",
     "Keep existing": "Vorhandenen behalten",
     "No key": "Keine Taste",
     "Print / Export": "Drucken / Exportieren",
@@ -503,6 +529,7 @@ CATALOG = {
     "Filter by the instrumental tag": "Nach Instrumental-Kennzeichen filtern",
     "Short dance names  (LW, SB)": "Kurze Tanznamen  (LW, SB)",
     "Date only (no hour)": "Nur Datum (ohne Uhrzeit)",
+    "🔢  Numbers (place in the list)": "🔢  Nummern (Platz in der Liste)",
     "Auto re-roll round on strategy change":
         "Runde bei Strategiewechsel neu würfeln",
     "Re-analyze tracks that already have highlights":
@@ -670,8 +697,12 @@ CATALOG = {
     "⌨  Keyboard shortcuts  (F1)": "⌨  Tastenkürzel  (F1)",
     "⛶  Fullscreen  (F11)": "⛶  Vollbild  (F11)",
     "⛶  Exit Fullscreen  (F11)": "⛶  Vollbild beenden  (F11)",
-    "⛶  Fullscreen clock: only the time (20:45:12), no date":
-        "⛶  Uhr im Vollbild: nur die Uhrzeit (20:45:12), ohne Datum",
+    "⛶  Fullscreen clock:":
+        "⛶  Uhr im Vollbild:",
+    "Date and time (Sat, 10.10.2026 20:45:12)":
+        "Datum und Uhrzeit (Sa, 10.10.2026 20:45:12)",
+    "Only the time (20:45:12)":
+        "Nur die Uhrzeit (20:45:12)",
     "Shortcuts (F1), manual and about this app":
         "Tastenkürzel (F1), Handbuch und Über diese App",
     "📖  Manual": "📖  Handbuch",
@@ -692,6 +723,7 @@ CATALOG = {
     "AI-generated, non-commercial use": "KI-generiert, nur nicht-kommerzielle Nutzung",
     "Model": "Modell",
     "Libraries": "Bibliotheken",
+    "Word lists: %s": "Wortlisten: %s",
     "all licences": "alle Lizenzen",
     "Which library should this index cover?":
         "Welche Bibliothek soll dieser Index abdecken?",
@@ -706,6 +738,8 @@ CATALOG = {
     "Library: loading…": "Bibliothek: wird geladen…",
     "Generating playlist…": "Wiedergabeliste wird erzeugt…",
     "Matching against your library…": "Abgleich mit deiner Bibliothek…",
+    "Dance music for kids from the last 18 months": "Tanzmusik für Kinder aus den letzten 18 Monaten",
+    "🤖  The model is thinking": "🤖  Das Modell denkt nach",
     "Asking the model…": "Modell wird gefragt…",
     "Asking the model for a playlist…": "Modell wird nach einer Wiedergabeliste gefragt…",
     "Fetching the model list…": "Modellliste wird geholt…",
@@ -762,6 +796,8 @@ CATALOG = {
     "No reference playlist yet.": "Noch keine Referenz-Wiedergabeliste.",
     "No auto-advance pause is running to extend.":
         "Es läuft keine Auto-Weiter-Pause, die verlängert werden könnte.",
+    "The cartwall's page, cursor and volume keys are on the ⌨  Desk keys tab.":
+        "Die Seiten-, Cursor- und Lautstärke-Tasten der Cartwall stehen im Tab ⌨  Pult-Tasten.",
     "This wall has no pads yet.": "Diese Cartwall hat noch keine Pads.",
     "Your wishlist is empty — add tracks to a wishlist first.":
         "Die Wunschliste ist leer — bitte zuerst Titel aufnehmen.",
@@ -1030,7 +1066,8 @@ CATALOG = {
     "📅  New tournament day…": "📅  Neuer Turniertag…",
     "✏️  Rename tab…": "✏️  Reiter umbenennen…",
     "✏️  Edit highlights": "✏️  Highlights bearbeiten",
-    "✏  Editing — pads do not play": "✏  Bearbeiten — Pads spielen nicht",
+    "✏  Editing — pads do not play. Ctrl+click picks several, right-click ⚙ Settings… sets them together.":
+        "✏  Bearbeiten — Pads spielen nicht. Strg+Klick wählt mehrere, Rechtsklick ⚙ Einstellungen… stellt sie gemeinsam ein.",
     "✕  Close tournament day": "✕  Turniertag schließen",
     "✦  Only never played": "✦  Nur nie gespielte",
     "✦ Never played": "✦ Nie gespielt",
@@ -1073,6 +1110,7 @@ CATALOG = {
     "🆕 Last 90 days": "🆕 Letzte 90 Tage",
     "🆕 Last 12 months": "🆕 Letzte 12 Monate",
     "🆕 Last 18 months": "🆕 Letzte 18 Monate",
+    '🆕 Last 24 months': '🆕 Letzte 24 Monate',
     "🆕 Unplanned": "🆕 Ungeplant",
     "📅  Only not since 1 y": "📅  Nur seit 1 J. nicht gespielt",
     "📅 Not since 1 y": "📅 Seit 1 J. nicht",
@@ -1210,7 +1248,7 @@ CATALOG = {
     "Full headers": "Alle Überschriften",
     "Split 50:50": "50:50 teilen",
     "Click picks the header view, the mouse wheel steps through them.": "Klick wählt die Überschriften-Ansicht, das Mausrad schaltet sie durch.",
-    "🧹  Clear all": "🧹  Leeren",
+    "🧹  Clear": "🧹  Leeren",
     "🧹  Clear all playlists": "🧹  Alle Wiedergabelisten leeren",
     "🧹  Empty this playlist": "🧹  Diese Wiedergabeliste leeren",
     "🧹  Clean up database…": "🧹  Datenbank aufräumen…",
@@ -1376,12 +1414,34 @@ CATALOG = {
         "Das Mausrad schaltet sie durch, ein Rechtsklick einen Schritt zurück.\n"
         "Aus blendet ihn ganz aus, auch bei mehreren Decks.\n"
         "Doppelklick auf einen Deck-/Wunschlistentitel benennt ihn um.",
-    "Export every non-empty playlist deck to its own .m3u in the\n"
-    "playlist folder at once (wishlists are not included).\n"
-    "Each file is named after its deck title.":
-        "Jedes nicht leere Wiedergabelisten-Deck auf einmal als eigene .m3u in den\n"
-        "Wiedergabelisten-Ordner exportieren (Wunschlisten sind nicht dabei).\n"
-        "Jede Datei wird nach ihrem Decktitel benannt.",
+    "Export the playlist decks, the party list and the wishlists,\n"
+    "each to its own .m3u named after it. Asks first which ones,\n"
+    "and where: the playlist folder or a folder of your own.":
+        "Die Wiedergabelisten-Decks, die Partyliste und die Wunschlisten\n"
+        "jeweils als eigene .m3u mit ihrem Namen exportieren. Fragt vorher, welche\n"
+        "und wohin: in den Wiedergabelisten-Ordner oder einen eigenen Ordner.",
+    "💾 Save all playlists": "💾 Alle Wiedergabelisten speichern",
+    "What should be saved?": "Was soll gespeichert werden?",
+    "Where?": "Wohin?",
+    "The playlist folder: %s": "In den Wiedergabelisten-Ordner: %s",
+    "A folder of your own:": "In einen eigenen Ordner:",
+    "📂  Choose…": "📂  Auswählen…",
+    "💾  Save": "💾  Speichern",
+    "Put the notes back into the main window.\n"
+    "They return to the edge they were last docked at.":
+        "Die Notizen zurück in das Hauptfenster holen.\n"
+        "Sie kehren an den Rand zurück, an dem sie zuletzt angedockt waren.",
+    "Import notes from a Markdown or text file, at the cursor.\n"
+    "Dropping the file onto the sheet does the same.":
+        "Notizen aus einer Markdown- oder Textdatei an der Schreibmarke einfügen.\n"
+        "Oder die Datei einfach auf das Blatt ziehen.",
+    "Export the notes as a Markdown file (Ctrl+S).": "Die Notizen als Markdown-Datei exportieren (Strg+S).",
+    "Empty the whole sheet, no selection needed.\nCtrl+Z brings the notes back.":
+        "Das ganze Blatt leeren, ohne etwas zu markieren.\nStrg+Z holt die Notizen zurück.",
+    "Import notes": "Notizen importieren",
+    "Export notes": "Notizen exportieren",
+    "Notes (*.md *.markdown *.txt);;All files (*)": "Notizen (*.md *.markdown *.txt);;Alle Dateien (*)",
+    "Could not read file:\n%s": "Datei konnte nicht gelesen werden:\n%s",
     "Export playlists as a self-contained venue bundle — asks first\n"
     "what to take: open decks, the 📅 tournament day, the party list,\n"
     "⭐ wishlists or saved .m3u files, in any combination.\n"
@@ -2016,14 +2076,14 @@ CATALOG = {
     "Once per start, the app asks GitHub (api.github.com) for the latest\n"
     "release. The request carries nothing about you or your music; GitHub\n"
     "sees the IP address it comes from. A newer version is announced once,\n"
-    "with a link to its download page. Nothing is downloaded or installed.\n"
+    "with a link to its download page. Nothing is downloaded or installed unless you ask.\n"
     "\n"
     "You can change this at any time under ⚙ Settings → ⚙ General.":
         "Einmal pro Start fragt die App bei GitHub (api.github.com) nach dem\n"
         "neuesten Release. Die Anfrage enthält nichts über dich oder deine Musik;\n"
         "GitHub sieht die IP-Adresse, von der sie kommt. Eine neuere Version wird\n"
         "einmal angekündigt, mit einem Link zu ihrer Downloadseite. Es wird nichts\n"
-        "heruntergeladen oder installiert.\n"
+        "heruntergeladen oder installiert, ohne dass du es willst.\n"
         "\n"
         "Das kannst du jederzeit unter ⚙ Einstellungen → ⚙ Allgemein ändern.",
     "New versions": "Neue Versionen",
@@ -2036,20 +2096,42 @@ CATALOG = {
     "Asks api.github.com for the latest release. The request carries\n"
     "nothing about you or your music; GitHub sees the IP address it\n"
     "comes from. A newer version is announced once, with a link to\n"
-    "its download page. Nothing is downloaded or installed.\n"
+    "its download page. Nothing is downloaded or installed unless you ask.\n"
     "\n"
     "Off by default. Applies from the next start.":
         "Fragt api.github.com nach dem neuesten Release. Die Anfrage enthält\n"
         "nichts über dich oder deine Musik; GitHub sieht die IP-Adresse, von der\n"
         "sie kommt. Eine neuere Version wird einmal angekündigt, mit einem Link\n"
-        "zu ihrer Downloadseite. Es wird nichts heruntergeladen oder installiert.\n"
+        "zu ihrer Downloadseite. Es wird nichts heruntergeladen oder installiert, ohne dass du es willst.\n"
         "\n"
         "Standardmäßig aus. Gilt ab dem nächsten Start.",
     "New version": "Neue Version",
     "Version %s is out.": "Version %s ist erschienen.",
     "You are running %s. The download page lists what changed.":
         "Du nutzt %s. Die Downloadseite nennt, was sich geändert hat.",
+    "🔔  Check for updates":
+        "🔔  Nach Updates suchen",
+    "Only a release build with internet access can check.":
+        "Nur ein Release-Build mit Internetzugang kann suchen.",
+    "Asking GitHub…":
+        "Frage bei GitHub nach …",
+    "GitHub could not be reached. Try again later.":
+        "GitHub war nicht erreichbar. Versuch es später noch einmal.",
+    "You have the latest version (%s).":
+        "Du hast die neueste Version (%s).",
     "Open download page": "Downloadseite öffnen",
+    "Download and install":
+        "Herunterladen und installieren",
+    "Downloading version %s …":
+        "Version %s wird heruntergeladen …",
+    "Preparing version %s for the install …":
+        "Version %s wird für die Installation vorbereitet …",
+    "The update could not be downloaded:\n%s\n\nOpen the download page instead?":
+        "Das Update ließ sich nicht herunterladen:\n%s\n\nStattdessen die Downloadseite öffnen?",
+    "Version %s is downloaded. The app closes, installs it and starts again.\n\nInstall now?":
+        "Version %s ist heruntergeladen. Das Programm schließt sich, installiert sie und startet neu.\n\nJetzt installieren?",
+    "Could not start the setup — please start the app again yourself.":
+        "Das Setup ließ sich nicht starten — bitte starte das Programm selbst neu.",
     "Later": "Später",
     "The music and the computer share the one sound card, so every\n"
     "sound the system makes goes out over the PA too.\n\n"
@@ -2202,10 +2284,32 @@ CATALOG = {
     "Rename tournament day": "Turniertag umbenennen",
     "Rename tab": "Reiter umbenennen",
     "Name (empty = default):": "Name (leer = Standard):",
-    "Shuffle — put the same titles in a fresh order,\n"
-    "as if the party list were built again from scratch.":
-        "Mischen — dieselben Titel in eine neue Reihenfolge bringen,\n"
-        "als würde die Partyliste noch einmal von vorn gebaut.",
+    "Shuffle — the whole list at random, or refresh the proven\nstart with titles from further down (asks how).":
+        "Mischen — die ganze Liste zufällig, oder den bewährten\nAnfang mit Titeln von weiter unten auffrischen (fragt nach).",
+    "🔀  Shuffle the party list":
+        "🔀  Partyliste mischen",
+    "🎲  Random — the whole list in a fresh order":
+        "🎲  Zufällig — die ganze Liste in neuer Reihenfolge",
+    "♻  Refresh — keep the proven start, bring in titles from below":
+        "♻  Auffrischen — den bewährten Anfang behalten, Titel von unten hereinholen",
+    "Refresh":
+        "Auffrischen",
+    "Proven start: the first":
+        "Bewährter Anfang: die ersten",
+    "titles, of them keep":
+        "Titel, davon behalten",
+    "Keep the order — a title makes room for one of the same dance\nin its place (otherwise the start is shuffled again)":
+        "Reihenfolge behalten — ein Titel macht Platz für einen desselben Tanzes\nan seiner Stelle (sonst wird der Anfang neu gemischt)",
+    "→ %d of the first %d titles come from further down the list,\nthe never played first, then the longest unheard":
+        "→ %d der ersten %d Titel kommen von weiter unten aus der Liste,\nnie gespielte zuerst, dann die am längsten nicht gehörten",
+    "♻ %s refreshed — %d of the first %d titles came from below, %d of them not played on the ticked evenings":
+        "♻ %s aufgefrischt — %d der ersten %d Titel kamen von unten, %d davon an den angehakten Abenden nicht gespielt",
+    "Heard by these guests on (📜 play log)":
+        "Diese Gäste haben schon gehört am (📜 Spielprotokoll)",
+    "No evening in the play log yet — every title counts as fresh.":
+        "Noch kein Abend im Spielprotokoll — jeder Titel gilt als frisch.",
+    "%d titles":
+        "%d Titel",
     "Total play time of this playlist\n"
     "(↳ backup rows not counted — they only play as stand-ins)\n"
     "Click ▸ for the songs per dance":
@@ -2253,8 +2357,6 @@ CATALOG = {
         "also ein, zwei Titel darüber hinausgehen.\n"
         "0 = Keine Grenze (jeden geeigneten Titel benutzen).",
     "Choose an .m3u file first.": "Wähle zuerst eine .m3u-Datei.",
-    "Dances come in alternating 3-dance rounds (not competition rounds).":
-        "Die Tänze kommen in abwechselnden 3-Tanz-Runden (keine Turnierrunden).",
     "Day plan": "Tagesplan",
     "Draw from your library, exactly like the left panel's Favorites mode.":
         "Aus deiner Bibliothek ziehen, genau wie im Favoriten-Modus des linken "
@@ -2398,11 +2500,11 @@ CATALOG = {
     # title cell as well. The dance name filling %s stays as it is — it is a
     # dance, not chrome.
     "Swap with a %s from the end of the list — a "
-    "leftover that fits no round first, else one from "
-    "the last third  (Ctrl+R / Ctrl+N)":
+    "leftover that fits no round first; clicked again, "
+    "one from the bottom 30%% as well  (Ctrl+R / Ctrl+N)":
         "Gegen einen %s vom Ende der Liste tauschen — zuerst einen Rest, der "
-        "in keine Runde passt, sonst einen aus dem letzten Drittel  (Strg+R / "
-        "Strg+N)",
+        "in keine Runde passt; erneut geklickt, auch einen aus den unteren "
+        "30%%  (Strg+R / Strg+N)",
     "↺ click to swap it with a %s from the end "
     "of the list":
         "↺ klicken, um ihn gegen einen %s vom Ende der Liste zu tauschen",
@@ -3262,7 +3364,79 @@ CATALOG = {
         "Kurze Modetanz-Runden dazwischenschieben — braucht diese Titel in deiner "
         "Bibliothek.",
     "No Paso Doble": "Kein Paso Doble",
-    "Start with a Latin round": "Mit einer Lateinrunde beginnen",
+    # 🤸 party round order
+    "Dances come in rounds; the round order below sets which and how long (not competition rounds).":
+        "Die Tänze kommen in Runden; die Rundenfolge unten legt fest, welche und wie lang (keine Turnierrunden).",
+    "Round order:":
+        "Rundenfolge:",
+    "Latin %s":
+        "Latein %s",
+    "Social %s":
+        "Modetanz %s",
+    "%s Latin":
+        "%s Latein",
+    "%s social":
+        "%s Modetänze",
+    "Latin":
+        "Latein",
+    "Social":
+        "Modetanz",
+    "+ Add round":
+        "+ Runde hinzufügen",
+    "Add a round at the end; drag it where it belongs.":
+        "Fügt am Ende eine Runde an; zieh sie dorthin, wo sie hingehört.",
+    "Drag to move this round.":
+        "Ziehen, um diese Runde zu verschieben.",
+    "Titles in this round.":
+        "Titel in dieser Runde.",
+    "Remove this round.":
+        "Diese Runde entfernen.",
+    "A ready-made order; it sets the rounds below.":
+        "Eine fertige Folge; sie stellt die Runden darunter ein.",
+    "The rounds, repeated to the end of the list (drag a round to move it):":
+        "Die Runden, wiederholt bis zum Ende der Liste (zum Verschieben eine Runde ziehen):",
+    "Save as preset":
+        "Als Vorgabe speichern",
+    "Keep the rounds below in the list.":
+        "Behält die Runden darunter in der Liste.",
+    "Take your own preset out of the list.":
+        "Nimmt deine eigene Vorgabe aus der Liste.",
+    "🧒 Kids: all":
+        "🧒 Kinder: alle",
+    "✅ Fine for kids":
+        "✅ Für Kinder geeignet",
+    "🚫 Not for kids":
+        "🚫 Nicht für Kinder",
+    'By the kid flag: your own flag first, else the lyrics analysis.\nFine needs your ✅ or the whole song heard without a hit;\nmaybe is a mild word, or the word lists and the AI check disagree;\na title nobody analysed shows only under 🧒 Kids: all.':
+        'Nach dem Kinder-Kennzeichen: zuerst dein eigenes, sonst die Liedtext-Analyse.\n„Für Kinder geeignet“ zeigt nur Titel mit deinem ✅ oder ganz ohne Treffer gehörte;\n„Vielleicht“ heißt ein mildes Wort, oder Wortlisten und KI-Prüfung sind sich uneins;\nein nie analysierter Titel erscheint nur unter 🧒 Kinder: alle.',
+    '🟡 Maybe for kids':
+        '🟡 Vielleicht für Kinder',
+    "1 social":
+        "1 Modetanz",
+    "📤  Export database…":
+        "📤  Datenbank exportieren…",
+    "📤 Export database":
+        "📤 Datenbank exportieren",
+    "Exporting the database…":
+        "Datenbank wird exportiert…",
+    "The export did not run:":
+        "Der Export ist nicht gelaufen:",
+    "again from the start":
+        "wieder von vorn",
+    "Round order: %s":
+        "Rundenfolge: %s",
+    "“%s” is not a block like S3, L3 or M1-2":
+        "„%s“ ist kein Block wie S3, L3 oder M1-2",
+    "“%s”: only a social block may be 1-2":
+        "„%s“: nur ein Modetanz-Block darf 1-2 sein",
+    "“%s”: 1 to %d titles":
+        "„%s“: 1 bis %d Titel",
+    "needs at least one Standard (S) or Latin (L) block":
+        "braucht mindestens einen Standard- (S) oder Latein-Block (L)",
+    "all Standard rounds hold the same number of titles, and so do all Latin rounds":
+        "alle Standardrunden haben gleich viele Titel, ebenso alle Lateinrunden",
+    "Standard and Latin rounds take turns":
+        "Standard- und Lateinrunden wechseln sich ab",
     "Late Wiener Walzer (hold back early / not back-to-back)":
         "Wiener Walzer spät (früh zurückhalten / nicht direkt hintereinander)",
     "Late Paso Doble (not in the first ~40 songs)":
@@ -3353,7 +3527,7 @@ CATALOG = {
     "🐂  detecting highlights…": "🐂  Höhepunkte werden erkannt…",
     "🐂  plays to the end": "🐂  spielt bis zum Ende",
     "🎯  stop reached — ⏯ to go on": "🎯  Stopp erreicht — ⏯ zum Weiterspielen",
-    "🐂  Stop Paso Doble after highlight": "🐂  Paso Doble: Stopp am Höhepunkt",
+    "🐂  Stop Paso Doble after highlight": "🐂  Paso: Stopp am Höhepunkt",
     "⏭  Auto-advance to next song":
         "⏭  Automatisch weiter",
     # Kept short: the pair sits in a panel 250px wide at its narrowest, and
@@ -3387,6 +3561,8 @@ CATALOG = {
         "Der erste Titel, der um oder nach dieser Uhrzeit endet, ist der letzte.\nNur noch kommende Uhrzeiten stehen zur Wahl, über Mitternacht bis etwa 2 Uhr.\nDoppelklick auf die Uhrzeit, um eine andere einzutippen.",
     "The list changed meanwhile — nothing done":
         "Die Liste hat sich inzwischen geändert — nichts getan.",
+    "“%s” is playing now — nothing replaced":
+        "„%s“ läuft gerade — nichts ersetzt.",
     "Find a folder…":
         "Ordner suchen…",
     "Sort the folders":
@@ -3823,10 +3999,10 @@ CATALOG = {
     "Latin rounds": "Lateinrunden",
     "Social rounds": "Socialrunden",
     # 🔁 Runden
-    "“%s” is %d title long, not 3 — from ":
-        "„%s“ ist nur %d Titel lang statt 3 — ab ",
-    "“%s” is %d titles long, not 3 — from ":
-        "„%s“ ist nur %d Titel lang statt 3 — ab ",
+    "“%s” is %d title long, not %d — from ":
+        "„%s“ ist nur %d Titel lang statt %d — ab ",
+    "“%s” is %d titles long, not %d — from ":
+        "„%s“ ist nur %d Titel lang statt %d — ab ",
     "a round": "eine Runde",
     "the Samba plays two %s running, the second at ":
         "die Samba läuft in zwei %s hintereinander, die zweite bei ",
@@ -3981,6 +4157,20 @@ CATALOG = {
         "⏬  Tempo langsamer",
     "🎯  Tempo back to ±0 %":
         "🎯  Tempo zurück auf ±0 %",
+    '📌  Pin the tempo on / off':
+        '📌  Tempo festnageln an / aus',
+    'TSO  Equalize the heat tempo on / off':
+        'TSO  Tempo der Gruppe angleichen an / aus',
+    "🎚  Music EQ: bass (knob)":
+        "🎚  Musik-EQ: Bässe (Regler)",
+    "🎚  Music EQ: low mid (knob)":
+        "🎚  Musik-EQ: Untere Mitten (Regler)",
+    "🎚  Music EQ: presence (knob)":
+        "🎚  Musik-EQ: Präsenz (Regler)",
+    "🎚  Music EQ: treble (knob)":
+        "🎚  Musik-EQ: Höhen (Regler)",
+    "🎚  The music EQ is off: switch it on in the 🎚 card first.":
+        "🎚  Der Musik-EQ ist aus: erst in der 🎚-Karte einschalten.",
     "⌨  Keys":
         "⌨  Tasten",
     "Keys: the pads' and the desk's, in one window":
@@ -4018,6 +4208,30 @@ CATALOG = {
         "Strg + Umschalt + A",
     "Ctrl + Shift + G":
         "Strg + Umschalt + G",
+    "Alt + PgUp":
+        "Alt + Bild ↑",
+    "Alt + PgDown":
+        "Alt + Bild ↓",
+    "Ctrl + Shift + K":
+        "Strg + Umschalt + K",
+    "Ctrl + Shift + B":
+        "Strg + Umschalt + B",
+    "Ctrl + Shift + J":
+        "Strg + Umschalt + J",
+    "Ctrl + Shift + L":
+        "Strg + Umschalt + L",
+    "Ctrl + Shift + O":
+        "Strg + Umschalt + O",
+    "Ctrl + Shift + U":
+        "Strg + Umschalt + U",
+    "Ctrl + Shift + V":
+        "Strg + Umschalt + V",
+    "Ctrl + Shift + I":
+        "Strg + Umschalt + I",
+    "Ctrl + Shift + T":
+        "Strg + Umschalt + T",
+    "Ctrl + Shift + W":
+        "Strg + Umschalt + W",
     "Ctrl + Shift + ↑":
         "Strg + Umschalt + ↑",
     "Ctrl + Shift + ↓":
@@ -4185,6 +4399,8 @@ CATALOG = {
         "★  Die Bewertung konnte nicht gespeichert werden: %s",
     "🏷  Couldn't store the tags: %s":
         "🏷  Die Tags konnten nicht gespeichert werden: %s",
+    "🏷  Custom was not mapped — the tags are still being read. Try again in a moment.":
+        "🏷  Custom wurde nicht zugeordnet — die Tags werden noch gelesen. Versuch es gleich noch einmal.",
     "🏷  Edit tags…": "🏷  Tags bearbeiten…",
     "🏷  Edit tags of %d tracks…": "🏷  Tags von %d Titeln bearbeiten…",
     "%d tracks — a field they differ in is kept per track until you change it.":
@@ -4692,6 +4908,8 @@ CATALOG = {
         "Bibliotheksfehler: %s",
     "Analyzing %s …":
         "Analysiere %s …",
+    "⏳ Still busy with the last job — try again when it is done.":
+        "⏳ Der letzte Auftrag läuft noch — versuch es, wenn er fertig ist.",
     "Only %s of %s tracks are analyzed so far (analysis is still running). Let analysis finish and try again.":
         "Erst %s von %s Titeln sind analysiert (die Analyse läuft noch). Lass die Analyse fertig laufen und versuch es dann noch einmal.",
     "Only %s of %s tracks are analyzed so far. Let analysis finish and try again.":
@@ -4812,6 +5030,18 @@ CATALOG = {
         "📥 %d von Hand gesetzte(s) Paso-Doble-Highlight(s) importiert — %d davon gehören zu einem Titel, den dieser PC schon kennt.\n\nDie übrigen bleiben gespeichert und greifen, sobald diese Musik hier auftaucht.",
     "<b>Backup folder</b> — where the daily backup of your own data goes (e.g. a Dropbox folder). Empty: next to the database.":
         "<b>Sicherungsordner</b> — wohin die tägliche Sicherung der eigenen Daten geht (z. B. ein Dropbox-Ordner). Leer: neben der Datenbank.",
+    "waveforms":
+        "Wellenformen",
+    "chroma fingerprints":
+        "Chroma-Fingerabdrücke",
+    "AI lyrics checks":
+        "KI-Prüfungen der Liedtexte",
+    "Added rows: %s.":
+        "Hinzugefügte Zeilen: %s.",
+    "The merge did not run:":
+        "Das Zusammenführen ist nicht gelaufen:",
+    "Merging analysis…":
+        "Analyse wird übernommen…",
     "♻  Restore user data backup…": "♻  Sicherung der eigenen Daten zurückholen…",
     "Restore user data backup": "Sicherung der eigenen Daten zurückholen",
     "Merge a daily backup of your tag edits, hand-set Paso Doble\n"
@@ -4822,8 +5052,8 @@ CATALOG = {
         "Alles andere in der Datenbank bleibt, wie es ist.",
     "This is no user data backup:":
         "Das ist keine Sicherung der eigenen Daten:",
-    "♻ %d tag edit(s) and %d hand-set Paso Doble highlight(s) restored, %d played title(s) added to the play log.\n\nThey take effect after a restart of the app.":
-        "♻ %d Tag-Änderung(en) und %d von Hand gesetzte(s) Paso-Doble-Highlight(s) zurückgeholt, %d gespielte(r) Titel ins Protokoll übernommen.\n\nSie wirken nach einem Neustart der App.",
+    '♻ %d tag edit(s), %d hand-set Paso Doble highlight(s), %d kid flag(s) and %d title(s) left out of lyrics runs restored, %d played title(s) added to the play log.\n\nThey take effect after a restart of the app.':
+        '♻ %d Tag-Änderung(en), %d von Hand gesetzte(s) Paso-Doble-Highlight(s), %d Kinder-Kennzeichen und %d aus Liedtext-Läufen herausgenommene(n) Titel zurückgeholt, %d gespielte(r) Titel ins Protokoll übernommen.\n\nSie wirken nach einem Neustart der App.',
     "Date": "Datum",
     "List": "Liste",
     "Duration": "Dauer",
@@ -4886,6 +5116,7 @@ CATALOG = {
         "%d Wunschliste(n) gespeichert in:\n%s",
     "Skipped (empty): %s":
         "Übersprungen (leer): %s",
+    "Kept as they were: %s": "Unverändert gelassen: %s",
     "Errors:":
         "Fehler:",
     "“%s” already exists in the target folder.\nReplace it, or keep both?":
@@ -5023,8 +5254,10 @@ CATALOG = {
         "Schnappschuss konnte nicht angewendet werden: %s",
     "Could not restore saved playlist: %s":
         "Gespeicherte Wiedergabeliste konnte nicht wiederhergestellt werden: %s",
-    "⚠  %d saved track(s) not found — is the music drive plugged in?":
-        "⚠  %d gespeicherte(r) Titel nicht gefunden — ist das Musiklaufwerk angeschlossen?",
+    "⚠  %d saved track(s) not found.":
+        "⚠  %d gespeicherte(r) Titel nicht gefunden.",
+    "Is the music drive plugged in?":
+        "Ist das Musiklaufwerk angeschlossen?",
     "The saved session is kept as %s.":
         "Die gespeicherte Sitzung bleibt als %s erhalten.",
     "↩  Restored your in-progress playlist — %d songs (%s, %s)":
@@ -5281,6 +5514,8 @@ CATALOG = {
         "Auf dieser Ebene gibt es bereits einen Ordner „%s“.",
     "No .m3u playlists found under “%s”.":
         "Keine .m3u-Wiedergabelisten unter „%s“ gefunden.",
+    "Couldn't read the folder “%s”:\n%s":
+        "Der Ordner „%s“ ließ sich nicht lesen:\n%s",
     "Remove “%s” from the tree?\n\n%d playlist file(s) are listed under it — they stay on disk, only this entry goes.":
         "„%s“ aus dem Baum entfernen?\n\nDarunter stehen %d Wiedergabelisten-Datei(en) — sie bleiben auf der Platte, nur dieser Eintrag verschwindet.",
     "Remove %d entries from the tree?\n\n%d playlist file(s) are listed under them — they stay on disk, only these entries go.":
@@ -5293,6 +5528,8 @@ CATALOG = {
         "Alle %d Titel aus der Wunschliste%s entfernen?",
     "Remove the entire playlist%s? The table will be blank again.":
         "Die ganze Wiedergabeliste%s entfernen? Die Tabelle ist danach wieder leer.",
+    "The title playing now stops.":
+        "Der Titel, der gerade läuft, wird dabei gestoppt.",
     "Couldn't read as an audio track:":
         "Ließ sich nicht als Audiotitel lesen:",
     "This list":
@@ -5313,8 +5550,8 @@ CATALOG = {
         "denkt nach…",
     "Couldn't read “%s” as an audio track.":
         "„%s“ ließ sich nicht als Audiotitel lesen.",
-    "“%s” holds %d tracks (subfolders included).\n\nReading them all takes a moment — every file's tags are read on the way in.\n\nAdd them?":
-        "„%s“ enthält %d Titel (Unterordner eingeschlossen).\n\nSie alle einzulesen dauert einen Moment — beim Einlesen werden die Tags jeder Datei gelesen.\n\nHinzufügen?",
+    "“%s” holds more than %d tracks (subfolders included).\n\nReading them all takes a moment — every file's tags are read on the way in.\n\nAdd them?":
+        "„%s“ enthält mehr als %d Titel (Unterordner eingeschlossen).\n\nSie alle einzulesen dauert einen Moment — beim Einlesen werden die Tags jeder Datei gelesen.\n\nHinzufügen?",
     "↩ Left at %s — starts there again":
         "↩ Bei %s verlassen — startet dort wieder",
     "Plays %s — the stillness at the edges of the file is skipped":
@@ -5334,8 +5571,8 @@ CATALOG = {
     "🟰  Identical files (%d)": "🟰  Identische Dateien (%d)",
     "🧹  Remove the earlier copies, the last stays":
         "🧹  Die früheren Kopien entfernen, die letzte bleibt",
-    "✏  %d pads selected — what you change here (colour, volume, fade, 🔁, 🔈, 🎶, S) applies to all of them.\nLabel and shortcut stay with this pad.":
-        "✏  %d Pads ausgewählt — was du hier änderst (Farbe, Lautstärke, Ausblenden, 🔁, 🔈, 🎶, S), gilt für alle.\nBeschriftung und Tastenkürzel bleiben bei diesem Pad.",
+    "✏  %d pads selected — what you set here (colour, volume, fade, 🔁, 🔈, 🎶, S) applies to all of them. A half-ticked box or “< keep >” leaves each pad its own.\nLabel and shortcut stay with this pad.":
+        "✏  %d Pads ausgewählt — was du hier einstellst (Farbe, Lautstärke, Ausblenden, 🔁, 🔈, 🎶, S), gilt für alle. Ein halb angehaktes Kästchen oder „< beibehalten >“ lässt jedem Pad seinen eigenen Wert.\nBeschriftung und Tastenkürzel bleiben bei diesem Pad.",
     "Empty = this slot's default (%s)":
         "Leer = Vorgabe dieses Slots (%s)",
     "Empty = no key (this slot has no default)":
@@ -5451,6 +5688,9 @@ CATALOG = {
         "Aus: Ein Titel wartet, bis ein 🎛 Cartwall-Pad mit 🎶 Hintergrund\nganz ausgeblendet ist, und beginnt dann in die Stille. Die Wartezeit\nist die Ausblendzeit oben, oder weniger, wenn der Teppich schon sinkt.\nAn: Der Titel startet sofort und spielt über das Ausblenden.",
     "🔉↓  Fade by hand over:":
         "🔉↓  Von Hand ausblenden über:",
+    "📊  Equalize volume to:": "📊  Pegel angleichen auf:",
+    "The loudness 🔊 Equalize volume brings every title to.\n−14 LUFS is the streaming level: most dance tracks are louder\nand are turned down to it. If the evening is too quiet with the\namplifier at its top, a louder target turns them down less.\nA quiet title is never lifted past −1 dB under full scale,\nwhere its peak is measured. Takes effect from the next title.":
+        "Die Lautheit, auf die 🔊 Pegel angleichen jeden Titel bringt.\n−14 LUFS ist der Pegel der Streamingdienste: Die meisten Tanztitel\nsind lauter und werden darauf abgesenkt. Ist der Abend bei voll\naufgedrehtem Verstärker zu leise, senkt ein lauteres Ziel sie weniger ab.\nEin leiser Titel wird nie über −1 dB unter Vollaussteuerung angehoben,\nsofern sein Spitzenpegel gemessen ist. Gilt ab dem nächsten Titel.",
     "as the list's fade-out":
         "wie das Ausblenden der Liste",
     "How long 🔉↓ Fade out now, 🛑 Fade out and hold, a ⏹ stop at a time\nand the fade before quitting take. The fade at the end of the play\nlength keeps the playlist's own fade-out time.\n0 = the playlist's fade-out time for these as well.":
@@ -5497,8 +5737,6 @@ CATALOG = {
         "leiser",
     "louder":
         "lauter",
-    "The pause music is a cartwall pad: its level is the\ncartwall's fader. Back with the next title.":
-        "Die Pausenmusik ist ein Cartwall-Pad: ihre Lautstärke ist der\nRegler der Cartwall. Zurück mit dem nächsten Titel.",
     "The pause music is a cartwall pad: it plays at its\nown tempo. Back with the next title.":
         "Die Pausenmusik ist ein Cartwall-Pad: es spielt in seinem\neigenen Tempo. Zurück mit dem nächsten Titel.",
     "Ducks the pause music too.":
@@ -5509,6 +5747,8 @@ CATALOG = {
         "Auf %d %% absenken, nochmal stumm, nochmal zurück auf voll",
     "🎶 Pause music: the cartwall's ▶ queue plays its 🎶 Background pads.":
         "🎶 Pausenmusik: Die ▶ Warteschlange der Cartwall spielt ihre 🎶 Hintergrund-Pads.",
+    "🎶 Pause music: off for a wishlist, its pauses stay silent.":
+        "🎶 Pausenmusik: bei einer Wunschliste aus, ihre Pausen bleiben still.",
     "mute":
         "stumm",
     "🌙  Then:":
@@ -5613,6 +5853,8 @@ CATALOG = {
         "Album",
     "markers":
         "Marker",
+    "🧒 %d title(s) not for kids left out.":
+        "🧒 %d nicht kindgerechte(r) Titel ausgelassen.",
     "⚠ %s: only %d proven song(s) — finals need %d; expect fresh fill-ins.":
         "⚠ %s: nur %d bewährte(r) Titel — Finals brauchen %d; rechne mit neuen Lückenfüllern.",
     "♪ %s: no track near the ideal %s bpm.":
@@ -5877,9 +6119,9 @@ CATALOG = {
     "New titles:":
         "Neue Titel:",
     "How much of a variant may be titles that came into the archive in\n"
-    "the last 18 months and were never played at the class. \"Like last\n"
+    "the last 24 months and were never played at the class. \"Like last\n"
     "year\" takes none — it offers them as replacements instead.":
-        "Wie viel einer Variante Titel sein dürfen, die in den letzten 18 Monaten\n"
+        "Wie viel einer Variante Titel sein dürfen, die in den letzten 24 Monaten\n"
         "ins Archiv kamen und in der Startklasse nie gespielt wurden. „Wie letztes\n"
         "Jahr“ nimmt keine — es bietet sie stattdessen als Ersatz an.",
     "Rarely played:":
@@ -6049,6 +6291,10 @@ CATALOG = {
         "zu viele Tausche",
     "that slot is swapped already":
         "der Platz ist schon getauscht",
+    "belongs to another competition's history":
+        "gehört in die Geschichte eines anderen Turniers",
+    "nothing there to offer a replacement for":
+        "dort steht nichts, wofür es Ersatz geben könnte",
     # ── 📦 Venue pack ──
     "📦 Venue pack": "📦 Hallenpaket",
     "Take this desk to another PC in one file: the settings, every deck "
@@ -6158,16 +6404,6 @@ CATALOG = {
         "📱 Handy-Fernbedienung an — auf dem Handy %s öffnen, PIN %s",
     # 📱 The phone remote's window
     "📱  Phone remote": "📱  Handy-Fernbedienung",
-    "📱  Phone remote…":
-        "📱  Fernbedienung…",
-    "Play, skip, fade and fire pads from a phone's browser on this\n"
-    "network — no app to install. Opens the window to start the\n"
-    "server, with a QR code that logs the phone in and a log of what\n"
-    "reached it.":
-        "Abspielen, weiterschalten, ausblenden und Pads auslösen — im\n"
-        "Browser eines Handys in diesem Netzwerk, ohne App. Öffnet das\n"
-        "Fenster, das den Server startet, mit QR-Code, der das Handy\n"
-        "anmeldet, und einem Protokoll dessen, was ankam.",
     "Scan the code with the phone's camera — it opens the remote, logged in. "
     "Or type the address:":
         "Den Code mit der Handykamera scannen — er öffnet die Fernbedienung, "
@@ -6208,15 +6444,16 @@ CATALOG = {
     "✖ %(ip)s sent a wrong PIN": "✖ %(ip)s hat eine falsche PIN geschickt",
     "⛔ %(ip)s locked out for %(detail)s s — too many wrong PINs":
         "⛔ %(ip)s für %(detail)s s gesperrt — zu viele falsche PINs",
-    "⛔ New phones paused for %(detail)s s — too many wrong PINs from the network":
-        "⛔ Neue Handys für %(detail)s s gesperrt — zu viele falsche PINs aus dem Netz",
+    "⛔ New phones refused until a new PIN — too many wrong PINs from the network":
+        "⛔ Neue Handys gesperrt bis zu einer neuen PIN — zu viele falsche PINs aus dem Netz",
     "⛔ %(ip)s refused — not on the local network":
         "⛔ %(ip)s abgewiesen — nicht im lokalen Netzwerk",
     "⚠ Could not start: %(detail)s": "⚠ Konnte nicht starten: %(detail)s",
     "DanceSport Player remote": "Fernbedienung — DanceSport Player",
     "Connect": "Verbinden",
     "Wrong PIN": "Falsche PIN",
-    "Too many wrong PINs — wait a minute": "Zu viele falsche PINs — kurz warten",
+    "Too many wrong PINs — wait, or ask the desk for a new PIN":
+        "Zu viele falsche PINs — warten oder am Pult eine neue PIN holen",
     "No connection to the desk": "Keine Verbindung zum Pult",
     "Nothing is playing": "Es läuft nichts",
     "Play \"%s\" now? The playing title fades out.":
@@ -6311,10 +6548,30 @@ CATALOG = {
         '⏭  Nächster Titel',
     '⏮  Previous title':
         '⏮  Vorheriger Titel',
+    '⇤  Back to the start (0:00)':
+        '⇤  Zurück an den Anfang (0:00)',
+    '⏪  Back 10 s':
+        '⏪  10 s zurück',
+    '⏩  Forward 10 s':
+        '⏩  10 s vor',
+    '🔁  Repeat this title on / off':
+        '🔁  Diesen Titel wiederholen an / aus',
     '🔉↓  Fade out now':
         '🔉↓  Jetzt ausblenden',
     '🛑  Fade out and hold':
         '🛑  Ausblenden und halten',
+    '☕  Fade out, then the pause music':
+        '☕  Ausblenden, dann die Pausenmusik',
+    '🔀  Crossfade into the next title now':
+        '🔀  Jetzt in den nächsten Titel überblenden',
+    '⏱➕  Extend the pause':
+        '⏱➕  Pause verlängern',
+    '⏭/✋  Auto-advance / manual':
+        '⏭/✋  Automatisch weiter / manuell',
+    '⏱  Play length shorter':
+        '⏱  Spieldauer kürzer',
+    '⏱  Play length longer':
+        '⏱  Spieldauer länger',
     '🛋  Relaxed on / off':
         '🛋  Gemütlich an / aus',
     '🛋 Relaxed: %s T%s → T%s':
@@ -6323,8 +6580,8 @@ CATALOG = {
         '⚠ %s mit T%s gemessen, weit über dem Limit T%s: vermutlich falsch gemessen, nicht verlangsamt',
     '⚠ %s measured at T%s, outside the TSO band T%s–T%s: probably a wrong measure, not pitched':
         '⚠ %s mit T%s gemessen, außerhalb des TSO-Bereichs T%s–T%s: vermutlich falsch gemessen, nicht angepasst',
-    '🔉  Duck the music on / off':
-        '🔉  Musik absenken an / aus',
+    '🔉  Duck, mute, back to full':
+        '🔉  Absenken, stumm, wieder voll',
     '🔈  Announce the next dance on / off':
         '🔈  Nächsten Tanz ansagen an / aus',
     '🔊  Music volume (fader or knob)':
@@ -6365,6 +6622,16 @@ CATALOG = {
         "Solange Musik läuft oder der Präsentationsbildschirm offen ist, bleiben Bildschirm, Beamer und Computer wach.",
     "☀ Keep the screen awake is off — an hour nobody touches the desk blanks the screen and the beamer, and may put the computer to sleep.":
         "☀ Bildschirm wach halten ist aus — eine Stunde ohne Griff zum Pult schaltet Bildschirm und Beamer dunkel und kann den Computer schlafen legen.",
+    "🧒  Kids' rounds":
+        "🧒  Kinderrunden",
+    "No title in the kids' rounds is flagged as not for kids.":
+        "Kein Titel in den Kinderrunden ist als nicht kindgerecht markiert.",
+    "%d titles not for kids: %s":
+        "%d nicht kindgerechte Titel: %s",
+    "%d titles maybe not for kids: %s":
+        "%d Titel vielleicht nicht kindgerecht: %s",
+    "%d of %d titles have no transcript — run 📝 Analyze lyrics.":
+        "%d von %d Titeln haben kein Transkript — mit 📝 Liedtext analysieren nachholen.",
     "🔋  Power":
         "🔋  Stromversorgung",
     "🔌 On mains power":
@@ -6644,6 +6911,20 @@ CATALOG = {
         "📚  Bibliothek fokussieren",
     "🔄  Browse the list (endless knob)":
         "🔄  Durch die Liste blättern (Endlosregler)",
+    "🔄  Browse the cartwall pads (endless knob)":
+        "🔄  Durch die Cartwall-Pads blättern (Endlosregler)",
+    "◀  Previous cartwall pad":
+        "◀  Vorheriges Cartwall-Pad",
+    "▶  Next cartwall pad":
+        "▶  Nächstes Cartwall-Pad",
+    "▶  Play the cartwall pad under the cursor":
+        "▶  Cartwall-Pad unter dem Cursor abspielen",
+    "Ctrl + Alt + PgUp":
+        "Strg + Alt + Bild ↑",
+    "Ctrl + Alt + PgDown":
+        "Strg + Alt + Bild ↓",
+    "Ctrl + Alt + Return":
+        "Strg + Alt + Eingabe",
     "⬆  Browse up":
         "⬆  Nach oben blättern",
     "⬇  Browse down":
@@ -6752,6 +7033,10 @@ CATALOG = {
         "%s — eigene Länge, spielt dann weiter",
     "Plays on after its length":
         "Spielt nach der Länge weiter",
+    "These settings are not the ones of the list playing now":
+        "Diese Einstellungen gelten nicht für die Liste, die gerade läuft",
+    "These settings are for the picked title, not the one playing now":
+        "Diese Einstellungen gelten für den gewählten Titel, nicht für den, der gerade läuft",
     "Hold:":
         "Halten:",
     "How long it stays at its dip before it comes back up.\n0 = it comes up at once.":
@@ -6787,6 +7072,16 @@ CATALOG = {
     "⬇  Move to the end of the list": "⬇  Ans Ende der Liste verschieben",
     "⬇  Move %d selected titles to the end":
         "⬇  %d gewählte Titel ans Ende verschieben",
+    "⤴  Move up: play next": "⤴  Nach oben: als Nächstes spielen",
+    "⤴  Move %d selected titles up: play next":
+        "⤴  %d gewählte Titel nach oben: als Nächstes spielen",
+    "⤵  Move down: play next": "⤵  Nach unten: als Nächstes spielen",
+    "⤵  Move %d selected titles down: play next":
+        "⤵  %d gewählte Titel nach unten: als Nächstes spielen",
+    "At 100 %%: each click takes back %g dB of the cut 🔊 Equalize volume put on this title, up to its full level":
+        "Bei 100 %%: jeder Klick nimmt %g dB der Absenkung durch 🔊 Pegel angleichen bei diesem Titel zurück, bis zu seinem vollen Pegel",
+    "Right after the playing title; with nothing playing, after the last one played":
+        "Direkt nach dem laufenden Titel; läuft keiner, nach dem zuletzt gespielten",
     "Reset the played titles (grey)":
         "Gespielte Titel zurücksetzen (grau)",
     "Drag to change the width. Double-click for the automatic width.":
@@ -6797,6 +7092,10 @@ CATALOG = {
         "↔  Wieder alle Wunschlisten zeigen\tStrg+Umschalt+E",
     "Ctrl + Shift + E":
         "Strg + Umschalt + E",
+    "Ctrl + Shift + N":
+        "Strg + Umschalt + N",
+    "Your notes: opens the sheet with the keyboard in it; from inside the sheet, closes it":
+        "Deine Notizen: öffnet das Blatt, die Tastatur schreibt hinein; im Blatt selbst schließt es",
     "The focused wishlist gets the whole area, the others fold to tabs; again: all open":
         "Die aktive Wunschliste bekommt den ganzen Bereich, die anderen klappen zu Reitern ein; noch einmal: alle offen",
     "Find a title or a genre in the focused list. Enter steps to the next match, Shift + Enter back; Esc closes the bar":
@@ -6831,6 +7130,26 @@ CATALOG = {
         "Dieses Modell zuerst fragen — die claude-CLI wird zur Reserve",
     "Off: the claude CLI answers, this model steps in when that fails.\nOn: this model answers, the CLI steps in when it fails.":
         "Aus: Die claude-CLI antwortet, dieses Modell springt ein, wenn das scheitert.\nAn: Dieses Modell antwortet, die CLI springt ein, wenn es scheitert.",
+    "Check transcribed lyrics for kids with Jev (OpenRouter keys only)":
+        "Erkannte Liedtexte mit Jev auf Kindertauglichkeit prüfen (nur OpenRouter-Schlüssel)",
+    "The lyrics analysis sends each transcript's text and title to\nOpenRouter, where TypeSafe's Jev model judges whether it suits\nchildren. Only those leave this PC, never a folder path.":
+        "Die Liedtext-Analyse schickt den erkannten Text und den Namen jedes Titels\nan OpenRouter, wo das Modell Jev von TypeSafe beurteilt, ob er für Kinder\ngeeignet ist. Nur diese verlassen den PC, nie ein Ordnerpfad.",
+    "OpenRouter key for Jev:":
+        "OpenRouter-Schlüssel für Jev:",
+    "Jev runs on OpenRouter only. Put an OpenRouter key here when the\nAPI key above belongs to another host. Empty: the key above is used\nif it is OpenRouter's. Kept on this PC only.":
+        "Jev läuft nur über OpenRouter. Tragen Sie hier einen OpenRouter-Schlüssel ein,\nwenn der API-Schlüssel oben zu einem anderen Anbieter gehört. Leer: Der Schlüssel\noben wird genutzt, wenn er von OpenRouter ist. Bleibt nur auf diesem PC.",
+    "maybe not for kids (a mild or sexual word)":
+        "vielleicht nicht für Kinder (ein mildes Schimpfwort oder ein sexuelles Wort)",
+    "AI: not for kids (%s)":
+        "KI: nicht für Kinder (%s)",
+    "swearing":
+        "Schimpfwörter",
+    "sexual":
+        "sexuell",
+    "drugs":
+        "Drogen",
+    "violence":
+        "Gewalt",
     "Could not fetch the model list: %s":
         "Modellliste konnte nicht geladen werden: %s",
     "AI settings":
@@ -6853,6 +7172,13 @@ CATALOG = {
         '🤖  OpenRouter-Verbindung',
     '📁 Folders':
         '📁 Ordner',
+    "Search the transcribed lyrics too: the search box then also finds\n"
+    "the titles that sing the typed words, in that order. Only tracks\n"
+    "whose lyrics were analysed (⚙ Settings → Analysis) can match.":
+        "Auch in den erkannten Liedtexten suchen: Das Suchfeld findet dann\n"
+        "auch die Titel, die die eingegebenen Wörter in dieser Reihenfolge\n"
+        "singen. Nur Titel mit analysiertem Liedtext (⚙ Einstellungen →\n"
+        "Analyse) können passen.",
     '📁 All folders':
         '📁 Alle Ordner',
     'Show the folders beside the list: choosing one lists only the titles\ndirectly in it. Here 🆕 Unplanned hides the planned file itself, and\nthe same music in another folder stays, marked with ♊.':
@@ -6934,8 +7260,8 @@ CATALOG = {
         '🏃  Trainings-Set angewendet',
     "A party's way of playing with a pause between the titles to talk and take position, and a short wait before a Paso Doble.":
         'Spielweise einer Party mit Pause zwischen den Titeln zum Reden und Aufstellen und einer kurzen Wartezeit vor dem Paso Doble.',
-    "Every title of this list plays on after the play length: the\nmusic comes back up while the couples celebrate.\nWorks only with a play length set, not with 'full'.":
-        "Jeder Titel dieser Liste läuft nach der Spielzeit weiter: die\nMusik kommt wieder hoch, während die Paare feiern.\nFunktioniert nur mit eingestellter Spielzeit, nicht mit 'komplett'.",
+    "Every title of this list plays on after the play length: the\nmusic comes back up while the couples celebrate.\nWorks only with a play length set, not with 'full',\nand only in ✋ Manual, not with ⏭ auto-advance.":
+        "Jeder Titel dieser Liste läuft nach der Spielzeit weiter: die\nMusik kommt wieder hoch, während die Paare feiern.\nFunktioniert nur mit eingestellter Spielzeit, nicht mit 'komplett',\nund nur in ✋ Manuell, nicht mit ⏭ Automatisch weiter.",
     '↺ Reset to defaults':
         '↺ Auf Standard zurücksetzen',
     'Puts everything on this tab back on the values the program\nships with. Nothing is saved until you press OK.':
@@ -6952,14 +7278,16 @@ CATALOG = {
     "Keep %d %%": "%d %% beibehalten",
     "⚠ Loud music on a headset (%d %%): can damage your hearing":
         "⚠ Laute Musik auf einem Kopfhörer (%d %%): kann das Gehör schädigen",
-    "Clear all":
-        "Alles leeren",
-    "What should be emptied? This can't be undone.":
-        "Was soll geleert werden? Das lässt sich nicht rückgängig machen.",
-    "🧹  All playlists (%d filled)":
-        "🧹  Alle Playlists (%d gefüllt)",
-    "⭐  All wishlists (%d filled)":
-        "⭐  Alle Wunschlisten (%d gefüllt)",
+    "Clear":
+        "Leeren",
+    "Which lists should be emptied? This can't be undone.":
+        "Welche Listen sollen geleert werden? Das lässt sich nicht rückgängig machen.",
+    "🎚  Playlists (%d)":
+        "🎚  Wiedergabelisten (%d)",
+    "⭐  Wishlists (%d)":
+        "⭐  Wunschlisten (%d)",
+    "📅  Tournament day (%d)":
+        "📅  Turniertag (%d)",
     "🤸  Party / competition list (%d titles)":
         "🤸  Party-/Turnierliste (%d Titel)",
     "Put every value on the 🎛 Cartwall tab back on the default? Nothing is saved until you press OK.":
@@ -6988,8 +7316,8 @@ CATALOG = {
         "Nur aus den Titeln der angehakten Bibliotheksordner ziehen. Ein Ordner zählt für die Titel direkt darin, nicht darunter.",
     "Leave out the titles another deck already holds — planned or played (played ones stay in their deck, greyed).":
         "Titel auslassen, die ein anderes Deck schon enthält – geplant oder gespielt (gespielte bleiben ausgegraut in ihrem Deck).",
-    "Ask what to empty: all playlists (ticked), all wishlists and the\nparty / competition list (both unticked, so they are kept).\nTip: Del on a deck's title clears just that one playlist;\nDel on a wishlist's title clears that wishlist.":
-        "Fragt, was geleert werden soll: alle Wiedergabelisten (angehakt), alle Wunschlisten\nund die Party-/Turnierliste (beide nicht angehakt, bleiben also erhalten).\nTipp: Entf auf dem Titel eines Decks leert nur diese eine Wiedergabeliste,\nEntf auf dem Titel einer Wunschliste leert diese Wunschliste.",
+    "Ask which lists to empty: every playlist, wishlist and the party /\ncompetition list that has titles, all ticked; untick what to keep.\nTip: Del on a deck's title clears just that one playlist;\nDel on a wishlist's title clears that wishlist.":
+        "Fragt, welche Listen geleert werden sollen: jede Wiedergabeliste, Wunschliste und die\nParty-/Turnierliste mit Titeln, alle angehakt; was bleiben soll, einfach abwählen.\nTipp: Entf auf dem Titel eines Decks leert nur diese eine Wiedergabeliste,\nEntf auf dem Titel einer Wunschliste leert diese Wunschliste.",
     "Nothing to clear — all lists are empty.":
         "Nichts zu leeren — alle Listen sind leer.",
     "🧹 Cleared the chosen lists.":
@@ -7025,6 +7353,8 @@ CATALOG = {
         "🎼 Decks und Playlists",
     "🎛 Cartwall — pads and keys":
         "🎛 Cartwall — Pads und Tasten",
+    "📝 Notes":
+        "📝 Notizen",
     "Zip archive (*.zip)":
         "Zip-Archiv (*.zip)",
     "All lists":
@@ -7051,6 +7381,14 @@ CATALOG = {
         "„%s“ hat eine Zeitmarke bei %s.\nAb wo starten?",
     "↺  Swap with a %s from the end of the list":
         "↺  Mit einem %s vom Listenende tauschen",
+    "↺  Swap with a %s further up…":
+        "↺  Mit einem %s weiter oben tauschen…",
+    "↺  Swap further up":
+        "↺  Nach oben tauschen",
+    "Swap “%s” with a %s further up: ▶ to hear it first, double-click or ⇅ Swap to take it.":
+        "„%s“ mit einem %s weiter oben tauschen: ▶ zum Vorhören, Doppelklick oder ⇅ Tauschen übernimmt ihn.",
+    "⇅  Swap":
+        "⇅  Tauschen",
     "🎧  Profile:":
         "🎧  Profil:",
     "A profile is a saved set of the outputs below. Main is the hall\n(music on the PA); Rehearsal is everything on the headphones and\nthe hall hears nothing of it. Both always exist; you can add more\nof your own. Switch here, or from the status bar at the bottom\nwhile the app runs.":
@@ -7093,8 +7431,26 @@ CATALOG = {
         "⋯ Filter",
     "⋯ Filters (%d)":
         "⋯ Filter (%d)",
-    "Show the vocal, play-history and added-date filters.":
-        "Zeigt die Filter für Gesang, Einsätze und Hinzugefügt-Datum.",
+    "Show the vocal, play-history, added-date, language and kid filters.":
+        "Zeigt die Filter für Gesang, Einsätze, Hinzugefügt-Datum, Sprache und Kinder.",
+    "🧹 Clear filters":
+        "🧹 Filter zurücksetzen",
+    "Reset every library filter: the search text, the lists, the ticks and the 📁 folder.":
+        "Setzt alle Bibliotheksfilter zurück: Suchtext, Auswahllisten, Häkchen und den 📁 Ordner.",
+    "Only tracks whose lyrics are sung in this language. Known for the\ntracks whose lyrics were analysed (⚙ Settings → Analysis).":
+        "Nur Titel, deren Liedtext in dieser Sprache gesungen wird. Bekannt für die\nTitel, deren Liedtext analysiert wurde (⚙ Einstellungen → Analyse).",
+    "🗣 Any language":
+        "🗣 Jede Sprache",
+    "🗣 English":
+        "🗣 Englisch",
+    "🗣 German":
+        "🗣 Deutsch",
+    "🗣 Spanish":
+        "🗣 Spanisch",
+    "🗣 Russian":
+        "🗣 Russisch",
+    "🗣 Other language":
+        "🗣 Andere Sprache",
     "📐  Screen:":
         "📐  Bildschirm:",
     "Auto":
@@ -7189,8 +7545,8 @@ CATALOG = {
         'Das Vorhören spielt auf dem Ausgang der Musik ("Wie die Musik"):\ndort ist der EQ der Musik zu hören.',
     'Only with the FFmpeg engine: ⚙ Settings → 🔊 Sound & player → Audio backend.':
         'Nur mit der FFmpeg-Engine: ⚙ Einstellungen → 🔊 Ton & Player → Audio-Backend.',
-    '♪ Tempo check':
-        '♪ Taktmessung',
+    'Tempo check':
+        'Taktmessung',
     '♪ Tempo check  ·  🎚 Equalizer':
         '♪ Taktmessung  ·  🎚 Equalizer',
     '🎚 Equalizer: fit the music, the announcements and the pre-listen\nto the room and its speakers.':
@@ -7219,4 +7575,437 @@ CATALOG = {
         'Deine Vorgabe "%s" löschen?',
     'Takes away everything below this frequency: rumble, stage\nthumps, hum. Off lets the deepest bass through.':
         'Nimmt alles unter dieser Frequenz weg: Rumpeln, Bühnen-\npoltern, Brummen. Aus lässt auch den tiefsten Bass durch.',
+    '%d titles, rate them?':
+        '%d Titel – bewerten lassen?',
+    'The model could not answer: %s':
+        'Das Modell konnte nicht antworten: %s',
+    '💾 %d titles saved to %s':
+        '💾 %d Titel in %s gespeichert',
+    '📄 %d titles copied':
+        '📄 %d Titel kopiert',
+    '⭐ %d of %d added to the wishlist':
+        '⭐ %d von %d in die Wunschliste übernommen',
+    '📋 %d of %d added to the active deck':
+        '📋 %d von %d ins aktive Deck übernommen',
+    '📋 %d titles loaded as a new list':
+        '📋 %d Titel als neue Liste geladen',
+    'AI hint':
+        'KI-Hinweis',
+    'Last year':
+        'Letztes Jahr',
+    '✨  Ask AI':
+        '✨  KI fragen',
+    '✨  Ask AI…':
+        '✨  KI fragen…',
+    "Ask anything about your music, e.g. new favorites for a dance\nthat suit kids, or what last year's list lacks. The model plans,\nthe library is searched here, and the result can be rated.":
+        'Frag alles über deine Musik, z. B. neue Favoriten für einen Tanz,\ndie zu Kindern passen, oder was der Liste vom Vorjahr fehlt. Das Modell\nplant, gesucht wird hier in der Bibliothek, das Ergebnis lässt sich bewerten.',
+    "Type a request about your music, e.g. “new favorites for LW CC RB JV that suit kids, mark last year's Kinder list”.":
+        'Schreib eine Frage zu deiner Musik, z. B. „neue Favoriten für LW CC RB JV, die zu Kindern passen, Kinder-Liste vom Vorjahr markieren“.',
+    'What are you looking for?':
+        'Was suchst du?',
+    '✨  Ask':
+        '✨  Fragen',
+    '📂  Reference…':
+        '📂  Referenz…',
+    'Pick one or more playlists to compare with, instead\nof the one found by year and age class.':
+        'Eine oder mehrere Wiedergabelisten zum Vergleich wählen\nstatt der, die über Jahr und Altersklasse gefunden wird.',
+    '✨  Rate':
+        '✨  Bewerten',
+    '➕  Add checked to…':
+        '➕  Angehakte hinzufügen zu…',
+    '⭐  Wishlist':
+        '⭐  Wunschliste',
+    '📋  Active deck':
+        '📋  Aktives Deck',
+    '🆕  New flat list':
+        '🆕  Neue flache Liste',
+    '💾  Save M3U…':
+        '💾  Als M3U speichern…',
+    '📄  Copy as text':
+        '📄  Als Text kopieren',
+    'Follow-up, e.g. “only the Cha Chas”':
+        'Nachfrage, z. B. „nur die Cha Chas“',
+    '↪  Ask':
+        '↪  Fragen',
+    '↩  Back':
+        '↩  Zurück',
+    'Show the result before the last question again':
+        'Das Ergebnis vor der letzten Frage wieder anzeigen',
+    '📜  My rules':
+        '📜  Meine Regeln',
+    '💬  Conversation with the model':
+        '💬  Gespräch mit dem Modell',
+    'Your answer…':
+        'Deine Antwort…',
+    'Your last questions':
+        'Deine letzten Fragen',
+    'Rules for every question, e.g. “no titles under 2:30”, “no remixes”.':
+        'Regeln für jede Frage, z. B. „keine Titel unter 2:30“, „keine Remixe“.',
+    'Loading the whole repository…':
+        'Das gesamte Repository wird geladen…',
+    'Tick the titles first (the ✔ column).':
+        'Zuerst Titel anhaken (Spalte ✔).',
+    'How it read the request':
+        'So hat es die Frage verstanden',
+    'Rating…':
+        'Bewertung läuft…',
+    'Every deck already holds a list — clear one first.':
+        'Jedes Deck hat schon eine Liste — zuerst eines leeren.',
+    'The active deck is a round/heat draw — pick a flat list, a wishlist or a new list.':
+        'Das aktive Deck ist eine Auslosung nach Runden und Gruppen — eine flache Liste, eine Wunschliste oder eine neue Liste wählen.',
+    'Whole repository':
+        'Gesamtes Repository',
+    'Previous result':
+        'Letztes Ergebnis',
+    'Result':
+        'Ergebnis',
+    'added since %s':
+        'hinzugefügt seit %s',
+    'created since %s':
+        'angelegt seit %s',
+    '%s → %d titles':
+        '%s → %d Titel',
+    'on %s → %d titles':
+        'auf %s → %d Titel',
+    'not on %s → %d titles':
+        'nicht auf %s → %d Titel',
+    'AI rated':
+        'von der KI bewertet',
+    'not rated':
+        'nicht bewertet',
+    'No reference playlist found for %s. Pick one with 📂 Reference…, or name the year and age class.':
+        'Keine Referenz-Wiedergabeliste für %s gefunden. Eine mit 📂 Referenz… wählen oder Jahr und Altersklasse nennen.',
+    'reference %s → %d marked':
+        'Referenz %s → %d markiert',
+    'reference %s → %d left out':
+        'Referenz %s → %d weggelassen',
+    'Playlists':
+        'Wiedergabelisten',
+    'Which playlists do you mean? Name the event or the playlist.':
+        'Welche Wiedergabelisten sind gemeint? Bitte die Veranstaltung oder die Liste nennen.',
+    ' · %d not in the library':
+        ' · %d nicht in der Bibliothek',
+    '%s (%d playlists)':
+        '%s (%d Wiedergabelisten)',
+    'Playlists read':
+        'Gelesene Wiedergabelisten',
+    'compare skipped: no reference list':
+        'Vergleich übersprungen: keine Referenzliste',
+    'sorted by %s':
+        'sortiert nach %s',
+    'first %d':
+        'die ersten %d',
+    'Which time frame do you mean? This one I cannot read: %s':
+        'Welcher Zeitraum ist gemeint? Diesen kann ich nicht lesen: %s',
+    'duplicates → %d left out':
+        'Dubletten → %d weggelassen',
+    'duplicates → %d marked':
+        'Dubletten → %d markiert',
+    '%d titles match; the first %d are rated. Narrow the request to rate the rest.':
+        '%d Titel passen; die ersten %d werden bewertet. Für den Rest die Frage enger fassen.',
+    'added %s':
+        'hinzugefügt %s',
+    'created %s':
+        'angelegt %s',
+    '📂  %d playlists':
+        '📂  %d Wiedergabelisten',
+    'Reference playlists':
+        'Referenz-Wiedergabelisten',
+    "🧱  Build all caches for %d tracks…": "🧱  Alle Caches für %d Titel aufbauen…",
+    "🧱  Build all caches for this track…": "🧱  Alle Caches für diesen Titel aufbauen…",
+    "the selected tracks": "die ausgewählten Titel",
+    '📝  Analyze lyrics…':
+        '📝  Liedtext analysieren…',
+    "Transcribe the lyrics of every track of the music library on this\n"
+    "computer (Whisper; already-transcribed tracks are skipped). Slow:\n"
+    "about 40 s per track. Can be cancelled, results so far are kept.\n"
+    "Feeds the lyrics search and the kid flag of 🤖 Ask AI.":
+        "Die Liedtexte aller Titel der Musikbibliothek auf diesem Rechner\n"
+        "erkennen (Whisper; bereits erkannte Titel werden übersprungen).\n"
+        "Langsam: etwa 40 s pro Titel. Abbrechen ist jederzeit möglich, das\n"
+        "bisher Erkannte bleibt. Grundlage der Liedtextsuche und der\n"
+        "Kinder-Markierung in 🤖 Ask AI.",
+    "📝  Lyrics transcribed": "📝  Liedtexte erkannt",
+    "📝 Lyrics: %s": "📝 Liedtexte: %s",
+    "📝  Show lyrics…":
+        "📝  Liedtext anzeigen…",
+    "No transcript of this title yet: 📝 Analyze lyrics in ⚙ Settings makes one.":
+        "Von diesem Titel gibt es noch kein Transkript: 📝 Liedtext analysieren in ⚙ Einstellungen erstellt eines.",
+    "📝  Lyrics — %s":
+        "📝  Liedtext — %s",
+    "Language: %s":
+        "Sprache: %s",
+    "🚫 Not for kids (set by hand)":
+        "🚫 Nicht für Kinder (von Hand gesetzt)",
+    "✅ Fine for kids (set by hand)":
+        "✅ Für Kinder geeignet (von Hand gesetzt)",
+    "✅ Fine for kids (lyrics analysis)":
+        "✅ Für Kinder geeignet (laut Liedtextanalyse)",
+    "🚫 Not for kids: the marked words":
+        "🚫 Nicht für Kinder: die markierten Wörter",
+    "🚫 Not for kids: a word in its title":
+        "🚫 Nicht für Kinder: ein Wort im Titel",
+    "🟡 Maybe for kids: a word in its title":
+        "🟡 Vielleicht für Kinder: ein Wort im Titel",
+    "No swear word heard. Whisper can mishear one: no hit is no proof.":
+        "Kein Schimpfwort gehört. Whisper kann sich verhören: kein Treffer ist kein Beweis.",
+    "⚠ The transcriber got stuck in a loop: this is what it heard until then.":
+        "⚠ Die Erkennung hing in einer Schleife: das hier hat sie bis dahin gehört.",
+    "⚠ The transcriber could not read this file.":
+        "⚠ Die Erkennung konnte diese Datei nicht lesen.",
+    "Skipped by its name (instrumental or karaoke).":
+        "Wegen des Namens übersprungen (Instrumental oder Karaoke).",
+    "%d tracks could not be transcribed:\n%s\n\nLeave them out of later lyrics runs? Otherwise every run tries them again. A repaired file is transcribed afresh either way.":
+        "%d Titel konnten nicht transkribiert werden:\n%s\n\nBei späteren Liedtext-Läufen auslassen? Sonst versucht es jeder Lauf erneut. Eine reparierte Datei wird so oder so neu transkribiert.",
+    "⚠ The transcriber failed on this file, and it was left out of later lyrics runs by hand.":
+        "⚠ Die Erkennung ist an dieser Datei gescheitert; sie wurde von Hand aus späteren Liedtext-Läufen herausgenommen.",
+    "📝 %s transcripts (%s KB) are kept: Clean up does not remove lyrics.":
+        "📝 %s Transkripte (%s KB) bleiben erhalten: Aufräumen entfernt keine Liedtexte.",
+    "🧑 Jugend: %d title(s) in this list are flagged not for kids — check whether they fit.":
+        "🧑 Jugend: %d Titel dieser Liste sind als nicht kindgerecht markiert — bitte prüfen, ob sie passen.",
+    "🧑  Jugend rounds":
+        "🧑  Jugendrunden",
+    "No title in the Jugend rounds is flagged as not for kids.":
+        "Kein Titel in den Jugendrunden ist als nicht kindgerecht markiert.",
+    "%d titles flagged not for kids — check whether they fit: %s":
+        "%d Titel als nicht kindgerecht markiert — bitte prüfen, ob sie passen: %s",
+    "%d titles maybe not for kids — check whether they fit: %s":
+        "%d Titel vielleicht nicht kindgerecht — bitte prüfen, ob sie passen: %s",
+    '🚫  Not for kids':
+        '🚫  Nicht für Kinder',
+    '✅  Fine for kids':
+        '✅  Für Kinder geeignet',
+    '↺  As the lyrics analysis says':
+        '↺  Wie die Liedtext-Analyse sagt',
+    'Analyze lyrics':
+        'Liedtexte analysieren',
+    'The lyrics analysis is not available in this build.\nIt needs the faster-whisper add-on.':
+        'Die Liedtext-Analyse gibt es in dieser Version nicht.\nSie braucht das Zusatzmodul faster-whisper.',
+    'The lyrics analysis needs a speech model first: %s MB from\nhuggingface.co, downloaded once into the app\'s data folder.\n\nDownload it now?':
+        'Die Liedtext-Analyse braucht zuerst ein Sprachmodell: %s MB von\nhuggingface.co, einmal in den Datenordner der App geladen.\n\nJetzt herunterladen?',
+    'Downloading the speech model…':
+        'Sprachmodell wird heruntergeladen…',
+    'The speech model could not be downloaded:\n%s':
+        'Das Sprachmodell konnte nicht heruntergeladen werden:\n%s',
+    'The speech model is downloaded first: %s MB from huggingface.co.':
+        'Zuerst wird das Sprachmodell geladen: %s MB von huggingface.co.',
+    'lyrics':
+        'Liedtexte',
+    'All %s tracks already have their lyrics.':
+        'Alle %s Titel haben ihren Liedtext schon.',
+    'Transcribing lyrics…':
+        'Liedtexte werden erkannt…',
+    'Lyrics analysis':
+        'Liedtext-Analyse',
+    'tracks transcribed':
+        'Titel erkannt',
+    ' · lyrics known for %d of %d':
+        ' · Liedtext bekannt bei %d von %d',
+    "Kids":
+        "Kinder",
+    "Kids — 🚫 not for kids, ✅ fine, ✋ set by hand (right-click a\n"
+    "title → 📝 Show lyrics). Empty: nobody has analysed the lyrics.":
+        "Kinder — 🚫 nicht für Kinder, ✅ unbedenklich, ✋ von Hand gesetzt (Rechtsklick auf\n"
+        "einen Titel → 📝 Liedtext anzeigen). Leer: Liedtext noch nicht analysiert.",
+    '🔀 Merge database':
+        '🔀 Datenbank zusammenführen',
+    '🔀  Merge another database…':
+        '🔀  Andere Datenbank zusammenführen…',
+    'Bring in what another PC has (e.g. a Mac): its analysis, PD marks and\nkid flags set by hand, tag edits and play log; you tick which. Tracks\nare matched by the music itself, not the path. What this PC measured\nis kept; where both hold a different value of your own, you are asked.':
+        'Übernimmt, was ein anderer Rechner hat (z. B. ein Mac): seine Analyse, von Hand\ngesetzte PD-Marken und Kinder-Kennzeichen, Tag-Änderungen und das Spielprotokoll;\ndu wählst aus, was. Die Titel werden an der Musik selbst erkannt, nicht am Pfad.\nWas dieser Rechner gemessen hat, bleibt; wo beide einen anderen eigenen Wert\nhaben, wirst du gefragt.',
+    'Write the whole database (analysis and your own data) to one file,\ne.g. into Dropbox. On another PC, 🔀 Merge another database brings it in.':
+        'Schreibt die ganze Datenbank (Analyse und deine eigenen Daten) in eine Datei,\nz. B. in Dropbox. Auf einem anderen PC holt 🔀 Andere Datenbank zusammenführen sie herein.',
+    'The database is in %s.\n\nOn the other PC, ⚙ Settings → Analysis → 🔀 Merge another database… brings it in.':
+        'Die Datenbank liegt in %s.\n\nAuf dem anderen PC holt ⚙ Einstellungen → Analyse → 🔀 Andere Datenbank zusammenführen… sie herein.',
+    '⚗ Analysis (tempo, loudness, AI embeddings, lyrics …)':
+        '⚗ Analyse (Tempo, Lautheit, KI-Embeddings, Liedtexte …)',
+    '🐂 Paso Doble highlights set by hand':
+        '🐂 Von Hand gesetzte Paso-Doble-Highlights',
+    '🧒 Kid flags set by hand':
+        '🧒 Von Hand gesetzte Kinder-Kennzeichen',
+    '🏷 Tag edits':
+        '🏷 Tag-Änderungen',
+    '📜 Play log':
+        '📜 Spielprotokoll',
+    'Paso Doble highlights':
+        'Paso-Doble-Highlights',
+    'kid flag':
+        'Kinder-Kennzeichen',
+    'tag edits':
+        'Tag-Änderungen',
+    '★ Rating':
+        '★ Bewertung',
+    'Classes':
+        'Klassen',
+    'Comment tags':
+        'Kommentar-Tags',
+    '%s — %s MB, %s tables':
+        '%s — %s MB, %s Tabellen',
+    'What should come into this database?':
+        'Was soll in diese Datenbank übernommen werden?',
+    'Table':
+        'Tabelle',
+    'Columns':
+        'Spalten',
+    'Rows':
+        'Zeilen',
+    'Both databases hold different %s for “%s”.':
+        'Beide Datenbanken haben unterschiedliche %s für „%s“.',
+    'This PC: %s':
+        'Dieser PC: %s',
+    'The other database: %s':
+        'Die andere Datenbank: %s',
+    'Do this for the next %d of the same kind':
+        'Bei den nächsten %d dieser Art genauso entscheiden',
+    "Take the other database's":
+        'Wert der anderen Datenbank übernehmen',
+    "Keep this PC's":
+        'Wert dieses PCs behalten',
+    'Reading the other database…':
+        'Die andere Datenbank wird gelesen…',
+    'Merging the database…':
+        'Datenbank wird zusammengeführt…',
+    'Nothing to add: this database already has all of that.':
+        'Nichts hinzuzufügen: Diese Datenbank hat das alles schon.',
+    'Not merged, the other database is too old for it:':
+        'Nicht übernommen, dafür ist die andere Datenbank zu alt:',
+    'hand-set PD highlights':
+        'von Hand gesetzte PD-Highlights',
+    'kid flags':
+        'Kinder-Kennzeichen',
+    'plays':
+        'gespielte Titel',
+    '(%s titles, %s rows)':
+        '(%s Titel, %s Zeilen)',
+    '(%s rows)':
+        '(%s Zeilen)',
+    'Library: show the lyrics of the selected title':
+        'Bibliothek: den Liedtext des gewählten Titels zeigen',
+    'maybe not for kids (a swear word heard, the AI check disagrees)':
+        'vielleicht nicht für Kinder (Schimpfwort gehört, die KI-Prüfung sieht es anders)',
+    '🟡 Maybe for kids: a mild or sexual word':
+        '🟡 Vielleicht für Kinder: ein mildes oder sexuelles Wort',
+    '🟡 Maybe for kids: a swear word heard, the AI check disagrees':
+        '🟡 Vielleicht für Kinder: ein Schimpfwort gehört, die KI-Prüfung sieht es anders',
+    '🟡 Maybe for kids: the AI check marks it, the word lists heard nothing':
+        '🟡 Vielleicht für Kinder: die KI-Prüfung markiert den Titel, die Wortlisten fanden nichts',
+    '🤖 AI check (Jev): %s':
+        '🤖 KI-Prüfung (Jev): %s',
+    '🤖 AI check (Jev): no answer':
+        '🤖 KI-Prüfung (Jev): keine Antwort',
+    '🤖  Ask Jev':
+        '🤖  Jev fragen',
+    '🤖  Asking Jev…':
+        '🤖  Jev wird gefragt…',
+    'Ask Jev':
+        'Jev fragen',
+    'Ask Jev whether this title suits children? Its name and its lyrics text go to OpenRouter (Jev), never its folder path.':
+        'Jev fragen, ob dieser Titel für Kinder geeignet ist? Sein Name und sein Liedtext gehen an OpenRouter (Jev), nie sein Ordnerpfad.',
+    'Jev did not answer:\n%s':
+        'Jev hat nicht geantwortet:\n%s',
+    'Analyze the lyrics of %s tracks?':
+        'Liedtexte von %s Titeln analysieren?',
+    'Also analyze the lyrics of %s tracks?':
+        'Auch die Liedtexte von %s Titeln analysieren?',
+    '🎙 Whisper transcribes %s tracks on this computer (~%s min), below the priority of playback.':
+        '🎙 Whisper erkennt die Liedtexte von %s Titeln auf diesem Rechner (~%s min), mit niedrigerer Priorität als die Wiedergabe.',
+    '🤖 Jev then reads the new transcripts: their text and title go to OpenRouter (Jev).':
+        '🤖 Jev liest danach die neu erkannten Texte: Sie gehen mit dem Titelnamen an OpenRouter (Jev).',
+    '🤖 Jev only reads %s tracks transcribed before: their text and title go to OpenRouter (Jev).':
+        '🤖 Jev liest nur %s schon früher erkannte Titel: Ihr Text und Name gehen an OpenRouter (Jev).',
+    '🤖 Jev is off (⚙ Settings → 🤖 AI): no AI kid check.':
+        '🤖 Jev ist aus (⚙ Einstellungen → 🤖 KI): keine KI-Prüfung für Kinder.',
+    'The library search then finds what a title sings too.':
+        'Dann findet die Bibliothekssuche auch, was in einem Titel gesungen wird.',
+    'Asking Jev…':
+        'Jev wird gefragt…',
+    'Lyrics AI check':
+        'KI-Prüfung der Liedtexte',
+    'tracks checked':
+        'Titel geprüft',
+    'You can cancel anytime; results so far are kept.':
+        'Du kannst jederzeit abbrechen; was bis dahin fertig ist, bleibt erhalten.',
+    '🌐  Online translate → EN':
+        '🌐  Online übersetzen → EN',
+    '🌐  Translating…':
+        '🌐  Wird übersetzt…',
+    '📝  Show original':
+        '📝  Original zeigen',
+    'Online translate':
+        'Online übersetzen',
+    'The online translators are refusing requests from this computer for now. Try again later.':
+        'Die Online-Übersetzer nehmen von diesem Computer gerade keine Anfragen an. Versuche es später noch einmal.',
+    'No connection to the online translators. Check the internet connection.':
+        'Keine Verbindung zu den Online-Übersetzern. Prüfe die Internetverbindung.',
+    'The online translators took too long. Try again later.':
+        'Die Online-Übersetzer haben zu lange gebraucht. Versuche es später noch einmal.',
+    'The online translators answered with an error. Try again later.':
+        'Die Online-Übersetzer haben mit einem Fehler geantwortet. Versuche es später noch einmal.',
+    'The online translators sent no translation back.':
+        'Die Online-Übersetzer haben keine Übersetzung zurückgeschickt.',
+    'Shows the lyrics in English, translated online for free by Google\nTranslate, or by MyMemory when Google refuses. Only the lyrics text is\nsent, never the title or path; the translation is kept for the next\ntime. A second click shows the original.':
+        'Zeigt den Liedtext auf Englisch, kostenlos online übersetzt von Google\nTranslate oder von MyMemory, wenn Google ablehnt. Nur der Liedtext wird\ngesendet, nie Titel oder Pfad; die Übersetzung bleibt für das nächste\nMal gespeichert. Ein zweiter Klick zeigt das Original.',
+    '🌐  Show English':
+        '🌐  Englisch zeigen',
+    '🎙  Transcribe again':
+        '🎙  Neu transkribieren',
+    '🎙  Transcribing…':
+        '🎙  Wird transkribiert…',
+    "Lets Whisper listen to this title again, on this computer. The same\nengine hears the same text again; a transcript made on the Mac gets\nthis computer's engine, which may hear more. Jev's answer on the old\ntext is dropped.":
+        'Lässt Whisper diesen Titel auf diesem Rechner noch einmal anhören. Dieselbe\nErkennung hört wieder denselben Text; ein auf dem Mac erstelltes Transkript\nbekommt die Erkennung dieses Rechners, die mehr heraushören kann. Jevs Antwort\nauf den alten Text wird verworfen.',
+    # 📝 the notepad (gui.notepad, gui.window.main_notepad)
+    "📝  Notes":
+        "📝  Notizen",
+    "Show / hide your notes (Ctrl+Shift+N)":
+        "Eigene Notizen ein-/ausblenden (Strg+Umschalt+N)",
+    "📝 Notes shown":
+        "📝 Notizen eingeblendet",
+    "📝 Notes hidden":
+        "📝 Notizen ausgeblendet",
+    "Your own notes — Ctrl+B bold, Ctrl+I italic, Esc back to the list.":
+        "Eigene Notizen — Strg+B fett, Strg+I kursiv, Esc zurück zur Liste.",
+    "Bold (Ctrl+B)":
+        "Fett (Strg+B)",
+    "Italic (Ctrl+I)":
+        "Kursiv (Strg+I)",
+    '<b>🔈 The music is set to %d %%.</b><br><br>Is that intended?':
+        '<b>🔈 Die Musik steht auf %d %%.</b><br><br>Ist das so gewollt?',
+    'Playback waits for your choice. You are asked again only if it gets quieter than what you keep now.':
+        'Die Wiedergabe wartet auf deine Wahl. Du wirst nur erneut gefragt, wenn es leiser wird als das, was du jetzt beibehältst.',
+    "📄  Cartwall page 1":
+        "📄  Cartwall-Seite 1",
+    "📄  Cartwall page 2":
+        "📄  Cartwall-Seite 2",
+    "📄  Cartwall page 3":
+        "📄  Cartwall-Seite 3",
+    "📄  Cartwall page 4":
+        "📄  Cartwall-Seite 4",
+    "Ctrl + Alt + 1":
+        "Strg + Alt + 1",
+    "Ctrl + Alt + 2":
+        "Strg + Alt + 2",
+    "Ctrl + Alt + 3":
+        "Strg + Alt + 3",
+    "Ctrl + Alt + 4":
+        "Strg + Alt + 4",
+    "🎧  Pre-listen":
+        "🎧  Vorhören",
+    "🎧  Stop pre-listening":
+        "🎧  Vorhören beenden",
+    "Not for kids":
+        "Nicht kindgerecht",
+    "Maybe not for kids":
+        "Vielleicht nicht kindgerecht",
+    "No transcript":
+        "Kein Transkript",
+    "Fine":
+        "Unbedenklich",
+    "🧒  Show the titles…":
+        "🧒  Titel anzeigen…",
+    "🧑  Show the titles…":
+        "🧑  Titel anzeigen…",
+    "🧒  Titles on the kids' decks":
+        "🧒  Titel der Kinderrunden",
+    "🧑  Titles on the Jugend decks":
+        "🧑  Titel der Jugendrunden",
 }

@@ -74,10 +74,10 @@ class ToolbarWidthI18nTest(unittest.TestCase):
         i18n.set_active(language)
         i18n.install_text_hook()
         win = self.gui.MainWindow()
-        win._loading_dlg.accept()          # closeEvent blocks a plain close()
+        win.loading_dlg.accept()          # closeEvent blocks a plain close()
         self.addCleanup(reap_widget, win)
         out = {b.property("fullText"): b.sizeHint().width()
-               for b in win._toolbar_btns if not b.isHidden()}
+               for b in win.toolbar_btns if not b.isHidden()}
         i18n._restore_text_hook()
         return out
 

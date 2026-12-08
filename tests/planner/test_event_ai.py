@@ -17,8 +17,9 @@ import re
 import threading
 import unittest
 
-from planner.event import event_plan
+from planner.event import event_plan, event_refine
 from planner.event.competition import parse_competition_schedule
+from planner.i18n import lang_de
 from tests.planner.event.test_event_variants import EventFixture
 
 
@@ -82,7 +83,7 @@ class EventAiTest(EventFixture, unittest.TestCase):
 
     def refine(self, cands, variants, answer):
         model = FakeModel(answer)
-        out = event_plan.refine_with_ai(variants, cands, ask=model).variants
+        out = event_refine.refine_with_ai(variants, cands, ask=model).variants
         return out, model
 
     # ── a swap is applied ──────────────────────────────────────────────────
@@ -223,6 +224,11 @@ class EventAiTest(EventFixture, unittest.TestCase):
         out, _ = self.refine(cands, variants, answer)
         self.assertIsNotNone(seen[0], "the SEN title is not in HGR's catalogue")
         self.assertNotIn(spare[0], [p.entry for p in self.picks(out["variety"][0])])
+        # Review 12-07 F56: the kept reason was "#3 belongs to …", an
+        # f-string i18n.t found no entry for, so the German window showed English.
+        [lost] = out["variety"][0].refused
+        self.assertEqual(lost.reason, "belongs to another competition's history")
+        self.assertIn(lost.reason, lang_de.CATALOG)
 
     # ── the model fails ────────────────────────────────────────────────────
 
@@ -233,7 +239,7 @@ class EventAiTest(EventFixture, unittest.TestCase):
         def broken(system, user):
             raise RuntimeError("Both backends failed.")
 
-        out = event_plan.refine_with_ai(variants, cands, ask=broken).variants
+        out = event_refine.refine_with_ai(variants, cands, ask=broken).variants
         for profile in event_plan.PROFILE_ORDER:
             self.assertEqual(
                 [p.entry for p in self.picks(out[profile][0])],
@@ -245,7 +251,7 @@ class EventAiTest(EventFixture, unittest.TestCase):
         Cancel button hung until the slowest model call returned."""
         import time
 
-        from planner.generate import llm
+        from planner.generate import llm_backend
         self.with_new_titles()
         cands, variants = self.day("HGR S STD 2-1\nJug A STD 2-1")
         release = threading.Event()
@@ -255,19 +261,19 @@ class EventAiTest(EventFixture, unittest.TestCase):
         def ask(system, user):
             calls.append(1)
             if len(calls) == 1:
-                raise llm.Cancelled()
+                raise llm_backend.Cancelled()
             release.wait(10)
             return "{}", "fake"
 
         started = time.monotonic()
-        with self.assertRaises(llm.Cancelled):
-            event_plan.refine_with_ai(variants, cands, ask=ask)
+        with self.assertRaises(llm_backend.Cancelled):
+            event_refine.refine_with_ai(variants, cands, ask=ask)
         self.assertLess(time.monotonic() - started, 3)
 
     def test_an_answer_without_json_leaves_the_plan(self):
         self.with_new_titles()
         cands, variants = self.day("HGR S STD 2-1")
-        out = event_plan.refine_with_ai(
+        out = event_refine.refine_with_ai(
             variants, cands, ask=lambda s, u: ("Sorry, I cannot help.", "fake")).variants
         self.assertEqual([p.entry for p in self.picks(out["variety"][0])],
                          [p.entry for p in self.picks(variants["variety"][0])])
@@ -323,13 +329,23 @@ class EventAiTest(EventFixture, unittest.TestCase):
                           "SENI I S STD", "HGR B STD", "SEN II S STD",
                           "SEN V S STD", "J & J"])
 
+    def test_the_senior_age_is_read_from_every_spelling(self):
+        # Review 12-07 F61: a trailing \b failed after "_", and "SENIII S"
+        # read as I: the letters before the numeral swallowed two of its Is.
+        for label, age in (("SEN_II_S STD", "II"), ("SENIII S STD", "III"),
+                           ("SENI I S STD", "I"), ("SENI II S STD", "II"),
+                           ("Senioren III S", "III"), ("MAS IV S", "IV")):
+            with self.subTest(label=label):
+                found = event_plan.SENIOR_RE.search(label)
+                self.assertEqual(event_plan.senior_age(found), age)
+
     def test_the_higher_ranked_competition_gets_a_contested_title(self):
         """Both answers want the same free waltz. HGR S runs second that day
         but ranks first, so it gets it; HGR II S keeps its draft."""
         self.with_new_titles()
         cands, variants = self.day("HGR II S STD 2-1\nHGR S STD 2-1")
         new, answer = self.lw_swap(cands, variants, of=1)
-        result = event_plan.refine_with_ai(
+        result = event_refine.refine_with_ai(
             variants, cands, ask=lambda s, u: (answer(u), "fake"))
         hgr2, hgr = result.variants["variety"]
         self.assertIs(hgr.grid["Finale"][0][0].entry, new.entry)
@@ -341,7 +357,7 @@ class EventAiTest(EventFixture, unittest.TestCase):
         self.with_new_titles()
         cands, variants = self.day("HGR II S STD 2-1\nHGR S STD 2-1")
         new = self.unused_new(cands, variants["variety"], "LW", of=1)
-        result = event_plan.refine_with_ai(variants, cands, ask=lambda s, u: (
+        result = event_refine.refine_with_ai(variants, cands, ask=lambda s, u: (
             json.dumps({"swaps": [swap("variety", "Finale", "LW",
                                        number_of(u, new.entry.title),
                                        "the brightest waltz")]}), "fake"))
@@ -368,12 +384,12 @@ class EventAiTest(EventFixture, unittest.TestCase):
             asked.append(user)
             return answer(user), "fake"
 
-        first = event_plan.refine_with_ai(variants, cands, ask=ask)
+        first = event_refine.refine_with_ai(variants, cands, ask=ask)
         self.assertEqual(first.second_round, [0])
         self.assertNotIn("did not go in", asked[0] + asked[1])
 
         asked.clear()
-        second = event_plan.refine_with_ai(first.variants, cands, ask=ask,
+        second = event_refine.refine_with_ai(first.variants, cands, ask=ask,
                                            only=first.second_round)
         [user] = asked
         self.assertIn('competition "HGR II S STD"', user)
@@ -386,7 +402,7 @@ class EventAiTest(EventFixture, unittest.TestCase):
     def test_a_swap_that_names_no_real_title_is_not_kept(self):
         self.with_new_titles()
         cands, variants = self.day("HGR S STD 2-1")
-        result = event_plan.refine_with_ai(variants, cands, ask=lambda s, u: (
+        result = event_refine.refine_with_ai(variants, cands, ask=lambda s, u: (
             json.dumps({"swaps": [swap("variety", "Finale", "LW", 9999)]}), "fake"))
         self.assertEqual(result.variants["variety"][0].refused, [])
 
@@ -410,7 +426,7 @@ class EventAiTest(EventFixture, unittest.TestCase):
             both.wait()
             return json.dumps({"swaps": []}), "fake"
 
-        result = event_plan.refine_with_ai(variants, cands, ask=ask)
+        result = event_refine.refine_with_ai(variants, cands, ask=ask)
         self.assertEqual(result.failed, [])
         self.assertEqual(result.pending, [])
 
@@ -425,7 +441,7 @@ class EventAiTest(EventFixture, unittest.TestCase):
                                    "exited 1: Claude AI usage limit reached|1759000000")
             return answer(user), "fake"
 
-        result = event_plan.refine_with_ai(variants, cands, ask=ask)
+        result = event_refine.refine_with_ai(variants, cands, ask=ask)
         self.assertEqual(result.pending, [1])
         self.assertEqual(result.failed, [])
         self.assertEqual(result.reset_at, 1759000000)
@@ -443,8 +459,8 @@ class EventAiTest(EventFixture, unittest.TestCase):
             asked.append(user)
             return answer(user), "fake"
 
-        first = event_plan.refine_with_ai(variants, cands, ask=ask, only=[0])
-        later = event_plan.refine_with_ai(first.variants, cands, ask=ask, only=[1])
+        first = event_refine.refine_with_ai(variants, cands, ask=ask, only=[0])
+        later = event_refine.refine_with_ai(first.variants, cands, ask=ask, only=[1])
         self.assertEqual(len(asked), 2)
         self.assertIn('competition "HGR II S STD"', asked[1])
         # The first answer stays, and still keeps its title from the second.
@@ -453,23 +469,23 @@ class EventAiTest(EventFixture, unittest.TestCase):
         self.assertIsNot(hgr2.grid["Finale"][0][0].entry, new.entry)
 
     def test_the_limit_messages_are_recognised(self):
-        from planner.generate import llm
+        from planner.generate import llm_backend
         for text in ("claude -p exited 1: You've hit your limit · resets 3pm",
                      "claude -p exited 1: 5-hour limit reached ∙ resets 11pm",
                      "HTTP 429: Too Many Requests",
                      'openrouter — {"error": {"type": "rate_limit_error"}}'):
-            self.assertTrue(llm.is_rate_limited(RuntimeError(text)), text)
-        self.assertFalse(llm.is_rate_limited(RuntimeError("Invalid model name")))
-        self.assertIsNone(llm.rate_limit_reset("You've hit your limit · resets 3pm"))
+            self.assertTrue(llm_backend.is_rate_limited(RuntimeError(text)), text)
+        self.assertFalse(llm_backend.is_rate_limited(RuntimeError("Invalid model name")))
+        self.assertIsNone(llm_backend.rate_limit_reset("You've hit your limit · resets 3pm"))
 
     # ── what the window says about a run ───────────────────────────────────
 
     def test_the_summary_names_every_competition_and_variant(self):
         self.with_new_titles()
         cands, variants = self.day("HGR S STD 2-1\nHGR II S STD 2-1")
-        result = event_plan.RefineResult(variants, failed=[1])
+        result = event_refine.RefineResult(variants, failed=[1])
         result.variants["variety"][0].notes = "Brighter final."
-        text = event_plan.describe_result(result, cands)
+        text = event_refine.describe_result(result, cands)
         self.assertIn("HGR S STD", text)
         self.assertIn("HGR II S STD", text)
         self.assertIn("Variety: 15/15", text)
@@ -482,17 +498,17 @@ class EventAiTest(EventFixture, unittest.TestCase):
         comp = variants["variety"][0]
         pick = comp.grid["Finale"][0][0]
         comp.refused.append(event_plan.RefusedSwap("Finale", 0, 0, pick, "taken"))
-        result = event_plan.RefineResult(variants, pending=[0])
-        text = event_plan.describe_result(result, cands)
+        result = event_refine.RefineResult(variants, pending=[0])
+        text = event_refine.describe_result(result, cands)
         self.assertIn("1 swap not applied", text)
         self.assertIn("limit", text)
 
     def test_waiting_for_the_limit(self):
-        self.assertEqual(event_plan.retry_delay(1000.0, now=400.0), 660)
-        self.assertEqual(event_plan.retry_delay(1000.0, now=2000.0), 60,
+        self.assertEqual(event_refine.retry_delay(1000.0, now=400.0), 660)
+        self.assertEqual(event_refine.retry_delay(1000.0, now=2000.0), 60,
                          "a reset already past: ask again soon, not at once")
-        self.assertEqual(event_plan.retry_delay(None, now=0.0),
-                         event_plan.RETRY_UNKNOWN_S)
+        self.assertEqual(event_refine.retry_delay(None, now=0.0),
+                         event_refine.RETRY_UNKNOWN_S)
 
     def test_any_other_failure_is_no_reason_to_wait(self):
         self.with_new_titles()
@@ -501,7 +517,7 @@ class EventAiTest(EventFixture, unittest.TestCase):
         def ask(system, user):
             raise RuntimeError("claude -p exited 1: Invalid model name")
 
-        result = event_plan.refine_with_ai(variants, cands, ask=ask)
+        result = event_refine.refine_with_ai(variants, cands, ask=ask)
         self.assertEqual(result.failed, [0])
         self.assertEqual(result.pending, [])
         self.assertIsNone(result.reset_at)

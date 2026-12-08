@@ -76,6 +76,15 @@ collect_pkgs = [] if PLAYER else [
     "msgpack",
     "decorator",
 ]
+# 📝 The lyrics transcriber (planner/lyrics/transcriber.py), in every build:
+# the player's library search finds what a title sings (Marcel, 2026-11-30:
+# "make sure we can also use it in player build"). ctranslate2 and av carry
+# native libraries, tokenizers a Rust extension, faster_whisper its own data files.
+# A Mac runs whisper.cpp with Metal instead (pywhispercpp: the extension, the
+# ggml/whisper dylibs and the Metal library inside them); av decodes for both.
+WHISPER_PKGS = (["pywhispercpp", "av"] if MACOS
+                else ["faster_whisper", "ctranslate2", "tokenizers", "av"])
+collect_pkgs += WHISPER_PKGS
 if FULL:
     # demucs ships the remote-model listing its weight download reads. torch
     # itself is handled by the pyinstaller-hooks-contrib torch hook.
@@ -114,6 +123,27 @@ for _dest in (os.path.join("docs", "manual"), os.path.join("docs", "manual", "de
     else:
         print(f"NOTE: no {_dest}/manual.pdf, the build has no manual there "
               "(py -m tools.docs.build_manual_pdf)")
+# 📝 The swear-word lists the lyrics checks read (planner/lyrics/text_checks.py
+# finds them next to itself). Data files, which PyInstaller does not follow
+# from an import; every build checks its transcripts against them.
+datas += [(os.path.join(SPECPATH, "planner", "lyrics", "wordlists", "*.txt"),
+           os.path.join("planner", "lyrics", "wordlists"))]
+# 📝 The Whisper small model (~465 MB) in the planner builds, so they never
+# download it at first use (Marcel). The build scripts fetch it into
+# models/whisper-small, on a Mac the ggml file in models/whisper-small-ggml
+# (tools/assets/fetch_whisper_model.py, transcriber.ENGINE);
+# transcriber.model_dir finds it under _MEIPASS. The player build downloads it
+# into the data folder after asking ("dont bundle model but download with a
+# ask dialog"), and so does a planner build that was made without it.
+WHISPER_DIR, WHISPER_FILE = (("whisper-small-ggml", "ggml-small.bin") if MACOS
+                             else ("whisper-small", "model.bin"))
+if not PLAYER:
+    if os.path.isfile(os.path.join(SPECPATH, "models", WHISPER_DIR, WHISPER_FILE)):
+        datas += [(os.path.join(SPECPATH, "models", WHISPER_DIR, "*"),
+                   os.path.join("models", WHISPER_DIR))]
+    else:
+        print(f"NOTE: no models/{WHISPER_DIR}, the build downloads it at first use "
+              "(py -m tools.assets.fetch_whisper_model)")
 # The licence texts: the app's own MIT licence, the icons' (Icons8, Bootstrap,
 # Twemoji), every bundled library's and the ElevenLabs voices'. MIT, CC-BY and
 # the voices' terms want the notice in every copy, the .app included. The GPL
@@ -127,6 +157,9 @@ if FULL:
     # torch's own third-party libraries (pybind11, protobuf, sleef, ...): the
     # wheel keeps their texts in its dist-info, which the bundle leaves out.
     datas += [(os.path.join(SPECPATH, "licenses/TORCH-THIRD-PARTY.txt"), "licenses")]
+    # Pillow stays in this flavor only, with a dozen C libraries of its own
+    # (FreeType, libjpeg-turbo, zlib-ng, ...) named in its wheel's LICENSE.
+    datas += [(os.path.join(SPECPATH, "licenses/PILLOW-LICENSE.txt"), "licenses")]
 # A presenter theme's mark, resolved by player/presenter/presenter_theme.py relative to
 # the repo root — so it has to land in the bundle under the same folder name.
 # The wedding marks are a couple's names and stay out of git: a clone has none,
@@ -258,6 +291,9 @@ excludes = [
     # segment(), and the app calls neither (load, get_duration, beat, feature,
     # onset, util.localmax). joblib is NOT in here — librosa.beat needs it.
     "sklearn",
+    # 49 MB that only faster-whisper's VAD filter imports, and the lyrics
+    # transcriber runs with the VAD off (planner/lyrics/transcriber.py).
+    "onnxruntime",
 ]
 if not sys.platform.startswith("linux"):
     # Only the Linux wake lock speaks D-Bus (shared.audio.playback._awake_linux);
@@ -268,7 +304,7 @@ if PLAYER:
     # the entire librosa stack goes — 215 MB of the 483 MB lite build, and by
     # far the biggest single win here. Nothing breaks: every import of these is
     # either try/except-guarded (planner.music.analysis's HAS_NUMPY / HAS_LIBROSA,
-    # planner.music.db's HAS_NUMPY, planner.music.similarity) or inside a function that this build never reaches,
+    # planner.music.audio_cache's HAS_NUMPY, planner.music.similarity) or inside a function that this build never reaches,
     # so the similarity subsystem simply reports itself unavailable.
     #
     # numpy STAYS. The three features a player build must keep are loudness
@@ -278,14 +314,8 @@ if PLAYER:
     excludes += ["librosa", "numba", "llvmlite", "scipy", "soundfile", "soxr",
                  "audioread", "pooch", "lazy_loader", "joblib", "msgpack",
                  "decorator"]
-    # No AI backends and no OpenRouter UI in this build, so nothing left here
-    # speaks TLS. Dropping the module drops OpenSSL's two DLLs with it (~13 MB);
-    # hashlib falls back to its built-in digests without _hashlib.
-    # The one exception is the 🐞 error reports: they go out over HTTPS. The
-    # 🔔 update check rides on the same ssl module and is not offered without
-    # it (shared.update_check.available).
-    if not ERROR_DSN:
-        excludes += ["ssl", "_ssl"]
+    # ssl stays: the 📝 speech model is downloaded over HTTPS, and with it the
+    # 🔔 update check and the 🐞 error reports are there too.
 if not FULL:
     # The torch stack only exists in the full flavor. (sympy is a torch
     # dependency, so it must stay IN when FULL.)
@@ -294,8 +324,9 @@ if not FULL:
     # (9 MB) + PIL (13 MB, via a TYPE_CHECKING import) + safetensors. The lite
     # flavor hides the 🎙 vocals button outright, so none of it can ever run,
     # and planner.music.vocals imports torch inside a function — it still imports fine
-    # without any of them.
-    excludes += ["huggingface_hub", "hf_xet", "safetensors", "PIL"]
+    # without any of them. huggingface_hub itself stays: faster_whisper.utils
+    # imports it at module level, even for the bundled model it never downloads.
+    excludes += ["hf_xet", "safetensors", "PIL"]
 
 a = Analysis(
     ["dancesport_gui.py"],
@@ -323,16 +354,13 @@ _DROP_BINARIES = {"opengl32sw.dll"}
 if PLAYER:
     _DROP_BINARIES |= {
         # PDF rendering, reached only by the printed running order — a control
-        # the player build hides (dancesport_gui._player_build_hidden).
+        # the player build hides (MainWindow.player_build_hidden,
+        # gui/window/main_deck_setup.py).
         "qt6pdf.dll",
         # Qt Quick / QML: pulled in for QML video output. This app has no video
         # and draws every widget through the raster engine.
         "qt6quick.dll", "qt6qml.dll", "qt6qmlmodels.dll", "qt6qmlmeta.dll",
     }
-    if not ERROR_DSN:
-        # OpenSSL, matching the "ssl" exclude above.
-        _DROP_BINARIES |= {"libcrypto-3.dll", "libcrypto-3-x64.dll",
-                           "libssl-3.dll", "libssl-3-x64.dll"}
 
 # The languages the announcements are made in. Qt ships 124 .qm files, ~7 MB,
 # for the text of its own dialogs; every other language is dead weight in a

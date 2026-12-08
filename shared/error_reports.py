@@ -36,7 +36,7 @@ DSN_FILE = "error_report_dsn.txt"
 # The repo's .env (git-ignored) for a source run: DANCEPLAYLIST_ERROR_DSN=...
 ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
 
-_active = False
+active = False
 
 
 def envFileValue(path: Path, key: str) -> str:
@@ -99,21 +99,21 @@ def _path_pattern(folder: str) -> re.Pattern | None:
 # ⚙ The folders the music is in, from the settings (`apply_settings`). A
 # library on another drive is named after the people it is for as often as
 # not: "D:\Hochzeit Familie Beispiel".
-_FOLDER_KEYS = ("library_dir", "global_dir", "reference_path", "save_dir",
+FOLDER_KEYS = ("library_dir", "global_dir", "reference_path", "save_dir",
                 "playlist_dir")
-_folders: list[str] = []
+folders: list[str] = []
 
 # An address a phone or a guest came from. Only a public one is cut: a LAN or
 # loopback address names no one and is what a connection error is about.
-_ADDRESS = re.compile(r"(?<![\w.:])(?:\d{1,3}(?:\.\d{1,3}){3}(?![\w.])"
+ADDRESS = re.compile(r"(?<![\w.:])(?:\d{1,3}(?:\.\d{1,3}){3}(?![\w.])"
                       r"|[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7}(?![\w.:]))")
 
 
 def _remember_folders(settings: dict) -> None:
-    found = [str((settings or {}).get(k) or "") for k in _FOLDER_KEYS]
+    found = [str((settings or {}).get(k) or "") for k in FOLDER_KEYS]
     found += [str(p) for p in (settings or {}).get("remap_paths") or []]
     # Longest first: a library inside the whole-repo folder is cut whole.
-    _folders[:] = sorted({f for f in found if f.strip()}, key=len, reverse=True)
+    folders[:] = sorted({f for f in found if f.strip()}, key=len, reverse=True)
 
 
 def _mask_address(m: re.Match) -> str:
@@ -126,7 +126,7 @@ def _mask_address(m: re.Match) -> str:
 def scrub(event: dict) -> dict:
     """The event without the music folders (→ "<music>"), the home folder
     (→ "~"), a client's public address (→ "<ip>") and the computer's name."""
-    cuts = [(p, "<music>") for p in map(_path_pattern, _folders) if p]
+    cuts = [(p, "<music>") for p in map(_path_pattern, folders) if p]
     home = _path_pattern(str(Path.home()))
     cuts += [(home, "~")] if home else []
 
@@ -134,7 +134,7 @@ def scrub(event: dict) -> dict:
         if isinstance(value, str):
             for pattern, token in cuts:
                 value = pattern.sub(token, value)
-            return _ADDRESS.sub(_mask_address, value)
+            return ADDRESS.sub(_mask_address, value)
         if isinstance(value, dict):
             return {k: walk(v) for k, v in value.items()}
         if isinstance(value, list):
@@ -180,11 +180,11 @@ def _systemTrustTransport():
 def apply_settings(settings: dict) -> bool:  # slop-mop noqa: ambiguity-mine - the settings hook each settings-driven module has
     """Start or stop sending, as the settings say. Returns whether reports
     are on now. Called at start-up and whenever ⚙ Settings is saved."""
-    global _active
+    global active
     _remember_folders(settings)
     wanted = bool((settings or {}).get("error_reports")) and available()
-    if wanted == _active:
-        return _active
+    if wanted == active:
+        return active
     try:
         import sentry_sdk
         from sentry_sdk.integrations.logging import LoggingIntegration
@@ -211,5 +211,5 @@ def apply_settings(settings: dict) -> bool:  # slop-mop noqa: ambiguity-mine - t
     else:
         sentry_sdk.get_client().close()
         log.info("🐞 Error reports off")
-    _active = wanted
-    return _active
+    active = wanted
+    return active

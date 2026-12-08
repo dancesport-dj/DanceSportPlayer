@@ -64,7 +64,7 @@ class ClassicKeepsTheEmoji(_Base):
                 btn = self.keep(QPushButton("💾  Save"))
                 self.assertEqual(btn.text(), "💾  Save")
                 self.assertTrue(btn.icon().isNull())
-                self.assertFalse(look_icons._installed)
+                self.assertFalse(look_icons.installed)
 
 
 class ALookWearsIcons(_Base):
@@ -216,7 +216,7 @@ class TheTableHolds(unittest.TestCase):
 
     def test_meaning_colours_read_on_every_look(self):
         for look in looks.LOOKS.values():
-            for tone, pair in look_icons._SEMANTIC.items():
+            for tone, pair in look_icons.SEMANTIC.items():
                 colour = pair[1 if look.dark else 0]
                 with self.subTest(look=look.key, tone=tone):
                     self.assertGreaterEqual(
@@ -241,10 +241,10 @@ class TheWindowsBuild(_Base):
         from PySide6.QtCore import QSettings
 
         super().setUpClass()
-        cls._qs_dir = tempfile.mkdtemp(prefix="dp_look_icons_qs_")
+        cls.qs_dir = tempfile.mkdtemp(prefix="dp_look_icons_qs_")
         QSettings.setDefaultFormat(QSettings.Format.IniFormat)
         QSettings.setPath(QSettings.Format.IniFormat,
-                          QSettings.Scope.UserScope, cls._qs_dir)
+                          QSettings.Scope.UserScope, cls.qs_dir)
         cls.gui = stub_window_startup(cls, {"app_mode": "both"})
 
     def test_main_window_and_settings(self):
@@ -253,7 +253,7 @@ class TheWindowsBuild(_Base):
         theme.install_stylesheet_hook()
         self.use(LOOK, "de")
         win = self.gui.MainWindow()
-        win._loading_dlg.accept()
+        win.loading_dlg.accept()
         self.addCleanup(reap_widget, win)
         win._on_table_focused(win._deckset.tableA)
         # The fold entry in a deck's menu keeps its arrow, now an icon.

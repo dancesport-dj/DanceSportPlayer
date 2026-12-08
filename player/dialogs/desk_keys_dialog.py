@@ -81,7 +81,7 @@ class DeskKeysPanel(QWidget):
 
     def __init__(self, keys: dict, parent=None, taken: dict | None = None):
         super().__init__(parent)
-        self._taken = dict(taken or {})
+        self.taken = dict(taken or {})
         lyt = QVBoxLayout(self)
         intro = QLabel(
             "The player's actions on the keyboard, from anywhere in the "
@@ -93,11 +93,11 @@ class DeskKeysPanel(QWidget):
         grid = QGridLayout(body)
         grid.setContentsMargins(0, 0, 0, 0)
         grid.setColumnStretch(1, 1)
-        self._pickers: dict[str, list[KeyPicker]] = {}
-        self._warnings: dict[str, list[QLabel]] = {}
-        self._lines: dict[str, list[QWidget]] = {}
-        self._stacks: dict[str, QVBoxLayout] = {}
-        self._add_buttons: dict[str, QToolButton] = {}
+        self.pickers: dict[str, list[KeyPicker]] = {}
+        self.warnings: dict[str, list[QLabel]] = {}
+        self.lines: dict[str, list[QWidget]] = {}
+        self.stacks: dict[str, QVBoxLayout] = {}
+        self.add_buttons: dict[str, QToolButton] = {}
         for row, action in enumerate(pctl.KEY_ACTIONS):
             stack = QVBoxLayout()
             stack.setSpacing(2)
@@ -109,11 +109,11 @@ class DeskKeysPanel(QWidget):
             grid.addWidget(QLabel(action_label(action)), row, 0,
                            Qt.AlignmentFlag.AlignTop)
             grid.addLayout(stack, row, 1)
-            self._pickers[action] = []
-            self._warnings[action] = []
-            self._lines[action] = []
-            self._stacks[action] = stack
-            self._add_buttons[action] = add
+            self.pickers[action] = []
+            self.warnings[action] = []
+            self.lines[action] = []
+            self.stacks[action] = stack
+            self.add_buttons[action] = add
             self._set_keys(action, keys.get(action) or [])
         # Every ＋ makes the list longer: it scrolls, rather than squeezing
         # the fields until their keys can't be read.
@@ -156,11 +156,11 @@ class DeskKeysPanel(QWidget):
     def _fields(self) -> dict:
         """{action: what each of its fields holds}, "" for an empty one."""
         return {action: [p.sequence() for p in pickers]
-                for action, pickers in self._pickers.items()}
+                for action, pickers in self.pickers.items()}
 
     def set_taken(self, taken: dict) -> None:
         """{key: label} of the wall changed — the 🎛 tab's, unsaved."""
-        self._taken = dict(taken)
+        self.taken = dict(taken)
         self._refresh()
 
     def _on_edit(self):
@@ -179,7 +179,7 @@ class DeskKeysPanel(QWidget):
 
     def _set_keys(self, action: str, keys: list):
         """The action's fields hold `keys`: one field at least, none to spare."""
-        pickers = self._pickers[action]
+        pickers = self.pickers[action]
         while len(pickers) > max(1, len(keys)):
             self._drop_field(action, len(pickers) - 1)
         while len(pickers) < max(1, len(keys)):
@@ -198,39 +198,39 @@ class DeskKeysPanel(QWidget):
         line.addWidget(picker)
         # The ＋ beside the first field, a − beside each one added after it:
         # one button wide either way, so every warning starts at one place.
-        if self._pickers[action]:
+        if self.pickers[action]:
             minus = QToolButton()
             minus.setText("−")
             minus.setAutoRaise(True)
             minus.setToolTip("Remove this key")
-            minus.setFixedWidth(self._add_buttons[action].sizeHint().width())
+            minus.setFixedWidth(self.add_buttons[action].sizeHint().width())
             minus.clicked.connect(
                 lambda _=False, a=action, h=holder: self._remove_key(a, h))
             line.addWidget(minus)
         else:
-            line.addWidget(self._add_buttons[action])
+            line.addWidget(self.add_buttons[action])
         line.addWidget(warn, 1)
-        self._stacks[action].addWidget(holder)
-        self._pickers[action].append(picker)
-        self._warnings[action].append(warn)
-        self._lines[action].append(holder)
+        self.stacks[action].addWidget(holder)
+        self.pickers[action].append(picker)
+        self.warnings[action].append(warn)
+        self.lines[action].append(holder)
 
     def _remove_key(self, action: str, holder: QWidget):
         """−: the field goes, and the key in it."""
-        self._drop_field(action, self._lines[action].index(holder))
+        self._drop_field(action, self.lines[action].index(holder))
         self._on_edit()
 
     def _drop_field(self, action: str, n: int):
-        self._pickers[action].pop(n)
-        self._warnings[action].pop(n)
-        holder = self._lines[action].pop(n)
+        self.pickers[action].pop(n)
+        self.warnings[action].pop(n)
+        holder = self.lines[action].pop(n)
         holder.setParent(None)  # out of the row now; deleteLater waits
         holder.deleteLater()
 
     def _refresh(self):
         fields = self._fields()
-        clash = pctl.key_clashes(fields, self._taken)
-        for action, warns in self._warnings.items():
+        clash = pctl.key_clashes(fields, self.taken)
+        for action, warns in self.warnings.items():
             for n, warn in enumerate(warns):
                 self._show_clash(warn, fields[action][n], clash.get((action, n)))
 
@@ -238,7 +238,7 @@ class DeskKeysPanel(QWidget):
         if other is None:
             warn.setText("")
             warn.setToolTip("")
-        elif key in pctl.RESERVED_KEYS or key in self._taken:
+        elif key in pctl.RESERVED_KEYS or key in self.taken:
             # What the app does with it, in the cheat sheet's words.
             warn.setText("%s: %s" % (i18n.t("⚠ The app uses this key"),
                                      i18n.t(other)))

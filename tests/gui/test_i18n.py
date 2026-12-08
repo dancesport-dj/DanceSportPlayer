@@ -18,15 +18,20 @@ it in the same process start seeing German buttons.
 """
 
 import os
+import subprocess
+import sys
 import tempfile
 import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_i18n_"))
 
 import PySide6.QtCore as qtcore
-from PySide6.QtGui import QAction, QFontMetrics
+from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -224,7 +229,7 @@ class TextHookTest(unittest.TestCase):
         i18n.set_active("en")
         i18n.install_text_hook()
         self.assertIs(QLabel.__init__, before)
-        self.assertEqual(i18n._originals, [])
+        self.assertEqual(i18n.originals, [])
         self.assertEqual(QPushButton("Cancel").text(), "Cancel")
 
     def test_the_constructors_are_translated(self):
@@ -384,9 +389,9 @@ class TextHookTest(unittest.TestCase):
     def test_installing_twice_does_not_stack_wrappers(self):
         i18n.set_active("de")
         i18n.install_text_hook()
-        depth = len(i18n._originals)
+        depth = len(i18n.originals)
         i18n.install_text_hook()
-        self.assertEqual(len(i18n._originals), depth)
+        self.assertEqual(len(i18n.originals), depth)
 
     def test_restoring_really_puts_qt_back(self):
         """The guard the rest of the suite depends on."""
@@ -472,29 +477,49 @@ class SwitchCaptionWidthTest(unittest.TestCase):
     German caption longer than the English one it replaces simply ends in an
     ellipsis at a panel width where the English fitted.
 
-    Only the Paso Doble switch is pinned, because it is the one that was seen
-    cut on the floor. `↩ Remember where a title stopped` is wider still in
-    German (528px against 396px) and is not shortened yet — pinning it would
-    turn a known-open defect into a promise this suite says is kept.
+    Pinned: the Paso Doble switch, the one seen cut on the floor, and
+    `↩ Remember where a title stopped`, shortened for the same reason in
+    0452f2ee.
     """
 
-    _PD = "🐂  Stop Paso Doble after highlight"
+    CAPTIONS = ("🐂  Stop Paso Doble after highlight",
+                "↩  Remember where a title stopped")
 
-    def setUp(self):
-        self.app = QApplication.instance() or QApplication([])
+    # Measured in a child process on the real Windows platform. The suite's
+    # offscreen platform ignores the font family (every family measured 408px
+    # for the English caption there), so a width taken in this process says
+    # nothing about the hall: the German caption fitted offscreen and was 14px
+    # too wide in Segoe UI. And this process's platform is whichever the first
+    # imported test module chose, so the old in-process check passed or failed
+    # by test order.
+    MEASURE = (
+        "import sys\n"
+        "from PySide6.QtWidgets import QApplication\n"
+        "from PySide6.QtGui import QFontMetrics\n"
+        "from planner import i18n\n"
+        "app = QApplication([])\n"
+        "i18n.set_active('de')\n"
+        "fm = QFontMetrics(app.font())\n"
+        "for en in sys.argv[1:]:\n"
+        "    print(fm.horizontalAdvance(i18n.t(en)), fm.horizontalAdvance(en),"
+        " i18n.t(en) != en)\n")
 
-    def tearDown(self):
-        i18n.set_active(i18n.DEFAULT_LANGUAGE)
-
-    def test_the_paso_doble_switch_fits_where_the_english_one_did(self):
-        i18n.set_active("de")
-        german = i18n.t(self._PD)
-        self.assertNotEqual(german, self._PD, "the caption left the catalog")
-        fm = QFontMetrics(self.app.font())
-        self.assertLessEqual(
-            fm.horizontalAdvance(german), fm.horizontalAdvance(self._PD),
-            f"{german!r} is wider than the English caption, so the panel "
-            f"width that shows the English one elides this one")
+    def test_the_german_switch_captions_fit_where_the_english_ones_did(self):
+        if sys.platform != "win32":
+            self.skipTest("measures with the Windows platform's own font")
+        env = {**os.environ, "QT_QPA_PLATFORM": "windows", "PYTHONUTF8": "1"}
+        done = subprocess.run([sys.executable, "-c", self.MEASURE, *self.CAPTIONS],
+                              cwd=ROOT, env=env, capture_output=True, text=True,
+                              timeout=60, check=True)
+        for caption, line in zip(self.CAPTIONS, done.stdout.splitlines(), strict=True):
+            german, english, translated = line.split()
+            with self.subTest(caption=caption):
+                self.assertEqual(translated, "True", "the caption left the catalog")
+                self.assertLessEqual(
+                    int(german), int(english),
+                    "the German caption is wider than the English one in the "
+                    "Windows font, so the panel width that shows the English "
+                    "one elides it")
 
 
 class GermanInTheSourceTest(unittest.TestCase):
@@ -536,10 +561,10 @@ class GermanInTheSourceTest(unittest.TestCase):
         self.assertLessEqual(
             {"♪ Takt meter", "Takt count:", "Target:", "Correction needed:"},
             self.labels(w))
-        self.assertEqual(w._apply_btn.text(), "Apply")
-        self.assertEqual(w._apply_btn.toolTip(),
+        self.assertEqual(w.apply_btn.text(), "Apply")
+        self.assertEqual(w.apply_btn.toolTip(),
                          "Apply this correction to the tempo fader.")
-        self.assertEqual(w._sollwert_spin.suffix(), " Takt/min")
+        self.assertEqual(w.sollwert_spin.suffix(), " Takt/min")
 
     def test_the_takt_meter_reaches_german_through_the_catalog(self):
         self.german_mode()
@@ -548,10 +573,10 @@ class GermanInTheSourceTest(unittest.TestCase):
             {"♪ Takt-Messung", "Taktzahl:", "Sollwert:",
              "Notwendige Taktkorrektur:"},
             self.labels(w))
-        self.assertEqual(w._apply_btn.text(), "Übernehmen")
-        self.assertEqual(w._apply_btn.toolTip(),
+        self.assertEqual(w.apply_btn.text(), "Übernehmen")
+        self.assertEqual(w.apply_btn.toolTip(),
                          "Diese Korrektur auf den Tempo-Fader anwenden.")
-        self.assertEqual(w._sollwert_spin.suffix(), " Takte/Min")
+        self.assertEqual(w.sollwert_spin.suffix(), " Takte/Min")
 
     def test_the_presenters_queue_heads_ship_english(self):
         w = self.presenter()
@@ -568,8 +593,8 @@ class GermanInTheSourceTest(unittest.TestCase):
         # An English desk, but the hall is read German dance names — the
         # screen around them must not be English.
         from planner import terms
-        self.addCleanup(setattr, terms, "_german_kept", terms._german_kept)
-        self.addCleanup(setattr, terms, "_english_terms", terms._english_terms)
+        self.addCleanup(setattr, terms, "german_kept", terms.german_kept)
+        self.addCleanup(setattr, terms, "english_terms", terms.english_terms)
         terms.apply_settings({"german_dance_terms": True})
         w = self.presenter()
         self.assertEqual(w.last_hdr.text(), "Zuletzt")

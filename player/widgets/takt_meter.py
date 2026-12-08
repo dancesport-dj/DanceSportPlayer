@@ -21,18 +21,18 @@ from player.widgets.panel_parts import ClickWheelDoubleSpinBox
 from shared.appearance.icons import button as icon_button
 
 _INK = INK
-_GOOD = "#7fd4a0"
+GOOD = "#7fd4a0"
 _ACCENT = ACCENT
 GAIN = "#d8b35c"    # same as the tempo fader's own pitch readout
 BAD = "#e53935"     # same red as the end-of-track warning
 
-_KORREKTUR_WARN_PCT = 2.5
+KORREKTUR_WARN_PCT = 2.5
 # A gap this many times the running mean interval is a pause in the tapping,
 # not a bar: the reading starts over from the tap after it.
-_PAUSE_FACTOR = 2.5
+PAUSE_FACTOR = 2.5
 # With a single tap there is no mean yet: a gap this long (seconds) is already
 # slower than any dance (10 Takte a minute), so that tap was a stray one.
-_MAX_FIRST_GAP = 6.0
+MAX_FIRST_GAP = 6.0
 
 
 class TapTempoMeter:
@@ -41,26 +41,26 @@ class TapTempoMeter:
     than jittering with every single interval."""
 
     def __init__(self):
-        self._taps: list[float] = []
+        self.taps: list[float] = []
 
     def reset(self):
-        self._taps = []
+        self.taps = []
 
     def tap(self, now: float) -> float | None:
-        if len(self._taps) == 1 and now - self._taps[0] > _MAX_FIRST_GAP:
-            self._taps = []
-        if len(self._taps) >= 2:
-            mean = (self._taps[-1] - self._taps[0]) / (len(self._taps) - 1)
-            if now - self._taps[-1] > _PAUSE_FACTOR * mean:
-                self._taps = []
-        self._taps.append(now)
+        if len(self.taps) == 1 and now - self.taps[0] > MAX_FIRST_GAP:
+            self.taps = []
+        if len(self.taps) >= 2:
+            mean = (self.taps[-1] - self.taps[0]) / (len(self.taps) - 1)
+            if now - self.taps[-1] > PAUSE_FACTOR * mean:
+                self.taps = []
+        self.taps.append(now)
         return self.takte_per_minute()
 
     def takte_per_minute(self) -> float | None:
-        if len(self._taps) < 2:
+        if len(self.taps) < 2:
             return None
-        span = self._taps[-1] - self._taps[0]
-        return 60.0 * (len(self._taps) - 1) / span if span > 0 else None
+        span = self.taps[-1] - self.taps[0]
+        return 60.0 * (len(self.taps) - 1) / span if span > 0 else None
 
 
 def default_sollwert(dance: str | None) -> float | None:
@@ -83,24 +83,24 @@ class TaktMeterOverlay(FloatingCard):
 
     applyRequested = Signal(float)   # the Notwendige Taktkorrektur, in percent
 
-    _TAP_QSS = (
+    TAP_QSS = (
         f"QPushButton {{ font-weight:bold; background:{_ACCENT};"
         " border:1px solid #6a9de0; }"
         "QPushButton:hover { background:#5a92dc; }")
-    _TAP_FLASH_QSS = (
-        f"QPushButton {{ font-weight:bold; background:{_GOOD};"
-        f" border:1px solid {_GOOD}; color:#10241a; }}")
+    TAP_FLASH_QSS = (
+        f"QPushButton {{ font-weight:bold; background:{GOOD};"
+        f" border:1px solid {GOOD}; color:#10241a; }}")
 
     def __init__(self):
         super().__init__()
-        self._meter = TapTempoMeter()
-        self._dance: str | None = None
-        self._sollwert_auto = True
-        self._pct = 0.0
-        self._tap_flash = QTimer(self)
-        self._tap_flash.setSingleShot(True)
-        self._tap_flash.setInterval(150)
-        self._tap_flash.timeout.connect(self._end_tap_flash)
+        self.meter = TapTempoMeter()
+        self.dance: str | None = None
+        self.sollwert_auto = True
+        self.pct = 0.0
+        self.tap_flash = QTimer(self)
+        self.tap_flash.setSingleShot(True)
+        self.tap_flash.setInterval(150)
+        self.tap_flash.timeout.connect(self._end_tap_flash)
         self.setStyleSheet(CARD_QSS)
 
         lyt = QVBoxLayout(self)
@@ -127,10 +127,10 @@ class TaktMeterOverlay(FloatingCard):
         reset_btn = QPushButton("Reset")
         reset_btn.clicked.connect(self.reset)
         btn_row.addWidget(reset_btn)
-        self._tap_btn = QPushButton("♪ Takt")
-        self._tap_btn.setStyleSheet(self._TAP_QSS)
-        self._tap_btn.clicked.connect(self._on_tap)
-        btn_row.addWidget(self._tap_btn, stretch=1)
+        self.tap_btn = QPushButton("♪ Takt")
+        self.tap_btn.setStyleSheet(self.TAP_QSS)
+        self.tap_btn.clicked.connect(self._on_tap)
+        btn_row.addWidget(self.tap_btn, stretch=1)
         lyt.addLayout(btn_row)
 
         self._build_readings(lyt)
@@ -143,47 +143,47 @@ class TaktMeterOverlay(FloatingCard):
         """The rows under the buttons: takt count, target and correction."""
         taktzahl_row = QHBoxLayout()
         taktzahl_row.addWidget(QLabel("Takt count:"))
-        self._taktzahl_lbl = QLabel("—")
-        self._taktzahl_lbl.setStyleSheet(f"font-weight:bold; color:{_INK};")
-        taktzahl_row.addWidget(self._taktzahl_lbl)
+        self.taktzahl_lbl = QLabel("—")
+        self.taktzahl_lbl.setStyleSheet(f"font-weight:bold; color:{_INK};")
+        taktzahl_row.addWidget(self.taktzahl_lbl)
         taktzahl_row.addStretch(1)
         lyt.addLayout(taktzahl_row)
 
         sollwert_row = QHBoxLayout()
         sollwert_row.addWidget(QLabel("Target:"))
-        self._sollwert_spin = ClickWheelDoubleSpinBox()
-        self._sollwert_spin.setRange(0, 99.9)
-        self._sollwert_spin.setDecimals(1)
-        self._sollwert_spin.setSuffix(" Takt/min")
-        self._sollwert_spin.valueChanged.connect(self._on_sollwert_edited)
-        sollwert_row.addWidget(self._sollwert_spin)
+        self.sollwert_spin = ClickWheelDoubleSpinBox()
+        self.sollwert_spin.setRange(0, 99.9)
+        self.sollwert_spin.setDecimals(1)
+        self.sollwert_spin.setSuffix(" Takt/min")
+        self.sollwert_spin.valueChanged.connect(self._on_sollwert_edited)
+        sollwert_row.addWidget(self.sollwert_spin)
         sollwert_row.addStretch(1)
         lyt.addLayout(sollwert_row)
 
         korrektur_row = QHBoxLayout()
         korrektur_row.addWidget(QLabel("Correction needed:"))
-        self._korrektur_lbl = QLabel("0.0%")
-        self._korrektur_lbl.setStyleSheet(f"color:{DIM};")
-        korrektur_row.addWidget(self._korrektur_lbl)
+        self.korrektur_lbl = QLabel("0.0%")
+        self.korrektur_lbl.setStyleSheet(f"color:{DIM};")
+        korrektur_row.addWidget(self.korrektur_lbl)
         korrektur_row.addStretch(1)
-        self._apply_btn = QPushButton("Apply")
-        self._apply_btn.setToolTip(
+        self.apply_btn = QPushButton("Apply")
+        self.apply_btn.setToolTip(
             "Apply this correction to the tempo fader.")
-        self._apply_btn.setEnabled(False)
-        self._apply_btn.clicked.connect(self._on_apply)
-        korrektur_row.addWidget(self._apply_btn)
+        self.apply_btn.setEnabled(False)
+        self.apply_btn.clicked.connect(self._on_apply)
+        korrektur_row.addWidget(self.apply_btn)
         lyt.addLayout(korrektur_row)
 
     # ── Tapping ──
 
     def _on_tap(self):
-        self._meter.tap(time.monotonic())
+        self.meter.tap(time.monotonic())
         self._refresh()
-        self._tap_btn.setStyleSheet(self._TAP_FLASH_QSS)
-        self._tap_flash.start()
+        self.tap_btn.setStyleSheet(self.TAP_FLASH_QSS)
+        self.tap_flash.start()
 
     def _end_tap_flash(self):
-        self._tap_btn.setStyleSheet(self._TAP_QSS)
+        self.tap_btn.setStyleSheet(self.TAP_QSS)
 
     def reset(self):
         """Throw the tapped span away so the next tap starts a fresh reading.
@@ -191,27 +191,27 @@ class TaktMeterOverlay(FloatingCard):
         The Reset button, but also what closing the card and loading a new
         title do: a span of taps only ever describes the title it was tapped
         on, at the fader position it was tapped at."""
-        self._meter.reset()
+        self.meter.reset()
         self._refresh()
 
     def _refresh(self):
-        takt = self._meter.takte_per_minute()
-        self._taktzahl_lbl.setText(f"{takt:.1f} Takte / Minute" if takt else "—")  # i18n: data
-        sollwert = self._sollwert_spin.value()
+        takt = self.meter.takte_per_minute()
+        self.taktzahl_lbl.setText(f"{takt:.1f} Takte / Minute" if takt else "—")  # i18n: data
+        sollwert = self.sollwert_spin.value()
         has_correction = bool(takt and sollwert)
         pct = (sollwert / takt - 1.0) * 100.0 if has_correction and takt else 0.0
-        self._pct = pct
+        self.pct = pct
         significant = abs(pct) >= 0.05
-        self._korrektur_lbl.setText(f"{pct:+.1f}%" if significant else "0.0%")
+        self.korrektur_lbl.setText(f"{pct:+.1f}%" if significant else "0.0%")
         if significant:
-            color = BAD if abs(pct) > _KORREKTUR_WARN_PCT else GAIN
-            self._korrektur_lbl.setStyleSheet(f"font-weight:bold; color:{color};")
+            color = BAD if abs(pct) > KORREKTUR_WARN_PCT else GAIN
+            self.korrektur_lbl.setStyleSheet(f"font-weight:bold; color:{color};")
         else:
-            self._korrektur_lbl.setStyleSheet(f"color:{DIM};")
-        self._apply_btn.setEnabled(has_correction and significant)
+            self.korrektur_lbl.setStyleSheet(f"color:{DIM};")
+        self.apply_btn.setEnabled(has_correction and significant)
 
     def _on_apply(self):
-        self.applyRequested.emit(self._pct)
+        self.applyRequested.emit(self.pct)
         # The fader just moved, so the taps just measured describe a rate
         # that no longer plays — keeping them would let a second measurement
         # average itself against a stale span and read wrong.
@@ -220,18 +220,18 @@ class TaktMeterOverlay(FloatingCard):
     # ── Sollwert ──
 
     def _on_sollwert_edited(self, _value: float):
-        self._sollwert_auto = False
+        self.sollwert_auto = False
         self._refresh()
 
     def set_dance(self, dance: str | None):
-        self._dance = dance
-        if self._sollwert_auto:
+        self.dance = dance
+        if self.sollwert_auto:
             # No target for an untagged or unknown dance: 0 is "none", not the
             # previous dance's band (#93).
             val = default_sollwert(dance) or 0.0
-            self._sollwert_spin.blockSignals(True)
-            self._sollwert_spin.setValue(val)
-            self._sollwert_spin.blockSignals(False)
+            self.sollwert_spin.blockSignals(True)
+            self.sollwert_spin.setValue(val)
+            self.sollwert_spin.blockSignals(False)
         self._refresh()
 
     def hideEvent(self, event):

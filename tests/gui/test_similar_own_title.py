@@ -25,7 +25,7 @@ from gui.dialogs.similar_dialog import SimilarTracksDialog
 from planner.models import MusicEntry
 from tests.qt_test_support import reap_widget
 
-_app = QApplication.instance() or QApplication(sys.argv)
+app = QApplication.instance() or QApplication(sys.argv)
 
 
 def _entry(name: str, folder: str = "standardcd") -> MusicEntry:
@@ -33,8 +33,8 @@ def _entry(name: str, folder: str = "standardcd") -> MusicEntry:
                       title=name, dance="LW", bpm=29)
 
 
-_SOURCE = _entry("Moon River (LW 29)")
-_RESULTS = [(1.0, _entry("Moon River (LW 29)")),            # the library's own entry
+SOURCE = _entry("Moon River (LW 29)")
+RESULTS = [(1.0, _entry("Moon River (LW 29)")),            # the library's own entry
             (0.97, _entry("Moon River DJ Ice", "other")),   # another copy
             (0.8, _entry("Alpha (LW 29)"))]
 
@@ -42,9 +42,9 @@ _RESULTS = [(1.0, _entry("Moon River (LW 29)")),            # the library's own 
 class SimilarOwnTitleTest(unittest.TestCase):
 
     def _open(self, **kw):
-        dlg = SimilarTracksDialog(_SOURCE, list(_RESULTS), **kw)
+        dlg = SimilarTracksDialog(SOURCE, list(RESULTS), **kw)
         self.addCleanup(reap_widget, dlg)
-        return [e.title for e in dlg._row_entries]
+        return [e.title for e in dlg.row_entries]
 
     def test_its_own_title_is_not_listed(self):
         self.assertEqual(self._open(), ["Alpha (LW 29)"])

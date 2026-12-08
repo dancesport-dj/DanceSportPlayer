@@ -16,6 +16,7 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_wave_cache_"))
 
 import planner.music.db as pdb
+from planner.music import audio_cache
 from tests.db_support import use_scratch_db
 
 
@@ -28,26 +29,26 @@ class WaveformCacheTest(unittest.TestCase):
         self.song.write_bytes(b"ID3" + bytes(range(256)) * 40)
 
     def test_never_decoded_is_none(self):
-        self.assertIsNone(pdb.AudioCache().get_waveform(self.song))
+        self.assertIsNone(audio_cache.AudioCache().get_waveform(self.song))
 
     def test_the_peaks_survive_a_new_session(self):
         peaks = [round(i / 599, 4) for i in range(600)]
-        pdb.AudioCache().put_waveform(self.song, peaks)
-        self.assertEqual(pdb.AudioCache().get_waveform(self.song), peaks)
+        audio_cache.AudioCache().put_waveform(self.song, peaks)
+        self.assertEqual(audio_cache.AudioCache().get_waveform(self.song), peaks)
 
     def test_a_copy_of_the_file_finds_them_too(self):
-        pdb.AudioCache().put_waveform(self.song, [0.5, 1.0])
+        audio_cache.AudioCache().put_waveform(self.song, [0.5, 1.0])
         copy = self.dir / "copy.mp3"
         copy.write_bytes(self.song.read_bytes())
-        self.assertEqual(pdb.AudioCache().get_waveform(copy), [0.5, 1.0])
+        self.assertEqual(audio_cache.AudioCache().get_waveform(copy), [0.5, 1.0])
 
     def test_it_is_small(self):
-        pdb.AudioCache().put_waveform(self.song, [0.25] * 600)
-        (blob,) = pdb._db().execute("SELECT peaks FROM waveforms").fetchone()
+        audio_cache.AudioCache().put_waveform(self.song, [0.25] * 600)
+        (blob,) = pdb.db().execute("SELECT peaks FROM waveforms").fetchone()
         self.assertEqual(len(blob), 600 * 4)        # float32, ~2.4 KB a title
 
     def test_it_travels_with_a_retagged_file_and_is_pruned_with_it(self):
-        self.assertIn("waveforms", pdb._FP_TABLES)
+        self.assertIn("waveforms", pdb.FP_TABLES)
 
 
 if __name__ == "__main__":

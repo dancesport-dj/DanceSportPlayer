@@ -29,26 +29,26 @@ from planner.playlist.playlist_text import PlaylistEncodingError, read_playlist_
 log = logging.getLogger("dancesport.gui.artwork")
 
 # Cover files sitting next to a playlist or a track, in the order players look.
-_ART_STEMS = ("cover", "folder", "front", "albumart", "artwork")
-_ART_EXTS = (".jpg", ".jpeg", ".png", ".webp", ".bmp")
+ART_STEMS = ("cover", "folder", "front", "albumart", "artwork")
+ART_EXTS = (".jpg", ".jpeg", ".png", ".webp", ".bmp")
 # Playlist tags that name a picture. #EXTIMG is the common one; the other two
 # turn up in lists exported by media servers.
-_ART_TAGS = ("#EXTIMG:", "#EXTALBUMARTURL:", "#EXTART:")
+ART_TAGS = ("#EXTIMG:", "#EXTALBUMARTURL:", "#EXTART:")
 
-_cache: dict = {}       # (kind, path, size) → QPixmap
-_no_art: set = set()    # files already known to carry no cover
-_refs_cache: dict = {}  # (playlist, mtime_ns, size) → the picture names it gives
+cache: dict = {}       # (kind, path, size) → QPixmap
+no_art: set = set()    # files already known to carry no cover
+refs_cache: dict = {}  # (playlist, mtime_ns, size) → the picture names it gives
 
 
 def _beside(path: Path) -> Path | None:
     """A cover image next to `path`: same name first, then the usual names."""
     folder = path.parent
-    for ext in _ART_EXTS:
+    for ext in ART_EXTS:
         cand = folder / (path.stem + ext)
         if cand.exists():
             return cand
-    for stem in _ART_STEMS:
-        for ext in _ART_EXTS:
+    for stem in ART_STEMS:
+        for ext in ART_EXTS:
             cand = folder / (stem + ext)
             if cand.exists():
                 return cand
@@ -62,20 +62,20 @@ def _art_refs(m3u: Path) -> tuple:
     is not remembered here, only what the playlist says."""
     st = m3u.stat()
     key = (str(m3u), st.st_mtime_ns, st.st_size)
-    hit = _refs_cache.get(key)
+    hit = refs_cache.get(key)
     if hit is None:
         refs = []
         for line in read_playlist_text(m3u)[0].splitlines():
             line = line.strip()
-            for tag in _ART_TAGS:
+            for tag in ART_TAGS:
                 if line.upper().startswith(tag):
                     ref = line[len(tag):].strip()
                     if ref:
                         refs.append(ref)
         hit = tuple(refs)
-        if len(_refs_cache) >= 64:
-            _refs_cache.clear()
-        _refs_cache[key] = hit
+        if len(refs_cache) >= 64:
+            refs_cache.clear()
+        refs_cache[key] = hit
     return hit
 
 
@@ -174,20 +174,28 @@ def _rounded(pm: QPixmap, size: int) -> QPixmap:
 
 
 def cover(track: Path | None, playlist: Path | None,
-          size: int) -> QPixmap:
-    """The picture to show for `track` played out of `playlist`.
+          size: int, dpr: float = 1.0) -> QPixmap:
+    """The picture to show for `track` played out of `playlist`, `size`
+    logical pixels wide and drawn in the screen's own pixels (`dpr`).
 
     Playlist image first — a tournament list with its own artwork means that
     picture, not the cover of whichever CD the track came off. Never returns a
     null pixmap: the coloured tile is the last step."""
+    # A copy (shared data, no pixels copied): the cached one keeps its ratio.
+    out = QPixmap(_cover_pixels(track, playlist, round(size * dpr)))
+    out.setDevicePixelRatio(dpr)
+    return out
+
+
+def _cover_pixels(track: Path | None, playlist: Path | None, size: int) -> QPixmap:
     for kind, src in (("list", playlist_art(playlist)), ("track", track)):
         if src is None:
             continue
         key = (kind, str(src), size)
-        hit = _cache.get(key)
+        hit = cache.get(key)
         if hit is not None:
             return hit
-        if str(src) in _no_art:
+        if str(src) in no_art:
             continue
         pm = QPixmap()
         if kind == "list":
@@ -197,9 +205,9 @@ def cover(track: Path | None, playlist: Path | None,
             if data:
                 pm.loadFromData(data)
         if pm.isNull():
-            _no_art.add(str(src))
+            no_art.add(str(src))
             continue
         out = _rounded(pm, size)
-        _cache[key] = out
+        cache[key] = out
         return out
     return placeholder(size, Path(track).stem if track else "—")

@@ -58,7 +58,7 @@ class _LoggedDesk(_Desk):
     def __init__(self):
         super().__init__()
         self.log = []
-        self._player = _LoggedMedia(self.log)
+        self.player = _LoggedMedia(self.log)
         self._playback.dance = "WW"
 
     def _apply_volume(self):

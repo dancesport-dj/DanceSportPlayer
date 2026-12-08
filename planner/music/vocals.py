@@ -39,7 +39,7 @@ INSTR_PROB_THRESHOLD = 0.8
 VOCAL_SHARE_INSTR_MAX = 0.10
 
 # Below this many positives/negatives the regression would just memorize noise.
-_MIN_LABELS = 20
+MIN_LABELS = 20
 
 DEMUCS_INSTALL_HINT = ("Demucs not installed. Install with:  pip install demucs\n"
                        "(or everything optional at once:  pip install -r requirements-full.txt)")
@@ -89,11 +89,11 @@ def learn_instrumental_probs(entries: list[MusicEntry]) -> int:
             pos.append(vec)
         elif getattr(e, "classes_ok", None):
             neg.append(vec)
-    if len(pos) < _MIN_LABELS or len(neg) < _MIN_LABELS:
+    if len(pos) < MIN_LABELS or len(neg) < MIN_LABELS:
         log.info("🎙️ Too few labeled tracks to learn instrumental/vocal\n"
                  "instrumental: %d\n"
                  "curated vocal: %d (need %d each)",
-                 len(pos), len(neg), _MIN_LABELS)
+                 len(pos), len(neg), MIN_LABELS)
         return 0
 
     X = np.stack([np.asarray(v, dtype=np.float64) for v in pos + neg])
@@ -140,10 +140,10 @@ def demucs_available() -> bool:
     return bool(importlib.util.find_spec("demucs") and importlib.util.find_spec("torch"))
 
 
-_demucs_model = None
+demucs_model = None
 # Several worker threads may ask for the model at once; without this the first
 # two would each build (and each download) their own copy.
-_demucs_lock = threading.Lock()
+demucs_lock = threading.Lock()
 
 
 def _get_demucs_model():
@@ -152,10 +152,10 @@ def _get_demucs_model():
     The loaded model is shared: `measure_vocal_share` only reads it, under
     `torch.no_grad()` and with the model in eval mode, so several threads may
     separate at the same time."""
-    global _demucs_model
-    with _demucs_lock:
-        if _demucs_model is not None:
-            return _demucs_model
+    global demucs_model
+    with demucs_lock:
+        if demucs_model is not None:
+            return demucs_model
         try:
             # Trust the OS certificate store for the weight download (corporate /
             # antivirus TLS proxies re-sign HTTPS with a CA certifi doesn't know).
@@ -165,10 +165,10 @@ def _get_demucs_model():
             log.warning("🔐 OS certificate store not used for the Demucs download\n"
                         "error: %s", e)
         from demucs.pretrained import get_model  # pyright: ignore[reportMissingImports]
-        _demucs_model = get_model("htdemucs")
-        _demucs_model.eval()
-        log.info("🎙️ Demucs htdemucs model loaded (sources: %s)", _demucs_model.sources)
-    return _demucs_model
+        demucs_model = get_model("htdemucs")
+        demucs_model.eval()
+        log.info("🎙️ Demucs htdemucs model loaded (sources: %s)", demucs_model.sources)
+    return demucs_model
 
 
 def measure_vocal_share(path: Path) -> float:
@@ -177,17 +177,18 @@ def measure_vocal_share(path: Path) -> float:
     Near zero for instrumentals, typically ≥0.2 for vocal tracks. ~7 s of CPU
     per track — call from a background worker and cache the result. Raises on
     decode/separation failure."""
-    import librosa
     import numpy as np
     import torch  # pyright: ignore[reportMissingImports]
 
+    from planner.music.analysis import load_audio
+
     model = _get_demucs_model()
     sr = model.samplerate
-    y, _ = librosa.load(str(path), sr=sr, mono=False, offset=40.0, duration=20.0)
+    y, _ = load_audio(path, sr, offset=40.0, duration=20.0, mono=False)
     if y.ndim == 1:
         y = np.stack([y, y])
     if y.shape[1] < sr * 5:   # short track — take the excerpt from the start
-        y, _ = librosa.load(str(path), sr=sr, mono=False, duration=20.0)
+        y, _ = load_audio(path, sr, offset=0.0, duration=20.0, mono=False)
         if y.ndim == 1:
             y = np.stack([y, y])
     from demucs.apply import apply_model  # pyright: ignore[reportMissingImports]

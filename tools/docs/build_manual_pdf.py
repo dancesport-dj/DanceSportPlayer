@@ -122,7 +122,11 @@ def isCurrent(manualDir: Path, outFile: Path) -> bool:
     VERSION its cover names included."""
     if not outFile.is_file():
         return False
-    sources = [*manualDir.glob("*.md"), *(build_manual_html.MANUAL_DIR / "img").glob("*"),
+    # The manual's own screenshots: img/ beside it (the player manual, the
+    # planner manual), else the one above (the German manual links ../img).
+    images = next((d for d in (manualDir / "img", manualDir.parent / "img") if d.is_dir()),
+                  None)
+    sources = [*manualDir.glob("*.md"), *(images.glob("*") if images else ()),
                Path(build_manual_html.__file__), Path(__file__), Path(planner.version.__file__)]
     return outFile.stat().st_mtime >= max(p.stat().st_mtime for p in sources)
 

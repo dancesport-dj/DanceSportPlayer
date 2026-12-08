@@ -447,7 +447,12 @@
           "planner/playing/play_session.py",
           "planner/music/tag_edits.py",
           "planner/secret_store.py",
-          "player/audio/master_volume_mac.py"
+          "player/audio/master_volume_mac.py",
+          "gui/screen_mode.py",
+          "planner/music/db_upkeep.py",
+          "player/audio/eq.py",
+          "player/audio/stretch_ffmpeg.py",
+          "player/audio/stretch_signalsmith.py"
         ]
       },
       "conflicting-metadata": {

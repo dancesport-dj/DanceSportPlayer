@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for the pure parsing/scoring helpers in dancesport_planner.
+"""Unit tests for the pure parsing/scoring helpers of the planner modules.
 
 Run:  py -m unittest tests.planner.music.test_parsing -v
 (or:  .venv\\Scripts\\python.exe -m unittest test_parsing -v)
@@ -13,22 +13,15 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from dancesport_planner import (
+from planner.event.competition import (
     competition_matches_file,
+    is_superseded_playlist,
     parse_competition_schedule,
+    round_stage_value,
 )
-from planner.event.competition import is_superseded_playlist, round_stage_value
-from planner.music.parsing import (
-    clean_title,
-    dance_from_folders,
-    detect_bpm,
-    detect_dance,
-    parse_class_tag,
-    parse_comment_markers,
-    song_title_keys,
-    version_base_keys,
-)
+from planner.music.parsing import dance_from_folders, detect_bpm, detect_dance, parse_class_tag, parse_comment_markers
 from planner.music.similarity import kl_to_sim
+from planner.music.song_titles import clean_title, song_title_keys, version_base_keys
 
 
 class DetectBpmTest(unittest.TestCase):
@@ -319,6 +312,12 @@ class ParseCompetitionScheduleTest(unittest.TestCase):
         specs = parse_competition_schedule("SEN I LAT 99-6-3")
         self.assertEqual(len(specs), 1)
         self.assertEqual(specs[0].heats, [6, 3])
+
+    def test_a_dropped_heat_count_is_logged(self):
+        """Review appendix A: the 99 vanished without a trace."""
+        with self.assertLogs("dancesport.event", "WARNING") as logged:
+            parse_competition_schedule("SEN I LAT 99-6-3")
+        self.assertIn("99", logged.output[0])
 
     # ── a real event schedule (DanceConvention 2026) ─────────────────────────
 
@@ -661,7 +660,10 @@ class _FakeScanCache:
     def get(self, path):
         return dict(self.data)
 
-    def put(self, path, data):
+    def is_outdated(self, path):
+        return False
+
+    def put(self, path, data, raw=None):
         self.data = dict(data)
         self.puts += 1
 

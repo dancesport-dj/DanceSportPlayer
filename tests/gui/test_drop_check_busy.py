@@ -19,7 +19,7 @@ from PySide6.QtWidgets import QApplication, QLabel
 from gui.dialogs.drop_check import FileDropCheckPanel
 from tests.qt_test_support import reap_widget
 
-_app = QApplication.instance() or QApplication([])
+app = QApplication.instance() or QApplication([])
 
 
 class DropCheckBusyTest(unittest.TestCase):
@@ -37,14 +37,14 @@ class DropCheckBusyTest(unittest.TestCase):
 
     def _run(self, paths, progress_cb):
         # What a click delivered by the progress bar's processEvents would find.
-        self.seen.append(self.panel._action_btn.isEnabled())
+        self.seen.append(self.panel.action_btn.isEnabled())
         return QLabel("ok"), {"fixable": 1}
 
     def test_the_action_is_off_while_the_check_runs(self):
-        self.panel._files.add_paths([str(self.m3u)])
+        self.panel.files.add_paths([str(self.m3u)])
         self.panel.refresh()
         self.assertEqual(self.seen, [False, False])
-        self.assertTrue(self.panel._action_btn.isEnabled())
+        self.assertTrue(self.panel.action_btn.isEnabled())
 
     def test_the_host_hears_that_a_check_started(self):
         # The Fix-paths dialog keeps its Fix button outside the panel; it turns

@@ -28,13 +28,13 @@ class _FakeWin:
         self.probed = []
         self.in_final = []
 
-    def _track_issues(self, e, probe_silence=True, in_final=False):
+    def track_issues(self, e, probe_silence=True, in_final=False):
         self.in_final.append(in_final)
         if probe_silence:
             self.probed.append(e.title)
         return list(getattr(e, "issues", []))
 
-    def _entry_takt(self, e):
+    def entry_takt(self, e):
         return getattr(e, "takt", 0)
 
 
@@ -60,17 +60,17 @@ class IssueMarksTest(unittest.TestCase):
             host = pt.PlaylistTable.host
 
             def __init__(self, row_meta):
-                self._playlist = {"Vorrunde": []}
-                self._row_meta = RunningOrder(row_meta)
-                self._issue_paths = {}
-                self._current_play_row = -1   # nothing playing
-                self._win = _FakeWin()
+                self.playlist = {"Vorrunde": []}
+                self.row_meta = RunningOrder(row_meta)
+                self.issue_paths = {}
+                self.current_play_row = -1   # nothing playing
+                self.win = _FakeWin()
                 self.repainted = []
 
             def window(self):
-                return self._win
+                return self.win
 
-            def _fill_song_row(self, r, m, bg):
+            def fill_song_row(self, r, m, bg):
                 self.repainted.append(r)
         cls.FakeTable = FakeTable
 
@@ -86,7 +86,7 @@ class IssueMarksTest(unittest.TestCase):
         t = self.FakeTable([_slot(_entry("PD early", 60)),
                             _slot(_entry("PD final", 60), rname="Finale")])
         t._compute_issue_marks()
-        self.assertEqual(t._win.in_final, [False, True])
+        self.assertEqual(t.win.in_final, [False, True])
 
     def test_takte_spread_marks_the_whole_column(self):
         # T58 vs T60 in the same round+dance spreads by 2 — BOTH heats are
@@ -119,13 +119,13 @@ class IssueMarksTest(unittest.TestCase):
         t = self.FakeTable([_slot(_entry("WW A", 58), h=0),
                             _slot(_entry("WW B", 59), h=1)])
         t.refresh_issue_marks(probe_rows={1})
-        self.assertEqual(t._win.probed, ["WW B"])
+        self.assertEqual(t.win.probed, ["WW B"])
 
     def test_marks_stay_until_resolved(self):
         bad = _entry("WW B", 60)
         t = self.FakeTable([_slot(_entry("WW A", 58), h=0), _slot(bad, h=1)])
         t.refresh_issue_marks()
-        self.assertEqual(sorted(t._issue_paths),
+        self.assertEqual(sorted(t.issue_paths),
                          [str(_entry("WW A").path), str(bad.path)])
         self.assertEqual(sorted(t.repainted), [0, 1])
         # Nothing changed → no repaint churn.
@@ -135,7 +135,7 @@ class IssueMarksTest(unittest.TestCase):
         # Fixing the tempo resolves the issue: marks clear, rows repaint.
         bad.takt = 59
         t.refresh_issue_marks()
-        self.assertEqual(t._issue_paths, {})
+        self.assertEqual(t.issue_paths, {})
         self.assertEqual(sorted(t.repainted), [0, 1])
 
 
@@ -161,12 +161,13 @@ class MarkDropIssuesToastTest(unittest.TestCase):
     def _toast(self, canned, rows):
         t = self.Table(canned)
         toasts = []
-        orig = self.dnd.show_toast
-        self.dnd.show_toast = lambda anchor, text, msec=0, error=False: toasts.append(text)
+        from gui.table import table_drop_rows  # where _mark_drop_issues lives
+        orig = table_drop_rows.show_toast
+        table_drop_rows.show_toast = lambda anchor, text, msec=0, error=False: toasts.append(text)
         try:
             t._mark_drop_issues(rows)
         finally:
-            self.dnd.show_toast = orig
+            table_drop_rows.show_toast = orig
         return t, toasts
 
     def test_spread_message_is_deduplicated(self):

@@ -16,7 +16,7 @@ from unittest import mock
 from planner.models import MusicEntry
 from planner.music.library import MusicLibrary
 
-_OUTSIDE = Path(r"C:\old copy\tanzcds\standardcd\007 LW Stuck On You (LW 29).mp3")
+OUTSIDE = Path(r"C:\old copy\tanzcds\standardcd\007 LW Stuck On You (LW 29).mp3")
 
 
 class _Cache:
@@ -33,16 +33,16 @@ class ExternalPopularityTest(unittest.TestCase):
 
     def setUp(self):
         self.lib = MusicLibrary()
-        self.fresh = MusicEntry(path=_OUTSIDE, title="Stuck On You", dance="LW", bpm=29)
+        self.fresh = MusicEntry(path=OUTSIDE, title="Stuck On You", dance="LW", bpm=29)
 
     def _external(self) -> MusicEntry:
         with mock.patch.object(self.lib, "_make_entry", return_value=self.fresh):
-            return self.lib.make_external_entry(_OUTSIDE, _Cache())
+            return self.lib.make_external_entry(OUTSIDE, _Cache())
 
     def _learn(self, *playlists: str):
-        """The index as `_learn_playlists` leaves it, for this track's keys."""
+        """The index as `learn_playlists` leaves it, for this track's keys."""
         for key in self.lib._match_keys(self.fresh):
-            self.lib._track_playlists[key] = set(playlists)
+            self.lib.track_playlists[key] = set(playlists)
 
     def test_a_planned_track_is_not_new(self):
         self._learn(r"D:\Turniere\a\CSTD.m3u", r"D:\Turniere\b\HGR_II_D_STD.m3u")

@@ -20,7 +20,7 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_foreign_cache_state_"))
 
 from planner.music import paths
-from planner.music.db import AudioCache
+from planner.music.audio_cache import AudioCache
 from tests.db_support import use_scratch_db
 
 GHOST = Path(r"\\10.255.255.1\share\LW - Song.mp3")

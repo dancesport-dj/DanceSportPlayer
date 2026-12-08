@@ -24,14 +24,16 @@ from PySide6.QtCore import QPoint
 from PySide6.QtGui import QContextMenuEvent
 from PySide6.QtWidgets import QMenu, QMessageBox
 
-from dancesport_planner import MusicEntry, MusicLibrary
+from planner.models import MusicEntry
+from planner.music.library import MusicLibrary
+from shared import ask
 from tests.qt_test_support import reap_widget, stub_window_startup
 
-_DIR = Path(tempfile.mkdtemp(prefix="dp_save_tree_files_"))
+DIR = Path(tempfile.mkdtemp(prefix="dp_save_tree_files_"))
 
 
 def _entry(name, dance="CC"):
-    path = _DIR / f"{name}.mp3"
+    path = DIR / f"{name}.mp3"
     path.touch()
     return MusicEntry(path=path, title=name, dance=dance, duration=180)
 
@@ -51,22 +53,22 @@ class SaveToTournamentsTest(unittest.TestCase):
 
     def setUp(self):
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()
+        self.win.loading_dlg.accept()
         self.addCleanup(reap_widget, self.win)
-        self.win._library.lib = MusicLibrary()
+        self.win.library.lib = MusicLibrary()
         self.table = self.win._deckset.tableB
         self.table.load_player_list([_entry("c1"), _entry("r1", "RB")],
                                     "Party", play_cb=None)
-        filed = mock.patch.object(self.win._tourney_tree, "file_saved",
+        filed = mock.patch.object(self.win.tourney_tree, "file_saved",
                                   return_value=1)
         self.filed = filed.start()
         self.addCleanup(filed.stop)
 
     def save_as(self, name, **kwargs):
         from gui.window import main_export
-        out = _DIR / name
-        with mock.patch.object(main_export.QFileDialog, "getSaveFileName",
-                               return_value=(str(out), "")), \
+        out = DIR / name
+        with mock.patch.object(ask, "save_file",
+                               return_value=str(out)), \
                 mock.patch.object(main_export, "save_settings"):
             self.win._on_table_save_requested(self.table, **kwargs)
         return out
@@ -99,16 +101,16 @@ class SaveToTournamentsTest(unittest.TestCase):
 
     def test_the_tournaments_tab_comes_to_the_front_unfolded(self):
         """Marcel said yes to showing the Tournaments tab after filing."""
-        tabs = self.win._lib_tabs
+        tabs = self.win.lib_tabs
         tabs.setCurrentIndex(0)
         self.win._toggle_lib_pane_fold(True, save=False)
         with mock.patch("gui.window.main_fold.save_settings"):
             self.save_as("Front.m3u", file_in_tree=True)
-        self.assertIs(tabs.currentWidget(), self.win._tourney_tree)
-        self.assertFalse(self.win._lib_pane_folded)
+        self.assertIs(tabs.currentWidget(), self.win.tourney_tree)
+        self.assertFalse(self.win.lib_pane_folded)
 
     def test_a_plain_save_leaves_the_tabs_alone(self):
-        tabs = self.win._lib_tabs
+        tabs = self.win.lib_tabs
         tabs.setCurrentIndex(0)
         self.save_as("Stay.m3u")
         self.assertEqual(tabs.currentIndex(), 0)
@@ -124,9 +126,8 @@ class SaveToTournamentsTest(unittest.TestCase):
         save.assert_called_once_with(self.table, file_in_tree=True)
 
     def test_a_cancelled_save_files_nothing(self):
-        from gui.window import main_export
-        with mock.patch.object(main_export.QFileDialog, "getSaveFileName",
-                               return_value=("", "")):
+        with mock.patch.object(ask, "save_file",
+                               return_value=""):
             self.win._on_table_save_requested(self.table, file_in_tree=True)
         self.filed.assert_not_called()
 
@@ -134,7 +135,7 @@ class SaveToTournamentsTest(unittest.TestCase):
         from gui.window import main_export
         day = self.win._deckset.day_decks[0]
         day.load_player_list([_entry("s1")], "Day", play_cb=None)
-        self.win._day_tab_title = "Samstag"
+        self.win.day_tab_title = "Samstag"
         written = []
 
         def export(_pl, _dances, base, _cls, out_path, path_for):
@@ -143,7 +144,7 @@ class SaveToTournamentsTest(unittest.TestCase):
             return str(out_path)
 
         root = Path(tempfile.mkdtemp(prefix="dp_save_tree_day_"))
-        with mock.patch.object(main_export.QFileDialog, "getExistingDirectory",
+        with mock.patch.object(ask, "pick_folder",
                                return_value=str(root)), \
                 mock.patch.object(self.win, "_serialize_playlist_state",
                                   return_value={"rounds": []}), \
@@ -162,7 +163,7 @@ class SaveToTournamentsTest(unittest.TestCase):
         from gui.window import main_export
         day = self.win._deckset.day_decks[0]
         day.load_player_list([_entry("s1")], "Day", play_cb=None)
-        self.win._day_tab_title = "Sonntag"
+        self.win.day_tab_title = "Sonntag"
         written = []
 
         def export(_pl, _dances, base, _cls, out_path, path_for):
@@ -171,7 +172,7 @@ class SaveToTournamentsTest(unittest.TestCase):
             return str(out_path)
 
         root = Path(tempfile.mkdtemp(prefix="dp_save_tree_case_"))
-        with mock.patch.object(main_export.QFileDialog, "getExistingDirectory",
+        with mock.patch.object(ask, "pick_folder",
                                return_value=str(root)), \
                 mock.patch.object(self.win, "_serialize_playlist_state",
                                   return_value={"rounds": []}), \
@@ -189,7 +190,7 @@ class SaveToTournamentsTest(unittest.TestCase):
         from gui.window import main_export
         day = self.win._deckset.day_decks[0]
         day.load_player_list([_entry("s1")], "Day", play_cb=None)
-        self.win._day_tab_title = "Tag"
+        self.win.day_tab_title = "Tag"
         written, asked = [], []
 
         def export(_pl, _dances, base, _cls, out_path, path_for):
@@ -201,7 +202,7 @@ class SaveToTournamentsTest(unittest.TestCase):
             asked.append(box.text())
             return answer
 
-        with mock.patch.object(main_export.QFileDialog, "getExistingDirectory",
+        with mock.patch.object(ask, "pick_folder",
                                return_value=str(root)), \
                 mock.patch.object(self.win, "_serialize_playlist_state",
                                   return_value={"rounds": []}), \
@@ -243,7 +244,7 @@ class SaveToTournamentsTest(unittest.TestCase):
         self.assertEqual(len(written), 1)
 
     def test_the_day_tab_menu_offers_it_beside_the_save(self):
-        from gui.window import main_decks
+        from gui.window import main_deck_tabs
         seen = []
 
         class _Menu(QMenu):
@@ -251,7 +252,7 @@ class SaveToTournamentsTest(unittest.TestCase):
                 seen.extend(a.text() for a in self.actions())
                 return None
 
-        with mock.patch.object(main_decks, "QMenu", _Menu):
+        with mock.patch.object(main_deck_tabs, "QMenu", _Menu):
             self.win._day_tab_menu(QPoint(0, 0))
         save = seen.index("💾  Save all competition M3Us")
         self.assertEqual(seen[save + 1], "🏆  Save all and add to Tournaments")

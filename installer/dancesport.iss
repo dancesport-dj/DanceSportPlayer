@@ -1,8 +1,8 @@
 ; Inno Setup script for the Windows installer, one per build flavor.
 ;
 ; Built by build_installer.bat from what build_exe.bat left in dist\, e.g.
-;   ISCC.exe /DFlavor=player /DAppVersion=2.1.0 installer\dancesport.iss
-; -> dist\installer\DanceSport-Player-2.1.0-setup.exe
+;   ISCC.exe /DFlavor=player /DAppVersion=2.2.0 installer\dancesport.iss
+; -> dist\installer\DanceSport-Player-2.2.0-setup.exe
 ;
 ; The install folder is the user's choice. Installed for all users (the
 ; default, admin rights for the setup only) under C:\Program Files, the app
@@ -116,3 +116,13 @@ Name: "{autodesktop}\{#AppDisplayName}"; Filename: "{app}\{#AppExe}"; Tasks: des
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#StringChange(AppDisplayName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent runasoriginaluser
 ; runasoriginaluser above: started as admin, the app would find Program Files
 ; writable and keep its data there, apart from where every later start looks.
+; 🔔 The app's own update (shared/update_install.py) runs this setup with
+; /SILENT /RELAUNCH=1 after it closed, and the new version starts again here.
+; A silent install without /RELAUNCH=1 (a deployment) starts nothing.
+Filename: "{app}\{#AppExe}"; Flags: nowait runasoriginaluser; Check: RelaunchAfterUpdate
+
+[Code]
+function RelaunchAfterUpdate: Boolean;
+begin
+  Result := WizardSilent and (ExpandConstant('{param:RELAUNCH|0}') = '1');
+end;

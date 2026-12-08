@@ -23,12 +23,12 @@ from PySide6.QtWidgets import QApplication
 from player.audio import cart_voices
 from tests.player.test_cartwall_voices import _factory, _pad
 
-_app = QApplication.instance() or QApplication(sys.argv)
+app = QApplication.instance() or QApplication(sys.argv)
 
 KEY = (0, 0, 0)
 PATH = "C:\\samples\\bed.mp3"
 LONG_LEAD = [[0.0, 3.0]]     # 3 s of dead air at the top
-MUSIC_AT = 3000 - cart_voices._SILENCE_LEAD_MS
+MUSIC_AT = 3000 - cart_voices.SILENCE_LEAD_MS
 
 
 def _last_position(voice):
@@ -83,7 +83,7 @@ class LoopRestartLeadTest(unittest.TestCase):
         v.fire(KEY, _pad("bed.mp3", loop=True, duck=False, skip_silence=True))
         voice = v._voice_for(KEY)
         self._end_of_file(v, voice)
-        self.assertEqual(_last_position(voice), 400 - cart_voices._LEAD_PREROLL_MS)
+        self.assertEqual(_last_position(voice), 400 - cart_voices.LEAD_PREROLL_MS)
 
     def test_the_crossover_round_starts_past_a_skipped_lead_in_too(self):
         v = self._voices("crossover")
@@ -95,7 +95,7 @@ class LoopRestartLeadTest(unittest.TestCase):
         v._emit_tick()
         nxt = v._voice_for(KEY)
         self.assertIsNot(nxt, first, "the crossover started")
-        self.assertEqual(_last_position(nxt), 400 - cart_voices._LEAD_PREROLL_MS)
+        self.assertEqual(_last_position(nxt), 400 - cart_voices.LEAD_PREROLL_MS)
 
 
 if __name__ == "__main__":

@@ -10,19 +10,20 @@ from unittest import mock
 
 from PySide6.QtWidgets import QApplication, QMessageBox, QTabWidget
 
-from gui.dialogs.settings_dialog import SettingsDialog
+from gui.dialogs.settings_dialog import SettingsCallbacks, SettingsDialog
 from gui.window import main_export
 from planner.event import venue_pack as vp
+from shared import ask, stores
 
-_YES = QMessageBox.StandardButton.Yes
-_NO = QMessageBox.StandardButton.No
-_CANCEL = QMessageBox.StandardButton.Cancel
+YES = QMessageBox.StandardButton.Yes
+NO = QMessageBox.StandardButton.No
+CANCEL = QMessageBox.StandardButton.Cancel
 
 
 def _host():
     """A MainWindow stand-in: the venue job runs inline, without a dialog."""
     host = mock.Mock()
-    host._settings = {"library_dir": r"C:\lib", "zoom": 2}
+    host._settings = {"library_dir": r"C:\lib", "font_scale": 2}
     host._run_venue_job.side_effect = lambda message, fn: fn(
         lambda done, total: None, lambda: False)
     return host
@@ -51,14 +52,14 @@ class VenuePackUiTest(unittest.TestCase):
 
     def test_settings_has_both_buttons(self):
         exp, imp = mock.Mock(), mock.Mock()
-        dlg = SettingsDialog({}, None, venue_export_cb=exp, venue_import_cb=imp)
+        dlg = SettingsDialog({}, None, callbacks=SettingsCallbacks(venue_export_cb=exp, venue_import_cb=imp))
         self.addCleanup(dlg.deleteLater)
-        self.assertTrue(dlg._venue_export_btn.isEnabled())
-        dlg._venue_export_btn.click()
+        self.assertTrue(dlg.venue_export_btn.isEnabled())
+        dlg.venue_export_btn.click()
         exp.assert_called_once()
-        dlg2 = SettingsDialog({}, None, venue_export_cb=exp, venue_import_cb=imp)
+        dlg2 = SettingsDialog({}, None, callbacks=SettingsCallbacks(venue_export_cb=exp, venue_import_cb=imp))
         self.addCleanup(dlg2.deleteLater)
-        dlg2._venue_import_btn.click()
+        dlg2.venue_import_btn.click()
         imp.assert_called_once()
 
     def test_the_buttons_have_a_tab_of_their_own(self):
@@ -67,23 +68,23 @@ class VenuePackUiTest(unittest.TestCase):
         tabs = dlg.findChild(QTabWidget)
         captions = [tabs.tabText(i) for i in range(tabs.count())]
         page = tabs.widget(captions.index("📦 Venue pack"))
-        self.assertTrue(page.isAncestorOf(dlg._venue_export_btn))
-        self.assertTrue(page.isAncestorOf(dlg._venue_import_btn))
+        self.assertTrue(page.isAncestorOf(dlg.venue_export_btn))
+        self.assertTrue(page.isAncestorOf(dlg.venue_import_btn))
 
     def test_buttons_are_off_without_callbacks(self):
         dlg = SettingsDialog({}, None)
         self.addCleanup(dlg.deleteLater)
-        self.assertFalse(dlg._venue_export_btn.isEnabled())
-        self.assertFalse(dlg._venue_import_btn.isEnabled())
+        self.assertFalse(dlg.venue_export_btn.isEnabled())
+        self.assertFalse(dlg.venue_import_btn.isEnabled())
 
     def _export(self, with_music: bool) -> Path:
         dest = self.root / "venue.dpvenue"
         host = _host()
         with mock.patch.object(main_export.QMessageBox, "question",
-                               return_value=_YES if with_music else _NO), \
-                mock.patch.object(main_export.QFileDialog, "getSaveFileName",
-                                  return_value=(str(dest), "")), \
-                mock.patch.object(main_export.QMessageBox, "information") as info:
+                               return_value=YES if with_music else NO), \
+                mock.patch.object(ask, "save_file",
+                                  return_value=str(dest)), \
+                mock.patch.object(ask, "inform") as info:
             main_export.ExportMixin._export_venue_pack(host)
         # The desk is written out first, so the pack holds what is on screen.
         host._autosave_playlist.assert_called_once()
@@ -94,49 +95,117 @@ class VenuePackUiTest(unittest.TestCase):
     def test_export_without_music(self):
         dest = self._export(with_music=False)
         pack = vp.read_pack(dest)
-        self.assertEqual(pack.docs["gui_settings.json"]["zoom"], 2)
+        self.assertEqual(pack.docs["gui_settings.json"]["font_scale"], 2)
         self.assertEqual(pack.docs["autosave_playlist.json"],
                          {"rows": [str(self.track)]})
         self.assertEqual(pack.docs["cartwall.json"], {"slot_keys": ["Ctrl+1"]})
         self.assertEqual(pack.music, {})
+
+    def test_the_notes_go_into_the_pack(self):
+        # Marcel, 2026-12-04: notes in the venue pack "yes".
+        notes = {"version": 2, "sheet": "**Finale** at 22:00"}
+        (self.state / "notepad.json").write_text(json.dumps(notes), encoding="utf-8")
+        pack = vp.read_pack(self._export(with_music=False))
+        self.assertEqual(pack.docs["notepad.json"], notes)
+
+    def test_the_sheet_on_screen_is_written_before_it_is_packed(self):
+        host = _host()
+        with mock.patch.object(main_export.QMessageBox, "question", return_value=NO),                 mock.patch.object(ask, "save_file", return_value=str(self.root / "v.dpvenue")),                 mock.patch.object(ask, "inform"):
+            main_export.ExportMixin._export_venue_pack(host)
+        host.notepad_dock.save.assert_called_once()
+
+    def test_an_empty_sheet_stays_at_home(self):
+        # An empty sheet would wipe the notes kept on the venue laptop.
+        (self.state / "notepad.json").write_text(
+            json.dumps({"version": 2, "sheet": ""}), encoding="utf-8")
+        pack = vp.read_pack(self._export(with_music=False))
+        self.assertNotIn("notepad.json", pack.docs)
+
+    def test_the_notes_can_be_picked_on_import(self):
+        from gui.dialogs.venue_parts_dialog import PackPartsDialog
+        dlg = PackPartsDialog(None, ["cartwall.json", "notepad.json"])
+        self.addCleanup(dlg.deleteLater)
+        self.assertEqual(dlg.ticks["notepad.json"].text(), "📝 Notes")
+
+    def test_a_failed_autosave_packs_the_desk_on_screen_not_the_old_file(self):
+        """Review B25: the False of the autosave was dropped and the pack was
+        built from the older file on disk."""
+        dest = self.root / "venue.dpvenue"
+        host = _host()
+        host._autosave_playlist.return_value = False
+        host._build_env.return_value = {"rows": ["on screen"]}
+        with mock.patch.object(main_export.QMessageBox, "question", return_value=NO), \
+                mock.patch.object(ask, "save_file", return_value=str(dest)), \
+                mock.patch.object(ask, "inform"):
+            main_export.ExportMixin._export_venue_pack(host)
+        pack = vp.read_pack(dest)
+        self.assertEqual(pack.docs["autosave_playlist.json"], {"rows": ["on screen"]})
+
+    def test_a_settings_save_still_queued_goes_into_the_pack(self):
+        """Review 2026-12-04: the export queued the settings and read the file
+        at once; the writer thread had not written them yet."""
+        class HeldWriter(stores.SettingsWriter):
+            def post(self, s, *, report=True):
+                self.op = (dict(s), report)     # waits until someone flushes
+
+            def flush(self, timeout=5.0):
+                if self.op is not None:
+                    op, self.op = self.op, None
+                    self._carry_out(op)
+                return True
+
+        with mock.patch.object(stores, "SETTINGS_WRITER", HeldWriter(inline=False)):
+            dest = self._export(with_music=False)
+        self.assertEqual(vp.read_pack(dest).docs["gui_settings.json"]["font_scale"], 2)
 
     def test_export_with_music(self):
         dest = self._export(with_music=True)
         with zipfile.ZipFile(dest) as z:
             self.assertIn("music/LW/Moon (LW 29).mp3", z.namelist())
 
+    def test_a_track_gone_after_the_check_does_not_stop_the_export(self):
+        """Review 2026-11-29: the size estimate stat'ed every track that had
+        passed is_probeable; one gone in between (a NAS that dropped) raised
+        out of the menu action."""
+        gone = self.root / "lib" / "gone.mp3"
+        (self.state / "autosave_playlist.json").write_text(
+            json.dumps({"rows": [str(self.track), str(gone)]}), encoding="utf-8")
+        with mock.patch.object(main_export, "is_probeable", return_value=True):
+            dest = self._export(with_music=False)
+        self.assertTrue(dest.is_file())
+
     def _suggested_name(self, answer) -> str:
         with mock.patch.object(main_export.QMessageBox, "question",
                                return_value=answer), \
-                mock.patch.object(main_export.QFileDialog, "getSaveFileName",
-                                  return_value=("", "")) as ask:
+                mock.patch.object(ask, "save_file",
+                                  return_value="") as asked:
             main_export.ExportMixin._export_venue_pack(_host())
-        return Path(ask.call_args.args[2]).name
+        return Path(asked.call_args.args[2]).name
 
     def test_the_suggested_name_marks_a_pack_with_music(self):
-        self.assertRegex(self._suggested_name(_YES),
+        self.assertRegex(self._suggested_name(YES),
                          r"^venue-\d{4}-\d\d-\d\d-with-music\.dpvenue$")
-        self.assertRegex(self._suggested_name(_NO),
+        self.assertRegex(self._suggested_name(NO),
                          r"^venue-\d{4}-\d\d-\d\d\.dpvenue$")
 
     def test_cancel_at_the_question_writes_nothing(self):
         with mock.patch.object(main_export.QMessageBox, "question",
-                               return_value=_CANCEL), \
-                mock.patch.object(main_export.QFileDialog, "getSaveFileName") as ask:
+                               return_value=CANCEL), \
+                mock.patch.object(ask, "save_file") as asked:
             main_export.ExportMixin._export_venue_pack(_host())
-        ask.assert_not_called()
+        asked.assert_not_called()
 
     def test_import_with_music_stages_and_offers_a_restart(self):
         dest = self._export(with_music=True)
         music = self.root / "venue_music"
         host = _host()
-        with mock.patch.object(main_export.QFileDialog, "getOpenFileName",
-                               return_value=(str(dest), "")), \
+        with mock.patch.object(ask, "open_file",
+                               return_value=str(dest)), \
                 mock.patch.object(main_export, "ask_pack_parts",
                                   side_effect=lambda parent, names: list(names)), \
                 mock.patch.object(main_export.QMessageBox, "question",
-                                  return_value=_YES), \
-                mock.patch.object(main_export.QFileDialog, "getExistingDirectory",
+                                  return_value=YES), \
+                mock.patch.object(ask, "pick_folder",
                                   return_value=str(music)), \
                 mock.patch.object(main_export.QTimer, "singleShot",
                                   side_effect=lambda ms, fn: fn()):
@@ -154,12 +223,12 @@ class VenuePackUiTest(unittest.TestCase):
         dest = self._export(with_music=True)
         host = _host()
         asked = []
-        with mock.patch.object(main_export.QFileDialog, "getOpenFileName",
-                               return_value=(str(dest), "")), \
+        with mock.patch.object(ask, "open_file",
+                               return_value=str(dest)), \
                 mock.patch.object(main_export, "ask_pack_parts",
                                   side_effect=lambda p, n: asked.append(list(n)) or parts), \
                 mock.patch.object(main_export.QMessageBox, "question",
-                                  return_value=_NO) as question, \
+                                  return_value=NO) as question, \
                 mock.patch.object(main_export.QTimer, "singleShot",
                                   side_effect=lambda ms, fn: fn()):
             main_export.ExportMixin._import_venue_pack(host)
@@ -188,13 +257,31 @@ class VenuePackUiTest(unittest.TestCase):
         question.assert_not_called()
         host._offer_restart.assert_not_called()
 
+    def test_a_pack_of_one_part_is_asked_about_too(self):
+        """Review 2026-11-29: a dropped pack carrying one part was staged
+        without a question; the restart offer came only after it."""
+        real_read = vp.read_pack
+
+        def cartwall_only(src):
+            pack = real_read(src)
+            for name in [n for n in pack.docs if n != "cartwall.json"]:
+                del pack.docs[name]
+            return pack
+
+        with mock.patch.object(main_export.venue_pack, "read_pack",
+                               side_effect=cartwall_only):
+            host, asked, _ = self._import_parts(None)
+        self.assertEqual(asked, [["cartwall.json"]])
+        self.assertFalse(vp.has_pending(self.state))
+        host._offer_restart.assert_not_called()
+
     def test_a_wrong_file_is_refused(self):
         bad = self.root / "bad.dpvenue"
         bad.write_text("nope")
         host = _host()
-        with mock.patch.object(main_export.QFileDialog, "getOpenFileName",
-                               return_value=(str(bad), "")), \
-                mock.patch.object(main_export.QMessageBox, "warning") as warn:
+        with mock.patch.object(ask, "open_file",
+                               return_value=str(bad)), \
+                mock.patch.object(ask, "warn") as warn:
             main_export.ExportMixin._import_venue_pack(host)
         warn.assert_called_once()
         self.assertFalse(vp.has_pending(self.state))

@@ -83,7 +83,7 @@ class _Desk:
     def __init__(self, settings):
         self._settings = settings
         self._mix = OutputMix()
-        self._big_player = self._preview = self._presenter = None
+        self._big_player = self.preview = self.presenter = None
 
     def _apply_volume(self):
         pass
@@ -117,26 +117,26 @@ class DialogTest(unittest.TestCase):
 
     def test_the_pick_is_saved(self):
         dlg = self._dialog({"duck_down_ms": 300, "duck_up_ms": 1200})
-        self.assertEqual(dlg._duck_down_spin.value(), 0.3)
-        self.assertEqual(dlg._duck_up_spin.value(), 1.2)
-        dlg._duck_up_spin.setValue(2.0)
+        self.assertEqual(dlg.duck_down_spin.value(), 0.3)
+        self.assertEqual(dlg.duck_up_spin.value(), 1.2)
+        dlg.duck_up_spin.setValue(2.0)
         self.assertEqual(dlg.values()["duck_up_ms"], 2000)
 
     def test_in_seconds_like_the_fade_rows(self):
         dlg = self._dialog({})
-        for name in ("_duck_down_spin", "_duck_up_spin"):
+        for name in ("duck_down_spin", "duck_up_spin"):
             spin = getattr(dlg, name)
             with self.subTest(spin=name):
-                self.assertEqual(spin.suffix(), dlg._fade_in_spin.suffix())
-                self.assertEqual(spin.decimals(), dlg._fade_in_spin.decimals())
-        self.assertEqual(dlg._duck_down_spin.value(), 2.0)
-        self.assertEqual(dlg._duck_up_spin.value(), 2.0)
+                self.assertEqual(spin.suffix(), dlg.fade_in_spin.suffix())
+                self.assertEqual(spin.decimals(), dlg.fade_in_spin.decimals())
+        self.assertEqual(dlg.duck_down_spin.value(), 2.0)
+        self.assertEqual(dlg.duck_up_spin.value(), 2.0)
 
     def test_its_text_is_translated(self):
         from planner.i18n.lang_de import CATALOG
         dlg = self._dialog({})
-        for text in (dlg._duck_down_lbl.text(), dlg._duck_up_lbl.text(),
-                     dlg._duck_down_spin.toolTip()):
+        for text in (dlg.duck_down_lbl.text(), dlg.duck_up_lbl.text(),
+                     dlg.duck_down_spin.toolTip()):
             with self.subTest(text=text[:20]):
                 self.assertIn(text, CATALOG)
 

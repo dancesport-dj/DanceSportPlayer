@@ -30,14 +30,17 @@ class KeyUntouchedTest(unittest.TestCase):
 
         class Tab(AiTabMixin):
             def __init__(self):
-                self._ai_given = dict(api_key="env", model="a", base_url="b", ask_first=False)
+                self._ai_given = dict(api_key="env", model="a", base_url="b", ask_first=False,
+                                      lyrics_check=False)
                 self.now = dict(self._ai_given, model="z")
+                self.ai_jev_key = mock.Mock(text=lambda: "")   # Jev's key untouched
+                self._jev_given = ""
 
-            def ai_values(self):
+            def _ai_values(self):
                 return self.now
 
         with mock.patch.object(ai, "save_openrouter_config") as save:
-            Tab().save_ai_config()
+            Tab()._save_ai_config()
         self.assertIsNone(save.call_args[0][0])
 
 

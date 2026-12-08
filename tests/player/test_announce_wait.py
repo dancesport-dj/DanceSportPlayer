@@ -47,10 +47,10 @@ class _Announcer:
     def __init__(self, works=True):
         self.spoken = []
         self.speaking = False
-        self._works = works
+        self.works = works
 
     def speak(self, code, *, heat=None, now=False, heat_only=False):
-        if not self._works:
+        if not self.works:
             return False
         self.spoken.append((code, now))
         self.speaking = True
@@ -96,35 +96,35 @@ class _Desk(QObject, PlayerControlMixin):
 
     def __init__(self, panel, table, announcer):
         QObject.__init__(self)
-        self._play_panel = panel
+        self.play_panel = panel
         self._deckset = DeckSet()
         self._deckset.all_tables = (table,)
-        self._announcer = announcer
+        self.announcer = announcer
         self._playback = PlaybackState()
         self._playback.dance = "LW"
         self._between = BetweenDances()
-        self._resume = ResumeMarks()   # ↩ the advance clears a title's marker
+        self.resume = ResumeMarks()   # ↩ the advance clears a title's marker
         self._between.pending = None
         self._between.quiet_until = 0.0
         self._playback.token = 4
-        self._player = _Player()
+        self.player = _Player()
         self._fade_timer = _Fades()
-        self._now_playing = _Label()
-        self._countdown = ""
-        self._running = False
-        self._checked = []
+        self.now_playing = _Label()
+        self.countdown = ""
+        self.running = False
+        self.checked = []
 
     def _is_playing_mode(self):
         return True
 
     def _is_player_running(self):
-        return self._running
+        return self.running
 
     def _set_countdown(self, text):
-        self._countdown = text
+        self.countdown = text
 
     def _check_playback(self, token, path):
-        self._checked.append((token, path))
+        self.checked.append((token, path))
 
     def _cart_follow_deck(self, state):
         pass
@@ -145,8 +145,8 @@ class AnnounceWaitTest(unittest.TestCase):
         self.addCleanup(reap_widget, panel)
         table = PlaylistTable()
         self.addCleanup(reap_widget, table)
-        table._row_meta.append(Row())   # the play cursor names a placed track
-        table._current_play_row = 0
+        table.row_meta.append(Row())   # the play cursor names a placed track
+        table.current_play_row = 0
         return _Desk(panel, table, _Announcer(works)), table
 
     # ── the switch itself ────────────────────────────────────────────────────
@@ -214,24 +214,24 @@ class AnnounceWaitTest(unittest.TestCase):
 
     def test_the_answer_comes_back_from_the_settings(self):
         desk, _t = self.desk(wait=True)
-        self.assertTrue(desk._play_panel.announce_wait())
+        self.assertTrue(desk.play_panel.announce_wait())
 
     # ── which of the two the start takes ─────────────────────────────────────
 
     def test_over_the_first_bars_holds_nothing_back(self):
         desk, _t = self.desk(wait=False)
         self.assertFalse(desk._announce_start_first(_Entry()))
-        self.assertEqual(desk._announcer.spoken, [],
+        self.assertEqual(desk.announcer.spoken, [],
                          "the call was made before the music after all")
         desk._maybe_announce_start(_Entry())
-        self.assertEqual(desk._announcer.spoken, [("LW", True)])
+        self.assertEqual(desk.announcer.spoken, [("LW", True)])
 
     def test_waiting_calls_the_dance_before_the_music(self):
         desk, _t = self.desk(wait=True)
         self.assertTrue(desk._announce_start_first(_Entry()))
-        self.assertEqual(desk._announcer.spoken, [("LW", True)])
+        self.assertEqual(desk.announcer.spoken, [("LW", True)])
         desk._maybe_announce_start(_Entry())
-        self.assertEqual(desk._announcer.spoken, [("LW", True)],
+        self.assertEqual(desk.announcer.spoken, [("LW", True)],
                          "the dance was named a second time over the music")
 
     def test_a_pause_announces_into_the_pause_as_before(self):
@@ -240,13 +240,13 @@ class AnnounceWaitTest(unittest.TestCase):
         desk, table = self.desk(wait=True, pause=True)
         self.after_a_pause(desk, table)
         self.assertFalse(desk._announce_start_first(_Entry()))
-        self.assertEqual(desk._announcer.spoken, [])
+        self.assertEqual(desk.announcer.spoken, [])
 
     def after_a_pause(self, desk, table, called=True):
         """The way a title really comes out of a pause, up to its load."""
         entry = MusicEntry(path=desk.PATH, title="W", dance="LW")
-        table._row_meta[0].entry = entry
-        table._on_play_click = lambda row, path: desk._adopt_track(path)
+        table.row_meta[0].entry = entry
+        table.on_play_click = lambda row, path: desk._adopt_track(path)
         table.scroll_row_into_play_view = lambda row: None
         desk._big_player = None
         desk._row_dance = lambda path: "LW"
@@ -263,32 +263,32 @@ class AnnounceWaitTest(unittest.TestCase):
         title of a list with ⏸ on started it without one."""
         desk, _t = self.desk(wait=False, pause=True)
         desk._maybe_announce_start(_Entry())
-        self.assertEqual(desk._announcer.spoken, [("LW", True)])
+        self.assertEqual(desk.announcer.spoken, [("LW", True)])
 
     def test_the_first_title_with_a_pause_set_can_wait_for_the_call(self):
         desk, _t = self.desk(wait=True, pause=True)
         self.assertTrue(desk._announce_start_first(_Entry()))
-        self.assertEqual(desk._announcer.spoken, [("LW", True)])
+        self.assertEqual(desk.announcer.spoken, [("LW", True)])
 
     def test_the_title_out_of_a_pause_is_not_named_again(self):
         desk, table = self.desk(wait=False, pause=True)
         self.after_a_pause(desk, table)
         desk._maybe_announce_start(_Entry())
-        self.assertEqual(desk._announcer.spoken, [])
+        self.assertEqual(desk.announcer.spoken, [])
 
     def test_the_same_title_started_again_by_hand_is_named(self):
         desk, table = self.desk(wait=False, pause=True)
         self.after_a_pause(desk, table)
         desk._adopt_track(desk.PATH)
         desk._maybe_announce_start(_Entry())
-        self.assertEqual(desk._announcer.spoken, [("LW", True)])
+        self.assertEqual(desk.announcer.spoken, [("LW", True)])
 
     def test_a_gap_of_nothing_is_no_pause_to_call_in(self):
         """🔁 can reach the pause with no seconds to it: no call went there."""
         desk, table = self.desk(wait=False, pause=True)
         self.after_a_pause(desk, table, called=False)
         desk._maybe_announce_start(_Entry())
-        self.assertEqual(desk._announcer.spoken, [("LW", True)])
+        self.assertEqual(desk.announcer.spoken, [("LW", True)])
 
     def test_a_crossfade_keeps_the_start_call_off_the_mix(self):
         """🔀 The incoming title of a crossfade starts under the last one: a
@@ -296,34 +296,34 @@ class AnnounceWaitTest(unittest.TestCase):
         and the music is not held for it — the ramp is already running."""
         for wait in (False, True):
             desk, _t = self.desk(wait=wait)
-            desk._between.xfade.state = "fading"
+            desk._between.xfade.fading = True
             self.assertFalse(desk._announce_start_first(_Entry()), wait)
             desk._maybe_announce_start(_Entry())
-            self.assertEqual(desk._announcer.spoken, [], wait)
+            self.assertEqual(desk.announcer.spoken, [], wait)
 
     def test_the_first_title_under_a_crossfade_still_waits_for_the_call(self):
         """Tier 1 #5: no crossfade reaches the first title of a list, so the
         'before the music' choice holds for it although a crossfade is on."""
         desk, _t = self.desk(wait=True)
-        desk._play_panel.xfade_check.setChecked(True)
-        desk._play_panel.advance_check.setChecked(True)
-        self.assertFalse(desk._play_panel.announce_wait())   # the line says 'over'
+        desk.play_panel.xfade_check.setChecked(True)
+        desk.play_panel.advance_check.setChecked(True)
+        self.assertFalse(desk.play_panel.announce_wait())   # the line says 'over'
         self.assertTrue(desk._announce_start_first(_Entry()))
-        self.assertEqual(desk._announcer.spoken, [("LW", True)])
+        self.assertEqual(desk.announcer.spoken, [("LW", True)])
         desk._maybe_announce_start(_Entry())
-        self.assertEqual(desk._announcer.spoken, [("LW", True)],
+        self.assertEqual(desk.announcer.spoken, [("LW", True)],
                          "named a second time over the music")
 
     def test_nothing_waits_for_a_call_that_is_switched_off(self):
         desk, _t = self.desk(wait=True, announce=False)
         self.assertFalse(desk._announce_start_first(_Entry()))
-        self.assertEqual(desk._announcer.spoken, [])
+        self.assertEqual(desk.announcer.spoken, [])
 
     def test_a_manual_list_neither_calls_nor_waits(self):
         desk, table = self.desk(wait=True)
-        desk._list_vals(table)["advance"] = False
+        desk._list_vals(table).set("advance", False)
         self.assertFalse(desk._announce_start_first(_Entry()))
-        self.assertEqual(desk._announcer.spoken, [])
+        self.assertEqual(desk.announcer.spoken, [])
 
     def test_a_call_that_could_not_be_made_does_not_hold_the_music(self):
         """No speech engine and no clips: the title must start, not sit in a
@@ -337,20 +337,20 @@ class AnnounceWaitTest(unittest.TestCase):
         desk, _t = self.desk(wait=True)
         desk._announce_start_first(_Entry())
         desk._wait_for_announcement(desk.PATH)
-        self.assertEqual(desk._player.started, 0)
+        self.assertEqual(desk.player.started, 0)
         self.assertEqual(desk._fade_timer.started, 0)
-        self.assertEqual(desk._countdown, "", "the wait counted down at the hall")
+        self.assertEqual(desk.countdown, "", "the wait counted down at the hall")
 
     def test_the_music_starts_once_the_voice_is_done(self):
         desk, _t = self.desk(wait=True)
         desk._announce_start_first(_Entry())
         desk._wait_for_announcement(desk.PATH)
-        desk._announcer.speaking = False
+        desk.announcer.speaking = False
         desk._between.quiet_until = time.monotonic() - 0.01   # the tail is up
         desk._poll_announcement(desk._playback.token, desk.PATH)
-        self.assertEqual(desk._player.started, 1)
+        self.assertEqual(desk.player.started, 1)
         self.assertEqual(desk._fade_timer.started, 1)
-        self.assertIn("walzer", desk._now_playing.text,
+        self.assertIn("walzer", desk.now_playing.text,
                       "the card was left standing in the wait")
 
     def test_the_last_word_is_not_stepped_on(self):
@@ -359,9 +359,9 @@ class AnnounceWaitTest(unittest.TestCase):
         desk, _t = self.desk(wait=True)
         desk._announce_start_first(_Entry())
         desk._wait_for_announcement(desk.PATH)
-        desk._announcer.speaking = False          # …but the tail is still running
+        desk.announcer.speaking = False          # …but the tail is still running
         desk._poll_announcement(desk._playback.token, desk.PATH)
-        self.assertEqual(desk._player.started, 0)
+        self.assertEqual(desk.player.started, 0)
 
     def test_the_silence_after_the_last_word_is_a_breath_not_a_hole(self):
         """The hall reported the gap as too long to sit through.
@@ -391,11 +391,24 @@ class AnnounceWaitTest(unittest.TestCase):
         desk, _t = self.desk(wait=True)
         desk._announce_start_first(_Entry())
         desk._wait_for_announcement(desk.PATH)
-        desk._announcer.speaking = False
+        desk.announcer.speaking = False
         desk._between.quiet_until = time.monotonic() - 0.01
         desk._playback.token += 1                     # ■, or the next title
         desk._poll_announcement(4, desk.PATH)
-        self.assertEqual(desk._player.started, 0)
+        self.assertEqual(desk.player.started, 0)
+
+    def test_the_next_look_dies_with_the_window(self):
+        """The poll books its next look on the window: a window gone
+        meanwhile takes the timer with it instead of being called on."""
+        from unittest import mock
+
+        from player.window import main_pause
+        desk, _t = self.desk(wait=True)
+        desk._announce_start_first(_Entry())
+        with mock.patch.object(main_pause, "QTimer") as timer:
+            desk._wait_for_announcement(desk.PATH)
+        args = timer.singleShot.call_args.args
+        self.assertIs(args[1], desk)
 
 
 if __name__ == "__main__":

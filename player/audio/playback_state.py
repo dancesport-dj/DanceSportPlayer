@@ -45,9 +45,16 @@ class PlaybackState:
     # 🌅 The player position (ms) last read and the monotonic time it was
     # first seen, for carrying the heard time on between position updates.
     fade_in_seen: tuple[int, float] | None = None
+    # 🐂 The playhead at the last Paso Doble tick: (path, seconds, monotonic
+    # time), to tell a seek past the highlight stop from playing through it.
+    pd_seen: tuple[str, float, float] | None = None
     # ✂️ What this session learned about how titles end, path → stops in full
-    # sound. A title not in here gets asked when it is loaded.
+    # sound. A title not in here gets asked when it is loaded; it reads False
+    # while its probe runs and stays False when the probe gives no answer.
     hard_ends: dict[str, bool] = field(default_factory=dict)
+    # 🔊 dB of this title's loudness cut that + at 100 % gave back; the next
+    # title starts with its own cut again.
+    cut_back_db: float = 0.0
     # ⏩ The pre-roll seek still owed once the media is open (ms); 0 = none.
     pre_roll_ms: int = 0
     # ⏯ Where the next load starts the title instead of its ↩ marker (ms):
@@ -68,6 +75,8 @@ class PlaybackState:
     # title stand, and the token of the title it has already reloaded once.
     stall_seen: tuple = (None, 0, 0.0)
     stall_reloaded: int | None = None
+    # 🧊 Token and since-when the watchdog has seen this title still opening.
+    loading_seen: tuple = (None, 0.0)
     # 🆘 The on-air note last written (deck index, row, path); None = there is
     # none on disk for this title.
     on_air: tuple | None = None
@@ -83,6 +92,10 @@ class PlaybackState:
     # 🎶 The token of a title waiting for a background pad to fade out (see
     # _bed_first_ms); the wall counts that wait as music.
     bed_wait: int | None = None
+    # ⏸ A list edit took the paused title off the deck (dragged to a
+    # wishlist, removed): the pause goes on for the wall, so the 🎶 bed stays
+    # down until ■ or the next title.
+    paused_unload: bool = False
     # ⏱ Start-up latency of the running play request: when the ▶ was handled
     # and whether the "media ready" line has already been logged for it.
     play_t0: float | None = None

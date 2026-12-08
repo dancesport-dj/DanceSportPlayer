@@ -31,14 +31,17 @@ report can render a jump link straight back into the offending title.
 from dataclasses import dataclass
 
 from planner import i18n
+from planner.dances import Dance
+from planner.generate.round_pattern import round_sizes
 from planner.generate.warmup import (
     WARMUP_BALLROOM,
     WARMUP_LATIN,
+    section_openers,
     warmup_code,
     warmup_rounds,
 )
 from planner.models import TEMPO_RANGES
-from planner.music.parsing import song_title_key_of_stem
+from planner.music.song_titles import song_title_key_of_stem
 from planner.playlist.checks import entry_takt, title_cluster_map
 from planner.terms import dance_name
 
@@ -56,7 +59,7 @@ LATE_PD_AFTER = 40
 PD_ROUND_GAP = 3
 
 # The two competition sections; a Social round is neither.
-_SECTIONS = ("Standardrunde", "Lateinrunde")
+SECTIONS = ("Standardrunde", "Lateinrunde")
 
 # The section labels `warmup_rounds` names its rounds with are German, and
 # they are what the list view shows; a sentence about them needs the plain
@@ -65,18 +68,18 @@ _SECTIONS = ("Standardrunde", "Lateinrunde")
 # The WHOLE phrase, not the bare word: "Latin" on its own is the style name
 # the combos are read back by with `currentText()`, and a catalog entry for
 # that word would rewrite those too.
-_SECTION_WORD = {"Standardrunde": "Standard rounds",
+SECTION_WORD = {"Standardrunde": "Standard rounds",
                  "Lateinrunde": "Latin rounds",
                  "Socialrunde": "Social rounds"}
 
-# The first round of each section is fixed in the builder.
-_OPENERS = {"Standardrunde": ("LW", "TG", "QS"),
-            "Lateinrunde": ("CC", "RB", "JI")}
+# The dances of each section, and its letter in a round order.
+SECTION_DANCES = {"Standardrunde": WARMUP_BALLROOM, "Lateinrunde": WARMUP_LATIN}
+SECTION_LETTER = {"Standardrunde": "S", "Lateinrunde": "L"}
 
 # Every covered dance plays within this many rounds of its section: the
 # builder forces one that sat out two rounds into the next. So this many
 # rounds running without it is a hole.
-_COVERAGE_ROUNDS = 3
+COVERAGE_ROUNDS = 3
 
 # Categories, in the order the report shows them.
 ROUNDS = "Rounds"
@@ -114,7 +117,7 @@ def _name(dance) -> str:
 
 def _rounds(section: str) -> str:
     """"Standard rounds": how a sentence names a section's rounds."""
-    return i18n.t(_SECTION_WORD.get(section, ""))
+    return i18n.t(SECTION_WORD.get(section, ""))
 
 
 def _title(entry) -> str:
@@ -161,18 +164,25 @@ def _rounds_with_rows(entries) -> list:
 
 # ── The rules ────────────────────────────────────────────────────────────────
 
-def round_findings(rounds, available=None) -> list:
-    """Three distinct dances per round, the openers, and the Samba spacing.
+def round_findings(rounds, available=None, round_pattern=None) -> list:
+    """Full rounds of distinct dances, the openers, and the Samba spacing.
 
     `available` is the dances the list was built from; an opener outside it
     had no tracks, so the builder filled its slot from the rest. None reads
-    as every dance."""
+    as every dance. `round_pattern` is the round order it was built with
+    (see `parse_round_pattern`), which sets how long each section's rounds
+    are; None reads as rounds of three."""
+    sizes = round_sizes(round_pattern)
     out = []
     history: dict = {}          # section → the dance codes of its past rounds
     for index, (name, songs, rows) in enumerate(rounds):
         section = _base(name)
         codes = [warmup_code(e) for e in songs]
         past = history.setdefault(section, [])
+        size = sizes.get(SECTION_LETTER.get(section, ""), 3)
+        # A round of five holds the Paso or the late Wiener Walzer only
+        # on their gates, so four titles are a full one.
+        full = min(size, 4)
 
         # A short round. The builder shrinks one only when every dance of the
         # section is ruled out — and a dance repeated by hand shows up here
@@ -184,19 +194,20 @@ def round_findings(rounds, available=None) -> list:
         # stay the breather between the rounds instead of becoming a block of
         # their own (see `_warmup_mode_round`). Reporting those as rounds of 1
         # was reporting the builder working.
-        if (section in _SECTIONS
-                and len(songs) < 3 and index < len(rounds) - 1):
+        if (section in SECTIONS
+                and len(songs) < full and index < len(rounds) - 1):
             out.append(_finding(
                 ROUNDS,
-                (i18n.t("“%s” is %d title long, not 3 — from "
+                (i18n.t("“%s” is %d title long, not %d — from "
                         if len(songs) == 1 else
-                        "“%s” is %d titles long, not 3 — from ")
-                 % (name or i18n.t("a round"), len(songs)), None),
+                        "“%s” is %d titles long, not %d — from ")
+                 % (name or i18n.t("a round"), len(songs), full), None),
                 _at(rows[0]),
                 (".", None)))
 
-        # The Samba never two rounds running.
-        if past and "SA" in past[-1] and "SA" in codes:
+        # The Samba never two rounds running — unless every round of four
+        # or five holds it.
+        if size <= 3 and past and "SA" in past[-1] and "SA" in codes:
             out.append(_finding(
                 ROUNDS,
                 (i18n.t("the Samba plays two %s running, the second at ")
@@ -206,7 +217,8 @@ def round_findings(rounds, available=None) -> list:
 
 
         # The first round of a section has fixed openers — those with tracks.
-        openers = _OPENERS.get(section)
+        dances = SECTION_DANCES.get(section)
+        openers = tuple(section_openers(dances, size)) if dances else ()
         if openers and available is not None:
             openers = tuple(d for d in openers if d in available)
         if openers and not past and not set(openers) <= set(codes):
@@ -231,7 +243,7 @@ def section_findings(rounds) -> list:
     out, previous = [], None
     for name, _songs, rows in rounds:
         section = _base(name)
-        if section not in _SECTIONS:
+        if section not in SECTIONS:
             continue                    # a Social round may fall anywhere
         if section == previous:
             out.append(_finding(
@@ -267,14 +279,14 @@ def coverage_findings(rounds, *, late_ww=True) -> list:
                 if _base(name) == section]
         played = [{warmup_code(e) for e in songs} for songs, _rows in mine]
         for dance in dances:
-            if dance == "PD" or (dance == "WW" and late_ww):
+            if dance == Dance.PD or (dance == Dance.WW and late_ww):
                 continue
             start = None
             for i, codes in enumerate(played + [{dance}]):   # sentinel ends it
                 if dance not in codes:
                     start = i if start is None else start
                     continue
-                if start is not None and i - start >= _COVERAGE_ROUNDS:
+                if start is not None and i - start >= COVERAGE_ROUNDS:
                     out.append(_gap_finding(dance, section, i - start,
                                             len(mine), mine[start][1][0]))
                 start = None
@@ -307,7 +319,7 @@ def spacing_findings(rounds, *, late_ww=True, late_pd=True) -> list:
             latin_rounds += 1
         for entry, row in zip(songs, rows, strict=True):
             code = warmup_code(entry)
-            if code == "WW" and late_ww and played < LATE_WW_AFTER:
+            if code == Dance.WW and late_ww and played < LATE_WW_AFTER:
                 out.append(_finding(
                     SPACING,
                     (i18n.t("the Wiener Walzer opens the evening at "),
@@ -316,7 +328,7 @@ def spacing_findings(rounds, *, late_ww=True, late_pd=True) -> list:
                     (i18n.t(" — “late WW” holds it back until "
                             "%d titles have played.")
                      % LATE_WW_AFTER, None)))
-            elif code == "PD":
+            elif code == Dance.PD:
                 if late_pd and played < LATE_PD_AFTER:
                     out.append(_finding(
                         SPACING,
@@ -343,7 +355,7 @@ def spacing_findings(rounds, *, late_ww=True, late_pd=True) -> list:
 
 def duplicate_findings(entries) -> list:
     """The same title twice in one evening, exactly or near enough."""
-    out = []
+    out: list = []
 
     by_path: dict = {}
     for row, entry in enumerate(entries):
@@ -419,19 +431,20 @@ def length_findings(entries, *, long_secs: int = LONG_TRACK_SECS) -> list:
 
 def party_findings(entries, *, beats_per_bar: dict | None = None,
                    late_ww: bool = True, late_pd: bool = True,
-                   long_secs: int = LONG_TRACK_SECS, available=None) -> list:
+                   long_secs: int = LONG_TRACK_SECS, available=None,
+                   round_pattern=None) -> list:
     """Every rule the loaded party list breaks, in report order.
 
     An empty result means it reads like something the generator would have
     built. `late_ww` / `late_pd` mirror the two switches it was built under —
     checking against a gate the operator turned off would be inventing a rule
-    they declined. `available` is the dances it was built from, see
-    `round_findings`."""
+    they declined. `available` is the dances it was built from and
+    `round_pattern` the round order, see `round_findings`."""
     entries = list(entries)
     if not entries:
         return []
     rounds = _rounds_with_rows(entries)
-    return (round_findings(rounds, available)
+    return (round_findings(rounds, available, round_pattern)
             + section_findings(rounds)
             + coverage_findings(rounds, late_ww=late_ww)
             + spacing_findings(rounds, late_ww=late_ww, late_pd=late_pd)

@@ -22,6 +22,65 @@ def _heat_count(r: dict, grid: dict) -> int:
     return max(1, min(heats, MAX_HEATS))
 
 
+def grid_columns(rounds_data: list, n_dances: int) -> dict[int, int]:
+    """Saved grid column -> dance index. The identity, except for a grid saved
+    with gaps: before the fix for review B0 a static deck whose dance was
+    hidden in every round stored `dances` compacted but the grid under the raw
+    column numbers (4 dances, keys 0, 2, 3, 4). Its used columns, in order, are
+    exactly the compacted dances, so they move up instead of the last one
+    being dropped."""
+    used: set[int] = set()
+    for r in rounds_data:
+        for hcol in (r.get("grid") or {}).values():
+            for key in hcol:
+                try:
+                    used.add(int(key))
+                except (TypeError, ValueError):
+                    continue
+    if not used or max(used) < n_dances or len(used) > n_dances:
+        return {d: d for d in range(n_dances)}
+    return {col: d for d, col in enumerate(sorted(used))}
+
+
+def _rekeyed(rounds_data: list, columns: dict[int, int]) -> list[dict]:
+    """Copies of the rounds with each grid key moved by `columns` (saved
+    column -> new one); a key not in it is left out."""
+    def rekey(hcol: dict) -> dict:
+        out = {}
+        for key, path in hcol.items():
+            try:
+                col = int(key)
+            except (TypeError, ValueError):
+                continue
+            if col in columns:
+                out[str(columns[col])] = path
+        return out
+    return [{**r, "grid": {h: rekey(hcol) for h, hcol in (r.get("grid") or {}).items()}}
+            for r in rounds_data]
+
+
+def renumbered_rounds(rounds_data: list, n_dances: int) -> list[dict]:
+    """The rounds with their grid keyed by dance index (see `grid_columns`),
+    for the readers that index the grid themselves: split_day_rounds."""
+    return _rekeyed(rounds_data, grid_columns(rounds_data, n_dances))
+
+
+def without_hidden_dances(rounds_data: list, dances: list[str]
+                          ) -> tuple[list[dict], list[str]]:
+    """The rounds and dances an export writes: a dance hidden in every round
+    (in each one's skip_dances) has no title anywhere, and is left out
+    instead of written as one "(no song found)" per heat. The grid must be
+    keyed by dance index (`renumbered_rounds`)."""
+    if not rounds_data:
+        return rounds_data, dances
+    absent = set.intersection(*(set(r.get("skip_dances") or []) for r in rounds_data))
+    if not absent:
+        return rounds_data, dances
+    kept = [d for d in dances if d not in absent]
+    columns = {i: kept.index(d) for i, d in enumerate(dances) if d not in absent}
+    return _rekeyed(rounds_data, columns), kept
+
+
 def playlist_from_grid(rounds_data: list, n_dances: int, resolve,
                        progress_cb=None) -> dict:
     """Rebuild a {round_name: [[entry|None per dance] per heat]} dict from a
@@ -34,6 +93,7 @@ def playlist_from_grid(rounds_data: list, n_dances: int, resolve,
                 for hcol in (r.get("grid") or {}).values()
                 for p in hcol.values() if p)
     done = 0
+    columns = grid_columns(rounds_data, n_dances)
     playlist: dict = {}
     for r in rounds_data:
         grid = r.get("grid", {})
@@ -42,8 +102,8 @@ def playlist_from_grid(rounds_data: list, n_dances: int, resolve,
         for h in range(heats):
             hcol = grid.get(str(h), {})
             row = [None] * n_dances
-            for d in range(n_dances):
-                p = hcol.get(str(d))
+            for col, d in columns.items():
+                p = hcol.get(str(col))
                 if p:
                     row[d] = resolve(p)
                     done += 1
@@ -65,21 +125,21 @@ def _serialize_player_list(table, metas, meta_ctx: dict) -> dict | None:
     # player list rather than as a themed deck; the sections carry the
     # rounds its ─── strips are headed with (derived once, at load).
     paths = {str(e.path) for e in entries}
-    sections = getattr(table, "_player_sections", None) or {}
+    sections = getattr(table, "player_sections", None) or {}
     state = {
         "mode": "Theme",
         "player_list": True,
         "style": meta_ctx["style"],
         "dance_class": meta_ctx["dance_class"],
         "age": meta_ctx["age"],
-        "theme_label": getattr(table, "_warmup_label", "") or "",
+        "theme_label": getattr(table, "warmup_label", "") or "",
         "theme_entries": [str(e.path) for e in entries],
         "player_sections": {p: n for p, n in sections.items() if p in paths},
     }
     # 🔁 marks, same rule as the grid below: a free running order may
     # carry them too, and losing them at the next start would make the
     # mark useless exactly where the evening is longest.
-    marked = sorted(table._marked_paths & paths)
+    marked = sorted(table.marked_paths & paths)
     if marked:
         state["marked"] = marked
     return state
@@ -104,7 +164,7 @@ def _serialize_rounds(table, song_metas, backup_metas) -> list[dict]:
                 "grid": {},   # "h_idx" → {"d_idx" → path | null}
             }
             # Stacked 📅 day-plan deck: which competition this round belongs to.
-            ctx = getattr(table, "_round_ctx", {}).get(rn)
+            ctx = getattr(table, "round_ctx", {}).get(rn)
             if ctx:
                 r["ctx"] = dict(ctx)
             seen[rn] = r
@@ -123,11 +183,23 @@ def _serialize_rounds(table, song_metas, backup_metas) -> list[dict]:
         r.setdefault("backups", {}).setdefault(key, []).append(str(m.entry.path))
 
     # Per-round hidden dances (🗑 "remove dance from this round") → "skip_dances".
-    for rn, skipped in getattr(table, "_round_skip_dances", {}).items():
+    for rn, skipped in getattr(table, "round_skip_dances", {}).items():
         r = seen.get(rn)
         if r is not None and skipped:
             r["skip_dances"] = sorted(skipped)
     return rounds
+
+
+def static_dances(loaded_dances, song_metas) -> list[str]:
+    """A static deck's dance columns, indexed by the rows' d_idx: the list it
+    was loaded with when the rows agree with it, else recovered from the rows."""
+    loaded = list(loaded_dances or [])
+    if all(m.d_idx < len(loaded) and loaded[m.d_idx] == m.dance for m in song_metas):
+        return loaded
+    dance_by_idx: dict[int, str] = {}
+    for m in song_metas:
+        dance_by_idx[m.d_idx] = m.dance
+    return [dance_by_idx[i] for i in sorted(dance_by_idx)]
 
 
 def serialize_deck(table, meta_ctx: dict) -> dict | None:
@@ -135,10 +207,10 @@ def serialize_deck(table, meta_ctx: dict) -> dict | None:
     into a JSON-able dict, or None when there's nothing worth saving.
 
     `meta_ctx` is the deck's generation context (mode/style/class/age/theme)."""
-    metas = [m for m in table._row_meta if m]
-    if getattr(table, "_player_list", False):
+    metas = [m for m in table.row_meta if m]
+    if getattr(table, "player_list", False):
         return _serialize_player_list(table, metas, meta_ctx)
-    if meta_ctx["mode"] == "Theme" and not table._dynamic:
+    if meta_ctx["mode"] == "Theme" and not table.dynamic:
         entries = [m.entry for m in metas
                    if m.theme and m.entry is not None]
         if not entries:
@@ -160,14 +232,14 @@ def serialize_deck(table, meta_ctx: dict) -> dict | None:
         return None
 
     # Dance column order — for dynamic decks it's the live column list (so empty
-    # columns survive); otherwise recovered from the d_idx of the saved rows.
-    if table._dynamic and table._dynamic_dances:
-        dances = list(table._dynamic_dances)
+    # columns survive); a static deck's is the list it was loaded with, which
+    # the rows' d_idx index into. A dance hidden in every round has no rows,
+    # and a list rebuilt from the rows alone shifted every column after it
+    # (review B0).
+    if table.dynamic and table.dynamic_dances:
+        dances = list(table.dynamic_dances)
     else:
-        dance_by_idx: dict[int, str] = {}
-        for m in song_metas:
-            dance_by_idx[m.d_idx] = m.dance
-        dances = [dance_by_idx[i] for i in sorted(dance_by_idx)]
+        dances = static_dances(getattr(table, "loaded_dances", None), song_metas)
 
     rounds = _serialize_rounds(table, song_metas, backup_metas)
 
@@ -177,15 +249,15 @@ def serialize_deck(table, meta_ctx: dict) -> dict | None:
         "style": meta_ctx["style"],
         "dance_class": meta_ctx["dance_class"],
         "age": meta_ctx["age"],
-        "use_timbre": bool(table._use_timbre),
+        "use_timbre": bool(table.use_timbre),
         "dances": dances,
         "rounds": rounds,
-        "dynamic": bool(table._dynamic),
-        "dynamic_capacity": list(table._dynamic_capacity),
+        "dynamic": bool(table.dynamic),
+        "dynamic_capacity": list(table.dynamic_capacity),
     }
     # 🎲 The seed the deck was generated from: the same seed and settings deal
     # the same playlist again, which makes a surprising pick traceable.
-    suggester = getattr(table, "_suggester", None)
+    suggester = getattr(table, "suggester", None)
     if suggester is not None:
         state["seed"] = suggester.seed
 
@@ -194,11 +266,11 @@ def serialize_deck(table, meta_ctx: dict) -> dict | None:
     # up in the state file.
     live_paths = {str(m.entry.path) for m in metas
                   if m.entry is not None and getattr(m.entry, "path", None)}
-    marked = sorted(table._marked_paths & live_paths)
+    marked = sorted(table.marked_paths & live_paths)
     if marked:
         state["marked"] = marked
     # 📌 pins, by the same rule.
-    pinned = sorted(table._pinned_paths & live_paths)
+    pinned = sorted(table.pinned_paths & live_paths)
     if pinned:
         state["pinned"] = pinned
     return state

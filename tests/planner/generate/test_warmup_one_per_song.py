@@ -5,7 +5,8 @@ Run:  .venv/Scripts/python.exe -m unittest tests.planner.generate.test_warmup_on
 import unittest
 from pathlib import Path
 
-from planner.generate.warmup import build_class_warmup, build_warmup_playlist
+from planner.generate.training import build_class_warmup
+from planner.generate.warmup import WarmupOptions, build_warmup_playlist
 from planner.models import MusicEntry
 
 
@@ -38,14 +39,14 @@ class EtdsWarmupTest(unittest.TestCase):
     def test_two_recordings_of_one_title_are_played_once(self):
         pool = _pool("07 De Hombre A Mujer (CC 31)", "1-06 De hombre a mujerT32",
                      "Bamboleo", dance="CC")
-        titles = [e.title for e in build_warmup_playlist(pool, include_standard=False)]
+        titles = [e.title for e in build_warmup_playlist(pool, WarmupOptions(include_standard=False))]
         self.assertEqual(sum("ombre" in t for t in titles), 1, titles)
 
     def test_chroma_twins_under_different_names_are_played_once(self):
         pool = _pool("Alpha Song", "Zulu Tune", "Mango Dance", dance="CC")
         a, b = (str(e.path) for e in pool[:2])
         titles = [e.title for e in build_warmup_playlist(
-            pool, include_standard=False,
+            pool, WarmupOptions(include_standard=False),
             twins={a: frozenset({b}), b: frozenset({a})})]
         self.assertEqual(sum(t in ("Alpha Song", "Zulu Tune") for t in titles), 1, titles)
 
@@ -58,7 +59,7 @@ class EtdsWarmupTest(unittest.TestCase):
                              ("DISCOFOX", {"include_standard": False})):
             pool = (_pool("Moon River", dance=left_out)
                     + _pool("Moon River", "Bamboleo", dance="CC"))
-            titles = [(e.dance, e.title) for e in build_warmup_playlist(pool, **kw)]
+            titles = [(e.dance, e.title) for e in build_warmup_playlist(pool, WarmupOptions(**kw))]
             self.assertIn(("CC", "Moon River"), titles, left_out)
 
 

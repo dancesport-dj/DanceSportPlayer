@@ -21,9 +21,9 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 
 from loguru import logger
 
-import dancesport_gui
 import planner.config
-from shared import app_logging
+from gui import app_start
+from shared import app_logging, ask
 
 
 class SessionLogTest(unittest.TestCase):
@@ -35,12 +35,48 @@ class SessionLogTest(unittest.TestCase):
         app_logging.setupLogging()
         self.path = Path(tmp.name) / "session.log"
         with mock.patch.object(planner.config, "APP_DIR", Path(tmp.name)):
-            return dancesport_gui._open_session_log()
+            return app_start.open_session_log()
 
     @staticmethod
     def reset_sinks():
         logger.remove()   # closes session.log, so the folder can go
         logging.getLogger().handlers.clear()
+
+    def test_the_previous_log_is_kept_whole_and_only_its_tail_is_read(self):
+        """REVIEW 2026-12-07: each start read a whole evening's log into
+        memory and wrote it out again, for a crash note that shows 80 lines."""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.addCleanup(self.reset_sinks)
+        app_logging.setupLogging()
+        folder = Path(tmp.name)
+        lines = [f"2026-12-07 21:{i // 60 % 60:02d}:{i % 60:02d} I line {i}"
+                 for i in range(60_000)]
+        old = "\n".join(lines) + "\n"
+        (folder / "session.log").write_text(old, encoding="utf-8")
+
+        with mock.patch.object(planner.config, "APP_DIR", folder):
+            tail = app_start.open_session_log()
+
+        self.assertEqual((folder / "session.prev.log").read_text(encoding="utf-8"), old)
+        self.assertEqual(tail.splitlines()[-80:], lines[-80:])
+        self.assertLess(len(tail), len(old) // 10)
+
+    def test_a_previous_log_that_cannot_be_moved_still_gives_its_tail(self):
+        """session.prev.log open in an editor: the rename fails on Windows,
+        and the crash note still needs the last lines."""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.addCleanup(self.reset_sinks)
+        app_logging.setupLogging()
+        folder = Path(tmp.name)
+        (folder / "session.log").write_text("first\nlast line\n", encoding="utf-8")
+
+        with (mock.patch.object(planner.config, "APP_DIR", folder),
+              mock.patch.object(app_start.os, "replace", side_effect=PermissionError)):
+            tail = app_start.open_session_log()
+
+        self.assertEqual(tail.splitlines()[-1], "last line")
 
     def test_a_line_starts_with_day_and_time(self):
         self.open_log()
@@ -48,6 +84,30 @@ class SessionLogTest(unittest.TestCase):
         line = self.path.read_text(encoding="utf-8").splitlines()[-1]
         self.assertRegex(line, r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d W the line$")
         self.assertTrue(re.match(r"20\d\d-", line), line)
+
+
+class NativeChildWarningTest(unittest.TestCase):
+    """🧩 Qt's "must be a top level window" names a window by its address
+    only; the log adds the widget behind it, so the next run says which one.
+    Marcel saw it while generating playlists, 2026-12-01."""
+
+    def test_the_warning_names_the_native_child_and_its_parents(self):
+        import shiboken6
+        from PySide6.QtWidgets import QApplication, QWidget
+        QApplication.instance() or QApplication([])
+        top = QWidget()
+        top.setObjectName("topWindow")
+        self.addCleanup(top.deleteLater)
+        holder = QWidget(top)
+        holder.setObjectName("holder")
+        holder.winId()
+        address = hex(shiboken6.getCppPointer(holder.windowHandle())[0])
+        msg = f'QWidgetWindow({address}, name="QWidgetClassWindow") must be a top level window.'
+        self.assertEqual(app_start.native_child_named_in(msg),
+                         "QWidget#holder < QWidget#topWindow")
+
+    def test_other_messages_name_nothing(self):
+        self.assertIsNone(app_start.native_child_named_in("QFont: point size <= 0"))
 
 
 class SecondInstanceTest(unittest.TestCase):
@@ -59,7 +119,7 @@ class SecondInstanceTest(unittest.TestCase):
             self.addCleanup(SessionLogTest.reset_sinks)
             (Path(tmp) / "session.log").write_text("first run\n", encoding="utf-8")
             with mock.patch.object(planner.config, "APP_DIR", Path(tmp)):
-                dancesport_gui._open_session_log(suffix=".second")
+                app_start.open_session_log(suffix=".second")
             self.assertEqual((Path(tmp) / "session.log").read_text(encoding="utf-8"),
                              "first run\n")
             self.assertTrue((Path(tmp) / "session.second.log").exists())
@@ -67,9 +127,9 @@ class SecondInstanceTest(unittest.TestCase):
     def test_the_lock_is_held_by_one_instance_at_a_time(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             with mock.patch.object(planner.config, "APP_DIR", Path(tmp)):
-                first = dancesport_gui._take_instance_lock()
+                first = app_start.take_instance_lock()
                 self.addCleanup(first.unlock)
-                second = dancesport_gui._take_instance_lock()
+                second = app_start.take_instance_lock()
                 self.assertTrue(first.isLocked())
                 self.assertFalse(second.isLocked())
 
@@ -78,15 +138,27 @@ class SecondInstanceTest(unittest.TestCase):
         last to close won and the other's playlist was gone."""
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             with mock.patch.object(planner.config, "APP_DIR", Path(tmp)):
-                first = dancesport_gui._take_instance_lock()
+                first = app_start.take_instance_lock()
                 self.addCleanup(first.unlock)
-                second = dancesport_gui._take_instance_lock()
-                with mock.patch.object(dancesport_gui.QMessageBox, "information") as told, \
-                        mock.patch.object(dancesport_gui.i18n, "apply_settings"):
-                    self.assertFalse(dancesport_gui._already_running(first))
+                second = app_start.take_instance_lock()
+                with mock.patch.object(ask, "inform") as told, \
+                        mock.patch.object(app_start.i18n, "apply_settings"):
+                    self.assertFalse(app_start.already_running(first))
                     told.assert_not_called()
-                    self.assertTrue(dancesport_gui._already_running(second))
+                    self.assertTrue(app_start.already_running(second))
                     told.assert_called_once()
+
+    def test_a_lock_that_could_not_be_written_is_not_another_instance(self):
+        """An unwritable app folder or a sync tool holding app.lock said
+        'already running' and quit, with no other copy anywhere."""
+        from PySide6.QtCore import QLockFile
+        lock = mock.Mock(isLocked=lambda: False,
+                         error=lambda: QLockFile.LockError.PermissionError)
+        with mock.patch.object(ask, "inform") as told, \
+                mock.patch.object(app_start.i18n, "apply_settings"), \
+                self.assertLogs("dancesport.gui", "WARNING"):
+            self.assertFalse(app_start.already_running(lock))
+        told.assert_not_called()
 
     def test_an_exception_in_a_thread_is_logged(self):
         import faulthandler
@@ -98,7 +170,7 @@ class SecondInstanceTest(unittest.TestCase):
         self.addCleanup(faulthandler.disable)
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, \
                 mock.patch.object(planner.config, "APP_DIR", Path(tmp)):
-            dancesport_gui._install_crash_log(suffix=".t")
+            app_start.install_crash_log(suffix=".t")
             faulthandler.disable()      # release the file before the folder goes
 
             def boom():

@@ -56,23 +56,23 @@ TOURNAMENT_ONLY = True
 # Standard/Latin tournament folders (standardcd / lateincd). A missing dance is
 # only worth a lookup here — social-dance 'Others' (salsa, forró, boogie …),
 # anthems and background tracks legitimately carry no Standard/Latin dance.
-_TOURNAMENT_FOLDERS = {f.lower() for fs in STYLE_FOLDERS.values() for f in fs}
+TOURNAMENT_FOLDERS = {f.lower() for fs in STYLE_FOLDERS.values() for f in fs}
 
 
 def is_tournament_path(path: str) -> bool:
     """True when the file lives under a Standard/Latin tournament folder."""
-    return any(p.lower() in _TOURNAMENT_FOLDERS for p in PurePath(path).parts)
+    return any(p.lower() in TOURNAMENT_FOLDERS for p in PurePath(path).parts)
 
 
 # Folders that are pure noise for this report and are dropped from every bucket:
 # anthems (hymnen), the 'special' umbrella (background, hymns, …) and the forró
 # social-dance folder. Matched accent- and case-insensitively as exact path segments.
-_SKIP_FOLDERS = {"hymnen", "special", "forro"}
+SKIP_FOLDERS = {"hymnen", "special", "forro"}
 
 
 def is_skipped_path(path: str) -> bool:
     """True when the file sits under a skipped folder (hymnen / special / forró)."""
-    return any(fold_text(p) in _SKIP_FOLDERS for p in PurePath(path).parts)
+    return any(fold_text(p) in SKIP_FOLDERS for p in PurePath(path).parts)
 
 
 # Leading track/disc numbers to drop from a search tag: one or more 1–3 digit
@@ -80,12 +80,12 @@ def is_skipped_path(path: str) -> bool:
 # only when a real (letter-starting) title follows. So "02 04 Ta Me Mo Shui",
 # "09 11-Open Up" and "215-DJ Rico" lose their prefix, while "5-10-15 Hours"
 # (numbers dash-glued) and "2raumwohnung" (digit glued to the word) are kept.
-_TRACK_NUM_RE = re.compile(r"^\d{1,3}(?: +\d{1,3})*[ .-]+(?=[^\W\d_])")
+TRACK_NUM_RE = re.compile(r"^\d{1,3}(?: +\d{1,3})*[ .-]+(?=[^\W\d_])")
 
 
 def search_title(title: str) -> str:
     """Title cleaned for searching: leading track/disc numbers stripped."""
-    return _TRACK_NUM_RE.sub("", title.strip())
+    return TRACK_NUM_RE.sub("", title.strip())
 
 
 def casa_url(title: str) -> str:
@@ -138,7 +138,7 @@ def main() -> None:
     if not db_file.is_file():
         print(f"No library index at {db_file} - start the app and scan the library first.")
         sys.exit(1)
-    # Not db._db(): that is the app's read-write opener, which migrates the schema
+    # Not db.db(): that is the app's read-write opener, which migrates the schema
     # (and can empty stale rows) before the first query.
     conn = sqlite3.connect(f"{db_file.as_uri()}?mode=ro", uri=True)
     measured = measured_bpm_by_fp(conn)

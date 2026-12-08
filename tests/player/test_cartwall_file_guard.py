@@ -34,13 +34,13 @@ class _Host(CartwallMixin, QMainWindow):
 
     def __init__(self):
         QMainWindow.__init__(self)
-        self._player = None
-        self._cart_voices = None
+        self.player = None
+        self.cart_voices = None
         self._mix = OutputMix()
         self._set_cart_volume = self._mix.set_cart
         self._set_cart_muted = lambda on: None
         self._settings = {}
-        self._cartwall_shown = True
+        self.cartwall_shown = True
         self._build_cartwall()
 
 
@@ -71,7 +71,7 @@ class NewerWallFileTest(unittest.TestCase):
         self.assertEqual(self._on_disk(), NEWER)
 
     def test_an_edit_of_the_wall_is_starting_over(self):
-        self.host._cartwall.changed.emit()
+        self.host.cartwall.changed.emit()
         self.assertEqual(self._on_disk()["version"], pc.CARTWALL_VERSION)
 
 
@@ -103,7 +103,7 @@ class UnreadableWallFileTest(unittest.TestCase):
         self.assertEqual(self._on_disk(), self.broken)
 
     def test_an_edit_of_the_wall_is_starting_over(self):
-        self.host._cartwall.changed.emit()
+        self.host.cartwall.changed.emit()
         self.assertEqual(json.loads(self._on_disk())["version"],
                          pc.CARTWALL_VERSION)
 

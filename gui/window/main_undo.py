@@ -8,6 +8,7 @@ the widgets it tints.
 """
 import logging
 from collections import Counter
+from difflib import SequenceMatcher
 from typing import TYPE_CHECKING
 
 from gui.table.playlist_table import (  # auto-resolved
@@ -34,34 +35,51 @@ else:
 log = logging.getLogger("dancesport.gui.undo")
 
 
+def _rows_out_of_order(table: PlaylistTable, before_paths: list[str]) -> list[int]:
+    """The rows of an ordered list (wishlist, party list, theme deck) that are
+    not part of its longest run kept in order from `before_paths`: the titles
+    an undo/redo added or moved. Compared index by index instead, one title put
+    back near the top made every title below it look moved."""
+    rows, paths = [], []
+    for row, m in enumerate(table.row_meta):
+        if m and m.entry is not None and m.entry.path:
+            rows.append(row)
+            paths.append(str(m.entry.path))
+    kept = set()
+    matcher = SequenceMatcher(None, before_paths, paths, autojunk=False)
+    for block in matcher.get_matching_blocks():
+        kept.update(range(block.b, block.b + block.size))
+    return [row for i, row in enumerate(rows) if i not in kept]
+
+
 class UndoMixin(MainWindowHost):
     """↶ The undo/redo stack and the change description it shows."""
 
     # ----- undo / redo --------------------------------------------------------
     def _push_undo(self, env: dict):
         """Record a fresh snapshot on the undo timeline, discarding any redo branch."""
-        if self._undo_timeline.push(env):
+        if self.undo_timeline.push(env):
             self._update_undo_actions()
 
     def _seed_undo_baseline(self):
         """Set the initial snapshot after the session's playlist is restored, so the
         very first edit is undoable back to this baseline."""
-        self._undo_timeline.seed(self._build_env())
+        self.undo_timeline.seed(self._build_env())
         self._update_undo_actions()
 
     def _undo(self):
-        step = self._undo_timeline.undo()
+        step = self.undo_timeline.undo()
         if step is None:
             show_toast(self, "↶  Nothing to undo")
             return
-        self._show_step(i18n.t("↶  Undo — %s"), *step, back=self._undo_timeline.redo)
+        self._show_step(i18n.t("↶  Undo — %s"), *step, back=self.undo_timeline.redo)
 
     def _redo(self):
-        step = self._undo_timeline.redo()
+        step = self.undo_timeline.redo()
         if step is None:
             show_toast(self, "↷  Nothing to redo")
             return
-        self._show_step(i18n.t("↷  Redo — %s"), *step, back=self._undo_timeline.undo)
+        self._show_step(i18n.t("↷  Redo — %s"), *step, back=self.undo_timeline.undo)
 
     def _show_step(self, template: str, before: dict | None, after: dict, back=None):
         """Put the state an undo/redo step landed on into the window and say
@@ -90,10 +108,12 @@ class UndoMixin(MainWindowHost):
         i.e. the songs this undo/redo just added or replaced in `table` — plus, when
         `before_slots` / `positional` is given, rows whose track merely MOVED to a
         different grid slot / list position (so reorders and swaps flash too)."""
+        if positional:
+            table.flash_rows(_rows_out_of_order(table, before_paths))
+            return
         bc = Counter(before_paths)
         rows = []
-        pos = 0   # position among entry rows (for order-based lists)
-        for row, m in enumerate(table._row_meta):
+        for row, m in enumerate(table.row_meta):
             if not m or m.entry is None:
                 continue
             e = m.entry
@@ -101,10 +121,7 @@ class UndoMixin(MainWindowHost):
             if p is None:
                 continue
             moved = False
-            if positional:
-                moved = pos >= len(before_paths) or before_paths[pos] != p
-                pos += 1
-            elif (before_slots is not None and not m.backup
+            if (before_slots is not None and not m.backup
                   and not m.theme and m.round_name is not None):
                 slot = (str(m.round_name), str(m.h_idx), str(m.d_idx))
                 moved = before_slots.get(slot) != p
@@ -141,10 +158,10 @@ class UndoMixin(MainWindowHost):
     def _update_undo_actions(self):
         """Sync the ↶/↷ buttons: show the step count + tooltip, and enable/disable so
         it's obvious whether an undo / redo is currently possible."""
-        timeline = self._undo_timeline
+        timeline = self.undo_timeline
         n_undo = timeline.undo_count
         n_redo = timeline.redo_count
-        btn = getattr(self, "_undo_btn", None)
+        btn = getattr(self, "undo_btn", None)
         if btn is not None:
             btn.setEnabled(n_undo > 0)
             btn.setText(f"↶ {n_undo}" if n_undo else "↶")
@@ -154,7 +171,7 @@ class UndoMixin(MainWindowHost):
                                          % (desc, n_undo)))
             else:
                 btn.setToolTip("Nothing to undo yet")
-        btn = getattr(self, "_redo_btn", None)
+        btn = getattr(self, "redo_btn", None)
         if btn is not None:
             btn.setEnabled(n_redo > 0)
             btn.setText(f"↷ {n_redo}" if n_redo else "↷")

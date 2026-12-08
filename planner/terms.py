@@ -43,52 +43,52 @@ DANCE_SHORT = {"SA": "SB", "JI": "JV",
 
 # Dance code by the folded full name, so a genre LABEL — the Dance column's
 # last fallback ("Boogie Woogie") — reaches the same short table a code does.
-_CODE_BY_NAME = {fold_text(name): code for code, name in DANCE_NAMES.items()}
+CODE_BY_NAME = {fold_text(name): code for code, name in DANCE_NAMES.items()}
 
 # The German genre labels of the non-competition tracks
 # (models.OTHER_GENRE_LABELS). They are stored as `other_genre` and matched on
 # as they are, so only the screen gets them in English.
-_GENRE_EN = {"Einleitung": "Intro", "Einmarsch": "Entrance", "Marsch": "March",
+GENRE_EN = {"Einleitung": "Intro", "Einmarsch": "Entrance", "Marsch": "March",
              "Fanfare/Tusch": "Fanfare", "Weihnachten": "Christmas",
              "Sonstiges": "Other"}
 
-_SECTION_EN = {"standard": "Standard round", "latein": "Latin round",
+SECTION_EN = {"standard": "Standard round", "latein": "Latin round",
                "social": "Social round"}
 # The WDSF words. The rounds count on: the first intermediate round is Round 2.
-_ROUND_EN = {"vorrunde": "Round 1", "zwischenrunde": "Round 2",
+ROUND_EN = {"vorrunde": "Round 1", "zwischenrunde": "Round 2",
              "hoffnungsrunde": "Redance",
              "semifinale": "Semi-Final", "halbfinale": "Semi-Final",
              "viertelfinale": "Quarter-Final", "finale": "Final",
              "endrunde": "Final"}
-_SECTION_RE = re.compile(r"(?i)^(standard|latein|social)runde(\s+\d+)?$")
-_NTH_RE = re.compile(r"(?i)^(\d+)\.\s*zwischenrunde$")
-_RUNDE_RE = re.compile(r"(?i)^runde\s+(\d+)$")
+SECTION_RE = re.compile(r"(?i)^(standard|latein|social)runde(\s+\d+)?$")
+NTH_RE = re.compile(r"(?i)^(\d+)\.\s*zwischenrunde$")
+RUNDE_RE = re.compile(r"(?i)^runde\s+(\d+)$")
 
 # Off until `apply_settings` has run: start-up calls it before the first
 # window, and until then the names pass untouched, as the data has them.
-_english_terms = False
+english_terms = False
 # Whether ⚙ Settings asked for the German words. Kept apart from the flag
 # above, which is also off before the settings are read.
-_german_kept = False
+german_kept = False
 
 
 def apply_settings(settings: dict) -> None:  # slop-mop noqa: ambiguity-mine - the settings hook each settings-driven module has
-    global _english_terms, _german_kept
-    _german_kept = bool((settings or {}).get("german_dance_terms"))
-    _english_terms = not _german_kept
+    global english_terms, german_kept
+    german_kept = bool((settings or {}).get("german_dance_terms"))
+    english_terms = not german_kept
 
 
 def hall_language() -> str:
     """The language of the presenter screen and the announcements: German
     when the German dance terms were asked for, the screen's own otherwise."""
-    return "de" if _german_kept else i18n.active_language()
+    return "de" if german_kept else i18n.active_language()
 
 
 def english() -> bool:
     """Whether the screen names dances and rounds in English: on every screen
     but a German one — a Spanish, Dutch or Russian floor knows the dances by
     their international English names, not by the German of the data."""
-    return _english_terms and i18n.active_language() != "de"
+    return english_terms and i18n.active_language() != "de"
 
 
 def rules_name(text: str, short: bool = False) -> str:
@@ -121,21 +121,21 @@ def dance_name(code, default=None) -> str | None:
 
 
 @overload
-def genre_name(label: str) -> str: ...
-@overload
 def genre_name(label: None) -> None: ...
+@overload
+def genre_name(label: str) -> str: ...
 def genre_name(label: str | None) -> str | None:
     """A track's genre label (`other_genre`) for the screen: the German ones in
     English on an English screen, anything else untouched."""
-    if english() and label in _GENRE_EN:
-        return _GENRE_EN[label]
+    if english() and label in GENRE_EN:
+        return GENRE_EN[label]
     return label
 
 
 @overload
-def genre_short(label: str) -> str: ...
-@overload
 def genre_short(label: None) -> None: ...
+@overload
+def genre_short(label: str) -> str: ...
 def genre_short(label: str | None) -> str | None:
     """A genre label as the Dance column shows it short. A label that names a
     dance reaches that dance's short form through the same table the codes use
@@ -145,7 +145,7 @@ def genre_short(label: str | None) -> str | None:
     if not label:
         return label
     label = genre_name(label)
-    code = _CODE_BY_NAME.get(fold_text(str(label)).strip())
+    code = CODE_BY_NAME.get(fold_text(str(label)).strip())
     return DANCE_SHORT.get(code, label) if code else label
 
 
@@ -160,10 +160,10 @@ def round_name(name: str) -> str:
     if not english():
         return name
     key = name.strip()
-    if m := _SECTION_RE.match(key):
-        return _SECTION_EN[m.group(1).lower()] + (m.group(2) or "")
-    if m := _NTH_RE.match(key):
+    if m := SECTION_RE.match(key):
+        return SECTION_EN[m.group(1).lower()] + (m.group(2) or "")
+    if m := NTH_RE.match(key):
         return f"Round {int(m.group(1)) + 1}"
-    if m := _RUNDE_RE.match(key):
+    if m := RUNDE_RE.match(key):
         return f"Round {m.group(1)}"
-    return _ROUND_EN.get(key.lower(), name)
+    return ROUND_EN.get(key.lower(), name)

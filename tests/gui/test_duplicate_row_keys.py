@@ -48,7 +48,7 @@ class DuplicateRowKeysTest(unittest.TestCase):
                           if c.findText("🔁  Replace…") >= 0)
 
     def state(self):
-        return next(s for s in self.dlg._occ_state if s["combo"] is self.combo)
+        return next(s for s in self.dlg.occ_state if s["combo"] is self.combo)
 
     def test_r_opens_the_picker_and_keeps_the_choice(self):
         QTest.keyClick(self.combo, Qt.Key.Key_R)

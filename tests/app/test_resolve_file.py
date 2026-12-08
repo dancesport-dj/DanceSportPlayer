@@ -19,6 +19,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
+from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
@@ -35,7 +36,7 @@ from player.widgets.cartwall import CartwallWidget
 from player.window.main_cartwall import CartwallMixin
 from tests.qt_test_support import reap_widget, settle_wall_checks
 
-_app = QApplication.instance() or QApplication(sys.argv)
+app = QApplication.instance() or QApplication(sys.argv)
 
 FOREIGN = r"F:\my music\tanzcds\lateincd\08 Trijntje Oosterhuis - Another Saturday Night cc31.mp3"
 
@@ -105,10 +106,10 @@ class WishlistM3uTest(_Base):
             return MusicEntry(path=Path(path), title="CC", dance="CC", bpm=None)
 
         stub._entry_for = entry_for
-        stub._append_entry = lambda entry, notify=True: None
+        stub.append_entry = lambda entry, notify=True: None
         m3u = self.tmp / "wish.m3u"
         m3u.write_text("#EXTM3U\n" + FOREIGN + "\n", encoding="utf-8")
-        table._append_m3u(m3u)
+        table._resolve_drop_entries([m3u])
         self.assertEqual(seen, [self.real])
 
     def test_a_network_line_of_someone_elses_m3u_is_not_opened(self):
@@ -116,14 +117,40 @@ class WishlistM3uTest(_Base):
         self.addCleanup(reap_widget, win)
         table = PlaylistTable()
         QVBoxLayout(win).addWidget(table)
+        stub: Any = table
+        stub._entry_for = lambda path: None
+        m3u = self.tmp / "wish.m3u"
+        m3u.write_text("#EXTM3U\n\\\\evil-host\\share\\x.mp3\n", encoding="utf-8")
+        real_is_file, real_exists = Path.is_file, Path.exists
+
+        def refuse_share(real):
+            def probe(p, *a, **kw):
+                if str(p).startswith("\\\\evil-host"):
+                    raise AssertionError(f"stat on a foreign share: {p}")
+                return real(p, *a, **kw)
+            return probe
+
+        with (mock.patch.object(Path, "is_file", refuse_share(real_is_file)),
+              mock.patch.object(Path, "exists", refuse_share(real_exists))):
+            self.assertEqual(table._resolve_drop_entries([m3u]), [])
+
+    def test_a_cp1252_m3u_keeps_the_umlauts_of_its_paths(self):
+        """Read as UTF-8 with the errors thrown away, `ü` vanished from the
+        path and the title was never found."""
+        real = self.real.with_name("Mondschein über Wien.mp3")
+        real.write_bytes(b"ID3")
+        win = _Window(self.settings)
+        self.addCleanup(reap_widget, win)
+        table = PlaylistTable()
+        QVBoxLayout(win).addWidget(table)
         seen = []
         stub: Any = table
         stub._entry_for = lambda path: seen.append(Path(path))
-        stub._append_entry = lambda entry, notify=True: None
+        stub.append_entry = lambda entry, notify=True: None
         m3u = self.tmp / "wish.m3u"
-        m3u.write_text("#EXTM3U\n\\\\evil-host\\share\\x.mp3\n", encoding="utf-8")
-        table._append_m3u(m3u)
-        self.assertEqual(seen, [])
+        m3u.write_bytes(("#EXTM3U\r\n" + str(real) + "\r\n").encode("cp1252"))
+        table._resolve_drop_entries([m3u])
+        self.assertEqual(seen, [real])
 
 
 class _Lib:
@@ -142,7 +169,7 @@ class _Restore(RestoreMixin):
     def __init__(self, settings, lib):
         me: Any = self
         me._settings = settings
-        me._library = SimpleNamespace(resolver=lambda: lib, cache=None,
+        me.library = SimpleNamespace(resolver=lambda: lib, cache=None,
                                       restore_memo=None)
 
 
@@ -185,8 +212,8 @@ class _Desk(CartwallMixin):
     def __init__(self, settings, wall):
         me: Any = self
         me._settings = settings
-        me._cartwall = wall
-        me._cart_voices = _Voices()
+        me.cartwall = wall
+        me.cart_voices = _Voices()
         status = _Status()
         me.statusBar = lambda: status
 
@@ -207,7 +234,7 @@ class CartwallPadTest(_Base):
         stub: Any = desk
         stub._file_check_for_wall()
         desk._on_pad_clicked((0, 0, 0))
-        self.assertEqual(stub._cart_voices.fired, [((0, 0, 0), str(self.real))])
+        self.assertEqual(stub.cart_voices.fired, [((0, 0, 0), str(self.real))])
         # The stored path stays: the stick may come back as F:.
         pad = wall.pad_at((0, 0, 0))
         assert pad is not None
@@ -229,7 +256,7 @@ class CartwallPadTest(_Base):
         settle_wall_checks(wall)
         self.assertEqual(wall._missing, {(0, (0, 0))})
         desk._on_pad_clicked((0, 0, 0))
-        self.assertEqual(stub._cart_voices.fired, [])
+        self.assertEqual(stub.cart_voices.fired, [])
 
 
 if __name__ == "__main__":

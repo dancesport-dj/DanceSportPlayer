@@ -26,12 +26,13 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 from PySide6.QtCore import QAbstractAnimation, QTimer
 from PySide6.QtWidgets import QApplication, QTableWidgetItem
 
-from gui.table.playlist_table import SCROLL_MS, PlaylistTable
-from shared.columns import _COL_TITLE
+from gui.table.playlist_table import PlaylistTable
+from gui.table.table_play_start import SCROLL_MS
+from shared.columns import COL_TITLE
 from tests.qt_test_support import reap_widget
 
-_ROW_H = 24
-_ROWS = 60
+ROW_H = 24
+ROWS = 60
 
 
 class PlayScrollTest(unittest.TestCase):
@@ -42,12 +43,12 @@ class PlayScrollTest(unittest.TestCase):
 
     def setUp(self):
         self.t = PlaylistTable()
-        self.t.setRowCount(_ROWS)
-        for r in range(_ROWS):
-            self.t.setItem(r, _COL_TITLE, QTableWidgetItem(f"Title {r}"))
-            self.t.setRowHeight(r, _ROW_H)
+        self.t.setRowCount(ROWS)
+        for r in range(ROWS):
+            self.t.setItem(r, COL_TITLE, QTableWidgetItem(f"Title {r}"))
+            self.t.setRowHeight(r, ROW_H)
         # A viewport that holds ~8 rows, so most of the list is off screen.
-        self.t.resize(700, 10 * _ROW_H)
+        self.t.resize(700, 10 * ROW_H)
         self.t.show()
         self.app.processEvents()
         self.t.scrollToTop()
@@ -68,31 +69,31 @@ class PlayScrollTest(unittest.TestCase):
             self.app.processEvents()
 
     def _gliding(self) -> bool:
-        anim = self.t._scroll_anim
+        anim = self.t.scroll_anim
         return anim is not None and anim.state() == QAbstractAnimation.State.Running
 
     def _top_of(self, row: int) -> int:
-        return self.t.visualItemRect(self.t.item(row, _COL_TITLE)).top()
+        return self.t.visualItemRect(self.t.item(row, COL_TITLE)).top()
 
     def _rows_on_screen(self) -> int:
-        return max(1, self.t.viewport().height() // _ROW_H)
+        return max(1, self.t.viewport().height() // ROW_H)
 
     def test_a_row_far_below_lands_at_the_top(self):
         """The whole rest of the list stays visible underneath it."""
-        target = _ROWS - 20
+        target = ROWS - 20
         self.t.scroll_row_into_play_view(target)
         self._settle()
-        self.assertLess(abs(self._top_of(target)), _ROW_H,
+        self.assertLess(abs(self._top_of(target)), ROW_H,
                         "the starting title should sit at the top of the viewport")
 
     def test_it_glides_there_instead_of_jumping(self):
         """Mid-flight the list is on its way, not already arrived — and it does
         arrive."""
-        target = _ROWS - 20
+        target = ROWS - 20
         self.t.scroll_row_into_play_view(target)
         bar = self.t.verticalScrollBar()
         self.assertEqual(bar.value(), 0, "the jump must never be shown")
-        anim = self.t._scroll_anim
+        anim = self.t.scroll_anim
         self.assertIsNotNone(anim)
         self.assertEqual(anim.endValue(), self._end_of(target))
         self._settle()
@@ -103,7 +104,7 @@ class PlayScrollTest(unittest.TestCase):
         bar = self.t.verticalScrollBar()
         keep = bar.value()
         from PySide6.QtWidgets import QAbstractItemView
-        self.t.scrollToItem(self.t.item(row, _COL_TITLE),
+        self.t.scrollToItem(self.t.item(row, COL_TITLE),
                             QAbstractItemView.ScrollHint.PositionAtTop)
         end = bar.value()
         bar.setValue(keep)
@@ -119,7 +120,7 @@ class PlayScrollTest(unittest.TestCase):
 
     def test_the_row_after_a_jump_stays_put(self):
         """Row N goes to the top; N+1 is then visible, so it must not scroll again."""
-        target = _ROWS - 20
+        target = ROWS - 20
         self.t.scroll_row_into_play_view(target)
         self._settle()
         after_jump = self.t.verticalScrollBar().value()
@@ -133,20 +134,20 @@ class PlayScrollTest(unittest.TestCase):
             self.t.scroll_row_into_play_view(row)
             self.app.processEvents()
         self._settle()
-        self.assertLess(abs(self._top_of(40)), _ROW_H)
+        self.assertLess(abs(self._top_of(40)), ROW_H)
 
     def test_scrolling_back_up_also_puts_the_row_on_top(self):
         """Jumping backwards (⏮ / a click far above) reads the same way."""
-        self.t.scroll_row_into_play_view(_ROWS - 1)
+        self.t.scroll_row_into_play_view(ROWS - 1)
         self._settle()
         self.t.scroll_row_into_play_view(5)
         self._settle()
-        self.assertLess(abs(self._top_of(5)), _ROW_H)
+        self.assertLess(abs(self._top_of(5)), ROW_H)
 
     def test_a_missing_row_is_ignored(self):
         """Empty decks / out-of-range rows must not raise."""
         before = self.t.verticalScrollBar().value()
-        self.t.scroll_row_into_play_view(_ROWS + 10)
+        self.t.scroll_row_into_play_view(ROWS + 10)
         self.t.scroll_row_into_play_view(-1)
         self.assertEqual(self.t.verticalScrollBar().value(), before)
 

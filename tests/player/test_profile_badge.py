@@ -35,7 +35,7 @@ class ProfileBadgeTest(unittest.TestCase):
 
     def setUp(self):
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()
+        self.win.loading_dlg.accept()
         self.addCleanup(reap_widget, self.win)
 
     def _badge(self):
@@ -97,7 +97,7 @@ class ProfileBadgeTest(unittest.TestCase):
         self._two_profiles()
         badge = self._badge()
         actions = self._picks()[1]
-        with mock.patch("player.audio.audio_device.save_settings", return_value=True):
+        with mock.patch("player.audio.audio_device.save_settings_now", return_value=True):
             actions[1].trigger()
         self.assertEqual(profiles.active_profile(self.win._settings), "Rehearsal")
         self.assertEqual(self.win._settings["audio_outputs"], HOME)
@@ -121,7 +121,7 @@ class ProfileBadgeTest(unittest.TestCase):
         menu = mock.Mock(spec=QMenu)
         menu.defaultAction.return_value = real.defaultAction()
         menu.exec.side_effect = lambda pos, at: at.trigger()   # the pick under the pointer
-        with mock.patch.object(self.win, "_audio_profile_menu", return_value=menu),                 mock.patch("player.audio.audio_device.save_settings", return_value=True):
+        with mock.patch.object(self.win, "_audio_profile_menu", return_value=menu),                 mock.patch("player.audio.audio_device.save_settings_now", return_value=True):
             badge.click()
         menu.exec.assert_called_once()
         self.assertEqual(profiles.active_profile(self.win._settings), "Rehearsal")

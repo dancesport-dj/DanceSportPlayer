@@ -27,8 +27,8 @@ from gui.table.playlist_table import PlaylistTable
 from planner.models import MusicEntry, RoundConfig
 from tests.qt_test_support import reap_widget
 
-_app = QApplication.instance() or QApplication(sys.argv)
-_ROWS = QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows
+app = QApplication.instance() or QApplication(sys.argv)
+ROWS = QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows
 
 
 def _gone(dance, n):
@@ -47,7 +47,7 @@ class _Base(unittest.TestCase):
     def select(self, t, *rows):
         t.clearSelection()
         for r in rows:
-            t.selectionModel().select(t.model().index(r, 0), _ROWS)
+            t.selectionModel().select(t.model().index(r, 0), ROWS)
 
     def press_delete(self, t):
         t.keyPressEvent(QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Delete,
@@ -103,15 +103,15 @@ class DeckTest(_Base):
         t.load(playlist, ["LW", "TG", "SF"],
                [RoundConfig(name="Finale", heats=1, tier="final")], "S",
                play_cb=lambda *a: None, suggester=None, use_timbre=False)
-        mock.patch.object(t, "_confirm_delete", return_value=True).start()
+        mock.patch.object(t, "confirm_delete", return_value=True).start()
         self.addCleanup(mock.patch.stopall)
         return t
 
     def song_rows(self, t):
-        return [r for r, m in t._row_meta.numbered() if m.entry is not None]
+        return [r for r, m in t.row_meta.numbered() if m.entry is not None]
 
     def titles(self, t):
-        return [t._row_meta[r].entry.title for r in self.song_rows(t)]
+        return [t.row_meta[r].entry.title for r in self.song_rows(t)]
 
     def test_del_empties_every_selected_missing_slot(self):
         t = self.deck()

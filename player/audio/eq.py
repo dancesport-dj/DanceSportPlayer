@@ -28,10 +28,10 @@ MAX_GAIN_DB = 12.0
 # cut to ring out. The response is computed on a grid this many times finer
 # and cut back, so what the IIR still rings past the cut is faded, not folded.
 KERNEL_TAPS = 8192
-_GRID_FACTOR = 4
-_FADE_TAPS = 1024
+GRID_FACTOR = 4
+FADE_TAPS = 1024
 # Shelf slope S = 1 (the steepest without a bump).
-_SHELF_Q = 1 / math.sqrt(2)
+SHELF_Q = 1 / math.sqrt(2)
 
 
 @dataclass(frozen=True)
@@ -80,7 +80,7 @@ def biquad(band: Band, rate: int) -> tuple[np.ndarray, np.ndarray]:
         b = [1 + alpha * amp, -2 * cos, 1 - alpha * amp]
         a = [1 + alpha / amp, -2 * cos, 1 - alpha / amp]
     elif band.kind in ("lowshelf", "highshelf"):
-        alpha = sin / (2 * _SHELF_Q)
+        alpha = sin / (2 * SHELF_Q)
         root = 2 * math.sqrt(amp) * alpha
         if band.kind == "lowshelf":
             b = [amp * ((amp + 1) - (amp - 1) * cos + root),
@@ -134,10 +134,10 @@ def design_kernel(bands, rate: int) -> np.ndarray | None:
     headroom applied, or None when they leave the sound as it is."""
     if is_flat(bands):
         return None
-    grid = KERNEL_TAPS * _GRID_FACTOR
+    grid = KERNEL_TAPS * GRID_FACTOR
     freqs = np.fft.rfftfreq(grid, 1 / rate)
     taps = np.fft.irfft(response(bands, rate, freqs), grid)[:KERNEL_TAPS]
-    taps[-_FADE_TAPS:] *= np.cos(np.linspace(0, np.pi / 2, _FADE_TAPS)) ** 2
+    taps[-FADE_TAPS:] *= np.cos(np.linspace(0, np.pi / 2, FADE_TAPS)) ** 2
     return taps * 10 ** (-headroom_db(bands, rate) / 20)
 
 
@@ -147,15 +147,15 @@ class EqFilter:
     the next piece, faded from the old sound to the new: no click, no zipper."""
 
     def __init__(self, channels: int = 2):
-        self._channels = channels
-        self._rate = 0
+        self.channels = channels
+        self.rate = 0
         self._bands: tuple[Band, ...] = ()
-        self._kernel: np.ndarray | None = None
+        self.kernel: np.ndarray | None = None
         # The kernel heard before the last change, until a piece has faded it out.
-        self._fading: np.ndarray | None = None
-        self._fade_pending = False
-        self._spectra: dict[tuple[int, int], np.ndarray] = {}
-        self._history = np.zeros((KERNEL_TAPS - 1, channels), dtype=np.float32)
+        self.fading: np.ndarray | None = None
+        self.fade_pending = False
+        self.spectra: dict[tuple[int, int], np.ndarray] = {}
+        self.history = np.zeros((KERNEL_TAPS - 1, channels), dtype=np.float32)
 
     @property
     def bands(self) -> tuple[Band, ...]:
@@ -164,27 +164,27 @@ class EqFilter:
     @property
     def active(self) -> bool:
         """Whether the sound is changed (or still fading from a change)."""
-        return self._kernel is not None or self._fade_pending
+        return self.kernel is not None or self.fade_pending
 
     def set_bands(self, bands, rate: int) -> None:
         bands = tuple(bands)
-        if bands == self._bands and rate == self._rate:
+        if bands == self._bands and rate == self.rate:
             return
-        same_card = rate == self._rate
+        same_card = rate == self.rate
         # Fade from what was last HEARD: a change still waiting for its piece
         # (a slider drag) was never heard, so the fade keeps its own start.
-        old = self._fading if self._fade_pending else self._kernel
-        self._bands, self._rate = bands, rate
-        self._kernel = design_kernel(bands, rate)
-        self._spectra.clear()
+        old = self.fading if self.fade_pending else self.kernel
+        self._bands, self.rate = bands, rate
+        self.kernel = design_kernel(bands, rate)
+        self.spectra.clear()
         # A new rate is a new card: what played before is gone, nothing to fade.
-        self._fading = old if same_card else None
-        self._fade_pending = self._fading is not None or self._kernel is not None
+        self.fading = old if same_card else None
+        self.fade_pending = self.fading is not None or self.kernel is not None
 
     def reset(self) -> None:
         """Forget the input so far, and any fade still due."""
-        self._history[:] = 0
-        self._fading, self._fade_pending = None, False
+        self.history[:] = 0
+        self.fading, self.fade_pending = None, False
 
     def process(self, frames: np.ndarray) -> np.ndarray:
         """`frames` (n, channels) float32 filtered, the same shape."""
@@ -194,21 +194,21 @@ class EqFilter:
         if not self.active:
             self._remember(frames)
             return frames
-        joined = np.vstack([self._history, frames.astype(np.float32, copy=False)])
-        out = self._convolve(joined, self._kernel, n)
-        if self._fade_pending:
-            before = self._convolve(joined, self._fading, n)
+        joined = np.vstack([self.history, frames.astype(np.float32, copy=False)])
+        out = self._convolve(joined, self.kernel, n)
+        if self.fade_pending:
+            before = self._convolve(joined, self.fading, n)
             ramp = np.linspace(0.0, 1.0, n, dtype=np.float32)[:, None]
             out = before + (out - before) * ramp
-            self._fading, self._fade_pending = None, False
-        self._history = joined[-(KERNEL_TAPS - 1):].copy()
+            self.fading, self.fade_pending = None, False
+        self.history = joined[-(KERNEL_TAPS - 1):].copy()
         return out.astype(np.float32, copy=False)
 
     def _remember(self, frames):
         if len(frames) >= KERNEL_TAPS - 1:
-            self._history = frames[-(KERNEL_TAPS - 1):].astype(np.float32)
+            self.history = frames[-(KERNEL_TAPS - 1):].astype(np.float32)
         else:
-            self._history = np.vstack([self._history[len(frames):],
+            self.history = np.vstack([self.history[len(frames):],
                                        frames.astype(np.float32, copy=False)])
 
     def _convolve(self, joined, kernel, n):
@@ -217,10 +217,10 @@ class EqFilter:
             return joined[-n:]
         size = 1 << (len(joined) - 1).bit_length()
         key = (id(kernel), size)
-        spectrum = self._spectra.get(key)
+        spectrum = self.spectra.get(key)
         if spectrum is None:
-            if len(self._spectra) > 8:
-                self._spectra.clear()
-            spectrum = self._spectra[key] = np.fft.rfft(kernel, size)[:, None]
+            if len(self.spectra) > 8:
+                self.spectra.clear()
+            spectrum = self.spectra[key] = np.fft.rfft(kernel, size)[:, None]
         full = np.fft.irfft(np.fft.rfft(joined, size, axis=0) * spectrum, size, axis=0)
         return full[len(joined) - n:len(joined)]

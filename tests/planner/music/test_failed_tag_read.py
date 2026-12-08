@@ -8,7 +8,7 @@ from unittest import mock
 
 import planner.music.library as plib
 from planner.music import parsing
-from planner.music.db import AudioCache
+from planner.music.audio_cache import AudioCache
 from planner.music.library import MusicLibrary
 from tests.db_support import use_scratch_db
 
@@ -21,12 +21,28 @@ class FailedReadTests(unittest.TestCase):
         self.song = self.dir / "Atemlos (DF 30).mp3"
         self.song.write_bytes(b"x" * 400)
 
-    def test_an_os_error_marks_the_read_as_failed(self):
+    def test_a_locked_file_marks_the_read_as_failed(self):
+        # The lock hits mutagen's own open(), which re-raises it as a
+        # MutagenError (not an OSError) with the PermissionError as its cause.
+        with mock.patch("mutagen._util.open", create=True,
+                        side_effect=PermissionError(13, "locked")):
+            read = parsing.read_tags_once(self.song)
+        self.assertIsInstance(read, parsing.FailedRead)
+        self.assertEqual(tuple(read), (None, 0))
+
+    def test_a_vanished_file_marks_the_read_as_failed(self):
+        self.song.unlink()
+        self.assertIsInstance(parsing.read_tags_once(self.song), parsing.FailedRead)
+
+    def test_an_unreadable_audio_file_is_not_a_failed_read(self):
+        # 400 bytes of "x": mutagen fails on the content, not on the file system.
+        self.assertNotIsInstance(parsing.read_tags_once(self.song), parsing.FailedRead)
+
+    def test_a_plain_os_error_marks_the_read_as_failed(self):
         with mock.patch.object(parsing, "HAS_MUTAGEN", True), \
                 mock.patch.object(parsing, "MutagenFile", side_effect=PermissionError("locked")):
             read = parsing.read_tags_once(self.song)
         self.assertIsInstance(read, parsing.FailedRead)
-        self.assertEqual(tuple(read), (None, 0))
 
     def test_a_file_without_tags_is_not_a_failed_read(self):
         with mock.patch.object(parsing, "HAS_MUTAGEN", True), \

@@ -56,6 +56,7 @@ CATALOG = {
     "fade-out → within the length": "затухание → в пределах времени звучания",
     "fade-out → after the length": "затухание → после времени звучания",
     "Fade-out:": "Затухание:",
+    "Own colour": "Свой цвет",
     "Own fade-out": "Своё затухание",
     "Play length:": "Длительность:",
     "Start after:": "Старт через:",
@@ -97,6 +98,8 @@ CATALOG = {
     "Favorites: %d": "Избранное: %d",
     "Library loaded — %s MP3 files, %s favorites songs, %s audio cached.":
         "Библиотека загружена — %s файлов MP3, %s избранных треков, %s в аудиокэше.",
+    "📁 This folder is not there — no playlist history is learned.":
+        "📁 Этой папки нет — история плейлистов не изучается.",
     "— Indexes (analyzed / total) —": "— Индексы (проанализировано / всего) —",
     "🔗 Fingerprints: %s": "🔗 Отпечатки: %s",
     "📊 Loudness: %s": "📊 Громкость (LUFS): %s",
@@ -105,6 +108,8 @@ CATALOG = {
     "🎙️ Demucs vocals: %s measured": "🎙️ Вокал Demucs: измерено %s",
     "🌐 Global index: %s files, %s analyzed":
         "🌐 Глобальный индекс: %s файлов, %s проанализировано",
+    "🌐 The repository changed while it loaded — please try again.":
+        "🌐 Репозиторий изменился во время загрузки — попробуйте ещё раз.",
     "🌐 Global index: %s files built (loads on first global search)":
         "🌐 Глобальный индекс: построено %s файлов (загрузится при первом глобальном поиске)",
     "🌐 Global index: not built (⚙ Settings to build)":
@@ -180,6 +185,10 @@ CATALOG = {
         "🧱  Ищем ffmpeg и ИИ-движки…",
     "🧱  Checking what this machine can build…":
         "🧱  Проверяем, что этот компьютер может построить…",
+    "🔬  Checking that audio can be decoded…":
+        "🔬  Проверяем, что аудио декодируется…",
+    "🎵  Measuring the tempo…":
+        "🎵  Измеряем темп…",
     "librosa is not installed, so tempo and timbre cannot be measured and similar-track search stays unavailable.\n"
     "\n"
     "Install it, then restart the app:\n"
@@ -208,6 +217,20 @@ CATALOG = {
     "Build all caches — librosa: analyzing %s files…":
         "Построить все кэши — librosa: анализ %s файлов…",
     "Build all caches — %s…": "Построить все кэши — %s…",
+    "Build all caches — step %s of %s: %s…": "Построить все кэши — шаг %s из %s: %s…",
+    "🔁 Endless repeat: plays over and over until tapped again or ⏹": "🔁 Бесконечный повтор: играет снова и снова, пока не нажать ещё раз или ⏹",
+    "🔁 Own crossover: %s s": "🔁 Свой кроссфейд: %s с",
+    "🎶 Background: steps aside while a title plays, back in the pauses": "🎶 Фон: уступает, пока играет трек, и возвращается в паузах",
+    "↓ Pulls the main music down while it plays": "↓ Приглушает основную музыку, пока играет",
+    "↓ Pulls the other pads down while it plays": "↓ Приглушает другие пэды, пока играет",
+    "🅂 Stops the other pads when it starts": "🅂 Останавливает другие пэды при старте",
+    "🔇 Starts where the music does and ends where it stops": "🔇 Начинается там, где начинается музыка, и кончается, где она смолкает",
+    "🔉 Plays at %d %% of its level": "🔉 Играет на %d %% своего уровня",
+    "⏱ Own fade-out: hard cut": "⏱ Своё затухание: резкий обрыв",
+    "⏱ Own fade-out: %s s": "⏱ Своё затухание: %s с",
+    "🎶 Only background pads can join the queue.\nTick 🎶 Background in the pad's settings first.":
+        "🎶 В очередь можно поставить только фоновые пэды.\nСначала включите 🎶 Фон в настройках пэда.",
+    "🔎 Checking what is already built…": "🔎 Проверяю, что уже построено…",
     "Build all caches — %s embeddings…": "Построить все кэши — эмбеддинги %s…",
     "mostly: %s": "в основном: %s",
     "%s: %s file(s) failed": "%s: не удалось обработать %s файл(ов)",
@@ -393,6 +416,9 @@ CATALOG = {
     "Previous page": "Предыдущая страница",
     "Keep all": "Оставить все",
     "Keep both": "Оставить оба",
+    "Replace all": "Заменить все",
+    "Keep it": "Оставить",
+    "🔈 Music volume": "🔈 Громкость музыки",
     "Keep existing": "Оставить существующий",
     "No key": "Без клавиши",
     "Print / Export": "Печать / Экспорт",
@@ -438,6 +464,7 @@ CATALOG = {
     "Filter by the instrumental tag": "Фильтр по отметке «инструментал»",
     "Short dance names  (LW, SB)": "Короткие названия танцев  (LW, SB)",
     "Date only (no hour)": "Только дата (без времени)",
+    "🔢  Numbers (place in the list)": "🔢  Номера (место в списке)",
     "Auto re-roll round on strategy change":
         "Перетасовать тур при смене стратегии",
     "Re-analyze tracks that already have highlights":
@@ -594,8 +621,12 @@ CATALOG = {
     "⌨  Keyboard shortcuts  (F1)": "⌨  Сочетания клавиш  (F1)",
     "⛶  Fullscreen  (F11)": "⛶  Полный экран  (F11)",
     "⛶  Exit Fullscreen  (F11)": "⛶  Выйти из полного экрана  (F11)",
-    "⛶  Fullscreen clock: only the time (20:45:12), no date":
-        "⛶  Часы в полноэкранном режиме: только время (20:45:12), без даты",
+    "⛶  Fullscreen clock:":
+        "⛶  Часы в полноэкранном режиме:",
+    "Date and time (Sat, 10.10.2026 20:45:12)":
+        "Дата и время (Сб, 10.10.2026 20:45:12)",
+    "Only the time (20:45:12)":
+        "Только время (20:45:12)",
     "Shortcuts (F1), manual and about this app":
         "Сочетания клавиш (F1), руководство и о приложении",
     "📖  Manual": "📖  Руководство",
@@ -617,6 +648,7 @@ CATALOG = {
         "Создано ИИ, только некоммерческое использование",
     "Model": "Модель",
     "Libraries": "Библиотеки",
+    "Word lists: %s": "Списки слов: %s",
     "all licences": "все лицензии",
     "Which library should this index cover?":
         "Какую библиотеку должен охватывать этот индекс?",
@@ -629,6 +661,8 @@ CATALOG = {
     "Library: loading…": "Библиотека: загрузка…",
     "Generating playlist…": "Создание плейлиста…",
     "Matching against your library…": "Сравнение с вашей библиотекой…",
+    "Dance music for kids from the last 18 months": "Танцевальная музыка для детей за последние 18 месяцев",
+    "🤖  The model is thinking": "🤖  Модель думает",
     "Asking the model…": "Запрос к модели…",
     "Asking the model for a playlist…": "Запрос плейлиста у модели…",
     "Fetching the model list…": "Получение списка моделей…",
@@ -685,6 +719,8 @@ CATALOG = {
     "No reference playlist yet.": "Эталонного плейлиста пока нет.",
     "No auto-advance pause is running to extend.":
         "Нет идущей паузы автоперехода, которую можно продлить.",
+    "The cartwall's page, cursor and volume keys are on the ⌨  Desk keys tab.":
+        "Клавиши страниц, курсора и громкости Cartwall находятся на вкладке ⌨  Клавиши пульта.",
     "This wall has no pads yet.": "В этом Cartwall пока нет пэдов.",
     "Your wishlist is empty — add tracks to a wishlist first.":
         "Ваш список пожеланий пуст — сначала добавьте в него треки.",
@@ -950,7 +986,8 @@ CATALOG = {
     "📅  New tournament day…": "📅  Новый турнирный день…",
     "✏️  Rename tab…": "✏️  Переименовать вкладку…",
     "✏️  Edit highlights": "✏️  Изменить кульминации",
-    "✏  Editing — pads do not play": "✏  Редактирование — пэды не играют",
+    "✏  Editing — pads do not play. Ctrl+click picks several, right-click ⚙ Settings… sets them together.":
+        "✏  Редактирование — пэды не играют. Ctrl+щелчок выбирает несколько, правый щелчок ⚙ Настройки… настраивает их вместе.",
     "✕  Close tournament day": "✕  Закрыть турнирный день",
     "✦  Only never played": "✦  Только никогда не игравшие",
     "✦ Never played": "✦ Никогда не играл",
@@ -993,6 +1030,7 @@ CATALOG = {
     "🆕 Last 90 days": "🆕 Последние 90 дней",
     "🆕 Last 12 months": "🆕 Последние 12 месяцев",
     "🆕 Last 18 months": "🆕 Последние 18 месяцев",
+    '🆕 Last 24 months': '🆕 Последние 24 месяца',
     "🆕 Unplanned": "🆕 Не запланированные",
     "📅  Only not since 1 y": "📅  Только не игравшие больше года",
     "📅 Not since 1 y": "📅 Не играл больше года",
@@ -1132,7 +1170,7 @@ CATALOG = {
     "Full headers": "Все заголовки",
     "Split 50:50": "Разделить 50:50",
     "Click picks the header view, the mouse wheel steps through them.": "Щелчок выбирает вид заголовков, колесо мыши перебирает их.",
-    "🧹  Clear all": "🧹  Очистить",
+    "🧹  Clear": "🧹  Очистить",
     "🧹  Clear all playlists": "🧹  Очистить все плейлисты",
     "🧹  Empty this playlist": "🧹  Очистить этот плейлист",
     "🧹  Clean up database…": "🧹  Очистить базу данных…",
@@ -1143,7 +1181,7 @@ CATALOG = {
         "🧹  Удалить треки, которые уже есть в плейлисте",
     "🧹 Tournament-day playlists cleared.":
         "🧹 Плейлисты турнирного дня очищены.",
-    "🧳  USB export": "🧳  USB-экспорт",
+    "🧳  USB export": "🧳  На USB",
     "🧳 USB export": "🧳 Экспорт на USB",
     "🧳 USB export aborted — incomplete bundle removed.":
         "🧳 Экспорт на USB прерван — неполный пакет удалён.",
@@ -1274,12 +1312,34 @@ CATALOG = {
         "Колесо мыши перебирает их, правый щелчок — шаг назад.\n"
         "Выкл. скрывает её полностью, даже при нескольких деках.\n"
         "Двойной щелчок по заголовку дека или списка пожеланий переименовывает его.",
-    "Export every non-empty playlist deck to its own .m3u in the\n"
-    "playlist folder at once (wishlists are not included).\n"
-    "Each file is named after its deck title.":
-        "Сразу экспортировать каждый непустой дек плейлиста в отдельный .m3u в\n"
-        "папке плейлистов (списки пожеланий не включаются).\n"
-        "Каждый файл называется по заголовку своего дека.",
+    "Export the playlist decks, the party list and the wishlists,\n"
+    "each to its own .m3u named after it. Asks first which ones,\n"
+    "and where: the playlist folder or a folder of your own.":
+        "Экспортировать деки плейлистов, список для вечеринки и списки пожеланий,\n"
+        "каждый в отдельный .m3u с его названием. Сначала спрашивает, какие\n"
+        "и куда: в папку плейлистов или в свою папку.",
+    "💾 Save all playlists": "💾 Сохранить все плейлисты",
+    "What should be saved?": "Что сохранить?",
+    "Where?": "Куда?",
+    "The playlist folder: %s": "В папку плейлистов: %s",
+    "A folder of your own:": "В свою папку:",
+    "📂  Choose…": "📂  Выбрать…",
+    "💾  Save": "💾  Сохранить",
+    "Put the notes back into the main window.\n"
+    "They return to the edge they were last docked at.":
+        "Вернуть заметки в главное окно.\n"
+        "Они вернутся к краю, у которого были закреплены в последний раз.",
+    "Import notes from a Markdown or text file, at the cursor.\n"
+    "Dropping the file onto the sheet does the same.":
+        "Импортировать заметки из файла Markdown или текстового файла в позицию курсора.\n"
+        "Перетаскивание файла на лист делает то же самое.",
+    "Export the notes as a Markdown file (Ctrl+S).": "Экспортировать заметки в файл Markdown (Ctrl+S).",
+    "Empty the whole sheet, no selection needed.\nCtrl+Z brings the notes back.":
+        "Очистить весь лист, ничего не выделяя.\nCtrl+Z вернёт заметки.",
+    "Import notes": "Импорт заметок",
+    "Export notes": "Экспорт заметок",
+    "Notes (*.md *.markdown *.txt);;All files (*)": "Заметки (*.md *.markdown *.txt);;Все файлы (*)",
+    "Could not read file:\n%s": "Не удалось прочитать файл:\n%s",
     "Export playlists as a self-contained venue bundle — asks first\n"
     "what to take: open decks, the 📅 tournament day, the party list,\n"
     "⭐ wishlists or saved .m3u files, in any combination.\n"
@@ -1776,14 +1836,14 @@ CATALOG = {
     "Once per start, the app asks GitHub (api.github.com) for the latest\n"
     "release. The request carries nothing about you or your music; GitHub\n"
     "sees the IP address it comes from. A newer version is announced once,\n"
-    "with a link to its download page. Nothing is downloaded or installed.\n"
+    "with a link to its download page. Nothing is downloaded or installed unless you ask.\n"
     "\n"
     "You can change this at any time under ⚙ Settings → ⚙ General.":
         "Один раз при каждом запуске приложение спрашивает у GitHub\n"
         "(api.github.com) последний выпуск. Запрос не содержит ничего о вас\n"
         "или вашей музыке; GitHub видит IP-адрес, с которого он пришёл. О более\n"
         "новой версии сообщается один раз, со ссылкой на страницу загрузки.\n"
-        "Ничего не скачивается и не устанавливается.\n"
+        "Ничего не скачивается и не устанавливается без вашего согласия.\n"
         "\n"
         "Изменить это можно в любой момент в ⚙ Настройки → ⚙ Общие.",
     "New versions": "Новые версии",
@@ -1795,19 +1855,41 @@ CATALOG = {
     "Asks api.github.com for the latest release. The request carries\n"
     "nothing about you or your music; GitHub sees the IP address it\n"
     "comes from. A newer version is announced once, with a link to\n"
-    "its download page. Nothing is downloaded or installed.\n"
+    "its download page. Nothing is downloaded or installed unless you ask.\n"
     "\n"
     "Off by default. Applies from the next start.":
         "Спрашивает у api.github.com последний выпуск. Запрос не содержит\n"
         "ничего о вас или вашей музыке; GitHub видит IP-адрес, с которого он\n"
         "пришёл. О более новой версии сообщается один раз, со ссылкой на\n"
-        "страницу загрузки. Ничего не скачивается и не устанавливается.\n"
+        "страницу загрузки. Ничего не скачивается и не устанавливается без вашего согласия.\n"
         "\n"
         "По умолчанию выключено. Действует со следующего запуска.",
     "New version": "Новая версия",
     "Version %s is out.": "Вышла версия %s.",
     "You are running %s. The download page lists what changed.":
         "У вас установлена %s. На странице загрузки указано, что изменилось.",
+    "🔔  Check for updates":
+        "🔔  Проверить обновления",
+    "Only a release build with internet access can check.":
+        "Проверять может только релизная сборка с доступом в интернет.",
+    "Asking GitHub…":
+        "Спрашиваем GitHub…",
+    "GitHub could not be reached. Try again later.":
+        "Не удалось связаться с GitHub. Попробуйте позже.",
+    "You have the latest version (%s).":
+        "У вас последняя версия (%s).",
+    "Download and install":
+        "Скачать и установить",
+    "Downloading version %s …":
+        "Скачивается версия %s…",
+    "Preparing version %s for the install …":
+        "Версия %s готовится к установке…",
+    "The update could not be downloaded:\n%s\n\nOpen the download page instead?":
+        "Не удалось скачать обновление:\n%s\n\nОткрыть страницу загрузки?",
+    "Version %s is downloaded. The app closes, installs it and starts again.\n\nInstall now?":
+        "Версия %s скачана. Приложение закроется, установит её и запустится снова.\n\nУстановить сейчас?",
+    "Could not start the setup — please start the app again yourself.":
+        "Не удалось запустить установщик — запустите приложение снова сами.",
     "Open download page": "Открыть страницу загрузки",
     "Later": "Позже",
     "The music and the computer share the one sound card, so every\n"
@@ -1926,10 +2008,32 @@ CATALOG = {
     "Rename tournament day": "Переименовать турнирный день",
     "Rename tab": "Переименовать вкладку",
     "Name (empty = default):": "Название (пусто = по умолчанию):",
-    "Shuffle — put the same titles in a fresh order,\n"
-    "as if the party list were built again from scratch.":
-        "Перемешать — те же треки в новом порядке,\n"
-        "как если бы список вечеринки был составлен заново.",
+    "Shuffle — the whole list at random, or refresh the proven\nstart with titles from further down (asks how).":
+        "Перемешать — весь список случайно или освежить проверенное\nначало треками из конца списка (спросит как).",
+    "🔀  Shuffle the party list":
+        "🔀  Перемешать список вечеринки",
+    "🎲  Random — the whole list in a fresh order":
+        "🎲  Случайно — весь список в новом порядке",
+    "♻  Refresh — keep the proven start, bring in titles from below":
+        "♻  Освежить — оставить проверенное начало, добавить треки снизу",
+    "Refresh":
+        "Освежить",
+    "Proven start: the first":
+        "Проверенное начало: первые",
+    "titles, of them keep":
+        "треков, из них оставить",
+    "Keep the order — a title makes room for one of the same dance\nin its place (otherwise the start is shuffled again)":
+        "Сохранить порядок — трек уступает место треку того же танца\nна своём месте (иначе начало перемешивается заново)",
+    "→ %d of the first %d titles come from further down the list,\nthe never played first, then the longest unheard":
+        "→ %d из первых %d треков придут из конца списка,\nсначала ни разу не игравшие, затем давно не звучавшие",
+    "♻ %s refreshed — %d of the first %d titles came from below, %d of them not played on the ticked evenings":
+        "♻ %s освежён — %d из первых %d треков пришли снизу, %d из них не звучали в отмеченные вечера",
+    "Heard by these guests on (📜 play log)":
+        "Эти гости уже слышали в (📜 журнал воспроизведения)",
+    "No evening in the play log yet — every title counts as fresh.":
+        "В журнале ещё нет ни одного вечера — каждый трек считается новым.",
+    "%d titles":
+        "%d треков",
     "Total play time of this playlist\n"
     "(↳ backup rows not counted — they only play as stand-ins)\n"
     "Click ▸ for the songs per dance":
@@ -1968,8 +2072,6 @@ CATALOG = {
         "Тур, на который приходится граница, доигрывается, поэтому список может выйти на трек-два длиннее.\n"
         "0 = Без ограничения (все подходящие треки).",
     "Choose an .m3u file first.": "Сначала выберите файл .m3u.",
-    "Dances come in alternating 3-dance rounds (not competition rounds).":
-        "Танцы идут чередующимися турами по 3 танца (не соревновательные туры).",
     "Day plan": "План дня",
     "Draw from your library, exactly like the left panel's Favorites mode.":
         "Брать из вашей библиотеки, точно как в режиме «Избранное» левой панели.",
@@ -2086,8 +2188,8 @@ CATALOG = {
     "No alternative song found.": "Другой трек не найден.",
     "Re-roll this song — best timbre match first  (Ctrl+R / Ctrl+N)":
         "Подобрать этот трек заново — сначала лучший по тембру  (Ctrl+R / Ctrl+N)",
-    "Swap with a %s from the end of the list — a leftover that fits no round first, else one from the last third  (Ctrl+R / Ctrl+N)":
-        "Поменять на %s из конца списка — сначала остаток, не подходящий ни к одному туру, иначе один из последней трети  (Ctrl+R / Ctrl+N)",
+    "Swap with a %s from the end of the list — a leftover that fits no round first; clicked again, one from the bottom 30%% as well  (Ctrl+R / Ctrl+N)":
+        "Поменять на %s из конца списка — сначала остаток, не подходящий ни к одному туру; при повторном нажатии также один из последних 30%%  (Ctrl+R / Ctrl+N)",
     "↺ click to swap it with a %s from the end of the list":
         "↺ нажмите, чтобы поменять его на %s из конца списка",
     "↺ click to re-roll a replacement":
@@ -2873,7 +2975,85 @@ CATALOG = {
     "Interleave short social-dance rounds — needs those tracks in your library.":
         "Вставлять короткие туры социальных танцев — нужны такие треки в библиотеке.",
     "No Paso Doble": "Без пасодобля",
-    "Start with a Latin round": "Начать с латинского тура",
+    # 🤸 party round order
+    "Dances come in rounds; the round order below sets which and how long (not competition rounds).":
+        "Танцы идут турами; порядок туров ниже задаёт, какими и какой длины (не соревновательные туры).",
+    "Round order:":
+        "Порядок туров:",
+    "Standard %s":
+        "Стандарт %s",
+    "Latin %s":
+        "Латина %s",
+    "Social %s":
+        "Социальные %s",
+    "%s Standard":
+        "%s стандарт",
+    "%s Latin":
+        "%s латина",
+    "%s social":
+        "%s социальных",
+    "Standard":
+        "Стандарт",
+    "Latin":
+        "Латина",
+    "Social":
+        "Социальные",
+    "+ Add round":
+        "+ Добавить тур",
+    "Add a round at the end; drag it where it belongs.":
+        "Добавляет тур в конец; перетащите его на нужное место.",
+    "Drag to move this round.":
+        "Перетащите, чтобы переместить этот тур.",
+    "Titles in this round.":
+        "Треков в этом туре.",
+    "Remove this round.":
+        "Удалить этот тур.",
+    "A ready-made order; it sets the rounds below.":
+        "Готовый порядок; он задаёт туры ниже.",
+    "The rounds, repeated to the end of the list (drag a round to move it):":
+        "Туры, повторяемые до конца списка (перетащите тур, чтобы переместить его):",
+    "Save as preset":
+        "Сохранить как пресет",
+    "Keep the rounds below in the list.":
+        "Сохраняет туры ниже в списке.",
+    "Take your own preset out of the list.":
+        "Убирает ваш собственный пресет из списка.",
+    "🧒 Kids: all":
+        "🧒 Дети: все",
+    "✅ Fine for kids":
+        "✅ Подходит детям",
+    "🚫 Not for kids":
+        "🚫 Не для детей",
+    'By the kid flag: your own flag first, else the lyrics analysis.\nFine needs your ✅ or the whole song heard without a hit;\nmaybe is a mild word, or the word lists and the AI check disagree;\na title nobody analysed shows only under 🧒 Kids: all.':
+        'По отметке для детей: сначала ваша собственная, иначе анализ текста.\n«Подходит» требует вашей ✅ или всей песни, прослушанной без находок;\n«Возможно» — мягкое слово, или списки слов и ИИ-проверка расходятся;\nтрек, который никто не анализировал, виден только в 🧒 Дети: все.',
+    '🟡 Maybe for kids':
+        '🟡 Возможно, для детей',
+    "1 social":
+        "1 социальный",
+    "📤  Export database…":
+        "📤  Экспортировать базу данных…",
+    "📤 Export database":
+        "📤 Экспорт базы данных",
+    "Exporting the database…":
+        "Экспорт базы данных…",
+    "The export did not run:":
+        "Экспорт не выполнен:",
+    "again from the start":
+        "и снова с начала",
+    "Round order: %s":
+        "Порядок туров: %s",
+    "“%s” is not a block like S3, L3 or M1-2":
+        "«%s» — не блок вида S3, L3 или M1-2",
+    "“%s”: only a social block may be 1-2":
+        "«%s»: 1-2 может быть только социальный блок",
+    "“%s”: 1 to %d titles":
+        "«%s»: от 1 до %d треков",
+    "needs at least one Standard (S) or Latin (L) block":
+        "нужен хотя бы один блок стандарта (S) или латины (L)",
+    "all Standard rounds hold the same number of titles, and so do all Latin rounds":
+        "во всех стандартных турах одинаковое число треков, как и во всех латинских",
+    "Standard and Latin rounds take turns":
+        "стандартные и латинские туры чередуются",
     "Late Wiener Walzer (hold back early / not back-to-back)":
         "Венский вальс позже (придержать в начале / не подряд)",
     "Late Paso Doble (not in the first ~40 songs)":
@@ -3292,8 +3472,10 @@ CATALOG = {
     "Standard rounds": "Туры стандарта",
     "Latin rounds": "Латинские туры",
     "Social rounds": "Туры социальных танцев",
-    "“%s” is %d title long, not 3 — from ": "«%s» — треков: %d, а не 3 — с ",
-    "“%s” is %d titles long, not 3 — from ": "«%s» — треков: %d, а не 3 — с ",
+    "“%s” is %d title long, not %d — from ":
+        "«%s» — треков: %d, а не %d — с ",
+    "“%s” is %d titles long, not %d — from ":
+        "«%s» — треков: %d, а не %d — с ",
     "a round": "тур",
     "the Samba plays two %s running, the second at ":
         "самба звучит в двух %s подряд, вторая — на ",
@@ -3426,6 +3608,20 @@ CATALOG = {
         "⏬  Темп медленнее",
     "🎯  Tempo back to ±0 %":
         "🎯  Темп обратно на ±0 %",
+    '📌  Pin the tempo on / off':
+        '📌  Закрепить темп вкл / выкл',
+    'TSO  Equalize the heat tempo on / off':
+        'TSO  Выравнивать темп захода вкл / выкл',
+    "🎚  Music EQ: bass (knob)":
+        "🎚  EQ музыки: бас (регулятор)",
+    "🎚  Music EQ: low mid (knob)":
+        "🎚  EQ музыки: нижняя середина (регулятор)",
+    "🎚  Music EQ: presence (knob)":
+        "🎚  EQ музыки: присутствие (регулятор)",
+    "🎚  Music EQ: treble (knob)":
+        "🎚  EQ музыки: высокие (регулятор)",
+    "🎚  The music EQ is off: switch it on in the 🎚 card first.":
+        "🎚  EQ музыки выключен: сначала включите его в карточке 🎚.",
     "⌨  Keys":
         "⌨  Клавиши",
     "Keys: the pads' and the desk's, in one window":
@@ -3556,6 +3752,8 @@ CATALOG = {
     "🏷  Couldn't re-read %s: %s": "🏷  Не удалось заново прочитать %s: %s",
     "★  Couldn't store the rating: %s": "★  Не удалось сохранить оценку: %s",
     "🏷  Couldn't store the tags: %s": "🏷  Не удалось сохранить теги: %s",
+    "🏷  Custom was not mapped — the tags are still being read. Try again in a moment.":
+        "🏷  Custom не назначено — теги ещё читаются. Попробуйте чуть позже.",
     "🏷  Edit tags…": "🏷  Изменить теги…",
     "🏷  Edit tags of %d tracks…": "🏷  Изменить теги треков (%d)…",
     "%d tracks — a field they differ in is kept per track until you change it.":
@@ -3977,6 +4175,8 @@ CATALOG = {
         "Индексация %s прервана — пока обработано %d (сохранено).",
     "Library error: %s": "Ошибка библиотеки: %s",
     "Analyzing %s …": "Анализ %s …",
+    "⏳ Still busy with the last job — try again when it is done.":
+        "⏳ Предыдущая задача ещё выполняется — попробуйте, когда она завершится.",
     "Only %s of %s tracks are analyzed so far (analysis is still running). Let analysis finish and try again.":
         "Пока проанализировано только %s из %s треков (анализ ещё идёт). Дождитесь окончания анализа и попробуйте снова.",
     "Only %s of %s tracks are analyzed so far. Let analysis finish and try again.":
@@ -4086,6 +4286,18 @@ CATALOG = {
         "Остальные сохраняются и применятся, как только эта музыка появится здесь.",
     "<b>Backup folder</b> — where the daily backup of your own data goes (e.g. a Dropbox folder). Empty: next to the database.":
         "<b>Папка резервных копий</b> — куда идёт ежедневная резервная копия своих данных (напр. папка Dropbox). Пусто: рядом с базой данных.",
+    "waveforms":
+        "формы волны",
+    "chroma fingerprints":
+        "хроматические отпечатки",
+    "AI lyrics checks":
+        "проверки текстов ИИ",
+    "Added rows: %s.":
+        "Добавлено строк: %s.",
+    "The merge did not run:":
+        "Объединение не выполнено:",
+    "Merging analysis…":
+        "Анализ объединяется…",
     "♻  Restore user data backup…":
         "♻  Восстановить резервную копию своих данных…",
     "Restore user data backup": "Восстановить резервную копию своих данных",
@@ -4096,12 +4308,8 @@ CATALOG = {
         "кульминаций пасодобля и журнала воспроизведения. Приложение хранит по одной копии в день за последние 7 дней.\n"
         "Всё остальное в базе данных остаётся как есть.",
     "This is no user data backup:": "Это не резервная копия своих данных:",
-    "♻ %d tag edit(s) and %d hand-set Paso Doble highlight(s) restored, %d played title(s) added to the play log.\n"
-    "\n"
-    "They take effect after a restart of the app.":
-        "♻ Восстановлено правок тегов: %d, вручную поставленных кульминаций пасодобля: %d; добавлено в журнал сыгранных треков: %d.\n"
-        "\n"
-        "Они вступят в силу после перезапуска приложения.",
+    '♻ %d tag edit(s), %d hand-set Paso Doble highlight(s), %d kid flag(s) and %d title(s) left out of lyrics runs restored, %d played title(s) added to the play log.\n\nThey take effect after a restart of the app.':
+        '♻ Восстановлено: правок тегов — %d, заданных вручную ключевых моментов Paso Doble — %d, отметок для детей — %d, треков, исключённых из распознавания текстов, — %d; в журнал воспроизведения добавлено треков: %d.\n\nОни вступят в силу после перезапуска приложения.',
     "Date": "Дата",
     "List": "Список",
     "Duration": "Длительность",
@@ -4171,6 +4379,7 @@ CATALOG = {
         "Сохранено списков пожеланий: %d, в:\n"
         "%s",
     "Skipped (empty): %s": "Пропущены (пустые): %s",
+    "Kept as they were: %s": "Оставлены без изменений: %s",
     "Errors:": "Ошибки:",
     "“%s” already exists in the target folder.\n"
     "Replace it, or keep both?":
@@ -4298,8 +4507,10 @@ CATALOG = {
     "Could not apply snapshot: %s": "Не удалось применить снимок: %s",
     "Could not restore saved playlist: %s":
         "Не удалось восстановить сохранённый плейлист: %s",
-    "⚠  %d saved track(s) not found — is the music drive plugged in?":
-        "⚠  Не найдено сохранённых треков: %d — подключён ли музыкальный диск?",
+    "⚠  %d saved track(s) not found.":
+        "⚠  Не найдено сохранённых треков: %d.",
+    "Is the music drive plugged in?":
+        "Подключён ли музыкальный диск?",
     "The saved session is kept as %s.": "Сохранённый сеанс остаётся как %s.",
     "↩  Restored your in-progress playlist — %d songs (%s, %s)":
         "↩  Ваш незаконченный плейлист восстановлен — треков: %d (%s, %s)",
@@ -4630,6 +4841,10 @@ CATALOG = {
         "На этом уровне уже есть папка «%s».",
     "No .m3u playlists found under “%s”.":
         "В «%s» не найдено плейлистов .m3u.",
+    "Couldn't read the folder “%s”:\n"
+    "%s":
+        "Не удалось прочитать папку «%s»:\n"
+        "%s",
     "Remove “%s” from the tree?\n"
     "\n"
     "%d playlist file(s) are listed under it — they stay on disk, only this entry goes.":
@@ -4654,6 +4869,8 @@ CATALOG = {
         "Удалить все треки (%d) из списка пожеланий%s?",
     "Remove the entire playlist%s? The table will be blank again.":
         "Удалить весь плейлист%s? Таблица снова станет пустой.",
+    "The title playing now stops.":
+        "Трек, который сейчас играет, остановится.",
     "Couldn't read as an audio track:": "Не удалось прочитать как аудиотрек:",
     "This list": "Этот список",
     "%s holds %d title twice — the same audio, e.g. a copy of the file on another drive:\n"
@@ -4685,12 +4902,12 @@ CATALOG = {
     "thinking…": "думает…",
     "Couldn't read “%s” as an audio track.":
         "Не удалось прочитать «%s» как аудиотрек.",
-    "“%s” holds %d tracks (subfolders included).\n"
+    "“%s” holds more than %d tracks (subfolders included).\n"
     "\n"
     "Reading them all takes a moment — every file's tags are read on the way in.\n"
     "\n"
     "Add them?":
-        "В «%s» треков: %d (включая подпапки).\n"
+        "В «%s» больше %d треков (включая подпапки).\n"
         "\n"
         "Чтение всех займёт немного времени — по пути читаются теги каждого файла.\n"
         "\n"
@@ -4720,10 +4937,8 @@ CATALOG = {
     "🟰  Identical files (%d)": "🟰  Одинаковые файлы (%d)",
     "🧹  Remove the earlier copies, the last stays":
         "🧹  Удалить более ранние копии, последняя остаётся",
-    "✏  %d pads selected — what you change here (colour, volume, fade, 🔁, 🔈, 🎶, S) applies to all of them.\n"
-    "Label and shortcut stay with this pad.":
-        "✏  Выбрано пэдов: %d — то, что вы меняете здесь (цвет, громкость, затухание, 🔁, 🔈, 🎶, S), применяется ко всем.\n"
-        "Подпись и сочетание клавиш остаются у этого пэда.",
+    "✏  %d pads selected — what you set here (colour, volume, fade, 🔁, 🔈, 🎶, S) applies to all of them. A half-ticked box or “< keep >” leaves each pad its own.\nLabel and shortcut stay with this pad.":
+        "✏  Выбрано пэдов: %d — то, что вы задаёте здесь (цвет, громкость, затухание, 🔁, 🔈, 🎶, S), применяется ко всем. Наполовину отмеченный флажок или «< оставить >» оставляет каждому пэду своё.\nПодпись и сочетание клавиш остаются у этого пэда.",
     "Empty = this slot's default (%s)":
         "Пусто = значение по умолчанию для этого слота (%s)",
     "Empty = no key (this slot has no default)":
@@ -4846,6 +5061,9 @@ CATALOG = {
         "Выкл.: трек ждёт, пока пэд 🎛 картволла с 🎶 Фон полностью\nзатихнет, и начинается в тишине. Ожидание равно времени затухания\nвыше или короче, если фон уже затихает.\nВкл.: трек стартует сразу и звучит поверх затухания.",
     "🔉↓  Fade by hand over:":
         "🔉↓  Затухание вручную за:",
+    "📊  Equalize volume to:": "📊  Выравнивать громкость до:",
+    "The loudness 🔊 Equalize volume brings every title to.\n−14 LUFS is the streaming level: most dance tracks are louder\nand are turned down to it. If the evening is too quiet with the\namplifier at its top, a louder target turns them down less.\nA quiet title is never lifted past −1 dB under full scale,\nwhere its peak is measured. Takes effect from the next title.":
+        "Громкость, к которой 🔊 Выравнивать громкость приводит каждый трек.\n−14 LUFS — уровень стриминговых сервисов: большинство танцевальных\nтреков громче, и их приглушают до него. Если вечер звучит тихо при\nусилителе на максимуме, более громкая цель приглушает их меньше.\nТихий трек никогда не поднимается выше −1 дБ от полной шкалы,\nесли его пик измерен. Действует со следующего трека.",
     "as the list's fade-out":
         "как затухание списка",
     "How long 🔉↓ Fade out now, 🛑 Fade out and hold, a ⏹ stop at a time\nand the fade before quitting take. The fade at the end of the play\nlength keeps the playlist's own fade-out time.\n0 = the playlist's fade-out time for these as well.":
@@ -4892,8 +5110,6 @@ CATALOG = {
         "тише",
     "louder":
         "громче",
-    "The pause music is a cartwall pad: its level is the\ncartwall's fader. Back with the next title.":
-        "Музыка паузы — это пэд картволла: её громкость — регулятор\nкартволла. Вернётся со следующим треком.",
     "The pause music is a cartwall pad: it plays at its\nown tempo. Back with the next title.":
         "Музыка паузы — это пэд картволла: он играет в своём\nтемпе. Вернётся со следующим треком.",
     "Ducks the pause music too.":
@@ -4904,6 +5120,8 @@ CATALOG = {
         "Приглушить до %d %%, ещё раз — без звука, ещё раз — на полную",
     "🎶 Pause music: the cartwall's ▶ queue plays its 🎶 Background pads.":
         "🎶 Музыка в паузе: очередь ▶ картволла играет свои 🎶 фоновые пады.",
+    "🎶 Pause music: off for a wishlist, its pauses stay silent.":
+        "🎶 Музыка в паузе: для списка пожеланий выключена, паузы проходят в тишине.",
     "mute":
         "без звука",
     "🌙  Then:":
@@ -4994,6 +5212,8 @@ CATALOG = {
     "length": "длительность",
     "album": "альбом",
     "markers": "метки",
+    "🧒 %d title(s) not for kids left out.":
+        "🧒 Пропущено треков, не подходящих для детей: %d.",
     "⚠ %s: only %d proven song(s) — finals need %d; expect fresh fill-ins.":
         "⚠ %s: проверенных треков только %d — финалам нужно %d; ждите новых заполнителей.",
     "♪ %s: no track near the ideal %s bpm.":
@@ -5186,10 +5406,10 @@ CATALOG = {
         "Списки того же класса с других мероприятий",
     "New titles:": "Новые треки:",
     "How much of a variant may be titles that came into the archive in\n"
-    "the last 18 months and were never played at the class. \"Like last\n"
+    "the last 24 months and were never played at the class. \"Like last\n"
     "year\" takes none — it offers them as replacements instead.":
         "Какую долю варианта могут составлять треки, попавшие в архив за\n"
-        "последние 18 месяцев и ни разу не игравшиеся в классе. «Как в прошлом\n"
+        "последние 24 месяца и ни разу не игравшиеся в классе. «Как в прошлом\n"
         "году» не берёт ни одного — вместо этого предлагает их как замену.",
     "Rarely played:": "Редко игравшиеся:",
     "How much of a variant may be titles played at most twice at the\n"
@@ -5309,6 +5529,8 @@ CATALOG = {
     "is offered for another slot": "предложен для другого места",
     "too many swaps": "слишком много замен",
     "that slot is swapped already": "это место уже заменено",
+    "belongs to another competition's history": "относится к истории другого турнира",
+    "nothing there to offer a replacement for": "там нечего заменять",
     "📦 Venue pack": "📦 Пакет площадки",
     "Take this desk to another PC in one file: the settings, every deck "
     "and wishlist, the 🎛 cartwall with its pads and keys — and, if you "
@@ -5409,14 +5631,6 @@ CATALOG = {
     "📱 Phone remote on — open %s on the phone, PIN %s":
         "📱 Пульт с телефона включён — откройте %s на телефоне, PIN %s",
     "📱  Phone remote": "📱  Пульт с телефона",
-    "📱  Phone remote…": "📱  Пульт с телефона…",
-    "Play, skip, fade and fire pads from a phone's browser on this\n"
-    "network — no app to install. Opens the window to start the\n"
-    "server, with a QR code that logs the phone in and a log of what\n"
-    "reached it.":
-        "Воспроизведение, пропуск, затухание и пэды из браузера телефона в этой\n"
-        "сети — без установки приложения. Открывает окно, которое запускает сервер,\n"
-        "с QR-кодом, который входит с телефона, и журналом того, что пришло.",
     "Scan the code with the phone's camera — it opens the remote, logged in. Or type the address:":
         "Отсканируйте код камерой телефона — он откроет пульт, уже с входом. Или введите адрес:",
     "This PC is on more than one network. The first one is the way to\n"
@@ -5448,16 +5662,16 @@ CATALOG = {
     "✖ %(ip)s sent a wrong PIN": "✖ %(ip)s отправил неверный PIN",
     "⛔ %(ip)s locked out for %(detail)s s — too many wrong PINs":
         "⛔ %(ip)s заблокирован на %(detail)s с — слишком много неверных PIN",
-    "⛔ New phones paused for %(detail)s s — too many wrong PINs from the network":
-        "⛔ Новые телефоны приостановлены на %(detail)s с — слишком много неверных PIN из сети",
+    "⛔ New phones refused until a new PIN — too many wrong PINs from the network":
+        "⛔ Новые телефоны не принимаются до нового PIN — слишком много неверных PIN из сети",
     "⛔ %(ip)s refused — not on the local network":
         "⛔ %(ip)s отклонён — не в локальной сети",
     "⚠ Could not start: %(detail)s": "⚠ Не удалось запустить: %(detail)s",
     "DanceSport Player remote": "Пульт DanceSport Player",
     "Connect": "Подключиться",
     "Wrong PIN": "Неверный PIN",
-    "Too many wrong PINs — wait a minute":
-        "Слишком много неверных PIN — подождите минуту",
+    "Too many wrong PINs — wait, or ask the desk for a new PIN":
+        "Слишком много неверных PIN — подождите или попросите у пульта новый PIN",
     "No connection to the desk": "Нет связи с пультом",
     "Nothing is playing": "Ничего не играет",
     "Play \"%s\" now? The playing title fades out.":
@@ -5536,14 +5750,34 @@ CATALOG = {
         '⏭  Следующий трек',
     '⏮  Previous title':
         '⏮  Предыдущий трек',
+    '⇤  Back to the start (0:00)':
+        '⇤  В начало (0:00)',
+    '⏪  Back 10 s':
+        '⏪  Назад на 10 с',
+    '⏩  Forward 10 s':
+        '⏩  Вперёд на 10 с',
+    '🔁  Repeat this title on / off':
+        '🔁  Повтор этого трека вкл / выкл',
     '🔉↓  Fade out now':
         '🔉↓  Затухание сейчас',
     '🛑  Fade out and hold':
         '🛑  Затухание и стоп',
+    '☕  Fade out, then the pause music':
+        '☕  Затухание, затем музыка паузы',
+    '🔀  Crossfade into the next title now':
+        '🔀  Сейчас плавно перейти к следующему треку',
+    '⏱➕  Extend the pause':
+        '⏱➕  Продлить паузу',
+    '⏭/✋  Auto-advance / manual':
+        '⏭/✋  Автопереход / вручную',
+    '⏱  Play length shorter':
+        '⏱  Длительность короче',
+    '⏱  Play length longer':
+        '⏱  Длительность длиннее',
     '🛋  Relaxed on / off':
         '🛋  Gemütlich вкл / выкл',
-    '🔉  Duck the music on / off':
-        '🔉  Приглушить музыку вкл / выкл',
+    '🔉  Duck, mute, back to full':
+        '🔉  Тише, без звука, снова громко',
     '🔈  Announce the next dance on / off':
         '🔈  Объявлять следующий танец вкл / выкл',
     '🔊  Music volume (fader or knob)':
@@ -5584,6 +5818,16 @@ CATALOG = {
         "Пока играет музыка или открыт экран ведущего, экран, проектор и компьютер не засыпают.",
     "☀ Keep the screen awake is off — an hour nobody touches the desk blanks the screen and the beamer, and may put the computer to sleep.":
         "☀ «Не гасить экран» выключено — час без касания пульта гасит экран и проектор и может усыпить компьютер.",
+    "🧒  Kids' rounds":
+        "🧒  Детские туры",
+    "No title in the kids' rounds is flagged as not for kids.":
+        "Ни один трек в детских турах не отмечен как неподходящий для детей.",
+    "%d titles not for kids: %s":
+        "%d трека(ов) не для детей: %s",
+    "%d titles maybe not for kids: %s":
+        "%d трека(ов), возможно, не для детей: %s",
+    "%d of %d titles have no transcript — run 📝 Analyze lyrics.":
+        "%d из %d треков без расшифровки — запустите 📝 Анализ текста песни.",
     "🔋  Power":
         "🔋  Питание",
     "🔌 On mains power":
@@ -5863,6 +6107,16 @@ CATALOG = {
         "📚  Фокус на библиотеку",
     "🔄  Browse the list (endless knob)":
         "🔄  Листать список (бесконечный энкодер)",
+    "🔄  Browse the cartwall pads (endless knob)":
+        "🔄  Листать пэды картволла (бесконечный энкодер)",
+    "◀  Previous cartwall pad":
+        "◀  Предыдущий пэд картволла",
+    "▶  Next cartwall pad":
+        "▶  Следующий пэд картволла",
+    "▶  Play the cartwall pad under the cursor":
+        "▶  Воспроизвести пэд картволла под курсором",
+    "Ctrl + Alt + Return":
+        "Ctrl + Alt + Enter",
     "⬆  Browse up":
         "⬆  Листать вверх",
     "⬇  Browse down":
@@ -5969,6 +6223,10 @@ CATALOG = {
         "%s — своя длительность, затем играет дальше",
     "Plays on after its length":
         "Играет дальше после длительности",
+    "These settings are not the ones of the list playing now":
+        "Эти настройки не относятся к списку, который играет сейчас",
+    "These settings are for the picked title, not the one playing now":
+        "Эти настройки относятся к выбранному треку, а не к тому, который играет сейчас",
     "Hold:":
         "Удержание:",
     "How long it stays at its dip before it comes back up.\n0 = it comes up at once.":
@@ -6004,6 +6262,16 @@ CATALOG = {
     "⬇  Move to the end of the list": "⬇  Переместить в конец списка",
     "⬇  Move %d selected titles to the end":
         "⬇  Переместить выбранные треки в конец (%d)",
+    "⤴  Move up: play next": "⤴  Поднять: играть следующим",
+    "⤴  Move %d selected titles up: play next":
+        "⤴  Поднять выбранные треки (%d): играть следующими",
+    "⤵  Move down: play next": "⤵  Опустить: играть следующим",
+    "⤵  Move %d selected titles down: play next":
+        "⤵  Опустить выбранные треки (%d): играть следующими",
+    "At 100 %%: each click takes back %g dB of the cut 🔊 Equalize volume put on this title, up to its full level":
+        "На 100 %%: каждый щелчок возвращает %g дБ снижения, которое 🔊 Выравнивать громкость применило к этому треку, до его полного уровня",
+    "Right after the playing title; with nothing playing, after the last one played":
+        "Сразу после играющего трека; если ничего не играет — после последнего сыгранного",
     "Reset the played titles (grey)":
         "Сбросить сыгранные треки (серые)",
     "Drag to change the width. Double-click for the automatic width.":
@@ -6012,6 +6280,8 @@ CATALOG = {
         "↔  Увеличить этот список пожеланий\tCtrl+Shift+E",
     "↔  Show all wishlists again\tCtrl+Shift+E":
         "↔  Снова показать все списки пожеланий\tCtrl+Shift+E",
+    "Your notes: opens the sheet with the keyboard in it; from inside the sheet, closes it":
+        "Ваши заметки: открывает лист, клавиатура пишет в него; из самого листа закрывает его",
     "The focused wishlist gets the whole area, the others fold to tabs; again: all open":
         "Активный список пожеланий занимает всю область, остальные сворачиваются во вкладки; ещё раз — все открыты",
     "Find a title or a genre in the focused list. Enter steps to the next match, Shift + Enter back; Esc closes the bar":
@@ -6050,6 +6320,26 @@ CATALOG = {
         "Сначала спрашивать эту модель — claude CLI становится резервом",
     "Off: the claude CLI answers, this model steps in when that fails.\nOn: this model answers, the CLI steps in when it fails.":
         "Выкл.: отвечает claude CLI, эта модель подключается при сбое.\nВкл.: отвечает эта модель, CLI подключается при сбое.",
+    "Check transcribed lyrics for kids with Jev (OpenRouter keys only)":
+        "Проверять распознанные тексты песен через Jev на пригодность для детей (только ключи OpenRouter)",
+    "The lyrics analysis sends each transcript's text and title to\nOpenRouter, where TypeSafe's Jev model judges whether it suits\nchildren. Only those leave this PC, never a folder path.":
+        "Анализ текстов отправляет текст и название каждой расшифровки в\nOpenRouter, где модель Jev от TypeSafe оценивает, подходит ли он детям.\nЭтот ПК покидают только они, никогда не путь к папке.",
+    "OpenRouter key for Jev:":
+        "Ключ OpenRouter для Jev:",
+    "Jev runs on OpenRouter only. Put an OpenRouter key here when the\nAPI key above belongs to another host. Empty: the key above is used\nif it is OpenRouter's. Kept on this PC only.":
+        "Jev работает только через OpenRouter. Укажите здесь ключ OpenRouter, если\nключ API выше принадлежит другому сервису. Пусто: используется ключ выше,\nесли он от OpenRouter. Хранится только на этом ПК.",
+    "maybe not for kids (a mild or sexual word)":
+        "возможно, не для детей (мягкое ругательство или слово о сексе)",
+    "AI: not for kids (%s)":
+        "ИИ: не для детей (%s)",
+    "swearing":
+        "ругательства",
+    "sexual":
+        "сексуальное",
+    "drugs":
+        "наркотики",
+    "violence":
+        "насилие",
     "Could not fetch the model list: %s":
         "Не удалось получить список моделей: %s",
     "AI settings":
@@ -6072,6 +6362,13 @@ CATALOG = {
         '🤖  Подключение к OpenRouter',
     '📁 Folders':
         '📁 Папки',
+    "Search the transcribed lyrics too: the search box then also finds\n"
+    "the titles that sing the typed words, in that order. Only tracks\n"
+    "whose lyrics were analysed (⚙ Settings → Analysis) can match.":
+        "Искать и в распознанных текстах песен: поле поиска тогда находит\n"
+        "и треки, в которых поются введённые слова в этом порядке.\n"
+        "Найтись могут только треки с распознанным текстом\n"
+        "(⚙ Настройки → Анализ).",
     '📁 All folders':
         '📁 Все папки',
     'Show the folders beside the list: choosing one lists only the titles\ndirectly in it. Here 🆕 Unplanned hides the planned file itself, and\nthe same music in another folder stays, marked with ♊.':
@@ -6117,6 +6414,8 @@ CATALOG = {
         'Остановить играющий трек?',
     'The list changed meanwhile — nothing done':
         'Список тем временем изменился — ничего не сделано',
+    '“%s” is playing now — nothing replaced':
+        '«%s» сейчас играет — ничего не заменено',
     'What a party list is for. It is sent with the task, after the rules,\nand says which of the rules do not apply. Each mode keeps its own text.':
         'Для чего нужен список для вечеринки. Отправляется вместе с заданием, после правил,\nи указывает, какие правила не действуют. У каждого режима свой текст.',
     'What a warm-up list is for. It is sent with the task, after the\nrules, and says which of the rules do not apply. Each mode keeps\nits own text.':
@@ -6223,8 +6522,8 @@ CATALOG = {
         '🏃  Тренировочный набор применён',
     "A party's way of playing with a pause between the titles to talk and take position, and a short wait before a Paso Doble.":
         'Режим вечеринки с паузой между треками, чтобы поговорить и встать в позицию, и короткой задержкой перед Пасодоблем.',
-    "Every title of this list plays on after the play length: the\nmusic comes back up while the couples celebrate.\nWorks only with a play length set, not with 'full'.":
-        "Каждый трек этого списка играет дальше после времени воспроизведения:\nмузыка снова становится громче, пока пары празднуют.\nРаботает только при заданном времени воспроизведения, не при 'полностью'.",
+    "Every title of this list plays on after the play length: the\nmusic comes back up while the couples celebrate.\nWorks only with a play length set, not with 'full',\nand only in ✋ Manual, not with ⏭ auto-advance.":
+        "Каждый трек этого списка играет дальше после времени воспроизведения:\nмузыка снова становится громче, пока пары празднуют.\nРаботает только при заданном времени воспроизведения, не при 'полностью',\nи только в режиме ✋ Вручную, не с ⏭ автопереходом.",
     '↺ Reset to defaults':
         '↺ Сбросить к значениям по умолчанию',
     'Puts everything on this tab back on the values the program\nships with. Nothing is saved until you press OK.':
@@ -6251,14 +6550,16 @@ CATALOG = {
         "🥇  Торжество: музыка продолжается",
     "After the play length has faded a title out, it can come back up\nas background while the couples celebrate. Which titles do:\nthe 🥇 switch on the ▶ panel, and for the 🏆 tournament set's\nfinals ⚙ Settings → 🎛 Playsets.":
         "После того как длительность воспроизведения плавно убрала трек,\nон может вернуться фоном, пока пары празднуют. Какие треки:\nпереключатель 🥇 на панели ▶ и, для финалов\nтурнирного набора 🏆, ⚙ Настройки → 🎛 Игровые сеты.",
-    "Clear all":
-        "Очистить всё",
-    "What should be emptied? This can't be undone.":
-        "Что нужно очистить? Это нельзя отменить.",
-    "🧹  All playlists (%d filled)":
-        "🧹  Все плейлисты (заполнено: %d)",
-    "⭐  All wishlists (%d filled)":
-        "⭐  Все списки пожеланий (заполнено: %d)",
+    "Clear":
+        "Очистить",
+    "Which lists should be emptied? This can't be undone.":
+        "Какие списки очистить? Это нельзя отменить.",
+    "🎚  Playlists (%d)":
+        "🎚  Плейлисты (%d)",
+    "⭐  Wishlists (%d)":
+        "⭐  Списки пожеланий (%d)",
+    "📅  Tournament day (%d)":
+        "📅  Турнирный день (%d)",
     "🤸  Party / competition list (%d titles)":
         "🤸  Список вечеринки / соревнования (%d треков)",
     "Put every value on the 🎛 Cartwall tab back on the default? Nothing is saved until you press OK.":
@@ -6279,8 +6580,8 @@ CATALOG = {
         "Брать только треки из отмеченных папок библиотеки. Папка учитывается по трекам непосредственно в ней, а не ниже.",
     "Leave out the titles another deck already holds — planned or played (played ones stay in their deck, greyed).":
         "Пропускать треки, которые уже есть в другой деке — запланированные или сыгранные (сыгранные остаются в своей деке, серыми).",
-    "Ask what to empty: all playlists (ticked), all wishlists and the\nparty / competition list (both unticked, so they are kept).\nTip: Del on a deck's title clears just that one playlist;\nDel on a wishlist's title clears that wishlist.":
-        "Спрашивает, что очистить: все плейлисты (отмечено), все списки пожеланий и\nсписок вечеринки / соревнования (оба не отмечены, поэтому сохраняются).\nСовет: Del на названии деки очищает только этот плейлист;\nDel на названии списка пожеланий очищает этот список.",
+    "Ask which lists to empty: every playlist, wishlist and the party /\ncompetition list that has titles, all ticked; untick what to keep.\nTip: Del on a deck's title clears just that one playlist;\nDel on a wishlist's title clears that wishlist.":
+        "Спрашивает, какие списки очистить: каждый плейлист, список пожеланий и список\nвечеринки / соревнования, где есть треки, все отмечены; снимите отметку с того, что нужно сохранить.\nСовет: Del на названии деки очищает только этот плейлист;\nDel на названии списка пожеланий очищает этот список.",
     "Nothing to clear — all lists are empty.":
         "Нечего очищать — все списки пусты.",
     "🧹 Cleared the chosen lists.":
@@ -6322,6 +6623,8 @@ CATALOG = {
         "🎼 Деки и плейлисты",
     "🎛 Cartwall — pads and keys":
         "🎛 Cartwall — пэды и клавиши",
+    "📝 Notes":
+        "📝 Заметки",
     "Zip archive (*.zip)":
         "Архив Zip (*.zip)",
     "All lists":
@@ -6348,6 +6651,14 @@ CATALOG = {
         "У «%s» есть метка времени на %s.\nС какого места начать?",
     "↺  Swap with a %s from the end of the list":
         "↺  Поменять на %s из конца списка",
+    "↺  Swap with a %s further up…":
+        "↺  Поменять на %s выше по списку…",
+    "↺  Swap further up":
+        "↺  Поменять выше",
+    "Swap “%s” with a %s further up: ▶ to hear it first, double-click or ⇅ Swap to take it.":
+        "Поменять «%s» на %s выше по списку: ▶ чтобы сначала послушать, двойной щелчок или ⇅ Поменять, чтобы выбрать.",
+    "⇅  Swap":
+        "⇅  Поменять",
     "🎧  Profile:":
         "🎧  Профиль:",
     "A profile is a saved set of the outputs below. Main is the hall\n(music on the PA); Rehearsal is everything on the headphones and\nthe hall hears nothing of it. Both always exist; you can add more\nof your own. Switch here, or from the status bar at the bottom\nwhile the app runs.":
@@ -6390,8 +6701,26 @@ CATALOG = {
         "⋯ Фильтры",
     "⋯ Filters (%d)":
         "⋯ Фильтры (%d)",
-    "Show the vocal, play-history and added-date filters.":
-        "Показать фильтры по вокалу, истории использования и дате добавления.",
+    "Show the vocal, play-history, added-date, language and kid filters.":
+        "Показать фильтры по вокалу, истории использования, дате добавления, языку и детям.",
+    "🧹 Clear filters":
+        "🧹 Сбросить фильтры",
+    "Reset every library filter: the search text, the lists, the ticks and the 📁 folder.":
+        "Сбрасывает все фильтры библиотеки: текст поиска, списки, флажки и 📁 папку.",
+    "Only tracks whose lyrics are sung in this language. Known for the\ntracks whose lyrics were analysed (⚙ Settings → Analysis).":
+        "Только треки, текст которых поётся на этом языке. Известно для треков,\nтекст которых был проанализирован (⚙ Настройки → Анализ).",
+    "🗣 Any language":
+        "🗣 Любой язык",
+    "🗣 English":
+        "🗣 Английский",
+    "🗣 German":
+        "🗣 Немецкий",
+    "🗣 Spanish":
+        "🗣 Испанский",
+    "🗣 Russian":
+        "🗣 Русский",
+    "🗣 Other language":
+        "🗣 Другой язык",
     "📐  Screen:":
         "📐  Экран:",
     "Auto":
@@ -6476,8 +6805,8 @@ CATALOG = {
         'Слабые колонки',
     'Speech clarity':
         'Разборчивость речи',
-    '🎚 Equalizer':
-        '🎚 Эквалайзер',
+    'Equalizer':
+        'Эквалайзер',
     '🎵 Music':
         '🎵 Музыка',
     '🔈 Voice':
@@ -6488,8 +6817,8 @@ CATALOG = {
         'Предпрослушивание играет на выходе музыки («Как музыка»):\nтам слышен эквалайзер музыки.',
     'Only with the FFmpeg engine: ⚙ Settings → 🔊 Sound & player → Audio backend.':
         'Только с движком FFmpeg: ⚙ Настройки → 🔊 Звук и плеер → Аудиодвижок.',
-    '♪ Tempo check':
-        '♪ Проверка темпа',
+    'Tempo check':
+        'Проверка темпа',
     '♪ Tempo check  ·  🎚 Equalizer':
         '♪ Проверка темпа  ·  🎚 Эквалайзер',
     '🎚 Equalizer: fit the music, the announcements and the pre-listen\nto the room and its speakers.':
@@ -6518,4 +6847,428 @@ CATALOG = {
         'Удалить ваш пресет «%s»?',
     'Takes away everything below this frequency: rumble, stage\nthumps, hum. Off lets the deepest bass through.':
         'Убирает всё ниже этой частоты: гул, стук по сцене,\nфон. «Выкл.» пропускает даже самый низкий бас.',
+    '%d titles, rate them?':
+        '%d треков — оценить?',
+    'The model could not answer: %s':
+        'Модель не смогла ответить: %s',
+    '💾 %d titles saved to %s':
+        '💾 %d треков сохранено в %s',
+    '📄 %d titles copied':
+        '📄 %d треков скопировано',
+    '⭐ %d of %d added to the wishlist':
+        '⭐ %d из %d добавлено в список желаний',
+    '📋 %d of %d added to the active deck':
+        '📋 %d из %d добавлено в активный Deck',
+    '📋 %d titles loaded as a new list':
+        '📋 %d треков загружено как новый список',
+    'AI hint':
+        'Подсказка ИИ',
+    'Last year':
+        'Прошлый год',
+    '✨  Ask AI':
+        '✨  Спросить ИИ',
+    '✨  Ask AI…':
+        '✨  Спросить ИИ…',
+    "Ask anything about your music, e.g. new favorites for a dance\nthat suit kids, or what last year's list lacks. The model plans,\nthe library is searched here, and the result can be rated.":
+        'Спросите что угодно о своей музыке, например новые избранные для танца,\nподходящие детям, или чего не хватает прошлогоднему списку. Модель планирует,\nпоиск идёт здесь, в библиотеке, а результат можно оценить.',
+    "Type a request about your music, e.g. “new favorites for LW CC RB JV that suit kids, mark last year's Kinder list”.":
+        'Напишите вопрос о своей музыке, например «новые избранные для LW CC RB JV, подходящие детям, отметить прошлогодний список Kinder».',
+    'What are you looking for?':
+        'Что вы ищете?',
+    '✨  Ask':
+        '✨  Спросить',
+    '📂  Reference…':
+        '📂  Эталон…',
+    'Pick one or more playlists to compare with, instead\nof the one found by year and age class.':
+        'Выберите один или несколько плейлистов для сравнения вместо\nнайденного по году и возрастной группе.',
+    '✨  Rate':
+        '✨  Оценить',
+    '➕  Add checked to…':
+        '➕  Добавить отмеченные в…',
+    '⭐  Wishlist':
+        '⭐  Список желаний',
+    '📋  Active deck':
+        '📋  Активный Deck',
+    '🆕  New flat list':
+        '🆕  Новый простой список',
+    '💾  Save M3U…':
+        '💾  Сохранить как M3U…',
+    '📄  Copy as text':
+        '📄  Копировать как текст',
+    'Follow-up, e.g. “only the Cha Chas”':
+        'Уточнение, например «только ча-ча-ча»',
+    '↪  Ask':
+        '↪  Спросить',
+    '↩  Back':
+        '↩  Назад',
+    'Show the result before the last question again':
+        'Снова показать результат до последнего вопроса',
+    '📜  My rules':
+        '📜  Мои правила',
+    '💬  Conversation with the model':
+        '💬  Разговор с моделью',
+    'Your answer…':
+        'Ваш ответ…',
+    'Your last questions':
+        'Ваши последние вопросы',
+    'Rules for every question, e.g. “no titles under 2:30”, “no remixes”.':
+        'Правила для каждого вопроса, например «без треков короче 2:30», «без ремиксов».',
+    'Loading the whole repository…':
+        'Загружается весь репозиторий…',
+    'Tick the titles first (the ✔ column).':
+        'Сначала отметьте треки (столбец ✔).',
+    'How it read the request':
+        'Как модель поняла вопрос',
+    'Rating…':
+        'Идёт оценка…',
+    'Every deck already holds a list — clear one first.':
+        'Во всех Deck уже есть список — сначала очистите один.',
+    'The active deck is a round/heat draw — pick a flat list, a wishlist or a new list.':
+        'Активный Deck — жеребьёвка по раундам и заходам; выберите простой список, список желаний или новый список.',
+    'Whole repository':
+        'Весь репозиторий',
+    'Previous result':
+        'Предыдущий результат',
+    'Result':
+        'Результат',
+    'added since %s':
+        'добавлено с %s',
+    'created since %s':
+        'создано с %s',
+    '%s → %d titles':
+        '%s → треков: %d',
+    'on %s → %d titles':
+        'в %s → треков: %d',
+    'not on %s → %d titles':
+        'не в %s → треков: %d',
+    'AI rated':
+        'оценено ИИ',
+    'not rated':
+        'без оценки',
+    'No reference playlist found for %s. Pick one with 📂 Reference…, or name the year and age class.':
+        'Эталонный плейлист для %s не найден. Выберите его кнопкой 📂 Эталон… или назовите год и возрастную группу.',
+    'reference %s → %d marked':
+        'эталон %s → отмечено: %d',
+    'reference %s → %d left out':
+        'эталон %s → исключено: %d',
+    'Playlists':
+        'Плейлисты',
+    'Which playlists do you mean? Name the event or the playlist.':
+        'Какие плейлисты имеются в виду? Назовите мероприятие или плейлист.',
+    ' · %d not in the library':
+        ' · нет в библиотеке: %d',
+    '%s (%d playlists)':
+        '%s (плейлистов: %d)',
+    'Playlists read':
+        'Прочитанные плейлисты',
+    'compare skipped: no reference list':
+        'сравнение пропущено: нет эталонного списка',
+    'sorted by %s':
+        'сортировка: %s',
+    'first %d':
+        'первые %d',
+    'Which time frame do you mean? This one I cannot read: %s':
+        'Какой период вы имеете в виду? Этот я не могу прочитать: %s',
+    'duplicates → %d left out':
+        'дубликаты → исключено: %d',
+    'duplicates → %d marked':
+        'дубликаты → отмечено: %d',
+    '%d titles match; the first %d are rated. Narrow the request to rate the rest.':
+        'Подходят треков: %d; оцениваются первые %d. Сузьте вопрос, чтобы оценить остальные.',
+    'added %s':
+        'добавлено %s',
+    'created %s':
+        'создано %s',
+    '📂  %d playlists':
+        '📂  Плейлистов: %d',
+    'Reference playlists':
+        'Плейлисты для сравнения',
+    "🧱  Build all caches for %d tracks…": "🧱  Построить все кэши для треков: %d…",
+    "🧱  Build all caches for this track…": "🧱  Построить все кэши для этого трека…",
+    "the selected tracks": "выбранных треков",
+    '📝  Analyze lyrics…':
+        '📝  Анализ текста песни…',
+    "Transcribe the lyrics of every track of the music library on this\n"
+    "computer (Whisper; already-transcribed tracks are skipped). Slow:\n"
+    "about 40 s per track. Can be cancelled, results so far are kept.\n"
+    "Feeds the lyrics search and the kid flag of 🤖 Ask AI.":
+        "Распознать тексты всех треков музыкальной библиотеки на этом\n"
+        "компьютере (Whisper; уже распознанные треки пропускаются).\n"
+        "Медленно: около 40 с на трек. Можно прервать, готовое сохранится.\n"
+        "Нужно для поиска по текстам и детской метки в 🤖 Ask AI.",
+    "📝  Lyrics transcribed": "📝  Тексты распознаны",
+    "📝 Lyrics: %s": "📝 Тексты: %s",
+    "📝  Show lyrics…":
+        "📝  Показать текст песни…",
+    "No transcript of this title yet: 📝 Analyze lyrics in ⚙ Settings makes one.":
+        "У этого трека ещё нет расшифровки: её создаст 📝 Анализ текста песни в ⚙ Настройках.",
+    "📝  Lyrics — %s":
+        "📝  Текст песни — %s",
+    "Language: %s":
+        "Язык: %s",
+    "🚫 Not for kids (set by hand)":
+        "🚫 Не для детей (отмечено вручную)",
+    "✅ Fine for kids (set by hand)":
+        "✅ Подходит для детей (отмечено вручную)",
+    "✅ Fine for kids (lyrics analysis)":
+        "✅ Подходит для детей (по анализу текста)",
+    "🚫 Not for kids: the marked words":
+        "🚫 Не для детей: отмеченные слова",
+    "🚫 Not for kids: a word in its title":
+        "🚫 Не для детей: слово в названии",
+    "🟡 Maybe for kids: a word in its title":
+        "🟡 Возможно, для детей: слово в названии",
+    "No swear word heard. Whisper can mishear one: no hit is no proof.":
+        "Ругательств не услышано. Whisper может ослышаться: отсутствие совпадений не доказательство.",
+    "⚠ The transcriber got stuck in a loop: this is what it heard until then.":
+        "⚠ Распознавание зациклилось: вот что оно услышало до этого.",
+    "⚠ The transcriber could not read this file.":
+        "⚠ Распознавание не смогло прочитать этот файл.",
+    "Skipped by its name (instrumental or karaoke).":
+        "Пропущено по названию (инструментал или караоке).",
+    "%d tracks could not be transcribed:\n%s\n\nLeave them out of later lyrics runs? Otherwise every run tries them again. A repaired file is transcribed afresh either way.":
+        "Не удалось расшифровать треков: %d\n%s\n\nПропускать их при следующих запусках? Иначе каждый запуск пробует снова. Исправленный файл в любом случае будет расшифрован заново.",
+    "⚠ The transcriber failed on this file, and it was left out of later lyrics runs by hand.":
+        "⚠ Распознавание не справилось с этим файлом, и он вручную исключён из следующих запусков.",
+    "📝 %s transcripts (%s KB) are kept: Clean up does not remove lyrics.":
+        "📝 %s расшифровок (%s КБ) сохраняются: очистка не удаляет тексты песен.",
+    "🧑 Jugend: %d title(s) in this list are flagged not for kids — check whether they fit.":
+        "🧑 Jugend: треков в этом списке, отмеченных как неподходящие для детей: %d — проверьте, подходят ли они.",
+    "🧑  Jugend rounds":
+        "🧑  Юношеские туры (Jugend)",
+    "No title in the Jugend rounds is flagged as not for kids.":
+        "Ни один трек в юношеских турах не отмечен как неподходящий для детей.",
+    "%d titles flagged not for kids — check whether they fit: %s":
+        "%d трека(ов) отмечены как неподходящие для детей — проверьте, подходят ли они: %s",
+    "%d titles maybe not for kids — check whether they fit: %s":
+        "%d трека(ов), возможно, не для детей — проверьте, подходят ли они: %s",
+    '🚫  Not for kids':
+        '🚫  Не для детей',
+    '✅  Fine for kids':
+        '✅  Подходит детям',
+    '↺  As the lyrics analysis says':
+        '↺  Как показал анализ текста',
+    'Analyze lyrics':
+        'Анализ текстов песен',
+    'The lyrics analysis is not available in this build.\nIt needs the faster-whisper add-on.':
+        'Анализ текстов недоступен в этой сборке.\nНужен модуль faster-whisper.',
+    'The lyrics analysis needs a speech model first: %s MB from\nhuggingface.co, downloaded once into the app\'s data folder.\n\nDownload it now?':
+        'Для анализа текстов сначала нужна речевая модель: %s МБ с\nhuggingface.co, загружается один раз в папку данных приложения.\n\nЗагрузить сейчас?',
+    'Downloading the speech model…':
+        'Загрузка речевой модели…',
+    'The speech model could not be downloaded:\n%s':
+        'Не удалось загрузить речевую модель:\n%s',
+    'The speech model is downloaded first: %s MB from huggingface.co.':
+        'Сначала загружается речевая модель: %s МБ с huggingface.co.',
+    'lyrics':
+        'тексты песен',
+    'All %s tracks already have their lyrics.':
+        'У всех %s треков текст уже есть.',
+    'Transcribing lyrics…':
+        'Распознавание текстов…',
+    'Lyrics analysis':
+        'Анализ текстов',
+    'tracks transcribed':
+        'треков распознано',
+    ' · lyrics known for %d of %d':
+        ' · текст известен у %d из %d',
+    "Kids":
+        "Дети",
+    "Kids — 🚫 not for kids, ✅ fine, ✋ set by hand (right-click a\n"
+    "title → 📝 Show lyrics). Empty: nobody has analysed the lyrics.":
+        "Дети — 🚫 не для детей, ✅ подходит, ✋ задано вручную (правый клик по\n"
+        "треку → 📝 Показать текст песни). Пусто: текст песни ещё не анализировался.",
+    '🔀 Merge database':
+        '🔀 Объединить базу данных',
+    '🔀  Merge another database…':
+        '🔀  Объединить с другой базой данных…',
+    'Bring in what another PC has (e.g. a Mac): its analysis, PD marks and\nkid flags set by hand, tag edits and play log; you tick which. Tracks\nare matched by the music itself, not the path. What this PC measured\nis kept; where both hold a different value of your own, you are asked.':
+        'Переносит то, что есть на другом ПК (например, Mac): его анализ, вручную\nзаданные отметки PD и отметки для детей, правки тегов и журнал\nвоспроизведения; что именно — выбираете вы. Треки узнаются по самой музыке,\nа не по пути. Измеренное на этом ПК сохраняется; где у обоих свои разные\nзначения, вас спросят.',
+    'Write the whole database (analysis and your own data) to one file,\ne.g. into Dropbox. On another PC, 🔀 Merge another database brings it in.':
+        'Записывает всю базу данных (анализ и ваши собственные данные) в один файл,\nнапример в Dropbox. На другом ПК её переносит 🔀 Объединить с другой базой данных.',
+    'The database is in %s.\n\nOn the other PC, ⚙ Settings → Analysis → 🔀 Merge another database… brings it in.':
+        'База данных лежит в %s.\n\nНа другом ПК её переносит ⚙ Настройки → Анализ → 🔀 Объединить с другой базой данных…',
+    '⚗ Analysis (tempo, loudness, AI embeddings, lyrics …)':
+        '⚗ Анализ (темп, громкость, ИИ-эмбеддинги, тексты песен …)',
+    '🐂 Paso Doble highlights set by hand':
+        '🐂 Ключевые моменты Paso Doble, заданные вручную',
+    '🧒 Kid flags set by hand':
+        '🧒 Отметки для детей, заданные вручную',
+    '🏷 Tag edits':
+        '🏷 Правки тегов',
+    '📜 Play log':
+        '📜 Журнал воспроизведения',
+    'Paso Doble highlights':
+        'ключевые моменты Paso Doble',
+    'kid flag':
+        'отметки для детей',
+    'tag edits':
+        'правки тегов',
+    '★ Rating':
+        '★ Оценка',
+    'Classes':
+        'Классы',
+    'Comment tags':
+        'Теги комментария',
+    '%s — %s MB, %s tables':
+        '%s — %s МБ, таблиц: %s',
+    'What should come into this database?':
+        'Что перенести в эту базу данных?',
+    'Table':
+        'Таблица',
+    'Columns':
+        'Столбцы',
+    'Rows':
+        'Строки',
+    'Both databases hold different %s for “%s”.':
+        'В обеих базах данных разные %s для «%s».',
+    'This PC: %s':
+        'Этот ПК: %s',
+    'The other database: %s':
+        'Другая база данных: %s',
+    'Do this for the next %d of the same kind':
+        'Поступить так же со следующими %d того же рода',
+    "Take the other database's":
+        'Взять из другой базы данных',
+    "Keep this PC's":
+        'Оставить с этого ПК',
+    'Reading the other database…':
+        'Чтение другой базы данных…',
+    'Merging the database…':
+        'Объединение базы данных…',
+    'Nothing to add: this database already has all of that.':
+        'Нечего добавить: в этой базе данных всё это уже есть.',
+    'Not merged, the other database is too old for it:':
+        'Не перенесено, другая база данных для этого слишком старая:',
+    'hand-set PD highlights':
+        'ключевые моменты PD, заданные вручную',
+    'kid flags':
+        'отметки для детей',
+    'plays':
+        'воспроизведения',
+    '(%s titles, %s rows)':
+        '(треков: %s, строк: %s)',
+    '(%s rows)':
+        '(строк: %s)',
+    'Library: show the lyrics of the selected title':
+        'Библиотека: показать текст выбранного трека',
+    'maybe not for kids (a swear word heard, the AI check disagrees)':
+        'возможно, не для детей (услышано ругательство, ИИ-проверка не согласна)',
+    '🟡 Maybe for kids: a mild or sexual word':
+        '🟡 Возможно, для детей: мягкое или сексуальное слово',
+    '🟡 Maybe for kids: a swear word heard, the AI check disagrees':
+        '🟡 Возможно, для детей: услышано ругательство, но проверка ИИ с этим не согласна',
+    '🟡 Maybe for kids: the AI check marks it, the word lists heard nothing':
+        '🟡 Возможно, для детей: проверка ИИ отмечает его, списки слов ничего не нашли',
+    '🤖 AI check (Jev): %s':
+        '🤖 Проверка ИИ (Jev): %s',
+    '🤖 AI check (Jev): no answer':
+        '🤖 Проверка ИИ (Jev): нет ответа',
+    '🤖  Ask Jev':
+        '🤖  Спросить Jev',
+    '🤖  Asking Jev…':
+        '🤖  Спрашиваем Jev…',
+    'Ask Jev':
+        'Спросить Jev',
+    'Ask Jev whether this title suits children? Its name and its lyrics text go to OpenRouter (Jev), never its folder path.':
+        'Спросить Jev, подходит ли этот трек детям? Его название и текст песни отправляются в OpenRouter (Jev), но не путь к папке.',
+    'Jev did not answer:\n%s':
+        'Jev не ответил:\n%s',
+    'Analyze the lyrics of %s tracks?':
+        'Проанализировать тексты песен %s треков?',
+    'Also analyze the lyrics of %s tracks?':
+        'Также проанализировать тексты песен %s треков?',
+    '🎙 Whisper transcribes %s tracks on this computer (~%s min), below the priority of playback.':
+        '🎙 Whisper распознаёт тексты %s треков на этом компьютере (~%s мин), с приоритетом ниже воспроизведения.',
+    '🤖 Jev then reads the new transcripts: their text and title go to OpenRouter (Jev).':
+        '🤖 Затем Jev читает новые тексты: они отправляются в OpenRouter (Jev) вместе с названием.',
+    '🤖 Jev only reads %s tracks transcribed before: their text and title go to OpenRouter (Jev).':
+        '🤖 Jev только читает %s уже распознанных треков: их текст и название отправляются в OpenRouter (Jev).',
+    '🤖 Jev is off (⚙ Settings → 🤖 AI): no AI kid check.':
+        '🤖 Jev выключен (⚙ Настройки → 🤖 ИИ): без проверки ИИ для детей.',
+    'The library search then finds what a title sings too.':
+        'Тогда поиск по библиотеке найдёт и то, что поётся в треке.',
+    'Asking Jev…':
+        'Спрашиваем Jev…',
+    'Lyrics AI check':
+        'Проверка текстов ИИ',
+    'tracks checked':
+        'треков проверено',
+    'You can cancel anytime; results so far are kept.':
+        'Можно отменить в любой момент; уже готовое сохранится.',
+    '🌐  Online translate → EN':
+        '🌐  Перевести онлайн → EN',
+    '🌐  Translating…':
+        '🌐  Перевод…',
+    '📝  Show original':
+        '📝  Показать оригинал',
+    'Online translate':
+        'Перевести онлайн',
+    'The online translators are refusing requests from this computer for now. Try again later.':
+        'Онлайн-переводчики сейчас не принимают запросы с этого компьютера. Попробуйте позже.',
+    'No connection to the online translators. Check the internet connection.':
+        'Нет связи с онлайн-переводчиками. Проверьте подключение к интернету.',
+    'The online translators took too long. Try again later.':
+        'Онлайн-переводчики отвечают слишком долго. Попробуйте позже.',
+    'The online translators answered with an error. Try again later.':
+        'Онлайн-переводчики ответили ошибкой. Попробуйте позже.',
+    'The online translators sent no translation back.':
+        'Онлайн-переводчики не прислали перевод.',
+    'Shows the lyrics in English, translated online for free by Google\nTranslate, or by MyMemory when Google refuses. Only the lyrics text is\nsent, never the title or path; the translation is kept for the next\ntime. A second click shows the original.':
+        'Показывает текст песни на английском, бесплатно переведённый онлайн Google\nTranslate или MyMemory, если Google отказывает. Отправляется только текст\nпесни, но не название и не путь; перевод сохраняется на следующий\nраз. Второй щелчок показывает оригинал.',
+    '🌐  Show English':
+        '🌐  Показать на английском',
+    '🎙  Transcribe again':
+        '🎙  Распознать заново',
+    '🎙  Transcribing…':
+        '🎙  Распознаётся…',
+    "Lets Whisper listen to this title again, on this computer. The same\nengine hears the same text again; a transcript made on the Mac gets\nthis computer's engine, which may hear more. Jev's answer on the old\ntext is dropped.":
+        'Whisper заново прослушает этот трек на этом компьютере. Тот же движок\nснова услышит тот же текст; расшифровка, сделанная на Mac, получит движок\nэтого компьютера, который может расслышать больше. Ответ Jev на старый\nтекст удаляется.',
+    # 📝 the notepad (gui.notepad, gui.window.main_notepad)
+    "📝  Notes":
+        "📝  Заметки",
+    "Show / hide your notes (Ctrl+Shift+N)":
+        "Показать / скрыть заметки (Ctrl+Shift+N)",
+    "📝 Notes shown":
+        "📝 Заметки показаны",
+    "📝 Notes hidden":
+        "📝 Заметки скрыты",
+    "Your own notes — Ctrl+B bold, Ctrl+I italic, Esc back to the list.":
+        "Ваши заметки — Ctrl+B жирный, Ctrl+I курсив, Esc — назад к списку.",
+    "Bold (Ctrl+B)":
+        "Жирный (Ctrl+B)",
+    "Italic (Ctrl+I)":
+        "Курсив (Ctrl+I)",
+    '<b>🔈 The music is set to %d %%.</b><br><br>Is that intended?':
+        '<b>🔈 Громкость музыки — %d %%.</b><br><br>Так и задумано?',
+    'Playback waits for your choice. You are asked again only if it gets quieter than what you keep now.':
+        'Воспроизведение ждёт вашего выбора. Вопрос повторится, только если станет тише, чем вы оставите сейчас.',
+    '📄  Cartwall page 1':
+        '📄  Страница картволла 1',
+    '📄  Cartwall page 2':
+        '📄  Страница картволла 2',
+    '📄  Cartwall page 3':
+        '📄  Страница картволла 3',
+    '📄  Cartwall page 4':
+        '📄  Страница картволла 4',
+    "🎧  Pre-listen":
+        "🎧  Предпрослушать",
+    "🎧  Stop pre-listening":
+        "🎧  Остановить предпрослушивание",
+    "Not for kids":
+        "Не для детей",
+    "Maybe not for kids":
+        "Возможно, не для детей",
+    "No transcript":
+        "Нет расшифровки",
+    "Fine":
+        "Подходит",
+    "🧒  Show the titles…":
+        "🧒  Показать треки…",
+    "🧑  Show the titles…":
+        "🧑  Показать треки…",
+    "🧒  Titles on the kids' decks":
+        "🧒  Треки детских туров",
+    "🧑  Titles on the Jugend decks":
+        "🧑  Треки юношеских туров",
 }

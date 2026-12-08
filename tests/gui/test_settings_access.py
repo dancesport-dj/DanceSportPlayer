@@ -38,7 +38,7 @@ class SettingsAccessTest(unittest.TestCase):
 
     def setUp(self):
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()
+        self.win.loading_dlg.accept()
         self.addCleanup(reap_widget, self.win)
 
     def test_the_help_menu_opens_the_settings(self):

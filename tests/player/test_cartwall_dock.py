@@ -29,7 +29,7 @@ from player.widgets import cartwall as gc
 from player.window.main_cartwall import CART_DOCK, CartwallMixin
 from tests.qt_test_support import reap_widget
 
-_app = QApplication.instance() or QApplication(sys.argv)
+app = QApplication.instance() or QApplication(sys.argv)
 
 
 class _Desk(CartwallMixin, QMainWindow):
@@ -41,11 +41,11 @@ class _Desk(CartwallMixin, QMainWindow):
 
     def __init__(self):
         super().__init__()
-        self._cartwall = gc.CartwallWidget()
-        self._cart_dock = QDockWidget("🎛  Cartwall", self)
-        self._cart_dock.setObjectName(CART_DOCK)
-        self._cart_dock.setWidget(self._cartwall)
-        self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self._cart_dock)
+        self.cartwall = gc.CartwallWidget()
+        self.cart_dock = QDockWidget("🎛  Cartwall", self)
+        self.cart_dock.setObjectName(CART_DOCK)
+        self.cart_dock.setWidget(self.cartwall)
+        self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self.cart_dock)
         self._wire_cart_dock()
 
 
@@ -59,22 +59,22 @@ class DockButtonTest(unittest.TestCase):
 
     def test_a_docked_wall_does_not_show_it(self):
         """Nothing to snap back — the button is not there at all."""
-        self.assertFalse(self.w._dock_btn.isVisible())
+        self.assertFalse(self.w.dock_btn.isVisible())
 
     def test_floating_brings_it_up(self):
         self.w.set_floating(True)
-        self.assertTrue(self.w._dock_btn.isVisible())
+        self.assertTrue(self.w.dock_btn.isVisible())
 
     def test_docking_again_takes_it_away(self):
         self.w.set_floating(True)
         self.w.set_floating(False)
-        self.assertFalse(self.w._dock_btn.isVisible())
+        self.assertFalse(self.w.dock_btn.isVisible())
 
     def test_pressing_it_asks_for_the_dock(self):
         """The wall knows nothing about docks — it only says what it wants."""
         seen = []
         self.w.dockRequested.connect(lambda: seen.append(1))
-        self.w._dock_btn.click()
+        self.w.dock_btn.click()
         self.assertEqual(seen, [1])
 
 
@@ -86,33 +86,33 @@ class DockWiringTest(unittest.TestCase):
         self.addCleanup(reap_widget, self.desk)
 
     def test_the_button_puts_a_floating_wall_back(self):
-        self.desk._cart_dock.setFloating(True)
-        self.assertTrue(self.desk._cart_dock.isFloating())
-        self.desk._cartwall._dock_btn.click()
-        self.assertFalse(self.desk._cart_dock.isFloating())
+        self.desk.cart_dock.setFloating(True)
+        self.assertTrue(self.desk.cart_dock.isFloating())
+        self.desk.cartwall.dock_btn.click()
+        self.assertFalse(self.desk.cart_dock.isFloating())
 
     def test_a_wall_that_is_already_docked_is_left_alone(self):
         self.desk._on_cart_dock_back()
-        self.assertFalse(self.desk._cart_dock.isFloating())
+        self.assertFalse(self.desk.cart_dock.isFloating())
 
     def test_floating_the_dock_shows_the_button_by_itself(self):
         """Dragged out by hand, not through the button — the wall still has to
         offer the way back."""
-        self.desk._cart_dock.setFloating(True)
-        self.assertTrue(self.desk._cartwall._dock_btn.isVisible())
+        self.desk.cart_dock.setFloating(True)
+        self.assertTrue(self.desk.cartwall.dock_btn.isVisible())
 
     def test_snapping_back_hides_it_again(self):
-        self.desk._cart_dock.setFloating(True)
-        self.desk._cart_dock.setFloating(False)
-        self.assertFalse(self.desk._cartwall._dock_btn.isVisible())
+        self.desk.cart_dock.setFloating(True)
+        self.desk.cart_dock.setFloating(False)
+        self.assertFalse(self.desk.cartwall.dock_btn.isVisible())
 
     def test_a_re_docked_wall_stands_up_again(self):
         """A side dock is tall and narrow, so the wall turns portrait — the
         same rule a drag back would apply."""
-        self.desk._cart_dock.setFloating(True)
-        self.desk._cartwall._dock_btn.click()
-        self.assertFalse(self.desk._cart_dock.isFloating())
-        self.assertIn(self.desk.dockWidgetArea(self.desk._cart_dock),
+        self.desk.cart_dock.setFloating(True)
+        self.desk.cartwall.dock_btn.click()
+        self.assertFalse(self.desk.cart_dock.isFloating())
+        self.assertIn(self.desk.dockWidgetArea(self.desk.cart_dock),
                       (Qt.DockWidgetArea.LeftDockWidgetArea,
                        Qt.DockWidgetArea.RightDockWidgetArea))
 

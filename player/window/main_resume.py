@@ -38,7 +38,7 @@ class ResumeSessionMixin(MainWindowHost):
     def _note_session(self):
         """A title has just greyed: write down every title the evening has
         played so far, in the background."""
-        played = sorted({p for t in self._deckset.all_tables for p in t._played_paths})
+        played = sorted({p for t in self._deckset.all_tables for p in t.played_paths})
         EVENING.write(play_session.to_json(play_session.Session(datetime.now(), played)))
 
     def _evening_to_offer(self) -> play_session.Session | None:

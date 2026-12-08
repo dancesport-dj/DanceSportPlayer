@@ -15,7 +15,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-import planner.music.db as pdb
+from planner.music import audio_cache
 from planner.music.library import MusicLibrary
 from tests.db_support import use_scratch_db
 
@@ -36,8 +36,8 @@ class ScanSingleStatTest(unittest.TestCase):
         return lib
 
     def test_no_mp3_is_stated_after_the_listing(self):
-        self.scan(pdb.AudioCache())   # first run: the files get hashed
-        cache = pdb.AudioCache()      # the next start
+        self.scan(audio_cache.AudioCache())   # first run: the files get hashed
+        cache = audio_cache.AudioCache()      # the next start
         orig = Path.stat
         stated = []
 
@@ -52,15 +52,16 @@ class ScanSingleStatTest(unittest.TestCase):
         self.assertEqual(stated, [])
 
     def test_the_cache_key_is_the_one_a_stat_would_give(self):
-        cache = pdb.AudioCache()
+        cache = audio_cache.AudioCache()
         self.scan(cache)
         for mp3 in self.root.rglob("*.mp3"):
-            self.assertIsNotNone(cache._fp.get(f"{mp3}::{int(mp3.stat().st_mtime)}"), mp3)
+            self.assertIsNotNone(cache.fp.get(f"{audio_cache.path_case_key(mp3)}::"
+                                              f"{int(mp3.stat().st_mtime)}"), mp3)
 
     def test_after_the_scan_a_file_is_stated_again(self):
         """The listed times serve the scan only: a file the app re-tags later
         in the session must be seen with its new time."""
-        cache = pdb.AudioCache()
+        cache = audio_cache.AudioCache()
         self.scan(cache)
         mp3 = next(self.root.rglob("*.mp3"))
         with mock.patch.object(Path, "stat", wraps=mp3.stat) as stat:

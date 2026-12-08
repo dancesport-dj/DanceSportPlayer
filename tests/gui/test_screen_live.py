@@ -29,10 +29,10 @@ from tests.qt_test_support import reap_widget, stub_window_startup
 
 class _Screen:
     def __init__(self, height):
-        self._h = height
+        self.h = height
 
     def availableGeometry(self):
-        return QRect(0, 0, 1280, self._h)
+        return QRect(0, 0, 1280, self.h)
 
 
 class ScreenLiveTest(unittest.TestCase):
@@ -48,12 +48,12 @@ class ScreenLiveTest(unittest.TestCase):
         with mock.patch.object(screen_mode, "is_compact", return_value=compact), \
                 mock.patch.object(gui, "load_settings", lambda *_a, **_k: dict(loaded)):
             win = gui.MainWindow()
-        win._loading_dlg.accept()
+        win.loading_dlg.accept()
         self.addCleanup(reap_widget, win)
         return win
 
     def _lib_min(self, win):
-        return win._lib_browser._table.minimumHeight()
+        return win.lib_browser.table.minimumHeight()
 
     # ===== Acceptance criteria =====
     def test_moving_to_a_small_screen_turns_compact_on(self):
@@ -61,9 +61,9 @@ class ScreenLiveTest(unittest.TestCase):
         win._on_screen_changed(_Screen(700))
         self.assertTrue(screen_mode.compact())
         self.assertEqual(win._deckset.tableA.song_row_height, 22)
-        self.assertEqual(win._compact_state, 1)
-        self.assertLess(win._cfg.layout().spacing(), 5)
-        self.assertTrue(win._hints_lbl._compact)
+        self.assertEqual(win.compact_state, 1)
+        self.assertLess(win.cfg.layout().spacing(), 5)
+        self.assertTrue(win.hints_lbl.compact)
         self.assertGreater(self._lib_min(win), 0)
 
     def test_moving_to_a_big_screen_turns_compact_off(self):
@@ -71,9 +71,9 @@ class ScreenLiveTest(unittest.TestCase):
         win._on_screen_changed(_Screen(1040))
         self.assertFalse(screen_mode.compact())
         self.assertEqual(win._deckset.tableA.song_row_height, 24)
-        self.assertEqual(win._compact_state, 0)
-        self.assertEqual(win._cfg.layout().spacing(), 5)
-        self.assertFalse(win._hints_lbl._compact)
+        self.assertEqual(win.compact_state, 0)
+        self.assertEqual(win.cfg.layout().spacing(), 5)
+        self.assertFalse(win.hints_lbl.compact)
         self.assertEqual(self._lib_min(win), 0)
 
     def test_the_window_handle_reports_a_screen_change(self):
@@ -97,7 +97,7 @@ class ScreenLiveTest(unittest.TestCase):
     def test_a_picked_header_view_is_kept(self):
         win = self.window(compact=False, settings={"compact": 2})
         win._on_screen_changed(_Screen(700))
-        self.assertEqual(win._compact_state, 2)
+        self.assertEqual(win.compact_state, 2)
 
     def test_the_live_switch_does_not_save_a_header_view(self):
         """The default must stay a default: saved, it would read as picked."""
@@ -110,7 +110,7 @@ class ScreenLiveTest(unittest.TestCase):
         table.setRowCount(3)
         for r in range(3):
             table.setRowHeight(r, 30)
-        with mock.patch.object(table._row_meta, "at",
+        with mock.patch.object(table.row_meta, "at",
                                side_effect=lambda r: None if r == 0 else object()):
             screen_mode._compact = True
             table.apply_row_height()

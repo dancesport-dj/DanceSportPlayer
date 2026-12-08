@@ -21,7 +21,8 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 
 import planner.models as models
 import planner.music.library as plib
-from planner.music.db import AudioCache
+import planner.music.library_scan as library_scan
+from planner.music.audio_cache import AudioCache
 from planner.music.library import MusicLibrary
 from planner.music.scan_caches import GlobalScanCache
 from tests.db_support import use_scratch_db
@@ -63,7 +64,7 @@ class HiddenScanTest(unittest.TestCase):
 
     def scan(self, whole_repo=False):
         lib = MusicLibrary()
-        with mock.patch.object(plib, "read_duration", lambda _p: 180), \
+        with mock.patch.object(library_scan, "read_duration", lambda _p: 180), \
                 mock.patch.object(plib, "read_tags_once", lambda _p: (None, 180)):
             lib.scan(AudioCache(), music_dir=self.root, skip_special=False, learn=False,
                      analyze=False, interactive=False,

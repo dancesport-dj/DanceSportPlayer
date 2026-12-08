@@ -15,7 +15,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_timetable_"))
 
-from PySide6.QtCore import QTime
+from PySide6.QtCore import QCoreApplication, QEvent, QPropertyAnimation, QTime
 
 from player.presenter.timetable import (
     DEFAULT_ROTATE_SECS,
@@ -36,23 +36,23 @@ from shared.appearance.presenter_theme import (
 )
 from tests.qt_test_support import qapp, reap_widget
 
-_STATE = ("LW", "Titel", ("00:10", "− 02:00", False, 0.1),
+STATE = ("LW", "Titel", ("00:10", "− 02:00", False, 0.1),
           [("TG", "Zweiter")], ("", ""))
 
 
 def _presenter():
     from player.presenter.presenter import PresenterWindow
-    return PresenterWindow(lambda: _STATE)
+    return PresenterWindow(lambda: STATE)
 
 
 # A theme that carries a mark: no shipped theme does any more, so the light
 # one lends its colours to a copy that has one.
-_MARK = "assets/test/mark.png"
+MARK = "assets/test/mark.png"
 
 
 def _marked_theme(test) -> None:
     """Make "light" a theme with a mark, for the length of the test."""
-    marked = dataclasses.replace(THEMES["light"], logo=(_MARK,))
+    marked = dataclasses.replace(THEMES["light"], logo=(MARK,))
     patcher = mock.patch.dict(THEMES, {"light": marked})
     patcher.start()
     test.addCleanup(patcher.stop)
@@ -63,10 +63,10 @@ def _own_marks(test) -> None:
     from PySide6.QtGui import QImage
     _marked_theme(test)
     root = Path(tempfile.mkdtemp(prefix="dp_marks_"))
-    (root / _MARK).parent.mkdir(parents=True, exist_ok=True)
+    (root / MARK).parent.mkdir(parents=True, exist_ok=True)
     img = QImage(40, 20, QImage.Format.Format_ARGB32)
     img.fill(0xffc9a84c)
-    img.save(str(root / _MARK))
+    img.save(str(root / MARK))
     patcher = mock.patch("shared.appearance.presenter_theme.ASSET_ROOT", root)
     patcher.start()
     test.addCleanup(patcher.stop)
@@ -89,14 +89,14 @@ def _long_evening():
 
 
 def _shown(w) -> list:
-    return [i for i, (row, *_) in enumerate(w.time_page._rows)
+    return [i for i, (row, *_) in enumerate(w.time_page.rows)
             if not row.isHidden()]
 
 
 def _gold(w) -> list:
     """What the accent is standing on, read off the page itself."""
-    up = w.time_page._theme.up
-    return [what.text() for _row, _time, what, _note in w.time_page._rows
+    up = w.time_page.theme.up
+    return [what.text() for _row, _time, what, _note in w.time_page.rows
             if up in what.styleSheet()]
 
 
@@ -200,10 +200,10 @@ class TimetableDataTest(unittest.TestCase):
 
     def test_current_index_follows_the_clock(self):
         t = _evening()
-        self.assertEqual(t.current_index(_at(17, 0)), -1)   # before the first
-        self.assertEqual(t.current_index(_at(18, 0)), 0)    # on the minute
-        self.assertEqual(t.current_index(_at(19, 30)), 1)
-        self.assertEqual(t.current_index(_at(23, 59)), 2)   # free text is no row
+        self.assertEqual(t.state(_at(17, 0))[0], -1)   # before the first
+        self.assertEqual(t.state(_at(18, 0))[0], 0)    # on the minute
+        self.assertEqual(t.state(_at(19, 30))[0], 1)
+        self.assertEqual(t.state(_at(23, 59))[0], 2)   # free text is no row
 
     def test_the_evening_runs_past_midnight(self):
         """"01:00 Ende" reads as sixty minutes past midnight, which is earlier
@@ -213,20 +213,20 @@ class TimetableDataTest(unittest.TestCase):
         t = Timetable(entries=[Entry("16:00", "Trauung"),
                                Entry("18:00", "Party"),
                                Entry("01:00", "Ende")])
-        self.assertEqual(t.current_index(_at(15, 0)), -1)
-        self.assertEqual(t.current_index(_at(16, 30)), 0)
-        self.assertEqual(t.current_index(_at(19, 15)), 1)   # not "Ende"
-        self.assertEqual(t.current_index(_at(23, 59)), 1)
-        self.assertEqual(t.current_index(_at(0, 30)), 1)    # still the party
-        self.assertEqual(t.current_index(_at(1, 30)), 2)
-        self.assertEqual(t.current_index(_at(4, 0)), 2)
+        self.assertEqual(t.state(_at(15, 0))[0], -1)
+        self.assertEqual(t.state(_at(16, 30))[0], 0)
+        self.assertEqual(t.state(_at(19, 15))[0], 1)   # not "Ende"
+        self.assertEqual(t.state(_at(23, 59))[0], 1)
+        self.assertEqual(t.state(_at(0, 30))[0], 1)    # still the party
+        self.assertEqual(t.state(_at(1, 30))[0], 2)
+        self.assertEqual(t.state(_at(4, 0))[0], 2)
 
     def test_the_afternoon_before_is_not_the_night_after(self):
         """13:00 on the day of an evening that ends at 01:00 stands before it,
         not twelve hours past its last line."""
         t = Timetable(entries=[Entry("16:00", "Trauung"),
                                Entry("01:00", "Ende")])
-        self.assertEqual(t.current_index(_at(13, 0)), -1)
+        self.assertEqual(t.state(_at(13, 0))[0], -1)
 
     def test_free_text_does_not_break_the_evening_open(self):
         """A line without a clock time is skipped, not read as a fall back to
@@ -234,8 +234,8 @@ class TimetableDataTest(unittest.TestCase):
         t = Timetable(entries=[Entry("16:00", "Trauung"),
                                Entry("im Anschluss", "Kaffee"),
                                Entry("01:00", "Ende")])
-        self.assertEqual(t.current_index(_at(19, 15)), 0)
-        self.assertEqual(t.current_index(_at(2, 0)), 2)
+        self.assertEqual(t.state(_at(19, 15))[0], 0)
+        self.assertEqual(t.state(_at(2, 0))[0], 2)
 
     def test_a_point_keeps_the_accent_however_far_off_the_next_one_is(self):
         """A point used to go done half an hour on when the next was more than
@@ -245,25 +245,25 @@ class TimetableDataTest(unittest.TestCase):
         t = Timetable(entries=[Entry("18:00", "Party"),
                                Entry("20:00", "Hochzeitstanz"),
                                Entry("01:00", "Ende")])
-        self.assertEqual(t.current_index(_at(20, 15)), 1)
-        self.assertEqual(t.current_index(_at(20, 30)), 1)
-        self.assertEqual(t.current_index(_at(23, 0)), 1)
+        self.assertEqual(t.state(_at(20, 15))[0], 1)
+        self.assertEqual(t.state(_at(20, 30))[0], 1)
+        self.assertEqual(t.state(_at(23, 0))[0], 1)
 
     def test_the_last_point_of_the_evening_keeps_it_too(self):
         """Nothing follows it, so nothing can relieve it."""
         t = Timetable(entries=[Entry("20:30", "Eröffnungstanz")])
-        self.assertEqual(t.current_index(_at(20, 45)), 0)
-        self.assertEqual(t.current_index(_at(21, 15)), 0)
+        self.assertEqual(t.state(_at(20, 45))[0], 0)
+        self.assertEqual(t.state(_at(21, 15))[0], 0)
 
     def test_nothing_is_lit_before_the_evening_starts(self):
         t = _evening()
-        self.assertEqual(t.current_index(_at(17, 0)), -1)
+        self.assertEqual(t.state(_at(17, 0))[0], -1)
 
     def test_current_index_without_clock_times(self):
         """Then nothing is highlighted and every line reads the same."""
         t = Timetable(entries=[Entry("später", "Tanz frei"),
                                Entry("", "Ende offen")])
-        self.assertEqual(t.current_index(_at(22, 0)), -1)
+        self.assertEqual(t.state(_at(22, 0))[0], -1)
 
     def test_saved_and_loaded_back(self):
         t = _evening()
@@ -289,7 +289,7 @@ class PresenterPageTest(unittest.TestCase):
         w = _presenter()
         self.addCleanup(reap_widget, w)
         self.assertFalse(w.time_btn.isVisible())
-        self.assertFalse(w.timetable_shown())
+        self.assertFalse(w._timetable_shown())
         w.set_timetable(Timetable())
         self.assertFalse(w.time_btn.isVisibleTo(w))
         w.set_timetable(_evening())
@@ -299,11 +299,11 @@ class PresenterPageTest(unittest.TestCase):
         w = _presenter()
         self.addCleanup(reap_widget, w)
         w.set_timetable(_evening())
-        self.assertEqual(w.time_page.row_count(), 4)
+        self.assertEqual(len(w.time_page.rows), 4)
         self.assertEqual(w.time_page.title_lbl.text(), "Ablauf")
         # A row left blank is dropped rather than printed as a gap.
         w.set_timetable(Timetable(entries=[Entry("18:00", "Sekt"), Entry()]))
-        self.assertEqual(w.time_page.row_count(), 1)
+        self.assertEqual(len(w.time_page.rows), 1)
 
     def test_only_a_window_of_the_programme_stands_on_the_screen(self):
         """A programme on a wall is not read end to end — the hall looks up to
@@ -338,9 +338,9 @@ class PresenterPageTest(unittest.TestCase):
         self.addCleanup(reap_widget, w)
         w.set_timetable(_long_evening())
         w.time_page.sync_now(_at(18, 30))
-        self.assertFalse(w.time_page._more.isHidden())
+        self.assertFalse(w.time_page.more.isHidden())
         w.time_page.sync_now(_at(23, 30))     # the window has reached the end
-        self.assertTrue(w.time_page._more.isHidden())
+        self.assertTrue(w.time_page.more.isHidden())
 
     def test_the_page_can_be_told_what_time_it_is(self):
         """The screen reads the shifted clock, not the machine's — and it
@@ -373,7 +373,7 @@ class PresenterPageTest(unittest.TestCase):
         self.addCleanup(reap_widget, w)
         w.set_timetable(_evening())           # four lines, four rows shown
         w.time_page.sync_now(_at(19, 30))
-        self.assertTrue(w.time_page._more.isHidden())
+        self.assertTrue(w.time_page.more.isHidden())
 
     def test_exactly_one_line_is_ever_lit(self):
         """However long the gap to the next point, the accent stays where the
@@ -427,9 +427,9 @@ class PresenterPageTest(unittest.TestCase):
         _resize(w, 1280, 720)
         w.set_timetable(Timetable(entries=[
             Entry(f"{h:02d}:00", f"Punkt {h}") for h in range(14, 19)]))
-        five = w.time_page._rows[0][2].font().pixelSize()
+        five = w.time_page.rows[0][2].font().pixelSize()
         w.set_timetable(_long_evening())
-        self.assertEqual(w.time_page._rows[0][2].font().pixelSize(), five)
+        self.assertEqual(w.time_page.rows[0][2].font().pixelSize(), five)
 
     def test_the_running_order_does_not_size_the_stack(self):
         """A stack is as tall as its tallest page, and the fitting pass shrinks
@@ -467,9 +467,9 @@ class PresenterPageTest(unittest.TestCase):
         self.addCleanup(reap_widget, w)
         w.set_timetable(_long_evening())
         _resize(w, 1280, 720)
-        small = w.time_page._rows[0][2].font().pixelSize()
+        small = w.time_page.rows[0][2].font().pixelSize()
         _resize(w, 1920, 1080)
-        self.assertGreater(w.time_page._rows[0][2].font().pixelSize(), small)
+        self.assertGreater(w.time_page.rows[0][2].font().pixelSize(), small)
 
     def test_the_pad_that_puts_two_faces_on_one_baseline(self):
         """The mono time rises less far than the title beside it, so the one
@@ -496,7 +496,7 @@ class PresenterPageTest(unittest.TestCase):
         self.addCleanup(reap_widget, w)
         w.resize(1280, 720)
         w.set_timetable(_evening())
-        for i, (_row, time_lbl, what_lbl, _n) in enumerate(w.time_page._rows):
+        for i, (_row, time_lbl, what_lbl, _n) in enumerate(w.time_page.rows):
             base = [lbl.contentsMargins().top()
                     + QFontMetrics(lbl.font()).ascent()
                     for lbl in (time_lbl, what_lbl)]
@@ -509,7 +509,7 @@ class PresenterPageTest(unittest.TestCase):
         w = _presenter()
         self.addCleanup(reap_widget, w)
         w.set_timetable(_evening())
-        _row, time_lbl, *_ = w.time_page._rows[0]
+        _row, time_lbl, *_ = w.time_page.rows[0]
         self.assertIn("Consolas", time_lbl.font().families())
         self.assertNotIn("font-family", time_lbl.styleSheet())
 
@@ -517,33 +517,33 @@ class PresenterPageTest(unittest.TestCase):
         w = _presenter()
         self.addCleanup(reap_widget, w)
         w.set_timetable(_evening())
-        w.show_timetable(True, fade=False)
-        self.assertTrue(w.timetable_shown())
-        w.show_timetable(False, fade=False)
-        self.assertFalse(w.timetable_shown())
+        w._show_timetable(True, fade=False)
+        self.assertTrue(w._timetable_shown())
+        w._show_timetable(False, fade=False)
+        self.assertFalse(w._timetable_shown())
 
     def test_an_empty_programme_cannot_be_shown(self):
         """…and takes the screen back to the music if it is standing on it."""
         w = _presenter()
         self.addCleanup(reap_widget, w)
         w.set_timetable(_evening())
-        w.show_timetable(True, fade=False)
+        w._show_timetable(True, fade=False)
         w.set_timetable(Timetable())
-        self.assertFalse(w.timetable_shown())
-        w.show_timetable(True, fade=False)
-        self.assertFalse(w.timetable_shown())
+        self.assertFalse(w._timetable_shown())
+        w._show_timetable(True, fade=False)
+        self.assertFalse(w._timetable_shown())
 
     def test_rotation_follows_the_programme(self):
         w = _presenter()
         self.addCleanup(reap_widget, w)
         w.set_timetable(_evening())
-        self.assertFalse(w._rotate.isActive())
+        self.assertFalse(w.rotate.isActive())
         w.set_timetable(Timetable(entries=[Entry("18:00", "Sekt")],
                                   rotate=True, rotate_secs=25))
-        self.assertTrue(w._rotate.isActive())
-        self.assertEqual(w._rotate.interval(), 25_000)
+        self.assertTrue(w.rotate.isActive())
+        self.assertEqual(w.rotate.interval(), 25_000)
         w.set_timetable(Timetable(rotate=True))    # nothing to fade to
-        self.assertFalse(w._rotate.isActive())
+        self.assertFalse(w.rotate.isActive())
 
     def test_the_current_row_wears_the_accent(self):
         """The row the evening stands on in `up`, the ones behind it in `past`,
@@ -553,10 +553,10 @@ class PresenterPageTest(unittest.TestCase):
         w.set_theme("light")
         w.set_timetable(_evening())
         w.time_page.sync_now(_at(19, 15))
-        t = w._theme
-        _row, _time, what0, _n = w.time_page._rows[0]
-        _row, _time, what1, _n = w.time_page._rows[1]
-        _row, _time, what2, _n = w.time_page._rows[2]
+        t = w.theme
+        _row, _time, what0, _n = w.time_page.rows[0]
+        _row, _time, what1, _n = w.time_page.rows[1]
+        _row, _time, what2, _n = w.time_page.rows[2]
         self.assertIn(t.past, what0.styleSheet())
         self.assertIn(t.up, what1.styleSheet())
         self.assertIn(t.hero, what2.styleSheet())
@@ -571,9 +571,9 @@ class PresenterPageTest(unittest.TestCase):
             Entry("18:00", "Sektempfang"),
             Entry("ca. 02 Uhr", "Ende offen")]))
         w.time_page.apply_fonts(720, 1.0)
-        widths = {lbl.width() for _r, lbl, *_ in w.time_page._rows}
+        widths = {lbl.width() for _r, lbl, *_ in w.time_page.rows}
         self.assertEqual(len(widths), 1, "the times still form a column")
-        for _row, time_lbl, *_ in w.time_page._rows:
+        for _row, time_lbl, *_ in w.time_page.rows:
             self.assertGreaterEqual(time_lbl.width(),
                                     time_lbl.sizeHint().width(),
                                     f"{time_lbl.text()!r} is cut off")
@@ -583,9 +583,9 @@ class PresenterPageTest(unittest.TestCase):
         self.addCleanup(reap_widget, w)
         w.set_timetable(_evening())
         w.set_theme("light")
-        t = w._theme
+        t = w.theme
         self.assertIn(t.hero, w.time_page.title_lbl.styleSheet())
-        self.assertIn(t.hero, w.time_page._rows[-1][2].styleSheet())
+        self.assertIn(t.hero, w.time_page.rows[-1][2].styleSheet())
 
     def test_the_heading_is_not_the_grey_of_a_subtitle(self):
         """It names the page; on the wedding ground that has to read dark."""
@@ -593,7 +593,7 @@ class PresenterPageTest(unittest.TestCase):
         self.addCleanup(reap_widget, w)
         w.set_timetable(_evening())
         w.set_theme("light")
-        self.assertNotIn(w._theme.sub, w.time_page.title_lbl.styleSheet())
+        self.assertNotIn(w.theme.sub, w.time_page.title_lbl.styleSheet())
 
     def test_a_theme_with_a_mark_crowns_the_page_with_it(self):
         """…and the default theme, which has no mark, shows none."""
@@ -602,11 +602,11 @@ class PresenterPageTest(unittest.TestCase):
         self.addCleanup(reap_widget, w)
         w.set_timetable(_evening())
         w.time_page.apply_fonts(720, 1.0)
-        for lbl in w.time_page._logo_lbls:
+        for lbl in w.time_page.logo_lbls:
             self.assertFalse(lbl.isVisibleTo(w.time_page))
         w.set_theme("light")
         w.time_page.apply_fonts(720, 1.0)
-        shown = [lbl for lbl in w.time_page._logo_lbls
+        shown = [lbl for lbl in w.time_page.logo_lbls
                  if lbl.isVisibleTo(w.time_page)]
         self.assertEqual(len(shown), 1, "the one mark the theme names")
         for lbl in shown:
@@ -614,7 +614,7 @@ class PresenterPageTest(unittest.TestCase):
         # …and back again: the mark must not outlive the theme that brought it.
         w.set_theme(DEFAULT_KEY)
         w.time_page.apply_fonts(720, 1.0)
-        for lbl in w.time_page._logo_lbls:
+        for lbl in w.time_page.logo_lbls:
             self.assertFalse(lbl.isVisibleTo(w.time_page))
 
     def test_the_marks_are_found_under_the_asset_root(self):
@@ -636,7 +636,7 @@ class PresenterPageTest(unittest.TestCase):
             w.set_timetable(_evening())
             w.set_theme("light")
             w.time_page.apply_fonts(720, 1.0)
-            for lbl in w.time_page._logo_lbls:
+            for lbl in w.time_page.logo_lbls:
                 self.assertFalse(lbl.isVisibleTo(w.time_page))
 
     def test_the_mark_leaves_the_rows_room(self):
@@ -650,10 +650,10 @@ class PresenterPageTest(unittest.TestCase):
         w.set_timetable(Timetable(title="Ablauf", entries=[
             Entry(f"{18 + i}:00", f"Punkt {i}", "mit Notiz") for i in range(6)]))
         w.time_page.apply_fonts(720, 1.0)
-        plain = w.time_page._rows[0][2].font().pixelSize()
+        plain = w.time_page.rows[0][2].font().pixelSize()
         w.set_theme("light")
         w.time_page.apply_fonts(720, 1.0)
-        crowned = w.time_page._rows[0][2].font().pixelSize()
+        crowned = w.time_page.rows[0][2].font().pixelSize()
         self.assertLess(crowned, plain)
 
     def test_the_running_order_gets_the_foot_to_itself(self):
@@ -666,16 +666,16 @@ class PresenterPageTest(unittest.TestCase):
         w.set_controls_shown(True)
         self.assertTrue(w.ctl_box.isVisibleTo(w))
 
-        w.show_timetable(True, fade=False)
+        w._show_timetable(True, fade=False)
         self.assertFalse(w.ctl_box.isVisibleTo(w))
-        w.show_timetable(False, fade=False)
+        w._show_timetable(False, fade=False)
         self.assertTrue(w.ctl_box.isVisibleTo(w))
 
         # Switched off while the programme is up, it stays off on the way back.
-        w.show_timetable(True, fade=False)
+        w._show_timetable(True, fade=False)
         w.set_controls_shown(False)
         self.assertFalse(w.ctl_box.isVisibleTo(w))
-        w.show_timetable(False, fade=False)
+        w._show_timetable(False, fade=False)
         self.assertFalse(w.ctl_box.isVisibleTo(w))
 
     def test_the_button_lights_for_the_page_it_is_moving_to(self):
@@ -690,20 +690,20 @@ class PresenterPageTest(unittest.TestCase):
         w.show()
         self.addCleanup(w.hide)
 
-        w.show_timetable(True)                    # …with the fade
-        self.assertFalse(w.timetable_shown())     # not there yet
+        w._show_timetable(True)                    # …with the fade
+        self.assertFalse(w._timetable_shown())     # not there yet
         self.assertTrue(w._timetable_wanted())    # but on its way
         t = theme_for(DEFAULT_KEY)
-        px = w._btn_px
+        px = w.btn_px
         lit = icon_pixmap("calendar", px, t.up).toImage()
         self.assertEqual(w.time_btn.icon().pixmap(px, px).toImage(), lit)
 
         w._fade_in()                              # the fade lands
-        self.assertTrue(w.timetable_shown())
+        self.assertTrue(w._timetable_shown())
         self.assertTrue(w._timetable_wanted())
 
-        w.show_timetable(False)                   # …and away again
-        self.assertTrue(w.timetable_shown())      # still standing on it
+        w._show_timetable(False)                   # …and away again
+        self.assertTrue(w._timetable_shown())      # still standing on it
         self.assertFalse(w._timetable_wanted())   # but already leaving
         w._paint_buttons()
         dim = icon_pixmap("calendar", px, t.sub).toImage()
@@ -723,9 +723,28 @@ class PresenterPageTest(unittest.TestCase):
         self.assertTrue(w._timetable_wanted())
         w._toggle_timetable()                     # changed their mind
         self.assertFalse(w._timetable_wanted())
-        self.assertEqual(w._anim.endValue(), 1.0, "fading back in")
+        self.assertEqual(w.anim.endValue(), 1.0, "fading back in")
         w._fade_in()                              # a late end of the fade-out
-        self.assertFalse(w.timetable_shown(), "no swap after all")
+        self.assertFalse(w._timetable_shown(), "no swap after all")
+
+    def test_fades_leave_no_animation_behind(self):
+        """Each fade made a QPropertyAnimation owned by the presenter and none
+        was ever deleted: the page rotation added one every few seconds."""
+        w = _presenter()
+        self.addCleanup(reap_widget, w)
+        w.set_timetable(_evening())
+        w.show()
+        self.addCleanup(w.hide)
+
+        for _ in range(4):
+            w._toggle_timetable()                       # fading out
+            w._toggle_timetable()                       # turned back mid-fade
+            w._toggle_timetable()                       # and out again
+            w.anim.setCurrentTime(w.anim.duration())    # lands: the fade-in starts
+            w.anim.setCurrentTime(w.anim.duration())    # the fade-in lands
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        self.assertIsNone(w.anim)
+        self.assertEqual(w.findChildren(QPropertyAnimation), [])
 
     def test_clearing_the_programme_mid_fade_turns_back_to_the_music(self):
         """Review 4.D: cleared during the fade towards it, the screen was not
@@ -737,11 +756,11 @@ class PresenterPageTest(unittest.TestCase):
         w.show()
         self.addCleanup(w.hide)
 
-        w.show_timetable(True)                    # …fading out the music page
+        w._show_timetable(True)                    # …fading out the music page
         w.set_timetable(None)
         self.assertFalse(w._timetable_wanted())
         w._fade_in()                              # a late end of the fade-out
-        self.assertFalse(w.timetable_shown())
+        self.assertFalse(w._timetable_shown())
 
     def test_the_t_key_toggles(self):
         from PySide6.QtCore import Qt
@@ -752,10 +771,10 @@ class PresenterPageTest(unittest.TestCase):
         w.set_timetable(_evening())
         w.keyPressEvent(QKeyEvent(QKeyEvent.Type.KeyPress, Qt.Key.Key_T,
                                   Qt.KeyboardModifier.NoModifier, "t"))
-        self.assertTrue(w.timetable_shown())
+        self.assertTrue(w._timetable_shown())
         w.keyPressEvent(QKeyEvent(QKeyEvent.Type.KeyPress, Qt.Key.Key_T,
                                   Qt.KeyboardModifier.NoModifier, "t"))
-        self.assertFalse(w.timetable_shown())
+        self.assertFalse(w._timetable_shown())
 
 
 if __name__ == "__main__":
@@ -936,20 +955,34 @@ class NestedPointTest(unittest.TestCase):
             with self.subTest(until=until):
                 self.assertIsNone(Entry("19:30", "Tanz", until=until).length())
 
+    def test_hours_count_as_hours(self):
+        """Review 2026-11-29: only the digits were read, so "2h" ran for two
+        minutes and "1h30" for 130."""
+        for until, want in (("2h", 120), ("1h30", 90), ("1 h 30 min", 90),
+                            ("2 Std", 120), ("45 min", 45)):
+            with self.subTest(until=until):
+                self.assertEqual(Entry("19:30", "Tanz", until=until).length(), want)
+
+    def test_other_text_with_a_number_is_no_length(self):
+        """"ca 23 Uhr" is an end the clock cannot read, not 23 minutes."""
+        for until in ("ca 23 Uhr", "bis 23", "3 Tänze"):
+            with self.subTest(until=until):
+                self.assertIsNone(Entry("19:30", "Tanz", until=until).length())
+
     def test_the_point_inside_takes_the_accent_while_it_runs(self):
         t = self._party()
-        self.assertEqual(t.current_index(_at(19, 10)), 0)   # party only
-        self.assertEqual(t.current_index(_at(19, 30)), 1)   # on the minute
-        self.assertEqual(t.current_index(_at(19, 45)), 1)
+        self.assertEqual(t.state(_at(19, 10))[0], 0)   # party only
+        self.assertEqual(t.state(_at(19, 30))[0], 1)   # on the minute
+        self.assertEqual(t.state(_at(19, 45))[0], 1)
 
     def test_the_point_inside_hands_the_accent_back_when_it_is_over(self):
         """The whole reason for the column: at 19:50 the dance is done and the
         party it stands in is what the hall is looking at again."""
         t = self._party()
-        self.assertEqual(t.current_index(_at(19, 50)), 0)
-        self.assertEqual(t.current_index(_at(22, 0)), 0)
-        self.assertEqual(t.current_index(_at(23, 15)), 2)   # the snack
-        self.assertEqual(t.current_index(_at(23, 45)), 0)   # …and back again
+        self.assertEqual(t.state(_at(19, 50))[0], 0)
+        self.assertEqual(t.state(_at(22, 0))[0], 0)
+        self.assertEqual(t.state(_at(23, 15))[0], 2)   # the snack
+        self.assertEqual(t.state(_at(23, 45))[0], 0)   # …and back again
 
     def test_a_point_that_is_over_is_drawn_spent(self):
         """Not "still to come" because it stands below the line that has the
@@ -965,14 +998,14 @@ class NestedPointTest(unittest.TestCase):
     def test_an_end_past_midnight_belongs_to_the_same_evening(self):
         """"19:00 bis 01:00" runs six hours, not back eighteen."""
         t = self._party()
-        self.assertEqual(t.current_index(_at(0, 30)), 0)
-        self.assertEqual(t.current_index(_at(1, 30)), -1)
+        self.assertEqual(t.state(_at(0, 30))[0], 0)
+        self.assertEqual(t.state(_at(1, 30))[0], -1)
 
     def test_a_programme_without_ends_reads_as_it_always_did(self):
         """The column is optional; leaving it empty is the old behaviour."""
         t = _evening()
-        self.assertEqual(t.current_index(_at(19, 15)), 1)
-        self.assertEqual(t.current_index(_at(23, 59)), 2)
+        self.assertEqual(t.state(_at(19, 15))[0], 1)
+        self.assertEqual(t.state(_at(23, 59))[0], 2)
         cur, spent = t.state(_at(19, 15))
         self.assertEqual((cur, spent), (1, {0}))
 
@@ -986,7 +1019,7 @@ class NestedPointTest(unittest.TestCase):
         back = Timetable.from_dict(
             {"entries": [{"time": "19:00", "what": "Party"}]})
         self.assertEqual(back.entries[0].until, "")
-        self.assertEqual(back.current_index(_at(22, 0)), 0)
+        self.assertEqual(back.state(_at(22, 0))[0], 0)
 
 
 class UntilColumnTest(unittest.TestCase):
@@ -1024,6 +1057,6 @@ class UntilColumnTest(unittest.TestCase):
         snack = [e for e in t.entries if e.what == "Mitternachtssnack"][0]
         self.assertEqual(frei.until, "01:00")
         self.assertEqual(snack.until, "23:30")
-        self.assertEqual(t.entries.index(frei), t.current_index(_at(22, 0)))
-        self.assertEqual(t.entries.index(snack), t.current_index(_at(23, 10)))
-        self.assertEqual(t.entries.index(frei), t.current_index(_at(23, 40)))
+        self.assertEqual(t.entries.index(frei), t.state(_at(22, 0))[0])
+        self.assertEqual(t.entries.index(snack), t.state(_at(23, 10))[0])
+        self.assertEqual(t.entries.index(frei), t.state(_at(23, 40))[0])

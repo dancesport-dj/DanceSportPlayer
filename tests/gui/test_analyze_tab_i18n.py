@@ -88,12 +88,12 @@ class AnalyzeButtonTest(_Analyze):
     """Both captions of 🔬 Analyze audio — the count decides which."""
 
     def test_with_files_left_to_do(self):
-        said = self.dlg("de", n_unanalyzed=7)._analyze_btn.text()
+        said = self.dlg("de", n_unanalyzed=7).analyze_btn.text()
         self.assertEqual("🔬  Audio analysieren (Timbre) — 7 Dateien offen",
                          said)
 
     def test_with_everything_cached(self):
-        said = self.dlg("de")._analyze_btn.text()
+        said = self.dlg("de").analyze_btn.text()
         self.assertEqual("🔬  Audio neu analysieren (Timbre)  "
                          "✓ alles im Cache", said)
 
@@ -116,14 +116,14 @@ class NotInstalledTest(_Analyze):
     """A model that is not there says so — glued on, in both places."""
 
     def test_the_mert_combo_entry(self):
-        combo = self.dlg("de")._embed_combo
+        combo = self.dlg("de").embed_combo
         said = [combo.itemText(i) for i in range(combo.count())]
         self.assertIn("🧠  MERT-Index „klingt ähnlich“  – nicht installiert",
                       said, said)
 
     def test_the_demucs_button(self):
         self.assertEqual("🎙️  Gesang analysieren (Demucs)…  – nicht installiert",
-                         self.dlg("de")._vocals_btn.text())
+                         self.dlg("de").vocals_btn.text())
 
 
 class PlaySetBlurbTest(_Analyze):
@@ -146,7 +146,7 @@ class HissTooltipTest(_Analyze):
     def test_the_tooltip(self):
         dlg = self.dlg("de")
         tip = next(w.toolTip() for w in dlg.findChildren(QCheckBox)
-                   if w is dlg._release_audio_chk)
+                   if w is dlg.release_audio_chk)
         self.assertIn("Eine Onboard-Soundkarte hebt die Stummschaltung", tip,
                       tip)
         self.assertIn("nach 5 s Stille", tip, tip)
@@ -159,9 +159,9 @@ class EnglishIsUnchangedTest(_Analyze):
     def test_the_captions_read_the_way_they_did(self):
         dlg = self.dlg("en", n_unanalyzed=7)
         self.assertEqual("🔬  Analyze audio (timbre) — 7 files to do",
-                         dlg._analyze_btn.text())
+                         dlg.analyze_btn.text())
         self.assertEqual("🎙️  Analyze vocals (Demucs)…  – not installed",
-                         dlg._vocals_btn.text())
+                         dlg.vocals_btn.text())
         self.assertIn("⚡ Light — librosa/ffmpeg, works in every install "
                       "(lite build)", self.titles(dlg))
         self.assertIn("🎚️  librosa indexed:  —", self.labels(dlg))

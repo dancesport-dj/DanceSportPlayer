@@ -41,7 +41,7 @@ class _FadeInDesk(_Desk):
 
     def __init__(self, clock, **kw):
         super().__init__(clock, **kw)
-        self._player = _GrainyMedia(clock, kw.get("start_secs", 0.0))
+        self.player = _GrainyMedia(clock, kw.get("start_secs", 0.0))
         self._playback.fade_in_from = 0.0
         self._playback.fade_in_secs = FADE_IN
         self._mix.fade_in = 0.0
@@ -90,7 +90,7 @@ class FadeInStepTest(unittest.TestCase):
             clock = _Clock()
             with mock.patch("time.monotonic", clock):
                 desk = self.desk(clock, start_secs=0.0)
-                desk._ramp_timer.start()
+                desk.ramp_timer.start()
                 _run(desk, clock, phase, 0.5)
             loud = [lv for lv in desk.ins if lv > 0.0001]
             self.assertTrue(loud, phase)
@@ -104,7 +104,7 @@ class FadeInStepTest(unittest.TestCase):
             _run(desk, clock, 5, 4.0)
         self.assertIsNone(desk._playback.fade_in_from)
         self.assertEqual(desk._mix.fade_in, 1.0)
-        self.assertFalse(desk._ramp_timer.running)
+        self.assertFalse(desk.ramp_timer.running)
 
     def test_a_pause_holds_the_level_between_ticks(self):
         clock = _Clock()
@@ -112,18 +112,18 @@ class FadeInStepTest(unittest.TestCase):
             desk = self.desk(clock, start_secs=1.0)
             desk._on_play_tick()
             held = desk._mix.fade_in
-            desk._player.playbackState = lambda: QMediaPlayer.PlaybackState.PausedState
+            desk.player.playbackState = lambda: QMediaPlayer.PlaybackState.PausedState
             clock.now += 0.15
             desk._step_volume_ramp()
         self.assertEqual(desk._mix.fade_in, held)
-        self.assertFalse(desk._ramp_timer.running)
+        self.assertFalse(desk.ramp_timer.running)
 
     def test_a_crossfade_owns_the_level(self):
         clock = _Clock()
         with mock.patch("time.monotonic", clock):
             desk = self.desk(clock, start_secs=1.0)
             desk._mix.fade_in = 0.4
-            desk._between.xfade.state = "fading"
+            desk._between.xfade.fading = True
             clock.now += 0.15
             desk._step_volume_ramp()
         self.assertEqual(desk._mix.fade_in, 0.4)
@@ -133,7 +133,7 @@ class FadeInStepTest(unittest.TestCase):
         clock = _Clock()
         with mock.patch("time.monotonic", clock):
             desk = self.desk(clock, start_secs=1.0)
-            desk._player.position = lambda: 1000
+            desk.player.position = lambda: 1000
             desk._on_play_tick()
             for _ in range(40):          # one second, the position standing still
                 clock.now += 0.025
@@ -155,11 +155,11 @@ class PlayStartTest(unittest.TestCase):
                 self._deckset = mock.Mock(all_tables=())
                 self._playback = PlaybackState()
                 self._playback.fade_in_from = fade_in_from
-                self._level_owed = False
+                self.level_owed = False
                 self._refresh_loudness_gain = lambda: None
                 self._fade_timer = mock.Mock(isActive=lambda: True)
-                self._ramp_timer = _Timer()
-                self._cued = False
+                self.ramp_timer = _Timer()
+                self.cued = False
 
             def _is_playing_mode(self):
                 return False
@@ -170,13 +170,13 @@ class PlayStartTest(unittest.TestCase):
         win = self._win(0.0)
         with mock.patch("player.window.main_player.log_song_action"):
             win._on_playback_state(QMediaPlayer.PlaybackState.PlayingState)
-        self.assertTrue(win._ramp_timer.running)
+        self.assertTrue(win.ramp_timer.running)
 
     def test_no_fade_in_no_steps(self):
         win = self._win(None)
         with mock.patch("player.window.main_player.log_song_action"):
             win._on_playback_state(QMediaPlayer.PlaybackState.PlayingState)
-        self.assertFalse(win._ramp_timer.running)
+        self.assertFalse(win.ramp_timer.running)
 
 
 if __name__ == "__main__":

@@ -21,12 +21,13 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_deck_path_ref_"))
 
-from dancesport_planner import MusicEntry, MusicLibrary
+from planner.models import MusicEntry
+from planner.music.library import MusicLibrary
 from tests.qt_test_support import reap_widget, stub_window_startup
 
-_TMP = Path(tempfile.mkdtemp(prefix="dp_deck_path_ref_files_"))
-_C = _TMP / "C" / "my music" / "tanzcds"      # the Referenzpfad
-_F = _TMP / "F" / "my music" / "tanzcds"      # the second copy
+TMP = Path(tempfile.mkdtemp(prefix="dp_deck_path_ref_files_"))
+C = TMP / "C" / "my music" / "tanzcds"      # the Referenzpfad
+F = TMP / "F" / "my music" / "tanzcds"      # the second copy
 
 
 def _file(root: Path, rel: str) -> Path:
@@ -56,22 +57,22 @@ class DeckPathReferenceTest(unittest.TestCase):
 
     def setUp(self):
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()
+        self.win.loading_dlg.accept()
         self.addCleanup(reap_widget, self.win)
-        self.win._settings["reference_path"] = str(_C)
-        self.on_c = _file(_C, r"lateincd\c1.mp3")
-        _file(_C, r"lateincd\both.mp3")
-        self.on_f = _file(_F, r"lateincd\both.mp3")
-        self.only_f = _file(_F, r"lateincd\Only On F.mp3")
-        self.win._library.lib = MusicLibrary()
-        self.win._library.lib.entries = [_entry(self.on_c)]
+        self.win._settings["reference_path"] = str(C)
+        self.on_c = _file(C, r"lateincd\c1.mp3")
+        _file(C, r"lateincd\both.mp3")
+        self.on_f = _file(F, r"lateincd\both.mp3")
+        self.only_f = _file(F, r"lateincd\Only On F.mp3")
+        self.win.library.lib = MusicLibrary()
+        self.win.library.lib.entries = [_entry(self.on_c)]
         self.table = self.win._deckset.tableA
 
     def load(self, *paths: Path):
         self.table.load_player_list([_entry(p) for p in paths], "Party", play_cb=None)
 
     def deck_paths(self) -> list[Path]:
-        return [Path(m.entry.path) for _r, m in self.table._row_meta.numbered()]
+        return [Path(m.entry.path) for _r, m in self.table.row_meta.numbered()]
 
     def test_tracks_off_the_referenzpfad_are_warned_about(self):
         self.load(self.on_c, self.on_f, self.only_f)
@@ -105,19 +106,19 @@ class DeckPathReferenceTest(unittest.TestCase):
         self.load(self.on_c, self.on_f, self.only_f)
         self.assertEqual(self.win._swap_decks_to_reference(), 1)
         self.assertEqual(self.deck_paths(),
-                         [self.on_c, _C / "lateincd" / "both.mp3", self.only_f])
-        swapped = self.table._row_meta.numbered()[1][1].entry
+                         [self.on_c, C / "lateincd" / "both.mp3", self.only_f])
+        swapped = self.table.row_meta.numbered()[1][1].entry
         self.assertEqual((swapped.title, swapped.dance), ("both", "CC"))
 
     def test_the_swap_keeps_the_playing_title_playing(self):
         """Only the path changes: the song on the floor is the same one."""
         self.load(self.on_c, self.on_f, self.only_f)
         calls = []
-        self.table._play_cb = calls.append
-        row = self.table._row_meta.numbered()[1][0]
-        self.table._current_play_row = row
+        self.table.play_cb = calls.append
+        row = self.table.row_meta.numbered()[1][0]
+        self.table.current_play_row = row
         self.win._swap_decks_to_reference()
-        self.assertEqual(self.table._current_play_row, row)
+        self.assertEqual(self.table.current_play_row, row)
         self.assertEqual(calls, [])
 
     def test_after_the_swap_only_the_title_without_a_copy_is_named(self):
@@ -146,7 +147,7 @@ class DeckPathReferenceTest(unittest.TestCase):
             self.win._fix_deck_paths()
         self.assertTrue(seen["enabled_before"])
         self.assertEqual(self.deck_paths(),
-                         [self.on_c, _C / "lateincd" / "both.mp3", self.only_f])
+                         [self.on_c, C / "lateincd" / "both.mp3", self.only_f])
         self.assertFalse(seen["enabled_after"])
 
     # ── the wishlists are playlists too ────────────────────────────────────────
@@ -167,10 +168,10 @@ class DeckPathReferenceTest(unittest.TestCase):
         self.load_wish(self.on_c, self.on_f, self.only_f)
         self.assertEqual(self.win._swap_decks_to_reference(), 1)
         self.assertEqual(self.wish_paths(),
-                         [self.on_c, _C / "lateincd" / "both.mp3", self.only_f])
+                         [self.on_c, C / "lateincd" / "both.mp3", self.only_f])
 
     def test_a_broken_wishlist_track_is_relocated(self):
-        gone = _TMP / "gone" / "my music" / "tanzcds" / "lateincd" / "c1.mp3"
+        gone = TMP / "gone" / "my music" / "tanzcds" / "lateincd" / "c1.mp3"
         self.load_wish(gone)
         self.win._run_deck_path_fix()
         self.assertEqual(self.wish_paths(), [self.on_c])
@@ -178,22 +179,22 @@ class DeckPathReferenceTest(unittest.TestCase):
     def test_a_name_shared_by_several_files_is_not_guessed(self):
         # Two library files carry the broken track's name, neither for its dance:
         # the first of them was swapped in, often the wrong song.
-        one = _file(_TMP / "X" / "a", "dup.mp3")
-        two = _file(_TMP / "Y" / "b", "dup.mp3")
-        self.win._library.lib.entries = [_entry(self.on_c), _entry(one, "SW"),
+        one = _file(TMP / "X" / "a", "dup.mp3")
+        two = _file(TMP / "Y" / "b", "dup.mp3")
+        self.win.library.lib.entries = [_entry(self.on_c), _entry(one, "SW"),
                                          _entry(two, "SW")]
-        gone = _TMP / "gone" / "lateincd" / "dup.mp3"
+        gone = TMP / "gone" / "lateincd" / "dup.mp3"
         self.load(gone)
         text = self.win._run_deck_path_fix()
         self.assertEqual(self.deck_paths(), [gone])
         self.assertIn("still unresolved", text)
 
     def test_the_one_file_for_the_same_dance_is_taken(self):
-        one = _file(_TMP / "X" / "c", "pair.mp3")
-        two = _file(_TMP / "Y" / "d", "pair.mp3")
-        self.win._library.lib.entries = [_entry(self.on_c), _entry(one, "SW"),
+        one = _file(TMP / "X" / "c", "pair.mp3")
+        two = _file(TMP / "Y" / "d", "pair.mp3")
+        self.win.library.lib.entries = [_entry(self.on_c), _entry(one, "SW"),
                                          _entry(two, "CC")]
-        self.load(_TMP / "gone" / "lateincd" / "pair.mp3")
+        self.load(TMP / "gone" / "lateincd" / "pair.mp3")
         self.win._run_deck_path_fix()
         self.assertEqual(self.deck_paths(), [two])
 
@@ -212,6 +213,37 @@ class DeckPathReferenceTest(unittest.TestCase):
         with mock.patch.object(main_paths.QDialog, "exec", _exec):
             self.win._fix_deck_paths()
         self.assertFalse(seen["enabled"])
+
+    def test_switching_tabs_checks_no_file_on_disk_again(self):
+        """Every tab switch looked at each deck track on disk again and re-ran
+        the dropped playlists' check: a sleeping NAS froze each click."""
+        from PySide6.QtWidgets import QPushButton, QTabWidget
+
+        from gui.dialogs.drop_check import FileDropCheckPanel
+        from gui.window import main_paths
+        self.load(self.on_c, self.on_f, self.only_f)
+        rows = mock.Mock(wraps=self.win._deck_reference_rows)
+        seen = {}
+
+        def _exec(dlg):
+            tabs = dlg.findChild(QTabWidget)
+            reruns = []
+            dlg.findChild(FileDropCheckPanel).checkStarted.connect(lambda: reruns.append(1))
+            before = rows.call_count
+            tabs.setCurrentIndex(1)
+            tabs.setCurrentIndex(0)
+            seen["disk_checks"] = rows.call_count - before
+            seen["reruns"] = len(reruns)
+            btn = next(b for b in dlg.findChildren(QPushButton) if "Fix" in b.text())
+            seen["enabled_back_on_deck_tab"] = btn.isEnabled()
+            return 0
+
+        with mock.patch.object(self.win, "_deck_reference_rows", rows), \
+                mock.patch.object(main_paths.QDialog, "exec", _exec):
+            self.win._fix_deck_paths()
+        self.assertEqual(seen["disk_checks"], 0)
+        self.assertEqual(seen["reruns"], 0)
+        self.assertTrue(seen["enabled_back_on_deck_tab"])
 
 
 if __name__ == "__main__":

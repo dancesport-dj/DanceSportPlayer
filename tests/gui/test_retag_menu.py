@@ -21,15 +21,13 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_retag_menu_"))
 
-from dancesport_planner import (
-    MusicEntry,
-    MusicLibrary,
-    PlaylistSuggester,
-    RoundConfig,
-)
-from gui.table.playlist_table import _COL_BPM, _COL_TITLE
+from gui.table.table_load import HeatGrid
 from gui.window.main_tags import tag_change_summary
-from planner.music.db import AudioCache
+from planner.generate.suggester import PlaylistSuggester
+from planner.models import MusicEntry, RoundConfig
+from planner.music.audio_cache import AudioCache
+from planner.music.library import MusicLibrary
+from shared.columns import COL_BPM, COL_TITLE
 from tests.db_support import use_scratch_db
 from tests.qt_test_support import reap_widget, stub_window_startup
 
@@ -39,19 +37,22 @@ class _StubScan:
     MusicLibrary._get_scan_cache compares against, so this survives the call."""
 
     def __init__(self, cache):
-        self._cache = cache
-        self._store: dict[str, dict] = {}
+        self.cache = cache
+        self.store: dict[str, dict] = {}
         self.forgotten: list[Path] = []
 
     def get(self, path):
-        return self._store.get(str(path))
+        return self.store.get(str(path))
 
-    def put(self, path, data):
-        self._store[str(path)] = dict(data)
+    def is_outdated(self, path):
+        return False
+
+    def put(self, path, data, raw=None):
+        self.store[str(path)] = dict(data)
 
     def forget(self, path):
         self.forgotten.append(path)
-        return self._store.pop(str(path), None) is not None
+        return self.store.pop(str(path), None) is not None
 
     def save(self):
         pass
@@ -59,13 +60,13 @@ class _StubScan:
 
 # Real files: the re-read refuses a path that is gone (and a missing file paints
 # the row red, which would hide what is under test).
-_MUSIC = Path(tempfile.mkdtemp(prefix="dp_retag_music_"))
+MUSIC = Path(tempfile.mkdtemp(prefix="dp_retag_music_"))
 
 
 def _entry(name: str, dance: str, bpm: int | None) -> MusicEntry:
     """An entry whose STORED metadata disagrees with its filename — the state a
     file left in after someone else edited its tags."""
-    path = _MUSIC / f"{name}.mp3"
+    path = MUSIC / f"{name}.mp3"
     path.touch()
     return MusicEntry(path=path, title="stale title", dance=dance, bpm=bpm,
                       popularity=3)
@@ -78,10 +79,10 @@ class RetagTest(unittest.TestCase):
         from PySide6.QtCore import QSettings
         from PySide6.QtWidgets import QApplication
 
-        cls._settings_dir = tempfile.mkdtemp(prefix="dp_retag_qs_")
+        cls.settings_dir = tempfile.mkdtemp(prefix="dp_retag_qs_")
         QSettings.setDefaultFormat(QSettings.Format.IniFormat)
         QSettings.setPath(QSettings.Format.IniFormat,
-                          QSettings.Scope.UserScope, cls._settings_dir)
+                          QSettings.Scope.UserScope, cls.settings_dir)
         cls.app = QApplication.instance() or QApplication([])
 
         cls.gui = stub_window_startup(cls)
@@ -92,7 +93,7 @@ class RetagTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, tmp, True)
         use_scratch_db(self, tmp / "scratch.db")
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()   # closeEvent blocks a plain close()
+        self.win.loading_dlg.accept()   # closeEvent blocks a plain close()
         self.addCleanup(reap_widget, self.win)
 
         # The filename says Cha-Cha at takt 30; the entry still says Slowfox 29.
@@ -100,10 +101,10 @@ class RetagTest(unittest.TestCase):
         self.rum = _entry("Rum One (RB 25)", "RB", 25)
         lib = MusicLibrary()
         lib.entries.extend([self.cha, self.rum])
-        self.win._library.lib = lib
-        self.win._library.cache = AudioCache()
-        self.scan = _StubScan(self.win._library.cache)
-        lib._scan_cache = self.scan
+        self.win.library.lib = lib
+        self.win.library.cache = AudioCache()
+        self.scan = _StubScan(self.win.library.cache)
+        lib.scan_cache = self.scan
 
         self.table = self.win._deckset.tableB
         self.table.load(
@@ -114,11 +115,11 @@ class RetagTest(unittest.TestCase):
             play_cb=self.win._play_or_stop,
             suggester=PlaylistSuggester(lib),
             use_timbre=False, style="Latin",
-            dynamic=True, capacity=[1],
+            grid=HeatGrid(dynamic=True, capacity=[1]),
         )
 
     def _row_of(self, entry) -> int:
-        for r, m in enumerate(self.table._row_meta):
+        for r, m in enumerate(self.table.row_meta):
             if m and m.entry is entry:
                 return r
         self.fail(f"no row for {entry.title}")
@@ -130,25 +131,25 @@ class RetagTest(unittest.TestCase):
 
     def test_the_deck_row_shows_the_new_tags(self):
         """The whole point: no restart, no rescan — the row itself changes."""
-        self.assertIn("29", self._cell(self.cha, _COL_BPM))
-        self.assertEqual(self._cell(self.cha, _COL_TITLE), "stale title")
+        self.assertIn("29", self._cell(self.cha, COL_BPM))
+        self.assertEqual(self._cell(self.cha, COL_TITLE), "stale title")
         self.win._rescan_entry_tags(self.cha)
-        self.assertIn("30", self._cell(self.cha, _COL_BPM))
-        self.assertIn("Cha One", self._cell(self.cha, _COL_TITLE))
+        self.assertIn("30", self._cell(self.cha, COL_BPM))
+        self.assertIn("Cha One", self._cell(self.cha, COL_TITLE))
 
     def test_the_bpm_cell_names_where_the_tempo_came_from(self):
         row = self._row_of(self.cha)
         # The stale 29 matches nothing the file says — no source is claimed.
-        self.assertEqual(self.table.item(row, _COL_BPM).toolTip(), "")
+        self.assertEqual(self.table.item(row, COL_BPM).toolTip(), "")
         self.win._rescan_entry_tags(self.cha)
         row = self._row_of(self.cha)
-        self.assertEqual(self.table.item(row, _COL_BPM).toolTip(),
+        self.assertEqual(self.table.item(row, COL_BPM).toolTip(),
                          "Tempo from the file name")
 
     def test_the_other_rows_are_left_alone(self):
-        before = self._cell(self.rum, _COL_TITLE)
+        before = self._cell(self.rum, COL_TITLE)
         self.win._rescan_entry_tags(self.cha)
-        self.assertEqual(self._cell(self.rum, _COL_TITLE), before)
+        self.assertEqual(self._cell(self.rum, COL_TITLE), before)
 
     def test_what_changed_is_reported(self):
         changed = self.win._rescan_entry_tags(self.cha)
@@ -161,7 +162,7 @@ class RetagTest(unittest.TestCase):
         self.assertEqual(self.scan.forgotten, [Path(self.cha.path)])
 
     def test_a_file_that_is_gone_changes_nothing(self):
-        ghost = MusicEntry(path=_MUSIC / "not here.mp3", title="ghost",
+        ghost = MusicEntry(path=MUSIC / "not here.mp3", title="ghost",
                            dance="SF", bpm=29)
         self.assertEqual(self.win._rescan_entry_tags(ghost), {})
         self.assertEqual(self.scan.forgotten, [])
@@ -173,13 +174,13 @@ class RetagTest(unittest.TestCase):
     # ----- the library pane ---------------------------------------------------
 
     def test_the_library_pane_re_reads_the_row_it_was_clicked_on(self):
-        browser = self.win._lib_browser
-        browser.set_entries(self.win._library.lib.entries)
+        browser = self.win.lib_browser
+        browser.set_entries(self.win.library.lib.entries)
         browser._rescan_tags(Path(self.cha.path))
         self.assertEqual((self.cha.dance, self.cha.bpm), ("CC", 30))
 
     def test_the_library_pane_ignores_a_path_it_does_not_hold(self):
-        browser = self.win._lib_browser
+        browser = self.win.lib_browser
         browser.set_entries([self.rum])
         browser._rescan_tags(Path(self.cha.path))
         self.assertEqual(self.cha.dance, "SF")

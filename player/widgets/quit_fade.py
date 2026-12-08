@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QDialog, QLabel, QProgressBar, QVBoxLayout
 
 from planner import i18n
 
-_TICK_MS = 50
+TICK_MS = 50
 
 
 class QuitFadeDialog(QDialog):
@@ -23,18 +23,18 @@ class QuitFadeDialog(QDialog):
         lay = QVBoxLayout(self)
         lay.addWidget(QLabel(i18n.t(
             "🔉 Fading out the music…\nThe app closes in a moment.")))
-        self._bar = QProgressBar()
-        self._bar.setRange(0, max(1, ms))
-        self._bar.setValue(0)
-        self._bar.setTextVisible(False)
-        lay.addWidget(self._bar)
-        self._start = time.monotonic()
-        self._timer = QTimer(self)
-        self._timer.setInterval(_TICK_MS)
-        self._timer.timeout.connect(
-            lambda: self.tick(round((time.monotonic() - self._start) * 1000)))
-        self._timer.start()
+        self.bar = QProgressBar()
+        self.bar.setRange(0, max(1, ms))
+        self.bar.setValue(0)
+        self.bar.setTextVisible(False)
+        lay.addWidget(self.bar)
+        self.start = time.monotonic()
+        self.timer = QTimer(self)
+        self.timer.setInterval(TICK_MS)
+        self.timer.timeout.connect(
+            lambda: self.tick(round((time.monotonic() - self.start) * 1000)))
+        self.timer.start()
         self.show()
 
     def tick(self, elapsed_ms: int):
-        self._bar.setValue(min(self._bar.maximum(), elapsed_ms))
+        self.bar.setValue(min(self.bar.maximum(), elapsed_ms))

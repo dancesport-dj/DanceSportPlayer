@@ -5,6 +5,33 @@ No Qt. The ▶ player applies these values and ⚙ Settings edits them, so they
 live below both: gui/ never imports player/ (tests/app/test_layering.py).
 """
 import contextlib
+from collections.abc import Mapping
+from dataclasses import dataclass
+
+from planner.dances import TOURNAMENT_ORDER
+from planner.models import RoundName, round_name_kind
+
+
+@dataclass(frozen=True)
+class PlaySet:
+    """The values the ▶ play panel takes in one go (`apply_play_set`).
+
+    Only the first three are always there. The others are None in a list
+    stored before they joined the set, and None leaves that control alone.
+    Built as `PlaySet(**values)`, so a misspelled key fails right there.
+    """
+    secs: int
+    advance: bool
+    pause_off: bool
+    loudness: bool | None = None
+    announce: bool | None = None
+    fade: float | None = None
+    dblclick: bool | None = None
+    xfade: float | None = None
+    xfade_on: bool | None = None
+    xfade_curve: str | None = None
+    fade_inside: bool | None = None
+    pause_secs: int | None = None
 
 # 🎉 What a party needs, as opposed to a tournament heat: every title to its
 # own end, one after the other, with nothing in between — and all of them at
@@ -17,7 +44,7 @@ import contextlib
 # `fade_inside`: the fade-out ends AT the play length (1:45 is silent at 1:45);
 # off, the title plays its full length and fades after it.
 PARTY_SET = {"secs": 0, "fade": 3.0, "fade_inside": True, "advance": True,
-              "pause_off": True,
+              "pause_off": True, "pause_secs": 3,
               "loudness": True, "announce": False, "dblclick": False,
               "xfade": 4.0, "xfade_on": False, "xfade_curve": "equal"}
 
@@ -46,14 +73,15 @@ TOURNAMENT_SET = {"secs": 105, "fade": 3, "fade_inside": False,
                    "xfade_on": False, "xfade_curve": "equal"}
 
 # 🏃 …and a training: the party's way of playing, but with a pause of 25 s
-# between the titles to talk, change and take position — the only set that
-# carries `pause_secs`, the pause's length.
+# between the titles to talk, change and take position. Both it and the
+# 🎉 party carry `pause_secs`, the pause's length (the party's is off, and
+# greyed in ⚙ Settings, until "No pause" is unticked); a heat has no pause.
 TRAINING_SET = dict(PARTY_SET, pause_off=False, pause_secs=25)
 PAUSE_MAX_SECS = 120   # the panel's own spin box
 
 # Every set is only a default: ⚙ Settings → 🎛 Playsets writes the user's own
 # values under these keys, one dict per set.
-_SET_KEYS = {"party": ("party_set", PARTY_SET),
+SET_KEYS = {"party": ("party_set", PARTY_SET),
              "tournament": ("tournament_set", TOURNAMENT_SET),
              "training": ("training_set", TRAINING_SET)}
 # …and the 🏆 set's per-dance lengths, see `dance_secs_of`. Shipped as Marcel
@@ -61,7 +89,7 @@ _SET_KEYS = {"party": ("party_set", PARTY_SET),
 # rest. The Paso Doble plays in full (0) — Marcel: "default tournent set for
 # paso is full"; the set's 1:45 would cut it before its music ends.
 DANCE_SECS_KEY = "tournament_dance_secs"
-_DANCE_SECS = {"LW": 90, "TG": 97, "WW": 90, "SF": 97, "QS": 90,
+DANCE_SECS = {"LW": 90, "TG": 97, "WW": 90, "SF": 97, "QS": 90,
                "SA": 97, "CC": 97, "RB": 97, "PD": 0, "JI": 90}
 # …and, on top of those, a dance's length in one kind of round — a final
 # Waltz at 2:00 where the Vorrunde ran 1:30. Marcel: equal per dance within
@@ -82,18 +110,17 @@ ROUND_PD_PICKS = (0, 1, 2)
 # different dance at whatever tempo it was recorded at. Kept out of the dicts
 # above because the toggle sits on the player card and not on the panel, so it
 # cannot ride along in `apply_play_set` — it IS stored in the same set, though.
-_SET_TSO = {"party": False, "tournament": True, "training": False}
+SET_TSO = {"party": False, "tournament": True, "training": False}
 
 # 🛋 Gemütlich: where a party would rather not dance the fast end of a dance.
 # Marcel: replace the TSO button in the party set with one that holds each
 # dance to a top tempo of its own (Jive T41 instead of T43; Quickstep and
 # Discofox too). Off in every set until switched on, like the TSO pitch, and
 # stored in the same set; the top tempo per dance is `gemuetlich_max_of`.
-_SET_GEMUETLICH = {"party": False, "tournament": False, "training": False}
+SET_GEMUETLICH = {"party": False, "tournament": False, "training": False}
 # Every dance the app knows, the tournament ten first (Marcel: "for all dances").
-GEMUETLICH_DANCES = ("LW", "TG", "WW", "SF", "QS", "SA", "CC", "RB", "PD",
-                     "JI", "SALSA", "DISCOFOX", "BACHATA", "WCS", "KIZOMBA",
-                     "FORRO", "TANGOARG", "BW", "LD")
+GEMUETLICH_DANCES = TOURNAMENT_ORDER + ("SALSA", "DISCOFOX", "BACHATA", "WCS", "KIZOMBA",
+                                        "FORRO", "TANGOARG", "BW", "LD")
 # Only the ones Marcel named; the rest have no limit until the settings give one.
 # Later: "default of QS T50 and WW T58, DF T30".
 GEMUETLICH_MAX = {"JI": 41.0, "QS": 50.0, "WW": 58.0, "DISCOFOX": 30.0}
@@ -102,24 +129,24 @@ GEMUETLICH_MAX = {"JI": 41.0, "QS": 50.0, "WW": 58.0, "DISCOFOX": 30.0}
 # playing: on in both, a stray click cuts the floor at a party as at a heat.
 # Kept out of the dicts above like the TSO pitch: Marcel wants no switch for it
 # on the panel, so `apply_play_set` has no place for it. Stored in the same set.
-_SET_ASK = {"party": True, "tournament": True, "training": True}
+SET_ASK = {"party": True, "tournament": True, "training": True}
 
-# 🐂 …and the Paso Doble of a heat: no stop at the highlight — Marcel: "it can
-# be buggy", and a heat stopped in the wrong bar is danced twice — after the
-# 2nd once switched on, and no 'Start after' wait, the chairman's call being
-# the wait. Kept out of `_TOURNAMENT_SET` like the TSO pitch, for the same
-# reason: `apply_play_set` has no place for them, the panel's 🐂 row owns
-# them. Stored in the same set.
-TOURNAMENT_PD = {"pd_stop": False, "pd_n": 2, "pd_delay": 0}
+# 🐂 …and the Paso Doble of a heat: a stop at the 2nd highlight (Marcel,
+# 2026-12-06: on by default; it was off while the detection was new — "it can
+# be buggy"; a round's own pick, `round_pd_n_of`, still comes first), and no
+# 'Start after' wait, the chairman's call being the wait. Kept out of
+# `_TOURNAMENT_SET` like the TSO pitch, for the same reason: `apply_play_set`
+# has no place for them, the panel's 🐂 row owns them. Stored in the same set.
+TOURNAMENT_PD = {"pd_stop": True, "pd_n": 2, "pd_delay": 0}
 # 🎉 …and the Paso Doble of a party: Marcel: "there we normally only want
 # playing paso till second highlight and wait 3 seconds before starting" —
 # the couples take their position. Later: "set start after default to 1s".
 PARTY_PD = {"pd_stop": True, "pd_n": 2, "pd_delay": 1}
 # 🏃 …and of a training: the music starts 2 s after the Paso Doble is called.
 TRAINING_PD = dict(PARTY_PD, pd_delay=2)
-_SET_PD = {"party": PARTY_PD, "tournament": TOURNAMENT_PD, "training": TRAINING_PD}
+SET_PD = {"party": PARTY_PD, "tournament": TOURNAMENT_PD, "training": TRAINING_PD}
 # The ranges of the panel's own spin boxes (player.widgets.play_mode_setup).
-_PD_RANGES = {"pd_n": (1, 3), "pd_delay": (0, 60)}
+PD_RANGES = {"pd_n": (1, 3), "pd_delay": (0, 60)}
 
 
 def play_set_of(settings: dict, which: str) -> dict:
@@ -129,30 +156,118 @@ def play_set_of(settings: dict, which: str) -> dict:
     joined the set still yields a complete set instead of an empty one, and a
     hand-edited value of the wrong type cannot break the button.
     """
-    key, default = _SET_KEYS[which]
+    key, default = SET_KEYS[which]
     stored = settings.get(key)
     stored = upgrade_xfade(stored) if isinstance(stored, dict) else {}
-    out = dict(default)
-    for k, fallback in default.items():
-        v = stored.get(k, fallback)
-        try:
-            if k == "secs":
-                out[k] = int(v)
-            elif k == "fade":
-                # Clamped to the spin box's own range: a hand-edited 99 would
-                # otherwise ramp a whole heat down to nothing.
-                out[k] = max(0.0, min(10.0, float(v)))
-            elif k == "pause_secs":
-                out[k] = max(0, min(PAUSE_MAX_SECS, int(v)))
-            elif k == "xfade":
-                out[k] = max(XFADE_MIN_SECS, min(XFADE_MAX_SECS, float(v)))
-            elif k == "xfade_curve":
-                out[k] = v if v in XFADE_CURVES else fallback
-            else:
-                out[k] = bool(v)
-        except (TypeError, ValueError, OverflowError):
-            out[k] = fallback
-    return out
+    return {k: clean_play_value(k, stored.get(k, fallback), fallback)
+            for k, fallback in default.items()}
+
+
+def clean_play_value(key: str, value, fallback):
+    """One value of a play set, typed and clamped to what the panel can
+    show — `fallback` where it cannot be read."""
+    try:
+        if key == "secs":
+            # 0 = full, as in dance_secs_of; a length to what can be typed.
+            secs = int(value)
+            return 0 if secs <= 0 else max(LEN_TYPED_MIN, min(LEN_TYPED_MAX, secs))
+        if key == "fade":
+            # Clamped to the spin box's own range: a hand-edited 99 would
+            # otherwise ramp a whole heat down to nothing.
+            return max(0.0, min(10.0, float(value)))
+        if key == "pause_secs":
+            return max(0, min(PAUSE_MAX_SECS, int(value)))
+        if key == "xfade":
+            return max(XFADE_MIN_SECS, min(XFADE_MAX_SECS, float(value)))
+        if key == "xfade_curve":
+            return value if value in XFADE_CURVES else fallback
+        return bool(value)
+    except (TypeError, ValueError, OverflowError):
+        return fallback
+
+
+# 🐂 A list's own Paso Doble pick per kind of round, turned on the panel over
+# the round's pick in ⚙ Settings: round kind → highlight.
+ROUND_PD_OWN_KEY = "pd_round_n"
+
+# A list's values the panel has no control for: 🎚 the TSO pitch sits on the
+# player card, ❓ the double-click ask only in ⚙ Settings → 🎛 Playsets, and
+# 🐂 the list's own round picks, which the spin shows only over their round.
+OFF_PANEL_KEYS = ("tso", "gemuetlich", "dblclick_ask", ROUND_PD_OWN_KEY,
+                  "celebrate")
+
+# What a value falls back to when it cannot be read and the list has none
+# yet. 🥇 `celebrate` None = the hand has not touched the switch: the 🏆 set's
+# finals follow ⚙ Settings, every other list celebrates nowhere.
+PLAY_VALUE_DEFAULTS = {**PARTY_SET, "tso": False, "gemuetlich": False,
+                       "dblclick_ask": True, "celebrate": None, ROUND_PD_OWN_KEY: {}}
+OFF_PANEL_BOOLS = ("tso", "gemuetlich", "dblclick_ask")
+
+
+def clean_off_panel_value(key: str, value, fallback):
+    """One of a list's values the panel does not show, typed like its readers
+    expect it — `fallback` where it cannot be read. Keys nobody here knows (a
+    newer build's) pass unchanged."""
+    if key in OFF_PANEL_BOOLS:
+        return bool(value)
+    if key == "celebrate":
+        return value if value is None or isinstance(value, bool) else fallback
+    if key == ROUND_PD_OWN_KEY:
+        if not isinstance(value, dict):
+            return fallback
+        return {k: v for k, v in value.items() if isinstance(k, str) and isinstance(v, int)}
+    return value
+
+
+class PlayValues(Mapping):
+    """The play values ONE list runs with, clean whichever way they came in.
+
+    Read like a dict (`vals["secs"]`, `.get`, `in`, `dict(vals)`). Written only
+    through `set` / `update` / `pop`: each value is typed and clamped on the
+    way in (`clean_play_value` for the panel's keys, `clean_off_panel_value`
+    for the rest), and one that cannot be read keeps the list's current value,
+    or the default where it has none. A damaged autosave, a hand-edited file
+    or a caller in a hurry can no longer put a `"secs": None` in front of a
+    reader. `as_dict()` is the plain copy to save."""
+
+    def __init__(self, seed: Mapping | None = None):
+        self.by_key: dict = {}
+        self.update(seed or {})
+        for key in ("celebrate", "gemuetlich"):
+            if key not in self.by_key:
+                self.by_key[key] = PLAY_VALUE_DEFAULTS[key]
+
+    def __getitem__(self, key):
+        return self.by_key[key]
+
+    def __iter__(self):
+        return iter(self.by_key)
+
+    def __len__(self) -> int:
+        return len(self.by_key)
+
+    def __repr__(self) -> str:
+        return f"PlayValues({self.by_key!r})"
+
+    def set(self, key: str, value) -> None:
+        fallback = self.by_key.get(key, PLAY_VALUE_DEFAULTS.get(key))
+        if key in PARTY_SET:
+            self.by_key[key] = clean_play_value(key, value, fallback)
+        else:
+            self.by_key[key] = clean_off_panel_value(key, value, fallback)
+
+    def update(self, values: Mapping) -> None:
+        for key, value in dict(values).items():
+            self.set(key, value)
+
+    def pop(self, key: str, default=None):
+        return self.by_key.pop(key, default)
+
+    def as_dict(self) -> dict:
+        out = dict(self.by_key)
+        if isinstance(out.get(ROUND_PD_OWN_KEY), dict):
+            out[ROUND_PD_OWN_KEY] = dict(out[ROUND_PD_OWN_KEY])
+        return out
 
 
 def upgrade_xfade(vals: dict) -> dict:
@@ -187,14 +302,14 @@ def same_play_values(a: dict, b: dict) -> bool:
     return heard(a) == heard(b)
 
 
-def crossfade_curve(vals: dict) -> str:
+def crossfade_curve(vals: Mapping) -> str:
     """🔀 The shape of the crossfade of these play values — equal power where
     they were saved before there was a choice."""
     curve = vals.get("xfade_curve")
     return curve if curve in XFADE_CURVES else XFADE_CURVES[0]
 
 
-def crossfade_secs(vals: dict) -> float:
+def crossfade_secs(vals: Mapping) -> float:
     """🔀 How long the crossfade of these play values is, 0 = none: switched
     off, or values from before the crossfade that do not have one."""
     if not vals.get("xfade_on", False):
@@ -207,8 +322,8 @@ def crossfade_secs(vals: dict) -> float:
 
 # Bumped when a set's default changes in a way a saved set has to follow.
 PLAY_SETS_VERSION = 3
-_OLD_TOURNAMENT_FADE = 1.5
-_OLD_TOURNAMENT_SECS = 100
+OLD_TOURNAMENT_FADE = 1.5
+OLD_TOURNAMENT_SECS = 100
 
 
 def migrate_play_sets(s: dict) -> dict:
@@ -227,8 +342,8 @@ def migrate_play_sets(s: dict) -> dict:
         return s
     stored = s.get("tournament_set")
     if isinstance(stored, dict):
-        for since, key, old in ((2, "fade", _OLD_TOURNAMENT_FADE),
-                                (3, "secs", _OLD_TOURNAMENT_SECS)):
+        for since, key, old in ((2, "fade", OLD_TOURNAMENT_FADE),
+                                (3, "secs", OLD_TOURNAMENT_SECS)):
             with contextlib.suppress(TypeError, ValueError):
                 if version < since and float(stored.get(key, 0)) == old:
                     stored[key] = TOURNAMENT_SET[key]
@@ -248,7 +363,7 @@ def dance_secs_of(settings: dict) -> dict[str, int]:
     in ⚙ Settings stays empty."""
     stored = settings.get(DANCE_SECS_KEY)
     if not isinstance(stored, dict):
-        return dict(_DANCE_SECS)
+        return dict(DANCE_SECS)
     out: dict[str, int] = {}
     for dance, v in stored.items():
         try:
@@ -263,20 +378,12 @@ def dance_secs_of(settings: dict) -> dict[str, int]:
 def round_kind(name: str) -> str | None:
     """Which of `ROUND_KINDS` the round `name` is, or None for a round that
     is no tournament round (a party list's 'Standardrunde 1', a dance code).
-    Every Zwischenrunde is one kind: the per-round lengths are a column per
-    kind, not per numbered round. A day plan's stacked deck names its rounds
-    '<competition> — <round>' (planner.models._DAY_COMP_SEP): only the part
-    after the dash is the round."""
-    low = (name or "").rsplit(" — ", 1)[-1].strip().lower()
-    if "semi" in low or "halbfinal" in low:
-        return "semi"
-    if "zwischenrunde" in low or "viertelfinal" in low:
+    Every Zwischenrunde is one kind, and so is a quarter- or eighth-final:
+    the per-round lengths are a column per kind, not per numbered round."""
+    kind = round_name_kind(name)
+    if kind == RoundName.QUARTER:
         return "inter"
-    if low in ("finale", "final", "endrunde"):
-        return "final"
-    if low == "vorrunde":
-        return "first"
-    return None
+    return str(kind) if kind else None
 
 
 def round_dance_secs_of(settings: dict) -> dict[str, dict[str, int]]:
@@ -321,18 +428,18 @@ def tso_of(settings: dict, which: str) -> bool:
     Read apart from `play_set_of` because the panel's `apply_play_set` has no
     place for it: the toggle lives on the player card.
     """
-    stored = settings.get(_SET_KEYS[which][0])
+    stored = settings.get(SET_KEYS[which][0])
     stored = stored if isinstance(stored, dict) else {}
-    return bool(stored.get("tso", _SET_TSO[which]))
+    return bool(stored.get("tso", SET_TSO[which]))
 
 
 def gemuetlich_of(settings: dict, which: str) -> bool:
     """🛋 Whether the play set holds the dances to their top tempo —
     ⚙ Settings → 🎛 Playsets. Read apart from `play_set_of`, like `tso_of`:
     the toggle lives on the player card."""
-    stored = settings.get(_SET_KEYS[which][0])
+    stored = settings.get(SET_KEYS[which][0])
     stored = stored if isinstance(stored, dict) else {}
-    return bool(stored.get("gemuetlich", _SET_GEMUETLICH[which]))
+    return bool(stored.get("gemuetlich", SET_GEMUETLICH[which]))
 
 
 def gemuetlich_max_of(settings: dict, dance: str) -> float | None:
@@ -343,7 +450,7 @@ def gemuetlich_max_of(settings: dict, dance: str) -> float | None:
     stored = stored if isinstance(stored, dict) else GEMUETLICH_MAX
     try:
         top = float(stored[dance]) if dance in stored else GEMUETLICH_MAX.get(dance, 0)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     return top if top > 0 else None
 
@@ -351,9 +458,9 @@ def gemuetlich_max_of(settings: dict, dance: str) -> float | None:
 def dblclick_ask_of(settings: dict, which: str) -> bool:
     """❓ Whether the set asks before a double-click stops the playing title —
     ⚙ Settings → 🎛 Playsets. Read apart from `play_set_of`, like `tso_of`."""
-    stored = settings.get(_SET_KEYS[which][0])
+    stored = settings.get(SET_KEYS[which][0])
     stored = stored if isinstance(stored, dict) else {}
-    return bool(stored.get("dblclick_ask", _SET_ASK[which]))
+    return bool(stored.get("dblclick_ask", SET_ASK[which]))
 
 
 def pd_of(settings: dict, which: str = "tournament") -> dict:
@@ -362,11 +469,11 @@ def pd_of(settings: dict, which: str = "tournament") -> dict:
     ⚙ Settings → 🎛 Playsets. Per field, like `play_set_of`: a value of the
     wrong type falls back to the default, one out of range is pulled into the
     panel's."""
-    stored = settings.get(_SET_KEYS[which][0])
+    stored = settings.get(SET_KEYS[which][0])
     stored = stored if isinstance(stored, dict) else {}
-    out = dict(_SET_PD[which])
+    out: dict[str, float] = dict(SET_PD[which])
     out["pd_stop"] = bool(stored.get("pd_stop", out["pd_stop"]))
-    for k, (lo, hi) in _PD_RANGES.items():
+    for k, (lo, hi) in PD_RANGES.items():
         with contextlib.suppress(TypeError, ValueError, OverflowError):
             v = stored.get(k, out[k])
             # 'Start after' runs in half seconds, the pick in whole highlights.

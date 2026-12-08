@@ -20,6 +20,8 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 
 from PySide6.QtWidgets import QApplication
 
+from gui.dialogs.settings_dialog import SettingsCallbacks
+from planner.playing.announce_style import AnnounceStyle
 from tests.qt_test_support import reap_widget, stub_window_startup
 
 
@@ -42,25 +44,25 @@ class SoundTabTest(unittest.TestCase):
 
     def test_a_stored_choice_is_shown_and_saved(self):
         dlg = self._dlg({"announce_voice": "male", "announce_heat": True})
-        self.assertEqual(dlg._voice_combo.currentData(), "male")
-        self.assertTrue(dlg._heat_chk.isChecked())
-        dlg._voice_combo.setCurrentIndex(dlg._voice_combo.findData("female"))
-        dlg._heat_chk.setChecked(False)
+        self.assertEqual(dlg.voice_combo.currentData(), "male")
+        self.assertTrue(dlg.heat_chk.isChecked())
+        dlg.voice_combo.setCurrentIndex(dlg.voice_combo.findData("female"))
+        dlg.heat_chk.setChecked(False)
         vals = dlg.values()
         self.assertEqual(vals["announce_voice"], "female")
         self.assertIs(vals["announce_heat"], False)
 
     def test_it_sits_between_the_waveform_and_the_player_position(self):
         from PySide6.QtCore import QPoint
-        dlg = self._dlg({}, open_sound=True)
+        dlg = self._dlg({}, open_tab="sound")
         dlg.show()
         self.app.processEvents()
 
         def y(w):
             return w.mapTo(dlg, QPoint(0, 0)).y()
 
-        self.assertLess(y(dlg._waveform_chk), y(dlg._voice_combo))
-        self.assertLess(y(dlg._voice_combo), y(dlg._player_layout_combo))
+        self.assertLess(y(dlg.waveform_chk), y(dlg.voice_combo))
+        self.assertLess(y(dlg.voice_combo), y(dlg.player_layout_combo))
 
     def test_the_old_show_hide_switch_is_gone(self):
         dlg = self._dlg({})
@@ -71,27 +73,27 @@ class SoundTabTest(unittest.TestCase):
         """Trying a voice before pressing OK is the point of the button."""
         heard = []
         dlg = self._dlg({"announce_voice": "female"},
-                        announce_test_cb=lambda v, h, ld, ho: heard.append((v, h, ld, ho)))
-        dlg._voice_combo.setCurrentIndex(dlg._voice_combo.findData("male"))
-        dlg._heat_chk.setChecked(True)
-        dlg._lead_chk.setChecked(False)
-        dlg._voice_test_btn.click()
-        self.assertEqual(heard, [("male", True, False, False)])
+                        callbacks=SettingsCallbacks(announce_test_cb=heard.append))
+        dlg.voice_combo.setCurrentIndex(dlg.voice_combo.findData("male"))
+        dlg.heat_chk.setChecked(True)
+        dlg.lead_chk.setChecked(False)
+        dlg.voice_test_btn.click()
+        self.assertEqual(heard, [AnnounceStyle("male", heat=True)])
 
     # Marcel: "default say next dance before the dance is off".
 
     def test_the_lead_in_is_off_until_switched_on(self):
         """📣 Bare "Rumba" by default; switched on says "Nächster Tanz: Rumba"."""
         dlg = self._dlg({})
-        self.assertFalse(dlg._lead_chk.isChecked())
+        self.assertFalse(dlg.lead_chk.isChecked())
         self.assertIs(dlg.values()["announce_lead"], False)
         dlg = self._dlg({"announce_lead": True})
-        self.assertTrue(dlg._lead_chk.isChecked())
+        self.assertTrue(dlg.lead_chk.isChecked())
         self.assertIs(dlg.values()["announce_lead"], True)
 
     def test_a_fresh_install_starts_without_the_lead_in(self):
         from gui.dialogs import load_settings
-        with mock.patch("gui.dialogs.SETTINGS.read", return_value={}):
+        with mock.patch("shared.stores.SETTINGS.read", return_value={}):
             self.assertIs(load_settings()["announce_lead"], False)
 
     # Marcel: "configure the option that it only says Gruppe 1 not the
@@ -99,55 +101,55 @@ class SoundTabTest(unittest.TestCase):
 
     def test_the_heat_only_call_is_off_until_switched_on(self):
         dlg = self._dlg({})
-        self.assertFalse(dlg._heat_only_chk.isChecked())
+        self.assertFalse(dlg.heat_only_chk.isChecked())
         self.assertIs(dlg.values()["announce_heat_only"], False)
         dlg = self._dlg({"announce_heat_only": True})
-        self.assertTrue(dlg._heat_only_chk.isChecked())
+        self.assertTrue(dlg.heat_only_chk.isChecked())
         self.assertIs(dlg.values()["announce_heat_only"], True)
 
     def test_heat_only_greys_the_boxes_it_overrides(self):
         dlg = self._dlg({})
-        self.assertTrue(dlg._lead_chk.isEnabled())
-        dlg._heat_only_chk.setChecked(True)
-        self.assertFalse(dlg._lead_chk.isEnabled())
-        self.assertFalse(dlg._heat_chk.isEnabled())
+        self.assertTrue(dlg.lead_chk.isEnabled())
+        dlg.heat_only_chk.setChecked(True)
+        self.assertFalse(dlg.lead_chk.isEnabled())
+        self.assertFalse(dlg.heat_chk.isEnabled())
 
     def test_test_speaks_the_heat_only_pick(self):
         heard = []
-        dlg = self._dlg({}, announce_test_cb=lambda *a: heard.append(a))
-        dlg._heat_only_chk.setChecked(True)
-        dlg._voice_test_btn.click()
-        self.assertEqual(heard, [("random", False, False, True)])
+        dlg = self._dlg({}, callbacks=SettingsCallbacks(announce_test_cb=heard.append))
+        dlg.heat_only_chk.setChecked(True)
+        dlg.voice_test_btn.click()
+        self.assertEqual(heard, [AnnounceStyle("random", heat_only=True)])
 
     def test_without_an_announcer_there_is_no_test(self):
-        self.assertFalse(self._dlg({})._voice_test_btn.isEnabled())
+        self.assertFalse(self._dlg({}).voice_test_btn.isEnabled())
 
     # Marcel: "add the over the frist bars and before the music starts also
     # to settings" - where the call sits against the first bar.
 
     def test_the_dance_is_named_over_the_first_bars_by_default(self):
         dlg = self._dlg({})
-        self.assertTrue(dlg._lead_over_radio.isChecked())
+        self.assertTrue(dlg.lead_over_radio.isChecked())
         self.assertIs(dlg.values()["announce_wait"], False)
 
     def test_a_stored_wait_is_shown_and_saved(self):
         dlg = self._dlg({"announce_wait": True})
-        self.assertTrue(dlg._lead_wait_radio.isChecked())
-        dlg._lead_over_radio.setChecked(True)
+        self.assertTrue(dlg.lead_wait_radio.isChecked())
+        dlg.lead_over_radio.setChecked(True)
         self.assertIs(dlg.values()["announce_wait"], False)
 
     def test_the_pair_sits_under_the_voice(self):
         from PySide6.QtCore import QPoint
-        dlg = self._dlg({}, open_sound=True)
+        dlg = self._dlg({}, open_tab="sound")
         dlg.show()
         self.app.processEvents()
 
         def y(w):
             return w.mapTo(dlg, QPoint(0, 0)).y()
 
-        self.assertLess(y(dlg._voice_combo), y(dlg._lead_over_radio))
-        self.assertEqual(y(dlg._lead_over_radio), y(dlg._lead_wait_radio))
-        self.assertLess(y(dlg._lead_over_radio), y(dlg._player_layout_combo))
+        self.assertLess(y(dlg.voice_combo), y(dlg.lead_over_radio))
+        self.assertEqual(y(dlg.lead_over_radio), y(dlg.lead_wait_radio))
+        self.assertLess(y(dlg.lead_over_radio), y(dlg.player_layout_combo))
 
 
 class PanelCaptionTest(unittest.TestCase):
@@ -240,12 +242,12 @@ class PanelCaptionTest(unittest.TestCase):
         icon = sw.text()[:sw.text().index("A")]
         self.assertEqual(icon, "🔈  ")
         a_x = sw.mapTo(p, QPoint(
-            sw.text_left() + QFontMetrics(sw.font()).horizontalAdvance(icon), 0)).x()
+            sw._text_left() + QFontMetrics(sw.font()).horizontalAdvance(icon), 0)).x()
         self.assertEqual(text_x, a_x)
 
     def test_a_new_choice_reaches_the_caption(self):
         p = self.panel(announce_next=True)
-        p.set_announce_style("male", True, True)
+        p.set_announce_style(AnnounceStyle("male", heat=True, wait=True))
         self.assertEqual(p.announce_style_lbl.text(),
                          "Male voice · with heat · before the music")
         self.assertEqual(p.announce_voice(), "male")
@@ -267,17 +269,17 @@ class WindowTest(unittest.TestCase):
 
     def setUp(self):
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()   # closeEvent blocks a plain close()
+        self.win.loading_dlg.accept()   # closeEvent blocks a plain close()
         self.addCleanup(reap_widget, self.win)
 
     def test_a_fresh_install_announces_in_mixed_voices(self):
-        self.assertEqual(self.win._announcer._voice_mode, "random")
+        self.assertEqual(self.win.announcer.voice_mode, "random")
 
     def test_a_saved_change_is_applied_at_once(self):
         self._save_settings({"announce_voice": "male", "announce_heat": True,
                              "announce_wait": True})
-        self.assertEqual(self.win._announcer._voice_mode, "male")
-        panel = self.win._play_panel
+        self.assertEqual(self.win.announcer.voice_mode, "male")
+        panel = self.win.play_panel
         self.assertEqual(panel.announce_voice(), "male")
         self.assertTrue(panel.announce_heat())
         self.assertTrue(panel.announce_wait_setting_on())
@@ -292,17 +294,17 @@ class WindowTest(unittest.TestCase):
     def test_the_settings_test_leaves_the_saved_voice_in_place(self):
         """🔈 Test in an open dialog tries a voice; Cancel must not keep it."""
         self.win._settings["announce_voice"] = "female"
-        self.win._announcer.set_voice("female")
+        self.win.announcer.set_voice("female")
         spoken = []
 
         def speak(code, heat=None, **_k):
-            spoken.append((self.win._announcer._voice_mode, code, heat))
+            spoken.append((self.win.announcer.voice_mode, code, heat))
             return True
 
-        with mock.patch.object(self.win._announcer, "speak", speak):
-            self.win._announce_test("male", True)
+        with mock.patch.object(self.win.announcer, "speak", speak):
+            self.win._announce_test(AnnounceStyle("male", heat=True, lead=True))
         self.assertEqual(spoken[0][0], "male")
-        self.assertEqual(self.win._announcer._voice_mode, "female")
+        self.assertEqual(self.win.announcer.voice_mode, "female")
 
     def test_each_test_click_says_another_dance_and_heat(self):
         """Marcel: "test button for annoucement in setting should generate on
@@ -314,9 +316,9 @@ class WindowTest(unittest.TestCase):
             spoken.append((code, heat))
             return True
 
-        with mock.patch.object(self.win._announcer, "speak", speak):
+        with mock.patch.object(self.win.announcer, "speak", speak):
             for _ in range(10):
-                self.win._announce_test("male", True)
+                self.win._announce_test(AnnounceStyle("male", heat=True, lead=True))
         self.assertEqual(len({code for code, _h in spoken}), 10)
         self.assertGreater(len({h for _c, h in spoken}), 1)
         for (code, heat), (ncode, nheat) in zip(spoken, spoken[1:], strict=False):
@@ -346,7 +348,7 @@ class WindowTest(unittest.TestCase):
                 pass
 
         with mock.patch("gui.window.main_global.SettingsDialog", Dlg), \
-                mock.patch("gui.window.main_global.save_settings"):
+                mock.patch("gui.window.main_global.save_settings_now"):
             self.win._open_settings()
 
 

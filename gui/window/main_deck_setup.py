@@ -30,10 +30,13 @@ from gui.common import DEFAULT_HIDDEN_COLUMNS
 from gui.dialogs import TOURNAMENTS, deck_name, wishlist_name
 from gui.library_browser import LibraryBrowser
 from gui.library_load_bar import NEEDS_LIBRARY
+from gui.library_parts import LibTable
 from gui.table.playlist_table import PlaylistTable
 from gui.tournament_tree import TournamentTree
 from planner import i18n
+from planner.lyrics.kids import KID_COLUMN
 from planner.models import MusicEntry
+from planner.settings_defaults import setting
 from shared.appearance.icons import counted_emoji
 
 if TYPE_CHECKING:
@@ -51,18 +54,18 @@ class WheelSteps(QObject):
 
     def __init__(self, btn, step):
         super().__init__(btn)
-        self._step = step   # step(back: bool)
-        self._sum = 0
+        self.step = step   # step(back: bool)
+        self.sum = 0
         btn.installEventFilter(self)
 
     def eventFilter(self, obj, event):
         if event.type() != QEvent.Type.Wheel:
             return False
-        self._sum += event.angleDelta().y()
-        while abs(self._sum) >= self.NOTCH:
-            back = self._sum < 0
-            self._sum += self.NOTCH if back else -self.NOTCH
-            self._step(back)
+        self.sum += event.angleDelta().y()
+        while abs(self.sum) >= self.NOTCH:
+            back = self.sum < 0
+            self.sum += self.NOTCH if back else -self.NOTCH
+            self.step(back)
         return True
 
 
@@ -75,15 +78,15 @@ class HalvingHandle(QSplitterHandle):
         arrow = "⇔" if self.orientation() == Qt.Orientation.Horizontal else "⇕"
         act = menu.addAction(arrow + "  " + i18n.t("Split 50:50"))
         if menu.exec(event.globalPos()) is act:
-            self.halve()
+            self._halve()
 
     def mouseDoubleClickEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
-            self.halve()
+            self._halve()
         else:
             super().mouseDoubleClickEvent(event)
 
-    def halve(self):
+    def _halve(self):
         split = self.splitter()
         at = next(i for i in range(split.count()) if split.handle(i) is self)
         # the pane before is the nearest one shown: a hidden pane has no size
@@ -145,11 +148,11 @@ class _ToolbarRow(QWidget):
 
     def __init__(self, on_resize):
         super().__init__()
-        self._on_resize = on_resize
+        self.on_resize = on_resize
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        self._on_resize()
+        self.on_resize()
 
 
 class DeckSetupMixin(MainWindowHost):
@@ -161,7 +164,7 @@ class DeckSetupMixin(MainWindowHost):
         right = QWidget()
         rl = QVBoxLayout(right)
         # …kept: the wide player docks into it above the decks.
-        self._right_col = rl
+        self.right_col = rl
         rl.setContentsMargins(4, 4, 4, 4)
         rl.setSpacing(4)
 
@@ -181,10 +184,10 @@ class DeckSetupMixin(MainWindowHost):
         self._deckset.wishlist2 = PlaylistTable()
         self._deckset.wishlist3 = PlaylistTable()
         self._deckset.wishlist4 = PlaylistTable()
-        self._deckset.wishlist._flat_mode = True
-        self._deckset.wishlist2._flat_mode = True
-        self._deckset.wishlist3._flat_mode = True
-        self._deckset.wishlist4._flat_mode = True
+        self._deckset.wishlist.flat_mode = True
+        self._deckset.wishlist2.flat_mode = True
+        self._deckset.wishlist3.flat_mode = True
+        self._deckset.wishlist4.flat_mode = True
         # Dedicated warm-up (Eintanzen) list — its own panel between the decks and the
         # wishlist area, never clobbering a playlist. Holds a single warm-up list with
         # ↺ timbre re-roll + drag-drop replace; hidden until a warm-up is generated.
@@ -206,7 +209,7 @@ class DeckSetupMixin(MainWindowHost):
         # One Deck per table, holding everything this window keeps about it
         # (see gui.decks.deck); reached through self.deck(table), never directly.
         self._deckset.deck_of = {}
-        self.deck(self._deckset.tableA).ctx = self._boot_ctx
+        self.deck(self._deckset.tableA).ctx = self.boot_ctx
 
         self._wire_deck_tables()
 
@@ -243,13 +246,13 @@ class DeckSetupMixin(MainWindowHost):
     def _wire_deck_tables(self):
         """Every table's callbacks and signals into this window."""
         for t in self._deckset.all_tables:
-            t._seek_cb = self._seek   # Ctrl+←/→ seeks ∓30 s
-            t._short_secs_cb = lambda dance, rnd="", t=t: self._configured_play_secs(t, dance, rnd)   # orange ⏱ on short tracks
+            t.seek_cb = self._seek   # Ctrl+←/→ seeks ∓30 s
+            t.short_secs_cb = lambda dance, rnd="", t=t: self._configured_play_secs(t, dance, rnd)   # orange ⏱ on short tracks
             # 🏆 The panel's length follows the picked row's dance.
             t.currentCellChanged.connect(lambda *_a: self._sync_dance_len())
-            t._play_secs_cb = self._track_play_secs   # ⏱ tooltip: real play time
-            t._edge_silence_cb = self._track_edge_silence   # red ⏱ past 5 s
-            t.set_change_callback(self._autosave_playlist)
+            t.play_secs_cb = self._track_play_secs   # ⏱ tooltip: real play time
+            t.edge_silence_cb = self._track_edge_silence   # red ⏱ past 5 s
+            t.set_change_callback(self._autosave_after_edit)
             t.focused.connect(self._on_table_focused)
             t.playRequested.connect(self._on_deck_play)
             t.saveRequested.connect(self._on_table_save_requested)
@@ -279,7 +282,7 @@ class DeckSetupMixin(MainWindowHost):
                 "Click a round / dance header to collapse or expand it")
         for t in self._deckset.decks + self._deckset.day_decks:
             # Empty deck → first drop turns dynamic; capacity comes from the Rounds field.
-            t._capacity_provider = self._current_capacity
+            t.capacity_provider = self._current_capacity
 
     def _setup_deck_toolbar(self, rl):
         """The toolbar above the decks: collapse, view cycles, actions."""
@@ -290,66 +293,66 @@ class DeckSetupMixin(MainWindowHost):
         (btn_save_all, btn_bundle, btn_clear_all, btn_day, btn_warmup,
          btn_print) = self._make_action_buttons()
         self._make_view_buttons()
-        for b in (self._collapse_btn, self._fold_decks_btn,
-                  btn_save_all, btn_bundle, self._save_state_btn,
-                  btn_clear_all, self._check_btn, btn_day, btn_warmup,
-                  btn_print, self._dual_btn, self._compact_btn, self._dual_wish_btn,
-                  self._warmup_toggle_btn, self._lib_btn, self._cart_btn):
+        for b in (self.collapse_btn, self.fold_decks_btn,
+                  btn_save_all, btn_bundle, self.save_state_btn,
+                  btn_clear_all, self.check_btn, btn_day, btn_warmup,
+                  btn_print, self.dual_btn, self.compact_btn, self.dual_wish_btn,
+                  self.warmup_toggle_btn, self.lib_btn, self.cart_btn):
             b.setFixedHeight(24)
             b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         # The 🤸 Eintanzen / ETDS party list is a playlist like any other here —
         # it has rounds and dance headers to collapse, and being left out of the
         # ⊟ / ⊞ pair made the buttons look broken whenever it was the only list
         # on screen (the no-playlist view).
-        self._collapse_btn.clicked.connect(self._toggle_collapse_all)
-        self._fold_decks_btn.clicked.connect(self._toggle_fold_all_decks)
+        self.collapse_btn.clicked.connect(self._toggle_collapse_all)
+        self.fold_decks_btn.clicked.connect(self._toggle_fold_all_decks)
         # A lambda: `clicked` passes its `checked` flag to any slot that takes
         # an argument, and _save_all_playlists(decks=…) took it for the decks.
         btn_save_all.clicked.connect(lambda: self._save_all_playlists())
         btn_bundle.clicked.connect(self._export_bundle)
         btn_day.clicked.connect(self._plan_tournament_day)
-        self._save_state_btn.clicked.connect(self._save_state_now)
+        self.save_state_btn.clicked.connect(self._save_state_now)
         btn_clear_all.clicked.connect(self._clear_all_playlists)
-        self._check_btn.clicked.connect(self._show_check_menu)
+        self.check_btn.clicked.connect(self._show_check_menu)
         btn_warmup.clicked.connect(self._generate_warmup)
         btn_print.clicked.connect(self._print_running_order)
         # Left click opens a pick list of every view, the wheel steps the ring,
         # right click steps it back. A QPushButton has no right-click signal of
         # its own, so the context-menu request is it — no button carries a
         # setMenu(), and a right click never fires clicked().
-        self._dual_btn.clicked.connect(lambda: self._pick_deck_view())
-        self._dual_btn.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-        self._dual_btn.customContextMenuRequested.connect(
+        self.dual_btn.clicked.connect(lambda: self._pick_deck_view())
+        self.dual_btn.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.dual_btn.customContextMenuRequested.connect(
             lambda _pos: self._cycle_deck_view(back=True))
-        WheelSteps(self._dual_btn, lambda back: self._cycle_deck_view(back=back))
-        self._compact_btn.clicked.connect(lambda: self._pick_compact())
-        WheelSteps(self._compact_btn, lambda back: self._cycle_compact(back=back))
-        self._dual_wish_btn.clicked.connect(lambda: self._pick_wish_view())
-        self._dual_wish_btn.setContextMenuPolicy(
+        WheelSteps(self.dual_btn, lambda back: self._cycle_deck_view(back=back))
+        self.compact_btn.clicked.connect(lambda: self._pick_compact())
+        WheelSteps(self.compact_btn, lambda back: self._cycle_compact(back=back))
+        self.dual_wish_btn.clicked.connect(lambda: self._pick_wish_view())
+        self.dual_wish_btn.setContextMenuPolicy(
             Qt.ContextMenuPolicy.CustomContextMenu)
-        self._dual_wish_btn.customContextMenuRequested.connect(
+        self.dual_wish_btn.customContextMenuRequested.connect(
             lambda _pos: self._cycle_wish_view(back=True))
-        WheelSteps(self._dual_wish_btn, lambda back: self._cycle_wish_view(back=back))
-        self._warmup_toggle_btn.toggled.connect(self._on_warmup_toggle)
-        self._lib_btn.toggled.connect(self._on_library_pane_toggled)
-        self._cart_btn.toggled.connect(self._on_cartwall_toggled)
-        coll_bar.addWidget(self._collapse_btn)
-        coll_bar.addWidget(self._fold_decks_btn)
+        WheelSteps(self.dual_wish_btn, lambda back: self._cycle_wish_view(back=back))
+        self.warmup_toggle_btn.toggled.connect(self._on_warmup_toggle)
+        self.lib_btn.toggled.connect(self._on_library_pane_toggled)
+        self.cart_btn.toggled.connect(self._on_cartwall_toggled)
+        coll_bar.addWidget(self.collapse_btn)
+        coll_bar.addWidget(self.fold_decks_btn)
         coll_bar.addWidget(btn_save_all)
         coll_bar.addWidget(btn_bundle)
-        coll_bar.addWidget(self._save_state_btn)
+        coll_bar.addWidget(self.save_state_btn)
         coll_bar.addWidget(btn_clear_all)
-        coll_bar.addWidget(self._check_btn)
+        coll_bar.addWidget(self.check_btn)
         coll_bar.addWidget(btn_day)
         coll_bar.addWidget(btn_warmup)
         coll_bar.addWidget(btn_print)
         coll_bar.addStretch(1)
-        coll_bar.addWidget(self._dual_btn)
-        coll_bar.addWidget(self._compact_btn)
-        coll_bar.addWidget(self._dual_wish_btn)
-        coll_bar.addWidget(self._warmup_toggle_btn)
-        coll_bar.addWidget(self._lib_btn)
-        coll_bar.addWidget(self._cart_btn)
+        coll_bar.addWidget(self.dual_btn)
+        coll_bar.addWidget(self.compact_btn)
+        coll_bar.addWidget(self.dual_wish_btn)
+        coll_bar.addWidget(self.warmup_toggle_btn)
+        coll_bar.addWidget(self.lib_btn)
+        coll_bar.addWidget(self.cart_btn)
         help_btn = self._make_help_button()
         coll_bar.addWidget(help_btn)
         # Responsive toolbar, two compaction stages: when the row is too narrow to
@@ -357,65 +360,65 @@ class DeckSetupMixin(MainWindowHost):
         # first the view buttons collapse to their leading icon; if that still
         # doesn't fit (small displays), EVERY button collapses to its icon — the
         # full label is kept as the tooltip, so nothing gets truncated mid-word.
-        self._toolbar_btns = [
-            self._collapse_btn, self._fold_decks_btn,
-            btn_save_all, btn_bundle, self._save_state_btn, btn_clear_all,
-            self._check_btn, btn_day, btn_warmup,
-            btn_print, self._dual_btn, self._compact_btn, self._dual_wish_btn,
-            self._warmup_toggle_btn, self._lib_btn, self._cart_btn,
+        self.toolbar_btns = [
+            self.collapse_btn, self.fold_decks_btn,
+            btn_save_all, btn_bundle, self.save_state_btn, btn_clear_all,
+            self.check_btn, btn_day, btn_warmup,
+            btn_print, self.dual_btn, self.compact_btn, self.dual_wish_btn,
+            self.warmup_toggle_btn, self.lib_btn, self.cart_btn,
         ]
-        self._toolbar_icon_btns = [
-            self._collapse_btn, self._fold_decks_btn, btn_print,
+        self.toolbar_icon_btns = [
+            self.collapse_btn, self.fold_decks_btn, btn_print,
         ]
         # Toolbar actions that exist only for the planning side: they generate,
         # curate or check a playlist. Hidden in a player-only install
         # (_apply_app_mode); everything else here also serves a tournament.
         # 🚦 Check stays: its menu shrinks to Ready? instead (_check_menu).
-        self._planner_btns = [btn_bundle, btn_day, btn_warmup]
+        self.planner_btns = [btn_bundle, btn_day, btn_warmup]
         # Hidden by the player-only BUILD rather than by player mode: 🖨 Print
         # renders through Qt6Pdf, which that build does not ship (see
         # dancesport.spec). In every other build it stays, player mode included.
-        self._player_build_hidden = [btn_print] if planner.config.player_build() else []
+        self.player_build_hidden = [btn_print] if planner.config.player_build() else []
         self._install_toolbar_row(coll_bar, rl)
 
     def _install_toolbar_row(self, coll_bar, rl):
         """The toolbar row itself, set up to compact its buttons."""
-        self._toolbar_compact = 0
-        self._toolbar_full_width = 0
-        self._toolbar_l1_width = 0
-        self._toolbar_l2_width = 0
-        for b in self._toolbar_btns:
+        self.toolbar_compact = 0
+        self.toolbar_full_width = 0
+        self.toolbar_l1_width = 0
+        self.toolbar_l2_width = 0
+        for b in self.toolbar_btns:
             self._register_toolbar_btn(b)
         # 🗜 carries a state-dependent caption — set it only now, so the button is
         # registered and the label goes through the compaction-aware setter.
         self._apply_compact_label()
-        self._toolbar_widget = _ToolbarRow(self._update_toolbar_compact)
-        self._toolbar_widget.setLayout(coll_bar)
+        self.toolbar_widget = _ToolbarRow(self._update_toolbar_compact)
+        self.toolbar_widget.setLayout(coll_bar)
         # Buttons report their full-text width as their MINIMUM, which would pin the
         # whole window to a ~3000 px minimum width and stop it being resized narrower
         # (so the icon-compaction below could never trigger). An Ignored horizontal
         # policy lets the bar shrink with the window; resizeEvent then compacts it.
-        self._toolbar_widget.setSizePolicy(
+        self.toolbar_widget.setSizePolicy(
             QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        rl.addWidget(self._toolbar_widget)
+        rl.addWidget(self.toolbar_widget)
 
     def _make_action_buttons(self):
         """The toolbar's action buttons, from ⊟ Collapse to 🖨 Print."""
         # One button per job, not two: each says what the NEXT click does.
-        self._collapse_btn = QPushButton("⊟  Collapse all")
-        self._collapse_btn.setToolTip(
+        self.collapse_btn = QPushButton("⊟  Collapse all")
+        self.collapse_btn.setToolTip(
             "Collapse every round and dance header of every playlist —\n"
             "click again to open them all.")
-        self._fold_decks_btn = QPushButton("▴  Fold decks")
-        self._fold_decks_btn.setToolTip(
+        self.fold_decks_btn = QPushButton("▴  Fold decks")
+        self.fold_decks_btn.setToolTip(
             "Fold every visible playlist deck and wishlist to its header tab —\n"
             "click again to open them all.\n"
             "Click a single tab (or its arrow) to open just that one.")
         btn_save_all = QPushButton("💾  Save all")
         btn_save_all.setToolTip(
-            "Export every non-empty playlist deck to its own .m3u in the\n"
-            "playlist folder at once (wishlists are not included).\n"
-            "Each file is named after its deck title.")
+            "Export the playlist decks, the party list and the wishlists,\n"
+            "each to its own .m3u named after it. Asks first which ones,\n"
+            "and where: the playlist folder or a folder of your own.")
         btn_bundle = QPushButton("🧳  USB export")
         btn_bundle.setToolTip(
             "Export playlists as a self-contained venue bundle — asks first\n"
@@ -426,20 +429,20 @@ class DeckSetupMixin(MainWindowHost):
             "folder plays in order even without the M3U, from any drive,\n"
             "laptop or UltraMixer at the venue (no path fixing needed there).\n"
             "Also offers the 📦 venue pack: this desk in one file for another PC.")
-        self._save_state_btn = QPushButton("📌  Save state")
-        self._save_state_btn.setToolTip(
+        self.save_state_btn = QPushButton("📌  Save state")
+        self.save_state_btn.setToolTip(
             "Save the whole working session right now — every deck, wishlist and the\n"
             "window layout — so it comes back exactly on the next launch.  (Ctrl+Shift+S)\n"
             "(This also happens automatically on every edit and on close.)")
-        btn_clear_all = QPushButton("🧹  Clear all")
+        btn_clear_all = QPushButton("🧹  Clear")
         btn_clear_all.setToolTip(
-            "Ask what to empty: all playlists (ticked), all wishlists and the\n"
-            "party / competition list (both unticked, so they are kept).\n"
+            "Ask which lists to empty: every playlist, wishlist and the party /\n"
+            "competition list that has titles, all ticked; untick what to keep.\n"
             "Tip: Del on a deck's title clears just that one playlist;\n"
             "Del on a wishlist's title clears that wishlist.")
         # One button for every check, its tools in a menu like ❔'s.
-        self._check_btn = QPushButton("🚦  Check ▾")
-        self._check_btn.setToolTip(
+        self.check_btn = QPushButton("🚦  Check ▾")
+        self.check_btn.setToolTip(
             "🚦 Ready? — the pre-flight before the event, one traffic light per\n"
             "check: missing files, loudness, silence probe, Paso Doble highlights,\n"
             "duplicates and the music check, each with its fix.\n"
@@ -455,7 +458,7 @@ class DeckSetupMixin(MainWindowHost):
             "pool, so a song never appears in two of the day's competitions\n"
             "(Paso excepted). Exports write one M3U per competition.")
         btn_warmup = QPushButton("🤸  Practice / Party")
-        self._warmup_gen_btn = btn_warmup   # caption follows the app mode
+        self.warmup_gen_btn = btn_warmup   # caption follows the app mode
         btn_warmup.setToolTip(
             "Build a practice playlist into the focused deck:\n"
             "• Practice for a tournament class — the class's dances round-robin\n"
@@ -479,12 +482,12 @@ class DeckSetupMixin(MainWindowHost):
         # count badge can sit in its corner once the toolbar compacts the caption
         # away. 'countEmoji' marks such a button, 'countText' is the number —
         # both the badge and what the caption shrinks to.
-        self._dual_btn = QPushButton("1 playlist")
-        self._dual_btn.setProperty("pickList", True)   # a click opens a list: ▾
-        self._dual_btn.setProperty("countEmoji", "⧉")
-        self._dual_btn.setProperty("countText", "1")
-        self._dual_btn.setIcon(counted_emoji("⧉", None, 16))
-        self._dual_btn.setIconSize(QSize(16, 16))
+        self.dual_btn = QPushButton("1 playlist")
+        self.dual_btn.setProperty("pickList", True)   # a click opens a list: ▾
+        self.dual_btn.setProperty("countEmoji", "⧉")
+        self.dual_btn.setProperty("countText", "1")
+        self.dual_btn.setIcon(counted_emoji("⧉", None, 16))
+        self.dual_btn.setIconSize(QSize(16, 16))
         # A player build stops the ring at four (_max_decks), so its tooltip may
         # not promise a view that install will never reach.
         eight = self._max_decks() >= 8
@@ -497,20 +500,20 @@ class DeckSetupMixin(MainWindowHost):
                        "library panes take over."),
                 i18n.t("Two or more decks also reveal the wishlist below."),
                 i18n.t("Generate / Save / ↺ / play act on whichever deck has focus.")]
-        self._dual_btn.setToolTip("\n".join(tip))
+        self.dual_btn.setToolTip("\n".join(tip))
         # Header view, picked from four steps: full → 🗜 compact (no per-dance header
         # rows, the Dance column still names each row) → 🚫 no grouping at all (no
         # round / ─── section headers either — a party list as one flat run) →
         # 🔢 numbers (no grouping, plus an Nb. column counting the titles).
-        self._compact_btn = QPushButton("🗜  Compact")
-        self._compact_btn.setProperty("pickList", True)
-        self._compact_btn.setCheckable(True)
+        self.compact_btn = QPushButton("🗜  Compact")
+        self.compact_btn.setProperty("pickList", True)
+        self.compact_btn.setCheckable(True)
         # 📐 Compact starts on 🗜 compact until a header view was picked once.
-        self._compact_state = savedWhole(
+        self.compact_state = savedWhole(
             self._settings.get("compact", 1 if screen_mode.compact() else 0) or 0, 0)
-        if self._compact_state not in (0, 1, 2, 3):
-            self._compact_state = 0
-        self._compact_btn.setToolTip(
+        if self.compact_state not in (0, 1, 2, 3):
+            self.compact_state = 0
+        self.compact_btn.setToolTip(
             i18n.t("Click picks the header view, the mouse wheel steps through them.")
             + "\n" + i18n.t(
                 "The playlist headers: full → 🗜 Compact (per-dance header rows\n"
@@ -522,45 +525,43 @@ class DeckSetupMixin(MainWindowHost):
             # Honoured when the tables render during restore. The wishlists are
             # in here too: flat lists have no headers to drop, but their titles
             # get numbered like everything else.
-            t._compact = self._compact_state >= 1
-            t._nogroup = self._compact_state >= 2
-            t.set_numbered(self._compact_state >= 3)
+            t.compact = self.compact_state >= 1
+            t.nogroup = self.compact_state >= 2
+            t.set_numbered(self.compact_state >= 3)
         # Wishlist area cycle button: off → 1 → 2 → 3 → 4 wishlists → 4 stacked 2×2.
-        self._wish_state = savedWhole(self._settings.get("wish_state", 1), 1)
-        if self._wish_state not in (0, 1, 2, 3, 4):
-            self._wish_state = 1
-        # 2×2 grid only applies with 4 wishlists; ignore a stale flag at other counts.
-        self._wish_grid = bool(self._settings.get("wish_grid", False)) and self._wish_state == 4
-        self._wish_grid_active = False   # what the splitters are actually wired as
-        self._dual_wish_btn = QPushButton(self._wish_label())
-        self._dual_wish_btn.setProperty("pickList", True)
-        self._dual_wish_btn.setProperty("countEmoji", "⭐")
-        self._dual_wish_btn.setProperty("countText", str(self._wish_state))
-        self._dual_wish_btn.setIcon(counted_emoji("⭐", None, 16))
-        self._dual_wish_btn.setIconSize(QSize(16, 16))
-        self._dual_wish_btn.setToolTip(
+        # One wishlist until layout.ini and then the session autosave say otherwise.
+        self.wish_state = 1
+        self.wish_grid = False
+        self.wish_grid_active = False   # what the splitters are actually wired as
+        self.dual_wish_btn = QPushButton(self._wish_label())
+        self.dual_wish_btn.setProperty("pickList", True)
+        self.dual_wish_btn.setProperty("countEmoji", "⭐")
+        self.dual_wish_btn.setProperty("countText", str(self.wish_state))
+        self.dual_wish_btn.setIcon(counted_emoji("⭐", None, 16))
+        self.dual_wish_btn.setIconSize(QSize(16, 16))
+        self.dual_wish_btn.setToolTip(
             "Pick the wishlist area: off, 1, 2, 3, 4 or 4 stacked 2×2.\n"
             "The mouse wheel steps through them, a right click steps back.\n"
             "Off hides it entirely, even with multiple decks.\n"
             "Double-click any deck/wishlist title to rename it.")
-        self._warmup_toggle_btn = QPushButton("🤸  Practice / Party ▾")
-        self._warmup_toggle_btn.setCheckable(True)
+        self.warmup_toggle_btn = QPushButton("🤸  Practice / Party ▾")
+        self.warmup_toggle_btn.setCheckable(True)
         # The two 🤸 buttons would be identical at icon size — keep the toggle's ▾
         # (a fixed icon caption, so a mode-driven relabel cannot drop it again).
-        self._warmup_toggle_btn.setProperty("iconTextFixed", "🤸▾")
-        self._lib_btn = QPushButton("📚  Library")
-        self._lib_btn.setCheckable(True)
-        self._lib_btn.setChecked(bool(self._settings.get("library_pane", True)))
-        self._lib_btn.setToolTip(
+        self.warmup_toggle_btn.setProperty("iconTextFixed", "🤸▾")
+        self.lib_btn = QPushButton("📚  Library")
+        self.lib_btn.setCheckable(True)
+        self.lib_btn.setChecked(bool(setting(self._settings, "library_pane")))
+        self.lib_btn.setToolTip(
             "Show / hide the library browser under the wishlists:\n"
             "filter the whole competition library and drag tracks\n"
             "straight into a deck or wishlist.")
         # Off by default: most tournaments never need sample pads.
-        self._cartwall_shown = bool(self._settings.get("cartwall_pane", False))
-        self._cart_btn = QPushButton("🎛  Cartwall")
-        self._cart_btn.setCheckable(True)
-        self._cart_btn.setChecked(self._cartwall_shown)
-        self._cart_btn.setToolTip(
+        self.cartwall_shown = bool(setting(self._settings, "cartwall_pane"))
+        self.cart_btn = QPushButton("🎛  Cartwall")
+        self.cart_btn.setCheckable(True)
+        self.cart_btn.setChecked(self.cartwall_shown)
+        self.cart_btn.setToolTip(
             "Show / hide the 🎛 sample-pad wall:\n"
             "drop Tusch, applause or a background bed onto a pad and tap it —\n"
             "it plays on top of the running music instead of replacing it.\n"
@@ -573,16 +574,16 @@ class DeckSetupMixin(MainWindowHost):
         help_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         help_btn.setToolTip("Shortcuts (F1), manual and about this app")
         help_btn.clicked.connect(self._show_help_menu)
-        self._help_btn = help_btn
+        self.help_btn = help_btn
         return help_btn
 
     def _setup_deck_grids(self):
         """The deck headers, the 2×2 grids and the tab widget that holds them."""
         # Decks side-by-side (top) + wishlists (bottom), each under its own header.
-        self._rename_edit = None   # active inline header editor (one at a time)
-        self._rename_finish = None # teardown callback for the active inline editor
-        self._warmup_folded = False                              # Eintanzen panel compacted?
-        self._warmup_closed = False                              # Eintanzen panel hidden?
+        self.rename_edit = None   # active inline header editor (one at a time)
+        self.rename_finish = None # teardown callback for the active inline editor
+        self.warmup_folded = False                              # Eintanzen panel compacted?
+        self.warmup_closed = False                              # Eintanzen panel hidden?
         # Fixed A/B/C/D badge per deck, rendered before the (possibly renamed) title so
         # each playlist stays visually identifiable even after the user renames it.
         for t, letter in zip(self._deckset.decks,
@@ -594,20 +595,20 @@ class DeckSetupMixin(MainWindowHost):
                              ("🄰", "🄱", "🄲", "🄳", "🄴", "🄵", "🄶", "🄷"), strict=True):
             self.deck(t).letter = letter
         deckA_box = self._make_deck_box(self._deckset.tableA, deck_name(1))
-        self._grid.deckB_box = self._make_deck_box(self._deckset.tableB, deck_name(2))
-        self._grid.deckC_box = self._make_deck_box(self._deckset.tableC, deck_name(3))
-        self._grid.deckD_box = self._make_deck_box(self._deckset.tableD, deck_name(4))
-        self._grid.deckE_box = self._make_deck_box(self._deckset.tableE, deck_name(5))
-        self._grid.deckF_box = self._make_deck_box(self._deckset.tableF, deck_name(6))
-        self._grid.deckG_box = self._make_deck_box(self._deckset.tableG, deck_name(7))
-        self._grid.deckH_box = self._make_deck_box(self._deckset.tableH, deck_name(8))
-        self._grid.day_boxes = [self._make_deck_box(t, f"📅 Competition {i + 1}")
+        self.grid.deckB_box = self._make_deck_box(self._deckset.tableB, deck_name(2))
+        self.grid.deckC_box = self._make_deck_box(self._deckset.tableC, deck_name(3))
+        self.grid.deckD_box = self._make_deck_box(self._deckset.tableD, deck_name(4))
+        self.grid.deckE_box = self._make_deck_box(self._deckset.tableE, deck_name(5))
+        self.grid.deckF_box = self._make_deck_box(self._deckset.tableF, deck_name(6))
+        self.grid.deckG_box = self._make_deck_box(self._deckset.tableG, deck_name(7))
+        self.grid.deckH_box = self._make_deck_box(self._deckset.tableH, deck_name(8))
+        self.grid.day_boxes = [self._make_deck_box(t, f"📅 Competition {i + 1}")
                                 for i, t in enumerate(self._deckset.day_decks)]
-        self._grid.wish_box = self._make_deck_box(self._deckset.wishlist, wishlist_name(1))
-        self._grid.wish_box2 = self._make_deck_box(self._deckset.wishlist2, wishlist_name(2))
-        self._grid.wish_box3 = self._make_deck_box(self._deckset.wishlist3, wishlist_name(3))
-        self._grid.wish_box4 = self._make_deck_box(self._deckset.wishlist4, wishlist_name(4))
-        self._grid.warmup_box = self._make_deck_box(self._deckset.warmup_table,
+        self.grid.wish_box = self._make_deck_box(self._deckset.wishlist, wishlist_name(1))
+        self.grid.wish_box2 = self._make_deck_box(self._deckset.wishlist2, wishlist_name(2))
+        self.grid.wish_box3 = self._make_deck_box(self._deckset.wishlist3, wishlist_name(3))
+        self.grid.wish_box4 = self._make_deck_box(self._deckset.wishlist4, wishlist_name(4))
+        self.grid.warmup_box = self._make_deck_box(self._deckset.warmup_table,
                                                self._warmup_title(""))
 
         self._build_deck_grids(deckA_box)
@@ -617,41 +618,43 @@ class DeckSetupMixin(MainWindowHost):
         # All grids live in a tab widget. In 1/2/4-deck modes the tab bar is hidden
         # and only the first page shows, so the deck area looks like a plain panel;
         # 8-deck mode reveals "Group E–H", a loaded day plan reveals "📅 Tournament day".
-        self._grid.deck_tabs = QTabWidget()
-        self._grid.deck_tabs.setDocumentMode(True)
-        self._grid.deck_tabs.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self._grid.deck_tabs.addTab(self._grid.decks_split, "Group A–D")
-        self._grid.deck_tabs.addTab(self._grid.decks_split2, "Group E–H")
-        self._grid.deck_tabs.addTab(self._grid.day_tabs, "📅 Tournament day")
+        self.grid.deck_tabs = QTabWidget()
+        self.grid.deck_tabs.setDocumentMode(True)
+        self.grid.deck_tabs.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.grid.deck_tabs.addTab(self.grid.decks_split, "Group A–D")
+        self.grid.deck_tabs.addTab(self.grid.decks_split2, "Group E–H")
+        self.grid.deck_tabs.addTab(self.grid.day_tabs, "📅 Tournament day")
         # The 📅 tab only shows when its view is switched on (_apply_deck_view).
-        self._grid.deck_tabs.setTabVisible(self._grid.day_page(), False)
+        self.grid.deck_tabs.setTabVisible(self.grid.day_page(), False)
         # ✕ on the 📅 tab closes the whole tournament-day view (clears the day
         # decks after a confirm); double-click on the tab renames it to the
         # competition name, e.g. "DanceComp 2026" (handled in eventFilter).
-        self._day_tab_title = ""
+        self.day_tab_title = ""
         # Keeps the (empty) 📅 tab on screen after 🧹 Clear — only ✕ retires it.
-        self._day_tab_keep = False
+        self.day_tab_keep = False
         day_close = QToolButton()
         day_close.setText("✕")
         day_close.setAutoRaise(True)
         day_close.setToolTip("Close the tournament day — clears all 📅 day decks")
         day_close.clicked.connect(self._close_day_plan)
-        self._grid.deck_tabs.tabBar().setTabButton(
-            self._grid.day_page(), QTabBar.ButtonPosition.RightSide, day_close)
+        self.grid.deck_tabs.tabBar().setTabButton(
+            self.grid.day_page(), QTabBar.ButtonPosition.RightSide, day_close)
         # A QTabWidget normally draws a pane border + margin around its pages; strip
         # both so a single-tab (≤4-deck) view is visually identical to the old layout.
-        self._grid.deck_tabs.setStyleSheet(
+        self.grid.deck_tabs.setStyleSheet(
             "QTabWidget::pane { border: 0; margin: 0; } "
             "QTabWidget::tab-bar { left: 0; }")
-        self._grid.deck_tabs.currentChanged.connect(self._on_deck_tab_changed)
+        self.grid.deck_tabs.currentChanged.connect(self._on_deck_tab_changed)
         # Accept drag-hover on the tab bar: dragging a track onto a tab flips the
         # 8-deck view to that group's 4 decks so it can be dropped there (handled
         # in eventFilter). The tab bar itself takes no drop — it's just a switcher.
-        self._grid.deck_tabs.tabBar().setAcceptDrops(True)
+        self.grid.deck_tabs.tabBar().setAcceptDrops(True)
         # 🎛 Sample pads that fire OVER the deck music (Tusch, applause, a bed
         # under the Siegerehrung). Its own dock, not a tab — the wall is used
         # while watching the running heat, not instead of it.
         self._build_cartwall()
+        # 📝 The operator's own notes, under the wall.
+        self._build_notepad()
 
     def _build_deck_grids(self, deckA_box):
         """The two 2×2 grids of decks A–D and E–H."""
@@ -659,90 +662,90 @@ class DeckSetupMixin(MainWindowHost):
         # B above D (right). Built column-wise (not row-wise) so folding a deck
         # to a tab frees VERTICAL space for the other deck in the same column.
         # Single/Two-deck views use the top decks only.
-        self._grid.decks_col1 = HalvingSplitter(Qt.Orientation.Vertical)
-        self._grid.decks_col1.addWidget(deckA_box)
-        self._grid.decks_col1.addWidget(self._grid.deckC_box)
-        self._grid.decks_col1.setSizes([500, 500])
-        self._grid.decks_col2 = HalvingSplitter(Qt.Orientation.Vertical)
-        self._grid.decks_col2.addWidget(self._grid.deckB_box)
-        self._grid.decks_col2.addWidget(self._grid.deckD_box)
-        self._grid.decks_col2.setSizes([500, 500])
-        self._grid.decks_split = HalvingSplitter(Qt.Orientation.Horizontal)
-        self._grid.decks_split.addWidget(self._grid.decks_col1)
-        self._grid.decks_split.addWidget(self._grid.decks_col2)
-        self._grid.decks_split.setSizes([500, 500])
+        self.grid.decks_col1 = HalvingSplitter(Qt.Orientation.Vertical)
+        self.grid.decks_col1.addWidget(deckA_box)
+        self.grid.decks_col1.addWidget(self.grid.deckC_box)
+        self.grid.decks_col1.setSizes([500, 500])
+        self.grid.decks_col2 = HalvingSplitter(Qt.Orientation.Vertical)
+        self.grid.decks_col2.addWidget(self.grid.deckB_box)
+        self.grid.decks_col2.addWidget(self.grid.deckD_box)
+        self.grid.decks_col2.setSizes([500, 500])
+        self.grid.decks_split = HalvingSplitter(Qt.Orientation.Horizontal)
+        self.grid.decks_split.addWidget(self.grid.decks_col1)
+        self.grid.decks_split.addWidget(self.grid.decks_col2)
+        self.grid.decks_split.setSizes([500, 500])
         # One shared row divider for the whole 2×2 grid: dragging the 🅰/🅲
         # handle also moves the 🅱/🅳 handle and vice-versa, so all four decks keep
         # the same row heights (setSizes doesn't re-emit splitterMoved → no loop).
-        self._grid.decks_col1.splitterMoved.connect(
-            lambda *_: self._grid.decks_col2.setSizes(self._grid.decks_col1.sizes()))
-        self._grid.decks_col2.splitterMoved.connect(
-            lambda *_: self._grid.decks_col1.setSizes(self._grid.decks_col2.sizes()))
+        self.grid.decks_col1.splitterMoved.connect(
+            lambda *_: self.grid.decks_col2.setSizes(self.grid.decks_col1.sizes()))
+        self.grid.decks_col2.splitterMoved.connect(
+            lambda *_: self.grid.decks_col1.setSizes(self.grid.decks_col2.sizes()))
 
         # Second 2×2 grid (decks E–H), shown on the "Group E–H" tab in 8-deck mode.
         # Built exactly like the first grid: 🅴 above 🅶 (left), 🅵 above 🅷 (right).
-        self._grid.decks_col3 = HalvingSplitter(Qt.Orientation.Vertical)
-        self._grid.decks_col3.addWidget(self._grid.deckE_box)
-        self._grid.decks_col3.addWidget(self._grid.deckG_box)
-        self._grid.decks_col3.setSizes([500, 500])
-        self._grid.decks_col4 = HalvingSplitter(Qt.Orientation.Vertical)
-        self._grid.decks_col4.addWidget(self._grid.deckF_box)
-        self._grid.decks_col4.addWidget(self._grid.deckH_box)
-        self._grid.decks_col4.setSizes([500, 500])
-        self._grid.decks_split2 = HalvingSplitter(Qt.Orientation.Horizontal)
-        self._grid.decks_split2.addWidget(self._grid.decks_col3)
-        self._grid.decks_split2.addWidget(self._grid.decks_col4)
-        self._grid.decks_split2.setSizes([500, 500])
-        self._grid.decks_col3.splitterMoved.connect(
-            lambda *_: self._grid.decks_col4.setSizes(self._grid.decks_col3.sizes()))
-        self._grid.decks_col4.splitterMoved.connect(
-            lambda *_: self._grid.decks_col3.setSizes(self._grid.decks_col4.sizes()))
+        self.grid.decks_col3 = HalvingSplitter(Qt.Orientation.Vertical)
+        self.grid.decks_col3.addWidget(self.grid.deckE_box)
+        self.grid.decks_col3.addWidget(self.grid.deckG_box)
+        self.grid.decks_col3.setSizes([500, 500])
+        self.grid.decks_col4 = HalvingSplitter(Qt.Orientation.Vertical)
+        self.grid.decks_col4.addWidget(self.grid.deckF_box)
+        self.grid.decks_col4.addWidget(self.grid.deckH_box)
+        self.grid.decks_col4.setSizes([500, 500])
+        self.grid.decks_split2 = HalvingSplitter(Qt.Orientation.Horizontal)
+        self.grid.decks_split2.addWidget(self.grid.decks_col3)
+        self.grid.decks_split2.addWidget(self.grid.decks_col4)
+        self.grid.decks_split2.setSizes([500, 500])
+        self.grid.decks_col3.splitterMoved.connect(
+            lambda *_: self.grid.decks_col4.setSizes(self.grid.decks_col3.sizes()))
+        self.grid.decks_col4.splitterMoved.connect(
+            lambda *_: self.grid.decks_col3.setSizes(self.grid.decks_col4.sizes()))
 
     def _build_day_grids(self):
         """The 📅 day decks' two 2×2 grids and the sub-tabs holding them."""
         # Two more 2×2 grids for the 📅 day decks, mirroring the normal groups:
         # day 🄰 above 🄲 (left) and 🄱 above 🄳 (right), same for 🄴–🄷. They live
         # in their own sub-tab widget on the "📅 Tournament day" page.
-        self._grid.day_col1 = HalvingSplitter(Qt.Orientation.Vertical)
-        self._grid.day_col1.addWidget(self._grid.day_boxes[0])
-        self._grid.day_col1.addWidget(self._grid.day_boxes[2])
-        self._grid.day_col1.setSizes([500, 500])
-        self._grid.day_col2 = HalvingSplitter(Qt.Orientation.Vertical)
-        self._grid.day_col2.addWidget(self._grid.day_boxes[1])
-        self._grid.day_col2.addWidget(self._grid.day_boxes[3])
-        self._grid.day_col2.setSizes([500, 500])
-        self._grid.day_split = HalvingSplitter(Qt.Orientation.Horizontal)
-        self._grid.day_split.addWidget(self._grid.day_col1)
-        self._grid.day_split.addWidget(self._grid.day_col2)
-        self._grid.day_split.setSizes([500, 500])
-        self._grid.day_col1.splitterMoved.connect(
-            lambda *_: self._grid.day_col2.setSizes(self._grid.day_col1.sizes()))
-        self._grid.day_col2.splitterMoved.connect(
-            lambda *_: self._grid.day_col1.setSizes(self._grid.day_col2.sizes()))
-        self._grid.day_col3 = HalvingSplitter(Qt.Orientation.Vertical)
-        self._grid.day_col3.addWidget(self._grid.day_boxes[4])
-        self._grid.day_col3.addWidget(self._grid.day_boxes[6])
-        self._grid.day_col3.setSizes([500, 500])
-        self._grid.day_col4 = HalvingSplitter(Qt.Orientation.Vertical)
-        self._grid.day_col4.addWidget(self._grid.day_boxes[5])
-        self._grid.day_col4.addWidget(self._grid.day_boxes[7])
-        self._grid.day_col4.setSizes([500, 500])
-        self._grid.day_split2 = HalvingSplitter(Qt.Orientation.Horizontal)
-        self._grid.day_split2.addWidget(self._grid.day_col3)
-        self._grid.day_split2.addWidget(self._grid.day_col4)
-        self._grid.day_split2.setSizes([500, 500])
-        self._grid.day_col3.splitterMoved.connect(
-            lambda *_: self._grid.day_col4.setSizes(self._grid.day_col3.sizes()))
-        self._grid.day_col4.splitterMoved.connect(
-            lambda *_: self._grid.day_col3.setSizes(self._grid.day_col4.sizes()))
-        self._grid.day_tabs = QTabWidget()
-        self._grid.day_tabs.setDocumentMode(True)
-        self._grid.day_tabs.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self._grid.day_tabs.addTab(self._grid.day_split, "Group A–D")
-        self._grid.day_tabs.addTab(self._grid.day_split2, "Group E–H")
-        self._grid.day_tabs.currentChanged.connect(self._on_day_tab_changed)
+        self.grid.day_col1 = HalvingSplitter(Qt.Orientation.Vertical)
+        self.grid.day_col1.addWidget(self.grid.day_boxes[0])
+        self.grid.day_col1.addWidget(self.grid.day_boxes[2])
+        self.grid.day_col1.setSizes([500, 500])
+        self.grid.day_col2 = HalvingSplitter(Qt.Orientation.Vertical)
+        self.grid.day_col2.addWidget(self.grid.day_boxes[1])
+        self.grid.day_col2.addWidget(self.grid.day_boxes[3])
+        self.grid.day_col2.setSizes([500, 500])
+        self.grid.day_split = HalvingSplitter(Qt.Orientation.Horizontal)
+        self.grid.day_split.addWidget(self.grid.day_col1)
+        self.grid.day_split.addWidget(self.grid.day_col2)
+        self.grid.day_split.setSizes([500, 500])
+        self.grid.day_col1.splitterMoved.connect(
+            lambda *_: self.grid.day_col2.setSizes(self.grid.day_col1.sizes()))
+        self.grid.day_col2.splitterMoved.connect(
+            lambda *_: self.grid.day_col1.setSizes(self.grid.day_col2.sizes()))
+        self.grid.day_col3 = HalvingSplitter(Qt.Orientation.Vertical)
+        self.grid.day_col3.addWidget(self.grid.day_boxes[4])
+        self.grid.day_col3.addWidget(self.grid.day_boxes[6])
+        self.grid.day_col3.setSizes([500, 500])
+        self.grid.day_col4 = HalvingSplitter(Qt.Orientation.Vertical)
+        self.grid.day_col4.addWidget(self.grid.day_boxes[5])
+        self.grid.day_col4.addWidget(self.grid.day_boxes[7])
+        self.grid.day_col4.setSizes([500, 500])
+        self.grid.day_split2 = HalvingSplitter(Qt.Orientation.Horizontal)
+        self.grid.day_split2.addWidget(self.grid.day_col3)
+        self.grid.day_split2.addWidget(self.grid.day_col4)
+        self.grid.day_split2.setSizes([500, 500])
+        self.grid.day_col3.splitterMoved.connect(
+            lambda *_: self.grid.day_col4.setSizes(self.grid.day_col3.sizes()))
+        self.grid.day_col4.splitterMoved.connect(
+            lambda *_: self.grid.day_col3.setSizes(self.grid.day_col4.sizes()))
+        self.grid.day_tabs = QTabWidget()
+        self.grid.day_tabs.setDocumentMode(True)
+        self.grid.day_tabs.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.grid.day_tabs.addTab(self.grid.day_split, "Group A–D")
+        self.grid.day_tabs.addTab(self.grid.day_split2, "Group E–H")
+        self.grid.day_tabs.currentChanged.connect(self._on_day_tab_changed)
         # Drag-hover flips the day sub-tab too (handled in eventFilter).
-        self._grid.day_tabs.tabBar().setAcceptDrops(True)
+        self.grid.day_tabs.tabBar().setAcceptDrops(True)
         # 🧹 in the day page's tab row: empty all day playlists (with confirm) —
         # unlike the tab's ✕ this reads as "clear", and the tab name is kept.
         day_clear = QToolButton()
@@ -750,7 +753,7 @@ class DeckSetupMixin(MainWindowHost):
         day_clear.setAutoRaise(True)
         day_clear.setToolTip("Clear all tournament-day playlists")
         day_clear.clicked.connect(self._clear_day_plan)
-        self._grid.day_tabs.setCornerWidget(day_clear, Qt.Corner.TopRightCorner)
+        self.grid.day_tabs.setCornerWidget(day_clear, Qt.Corner.TopRightCorner)
 
     def _setup_lower_panes(self, rl, saved_cols, saved_widths):
         """Wishlists, warm-up panel and library pane below the decks."""
@@ -758,127 +761,145 @@ class DeckSetupMixin(MainWindowHost):
         # the 4 wishlist boxes directly; in 2×2 grid mode (4 wishlists only) it instead
         # holds two vertical column splitters — wish 1/3 left, wish 2/4 right, mirroring
         # the deck grid. _rebuild_wish_layout reparents the boxes between the two shapes.
-        self._grid.wish_col1 = HalvingSplitter(Qt.Orientation.Vertical)
-        self._grid.wish_col2 = HalvingSplitter(Qt.Orientation.Vertical)
+        self.grid.wish_col1 = HalvingSplitter(Qt.Orientation.Vertical)
+        self.grid.wish_col2 = HalvingSplitter(Qt.Orientation.Vertical)
         # One shared row divider for the 2×2 grid (drag either handle, both move).
-        self._grid.wish_col1.splitterMoved.connect(
-            lambda *_: self._grid.wish_col2.setSizes(self._grid.wish_col1.sizes()))
-        self._grid.wish_col2.splitterMoved.connect(
-            lambda *_: self._grid.wish_col1.setSizes(self._grid.wish_col2.sizes()))
-        self._grid.wish_split = HalvingSplitter(Qt.Orientation.Horizontal)
+        self.grid.wish_col1.splitterMoved.connect(
+            lambda *_: self.grid.wish_col2.setSizes(self.grid.wish_col1.sizes()))
+        self.grid.wish_col2.splitterMoved.connect(
+            lambda *_: self.grid.wish_col1.setSizes(self.grid.wish_col2.sizes()))
+        self.grid.wish_split = HalvingSplitter(Qt.Orientation.Horizontal)
         self._rebuild_wish_layout()
         # Remember the user's manual divider drags per wish-state (2 vs 3 vs 4 visible
         # wishlists each keep their own layout); _update_wish_area replays these instead
         # of snapping back to the default ratio. Persisted across sessions in _save_layout.
-        self._wish_sizes: dict[int, list[int]] = {}
-        self._grid.wish_split.splitterMoved.connect(self._on_wish_split_moved)
+        self.wish_sizes: dict[int, list[int]] = {}
+        self.grid.wish_split.splitterMoved.connect(self._on_wish_split_moved)
 
-        self._grid.right_split = QSplitter(Qt.Orientation.Vertical)
-        self._grid.right_split.addWidget(self._grid.deck_tabs)
+        self.grid.right_split = QSplitter(Qt.Orientation.Vertical)
+        self.grid.right_split.addWidget(self.grid.deck_tabs)
         # Warm-up (Eintanzen) panel sits ABOVE the wishlist, BELOW the playlists;
         # hidden until a warm-up is generated (or restored from autosave).
-        self._grid.right_split.addWidget(self._grid.warmup_box)
-        self._grid.warmup_box.setVisible(False)
-        self._grid.right_split.addWidget(self._grid.wish_split)
+        self.grid.right_split.addWidget(self.grid.warmup_box)
+        self.grid.warmup_box.setVisible(False)
+        self.grid.right_split.addWidget(self.grid.wish_split)
         # Library browser docked under the wishlists — foldable to its header,
         # fully hideable via the 📚 toolbar toggle.
-        self._lib_browser = LibraryBrowser()
-        self._lib_browser.setProperty(NEEDS_LIBRARY, True)   # empty until the scan is done
-        self._lib_browser.playRequested.connect(self._on_lib_play)
-        self._lib_browser.unplannedToggled.connect(self._on_lib_unplanned_toggled)
-        self._lib_browser.wholeLibraryWanted.connect(self._show_whole_library)
-        self._lib_browser.wholeLibraryDropped.connect(self._stop_whole_wait)
-        self._lib_browser.wholeRescanWanted.connect(self._rescan_repository)
-        self._lib_browser.foldToggled.connect(self._on_lib_fold_toggled)
-        self._lib_browser.columnOrderChanged.connect(self._on_lib_columns_reordered)
-        self._lib_browser.columnWidthsChanged.connect(self._on_lib_column_widths)
-        self._lib_browser.columnsChanged.connect(self._on_lib_columns_hidden)
-        self._lib_browser.danceNamesChanged.connect(self._on_lib_dance_names)
-        self._lib_browser.dateOnlyChanged.connect(self._on_lib_date_only)
-        self._lib_browser.folderViewChanged.connect(self._on_lib_folder_view)
-        self._lib_browser.playCountsResetWanted.connect(self._reset_play_counts)
-        self._lib_browser._table.seek_cb = self._prehear_seek   # Ctrl+←/→ seeks ∓30 s
+        self.lib_browser = LibraryBrowser()
+        self.lib_browser.setProperty(NEEDS_LIBRARY, True)   # empty until the scan is done
+        self.lib_browser.playRequested.connect(self._on_lib_play)
+        self.lib_browser.unplannedToggled.connect(self._on_lib_unplanned_toggled)
+        self.lib_browser.wholeLibraryWanted.connect(self._show_whole_library)
+        self.lib_browser.wholeLibraryDropped.connect(self._stop_whole_wait)
+        self.lib_browser.wholeRescanWanted.connect(self._rescan_repository)
+        self.lib_browser.foldToggled.connect(self._on_lib_fold_toggled)
+        self.lib_browser.columnOrderChanged.connect(self._on_lib_columns_reordered)
+        self.lib_browser.columnWidthsChanged.connect(self._on_lib_column_widths)
+        self.lib_browser.columnsChanged.connect(self._on_lib_columns_hidden)
+        self.lib_browser.danceNamesChanged.connect(self._on_lib_dance_names)
+        self.lib_browser.dateOnlyChanged.connect(self._on_lib_date_only)
+        self.lib_browser.numbersChanged.connect(self._on_lib_numbers)
+        self.lib_browser.folderViewChanged.connect(self._on_lib_folder_view)
+        self.lib_browser.viewStateChanged.connect(self._on_lib_view_state)
+        self.lib_browser.playCountsResetWanted.connect(self._reset_play_counts)
+        self.lib_browser.table.seek_cb = self.prehear_seek   # Ctrl+←/→ seeks ∓30 s
+        # 📝 Lyrics are stored per fingerprint; the recorded one, no disk read.
+        self.lib_browser.fp_of = lambda path: (
+            self.library.cache.recorded_fingerprint(path) if self.library.cache else None)
+        KID_COLUMN.install(self.lib_browser.fp_of)   # 🧒 the Kids column's marks
+        # The lookup reads this window's cache: gone with the window, or every
+        # table filled afterwards would still ask it. Bound to the lookup, not
+        # to self: `destroyed` fires when the Python side may be half gone.
+        self.destroyed.connect(
+            lambda _obj=None, fp_of=self.lib_browser.fp_of: KID_COLUMN.uninstall(fp_of))
         self._apply_library_min_height()
         # A garbled list is skipped, not fatal: the migration only checks these
         # below the current columns_version.
         saved_cols = self._settings.get("library_columns")
         if isinstance(saved_cols, list):
             with contextlib.suppress(TypeError, ValueError):
-                self._lib_browser.apply_column_order([int(c) for c in saved_cols])
+                self.lib_browser.apply_column_order([int(c) for c in saved_cols])
         saved_hidden = self._settings.get("library_hidden_columns")
         if isinstance(saved_hidden, list):
             with contextlib.suppress(TypeError, ValueError):
-                self._lib_browser.set_hidden_columns([int(c) for c in saved_hidden])
+                self.lib_browser.set_hidden_columns([int(c) for c in saved_hidden])
         # After the hidden set: the widths were saved with it applied, and
         # showing a column later takes its room from Title a second time (#63).
         saved_widths = self._settings.get("library_col_widths")
         if isinstance(saved_widths, dict):
-            self._lib_browser.apply_column_widths(saved_widths)
-        self._lib_browser.set_short_dances(
+            self.lib_browser.apply_column_widths(saved_widths)
+        self.lib_browser.set_short_dances(
             bool(self._settings.get("library_short_dances")))
-        self._lib_browser.set_date_only(
+        self.lib_browser.set_date_only(
             bool(self._settings.get("library_date_only")))
-        self._lib_browser.set_folder_view(
+        self.lib_browser.set_numbered(
+            bool(self._settings.get("library_numbers")))
+        self.lib_browser.set_folder_view(
             bool(self._settings.get("library_folder_view")))
+        # Last: it filters once, with the folder view already in place.
+        self.lib_browser.apply_view_state(self._settings.get("library_view"))
+        self._wire_kid_verdicts()   # 🧒 the Kids column follows Jev's answers
         # 🏆 The tournament tree shares the pane as a second tab: both are ways
         # of finding music to drag onto a deck, and the desk has the vertical
         # space for one of them, not two.
-        self._tourney_tree = TournamentTree(TOURNAMENTS)
-        self._tourney_tree.setProperty(NEEDS_LIBRARY, True)
-        self._tourney_tree.playRequested.connect(
-            lambda path, row: self._on_lib_play(path, row, self._tourney_tree))
-        self._tourney_tree.loadRequested.connect(self._load_tournament_m3u)
-        self._tourney_tree.loadIntoRequested.connect(self._load_tournament_m3u_into)
-        self._tourney_tree.playCountsResetWanted.connect(self._reset_play_counts)
-        self._tourney_tree._table.seek_cb = self._prehear_seek   # Ctrl+←/→ seeks ∓30 s
+        self.tourney_tree = TournamentTree(TOURNAMENTS)
+        self.tourney_tree.setProperty(NEEDS_LIBRARY, True)
+        self.tourney_tree.playRequested.connect(
+            lambda path, row: self._on_lib_play(path, row, self.tourney_tree))
+        self.tourney_tree.loadRequested.connect(self._load_tournament_m3u)
+        self.tourney_tree.loadIntoRequested.connect(self._load_tournament_m3u_into)
+        self.tourney_tree.playCountsResetWanted.connect(self._reset_play_counts)
+        tree_table = self.tourney_tree.table   # a LibTable, typed by its mixin as QTableWidget
+        if isinstance(tree_table, LibTable):
+            tree_table.seek_cb = self.prehear_seek   # Ctrl+←/→ seeks ∓30 s
         # A tournament list may point outside the library (an older copy of the
         # collection, a stick) — those tracks are read off the file itself.
         def _external_entry(p: Path) -> MusicEntry | None:
-            lib, cache = self._library.lib, self._library.cache
+            lib, cache = self.library.lib, self.library.cache
             return lib.make_external_entry(p, cache) if lib and cache else None
-        self._tourney_tree.resolve_entry = _external_entry
-        self._lib_tabs = QTabWidget()
-        self._lib_tabs.setDocumentMode(True)
-        self._lib_tabs.setStyleSheet(
+        self.tourney_tree.resolve_entry = _external_entry
+        self.lib_tabs = QTabWidget()
+        self.lib_tabs.setDocumentMode(True)
+        self.lib_tabs.setStyleSheet(
             "QTabWidget::pane { border: 0; margin: 0; } "
             "QTabWidget::tab-bar { left: 0; }")
-        self._lib_tabs.addTab(self._lib_browser, "📚  Library")
-        self._lib_tabs.addTab(self._tourney_tree, "🏆  Tournaments")
-        self._lib_tabs.currentChanged.connect(self._on_lib_tab_changed)
-        self._grid.right_split.addWidget(self._lib_tabs)
-        self._grid.right_split.setStretchFactor(0, 1)
-        self._grid.right_split.setSizes([560, 200, 160, 160])
-        self._lib_tabs.setVisible(bool(self._settings.get("library_pane", True)))
+        self.lib_tabs.addTab(self.lib_browser, "📚  Library")
+        self.lib_tabs.addTab(self.tourney_tree, "🏆  Tournaments")
+        self.lib_tabs.currentChanged.connect(self._on_lib_tab_changed)
+        self.grid.right_split.addWidget(self.lib_tabs)
+        self.grid.right_split.setStretchFactor(0, 1)
+        self.grid.right_split.setSizes([560, 200, 160, 160])
+        self.lib_tabs.setVisible(bool(setting(self._settings, "library_pane")))
         if self._settings.get("library_folded"):
-            self._lib_browser.set_folded(True)
+            self.lib_browser.set_folded(True)
         # The ▾ in the tab bar's corner folds the pane as a whole — built last
         # so its restore has the final say over the browser's own fold above.
         self._build_lib_pane_fold_btn()
         # Folded tabs ARE the minimized representation — never let a splitter
         # collapse a pane to 0px on top of that (the tabs would vanish with no
         # way to unfold them).
-        for s in (self._grid.decks_col1, self._grid.decks_col2, self._grid.decks_split,
-                  self._grid.decks_col3, self._grid.decks_col4, self._grid.decks_split2,
-                  self._grid.wish_col1, self._grid.wish_col2,
-                  self._grid.wish_split, self._grid.right_split):
+        for s in (self.grid.decks_col1, self.grid.decks_col2, self.grid.decks_split,
+                  self.grid.decks_col3, self.grid.decks_col4, self.grid.decks_split2,
+                  self.grid.wish_col1, self.grid.wish_col2,
+                  self.grid.wish_split, self.grid.right_split):
             s.setChildrenCollapsible(False)
-        rl.addWidget(self._grid.right_split, stretch=1)
+        rl.addWidget(self.grid.right_split, stretch=1)
 
         # Single-playlist view by default; _dual_btn reveals decks 2–4 / wishlists.
-        self._grid.wish_box2.setVisible(False)
-        self._grid.wish_box3.setVisible(False)
-        self._grid.wish_box4.setVisible(False)
+        self.grid.wish_box2.setVisible(False)
+        self.grid.wish_box3.setVisible(False)
+        self.grid.wish_box4.setVisible(False)
         self._apply_deck_view()   # hides decks B/C/D for _deck_count == 1
-        self._focused_table = self._deckset.tableA   # Ctrl+S target, updated on focus
+        self.focused_table = self._deckset.tableA   # Ctrl+S target, updated on focus
         # The list whose own play values the panel shows and edits.
-        self._panel_table = self._focused_table
-        self._set_active_table(self._deckset.tableA)
+        self.panel_table = self.focused_table
+        self.set_active_table(self._deckset.tableA)
 
     def _apply_library_min_height(self):
         """📐 Six library rows to pick from under Compact: under the decks of a
         13″ laptop the divider left two. Folded, the table is hidden and asks
         nothing."""
-        lib_table = self._lib_browser._table
+        lib_table = self.lib_browser.table
         if screen_mode.compact():
             lib_table.setMinimumHeight(
                 lib_table.horizontalHeader().sizeHint().height()
@@ -903,12 +924,12 @@ class DeckSetupMixin(MainWindowHost):
         compact = screen_mode.compact()
         for t in self._deckset.all_tables:
             t.apply_row_height()
-        self._cfg.apply_density()
-        self._hints_lbl.set_compact(compact)
+        self.cfg.apply_density()
+        self.hints_lbl.set_compact(compact)
         self._apply_library_min_height()
         if "compact" not in self._settings:
             # Only the default follows; not saved, so it never reads as picked.
-            self._compact_state = 1 if compact else 0
+            self.compact_state = 1 if compact else 0
             for t in self._deckset.all_tables:
-                t.set_grouping(self._compact_state)
+                t.set_grouping(self.compact_state)
             self._apply_compact_label()

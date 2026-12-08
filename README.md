@@ -35,6 +35,11 @@ with screenshots.
   high-contrast. A look of your own starts as a copy of one of them, in an
   editor with a live preview and a contrast check, and travels as a .json
   file. See [Settings › Look](docs/manual/06-settings.md#look).
+- A lyrics check: 📝 Analyze lyrics writes down what each title sings, on your
+  computer, and flags the titles not suited for a kids' or youth heat.
+- A 📝 Notes sheet beside the decks for the evening's notes.
+- Updates that download and install themselves, on the installs that allow it
+  (see [Updates](#updates)).
 
 The user interface is in English, German, Spanish, Dutch and Russian (⚙
 Settings › Look › 🌐 Language). The manual is in English and German.
@@ -86,6 +91,25 @@ sha256sum -c SHA256SUMS
 The builds are not code-signed, so Windows and macOS warn on the first start.
 SmartScreen's *More info → Run anyway* and Gatekeeper's *Open* are the expected
 way past it; a hash that matches says the file is the one that was published.
+
+### Updates
+
+If you allow the check for new versions (the first start asks; see
+[Privacy](#privacy)), the app announces a newer release once, with a link to
+its download page. ❔ ▸ ℹ About… ▸ **🔔 Check for updates** asks right away,
+also with the check off. Three installs can then update themselves through
+**Download and install**:
+
+- Windows, installed with the **setup** (not the zip folder);
+- Linux (x86_64 or arm64), unpacked into a folder you may write to;
+- macOS on Apple silicon, in an Applications folder you may write to.
+
+The download comes from this repository's release and is checked against its
+size and the SHA-256 GitHub lists for it. After your OK the app closes as it
+does on ✕, the new version is put in place, and it starts again. On a Mac the
+new app is prepared first, behind a progress bar. Every other install updates
+by hand: download the new file and install it as the first time. Each step of
+an update goes to `update.log`, which ❔ ▸ 📝 Export log… puts in its zip file.
 
 ## Running from source
 
@@ -169,7 +193,7 @@ Enable the git hooks once per clone with `git config core.hooksPath .githooks`.
 
 The player keeps everything on your computer: the music, the playlists, the
 settings and its database. It has no account and no telemetry. It goes online
-for two things only, and for each only if you allow it:
+for the things below only, and for each only if you allow it:
 
 **Error reports, only if you allow them.** On the first start the app asks
 whether it may send error reports; "Don't send" is the default, and
@@ -189,7 +213,31 @@ is the default; ⚙ Settings → ⚙ General changes it at any time. When it is 
 carries no version, no settings and nothing about your music; like any server,
 GitHub sees the IP address it comes from. A newer version is announced once,
 with a link to its release page. The app never downloads or installs anything
-by itself.
+by itself: only on a Windows player installed with its setup, a Linux player
+in a folder you may write to, or a Mac player (Apple silicon) in an
+Applications folder you may write to, does the notice also offer *Download and
+install*, and only that click fetches the setup, tar.gz or .dmg from this
+repository's release, checks it against the SHA-256 GitHub lists for it, and
+installs it once the app has closed.
+
+**The lyrics speech model, only after you say yes.** 📝 Analyze lyrics needs a
+speech model of about half a gigabyte (the question names its size), which the app does not ship. The first
+analysis asks before it downloads the model from Hugging Face (huggingface.co),
+at a fixed revision whose files are checked against their SHA-256, into the
+app's data folder. After that the analysis runs on your computer; no audio and
+no lyrics leave it.
+
+**🌐 Online translate → EN, only when you click it.** In 📝 Show lyrics, this
+button sends the lyrics text of that one title, and nothing else, to Google
+Translate's web page, or to MyMemory (api.mymemory.translated.net) when Google
+refuses.
+
+**The phone remote and 📨 Guest requests over mobile data, only if you choose
+it.** With *Wi-Fi and mobile data* these pages run through a Cloudflare tunnel:
+the app downloads Cloudflare's free `cloudflared` from its GitHub release once,
+after asking, checks its SHA-256, and gets a new trycloudflare.com address on
+every start. What the phones send and see then passes through Cloudflare.
+*Wi-Fi only* stays on your own network.
 
 **Who is responsible.** marcelkb, the developer of this app. Questions about
 your data, or a request to delete the reports from your computer: open an

@@ -27,13 +27,23 @@ from PySide6.QtCore import QThread
 from PySide6.QtMultimedia import QMediaPlayer
 from PySide6.QtWidgets import QApplication, QMainWindow
 
-from gui import workers
+from gui import analysis_workers
 from gui.window import main_analyze as ma
 from gui.window.library_service import LibraryService
 from planner.models import MusicEntry
 from tests.qt_test_support import reap_widget, stub_window_startup
 
-_app = QApplication.instance() or QApplication([])
+app = QApplication.instance() or QApplication([])
+
+
+def setUpModule():
+    """The worker threads here run at normal priority. At the lowest (as on a
+    show machine) a suite that keeps every core busy starved them past the
+    tests' 5 s waits: 2 of 5 runs failed with all cores loaded, 0 of 5 without
+    the priority drop. What these tests check does not depend on it."""
+    patcher = mock.patch.object(analysis_workers, "lower_thread_priority", lambda: None)
+    patcher.start()
+    unittest.addModuleCleanup(patcher.stop)
 
 
 def _entries(missing, analyzed=0):
@@ -44,20 +54,20 @@ def _entries(missing, analyzed=0):
 
 
 def _running():
-    return mock.Mock(spec=workers.BackgroundAnalyzer,
+    return mock.Mock(spec=analysis_workers.BackgroundAnalyzer,
                      **{"isRunning.return_value": True})
 
 
 class _Host(QMainWindow, ma.AnalysisMixin):
     def __init__(self, entries, mode="both", playing=False):
         super().__init__()
-        self._library = LibraryService()
-        self._library.lib = SimpleNamespace(entries=entries)
-        self._library.cache = mock.Mock()
+        self.library = LibraryService()
+        self.library.lib = SimpleNamespace(entries=entries)
+        self.library.cache = mock.Mock()
         self._settings = {"app_mode": mode}
-        self._player = mock.Mock(**{"isPlaying.return_value": playing})
-        self._analyzer = None
-        self._index_analyzer = None
+        self.player = mock.Mock(**{"isPlaying.return_value": playing})
+        self.analyzer = None
+        self.index_analyzer = None
         self.applied = []
 
     def _apply_analysis_results(self, ok):
@@ -76,21 +86,21 @@ class StartTest(unittest.TestCase):
     def test_only_the_new_titles_are_analyzed(self):
         entries = _entries(3, analyzed=5)
         worker_cls = self.start(entries)
-        worker_cls.assert_called_once_with(self.host._library.cache, entries[:3], self.host)
+        worker_cls.assert_called_once_with(self.host.library.cache, entries[:3], self.host)
 
     def test_it_starts_and_is_kept(self):
         worker = self.start(_entries(1)).return_value
         worker.start.assert_called_once_with()
-        self.assertIs(self.host._analyzer, worker)
+        self.assertIs(self.host.analyzer, worker)
 
     def test_nothing_new_nothing_runs(self):
         self.start(_entries(0, analyzed=5)).assert_not_called()
 
     def test_as_many_as_the_cap_still_run(self):
-        self.start(_entries(ma._BACKGROUND_ANALYSIS_MAX)).assert_called_once()
+        self.start(_entries(ma.BACKGROUND_ANALYSIS_MAX)).assert_called_once()
 
     def test_a_first_run_stays_the_buttons_question(self):
-        self.start(_entries(ma._BACKGROUND_ANALYSIS_MAX + 1)).assert_not_called()
+        self.start(_entries(ma.BACKGROUND_ANALYSIS_MAX + 1)).assert_not_called()
 
     def test_not_while_music_plays(self):
         self.start(_entries(3), playing=True).assert_not_called()
@@ -101,7 +111,7 @@ class StartTest(unittest.TestCase):
     def test_a_window_without_a_player_still_analyzes(self):
         host = _Host(_entries(1))
         self.addCleanup(host.deleteLater)
-        host._player = None
+        host.player = None
         with mock.patch.object(ma, "BackgroundAnalyzer") as worker_cls:
             host._analyze_new_titles()
         worker_cls.assert_called_once()
@@ -109,13 +119,13 @@ class StartTest(unittest.TestCase):
     def test_no_library_nothing_runs(self):
         host = _Host([])
         self.addCleanup(host.deleteLater)
-        host._library.lib = None
+        host.library.lib = None
         with mock.patch.object(ma, "BackgroundAnalyzer") as worker_cls:
             host._analyze_new_titles()
         worker_cls.assert_not_called()
 
     def test_not_next_to_a_run_already_going(self):
-        for name in ("_analyzer", "_index_analyzer"):
+        for name in ("analyzer", "index_analyzer"):
             with self.subTest(name):
                 host = _Host(_entries(1))
                 self.addCleanup(host.deleteLater)
@@ -129,15 +139,16 @@ class StartTest(unittest.TestCase):
         self.addCleanup(host.deleteLater)
         with mock.patch.object(ma.QTimer, "singleShot") as shot:
             host._schedule_background_analysis()
-        shot.assert_called_once_with(ma._BACKGROUND_ANALYSIS_DELAY_MS, host,
+        shot.assert_called_once_with(ma.BACKGROUND_ANALYSIS_DELAY_MS, host,
                                      host._analyze_new_titles)
 
 
 class _Cache:
     """analyze_entries until someone cancels, or at once."""
 
-    def __init__(self, hold=False):
+    def __init__(self, hold=False, done_at_cancel=0):
         self.hold = hold
+        self.done_at_cancel = done_at_cancel
         self.calls = 0
         self.entered = threading.Event()
 
@@ -146,7 +157,7 @@ class _Cache:
         self.entered.set()
         while self.hold:
             if should_cancel():
-                return 0, 0, True
+                return self.done_at_cancel, 0, True
             QThread.msleep(5)
         return len(entries), 0, False
 
@@ -155,38 +166,38 @@ class WorkerTest(unittest.TestCase):
 
     def test_a_machine_that_cannot_decode_stays_quiet(self):
         cache = _Cache()
-        worker = workers.BackgroundAnalyzer(cache, _entries(2))
+        worker = analysis_workers.BackgroundAnalyzer(cache, _entries(2))
         ended = []
         worker.done.connect(lambda *a: ended.append(a))
-        with mock.patch.object(workers, "probe_decode_backend", return_value="no backend"):
+        with mock.patch.object(analysis_workers, "probe_decode_backend", return_value="no backend"):
             worker.run()
         self.assertEqual((cache.calls, ended), (0, []))
 
     def test_a_working_decoder_goes_on_to_the_analysis(self):
         cache = _Cache()
-        worker = workers.BackgroundAnalyzer(cache, _entries(2))
+        worker = analysis_workers.BackgroundAnalyzer(cache, _entries(2))
         ended = []
         worker.done.connect(lambda *a: ended.append(a))
-        with mock.patch.object(workers, "probe_decode_backend", return_value=None):
+        with mock.patch.object(analysis_workers, "probe_decode_backend", return_value=None):
             worker.run()
         self.assertEqual(ended, [(2, 0)])
 
     def test_it_runs_behind_the_music(self):
-        worker = workers.BackgroundAnalyzer(_Cache(), _entries(1))
-        with mock.patch.object(workers, "probe_decode_backend", return_value=None), \
-                mock.patch.object(workers, "lower_thread_priority") as lower:
+        worker = analysis_workers.BackgroundAnalyzer(_Cache(), _entries(1))
+        with mock.patch.object(analysis_workers, "probe_decode_backend", return_value=None), \
+                mock.patch.object(analysis_workers, "lower_thread_priority") as lower:
             worker.run()
         lower.assert_called_once_with()
 
     def test_the_decode_probe_leaves_the_window_alone(self):
         seen = []
-        worker = workers.BackgroundAnalyzer(_Cache(), _entries(1))
-        with mock.patch.object(workers, "probe_decode_backend",
+        worker = analysis_workers.BackgroundAnalyzer(_Cache(), _entries(1))
+        with mock.patch.object(analysis_workers, "probe_decode_backend",
                                side_effect=lambda _p: seen.append(QThread.currentThread())):
             worker.start()
             self.assertTrue(worker.wait(5000))
         self.assertEqual(len(seen), 1)
-        self.assertIsNot(seen[0], _app.thread())
+        self.assertIsNot(seen[0], app.thread())
 
 
 class FinishTest(unittest.TestCase):
@@ -194,8 +205,8 @@ class FinishTest(unittest.TestCase):
     def host_with_worker(self, cache):
         host = _Host(_entries(2))
         self.addCleanup(host.deleteLater)
-        host._library.cache = cache
-        patcher = mock.patch.object(workers, "probe_decode_backend", return_value=None)
+        host.library.cache = cache
+        patcher = mock.patch.object(analysis_workers, "probe_decode_backend", return_value=None)
         patcher.start()
         self.addCleanup(patcher.stop)
         host._analyze_new_titles()
@@ -203,24 +214,24 @@ class FinishTest(unittest.TestCase):
         return host
 
     def finish(self, host):
-        self.assertTrue(host._analyzer.wait(5000))
+        self.assertTrue(host.analyzer.wait(5000))
         for _ in range(20):
-            _app.processEvents()
+            app.processEvents()
 
     def test_a_machine_that_cannot_decode_does_not_leave_the_bar_up(self):
         """The worker ends without done / cancelled / error when the decode
         probe fails, and the bar was only hidden by those three."""
         host = _Host(_entries(2))
         self.addCleanup(host.deleteLater)
-        host._library.cache = _Cache()
-        with mock.patch.object(workers, "probe_decode_backend",
+        host.library.cache = _Cache()
+        with mock.patch.object(analysis_workers, "probe_decode_backend",
                                return_value="no backend"):
             host._analyze_new_titles()
-            self.assertFalse(host._library.background_bar.isHidden())
-            self.assertTrue(host._analyzer.wait(5000))
+            self.assertFalse(host.library.background_bar.isHidden())
+            self.assertTrue(host.analyzer.wait(5000))
             for _ in range(20):
-                _app.processEvents()
-        self.assertTrue(host._library.background_bar.isHidden())
+                app.processEvents()
+        self.assertTrue(host.library.background_bar.isHidden())
 
     def test_the_results_reach_the_library(self):
         host = self.host_with_worker(_Cache())
@@ -233,14 +244,23 @@ class FinishTest(unittest.TestCase):
         self.finish(host)
         self.assertEqual(host.applied, [])
 
+    def test_what_a_stopped_run_finished_still_reaches_the_library(self):
+        """Review 2026-12-07: the titles done before the music stopped the run
+        were saved, but their vocal/instrumental guess and the status line
+        waited for the next full run."""
+        host = self.host_with_worker(_Cache(hold=True, done_at_cancel=1))
+        host._stop_background_analysis()
+        self.finish(host)
+        self.assertEqual(host.applied, [1])
+
     def test_a_stopped_run_may_lose_its_place_to_the_next(self):
         """🔬 puts its own run on `_analyzer` while this title still ends;
         the window is the thread's parent and keeps it alive."""
         host = self.host_with_worker(_Cache(hold=True))
         host._stop_background_analysis()
-        host._analyzer = None
+        host.analyzer = None
         gc.collect()
-        self.assertTrue(host.findChild(workers.BackgroundAnalyzer).wait(5000))
+        self.assertTrue(host.findChild(analysis_workers.BackgroundAnalyzer).wait(5000))
 
     def test_a_run_with_nothing_to_show_applies_nothing(self):
         host = _Host(_entries(1))
@@ -264,11 +284,11 @@ class WindowTest(unittest.TestCase):
         cls.addClassCleanup(reap_widget, cls.win)
 
     def setUp(self):
-        self.worker = self.win._analyzer = _running()
-        self.addCleanup(setattr, self.win, "_analyzer", None)
+        self.worker = self.win.analyzer = _running()
+        self.addCleanup(setattr, self.win, "analyzer", None)
 
     def press_analyze(self, answer):
-        library = self.win._library
+        library = self.win.library
         self.addCleanup(setattr, library, "lib", library.lib)
         self.addCleanup(setattr, library, "cache", library.cache)
         library.lib = SimpleNamespace(entries=_entries(1))
@@ -288,14 +308,14 @@ class WindowTest(unittest.TestCase):
         # Not at the PlayingState that follows: the load of the title comes first.
         order = []
         self.worker.cancel.side_effect = lambda: order.append("cancel")
-        with mock.patch.object(self.win, "_player") as player,                 mock.patch.object(self.win, "_sync_big_player_limit"):
+        with mock.patch.object(self.win, "player") as player,                 mock.patch.object(self.win, "_sync_big_player_limit"):
             player.stop.side_effect = lambda: order.append("stop")
             self.win._load_track(Path("D:/Musik/a.mp3"), True)
         self.worker.cancel.assert_called_once()
         self.assertEqual(order[:1], ["cancel"])
 
     def test_cueing_a_title_or_stopping_leaves_it_running(self):
-        with mock.patch.object(self.win, "_player"),                 mock.patch.object(self.win, "_sync_big_player_limit"):
+        with mock.patch.object(self.win, "player"),                 mock.patch.object(self.win, "_sync_big_player_limit"):
             self.win._load_track(Path("D:/Musik/a.mp3"), False)
             self.win._load_track(None, True)
         self.worker.cancel.assert_not_called()
@@ -305,8 +325,8 @@ class WindowTest(unittest.TestCase):
         self.worker.cancel.assert_not_called()
 
     def test_the_music_leaves_a_run_of_the_button_alone(self):
-        manual = self.win._analyzer = mock.Mock(
-            spec=workers.AudioAnalyzer, **{"isRunning.return_value": True})
+        manual = self.win.analyzer = mock.Mock(
+            spec=analysis_workers.AudioAnalyzer, **{"isRunning.return_value": True})
         self.win._on_playback_state(QMediaPlayer.PlaybackState.PlayingState)
         manual.cancel.assert_not_called()
 
@@ -330,7 +350,7 @@ class ProgressBarTest(unittest.TestCase):
             worker_cls.return_value = _running()
             self.host._analyze_new_titles()
         self.worker = worker_cls.return_value
-        self.bar = self.host._library.background_bar
+        self.bar = self.host.library.background_bar
 
     def emit(self, signal_name, *args):
         getattr(self.worker, signal_name).connect.call_args.args[0](*args)

@@ -18,8 +18,9 @@ from pathlib import Path
 from unittest import mock
 
 from planner.music import embeddings as ae
-from planner.music.db import AudioCache
+from planner.music.audio_cache import AudioCache, ScanMaps
 from planner.music.embeddings import AudioTooShort
+from shared import ask
 
 
 class _Cache:
@@ -28,14 +29,14 @@ class _Cache:
     coverage_counts = AudioCache.coverage_counts
 
     def __init__(self):
-        self._fp = {"a.mp3": "FA", "b.mp3": "FB", "c.mp3": "FC"}
-        self._lufs = {"FA": -14.0, "FB": -12.0}
-        self._silences = {"FA": []}
-        self._pd_hl = {"FC": 42.0}
+        self.fp = {"a.mp3": "FA", "b.mp3": "FB", "c.mp3": "FC"}
+        self.lufs = {"FA": -14.0, "FB": -12.0}
+        self.silences = {"FA": []}
+        self.pd_hl = {"FC": 42.0}
         self.queries = 0
 
     def recorded_fingerprint(self, path):
-        return self._fp.get(Path(path).name)
+        return self.fp.get(Path(path).name)
 
     def audio_fp_keys(self):
         self.queries += 1
@@ -79,16 +80,16 @@ class NoStatTest(unittest.TestCase):
 
     def setUp(self):
         cache = AudioCache.__new__(AudioCache)
-        cache.listed_mtimes = {}
-        cache._fp = {}
-        cache._path_key = {}
+        cache.scan_maps = ScanMaps()
+        cache.fp = {}
+        cache.path_key = {}
         for name, fp in (("a", "FA"), ("b", "FB")):
             key = f"{Path('x', name + '.mp3')}::123"
-            cache._fp[key] = fp
-            cache._path_key[str(Path("x", name + ".mp3"))] = key
-        cache._lufs = {"FA": -14.0}
-        cache._silences = {"FB": []}
-        cache._pd_hl = {}
+            cache.fp[key] = fp
+            cache.path_key[str(Path("x", name + ".mp3"))] = key
+        cache.lufs = {"FA": -14.0}
+        cache.silences = {"FB": []}
+        cache.pd_hl = {}
         self.cache = cache
         self.paths = [Path("x/a.mp3"), Path("x/b.mp3"), Path("x/never_seen.mp3")]
         self.stats = []
@@ -135,8 +136,8 @@ class EmbeddingFpsTest(unittest.TestCase):
     def setUp(self):
         conn = sqlite3.connect(":memory:")
         self.addCleanup(conn.close)
-        self.addCleanup(setattr, ae, "_db", ae._db)
-        ae._db = lambda: conn
+        self.addCleanup(setattr, ae, "db", ae.db)
+        ae.db = lambda: conn
         self.store = ae.EmbeddingStore(cache=None)
         for fp, model in (("FA", "mert"), ("FB", "mert"), ("FA", "chroma2dftm")):
             conn.execute("INSERT INTO embeddings (fp, model, vec) VALUES (?,?,?)",
@@ -151,15 +152,15 @@ class EmbeddingFpsTest(unittest.TestCase):
 
     def test_the_vectors_are_never_unpacked(self):
         """The whole point: keys are read, blobs are left in the database."""
-        self.addCleanup(setattr, ae.EmbeddingStore, "_unpack",
-                        ae.EmbeddingStore._unpack)
-        ae.EmbeddingStore._unpack = staticmethod(
-            lambda blob: self.fail("a vector was unpacked to count it"))
+        patcher = mock.patch.object(ae.EmbeddingStore, "_unpack", staticmethod(
+            lambda blob: self.fail("a vector was unpacked to count it")))
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.assertEqual(self.store.fps("mert"), {"FA", "FB"})
 
     def test_the_keys_are_read_once(self):
         self.store.fps("mert")
-        ae._db = lambda: self.fail("the key set was read a second time")
+        ae.db = lambda: self.fail("the key set was read a second time")
         self.assertEqual(self.store.fps("mert"), {"FA", "FB"})
 
     def test_a_new_embedding_is_in_the_set(self):
@@ -172,18 +173,18 @@ class EmbeddingFpsTest(unittest.TestCase):
     def test_an_indexed_library_is_checked_without_unpacking(self):
         """build_index only needs to know which fingerprints are done; when all
         of them are, no vector leaves the database."""
-        self.store._cache = types.SimpleNamespace(
+        self.store.cache = types.SimpleNamespace(
             fingerprint=lambda p: {"a": "FA", "b": "FB"}[p.stem])
-        self.addCleanup(setattr, ae.EmbeddingStore, "_unpack",
-                        ae.EmbeddingStore._unpack)
-        ae.EmbeddingStore._unpack = staticmethod(
-            lambda blob: self.fail("a vector was unpacked to skip it"))
+        patcher = mock.patch.object(ae.EmbeddingStore, "_unpack", staticmethod(
+            lambda blob: self.fail("a vector was unpacked to skip it")))
+        patcher.start()
+        self.addCleanup(patcher.stop)
         entries = [types.SimpleNamespace(path=Path(f"/m/{n}.mp3")) for n in "ab"]
         self.assertEqual(ae.build_index(entries, "mert", self.store), (0, 0, None))
 
     def test_a_loaded_mirror_answers_instead_of_the_database(self):
         self.store._load_model("mert")
-        ae._db = lambda: self.fail("the mirror was already in memory")
+        ae.db = lambda: self.fail("the mirror was already in memory")
         self.assertEqual(self.store.fps("mert"), {"FA", "FB"})
 
 
@@ -376,18 +377,19 @@ class CleanupBusyTest(unittest.TestCase):
         class _Win(gmg.AllCacheMixin):
             _scoped_pool = staticmethod(lambda scope, title: ([], "the favorites"))
             _plan_allcache = staticmethod(lambda pool: ("", ["librosa"], []))
+            _ask_lyrics_too = staticmethod(lambda pool: False)
             _allcache_next = staticmethod(lambda: None)
 
         class _Yes:
             StandardButton = QMessageBox.StandardButton
             question = staticmethod(
                 lambda *a, **k: QMessageBox.StandardButton.Yes)
-            information = warning = staticmethod(lambda *a, **k: None)
 
         _FakeBusy.log = []
         win = _Win()
         with mock.patch.object(gmg, "BusyDialog", _FakeBusy), \
-             mock.patch.object(gmg, "QMessageBox", _Yes), \
+             mock.patch.object(ask, "QMessageBox", _Yes), \
+             mock.patch.object(ask, "inform"), mock.patch.object(ask, "warn"), \
              mock.patch.object(gmg.planner.music.db_upkeep, "cleanup_orphans", cleanup):
             win._do_build_all_caches("all")
         return win, _FakeBusy.log
@@ -417,7 +419,7 @@ class CleanupBusyTest(unittest.TestCase):
 
         win, log = self._build(_boom)
         self.assertEqual(log[-1], ("finish", None))
-        self.assertEqual(win._allcache["steps"], ["librosa"])
+        self.assertEqual(win.allcache["steps"], ["librosa"])
 
 
 class AudioFpPassTest(unittest.TestCase):
@@ -425,7 +427,7 @@ class AudioFpPassTest(unittest.TestCase):
 
     @staticmethod
     def _pass(paths, have, recorded=()):
-        from gui.workers import AudioFpAnalyzer
+        from gui.analysis_workers import AudioFpAnalyzer
 
         class _Cache:
             def __init__(self):
@@ -460,19 +462,26 @@ class AudioFpPassTest(unittest.TestCase):
 
 
 class _Boxes:
-    """Stands in for QMessageBox and records which box was shown."""
+    """Stands in for shared.ask's notices and records which box was shown."""
 
-    def __init__(self):
+    def __init__(self, test):
         self.calls = []
+        for name in ("inform", "warn", "error"):
+            # looked up per call: a test may swap one notice for its own
+            patcher = mock.patch.object(
+                ask, name, lambda _parent, title, text, name=name:
+                getattr(self, name)(title, text))
+            patcher.start()
+            test.addCleanup(patcher.stop)
 
-    def information(self, _parent, title, text):
-        self.calls.append(("information", title, text))
+    def inform(self, title, text):
+        self.calls.append(("inform", title, text))
 
-    def warning(self, _parent, title, text):
-        self.calls.append(("warning", title, text))
+    def warn(self, title, text):
+        self.calls.append(("warn", title, text))
 
-    def critical(self, _parent, title, text):
-        self.calls.append(("critical", title, text))
+    def error(self, title, text):
+        self.calls.append(("error", title, text))
 
 
 class _Bar:
@@ -488,15 +497,15 @@ def _report_window(gmg, steps):
 
     class _Win(gmg.AllCacheMixin):
         def __init__(self):
-            self._bar = _Bar()
+            self.bar = _Bar()
             self._busy = None
-            self._emb_store_cache = None
-            self._allcache = {"pool": [], "label": "the library", "steps": steps,
-                              "names": gmg._ALLCACHE_NAMES, "models": {},
+            self.emb_store_cache = None
+            self.allcache = {"pool": [], "label": "the library", "steps": steps,
+                              "names": gmg.ALLCACHE_NAMES, "models": {},
                               "i": len(steps) - 1, "notes": []}
 
         def statusBar(self):
-            return self._bar
+            return self.bar
 
         def _refresh_library_status(self, *a, **kw):
             pass
@@ -522,9 +531,7 @@ class BuildAllReportTest(unittest.TestCase):
                               tempfile.mkdtemp(prefix="dp_allc_"))
         from gui.window import main_allcache as gmg
         self.gmg = gmg
-        self.boxes = _Boxes()
-        self.addCleanup(setattr, gmg, "QMessageBox", gmg.QMessageBox)
-        gmg.QMessageBox = self.boxes
+        self.boxes = _Boxes(self)
         logging.disable(logging.CRITICAL)
         self.addCleanup(logging.disable, logging.NOTSET)
 
@@ -532,35 +539,35 @@ class BuildAllReportTest(unittest.TestCase):
         win = _report_window(self.gmg, ["librosa"])
         win._allcache_step_done("librosa", 120, 0)
         kind, _title, text = self.boxes.calls[-1]
-        self.assertEqual(kind, "information")
+        self.assertEqual(kind, "inform")
         self.assertIn("All caches are built", text)
-        self.assertIn("All caches built", win._bar.msg)
+        self.assertIn("All caches built", win.bar.msg)
 
     def test_failures_are_named_instead_of_claiming_success(self):
         win = _report_window(self.gmg, ["librosa"])
         win._allcache_step_done("librosa", 0, 3638)
         kind, _title, text = self.boxes.calls[-1]
-        self.assertEqual(kind, "warning")
+        self.assertEqual(kind, "warn")
         self.assertNotIn("All caches are built", text)
         self.assertIn("librosa", text)
         self.assertIn("3,638", text)
-        self.assertIn("problems", win._bar.msg)
+        self.assertIn("problems", win.bar.msg)
 
     def test_an_earlier_step_s_failure_survives_to_the_final_report(self):
         win = _report_window(self.gmg, ["librosa", "loudness"])
-        win._allcache["i"] = 0
+        win.allcache["i"] = 0
         # librosa fails partway; loudness then runs over an empty pool and falls
         # straight through to the closing report, which must still say so.
         win._allcache_step_done("librosa", 5, 7)
         kind, _title, text = self.boxes.calls[-1]
-        self.assertEqual(kind, "warning")
+        self.assertEqual(kind, "warn")
         self.assertIn("librosa: 7 file(s) failed", text)
 
     def test_the_pipeline_state_is_cleared_before_the_box_is_shown(self):
         # The box is modal: leaving _allcache set would let a second click of
         # "Build ALL caches" resume a finished pipeline.
         seen = []
-        self.boxes.information = lambda *a: seen.append(getattr(win, "_allcache"))
+        self.boxes.inform = lambda *a: seen.append(getattr(win, "allcache"))
         win = _report_window(self.gmg, ["librosa"])
         win._allcache_step_done("librosa", 1, 0)
         self.assertEqual(seen, [None])
@@ -734,7 +741,7 @@ class PassFailureReasonTest(unittest.TestCase):
 
     @staticmethod
     def _pass(paths, ok_paths):
-        from gui.workers import LibraryPass
+        from gui.analysis_workers import LibraryPass
 
         class _Cache:
             def save(self):
@@ -782,7 +789,7 @@ class PassFailureReasonTest(unittest.TestCase):
         self.assertEqual(done, (1, 0))
 
     def test_every_pass_names_its_own_likeliest_reason(self):
-        from gui.workers import AudioFpAnalyzer, LoudnessAnalyzer, SilenceAnalyzer, VocalShareAnalyzer
+        from gui.analysis_workers import AudioFpAnalyzer, LoudnessAnalyzer, SilenceAnalyzer, VocalShareAnalyzer
         for cls in (AudioFpAnalyzer, LoudnessAnalyzer, SilenceAnalyzer,
                     VocalShareAnalyzer):
             with self.subTest(cls.__name__):
@@ -797,9 +804,7 @@ class BuildAllReasonTest(unittest.TestCase):
                               tempfile.mkdtemp(prefix="dp_allc_"))
         from gui.window import main_allcache as gmg
         self.gmg = gmg
-        self.boxes = _Boxes()
-        self.addCleanup(setattr, gmg, "QMessageBox", gmg.QMessageBox)
-        gmg.QMessageBox = self.boxes
+        self.boxes = _Boxes(self)
         logging.disable(logging.CRITICAL)
         self.addCleanup(logging.disable, logging.NOTSET)
 
@@ -810,7 +815,7 @@ class BuildAllReasonTest(unittest.TestCase):
                             "reasons": {"ffmpeg could not read it": 2}})
         win._allcache_step_done("🔇 silences", 10, 2)
         kind, _title, text = self.boxes.calls[-1]
-        self.assertEqual(kind, "warning")
+        self.assertEqual(kind, "warn")
         self.assertIn("2 file(s) failed (ffmpeg could not read it)", text)
 
     def test_several_reasons_are_led_by_the_commonest(self):
@@ -829,7 +834,7 @@ class BuildAllReasonTest(unittest.TestCase):
                             "reasons": {"not on disk any more": 4}})
         win._allcache_step_done("📊 loudness", 300, 0)
         kind, _title, text = self.boxes.calls[-1]
-        self.assertEqual(kind, "information")            # NOT a warning
+        self.assertEqual(kind, "inform")            # NOT a warning
         self.assertIn("All caches are built", text)
         self.assertIn("4 file(s) skipped", text)         # …but said out loud
 
@@ -841,7 +846,7 @@ class BuildAllReasonTest(unittest.TestCase):
                                         "not on disk any more": 3}})
         win._allcache_step_done("📊 loudness", 5, 2)
         kind, _title, text = self.boxes.calls[-1]
-        self.assertEqual(kind, "warning")
+        self.assertEqual(kind, "warn")
         self.assertIn("2 file(s) failed", text)
         self.assertIn("3 file(s) skipped", text)
 
@@ -849,14 +854,14 @@ class BuildAllReasonTest(unittest.TestCase):
         win = _report_window(self.gmg, ["librosa"])
         win._allcache_step_done("librosa", 7, 0)
         kind, _title, text = self.boxes.calls[-1]
-        self.assertEqual(kind, "information")
+        self.assertEqual(kind, "inform")
         self.assertNotIn("skipped", text)
 
     def test_a_librosa_step_that_dies_ends_the_build(self):
         """The librosa step wired no `error`: a crash left the BusyDialog up
         and the pipeline waiting for good (review 2026-10-22, G1)."""
         win = _report_window(self.gmg, ["librosa"])
-        win._library = types.SimpleNamespace(cache=object())
+        win.library = types.SimpleNamespace(cache=object())
         win._on_index_progress = lambda *a: None
         win._stop_background_analysis = lambda: None
         with mock.patch.object(self.gmg, "AudioAnalyzer") as analyzer, \
@@ -871,8 +876,8 @@ class BuildAllReasonTest(unittest.TestCase):
         win = _report_window(self.gmg, ["loudness"])
         win._allcache_embedding_error("ffmpeg is not installed")
         self.assertEqual(win.synced, 1)
-        self.assertIsNone(win._allcache)
-        self.assertEqual(self.boxes.calls[-1][0], "critical")
+        self.assertIsNone(win.allcache)
+        self.assertEqual(self.boxes.calls[-1][0], "error")
 
 
 if __name__ == "__main__":

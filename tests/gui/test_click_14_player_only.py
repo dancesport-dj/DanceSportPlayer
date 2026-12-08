@@ -38,7 +38,7 @@ class PlayerOnlyClickTest(ClickThrough):
             self.addCleanup(p.stop)
         self.restart()
         win = self.win
-        panel, play = win._deckset.warmup_table, win._play_panel
+        panel, play = win._deckset.warmup_table, win.play_panel
         music = sorted(Path(self.settings["library_dir"], "LateinCD").glob("*.mp3"))[:4]
         m3u = self.out / "Samstag Party.m3u"
         m3u.write_text("\n".join(["#EXTM3U", *map(str, music)]) + "\n",
@@ -47,17 +47,17 @@ class PlayerOnlyClickTest(ClickThrough):
             self.assertTrue(win.windowTitle().startswith("DanceSport Player"),
                             win.windowTitle())
             # ▶ Playing, with no 📝 / ▶ switch and no planning buttons.
-            self.assertTrue(win._mode_play_btn.isChecked())
-            self.assertTrue(win._mode_row_w.isHidden(), "the 📝 / ▶ switch shows")
-            for b in win._planner_btns + win._player_build_hidden:
+            self.assertTrue(win.mode_play_btn.isChecked())
+            self.assertTrue(win.mode_row_w.isHidden(), "the 📝 / ▶ switch shows")
+            for b in win.planner_btns + win.player_build_hidden:
                 self.assertTrue(b.isHidden(), f"{printable(b.text())} shows")
             # The venue layout: no decks, no wishlists, the Party list armed,
             # 📚 open, 🎛 closed, 🎉 the party set on.
-            self.assertEqual((win._deckset.deck_count, win._wish_state), (0, 0))
-            self.assertFalse(win._grid.warmup_box.isHidden(), "no Party panel")
-            self.assertIn("the Party panel", win._warmup_toggle_btn.toolTip())
-            self.assertTrue(win._lib_btn.isChecked(), "📚 is closed")
-            self.assertFalse(win._cart_btn.isChecked(), "🎛 is open")
+            self.assertEqual((win._deckset.deck_count, win.wish_state), (0, 0))
+            self.assertFalse(win.grid.warmup_box.isHidden(), "no Party panel")
+            self.assertIn("the Party panel", win.warmup_toggle_btn.toolTip())
+            self.assertTrue(win.lib_btn.isChecked(), "📚 is closed")
+            self.assertFalse(win.cart_btn.isChecked(), "🎛 is open")
             self.assertTrue(play.party_btn.isChecked(), "🎉 is not lit")
             self.assertEqual(play._secs, 0, "the party set plays a cut length")
             self.assertTrue(play.advance_check.isChecked(), "no auto-advance")
@@ -71,7 +71,7 @@ class PlayerOnlyClickTest(ClickThrough):
                             f"loaded {printable(self.titles(panel))}")
             self.play_row(self.song_rows(panel)[0], panel)
             self.assertTrue(self.wait_until(
-                lambda: win._player.playbackState()
+                lambda: win.player.playbackState()
                 == QMediaPlayer.PlaybackState.PlayingState
                 and Path(win._playback.path) == music[0]),
                 f"playing {win._playback.path}")
@@ -84,14 +84,14 @@ class PlayerOnlyClickTest(ClickThrough):
                 menu.close()
 
             op.answer(lambda w: isinstance(w, QMenu), look)
-            self.click(win._dual_btn)
+            self.click(win.dual_btn)
             self.assertIn("4 playlists", offered)
             self.assertNotIn("8 playlists", offered)
             counts = []
             for pick in ("1 playlist", "2 playlists", "4 playlists",
                          "No playlist", "1 playlist"):
                 op.pick(pick)
-                self.click(win._dual_btn)
+                self.click(win.dual_btn)
                 counts.append(win._deckset.deck_count)
             self.assertEqual(counts, [1, 2, 4, 0, 1])
 

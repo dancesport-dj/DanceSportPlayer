@@ -12,7 +12,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from planner.music.library import library_mp3s
+from planner.music.library import walk_library
 
 
 def _junction(link: Path, target: Path) -> bool:
@@ -24,9 +24,9 @@ def _junction(link: Path, target: Path) -> bool:
 @unittest.skipUnless(sys.platform == "win32", "junctions are a Windows thing")
 class JunctionTests(unittest.TestCase):
     def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory(prefix="dp_junction_")
-        self.root = Path(self._tmp.name)
-        self.addCleanup(self._tmp.cleanup)
+        self.tmp = tempfile.TemporaryDirectory(prefix="dp_junction_")
+        self.root = Path(self.tmp.name)
+        self.addCleanup(self.tmp.cleanup)
 
     def _mp3(self, folder: Path, name: str) -> None:
         folder.mkdir(parents=True, exist_ok=True)
@@ -38,7 +38,7 @@ class JunctionTests(unittest.TestCase):
         if not _junction(self.root / "sub" / "loop", self.root):
             self.skipTest("mklink /J not available here")
         try:
-            names = sorted(p.name for p, _ in library_mp3s(self.root))
+            names = sorted(p.name for p, _ in walk_library(self.root).files)
         finally:
             os.rmdir(self.root / "sub" / "loop")   # a junction is removed, not emptied
         self.assertEqual(names, ["deep.mp3", "top.mp3"])
@@ -51,7 +51,7 @@ class JunctionTests(unittest.TestCase):
         if not _junction(self.root / "link", outside):
             self.skipTest("mklink /J not available here")
         try:
-            names = sorted(p.name for p, _ in library_mp3s(self.root))
+            names = sorted(p.name for p, _ in walk_library(self.root).files)
         finally:
             os.rmdir(self.root / "link")
         self.assertEqual(names, ["far.mp3", "near.mp3"])

@@ -16,18 +16,18 @@ from PySide6.QtWidgets import QApplication, QWidget
 from player.audio.playback_state import PlaybackState
 from player.widgets import taskbar as tb
 
-_app = QApplication.instance() or QApplication([])
+app = QApplication.instance() or QApplication([])
 
-_S_OK = 0
-_E_INVALIDARG = -2147024809
+S_OK = 0
+E_INVALIDARG = -2147024809
 
 
 class _FakeShell:
     """Stands in for shared.taskbar_win32 and writes down everything asked of it."""
 
     def __init__(self, *, creates=True, adds=True):
-        self._creates = creates
-        self._adds = adds
+        self.creates = creates
+        self.adds = adds
         self.buttons = None
         self.updates = []
         self.destroyed = []
@@ -46,7 +46,7 @@ class _FakeShell:
         return message
 
     def create(self):
-        return 0xABCD if self._creates else None
+        return 0xABCD if self.creates else None
 
     def release(self, _tb):
         self.released = True
@@ -59,19 +59,19 @@ class _FakeShell:
         self.destroyed.append(icon)
 
     def add_buttons(self, _tb, _hwnd, buttons):
-        if not self._adds:
-            return _E_INVALIDARG
+        if not self.adds:
+            return E_INVALIDARG
         self.buttons = list(buttons)
-        return _S_OK
+        return S_OK
 
     def update_buttons(self, _tb, _hwnd, buttons):
         self.updates.append(list(buttons))
-        return _S_OK
+        return S_OK
 
     def set_thumbnail_tooltip(self, _tb, _hwnd, text):
         self.tooltip = text
         self.tooltips += 1
-        return _S_OK
+        return S_OK
 
 
 class _Recorded:
@@ -80,7 +80,7 @@ class _Recorded:
     def __init__(self, **kw):
         self.shell = _FakeShell(**kw)
         self.window = QWidget()
-        self._orig = tb.load_win32
+        self.orig = tb.load_win32
         tb.load_win32 = lambda: self.shell
 
     def __enter__(self):
@@ -89,14 +89,14 @@ class _Recorded:
         return self
 
     def __exit__(self, *_exc):
-        tb.load_win32 = self._orig
+        tb.load_win32 = self.orig
         self.player.shutdown()
         self.window.deleteLater()
         return False
 
     @property
     def hwnd(self):
-        return self.player._hwnd
+        return self.player.hwnd
 
     def taskbar_button_appears(self, hwnd=None):
         """The shell announcing it has made a taskbar button for a window."""
@@ -171,7 +171,7 @@ class ButtonInstallTest(unittest.TestCase):
         following the player."""
         with _Recorded() as r:
             r.taskbar_button_appears()
-            r.shell._adds = False
+            r.shell.adds = False
             r.taskbar_button_appears()
             r.player.set_playing(True)
             self.assertEqual(len(r.shell.updates), 1)
@@ -187,7 +187,7 @@ class ButtonInstallTest(unittest.TestCase):
         WM_TASKBARBUTTONCREATED has to be allowed to try again."""
         with _Recorded(adds=False) as r:
             r.taskbar_button_appears()
-            r.shell._adds = True
+            r.shell.adds = True
             r.taskbar_button_appears()
             self.assertIsNotNone(r.shell.buttons)
 
@@ -282,10 +282,10 @@ class CaptionTest(unittest.TestCase):
 
     class _Player:
         def __init__(self, state):
-            self._state = state
+            self.state = state
 
         def playbackState(self):
-            return self._state
+            return self.state
 
     def _desk(self, taskbar, name, playing=True):
         from pathlib import Path
@@ -298,11 +298,11 @@ class CaptionTest(unittest.TestCase):
         # __new__: _sync_taskbar_title reads four attributes and nothing else,
         # and a real MainWindow would drag the whole app in behind it.
         desk = PlayerControlMixin.__new__(PlayerControlMixin)
-        desk._taskbar = taskbar
+        desk.taskbar = taskbar
         desk._playback = PlaybackState()
         desk._playback.path = Path(rf"C:\music\{name}.mp3") if name else None
         desk._playback.dance = "SA"
-        desk._player = self._Player(state)
+        desk.player = self._Player(state)
         return desk
 
     def test_the_playing_title_names_itself_and_its_dance(self):
@@ -400,11 +400,11 @@ class NoShellTest(unittest.TestCase):
     """Off Windows there is no taskbar — the whole class has to fall silent."""
 
     def setUp(self):
-        self._orig = tb.load_win32
+        self.orig = tb.load_win32
         tb.load_win32 = lambda: None
 
     def tearDown(self):
-        tb.load_win32 = self._orig
+        tb.load_win32 = self.orig
 
     def test_attaching_reports_that_it_could_not(self):
         player = tb.TaskbarPlayer()

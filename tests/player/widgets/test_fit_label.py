@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QApplication
 
 from player.widgets.panel_parts import FitLabel
 
-_app = QApplication.instance() or QApplication([])
+app = QApplication.instance() or QApplication([])
 TEXT = "Mixed voices · heat only · over the music"
 MARGIN = 40
 
@@ -64,7 +64,7 @@ class FitLabelTest(unittest.TestCase):
         small = lbl.font().pointSizeF()
         lbl.show()
         lbl.resize(MARGIN + _need(TEXT) + 20, 20)
-        _app.processEvents()
+        app.processEvents()
         self.assertGreater(lbl.font().pointSizeF(), small)
         self.assertEqual(lbl.contentsMargins().left(), MARGIN)
 

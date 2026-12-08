@@ -80,7 +80,7 @@ class CuedMarkerTest(unittest.TestCase):
         desk = _Desk(answer=None)
         self.assertTrue(desk._resume_tap())
         self.assertEqual(desk.loads, [])
-        self.assertTrue(desk._cued)
+        self.assertTrue(desk.cued)
         self.assertEqual(desk.cleared, [])
 
     def test_a_title_without_a_marker_asks_nothing(self):

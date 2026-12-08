@@ -20,11 +20,13 @@ from PySide6.QtGui import QHelpEvent
 from PySide6.QtWidgets import QApplication
 
 import gui.library_browser as library_browser
+import gui.library_parts as library_parts
+import gui.library_rows as library_rows
 from gui.library_browser import LibraryBrowser
 from planner.models import MusicEntry
 from tests.qt_test_support import reap_widget
 
-_TITLE = 3
+TITLE = 3
 
 
 def _entries(n=3):
@@ -43,47 +45,47 @@ class FillSpeedTest(unittest.TestCase):
         self.addCleanup(reap_widget, self.b)
 
     def test_filling_builds_no_hover_text(self):
-        with mock.patch.object(library_browser, "entry_tooltip", return_value="") as rich, \
-                mock.patch.object(library_browser, "bpm_tooltip", return_value="") as bpm:
+        with mock.patch.object(library_rows, "entry_tooltip", return_value="") as rich, \
+                mock.patch.object(library_rows, "bpm_tooltip", return_value="") as bpm:
             self.b.set_entries(_entries(3))
             self.assertEqual((rich.call_count, bpm.call_count), (0, 0))
-            self.b.cell_tooltip(1, _TITLE)
+            self.b._cell_tooltip(1, TITLE)
             self.assertEqual(rich.call_args.args[0].title, "Title 1",
                              "built on demand, for the row asked about")
 
     def test_every_row_is_22_px_high(self):
         self.b.set_entries(_entries(5))
-        t = self.b._table
+        t = self.b.table
         self.assertEqual([t.rowHeight(r) for r in range(5)], [22] * 5)
 
     def test_hovering_a_cell_shows_its_text(self):
         self.b.set_entries(_entries(3))
         self.b.show()
-        t = self.b._table
-        pos = t.visualRect(t.model().index(2, _TITLE)).center()
+        t = self.b.table
+        pos = t.visualRect(t.model().index(2, TITLE)).center()
         ev = QHelpEvent(QEvent.Type.ToolTip, pos, t.viewport().mapToGlobal(pos))
-        with mock.patch.object(library_browser.QToolTip, "showText") as show:
+        with mock.patch.object(library_parts.QToolTip, "showText") as show:
             QApplication.sendEvent(t.viewport(), ev)
         self.assertTrue(show.called, "no tooltip shown")
         self.assertIn("Title 2", show.call_args.args[1])
 
     def test_a_sorted_table_still_names_the_row_under_the_mouse(self):
         self.b.set_entries(_entries(3))
-        t = self.b._table
-        t.horizontalHeader().setSortIndicator(_TITLE, library_browser.Qt.SortOrder.DescendingOrder)
-        self.assertIn("Title 2", self.b.cell_tooltip(0, _TITLE))
+        t = self.b.table
+        t.horizontalHeader().setSortIndicator(TITLE, library_browser.Qt.SortOrder.DescendingOrder)
+        self.assertIn("Title 2", self.b._cell_tooltip(0, TITLE))
 
     def test_a_cell_without_text_leaves_the_table_help(self):
         self.b.set_entries(_entries(1))
         self.b.show()
-        t = self.b._table
+        t = self.b.table
         pos = t.visualRect(t.model().index(0, 5)).center()   # ⏱ length: no hover text
         ev = QHelpEvent(QEvent.Type.ToolTip, pos, t.viewport().mapToGlobal(pos))
-        with mock.patch.object(library_browser.QToolTip, "showText") as show:
+        with mock.patch.object(library_parts.QToolTip, "showText") as show:
             QApplication.sendEvent(t.viewport(), ev)
         texts = [c.args[1] for c in show.call_args_list]
         self.assertNotIn("Title 0", " ".join(texts))
-        self.assertEqual(self.b.cell_tooltip(0, 5), "")
+        self.assertEqual(self.b._cell_tooltip(0, 5), "")
 
     def test_the_cyclic_gc_rests_only_while_the_rows_fill(self):
         seen = []
@@ -106,8 +108,8 @@ class FillSpeedTest(unittest.TestCase):
 
     def test_outside_the_rows_there_is_no_text(self):
         self.b.set_entries(_entries(1))
-        self.assertEqual(self.b.cell_tooltip(7, _TITLE), "")
-        self.assertEqual(self.b.cell_tooltip(-1, _TITLE), "")
+        self.assertEqual(self.b._cell_tooltip(7, TITLE), "")
+        self.assertEqual(self.b._cell_tooltip(-1, TITLE), "")
 
 
 if __name__ == "__main__":

@@ -42,11 +42,11 @@ WORDS = {
 
 log = logging.getLogger("dancesport.tools.manual")
 
-_LIST_RE = re.compile(r"^( *)([-*]|\d+\.) +(.*)$")
-_FENCE_RE = re.compile(r"^( *)```")
-_HEADING_RE = re.compile(r"^(#{1,6}) +(.*)$")
-_TABLE_SEP_RE = re.compile(r"^\|? *:?-+:? *(\| *:?-+:? *)*\|? *$")
-_IMAGE_LINE_RE = re.compile(r"^!\[([^\]]*)\]\(([^)]+)\)$")
+LIST_RE = re.compile(r"^( *)([-*]|\d+\.) +(.*)$")
+FENCE_RE = re.compile(r"^( *)```")
+HEADING_RE = re.compile(r"^(#{1,6}) +(.*)$")
+TABLE_SEP_RE = re.compile(r"^\|? *:?-+:? *(\| *:?-+:? *)*\|? *$")
+IMAGE_LINE_RE = re.compile(r"^!\[([^\]]*)\]\(([^)]+)\)$")
 
 
 def language(manualDir: Path) -> str:
@@ -120,10 +120,10 @@ def splitRow(line: str) -> list[str]:
 
 def isBlockStart(lines: list[str], i: int) -> bool:
     line = lines[i]
-    if _HEADING_RE.match(line) or _FENCE_RE.match(line) or _LIST_RE.match(line):
+    if HEADING_RE.match(line) or FENCE_RE.match(line) or LIST_RE.match(line):
         return True
     return (line.startswith("|") and i + 1 < len(lines)
-            and bool(_TABLE_SEP_RE.match(lines[i + 1])))
+            and bool(TABLE_SEP_RE.match(lines[i + 1])))
 
 
 def dedent(lines: list[str], width: int) -> list[str]:
@@ -140,12 +140,12 @@ def renderBlocks(lines: list[str], current: str, headings: list[tuple]) -> str:
             i += 1
             continue
 
-        fence = _FENCE_RE.match(line)
+        fence = FENCE_RE.match(line)
         if fence:
             indent = len(fence.group(1))
             body = []
             i += 1
-            while i < len(lines) and not _FENCE_RE.match(lines[i]):
+            while i < len(lines) and not FENCE_RE.match(lines[i]):
                 body.append(lines[i][indent:] if lines[i][:indent].strip() == ""
                             else lines[i])
                 i += 1
@@ -153,7 +153,7 @@ def renderBlocks(lines: list[str], current: str, headings: list[tuple]) -> str:
             out.append(f"<pre><code>{html.escape(chr(10).join(body))}</code></pre>")
             continue
 
-        heading = _HEADING_RE.match(line)
+        heading = HEADING_RE.match(line)
         if heading:
             level = len(heading.group(1))
             text = heading.group(2).strip()
@@ -168,7 +168,7 @@ def renderBlocks(lines: list[str], current: str, headings: list[tuple]) -> str:
             i += 1
             continue
 
-        if line.startswith("|") and i + 1 < len(lines) and _TABLE_SEP_RE.match(lines[i + 1]):
+        if line.startswith("|") and i + 1 < len(lines) and TABLE_SEP_RE.match(lines[i + 1]):
             head = splitRow(line)
             i += 2
             rows = []
@@ -183,7 +183,7 @@ def renderBlocks(lines: list[str], current: str, headings: list[tuple]) -> str:
                        f"<tbody>{body}</tbody></table></div>")
             continue
 
-        item = _LIST_RE.match(line)
+        item = LIST_RE.match(line)
         if item:
             html_list, i = renderList(lines, i, current, headings)
             out.append(html_list)
@@ -194,7 +194,7 @@ def renderBlocks(lines: list[str], current: str, headings: list[tuple]) -> str:
         while i < len(lines) and lines[i].strip() and not isBlockStart(lines, i):
             para.append(lines[i].strip())
             i += 1
-        image = _IMAGE_LINE_RE.match(" ".join(para))
+        image = IMAGE_LINE_RE.match(" ".join(para))
         if image:
             alt, src = image.groups()
             out.append(f'<figure><img src="{src}" alt="{html.escape(alt)}">'
@@ -207,7 +207,7 @@ def renderBlocks(lines: list[str], current: str, headings: list[tuple]) -> str:
 def renderList(lines: list[str], i: int, current: str,
                headings: list[tuple]) -> tuple[str, int]:
     """One list starting at line `i`; returns its HTML and the next line."""
-    first = _LIST_RE.match(lines[i])
+    first = LIST_RE.match(lines[i])
     if first is None:
         raise ValueError(f"line {i} is not a list item")
     indent = len(first.group(1))
@@ -215,7 +215,7 @@ def renderList(lines: list[str], i: int, current: str,
     start = int(first.group(2)[:-1]) if ordered else 1
     items = []
     while i < len(lines):
-        m = _LIST_RE.match(lines[i])
+        m = LIST_RE.match(lines[i])
         if not m or len(m.group(1)) != indent or m.group(2)[0].isdigit() != ordered:
             break
         width = indent + len(m.group(2)) + 1
@@ -231,9 +231,9 @@ def renderList(lines: list[str], i: int, current: str,
                     continue
                 break
             lead = len(ln) - len(ln.lstrip())
-            if lead <= indent and (_LIST_RE.match(ln) or lead < indent or isBlockStart(lines, i)):
+            if lead <= indent and (LIST_RE.match(ln) or lead < indent or isBlockStart(lines, i)):
                 break
-            if lead <= indent and not _LIST_RE.match(ln):
+            if lead <= indent and not LIST_RE.match(ln):
                 body.append(ln.strip())   # a lazy continuation line
             else:
                 body.append(ln)
@@ -250,7 +250,7 @@ def renderList(lines: list[str], i: int, current: str,
     return f"<{tag}{attr}>{''.join(parts)}</{tag}>", i
 
 
-_CSS = """
+CSS = """
 :root { --fg:#1d232b; --muted:#5b6673; --bg:#fbfaf7; --line:#dcdfe3;
         --accent:#2f62c9; --code:#eef0f3; }
 @media (prefers-color-scheme: dark) {
@@ -322,7 +322,7 @@ body.has-toc main { margin-left:max(290px, calc(50vw - 480px + 145px)); }
 """
 
 # The printed manual only (buildPrintHtml): its cover and contents page.
-_PRINT_CSS = """
+PRINT_CSS = """
 main { max-width:none; margin:0; padding:0; }
 @page { size:A4; }
 @page :first { @bottom-center { content:none; } }
@@ -341,7 +341,7 @@ main { max-width:none; margin:0; padding:0; }
 .contents .l2 { padding-left:7mm; font-size:10pt; margin-top:.5mm; }
 """
 
-_SCRIPT = """
+SCRIPT = """
 const links = [...document.querySelectorAll('.toc a')];
 const targets = links.map(a => document.getElementById(a.hash.slice(1)));
 function spy() {
@@ -409,10 +409,10 @@ def buildHtml(manualDir: Path = MANUAL_DIR) -> tuple[str, list[str]]:
     lang = language(manualDir)
     page = (f'<!DOCTYPE html>\n<html lang="{lang}">\n<head>\n<meta charset="utf-8">\n'
             f'<meta name="viewport" content="width=device-width, initial-scale=1">\n'
-            f"<title>{title}</title>\n<style>{_CSS}</style>\n</head>\n<body class=\"has-toc\">\n"
+            f"<title>{title}</title>\n<style>{CSS}</style>\n</head>\n<body class=\"has-toc\">\n"
             f"{tocHtml(headings, WORDS[lang])}\n<main>\n{content}\n</main>\n"
             f'<a class="top" href="#index">{WORDS[lang]["top"]}</a>\n'
-            f"<script>{_SCRIPT}</script>\n</body>\n</html>\n")
+            f"<script>{SCRIPT}</script>\n</body>\n</html>\n")
     return page, broken
 
 
@@ -480,7 +480,7 @@ def buildPrintHtml(manualDir: Path, version: str, pages: dict[str, int] | None =
     content = "\n".join(f'<section id="{sid}">\n{printBody(sid, body, words)}\n</section>'
                         for sid, body in sections)
     return (f'<!DOCTYPE html>\n<html lang="{lang}">\n<head>\n<meta charset="utf-8">\n'
-            f"<title>{html.escape(heading)}</title>\n<style>{_CSS}{_PRINT_CSS}</style>\n"
+            f"<title>{html.escape(heading)}</title>\n<style>{CSS}{PRINT_CSS}</style>\n"
             f"</head>\n<body>\n{''.join(cover)}\n{contentsHtml(headings, pages or {}, words)}\n"
             f"<main>\n{content}\n</main>\n</body>\n</html>\n")
 

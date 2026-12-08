@@ -25,13 +25,14 @@ from gui import tournament_tree as gt
 from gui.common import platform_keys
 from gui.dialogs import shortcuts
 from gui.table.playlist_table import PlaylistTable
+from gui.table.table_load import HeatGrid
 from planner import i18n
 from planner.models import MusicEntry, RoundConfig
 from planner.store import JsonStore
 from tests.qt_test_support import reap_widget
 
-_app = QApplication.instance() or QApplication([])
-_YES = QMessageBox.StandardButton.Yes
+app = QApplication.instance() or QApplication([])
+YES = QMessageBox.StandardButton.Yes
 
 
 def _e(title, dance="LW"):
@@ -42,7 +43,7 @@ def _e(title, dance="LW"):
 class _Base(unittest.TestCase):
 
     def setUp(self):
-        p = mock.patch.object(QMessageBox, "question", return_value=_YES)
+        p = mock.patch.object(QMessageBox, "question", return_value=YES)
         p.start()
         self.addCleanup(p.stop)
 
@@ -62,11 +63,11 @@ class _Base(unittest.TestCase):
 
     @staticmethod
     def titles(t):
-        return [m.entry.title for _, m in t._row_meta.numbered()
+        return [m.entry.title for _, m in t.row_meta.numbered()
                 if m and m.entry is not None]
 
     def pick(self, t, title):
-        row = next(r for r, m in t._row_meta.numbered()
+        row = next(r for r, m in t.row_meta.numbered()
                    if m and m.entry is not None and m.entry.title == title)
         t.clearSelection()
         t.setCurrentCell(row, 1)
@@ -86,7 +87,7 @@ class BackspaceInTheListsTest(_Base):
         playlist = {"Final": [[_e("A"), _e("B", "TG")]]}
         rounds = [RoundConfig(name="Final", heats=1, tier="final")]
         t.load(playlist, ["LW", "TG"], rounds, "S", mock.Mock(), suggester=None,
-               use_timbre=False, style="Standard", dynamic=True, capacity=[1, 1])
+               use_timbre=False, style="Standard", grid=HeatGrid(dynamic=True, capacity=[1, 1]))
         self.pick(t, "A")
         QTest.keyClick(t, Qt.Key.Key_Backspace)
         self.assertEqual(self.titles(t), ["B"])
@@ -113,15 +114,15 @@ class BackspaceInTheTournamentTreeTest(unittest.TestCase):
         d = tempfile.mkdtemp(prefix="dp_tree_backspace_")
         pane = gt.TournamentTree(JsonStore.at(os.path.join(d, "t.json")))
         self.addCleanup(reap_widget, pane)
-        pane._nodes.append({"name": "Freitag", "children": [
+        pane.nodes.append({"name": "Freitag", "children": [
             {"name": "T1", "m3u": "t1.m3u"}, {"name": "T2", "m3u": "t2.m3u"}]})
         pane._rebuild()
-        pane._tree.setCurrentItem(pane._tree.topLevelItem(0))
-        pane._board._tiles["0/1"].picked.emit("0/1")
-        with mock.patch.object(QMessageBox, "question", return_value=_YES):
+        pane.tree.setCurrentItem(pane.tree.topLevelItem(0))
+        pane.board.tiles["0/1"].picked.emit("0/1")
+        with mock.patch.object(QMessageBox, "question", return_value=YES):
             pane.keyPressEvent(QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Backspace,
                                          Qt.KeyboardModifier.NoModifier))
-        self.assertEqual([n["name"] for n in pane._nodes[0]["children"]], ["T1"])
+        self.assertEqual([n["name"] for n in pane.nodes[0]["children"]], ["T1"])
 
 
 class TheKeyIsNamedAsTheKeyboardNamesItTest(unittest.TestCase):

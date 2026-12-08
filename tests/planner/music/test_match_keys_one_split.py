@@ -16,11 +16,11 @@ import unittest.mock
 from pathlib import Path
 
 from planner.models import MusicEntry
-from planner.music import parsing
+from planner.music import song_titles
 from planner.music.library import MusicLibrary
 from planner.music.playlist_index import dq
 
-_NAMES = [
+NAMES = [
     r"F:\my music\lateincd\08 1-16 SB50 El Sonador (Samba 50).mp3",
     r"F:\my music\standardcd\03. Mr. Saxobeat (QS 50).mp3",
     r"F:\my music\standardcd\LW29 - Moon River DJ Ice.flac",
@@ -36,16 +36,16 @@ _NAMES = [
 def _keys_from_the_full_path(entry: MusicEntry) -> set[str]:
     """What `_match_keys` returned before: each key from the full path string."""
     name, d = str(entry.path), entry.dance
-    keys = {parsing.stem_key(name)}
-    if tkey := parsing._title_key(name):
+    keys = {song_titles.stem_key(name)}
+    if tkey := song_titles.title_key(name):
         keys.add(dq(d, tkey))
-    if len(skey := parsing.song_title_key(name)) >= 3:
+    if len(skey := song_titles.song_title_key(name)) >= 3:
         keys.add(dq(d, skey))
     if entry.tag_title:
-        if len(tt := parsing.norm_title(entry.tag_title)) >= 3:
+        if len(tt := song_titles.norm_title(entry.tag_title)) >= 3:
             keys.add(dq(d, tt))
         if entry.tag_artist:
-            at = parsing.norm_title(f"{entry.tag_artist} {entry.tag_title}")
+            at = song_titles.norm_title(f"{entry.tag_artist} {entry.tag_title}")
             if len(at) >= 3:
                 keys.add(dq(d, at))
     return keys
@@ -55,7 +55,7 @@ class OneSplitTest(unittest.TestCase):
 
     def test_the_keys_are_the_ones_the_full_path_gives(self):
         lib = MusicLibrary()
-        for name in _NAMES:
+        for name in NAMES:
             for dance, tag_title, tag_artist in ((None, "", ""), ("SB", "Sonador", "Raul")):
                 entry = MusicEntry(path=Path(name), title="t", dance=dance,
                                    tag_title=tag_title, tag_artist=tag_artist)
@@ -63,7 +63,7 @@ class OneSplitTest(unittest.TestCase):
                     self.assertEqual(lib._match_keys(entry), _keys_from_the_full_path(entry))
 
     def test_the_path_is_split_once(self):
-        entry = MusicEntry(path=Path(_NAMES[1]), title="t", dance="QS")
+        entry = MusicEntry(path=Path(NAMES[1]), title="t", dance="QS")
         real = Path.stem.fget
         calls = []
 

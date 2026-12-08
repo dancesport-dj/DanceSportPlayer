@@ -4,6 +4,7 @@ Extracted from dancesport_planner.py (logical split): the static dance/style
 tables, the RoundConfig / MusicEntry dataclasses, the ScanCancelled signal and
 the Playlist type alias. Pure data; safe to import from any planner leaf module.
 """
+import math
 import os
 import re
 import unicodedata
@@ -11,6 +12,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from functools import lru_cache
 from pathlib import Path
+from typing import Any
 
 from planner.dances import TEMPO_RANGES  # noqa: F401  (re-exported)
 from planner.music.analysis import AudioFeatures
@@ -93,6 +95,15 @@ OTHER_GENRE_LABELS: dict[str, str] = {
 }
 
 
+def _tolerant_enum(cls, value: object, default):
+    """`value` read as a member of the StrEnum `cls`; `default` for a
+    spelling it does not know (hand-edited, or from another version)."""
+    try:
+        return cls(str(value))
+    except ValueError:
+        return default
+
+
 # 🎚 Where inside its TSO band the 🎚 button pitches a heat — ⚙ Settings →
 # 🎛 Playsets, one choice per dance.
 class TsoBand(StrEnum):
@@ -112,13 +123,17 @@ class TsoBand(StrEnum):
         """A band from a value read off the settings file. A hand-edited one
         can hold a spelling this version does not know; the mean is what the
         button did before the setting existed."""
-        try:
-            return cls(str(value))
-        except ValueError:
-            return cls.MEAN
+        return _tolerant_enum(cls, value, cls.MEAN)
 
 
 TSO_BANDS = tuple(TsoBand)
+
+
+def round_half_up(x: float) -> int:
+    """`x` to the nearest whole number, a half always up (T28.5 is T29).
+    Python's round() takes a half to the even number, which Marcel does not
+    want for a takt or a count of heats."""
+    return math.floor(x + 0.5)
 
 
 def takt_counts(bpms) -> dict[int, int]:
@@ -309,28 +324,28 @@ LIBRARY_CATEGORIES: dict[str, tuple[str, tuple[str, ...]]] = {
 # title carries a class. Set by whoever owns the main library (the window's
 # library load, the CLI scan) and by an in-app tag edit — never by a plain
 # MusicLibrary load: the whole-repo index is a library too.
-_class_tags_in_use = False
+class_tags_in_use = False
 
 
 def note_class_tag_use(entries) -> None:
-    global _class_tags_in_use
-    _class_tags_in_use = any(getattr(e, 'classes_ok', None) for e in entries)
+    global class_tags_in_use
+    class_tags_in_use = any(getattr(e, 'classes_ok', None) for e in entries)
 
 
 # Whether 'no_class' titles also stay out of GENERATION. Off by default: the
 # category is there to find them in the library pane; leaving them out of the
 # playlists is the user's call (⚙ Settings → General, 'exclude_no_class').
-_exclude_no_class = False
+exclude_no_class = False
 
 
 def set_no_class_exclusion(on) -> None:
-    global _exclude_no_class
-    _exclude_no_class = bool(on)
+    global exclude_no_class
+    exclude_no_class = bool(on)
 
 
 # 🙈 Folders the operator hid (⚙ Settings → 📁 Paths, 'hidden_folders'): titles
 # below them stay out of every library, like _EXCLUDED_FOLDERS but by path.
-_hidden_folders: tuple[str, ...] = ()
+hidden_folders: tuple[str, ...] = ()
 
 
 def _path_key(path) -> str:
@@ -338,23 +353,23 @@ def _path_key(path) -> str:
 
 
 def set_hidden_folders(folders) -> None:
-    global _hidden_folders
+    global hidden_folders
     keys = (_path_key(f) for f in folders or () if str(f).strip())
-    _hidden_folders = tuple(k if k.endswith(os.sep) else k + os.sep for k in keys)
+    hidden_folders = tuple(k if k.endswith(os.sep) else k + os.sep for k in keys)
 
 
 def is_hidden_path(path) -> bool:
-    if not _hidden_folders:
+    if not hidden_folders:
         return False
-    return _path_key(path).startswith(_hidden_folders)
+    return _path_key(path).startswith(hidden_folders)
 
 # 🏅 Entrance (Einmarsch) and award (Siegerehrung) music, ⚙ Settings → 📁 Paths:
 # one of these words in the file or folder name, the title or the comment tag,
 # or a title below one of the folders named there ('ceremony_words',
 # 'ceremony_folders').
 CEREMONY_WORDS = ('Einmarsch', 'Siegerehrung', 'Entrance', 'Award', 'Ceremony')
-_ceremony_words: tuple[str, ...] = tuple(w.lower() for w in CEREMONY_WORDS)
-_ceremony_folders: tuple[str, ...] = ()
+ceremony_words: tuple[str, ...] = tuple(w.lower() for w in CEREMONY_WORDS)
+ceremony_folders: tuple[str, ...] = ()
 
 
 def ceremony_words_of(settings: dict) -> list[str]:
@@ -364,21 +379,21 @@ def ceremony_words_of(settings: dict) -> list[str]:
 
 
 def set_ceremony_match(words, folders) -> None:
-    global _ceremony_words, _ceremony_folders
-    _ceremony_words = tuple(fold_text(str(w).strip()) for w in words or ()
+    global ceremony_words, ceremony_folders
+    ceremony_words = tuple(fold_text(str(w).strip()) for w in words or ()
                             if str(w).strip())
     keys = (_path_key(f) for f in folders or () if str(f).strip())
-    _ceremony_folders = tuple(k if k.endswith(os.sep) else k + os.sep for k in keys)
+    ceremony_folders = tuple(k if k.endswith(os.sep) else k + os.sep for k in keys)
 
 
 def is_ceremony(entry) -> bool:
-    if _ceremony_folders and _path_key(entry.path).startswith(_ceremony_folders):
+    if ceremony_folders and _path_key(entry.path).startswith(ceremony_folders):
         return True
-    if not _ceremony_words:
+    if not ceremony_words:
         return False
     text = _folded_names(str(entry.path), entry.title, getattr(entry, 'tag_title', None),
                          getattr(entry, 'tag_comment', None))
-    return any(w in text for w in _ceremony_words)
+    return any(w in text for w in ceremony_words)
 
 
 @lru_cache(maxsize=65536)
@@ -389,13 +404,13 @@ def _folded_names(*names) -> str:
 
 
 # Flat lookup: lowercased folder name → category id.
-_FOLDER_CATEGORY = {f: cid for cid, (_lbl, folders) in LIBRARY_CATEGORIES.items()
+FOLDER_CATEGORY = {f: cid for cid, (_lbl, folders) in LIBRARY_CATEGORIES.items()
                     for f in folders}
 
 # A comment marker naming a category puts the title in it, whatever folder it
 # lies in. The names are the filter's own, English and German — not the folder
 # words: 'special' and 'original' already mark tournament covers.
-_MARKER_CATEGORY = {
+MARKER_CATEGORY = {
     'seasonal': 'seasonal', 'christmas': 'seasonal',
     'saison': 'seasonal', 'weihnachten': 'seasonal',
     'anthems': 'anthems', 'hymnen': 'anthems',
@@ -414,7 +429,7 @@ def folder_category_of_parts(parts) -> str:
     folders (anthems / background / seasonal …) survive the special/christmas
     hard-skip so they load browsable, and shared by library_category below."""
     for part in reversed(parts):
-        cid = _FOLDER_CATEGORY.get(part.lower())
+        cid = FOLDER_CATEGORY.get(part.lower())
         if cid:
             return cid
     return ''
@@ -422,7 +437,7 @@ def folder_category_of_parts(parts) -> str:
 
 def library_category(entry) -> str:
     """Non-tournament category id of a library entry ('' = a normal tournament
-    track). A comment marker naming a category comes first (_MARKER_CATEGORY),
+    track). A comment marker naming a category comes first (MARKER_CATEGORY),
     then 🏅 entrance and award music (is_ceremony), then the deepest
     matching folder segment of the path; a christmas
     track flagged per-file (is_xmas) counts as 'seasonal' even outside a christmas
@@ -431,7 +446,7 @@ def library_category(entry) -> str:
     classes and never are. Drives the browser filter and, through
     is_non_turnier, the generation soft-exclude."""
     for marker in getattr(entry, 'comment_tags', None) or ():
-        cid = _MARKER_CATEGORY.get(marker)
+        cid = MARKER_CATEGORY.get(marker)
         if cid:
             return cid
     if is_ceremony(entry):
@@ -441,7 +456,7 @@ def library_category(entry) -> str:
         return cid
     if getattr(entry, 'is_xmas', False):
         return 'seasonal'
-    if (_class_tags_in_use and entry.dance in TEMPO_RANGES
+    if (class_tags_in_use and entry.dance in TEMPO_RANGES
             and not getattr(entry, 'classes_ok', None)):
         return 'no_class'
     return ''
@@ -453,7 +468,7 @@ def is_non_turnier(entry) -> bool:
     'no_class' title only when set_no_class_exclusion asked for it."""
     cid = library_category(entry)
     if cid == 'no_class':
-        return _exclude_no_class
+        return exclude_no_class
     return bool(cid)
 
 
@@ -547,10 +562,7 @@ class RoundTier(StrEnum):
         """A tier from a value read off disk. A session saved by an older
         version can hold "" or a spelling this one dropped, and the round
         still needs a tier — the earliest is the safe reading."""
-        try:
-            return cls(str(value))
-        except ValueError:
-            return cls.EARLY
+        return _tolerant_enum(cls, value, cls.EARLY)
 
 
 def tier_by_position(i: int, n: int) -> RoundTier:
@@ -564,6 +576,59 @@ def tier_by_position(i: int, n: int) -> RoundTier:
     if i == n - 3:
         return RoundTier.PRE_SEMI
     return RoundTier.EARLY
+
+
+class RoundName(StrEnum):
+    """What a round's NAME says it is — the m3u import's tier, the per-round
+    dance lengths and the final-only checks all read it from here, so an
+    'Achtelfinale' or a '1/4 Final' is no final to any of them."""
+    FIRST = "first"        # Vorrunde
+    INTER = "inter"        # Zwischenrunde: between, the name gives no tier
+    QUARTER = "quarter"    # quarter/eighth-final: an early round, by name
+    SEMI = "semi"
+    FINAL = "final"
+
+
+ROUND_NAME_WORD = re.compile(r"\d+/\d+|\w+")
+SEMI_PREFIXES = ("halb", "semi")
+QUARTER_PREFIXES = ("viertel", "achtel", "quarter", "eighth")
+FINAL_WORDS = ("final", "finale", "finals", "finalrunde", "endrunde")
+
+
+def round_name_kind(name: str) -> RoundName | None:
+    """The kind of round `name` says it is, or None for a name that says none
+    ('Runde 2', a party list's 'Standardrunde 1', a dance code, 'Vorfinale').
+    A day plan's stacked deck names its rounds '<competition> — <round>'
+    (DAY_COMP_SEP): only the part after the dash is the round.
+
+    Read word by word, with 'Halb-Finale' and 'Halb Finale' joined into one
+    word: a fraction only names a round right before 'final' ('1/2 Finale',
+    not 'Runde 1/2'), 'semi' before 'pro' is no semifinal, 'vor' only counts
+    at the start of a word, and 'final' must be the whole word ('Finalist
+    Cup' is no final)."""
+    low = (name or "").rsplit(DAY_COMP_SEP, 1)[-1].strip().lower()
+    words = ROUND_NAME_WORD.findall(low)
+    for i, word in enumerate(words):
+        nxt = words[i + 1] if i + 1 < len(words) else ""
+        before_final = nxt.startswith("final")
+        if "/" in word:
+            if before_final:
+                return RoundName.SEMI if word.endswith("/2") else RoundName.QUARTER
+        elif word.startswith(SEMI_PREFIXES):
+            if word.startswith(("halbfinal", "semifinal")) or before_final \
+                    or (word == "semi" and nxt != "pro"):
+                return RoundName.SEMI
+        elif word.startswith(QUARTER_PREFIXES):
+            return RoundName.QUARTER
+    if any(w.startswith("zwischen") for w in words):
+        return RoundName.INTER
+    if any(w.startswith("vorrunde") for w in words):
+        return RoundName.FIRST
+    # 'vor': a Vorfinale (or a Vorentscheid) comes before the final, it isn't one.
+    if not any(w.startswith("vor") for w in words) \
+            and any(w in FINAL_WORDS for w in words):
+        return RoundName.FINAL
+    return None
 
 
 class Strategy(StrEnum):
@@ -592,10 +657,7 @@ class Strategy(StrEnum):
         """A strategy from a value that came from outside — a restored deck, a
         combo's item data. A deck saved by an older version can hold "" or a
         spelling this one dropped; no strategy chosen is the safe reading."""
-        try:
-            return cls(str(value))
-        except ValueError:
-            return cls.DEFAULT
+        return _tolerant_enum(cls, value, cls.DEFAULT)
 
 
 @dataclass(slots=True)
@@ -689,7 +751,7 @@ Playlist = dict[str, list[list[MusicEntry | None]]]
 # competition label as prefix (visible in the grid headers), and per-round
 # skip/context maps keep rendering, ↺ regeneration and export per-competition.
 
-_DAY_COMP_SEP = " — "   # between competition label and round name
+DAY_COMP_SEP = " — "   # between competition label and round name
 
 
 def merge_day_playlists(comps: list[dict]) -> tuple[
@@ -721,7 +783,7 @@ def merge_day_playlists(comps: list[dict]) -> tuple[
         idx = [union.index(d) for d in c["dances"]]
         absent = {d for d in union if d not in c["dances"]}
         for rc in c["rounds"]:
-            name = f"{label}{_DAY_COMP_SEP}{rc.name}"
+            name = f"{label}{DAY_COMP_SEP}{rc.name}"
             rounds.append(RoundConfig(
                 name=name, heats=rc.heats, tier=rc.tier,
                 prefer_fresh=rc.prefer_fresh, strategy=rc.strategy))
@@ -767,11 +829,11 @@ def split_day_rounds(rounds_data: list[dict], dances: list[str]) -> list[dict]:
         comp_dances = [d for d in dances if d not in absent]
         remap = {i: comp_dances.index(d)
                  for i, d in enumerate(dances) if d not in absent}
-        cur = {"comp": comp or "Playlist",
+        cur: dict[str, Any] = {"comp": comp or "Playlist",
                "cls": (chunk[0].get("ctx") or {}).get("cls") or "",
                "dances": comp_dances, "rounds": []}
         groups.append(cur)
-        prefix = f"{cur['comp']}{_DAY_COMP_SEP}"
+        prefix = f"{cur['comp']}{DAY_COMP_SEP}"
         for r in chunk:
             name = r.get("name", "")
             plain = name[len(prefix):] if name.startswith(prefix) else name

@@ -8,7 +8,7 @@ either tool may be missing, so both are tried. None when neither answers.
 import re
 import subprocess
 
-_COMMANDS = (["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"],
+COMMANDS = (["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"],
              ["pactl", "get-sink-volume", "@DEFAULT_SINK@"])
 
 
@@ -23,7 +23,7 @@ def parse_volume(text: str) -> float | None:
 
 
 def master_volume() -> float | None:
-    for cmd in _COMMANDS:
+    for cmd in COMMANDS:
         try:
             done = subprocess.run(cmd, capture_output=True, text=True, timeout=2,
                                   check=False)

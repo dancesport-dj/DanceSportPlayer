@@ -15,6 +15,7 @@ import os
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import NamedTuple
 
 from planner import i18n
 from planner.models import ALLOW_REPEAT
@@ -23,12 +24,12 @@ from planner.music.paths import PathRemapper, is_foreign_network
 OK, WARN, FAIL = 0, 1, 2
 
 # How many file names a red "missing" line lists before it says "…".
-_NAMES_SHOWN = 3
+NAMES_SHOWN = 3
 
 
 @dataclass(frozen=True)
 class Finding:
-    key: str            # files / loudness / silences / pd / duplicates / music / power / empty
+    key: str            # files / loudness / silences / pd / duplicates / music / kids / power / empty
     level: int          # OK, WARN or FAIL
     title: str
     detail: str = ""
@@ -42,8 +43,8 @@ def overall(findings: list[Finding]) -> int:
 
 
 def _listed(names: list[str]) -> str:
-    shown = ", ".join(names[:_NAMES_SHOWN])
-    return shown + (", …" if len(names) > _NAMES_SHOWN else "")
+    shown = ", ".join(names[:NAMES_SHOWN])
+    return shown + (", …" if len(names) > NAMES_SHOWN else "")
 
 
 def _names(paths: list[Path]) -> str:
@@ -86,11 +87,15 @@ def _missing_finding(missing: list[Path], present: Sequence[Path] = (),
     # Someone else's share is not asked either: its root stalls like its files (7.A).
     drives = sorted({p.anchor for p in missing if p.anchor and not is_foreign_network(p)
                      and not os.path.exists(p.anchor)})
+    unplugged = [p for p in missing if p.anchor in drives]
+    lost = [p for p in missing if p.anchor not in drives]
+    lines = []
     if drives:
-        detail = (i18n.t("Drive %s is not connected — %d titles live there.")
-                  % (", ".join(drives), len(missing)))
-    else:
-        detail = i18n.t("%d titles not found: %s") % (len(missing), _names(missing))
+        lines.append(i18n.t("Drive %s is not connected — %d titles live there.")
+                     % (", ".join(drives), len(unplugged)))
+    if lost:
+        lines.append(i18n.t("%d titles not found: %s") % (len(lost), _names(lost)))
+    detail = "\n".join(lines)
     return Finding("files", FAIL, title, detail, len(missing), "paths")
 
 
@@ -130,7 +135,7 @@ def _music_finding(music: tuple) -> Finding:
 
 # What each output source is called in the 🔈 line — the captions of its
 # picker in ⚙ Settings (shared.audio.playback.OUTPUT_SOURCES + 🎧).
-_SOURCE_NAMES = {"music": "🎵  Music:",
+SOURCE_NAMES = {"music": "🎵  Music:",
                  "cartwall": "🎛  Cartwall:", "announcer": "🔈  Announcements:",
                  "cue": "🎧  Pre-listen:"}
 
@@ -154,7 +159,7 @@ def outputs_finding(unplugged: list[tuple[str, str]], cue_on_music: bool,
         level = FAIL
     for source, name in unplugged:
         lines.append(i18n.t("%s %s is not connected — it plays on the system default.")
-                     % (i18n.t(_SOURCE_NAMES.get(source, source)), name))
+                     % (i18n.t(SOURCE_NAMES.get(source, source)), name))
         level = max(level, WARN if source == "cue" else FAIL)
     if cue_on_music:
         lines.append(i18n.t("🎧 Pre-listen is on the music's own output — every "
@@ -193,6 +198,63 @@ def awake_finding(keep_awake: bool) -> Finding:
                    i18n.t("☀ Keep the screen awake is off — an hour nobody touches "
                           "the desk blanks the screen and the beamer, and may put "
                           "the computer to sleep."), 1, "awake")
+
+
+def kids_finding(total: int, flagged: list[Path], unchecked: list[Path], *,
+                 maybe: Sequence[Path] = ()) -> Finding | None:
+    """🧒 The titles of tonight's Kinder and Junioren rounds (`total` of them):
+    those not for kids, those only maybe not (`maybe`, among `flagged`), and
+    those whose lyrics nobody checked. Never red: the flag is Whisper's
+    hearing or a hand-set word, not proof. None (no line) when no kids'
+    round is planned."""
+    wording = _LyricsWording("kids", i18n.t("🧒  Kids' rounds"),
+                             i18n.t("No title in the kids' rounds is flagged as not for kids."),
+                             i18n.t("%d titles not for kids: %s"),
+                             i18n.t("%d titles maybe not for kids: %s"))
+    return _lyrics_finding(wording, total, flagged, unchecked, maybe)
+
+
+def youth_finding(total: int, flagged: list[Path], unchecked: list[Path], *,
+                  maybe: Sequence[Path] = ()) -> Finding | None:
+    """🧑 The same check for tonight's Jugend rounds, under its own label:
+    some titles flagged not for kids suit 16-18 year olds, so the line names
+    them for the operator to judge. None when no Jugend round is planned."""
+    wording = _LyricsWording(
+        "youth", i18n.t("🧑  Jugend rounds"),
+        i18n.t("No title in the Jugend rounds is flagged as not for kids."),
+        i18n.t("%d titles flagged not for kids — check whether they fit: %s"),
+        i18n.t("%d titles maybe not for kids — check whether they fit: %s"))
+    return _lyrics_finding(wording, total, flagged, unchecked, maybe)
+
+
+class _LyricsWording(NamedTuple):
+    """What tells the kids' line and the Jugend line apart."""
+    key: str
+    title: str
+    clean: str
+    flagged: str
+    maybe: str
+
+
+def _lyrics_finding(wording: _LyricsWording, total: int, flagged: list[Path],
+                    unchecked: list[Path], maybe: Sequence[Path]) -> Finding | None:
+    if not total:
+        return None
+    if not flagged and not unchecked:
+        return Finding(wording.key, OK, wording.title, wording.clean, fix=wording.key)
+    lines = []
+    # A maybe and a no in sentences of their own (Marcel 2026-12-07).
+    unsuitable = [path for path in flagged if path not in maybe]
+    maybes = [path for path in flagged if path in maybe]
+    if unsuitable:
+        lines.append(wording.flagged % (len(unsuitable), _names(unsuitable)))
+    if maybes:
+        lines.append(wording.maybe % (len(maybes), _names(maybes)))
+    if unchecked:
+        lines.append(i18n.t("%d of %d titles have no transcript — run 📝 Analyze lyrics.")
+                     % (len(unchecked), total))
+    return Finding(wording.key, WARN, wording.title, "\n".join(lines),
+                   len(flagged) + len(unchecked), fix=wording.key)
 
 
 def power_finding(status: tuple[bool, int | None] | None) -> Finding | None:

@@ -81,9 +81,9 @@ class FavoritesGapFlagTest(unittest.TestCase):
     def setUp(self):
         # No global library loaded → the summary would ask the real DB how big
         # the repository index is. Keep the test off the disk.
-        self._real_count = planner.music.scan_caches.global_index_count
+        self.real_count = planner.music.scan_caches.global_index_count
         planner.music.scan_caches.global_index_count = lambda: 0
-        self.addCleanup(setattr, planner.music.scan_caches, "global_index_count", self._real_count)
+        self.addCleanup(setattr, planner.music.scan_caches, "global_index_count", self.real_count)
 
     def test_a_fully_analyzed_favorites_library_needs_no_build(self):
         summ = _summary(_Lib([_entry("A"), _entry("B")]))

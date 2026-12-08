@@ -29,12 +29,13 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from gui import dialogs
+from gui import tournament_store as ts
 from gui import tournament_tree as tree
 from gui.window.session_env import ALL_DECK_KEYS, WISH_KEYS
 from planner.playing import cartwall, play_session
 from player.presenter import timetable
 from player.window.main_load import TrackLoadMixin
-from shared import stores
+from shared import ask, stores
 from shared.appearance import looks, user_looks
 from tests.fuzz_support import fuzz, json_docs, mutated, perturbed
 from tests.gui.monkey_support import ExceptionTrap, LoadedWindow
@@ -101,7 +102,7 @@ CARTWALL = {
 }
 
 TOURNAMENTS = {
-    "version": 1, "view": tree.VIEW_LIST,
+    "version": 1, "view": ts.VIEW_LIST,
     "columns": {"hidden": [1], "order": [0, 1, 2], "count": 3},
     "tournaments": [{"name": "Autumn Cup", "source": "C:\\lists", "children": [
         {"name": "Hgr S", "m3u": "C:\\lists\\hgr_s.m3u"}, {"name": "Empty"}]}],
@@ -166,9 +167,9 @@ class LoaderFuzzTest(unittest.TestCase):
     def test_tournament_tree(self, data):
         store = dialogs.TOURNAMENTS
         nodes, view, columns = self.read_back("tournaments.json", data, lambda: (
-            tree.load_tree(store), tree.load_view(store), tree.load_columns(store)))
+            ts.load_tree(store), ts.load_view(store), tree.load_columns(store)))
         self.assertIsInstance(nodes, list)
-        self.assertIn(view, (tree.VIEW_LIST, tree.VIEW_SLOTS))
+        self.assertIn(view, (ts.VIEW_LIST, ts.VIEW_SLOTS))
         self.assertIsInstance(columns["hidden"], list)
         self.assertIsInstance(columns["order"], list)
 
@@ -199,7 +200,7 @@ class LoaderFuzzTest(unittest.TestCase):
     @example(dump({**ON_AIR, "table": float("inf")}))
     def test_crash_note(self, data):
         """main_load's _offer_crash_resume: the note as read, into _on_air_row."""
-        desk = NS(_deckset=NS(all_tables=[NS(_row_meta=NS(numbered=list))] * 3))
+        desk = NS(_deckset=NS(all_tables=[NS(row_meta=NS(numbered=list))] * 3))
 
         def offer():
             note = stores.ON_AIR.read()
@@ -220,9 +221,9 @@ class WindowStartFuzzTest(LoadedWindow):
             try:
                 for _ in range(3000):
                     QTest.qWait(10)
-                    if win._cfg.generate_btn.isEnabled():
+                    if win.cfg.generate_btn.isEnabled():
                         break
-                win._cfg.generate_btn.click()
+                win.cfg.generate_btn.click()
                 cls.desk = win._build_env()
                 # Without a deck in it the restore would have nothing to get
                 # wrong, and the inputs below would test only the settings.
@@ -238,12 +239,12 @@ class WindowStartFuzzTest(LoadedWindow):
 
     def start(self, state: str, extra: dict):
         """A window on the files in `state`, until its start is done."""
-        self._before = set(QApplication.topLevelWidgets())
+        self.before = set(QApplication.topLevelWidgets())
         self.win = self.gui.MainWindow()
         try:
             for _ in range(3000):
                 QTest.qWait(10)
-                if self.win.isVisible() and not self.win._loading_dlg.isVisible():
+                if self.win.isVisible() and not self.win.loading_dlg.isVisible():
                     break
             else:
                 self.fail(f"the window never finished starting on {extra!r}")
@@ -278,7 +279,7 @@ class WindowStartFuzzTest(LoadedWindow):
             return trap.critical(parent, title, text, *a, **kw)
         with fresh_state() as d, trap, \
                 mock.patch.object(self.gui, "load_settings", dialogs.load_settings), \
-                mock.patch.object(QMessageBox, "critical", critical):
+                mock.patch.object(ask, "error", critical):
             for name, data in written.items():
                 with open(os.path.join(d, name), "wb") as f:
                     f.write(data)

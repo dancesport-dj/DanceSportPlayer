@@ -4,7 +4,6 @@
 # so the per-name "# noqa: F401" markers ruff honours don't reach it.
 [flake8]
 per-file-ignores =
-    dancesport_planner.py: F401
     gui/window/main_global.py: F401
     player/window/main_audio.py: F401
     player/window/main_player.py: F401

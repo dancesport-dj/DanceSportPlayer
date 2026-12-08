@@ -47,7 +47,7 @@ Playing panel. The first tab holds the folders:
 |---|---|
 | **Favorites library** | Your tournament music folder. It is scanned on every start and fills the 📚 library. |
 | **Save-as folder** | Where **Save as M3U…** starts. |
-| **Tournament playlists** | Your existing tournament `.m3u` files. The **Pop** column counts in how many of them a title appears. |
+| **Tournament playlists** | Your existing tournament `.m3u` files. The **Pop** column counts in how many of them a title appears. If the folder is not there, a red line under the field says so; the app then learns no playlist history. |
 | **Reference path** | The folder the music lives in on *this* PC. A playlist written on another PC is moved onto it when you load it, see [chapter 3](03-playlists.md#playlists-from-another-pc). |
 | **Search folders** | More places to look for a track when a playlist was written on another PC. One folder per line. |
 
@@ -98,9 +98,9 @@ Hover over one for its full name.
 |---|---|
 | ⊟ Collapse all | Collapses every round and dance header. Click again to open them. |
 | ▴ Fold decks | Folds every deck and wishlist to a header tab. |
-| 💾 Save all | Writes every non-empty deck to its own `.m3u`. |
+| 💾 Save all | Asks which lists to save, every deck, the 🤸 Party list and the wishlists that have titles, all ticked, and where: the playlist folder or a folder of your own. Each goes into its own `.m3u`. |
 | 📌 Save state | Saves the whole session now. This also happens by itself on every edit and on close. |
-| 🧹 Clear all | Asks what to empty: the playlists (ticked), the wishlists, and the 🤸 Party list. A kind with nothing in it is greyed, and OK needs a tick. |
+| 🧹 Clear | Lists every playlist, wishlist and the 🤸 Party list that has titles, all ticked. Untick what to keep; OK needs a tick. |
 | 🚦 Check ▾ | **🚦 Ready?**, the check before the evening, see [chapter 4](04-playing.md#-ready-before-the-evening). The full app adds 🔁 Check duplicates, 🎵 Check music and 🧭 Fix paths to this menu. |
 | ⧉ *n* playlists | A click lists the deck views to pick one: 1, 2 or 4 playlists, or none. The mouse wheel over it steps through them, a right click steps back. |
 | 🗜 Compact | A click lists the header views to pick one: full, compact, no groups, numbered. The mouse wheel over it steps through them. Drag the right edge of the numbers to change their width; double-click it for the automatic width. |
@@ -108,6 +108,7 @@ Hover over one for its full name.
 | 🤸 Party ▾ | Shows or hides the Party panel. |
 | 📚 Library | Shows or hides the library and tournaments pane. |
 | 🎛 Cartwall | Shows or hides the sample-pad wall. |
+| 📝 | Shows or hides your [notes](04-playing.md#-notes) (**Ctrl + Shift + N**). |
 | ❔ | A menu: ⌨ Keyboard shortcuts (**F1**), 📖 Manual, 📜 Played titles…, ⛶ Fullscreen (**F11**), 📝 Export log… (saves the log files as one zip file), ⚙ Settings… (**F12**) and ℹ About… |
 
 **Middle: the decks.** Each deck is one playlist, see
@@ -133,8 +134,8 @@ and the fold state. The next start brings it back exactly as it was.
 **F11**, or ❔ ▸ **⛶ Fullscreen**, lets the window fill the screen. **F11**
 again, or ❔ ▸ **⛶ Exit Fullscreen**, brings it back. In fullscreen the
 status bar shows a clock at its right end, with the date and the seconds:
-*Sat, 10.10.2026 20:45:12*. To see the time alone, tick **⛶ Fullscreen clock:
-only the time** in ⚙ Settings ▸ 🎨 Look.
+*Sat, 10.10.2026 20:45:12*. **⛶ Fullscreen clock** in ⚙ Settings ▸ 🎨 Look
+shows the time alone instead, or no clock at all.
 
 ### Closing the app
 

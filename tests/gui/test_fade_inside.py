@@ -28,7 +28,7 @@ from PySide6.QtMultimedia import QMediaPlayer
 from PySide6.QtWidgets import QApplication
 
 from gui.decks.running_order import Row
-from planner.playing.play_sets import DANCE_SECS_KEY, play_set_of
+from planner.playing.play_sets import DANCE_SECS_KEY, PlaySet, play_set_of
 from tests.qt_test_support import reap_widget, stub_window_startup
 
 
@@ -57,9 +57,9 @@ class _WindowCase(unittest.TestCase):
 
     def setUp(self):
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()   # closeEvent blocks a plain close()
+        self.win.loading_dlg.accept()   # closeEvent blocks a plain close()
         self.addCleanup(reap_widget, self.win)
-        self.panel = self.win._play_panel
+        self.panel = self.win.play_panel
         self.b = self.win._deckset.tableB
         # The 🏆 set pinned to a 3 s fade inside 1:45, so the sums below don't
         # move with the shipped defaults.
@@ -69,17 +69,20 @@ class _WindowCase(unittest.TestCase):
 
     def play(self, dance="LW"):
         self.win._on_deck_play(self.b)
-        if not len(self.b._row_meta):
-            self.b._row_meta.append(Row(dance=dance))
-        self.b._current_play_row = 0
+        if not len(self.b.row_meta):
+            self.b.row_meta.append(Row(dance=dance))
+        self.b.current_play_row = 0
         self.win._playback.path = Path("C:/music/title.mp3")
         self.win._playback.dance = dance
 
     def tick_at(self, played):
         """One heartbeat with `played` seconds of music heard."""
-        with mock.patch("player.window.main_player.audible_played_secs",
+        with mock.patch("player.window.main_audio.audible_played_secs",
                         return_value=played), \
-                mock.patch.object(self.win._player, "playbackState",
+                mock.patch("player.window.main_player.audible_played_secs",
+                           return_value=played),                 mock.patch("player.window.main_title_limit.audible_played_secs",
+                           return_value=played), \
+                mock.patch.object(self.win.player, "playbackState",
                                   return_value=QMediaPlayer.PlaybackState.PlayingState), \
                 mock.patch.object(self.win, "_is_playing_mode", return_value=True), \
                 mock.patch.object(self.win, "_on_timed_end") as end:
@@ -111,8 +114,8 @@ class PanelTest(_WindowCase):
                          "no longer the 🏆 set")
 
     def test_a_set_applied_says_where_the_fade_goes(self):
-        changed = self.panel.apply_play_set(secs=105, advance=False,
-                                            pause_off=True, fade_inside=False)
+        changed = self.panel.apply_play_set(PlaySet(secs=105, advance=False,
+                                            pause_off=True, fade_inside=False))
         self.assertIn("fade-out → after the length", changed)
         self.assertFalse(self.panel.fade_inside_check.isChecked())
 
@@ -145,7 +148,7 @@ class PlaybackTest(_WindowCase):
 
     def test_full_length_has_no_cut_either_way(self):
         self.panel.fade_inside_check.setChecked(False)
-        self.win._list_vals(self.b)["secs"] = 0
+        self.win._list_vals(self.b).set("secs", 0)
         self.play()
         self.assertEqual(self.win._play_end_secs(), 0)
 
@@ -164,9 +167,9 @@ class SettingsTabTest(unittest.TestCase):
 
     def test_each_set_has_the_box_and_saves_it(self):
         dlg = self._dlg({"tournament_set": {"fade_inside": False}})
-        box = dlg._set_widgets["tournament"]["boxes"]["fade_inside"]
+        box = dlg.set_widgets["tournament"]["boxes"]["fade_inside"]
         self.assertFalse(box.isChecked())
-        self.assertTrue(dlg._set_widgets["party"]["boxes"]["fade_inside"].isChecked())
+        self.assertTrue(dlg.set_widgets["party"]["boxes"]["fade_inside"].isChecked())
         box.setChecked(True)
         self.assertIs(dlg.values()["tournament_set"]["fade_inside"], True)
 

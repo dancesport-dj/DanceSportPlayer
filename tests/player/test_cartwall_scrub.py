@@ -22,7 +22,7 @@ from player.audio import cart_voices
 from player.widgets import cartwall as gc
 from tests.player.test_cartwall_voices import _factory, _pad
 
-_app = QApplication.instance() or QApplication(sys.argv)
+app = QApplication.instance() or QApplication(sys.argv)
 
 KEY = (0, 0, 0)
 
@@ -39,7 +39,7 @@ class PadScrubTest(unittest.TestCase):
         self.seeks, self.fired = [], []
         self.w.padSeekRequested.connect(lambda k, f: self.seeks.append((k, f)))
         self.w.padClicked.connect(self.fired.append)
-        self.b = self.w._buttons[KEY]
+        self.b = self.w.buttons[KEY]
         self.y = self.b.height() // 2
 
     def tearDown(self):
@@ -59,10 +59,10 @@ class PadScrubTest(unittest.TestCase):
         self.w.set_playing(KEY, True)
         self.w.set_remaining(KEY, 9000, 0.1)
         self.drag(0.1, 0.75, release=False)
-        self.assertAlmostEqual(self.b._frac, 0.75, delta=0.02)
+        self.assertAlmostEqual(self.b.frac, 0.75, delta=0.02)
         # The player's own tick must not pull the band back mid-drag.
         self.w.set_remaining(KEY, 8900, 0.11)
-        self.assertAlmostEqual(self.b._frac, 0.75, delta=0.02)
+        self.assertAlmostEqual(self.b.frac, 0.75, delta=0.02)
         QTest.mouseRelease(self.b, Qt.MouseButton.LeftButton, pos=self.at(0.75))
         self.assertEqual(len(self.seeks), 1)
         self.assertEqual(self.seeks[0][0], KEY)
@@ -86,7 +86,7 @@ class PadScrubTest(unittest.TestCase):
         self.w.set_playing(KEY, True)
         self.drag(0.1, 0.6)
         self.w.set_remaining(KEY, 4000, 0.61)
-        self.assertAlmostEqual(self.b._frac, 0.61)
+        self.assertAlmostEqual(self.b.frac, 0.61)
 
     def test_a_plain_click_still_fires(self):
         self.w.set_playing(KEY, True)

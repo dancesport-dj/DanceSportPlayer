@@ -33,11 +33,11 @@ from gui.table.table_dynamic import DynamicModeMixin
 from planner import i18n
 from planner.models import MusicEntry
 
-_ROOT = Path(__file__).resolve().parents[2]
-_SOURCES = [*sorted((_ROOT / "gui").rglob("*.py")),
-            *sorted((_ROOT / "player").rglob("*.py")),
-            *sorted((_ROOT / "shared").rglob("*.py")),
-            _ROOT / "dancesport_gui.py"]
+ROOT = Path(__file__).resolve().parents[2]
+SOURCES = [*sorted((ROOT / "gui").rglob("*.py")),
+            *sorted((ROOT / "player").rglob("*.py")),
+            *sorted((ROOT / "shared").rglob("*.py")),
+            ROOT / "dancesport_gui.py"]
 
 
 def _is_toast(call: ast.Call) -> bool:
@@ -61,7 +61,7 @@ def _untranslated_toasts() -> list[str]:
     """Every toast whose text is an f-string, directly or through the local
     variable it is handed — an f-string can never be a catalog key."""
     found = []
-    for path in _SOURCES:
+    for path in SOURCES:
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for fn in ast.walk(tree):
             if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -84,7 +84,7 @@ def _untranslated_toasts() -> list[str]:
                 if isinstance(text, ast.Name):
                     parts = built.get(text.id, [])
                 if any(_has_fstring(p) for p in parts):
-                    found.append(f"{path.relative_to(_ROOT).as_posix()}:{call.lineno}")
+                    found.append(f"{path.relative_to(ROOT).as_posix()}:{call.lineno}")
     return sorted(set(found))
 
 

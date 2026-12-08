@@ -46,16 +46,27 @@ class XmasNameTests(unittest.TestCase):
             with self.subTest(stem=stem):
                 self.assertTrue(parsing.is_christmas(stem, ""))
 
+    def test_a_christmas_genre_is_christmas(self):
+        # Review 12-07 F54: the English genre was missed, and Xmas only alone.
+        for genre in ("Christmas", "Christmas Music", "Pop\0Xmas", "X-Mas", "Weihnachten"):
+            with self.subTest(genre=genre):
+                self.assertTrue(parsing.is_christmas("Some Title", genre))
+
+    def test_a_genre_merely_containing_the_letters_is_not(self):
+        for genre in ("Pop", "Xmasters", "Holiday"):
+            with self.subTest(genre=genre):
+                self.assertFalse(parsing.is_christmas("Some Title", genre))
+
 
 class XmasHealTests(unittest.TestCase):
     def heal(self, name, flagged):
-        from planner.music.library import _heal_cached
+        from planner.music.library import heal_cached
         cached = {"title": name, "dance": "CC", "bpm": 120.0, "is_xmas": flagged,
                   "tag_title": None, "tag_bpm": None, "duration": 100, "comment_tags": [],
                   "tag_album": "", "tag_comment": "", "custom": "", "tag_genre": None}
         scan_cache = mock.Mock()
         with mock.patch("planner.music.library.title_for", return_value=name),                 mock.patch("planner.music.library.detect_bpm_tagged", return_value=120.0):
-            return _heal_cached(Path(f"C:/m/{name}.mp3"), cached, scan_cache)
+            return heal_cached(Path(f"C:/m/{name}.mp3"), cached, scan_cache)
 
     def test_a_wrongly_flagged_row_is_corrected(self):
         self.assertFalse(self.heal("Santana - Smooth", True)["is_xmas"])

@@ -176,7 +176,7 @@ class FixedButtonTest(_QtCase):
         self.addCleanup(theme.set_font_scale, 100)
         self.addCleanup(theme.remove_button_scale_hook)
         theme.install_button_scale_hook()
-        self.assertIsNone(theme._button_scaler)
+        self.assertIsNone(theme.button_scaler)
 
 
 class PlayerCardTest(_QtCase):
@@ -184,15 +184,15 @@ class PlayerCardTest(_QtCase):
     def test_play_and_its_neighbours_grow_the_rest_does_not(self):
         w = BigPlayerWidget(QMediaPlayer())
         self.addCleanup(reap_widget, w)
-        self.assertEqual(len(w._primary_btns), 3)
-        self.assertIn(w._pause_btn, w._primary_btns)
-        cue = w._cue_btn.iconSize()
+        self.assertEqual(len(w.primary_btns), 3)
+        self.assertIn(w.pause_btn, w.primary_btns)
+        cue = w.cue_btn.iconSize()
         w.set_button_scale(150)
-        for b in w._primary_btns:
+        for b in w.primary_btns:
             self.assertEqual(b.iconSize().width(), 36)
-        self.assertEqual(w._cue_btn.iconSize(), cue)
+        self.assertEqual(w.cue_btn.iconSize(), cue)
         w.set_button_scale(100)
-        self.assertEqual(w._pause_btn.iconSize().width(), 24)
+        self.assertEqual(w.pause_btn.iconSize().width(), 24)
 
 
 class MiniPlayerTest(_QtCase):
@@ -201,9 +201,9 @@ class MiniPlayerTest(_QtCase):
         out = QAudioOutput()
         view = PreviewOverlay(QMediaPlayer(), out)
         self.addCleanup(reap_widget, view)
-        self.assertEqual(len(view._primary_btns), 3)
+        self.assertEqual(len(view.primary_btns), 3)
         view.set_button_scale(175)
-        self.assertEqual([b.iconSize().width() for b, _px in view._primary_btns],
+        self.assertEqual([b.iconSize().width() for b, _px in view.primary_btns],
                          [19, 21, 21])
 
 
@@ -214,9 +214,9 @@ class SwitchTest(_QtCase):
         self.addCleanup(reap_widget, pill)
         small = pill.sizeHint()
         pill.set_scale(150)
-        self.assertEqual((pill._TRACK_W, pill._TRACK_H), (54, 30))
+        self.assertEqual((pill.TRACK_W, pill.TRACK_H), (54, 30))
         self.assertGreater(pill.sizeHint().height(), small.height())
-        self.assertEqual((Toggle._TRACK_W, Toggle._TRACK_H), (36, 20))
+        self.assertEqual((Toggle.TRACK_W, Toggle.TRACK_H), (36, 20))
         pill.set_scale(100)
         self.assertEqual(pill.sizeHint(), small)
 
@@ -226,7 +226,7 @@ class SwitchTest(_QtCase):
         panel.set_button_scale(125)
         pills = panel.findChildren(Toggle)
         self.assertTrue(pills)
-        self.assertTrue(all(p._TRACK_H == 25 for p in pills))
+        self.assertTrue(all(p.TRACK_H == 25 for p in pills))
 
 
 class WindowTest(unittest.TestCase):
@@ -236,8 +236,8 @@ class WindowTest(unittest.TestCase):
         tell = lambda name: SimpleNamespace(
             set_button_scale=lambda pct: seen.append((name, pct)))
         win = SimpleNamespace(
-            _big_player=tell("card"), _play_panel=tell("panel"),
-            _preview=tell("mini"),
+            _big_player=tell("card"), play_panel=tell("panel"),
+            preview=tell("mini"),
             _cue_player=lambda: SimpleNamespace(view=tell("cue")))
         PlayerControlMixin._set_button_scale(win, 150)
         self.assertEqual(seen, [("card", 150), ("panel", 150), ("mini", 150),
@@ -246,8 +246,8 @@ class WindowTest(unittest.TestCase):
     def test_no_player_no_harm(self):
         seen = []
         win = SimpleNamespace(
-            _big_player=None, _preview=None, _cue_player=lambda: None,
-            _play_panel=SimpleNamespace(set_button_scale=seen.append))
+            _big_player=None, preview=None, _cue_player=lambda: None,
+            play_panel=SimpleNamespace(set_button_scale=seen.append))
         PlayerControlMixin._set_button_scale(win, 125)
         self.assertEqual(seen, [125])
 
@@ -267,7 +267,7 @@ class SettingsRoundTripTest(_QtCase):
     def test_the_small_steps_are_offered_and_no_button_size(self):
         dlg = SettingsDialog({})
         self.addCleanup(reap_widget, dlg)
-        combo = dlg._font_scale_combo
+        combo = dlg.font_scale_combo
         self.assertEqual([combo.itemData(i) for i in range(combo.count())],
                          [90, 100, 105, 110, 115, 130, 150])
         self.assertFalse(hasattr(dlg, "_button_scale_combo"))

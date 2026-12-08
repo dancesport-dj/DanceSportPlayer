@@ -12,10 +12,12 @@ card dry ("Tapped audio ran dry" is a dropout the hall hears).
 Needs a sound card, so it is skipped where there is none. Nothing is heard:
 the output's volume is 0 (the tapped path's sink takes the same level).
 """
+import ctypes
 import logging
 import math
 import os
 import struct
+import sys
 import tempfile
 import time
 import unittest
@@ -30,32 +32,33 @@ from PySide6.QtCore import QEventLoop, QTimer, QUrl
 from PySide6.QtMultimedia import QAudioOutput, QMediaDevices, QMediaPlayer
 from PySide6.QtWidgets import QApplication
 
+from planner import system_info
 from player.audio import pair_route, stretch_engines
 from player.audio.eq import Band
 from player.audio.pair_route import PairRoute
 
-_SECONDS = 3.0
-_RATE = 44100
+SECONDS = 3.0
+RATE = 44100
 # Startup (opening the card, the first pieces) plus the timer's grain.
-_SLACK_S = 0.6
-_SLACK_PART = 0.08
+SLACK_S = 0.6
+SLACK_PART = 0.08
 
 
 def _write_title(path: Path):
     """A 440 Hz tone with a click on every beat: something to stretch."""
-    frames = int(_SECONDS * _RATE)
+    frames = int(SECONDS * RATE)
     data = bytearray()
     for i in range(frames):
-        t = i / _RATE
+        t = i / RATE
         v = 0.3 * math.sin(2 * math.pi * 440 * t)
-        if (i % (_RATE // 2)) < 200:
+        if (i % (RATE // 2)) < 200:
             v += 0.4
         s = int(max(-1.0, min(1.0, v)) * 32767)
         data += struct.pack("<hh", s, s)
     with wave.open(str(path), "wb") as w:
         w.setnchannels(2)
         w.setsampwidth(2)
-        w.setframerate(_RATE)
+        w.setframerate(RATE)
         w.writeframes(bytes(data))
 
 
@@ -83,9 +86,23 @@ class RealPlaybackTest(unittest.TestCase):
         cls.card = _card()
         if cls.card is None:
             raise unittest.SkipTest("no sound card")
+        if sys.platform == "win32":
+            cls.run_at_the_apps_priority()
         cls.dir = tempfile.TemporaryDirectory(prefix="dp_real_play_")
         cls.title = Path(cls.dir.name) / "tone.wav"
         _write_title(cls.title)
+
+    @classmethod
+    def run_at_the_apps_priority(cls):
+        """As main() does: at a normal priority, Qt's output started the music
+        1.6-4 s late with every core busy. Put back after the class."""
+        kernel32 = ctypes.WinDLL("kernel32")
+        kernel32.GetCurrentProcess.restype = ctypes.c_void_p
+        kernel32.GetPriorityClass.argtypes = [ctypes.c_void_p]
+        kernel32.SetPriorityClass.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+        me = kernel32.GetCurrentProcess()
+        cls.addClassCleanup(kernel32.SetPriorityClass, me, kernel32.GetPriorityClass(me))
+        system_info.raise_process_priority()
 
     @classmethod
     def tearDownClass(cls):
@@ -141,7 +158,7 @@ class RealPlaybackTest(unittest.TestCase):
         start = [0.0]
         player.mediaStatusChanged.connect(on_status)
         player.positionChanged.connect(positions.append)
-        QTimer.singleShot(int(3000 * _SECONDS), loop.quit)
+        QTimer.singleShot(int(3000 * SECONDS), loop.quit)
         player.setSource(QUrl.fromLocalFile(str(self.title)))
         loop.exec()
         if route is not None:
@@ -151,10 +168,10 @@ class RealPlaybackTest(unittest.TestCase):
 
     def assert_played(self, wall, positions, ended, rate=1.0):
         self.assertTrue(ended, "no EndOfMedia")
-        self.assertGreater(max(positions), 0.8 * _SECONDS * 1000, "it never advanced")
+        self.assertGreater(max(positions), 0.8 * SECONDS * 1000, "it never advanced")
         self.assertEqual(positions, sorted(positions), "the position went back")
-        want = _SECONDS / rate
-        self.assertLess(abs(wall - want), _SLACK_S + _SLACK_PART * want,
+        want = SECONDS / rate
+        self.assertLess(abs(wall - want), SLACK_S + SLACK_PART * want,
                         "took %.2f s for %.2f s of music" % (wall, want))
         # Both are music the hall did not hear as it was.
         lost = [w for w in self.warnings.lines if "ran dry" in w or "cut back" in w]

@@ -47,7 +47,7 @@ Wiedergabe-Bereich. Der Reiter **📁 Pfade** hält die Ordner:
 |---|---|
 | **Favoriten-Bibliothek** | Dein Turniermusik-Ordner. Er wird bei jedem Start eingelesen und füllt die 📚 Bibliothek. |
 | **Speichern-unter-Ordner** | Wo **Speichern als M3U…** beginnt. |
-| **Turnier-Wiedergabelisten** | Deine vorhandenen Turnier-`.m3u`-Dateien. Die Spalte **Pop** zählt, in wie vielen davon ein Titel vorkommt. |
+| **Turnier-Wiedergabelisten** | Deine vorhandenen Turnier-`.m3u`-Dateien. Die Spalte **Pop** zählt, in wie vielen davon ein Titel vorkommt. Gibt es den Ordner nicht, sagt das eine rote Zeile unter dem Feld; die App lernt dann keinen Playlist-Verlauf. |
 | **Referenzpfad** | Der Ordner, in dem die Musik auf *diesem* PC liegt. Eine Wiedergabeliste von einem anderen PC wird beim Laden darauf umgehängt, siehe [Kapitel 3](03-playlists.md#wiedergabelisten-von-einem-anderen-pc). |
 | **Suchordner** | Weitere Orte, an denen ein Titel gesucht wird, wenn eine Wiedergabeliste auf einem anderen PC geschrieben wurde. Ein Ordner pro Zeile. |
 
@@ -67,7 +67,7 @@ also lange.
 
 Drei Funktionen brauchen pro Titel einmal eine kurze Analyse:
 
-- **🔊 Lautstärke angleichen** braucht die Lautheit,
+- **🔊 Pegel angleichen** braucht die Lautheit,
 - der **🐂 Paso-Doble-Stopp** braucht die Höhepunkte,
 - das Überspringen von Stille am Anfang und Ende braucht die Stillen.
 
@@ -101,9 +101,9 @@ auf ihr Symbol. Fahr mit der Maus darüber, dann siehst du den vollen Namen.
 |---|---|
 | ⊟ Einklappen | Klappt jeden Runden- und Tanzkopf zu. Noch ein Klick öffnet sie wieder. |
 | ▴ Decks | Klappt jedes Deck und jede Wunschliste zu einem Reiter ein. |
-| 💾 Speichern | Schreibt jedes nicht leere Deck in seine eigene `.m3u`. |
+| 💾 Speichern | Fragt, welche Listen gespeichert werden, jedes Deck, die 🤸 Party-Liste und die Wunschlisten mit Titeln, alle angehakt, und wohin: in den Wiedergabelisten-Ordner oder einen eigenen Ordner. Jede kommt in ihre eigene `.m3u`. |
 | 📌 Zustand | Speichert jetzt die ganze Sitzung. Das passiert auch von selbst bei jeder Änderung und beim Schließen. |
-| 🧹 Leeren | Fragt, was geleert werden soll: die Wiedergabelisten (angehakt), die Wunschlisten und die 🤸 Party-Liste. Eine Art ohne Inhalt ist ausgegraut, und OK braucht einen Haken. |
+| 🧹 Leeren | Zeigt jede Wiedergabeliste, Wunschliste und die 🤸 Party-Liste, die Titel enthält, alle angehakt. Was bleiben soll, abwählen; OK braucht einen Haken. |
 | 🚦 Prüfen ▾ | **🚦 Bereit?**, der Check vor dem Abend, siehe [Kapitel 4](04-playing.md#-bereit-vor-dem-abend). Die volle App ergänzt das Menü um 🔁 Doppelte prüfen, 🎵 Musik prüfen und 🧭 Pfade reparieren. |
 | ⧉ *n* Listen | Ein Klick listet die Deck-Ansichten zur Wahl: 1, 2 oder 4 Listen oder keine. Das Mausrad darüber schaltet sie durch, ein Rechtsklick geht einen Schritt zurück. |
 | 🗜 Kompakt | Ein Klick listet die Kopfzeilen-Ansichten zur Wahl: voll, kompakt, ohne Gruppen, nummeriert. Das Mausrad darüber schaltet sie durch. Ziehe den rechten Rand der Nummern, um ihre Breite zu ändern; ein Doppelklick dort stellt die automatische Breite wieder her. |
@@ -111,6 +111,7 @@ auf ihr Symbol. Fahr mit der Maus darüber, dann siehst du den vollen Namen.
 | 🤸 Party ▾ | Blendet den Party-Bereich ein oder aus. |
 | 📚 Bibliothek | Blendet den Bereich Bibliothek und Turniere ein oder aus. |
 | 🎛 Cartwall | Blendet die Wand mit den Sample-Pads ein oder aus. |
+| 📝 | Blendet deine [Notizen](04-playing.md#-notizen) ein oder aus (**Strg + Umschalt + N**). |
 | ❔ | Ein Menü: ⌨ Tastenkürzel (**F1**), 📖 Handbuch, 📜 Gespielte Titel…, ⛶ Vollbild (**F11**), 📝 Log exportieren… (speichert die Log-Dateien als eine Zip-Datei), ⚙ Einstellungen… (**F12**) und ℹ Über… |
 
 **Mitte: die Decks.** Jedes Deck ist eine Wiedergabeliste, siehe
@@ -139,9 +140,8 @@ genau so zurück.
 **F11** oder ❔ ▸ **⛶ Vollbild** lässt das Fenster den ganzen Bildschirm
 füllen. Noch einmal **F11** oder ❔ ▸ **⛶ Vollbild beenden** holt es zurück.
 Im Vollbild zeigt die Statusleiste an ihrem rechten Ende eine Uhr, mit Datum
-und Sekunden: *Sa, 10.10.2026 20:45:12*. Für die Uhrzeit allein setzt du den
-Haken **⛶ Uhr im Vollbild: nur die Uhrzeit** unter ⚙ Einstellungen ▸
-🎨 Aussehen.
+und Sekunden: *Sa, 10.10.2026 20:45:12*. Unter ⚙ Einstellungen ▸ 🎨 Aussehen
+zeigt **⛶ Uhr im Vollbild** stattdessen nur die Uhrzeit oder gar keine Uhr.
 
 ### Die App schließen
 

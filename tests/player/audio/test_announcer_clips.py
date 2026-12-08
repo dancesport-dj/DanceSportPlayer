@@ -61,15 +61,15 @@ class ClipRunTest(unittest.TestCase):
         patcher = mock.patch.object(announce, "QTimer", FakeTimer)
         patcher.start()
         self.addCleanup(patcher.stop)
-        bounds = mock.patch.dict(announce._BOUNDS, clear=True)
+        bounds = mock.patch.dict(announce.BOUNDS, clear=True)
         bounds.start()
         self.addCleanup(bounds.stop)
         self.ducks = []
         self.a = DanceAnnouncer(on_speaking=self.ducks.append)
         self.player = FakePlayer()
-        self.a._clip_player = self.player
-        self.a._clip_end, self.a._clip_loaded = END, LOADED
-        self.a._clip_ready = (LOADED, BUFFERED)
+        self.a.clip_player = self.player
+        self.a.clip_end, self.a.clip_loaded = END, LOADED
+        self.a.clip_ready = (LOADED, BUFFERED)
 
     def fire(self, index=-1):
         FakeTimer.calls[index][1]()
@@ -77,7 +77,7 @@ class ClipRunTest(unittest.TestCase):
     def startClip(self, name="a.mp3", start=0, stop=None):
         path = Path("C:/clips") / name
         if start or stop:
-            announce._BOUNDS[str(path)] = (start, stop)
+            announce.BOUNDS[str(path)] = (start, stop)
         self.a._start_clip(path)
         return path
 
@@ -86,18 +86,18 @@ class ClipRunTest(unittest.TestCase):
         path = self.startClip()
         self.assertEqual(self.player.sources, [QUrl.fromLocalFile(str(path)).toLocalFile()])
         self.assertEqual(self.player.played, 1)
-        self.assertEqual(FakeTimer.calls[0][0], announce._WATCHDOG_MS)
+        self.assertEqual(FakeTimer.calls[0][0], announce.WATCHDOG_MS)
 
     def test_without_a_player_the_watchdog_is_left_to_give_up(self):
-        self.a._clip_player = None
+        self.a.clip_player = None
         self.startClip()
         self.assertEqual(len(FakeTimer.calls), 1)
         self.assertEqual(self.player.played, 0)
 
     def test_a_measured_clip_remembers_where_its_word_is(self):
         self.startClip(start=120, stop=900)
-        self.assertEqual((self.a._clip_start_ms, self.a._clip_stop_ms), (120, 900))
-        self.assertFalse(self.a._clip_seeked or self.a._clip_over or self.a._clip_playing)
+        self.assertEqual((self.a.clip_start_ms, self.a.clip_stop_ms), (120, 900))
+        self.assertFalse(self.a.clip_seeked or self.a.clip_over or self.a.clip_playing)
 
     # ── what the media backend reports ───────────────────────────────────────
     def test_the_first_ready_status_skips_the_silence_and_arms_the_tail_cut(self):
@@ -105,12 +105,12 @@ class ClipRunTest(unittest.TestCase):
         self.a._on_clip_status(LOADED)
         self.assertEqual(self.player.seeks, [120])
         self.assertEqual(FakeTimer.calls[-1][0], 780)
-        self.assertFalse(self.a._clip_playing)
+        self.assertFalse(self.a.clip_playing)
 
     def test_a_buffered_first_status_means_the_word_is_running(self):
         self.startClip()
         self.a._on_clip_status(BUFFERED)
-        self.assertTrue(self.a._clip_playing)
+        self.assertTrue(self.a.clip_playing)
         self.assertEqual(self.player.seeks, [])
 
     def test_a_repeated_ready_status_does_not_seek_again(self):
@@ -127,7 +127,7 @@ class ClipRunTest(unittest.TestCase):
         self.a._on_clip_status(BUFFERED)
         self.assertTrue(self.a.speaking)
         self.a._on_clip_status(LOADED)
-        self.assertTrue(self.a._clip_over)
+        self.assertTrue(self.a.clip_over)
         self.assertFalse(self.a.speaking)
 
     def test_loaded_again_before_playing_is_ignored(self):
@@ -135,7 +135,7 @@ class ClipRunTest(unittest.TestCase):
         self.startClip()
         self.a._on_clip_status(LOADED)
         self.a._on_clip_status(LOADED)
-        self.assertFalse(self.a._clip_over)
+        self.assertFalse(self.a.clip_over)
 
     def test_end_of_media_finishes_the_clip_once(self):
         self.a._set_speaking(True)
@@ -147,7 +147,7 @@ class ClipRunTest(unittest.TestCase):
     def test_another_status_is_not_acted_on(self):
         self.startClip()
         self.a._on_clip_status(OTHER)
-        self.assertFalse(self.a._clip_over or self.a._clip_seeked)
+        self.assertFalse(self.a.clip_over or self.a.clip_seeked)
 
     # ── cutting the tail ─────────────────────────────────────────────────────
     def test_the_tail_cut_stops_the_player_at_the_end_of_the_word(self):
@@ -174,55 +174,55 @@ class ClipRunTest(unittest.TestCase):
     def test_a_tail_cut_of_an_older_clip_does_nothing(self):
         self.startClip(start=0, stop=900)
         self.a._on_clip_status(BUFFERED)
-        self.a._token += 1
+        self.a.token += 1
         self.fire()
         self.assertEqual(self.player.stopped, 0)
 
     def test_a_tail_cut_after_the_clip_is_over_does_nothing(self):
         self.startClip(start=0, stop=900)
         self.a._on_clip_status(BUFFERED)
-        self.a._clip_over = True
+        self.a.clip_over = True
         self.fire()
         self.assertEqual(self.player.stopped, 0)
 
     def test_a_tail_cut_without_a_player_does_nothing(self):
         self.startClip(start=0, stop=900)
         self.a._on_clip_status(BUFFERED)
-        self.a._clip_player = None
+        self.a.clip_player = None
         self.fire()
         self.assertEqual(self.player.stopped, 0)
 
     # ── the queue ────────────────────────────────────────────────────────────
     def test_the_next_fragment_follows_after_the_gap(self):
-        self.a._clip_queue = [Path("C:/clips/b.mp3")]
+        self.a.clip_queue = [Path("C:/clips/b.mp3")]
         self.startClip()
         self.a._on_clip_status(END)
         ms, _fn = FakeTimer.calls[-1]
-        self.assertEqual(ms, announce._CLIP_GAP_MS)
+        self.assertEqual(ms, announce.CLIP_GAP_MS)
         self.fire()
         self.assertEqual(self.player.played, 2)
-        self.assertEqual(self.a._clip_queue, [])
+        self.assertEqual(self.a.clip_queue, [])
 
     def test_a_queue_for_an_older_token_is_not_played(self):
-        self.a._clip_queue = [Path("C:/clips/b.mp3")]
+        self.a.clip_queue = [Path("C:/clips/b.mp3")]
         self.startClip()
-        self.a._next_clip(self.a._token - 1)
+        self.a._next_clip(self.a.token - 1)
         self.assertEqual(self.player.played, 1)
-        self.a._clip_queue = []
-        self.a._next_clip(self.a._token)
+        self.a.clip_queue = []
+        self.a._next_clip(self.a.token)
         self.assertEqual(self.player.played, 1)
 
     def test_a_done_call_of_an_older_clip_is_ignored(self):
         self.a._set_speaking(True)
         self.startClip()
-        self.a._clip_done(self.a._token - 1)
+        self.a._clip_done(self.a.token - 1)
         self.assertTrue(self.a.speaking)
 
     def test_a_failing_clip_gives_the_music_back(self):
         self.a._set_speaking(True)
-        self.a._clip_queue = [Path("C:/clips/b.mp3")]
+        self.a.clip_queue = [Path("C:/clips/b.mp3")]
         self.a._on_clip_error(1, "no codec")
-        self.assertEqual(self.a._clip_queue, [])
+        self.assertEqual(self.a.clip_queue, [])
         self.assertFalse(self.a.speaking)
 
     # ── ducking ──────────────────────────────────────────────────────────────
@@ -235,16 +235,16 @@ class ClipRunTest(unittest.TestCase):
     def test_a_listener_whose_objects_are_gone_is_dropped(self):
         def gone(_on):
             raise RuntimeError("Internal C++ object already deleted")
-        self.a._on_speaking = gone
+        self.a.on_speaking = gone
         self.a._set_speaking(True)
-        self.assertIsNone(self.a._on_speaking)
+        self.assertIsNone(self.a.on_speaking)
         self.a._set_speaking(False)      # nobody left to tell
 
     def test_the_engine_state_drives_the_duck(self):
         states = types.SimpleNamespace(Speaking=1, Ready=2, Error=3, Paused=4)
         self.a._on_state(1)              # no engine yet: ignored
         self.assertFalse(self.a.speaking)
-        self.a._state = states
+        self.a.state = states
         self.a._on_state(states.Speaking)
         self.assertTrue(self.a.speaking)
         self.a._on_state(states.Paused)
@@ -256,12 +256,12 @@ class ClipRunTest(unittest.TestCase):
         self.assertFalse(self.a.speaking)
 
     def test_the_watchdog_lets_the_music_back_up(self):
-        self.a._give_up(self.a._token)       # not speaking: nothing to undo
+        self.a._give_up(self.a.token)       # not speaking: nothing to undo
         self.assertEqual(self.player.stopped, 0)
         self.a._set_speaking(True)
-        self.a._give_up(self.a._token + 5)   # an older announcement's watchdog
+        self.a._give_up(self.a.token + 5)   # an older announcement's watchdog
         self.assertTrue(self.a.speaking)
-        self.a._give_up(self.a._token)
+        self.a._give_up(self.a.token)
         self.assertFalse(self.a.speaking)
         self.assertEqual(self.player.stopped, 1)
 
@@ -275,7 +275,7 @@ class ClipRunTest(unittest.TestCase):
         with mock.patch.object(self.a, "_clips_for", return_value=clips):
             self.assertTrue(self.a.speak("LW", now=True, heat=2))
         self.assertTrue(self.a.speaking)
-        self.assertEqual(self.a._clip_queue, [clips[1]])
+        self.assertEqual(self.a.clip_queue, [clips[1]])
         self.assertEqual(self.player.played, 1)
 
     def test_no_clip_engine_means_nothing_is_played(self):
@@ -285,34 +285,34 @@ class ClipRunTest(unittest.TestCase):
 
     def test_stop_silences_both_engines_and_empties_the_queue(self):
         tts = mock.Mock()
-        self.a._tts = tts
-        self.a._clip_queue = [Path("C:/clips/b.mp3")]
+        self.a.tts = tts
+        self.a.clip_queue = [Path("C:/clips/b.mp3")]
         self.a._set_speaking(True)
-        token = self.a._token
+        token = self.a.token
         self.a.stop()
         tts.stop.assert_called_once()
         self.assertEqual(self.player.stopped, 1)
-        self.assertEqual(self.a._clip_queue, [])
-        self.assertEqual(self.a._token, token + 1)
+        self.assertEqual(self.a.clip_queue, [])
+        self.assertEqual(self.a.token, token + 1)
         self.assertFalse(self.a.speaking)
 
     def test_shutdown_forgets_the_duck_and_tolerates_dead_engines(self):
-        self.a._tts = mock.Mock()
-        self.a._tts.stop.side_effect = RuntimeError("deleted")
+        self.a.tts = mock.Mock()
+        self.a.tts.stop.side_effect = RuntimeError("deleted")
         self.a._set_speaking(True)
         self.a.shutdown()
-        self.assertIsNone(self.a._on_speaking)
+        self.assertIsNone(self.a.on_speaking)
         self.assertFalse(self.a.speaking)
         self.assertEqual(self.player.stopped, 1)
 
     # ── the output the clips play on ─────────────────────────────────────────
     def test_the_device_is_kept_for_a_player_not_built_yet(self):
         self.a.set_device("hall", 2)
-        self.assertEqual((self.a._device, self.a._pair), ("hall", 2))
+        self.assertEqual((self.a.device, self.a.pair), ("hall", 2))
 
     def test_a_built_route_follows_the_device_and_the_idle_release(self):
         route = mock.Mock()
-        self.a._clip_route = route
+        self.a.clip_route = route
         self.a.set_device("hall", 1)
         self.a.release_outputs()
         self.a.restore_outputs()
@@ -341,22 +341,22 @@ class ClipsForTest(unittest.TestCase):
         with mock.patch.object(announce, "pick_clip_gender", return_value="male"):
             clips = self.a._clips_for("LW", True)
         self.assertEqual(clips, [Path("C:/clips/f/LW.mp3")])
-        self.assertEqual(self.a._last_gender, "male")
+        self.assertEqual(self.a.last_gender, "male")
         announce.prime_clip_bounds.assert_called_once_with(Path("C:/clips/f"))
 
     def test_no_voice_means_no_clips(self):
         with mock.patch.object(announce, "pick_clip_gender", return_value=None):
             self.assertEqual(self.a._clips_for("LW", False), [])
-        self.assertIsNone(self.a._last_gender)
+        self.assertIsNone(self.a.last_gender)
 
     def test_a_failed_player_means_no_clips(self):
-        self.a._clips_failed = True
+        self.a.clips_failed = True
         self.assertEqual(self.a._clips_for("LW", False), [])
 
     def test_without_multimedia_the_clip_player_gives_up_for_good(self):
         with mock.patch.dict(sys.modules, {"PySide6.QtMultimedia": None}):
             self.assertIsNone(self.a._clip_engine())
-        self.assertTrue(self.a._clips_failed)
+        self.assertTrue(self.a.clips_failed)
         self.assertIsNone(self.a._clip_engine())      # does not try again
 
 
@@ -367,14 +367,14 @@ class ProbeTest(unittest.TestCase):
         self.folder = Path(self.dir.name)
         for name in ("a.mp3", "b.mp3", "notes.txt"):
             (self.folder / name).write_bytes(b"")
-        bounds = mock.patch.dict(announce._BOUNDS, clear=True)
+        bounds = mock.patch.dict(announce.BOUNDS, clear=True)
         bounds.start()
         self.addCleanup(bounds.stop)
 
     def test_a_folder_is_probed_in_the_background_once(self):
         started = []
         fake = mock.Mock(side_effect=lambda **kw: mock.Mock(start=lambda: started.append(kw)))
-        with mock.patch.object(announce, "_BOUNDS_PROBED", set()), \
+        with mock.patch.object(announce, "BOUNDS_PROBED", set()), \
                 mock.patch.object(announce.threading, "Thread", fake):
             announce.prime_clip_bounds(self.folder)
             announce.prime_clip_bounds(self.folder)
@@ -389,21 +389,21 @@ class ProbeTest(unittest.TestCase):
                 mock.patch.object(announce, "_silencedetect", side_effect=silence), \
                 mock.patch.object(announce, "parse_bounds", return_value=(10, 500)):
             announce._prime_clip_bounds(self.folder)
-        self.assertEqual(announce._BOUNDS, {str(self.folder / "a.mp3"): (10, 500)})
+        self.assertEqual(announce.BOUNDS, {str(self.folder / "a.mp3"): (10, 500)})
 
     def test_a_probe_without_a_duration_leaves_the_clip_whole(self):
         with mock.patch("shared.audio.audio_probes.find_ffmpeg", return_value="ffmpeg"), \
                 mock.patch.object(announce, "_silencedetect", return_value="junk"), \
                 mock.patch.object(announce, "parse_bounds", return_value=None):
             announce._prime_clip_bounds(self.folder)
-        self.assertEqual(announce._BOUNDS, {})
+        self.assertEqual(announce.BOUNDS, {})
 
     def test_without_ffmpeg_nothing_is_measured(self):
         with mock.patch("shared.audio.audio_probes.find_ffmpeg", return_value=None), \
                 mock.patch.object(announce, "_silencedetect") as probe:
             announce._prime_clip_bounds(self.folder)
         probe.assert_not_called()
-        self.assertEqual(announce._BOUNDS, {})
+        self.assertEqual(announce.BOUNDS, {})
 
 
 class SilenceDetectTest(unittest.TestCase):
@@ -445,10 +445,10 @@ def fakeSpeechModule(engines):
         Gender = genderEnum
 
         def __init__(self, language, gender, name):
-            self._language, self._gender, self._name = language, gender, name
+            self.language, self._gender, self._name = language, gender, name
 
         def locale(self):
-            return types.SimpleNamespace(language=lambda: self._language)
+            return types.SimpleNamespace(language=lambda: self.language)
 
         def gender(self):
             return self._gender
@@ -484,15 +484,15 @@ def fakeSpeechModule(engines):
                     for lang, female, nm in engines.get(self.name, [])]
 
         def availableLocales(self):
-            return [types.SimpleNamespace(language=lambda lang=v._language: lang,
-                                          tag=v._language) for v in self._voices()]
+            return [types.SimpleNamespace(language=lambda lang=v.language: lang,
+                                          tag=v.language) for v in self._voices()]
 
         def setLocale(self, loc):
             self.locale = loc
 
         def availableVoices(self):
             return [v for v in self._voices()
-                    if self.locale is None or v._language == self.locale.language()]
+                    if self.locale is None or v.language == self.locale.language()]
 
         def setVoice(self, voice):
             self.voice = voice
@@ -546,24 +546,24 @@ class SynthesiserTest(unittest.TestCase):
         module = fakeSpeechModule(engines)
         a = DanceAnnouncer(**kw)
         with mock.patch.dict(sys.modules, {"PySide6.QtTextToSpeech": module}):
-            return a, a._engine(), module
+            return a, a.engine(), module
 
     def test_a_german_and_an_english_voice_are_found(self):
         a, tts, _m = self.engine({"sapi": [(self.GERMAN, True, "Katja"),
                                            (self.GERMAN, False, "Stefan"),
                                            (self.ENGLISH, True, "Zira")]})
-        self.assertIs(tts, a._tts)
-        self.assertEqual(a._voices["de"][1].name(), "Katja")
-        self.assertEqual(a._voices["en"][1].name(), "Zira")
+        self.assertIs(tts, a.tts)
+        self.assertEqual(a.voices["de"][1].name(), "Katja")
+        self.assertEqual(a.voices["en"][1].name(), "Zira")
         self.assertEqual(tts.voice.name(), "Katja")
         self.assertEqual(len(tts.stateChanged.slots), 1)
-        self.assertIs(a._engine(), tts)       # built once
+        self.assertIs(a.engine(), tts)       # built once
 
     def test_the_first_engine_with_a_german_voice_wins(self):
         a, tts, module = self.engine({"one": [(self.ENGLISH, True, "Zira")],
                                       "two": [(self.GERMAN, True, "Hedda")]})
         self.assertEqual(tts.name, "two")
-        self.assertEqual(a._voices["de"][1].name(), "Hedda")
+        self.assertEqual(a.voices["de"][1].name(), "Hedda")
         first = module.QTextToSpeech.built[0]
         self.assertTrue(first.deleted)
 
@@ -575,7 +575,7 @@ class SynthesiserTest(unittest.TestCase):
 
     def test_without_a_german_voice_the_engine_is_left_on_german_anyway(self):
         a, tts, _m = self.engine({"sapi": [(self.ENGLISH, True, "Zira")]})
-        self.assertIsNone(a._voices["de"])
+        self.assertIsNone(a.voices["de"])
         self.assertEqual(tts.locale.language(), self.GERMAN)
         self.assertIsNone(tts.voice)
 
@@ -589,22 +589,22 @@ class SynthesiserTest(unittest.TestCase):
             lambda: (_ for _ in ()).throw(RuntimeError("no audio service")))
         a = DanceAnnouncer()
         with mock.patch.dict(sys.modules, {"PySide6.QtTextToSpeech": module}):
-            self.assertIsNone(a._engine())
-            self.assertTrue(a._failed)
-            self.assertIsNone(a._engine())
+            self.assertIsNone(a.engine())
+            self.assertTrue(a.failed)
+            self.assertIsNone(a.engine())
 
     def test_a_later_engine_without_german_either_is_dropped(self):
         a, tts, module = self.engine({"one": [(self.ENGLISH, True, "Zira")],
                                       "two": [(self.ENGLISH, True, "David")]})
         self.assertEqual(tts.name, "one")
-        self.assertIsNone(a._voices["de"])
+        self.assertIsNone(a.voices["de"])
         self.assertTrue(module.QTextToSpeech.built[1].deleted)
 
     def test_without_the_module_there_is_no_engine(self):
         a = DanceAnnouncer()
         with mock.patch.dict(sys.modules, {"PySide6.QtTextToSpeech": None}):
-            self.assertIsNone(a._engine())
-        self.assertTrue(a._failed)
+            self.assertIsNone(a.engine())
+        self.assertTrue(a.failed)
 
 
 if __name__ == "__main__":

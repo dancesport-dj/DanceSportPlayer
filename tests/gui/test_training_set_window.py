@@ -30,9 +30,9 @@ class TrainingSetWindowTest(unittest.TestCase):
         layout_settings().clear()
         dialogs.AUTOSAVE.remove()
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()
+        self.win.loading_dlg.accept()
         self.addCleanup(reap_widget, self.win)
-        self.panel = self.win._play_panel
+        self.panel = self.win.play_panel
 
     def lights(self):
         p = self.panel
@@ -102,13 +102,13 @@ class TrainingSetWindowTest(unittest.TestCase):
         self.win._set_training_mode(True)
         table = self.win._panel_list()
         self.edited(secs=70)
-        self.assertEqual(table._play_vals["secs"], 70)
+        self.assertEqual(table.play_vals["secs"], 70)
 
     def test_an_edit_keeps_the_lists_own_round_paso_doble_picks(self):
         from player.window.main_play_values import ROUND_PD_OWN_KEY
         self.win._set_training_mode(True)
         table = self.win._panel_list()
-        self.win._list_vals(table)[ROUND_PD_OWN_KEY] = {"Endrunde": 2}
+        self.win._list_vals(table).set(ROUND_PD_OWN_KEY, {"Endrunde": 2})
         self.edited(pause_secs=40)
         self.assertEqual(self.win._list_vals(table).get(ROUND_PD_OWN_KEY),
                          {"Endrunde": 2})
@@ -118,9 +118,9 @@ class TrainingSetWindowTest(unittest.TestCase):
         table = self.win._panel_list()
         self.panel.pause_check.setChecked(True)
         self.panel.pause_spin.setValue(25)
-        before = table._play_vals["secs"]
+        before = table.play_vals["secs"]
         self.edited(secs=before + 30)
-        self.assertEqual(table._play_vals["secs"], before)
+        self.assertEqual(table.play_vals["secs"], before)
 
     def test_the_single_button_cycles_the_three(self):
         p = self.panel
@@ -143,12 +143,12 @@ class TrainingSettingsTest(unittest.TestCase):
         from gui.dialogs.settings_dialog import SettingsDialog
         dlg = SettingsDialog({"training_set": {"pause_secs": 40}})
         self.addCleanup(reap_widget, dlg)
-        self.assertEqual(dlg._set_widgets["training"]["pause"].value(), 40)
-        dlg._set_widgets["training"]["pause"].setValue(30)
+        self.assertEqual(dlg.set_widgets["training"]["pause"].value(), 40)
+        dlg.set_widgets["training"]["pause"].setValue(30)
         vals = dlg.values()["training_set"]
         self.assertEqual(vals["pause_secs"], 30)
         self.assertEqual(vals["pd_delay"], 2)
-        self.assertNotIn("pause_secs", dlg.values()["party_set"])
+        self.assertEqual(dlg.values()["party_set"]["pause_secs"], 3)   # its own, not the training's
 
 
 if __name__ == "__main__":

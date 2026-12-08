@@ -14,8 +14,8 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 
 import numpy as np
 
-import planner.music.db as pdb
-from gui import workers
+from gui import analysis_workers
+from planner.music import audio_cache
 from planner.music.chroma_match import Chroma
 from tests.db_support import use_scratch_db
 
@@ -30,12 +30,12 @@ class ChromaAnalyzerTest(unittest.TestCase):
             p = self.dir / f"s{i}.mp3"
             p.write_bytes(bytes([i]) * 5000)
             self.songs.append(p)
-        self.cache = pdb.AudioCache()
+        self.cache = audio_cache.AudioCache()
         self.words = np.arange(50, dtype=np.uint32)
 
     def run_pass(self, results):
-        with mock.patch.object(workers, "fingerprint_file", side_effect=results) as fp:
-            w = workers.ChromaAnalyzer(self.cache, self.songs, "fpcalc")
+        with mock.patch.object(analysis_workers, "fingerprint_file", side_effect=results) as fp:
+            w = analysis_workers.ChromaAnalyzer(self.cache, self.songs, "fpcalc")
             w.run()
         return fp
 
@@ -48,7 +48,7 @@ class ChromaAnalyzerTest(unittest.TestCase):
     def test_a_failed_track_stays_open(self):
         self.run_pass([Chroma(200.0, self.words), None, Chroma(200.0, self.words)])
         self.assertEqual(len(self.cache.chroma_keys()), 2)
-        todo = workers.ChromaAnalyzer(self.cache, self.songs, "fpcalc").todo()
+        todo = analysis_workers.ChromaAnalyzer(self.cache, self.songs, "fpcalc").todo()
         self.assertEqual(len(todo), 1)
 
 

@@ -53,15 +53,15 @@ from planner.music.parsing import (
     stars_popm,
 )
 
-_SEP = "; "
-_SUMMARY_LEN = 200
-_SAMPLE = 80        # files the Custom mapping dialog looks into
-_V1_SIZE = 128
-_APP_FIELDS = ("rating", "classes_ok", "is_instrumental", "comment_tags", "custom")
-_COMMENT_FIELDS = ("classes_ok", "is_instrumental", "comment_tags")
+SEP = "; "
+SUMMARY_LEN = 200
+SAMPLE = 80        # files the Custom mapping dialog looks into
+V1_SIZE = 128
+APP_FIELDS = ("rating", "classes_ok", "is_instrumental", "comment_tags", "custom")
+COMMENT_FIELDS = ("classes_ok", "is_instrumental", "comment_tags")
 
 # What "➕ Add field" offers after the two custom ones, in this order.
-_STANDARD = ("TIT2", "TPE1", "TALB", "TPE2", "TCON", "TBPM", "TKEY", "TCOM", "TPOS",
+STANDARD = ("TIT2", "TPE1", "TALB", "TPE2", "TCON", "TBPM", "TKEY", "TCOM", "TPOS",
              "TRCK", "TIT1", "TIT3", "TPUB", "TCOP", "TLAN", "TSRC")
 
 # Plain names for the frames a dance library holds; the GUI translates them.
@@ -117,7 +117,7 @@ class TagField:
     editable: bool
 
 
-def _load(path: Path) -> tuple[ID3, int]:
+def _read_tag(path: Path) -> tuple[ID3, int]:
     """The file's tag as it is, and the version (3 or 4) it is written in.
     ValueError for a file that isn't an MP3."""
     path = Path(path)
@@ -151,7 +151,7 @@ def _summary(frame) -> str:
     if not text or text == "[unrepresentable data]":
         return frame.FrameID
     text = " ".join(text.split())
-    return text if len(text) <= _SUMMARY_LEN else text[:_SUMMARY_LEN] + "…"
+    return text if len(text) <= SUMMARY_LEN else text[:SUMMARY_LEN] + "…"
 
 
 def _field(key: str, frame) -> TagField:
@@ -166,7 +166,7 @@ def _field(key: str, frame) -> TagField:
     elif isinstance(frame, UrlFrame):
         value = frame.url  # pyright: ignore[reportAttributeAccessIssue]  # mutagen sets it from the frame spec
     elif _editable(frame):
-        value = _SEP.join(str(t) for t in frame.text)
+        value = SEP.join(str(t) for t in frame.text)
     else:
         value = _summary(frame)
     return TagField(key, frame.FrameID, desc, value, _editable(frame))
@@ -174,13 +174,16 @@ def _field(key: str, frame) -> TagField:
 
 def read_fields(path) -> list[TagField]:
     """Every frame of the file's ID3 tag, sorted by key; [] without a tag."""
-    tags, _version = _load(path)
+    return _fields_of(_read_tag(path)[0])
+
+
+def _fields_of(tags: ID3) -> list[TagField]:
     return [_field(k, tags[k]) for k in sorted(tags.keys())]
 
 
 def tag_version(path) -> int:
     """3 or 4: the ID3v2 version a write keeps (v2.2 and no tag at all → 3)."""
-    return _load(path)[1]
+    return _read_tag(path)[1]
 
 
 def addable_frames(version: int, present=()) -> list[str]:
@@ -188,7 +191,7 @@ def addable_frames(version: int, present=()) -> list[str]:
     told apart by their description), then the standard frames the tag doesn't
     have yet — the year as the tag's version spells it."""
     year = "TDRC" if version == 4 else "TYER"
-    standard = _STANDARD[:5] + (year,) + _STANDARD[5:]
+    standard = STANDARD[:5] + (year,) + STANDARD[5:]
     return ["TXXX", "COMM"] + [f for f in standard if f not in set(present)]
 
 
@@ -196,12 +199,12 @@ def custom_frames() -> list[str]:
     """The frame ids the Custom field can be mapped to: the custom ones, then
     the standard text frames the form doesn't show — one mapped to Title
     would be edited in two places — and last the ID3v1 tag's comment."""
-    form = set(_FORM_FRAMES.values()) | {"TYER", "TDRC"}
-    return (["TXXX", "COMM"] + [f for f in _STANDARD if f not in form]
+    form = set(FORM_FRAMES.values()) | {"TYER", "TDRC"}
+    return (["TXXX", "COMM"] + [f for f in STANDARD if f not in form]
             + [custom_field.V1])
 
 
-def sample_custom(paths, limit: int = _SAMPLE) -> tuple[int, dict]:
+def sample_custom(paths, limit: int = SAMPLE) -> tuple[int, dict]:
     """What the frames Custom can be mapped to hold in up to `limit` of
     `paths`, spread evenly over them, so the mapping dialog can offer the
     descriptions the archive really has: (files read, {(frame id,
@@ -231,13 +234,13 @@ def sample_custom(paths, limit: int = _SAMPLE) -> tuple[int, dict]:
             found[(custom_field.V1, "")] = (name, count + 1, _example or v1)
         for frame in (tags.values() if tags is not None else ()):
             fid = frame.FrameID
-            desc = frame.desc if fid in custom_field._WITH_DESC else ""
+            desc = frame.desc if fid in custom_field.WITH_DESC else ""
             key = (fid, desc.lower())
             if (fid not in mappable or key in here
-                    or (fid in custom_field._WITH_DESC and not desc.strip())):
+                    or (fid in custom_field.WITH_DESC and not desc.strip())):
                 continue
             here.add(key)
-            text = _SEP.join(str(t) for t in getattr(frame, "text", ()))
+            text = SEP.join(str(t) for t in getattr(frame, "text", ()))
             name, count, example = found.get(key, (desc, 0, ""))
             found[key] = (name, count + 1, example or text)
     return read, {(fid, name): (count, example)
@@ -397,7 +400,7 @@ def write_app_fields(path, changes: dict) -> bool:
 
 
 def _check_app(changes: dict) -> None:
-    unknown = set(changes) - set(_APP_FIELDS)
+    unknown = set(changes) - set(APP_FIELDS)
     if unknown:
         raise ValueError(f"not an app tag field: {sorted(unknown)}")
     if "rating" in changes and changes["rating"] not in range(6):
@@ -430,7 +433,7 @@ def _apply_app(tags: ID3, path: Path, version: int, changes: dict) -> None:
             _set(frame, value)
         else:
             del tags[frame.HashKey]
-    if set(changes) & set(_COMMENT_FIELDS):
+    if set(changes) & set(COMMENT_FIELDS):
         text = _app_comment(tags, path, changes)
         target = _comment_target(tags)
         if target is None:
@@ -448,10 +451,10 @@ def _apply_app(tags: ID3, path: Path, version: int, changes: dict) -> None:
 # Its fields in form order; each is found wherever this file keeps it.
 FORM_FIELDS = ("title", "artist", "album", "year", "track", "genre", "comment",
                "albumartist", "composer", "disc", "replaygain")
-_FORM_FRAMES = {"title": "TIT2", "artist": "TPE1", "album": "TALB", "track": "TRCK",
+FORM_FRAMES = {"title": "TIT2", "artist": "TPE1", "album": "TALB", "track": "TRCK",
                 "genre": "TCON", "albumartist": "TPE2", "composer": "TCOM", "disc": "TPOS"}
 # 3504 library files carry it, all spelled like this.
-_REPLAYGAIN = "replaygain_track_gain"
+REPLAYGAIN = "replaygain_track_gain"
 
 
 def _year_id(version: int) -> str:
@@ -460,8 +463,8 @@ def _year_id(version: int) -> str:
 
 def _form_key(tags: ID3, version: int, field: str) -> str | None:
     """The key of the frame holding `field` in this tag, or None."""
-    if field in _FORM_FRAMES:
-        return _FORM_FRAMES[field] if _FORM_FRAMES[field] in tags else None
+    if field in FORM_FRAMES:
+        return FORM_FRAMES[field] if FORM_FRAMES[field] in tags else None
     if field == "year":     # a v2.3 tag may hold only a TDRC (22 library files)
         order = ("TDRC", "TYER") if version == 4 else ("TYER", "TDRC")
         return next((k for k in order if k in tags), None)
@@ -469,28 +472,31 @@ def _form_key(tags: ID3, version: int, field: str) -> str | None:
         target = _comment_target(tags)
         return target.HashKey if target is not None else None
     return next((k for k, f in tags.items()
-                 if k.startswith("TXXX:") and f.desc.lower() == _REPLAYGAIN), None)
+                 if k.startswith("TXXX:") and f.desc.lower() == REPLAYGAIN), None)
 
 
 def _form_new(field: str, version: int, value: str) -> tuple:
     """The (frame id, description, value) a field the tag lacks is added as."""
-    if field in _FORM_FRAMES:
-        return _FORM_FRAMES[field], "", value
+    if field in FORM_FRAMES:
+        return FORM_FRAMES[field], "", value
     if field == "year":
         return _year_id(version), "", value
     if field == "comment":
         return "COMM", "", value
-    return "TXXX", _REPLAYGAIN, value
+    return "TXXX", REPLAYGAIN, value
 
 
 def form_frame_ids(version: int) -> set:
     """The frames the form adds — "➕ Add field" leaves those to it."""
-    return set(_FORM_FRAMES.values()) | {_year_id(version)}
+    return set(FORM_FRAMES.values()) | {_year_id(version)}
 
 
 def read_form(path) -> dict:
     """{form field: its TagField, or None when the file doesn't have it}."""
-    tags, version = _load(path)
+    return _form_of(*_read_tag(path))
+
+
+def _form_of(tags: ID3, version: int) -> dict:
     out = {}
     for field in FORM_FIELDS:
         key = _form_key(tags, version, field)
@@ -500,10 +506,20 @@ def read_form(path) -> dict:
 
 def read_cover(path) -> bytes | None:
     """The front cover's image data — any picture without one — or None."""
-    tags, _version = _load(path)
+    return _cover_of(_read_tag(path)[0])
+
+
+def _cover_of(tags: ID3) -> bytes | None:
     pics = [f for k, f in tags.items() if k.startswith("APIC")]
     front = [f for f in pics if f.type == 3]
     return (front or pics)[0].data if pics else None
+
+
+def read_all(path) -> tuple[dict, bytes | None, list[TagField], int]:
+    """What the 🏷 editor shows of one file, from a single read of its tag:
+    (read_form, read_cover, read_fields, tag_version)."""
+    tags, version = _read_tag(path)
+    return _form_of(tags, version), _cover_of(tags), _fields_of(tags), version
 
 
 def write_tags(path, raw: dict | None = None, form: dict | None = None,
@@ -526,7 +542,7 @@ def write_tags(path, raw: dict | None = None, form: dict | None = None,
         raise ValueError(f"not a form field: {sorted(unknown)}")
     _check_app(app)
     path = Path(path)
-    tags, version = _load(path)
+    tags, version = _read_tag(path)
     for field, value in form.items():
         key = _form_key(tags, version, field)
         if key is None:
@@ -568,10 +584,10 @@ def _v1_tail(path: Path) -> bytes | None:
     """The file's ID3v1 tag, the last 128 bytes, or None without one."""
     with open(path, "rb") as fh:
         fh.seek(0, 2)
-        if fh.tell() < _V1_SIZE:
+        if fh.tell() < V1_SIZE:
             return None
-        fh.seek(-_V1_SIZE, 2)
-        tail = fh.read(_V1_SIZE)
+        fh.seek(-V1_SIZE, 2)
+        tail = fh.read(V1_SIZE)
     return tail if tail.startswith(b"TAG") else None
 
 
@@ -585,5 +601,5 @@ def _save(tags: ID3, path: Path, version: int) -> None:
     tags.save(path, v1=1, v2_version=version, v23_sep=None)  # pyright: ignore[reportArgumentType]
     if old_v1 is not None and _v1_tail(path) is not None:
         with open(path, "r+b") as fh:
-            fh.seek(-_V1_SIZE, 2)
+            fh.seek(-V1_SIZE, 2)
             fh.write(old_v1)

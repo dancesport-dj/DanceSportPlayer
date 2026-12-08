@@ -39,9 +39,9 @@ class PlaySetLightsTest(unittest.TestCase):
         layout_settings().clear()
         dialogs.AUTOSAVE.remove()
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()   # closeEvent blocks a plain close()
+        self.win.loading_dlg.accept()   # closeEvent blocks a plain close()
         self.addCleanup(reap_widget, self.win)
-        self.panel = self.win._play_panel
+        self.panel = self.win.play_panel
 
     def lights(self):
         return (self.panel.party_btn.isChecked(),

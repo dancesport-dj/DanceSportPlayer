@@ -7,9 +7,10 @@ import unittest
 from pathlib import Path
 
 from planner.models import MusicEntry
-from planner.playlist.m3u import export_flat_m3u, m3u_marker_heats, read_m3u_tracks
+from planner.playlist.m3u import export_flat_m3u, export_m3u
+from planner.playlist.m3u_import import m3u_marker_heats, read_m3u_tracks
 
-_DANCES = ["SA", "CC"]
+DANCES = ["SA", "CC"]
 
 
 def _entries():
@@ -40,6 +41,22 @@ class CompetitionTrainingM3uTest(unittest.TestCase):
         out = self.export([("Runde 1", 3, 6), ("Finale", 1, 2)])
         self.assertEqual([p.name for p, _t in read_m3u_tracks(out)],
                          [e.path.name for e in _entries()])
+
+    def test_a_line_break_in_a_round_name_adds_no_track(self):
+        """Review 2026-11-29: round names went into the comment lines as they
+        were; one with a line break (an AI reply's) started a line that the
+        importers read as a track path."""
+        out = self.export([("Runde 1\nC:/m/stray.mp3", 3, 6), ("Finale", 1, 2)])
+        self.assertEqual([p.name for p, _t in read_m3u_tracks(out)],
+                         [e.path.name for e in _entries()])
+
+    def test_a_line_break_in_a_round_name_of_a_draw_adds_no_track(self):
+        songs = _entries()
+        out = Path(tempfile.mkdtemp(prefix="dp_ctm3u_")) / "draw.m3u8"
+        export_m3u({"Finale\nC:/m/stray.mp3": [[songs[0], songs[3]]]}, DANCES,
+                   "x", out_path=out)
+        self.assertEqual([p.name for p, _t in read_m3u_tracks(out)],
+                         [songs[0].path.name, songs[3].path.name])
 
     def test_a_plan_that_does_not_fit_the_list_is_left_out(self):
         out = self.export([("Runde 1", 3, 9)])

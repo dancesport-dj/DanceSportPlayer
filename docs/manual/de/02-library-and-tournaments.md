@@ -51,16 +51,21 @@ dieser Dateien täte. **📁 Alle Ordner** lässt sich nicht ziehen.
 
 | Filter | Zeigt |
 |---|---|
-| 🔍 Textfeld | Titel, deren Titel, Interpret oder Kommentar-Tag den Text enthält. Tags sind Markierungen wie `vocal_f`, `classic`, `eintanzen`. |
+| 🔍 Textfeld | Titel, deren Titel, Interpret, Album oder Kommentar-Tag den Text enthält. Tags sind Markierungen wie `vocal_f`, `classic`, `eintanzen`. |
 | Alle Tänze | Einen Tanz, oder alle Standard- oder alle Lateintänze. |
 | Alle Klassen | Titel, die zu einer der angehakten Startklassen passen. Ein Klick hakt eine Klasse an oder ab und lässt die Liste offen, so lassen sich mehrere anhaken; Alle Klassen nimmt alle Haken weg, und wer auch die letzte Klasse anhakt, landet wieder auf Alle Klassen, und die Liste klappt zu. Titel ohne Klassen-Tag erscheinen nur unter Alle Klassen; Gesellschaftstänze haben keine Klassen und bleiben. |
 | Alle Kategorien | 🏆 **Nur Turnier** blendet Hymnen, Hintergrundmusik, Dateien mit falschem Tempo, Duplikate und Saison-Ordner aus. Du kannst auch eine dieser Kategorien wählen, was für eine Party praktisch ist. Ein Titel außerhalb dieser Ordner kommt in eine Kategorie, wenn sein Kommentar ihren Namen als Tag trägt, z. B. `Hintergrund`, `Hymnen`, `kein Turnier`, `Doppelte` oder `Weihnachten`; die englischen Namen gehen auch. **🏷 Kein Klassen-Tag** listet die Turniertitel, deren Kommentar kein Klassen-Tag trägt, damit du sie taggen kannst. Sie bleibt leer, bis mindestens ein Titel der Bibliothek ein Klassen-Tag hat. |
 | ⋯ Filter | Hat der Bereich Platz, stehen alle Filter in einer Zeile und der Knopf fehlt. Sonst zeigt er die nächsten drei Filter, Gesang, Gespielt und Hinzugefügt, und blendet sie wieder aus. Sind welche davon gesetzt, zählt der Knopf sie mit, z. B. **⋯ Filter (2)**. |
+| 🧹 Filter zurücksetzen | Setzt alle Filter auf einmal zurück: Suchtext, Auswahllisten, Häkchen und den 📁 Ordner. Danach zeigt die Bibliothek wieder alle Titel. Ist der Bereich schmal, steckt der Knopf mit den selteneren Filtern hinter ⋯ Filter, damit die Filter in einer Zeile bleiben. |
 | Gesang + Instr. | Nur 🎤 Titel mit Gesang oder nur 🎻 instrumentale Titel. |
 | Gespielt: alle | ✦ **Nie gespielt**, ★ **Selten**, ★ **Bewährt** oder 📅 **Seit 1 J. nicht** (gespielt, aber in keiner Wiedergabeliste des letzten Jahres). |
-| Hinzugefügt: alle | Dateien, die in den letzten 30 oder 90 Tagen oder den letzten 12 oder 18 Monaten angelegt wurden. Kombiniert mit ✦ Nie gespielt findest du, was du hineinkopiert, aber nie benutzt hast. |
+| Hinzugefügt: alle | Dateien, die in den letzten 30 oder 90 Tagen oder den letzten 12, 18 oder 24 Monaten angelegt wurden. Kombiniert mit ✦ Nie gespielt findest du, was du hineinkopiert, aber nie benutzt hast. |
 | 🆕 Ungeplant | Nur Titel, die in keinem der offenen Decks stehen. |
 | 🏷 Nur mit Klasse | Blendet die Turniertitel ohne Klassen-Tag aus, die sonst erscheinen, wenn keine oder jede Klasse angehakt ist. Gesellschaftstänze haben keine Klassen und bleiben. |
+
+Filter, Sortierung, 📁 Ordner und die markierten Titel sind beim nächsten
+Start wieder da, und die Tabelle rollt zu den markierten Titeln. **🌐 Ganze
+Bibliothek** bleibt nicht an: Die App startet immer mit ⭐ Favoriten.
 
 - **▶** in einer Zeile spielt den Titel im Player ab. Die **Leertaste** macht
   dasselbe für die markierte Zeile. Ist ein
@@ -76,8 +81,8 @@ dieser Dateien täte. **📁 Alle Ordner** lässt sich nicht ziehen.
   Feld öffnen.
 - Ein **Rechtsklick** auf eine Zeile bietet **📋 Dateipfad kopieren**,
   **📂 Im Explorer zeigen**, **🎧 In externem Player öffnen**,
-  **🏷 MP3-Tags neu einlesen** und **🏷 Tags bearbeiten…**. Sind mehrere
-  Zeilen markiert, bearbeitet der Tag-Editor alle. Siehe
+  **🏷 MP3-Tags neu einlesen** und **🏷 Tags bearbeiten…** (**Strg+T**). Sind
+  mehrere Zeilen markiert, bearbeitet der Tag-Editor alle. Siehe
   [Kapitel 5](05-tags.md).
 - Ein **Rechtsklick auf den Spaltenkopf** wählt die Spalten oder schaltet auf
   kurze Tanznamen (LW, SB) um. Die Spalten **★** (Bewertung), **Custom**,
@@ -89,6 +94,11 @@ dieser Dateien täte. **📁 Alle Ordner** lässt sich nicht ziehen.
   [Wiedergabelisten](03-playlists.md), mit **Zähler für Gespielt zurücksetzen** im
   selben Menü.
   **Custom einem MP3-Tag zuordnen…** füllt Custom aus einem Tag deiner Wahl.
+  **Nur Datum (ohne Uhrzeit)** zeigt die Daten ohne Uhrzeit.
+  **🔢 Nummern (Platz in der Liste)** stellt die Spalte Nr. der
+  Wiedergabelisten vor die Zeilen: Jede Zeile zeigt ihren Platz unter den
+  Zeilen, die die Filter übrig lassen. So siehst du, wie weit unten in der
+  Liste du bist.
 
 ## 🏆 Turniere
 

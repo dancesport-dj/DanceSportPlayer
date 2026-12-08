@@ -38,14 +38,14 @@ class StalePlayerErrorTest(unittest.TestCase):
         table.load_warmup([_entry("SW", 1, 29), _entry("SW", 2, 29)],
                           "🤸 Eintanzen", "both", "S", False,
                           lambda *a: None, None)
-        row = next(r for r, m in enumerate(table._row_meta)
+        row = next(r for r, m in enumerate(table.row_meta)
                    if m and m.entry is not None)
         self.desk = _Desk(table, tso=False)
         self.addCleanup(reap_widget, self.desk)
         self.failed = []
         self.desk._playback_failed = lambda path, *a: self.failed.append(path)
-        table._current_play_row = row
-        self.path = table._row_meta[row].entry.path
+        table.current_play_row = row
+        self.path = table.row_meta[row].entry.path
 
     def backend_error(self, text: str):
         """As the backend thread delivers it: queued, not called directly."""

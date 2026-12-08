@@ -57,14 +57,14 @@ class PartyShuffleTest(unittest.TestCase):
                    for d in ("LW", "TG", "WW", "SF", "QS", "SA", "CC", "RB", "PD", "JI")]
         t.load_warmup(entries, "ETDS Party", style, "S", True, lambda _p: None, None)
         btn = QToolButton(host)
-        w = SimpleNamespace(_deckset=DeckSet(), _warmup_shuffle_btn=btn,
-                            _warmup_check_btn=QToolButton(host),
-                            _warmup_opts={}, statusBar=mock.Mock())
+        w = SimpleNamespace(_deckset=DeckSet(), warmup_shuffle_btn=btn,
+                            warmup_check_btn=QToolButton(host),
+                            warmup_opts={}, statusBar=mock.Mock())
         w._deckset.warmup_table = t
         return w, t, btn
 
     def titles(self, t):
-        return [m.entry.title for _r, m in t._row_meta.numbered()]
+        return [m.entry.title for _r, m in t.row_meta.numbered()]
 
     def test_button_shows_on_a_party_list(self):
         w, _t, btn = self.window()
@@ -79,7 +79,7 @@ class PartyShuffleTest(unittest.TestCase):
     def test_button_hidden_on_an_empty_panel(self):
         w, t, btn = self.window()
         t.setRowCount(0)
-        t._row_meta.clear()
+        t.row_meta.clear()
         GenerateMixin._sync_warmup_shuffle_btn(w)
         self.assertTrue(btn.isHidden())
 

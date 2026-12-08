@@ -66,7 +66,7 @@ class SettingsLookTest(unittest.TestCase):
     # ===== Acceptance criteria =====
     def test_the_look_tab_offers_the_three_modes_and_saves_the_pick(self):
         dlg = self.dialog({"screen_mode": "compact"})
-        combo = dlg._screen_mode_combo
+        combo = dlg.screen_mode_combo
         self.assertEqual([combo.itemData(i) for i in range(combo.count())],
                          ["auto", "normal", "compact"])
         self.assertEqual(dlg.values()["screen_mode"], "compact")

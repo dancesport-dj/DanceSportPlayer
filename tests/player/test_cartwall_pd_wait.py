@@ -23,6 +23,7 @@ from typing import Any
 from PySide6.QtMultimedia import QMediaPlayer
 from PySide6.QtWidgets import QApplication
 
+from gui.decks.running_order import Row, RunningOrder
 from gui.table.playlist_table import PlaylistTable
 from planner.playing import cartwall as pc
 from player.audio.playback_state import PlaybackState
@@ -34,9 +35,9 @@ from tests.player.audio.test_repeat_list import _Fixture
 from tests.player.window.test_pd_start_hold import _Desk
 from tests.qt_test_support import reap_widget
 
-_STOPPED = QMediaPlayer.PlaybackState.StoppedState
-_PLAYING = QMediaPlayer.PlaybackState.PlayingState
-_PAUSED = QMediaPlayer.PlaybackState.PausedState
+STOPPED = QMediaPlayer.PlaybackState.StoppedState
+PLAYING = QMediaPlayer.PlaybackState.PlayingState
+PAUSED = QMediaPlayer.PlaybackState.PausedState
 
 
 class SettingTest(unittest.TestCase):
@@ -57,60 +58,62 @@ class SettingTest(unittest.TestCase):
 class _Voices:
     def __init__(self):
         self.told = []
+        self.reasons = []
 
-    def set_music_playing(self, playing, paused=False):
+    def set_music_playing(self, playing, paused=False, reason=""):
         self.told.append(playing)
+        self.reasons.append(reason)
 
 
 class FollowTest(unittest.TestCase):
 
     def desk(self, holding, settings=None):
         d: Any = CartwallMixin.__new__(CartwallMixin)
-        d._cart_voices = _Voices()
-        d._player = None
+        d.cart_voices = _Voices()
+        d.player = None
         d._settings = settings or {}
-        d._pd_hold = (7, "espana.mp3", 0.0) if holding else None
+        d.pd_hold = (7, "espana.mp3", 0.0) if holding else None
         return d
 
     def test_the_wait_counts_as_music(self):
         d = self.desk(holding=True)
-        d._cart_follow_deck(_STOPPED)
-        self.assertEqual(d._cart_voices.told, [True])
+        d._cart_follow_deck(STOPPED)
+        self.assertEqual(d.cart_voices.told, [True])
 
     def test_switched_off_the_bed_comes_back_in_the_wait(self):
         d = self.desk(holding=True, settings={"cart_bg_pd_quiet": False})
-        d._cart_follow_deck(_STOPPED)
-        self.assertEqual(d._cart_voices.told, [False])
+        d._cart_follow_deck(STOPPED)
+        self.assertEqual(d.cart_voices.told, [False])
 
     def test_without_a_wait_a_stopped_deck_lifts_the_bed(self):
         d = self.desk(holding=False)
-        d._cart_follow_deck(_STOPPED)
-        self.assertEqual(d._cart_voices.told, [False])
+        d._cart_follow_deck(STOPPED)
+        self.assertEqual(d.cart_voices.told, [False])
 
     def test_the_music_itself_still_counts(self):
         d = self.desk(holding=False, settings={"cart_bg_pd_quiet": False})
-        d._cart_follow_deck(_PLAYING)
-        self.assertEqual(d._cart_voices.told, [True])
+        d._cart_follow_deck(PLAYING)
+        self.assertEqual(d.cart_voices.told, [True])
 
     def test_a_paused_deck_keeps_the_bed_down(self):
         """Marcel: ⏯ pause is a full stop of all music, the 🎶 bed must not
         come up in it (a fade-out into the pause is a stop, not this)."""
         d = self.desk(holding=False)
-        d._cart_follow_deck(_PAUSED)
-        self.assertEqual(d._cart_voices.told, [True])
+        d._cart_follow_deck(PAUSED)
+        self.assertEqual(d.cart_voices.told, [True])
 
     def test_a_paused_player_keeps_the_bed_down_whichever_deck_changed(self):
         d = self.desk(holding=False)
-        d._player = SimpleNamespace(playbackState=lambda: _PAUSED)
-        d._cart_follow_deck(_STOPPED)
-        self.assertEqual(d._cart_voices.told, [True])
+        d.player = SimpleNamespace(playbackState=lambda: PAUSED)
+        d._cart_follow_deck(STOPPED)
+        self.assertEqual(d.cart_voices.told, [True])
 
     def pause_before(self, dance, settings=None):
         """The rumba is over and the auto-advance pause runs into `dance`."""
         d = self.desk(holding=False, settings=settings)
         path = Path("C:/music/next.mp3")
-        meta = SimpleNamespace(dance=dance, path_str=str(path))
-        table = SimpleNamespace(_row_meta=SimpleNamespace(at=lambda _r: meta))
+        rows = [None] * 4 + [Row(entry=SimpleNamespace(path=path), dance=dance)]
+        table = SimpleNamespace(row_meta=RunningOrder(rows))
         d._between = SimpleNamespace(pending=(table, 4, path))
         return d
 
@@ -118,30 +121,30 @@ class FollowTest(unittest.TestCase):
         """F17: after a rumba the bed came up in the pause and the Paso Doble
         started over it — with no 'Start after' wait at all just as much."""
         d = self.pause_before("PD")
-        d._cart_follow_deck(_STOPPED)
-        self.assertEqual(d._cart_voices.told, [True])
+        d._cart_follow_deck(STOPPED)
+        self.assertEqual(d.cart_voices.told, [True])
 
     def test_the_pause_before_a_paso_with_a_wait_lifts_it(self):
         """Marcel: with a 'Start after' the bed comes back after the rumba —
         the wait dips it out again before the Paso Doble."""
         d = self.pause_before("PD", settings={"pd_start_delay": 5})
-        d._cart_follow_deck(_STOPPED)
-        self.assertEqual(d._cart_voices.told, [False])
+        d._cart_follow_deck(STOPPED)
+        self.assertEqual(d.cart_voices.told, [False])
 
     def test_the_pause_before_another_dance_lifts_it(self):
         d = self.pause_before("JI")
-        d._cart_follow_deck(_STOPPED)
-        self.assertEqual(d._cart_voices.told, [False])
+        d._cart_follow_deck(STOPPED)
+        self.assertEqual(d.cart_voices.told, [False])
 
     def test_switched_off_the_pause_before_a_paso_lifts_it(self):
         d = self.pause_before("PD", settings={"cart_bg_pd_quiet": False})
-        d._cart_follow_deck(_STOPPED)
-        self.assertEqual(d._cart_voices.told, [False])
+        d._cart_follow_deck(STOPPED)
+        self.assertEqual(d.cart_voices.told, [False])
 
     def cued(self, dance, settings=None):
         """The rumba is over, ⏭ Auto is off: `dance` waits cued for ⏯."""
         d = self.desk(holding=False, settings=settings)
-        d._cued = True
+        d.cued = True
         d._playback = PlaybackState()
         d._playback.dance = dance
         return d
@@ -150,28 +153,48 @@ class FollowTest(unittest.TestCase):
         """F17 again: with the queue's bed running, the rumba ended, the
         Paso Doble sat cued for ⏯, and the bed came up in that second."""
         d = self.cued("PD")
-        d._cart_follow_deck(_STOPPED)
-        self.assertEqual(d._cart_voices.told, [True])
+        d._cart_follow_deck(STOPPED)
+        self.assertEqual(d.cart_voices.told, [True])
 
     def test_a_paso_doble_with_a_wait_cued_next_lifts_it(self):
         d = self.cued("PD", settings={"pd_start_delay": 5})
-        d._cart_follow_deck(_STOPPED)
-        self.assertEqual(d._cart_voices.told, [False])
+        d._cart_follow_deck(STOPPED)
+        self.assertEqual(d.cart_voices.told, [False])
 
     def test_its_wait_itself_still_keeps_it_down(self):
         d = self.desk(holding=True, settings={"pd_start_delay": 5})
-        d._cart_follow_deck(_STOPPED)
-        self.assertEqual(d._cart_voices.told, [True])
+        d._cart_follow_deck(STOPPED)
+        self.assertEqual(d.cart_voices.told, [True])
 
     def test_another_dance_cued_lifts_it(self):
         d = self.cued("RU")
-        d._cart_follow_deck(_STOPPED)
-        self.assertEqual(d._cart_voices.told, [False])
+        d._cart_follow_deck(STOPPED)
+        self.assertEqual(d.cart_voices.told, [False])
 
     def test_switched_off_a_cued_paso_lifts_it(self):
         d = self.cued("PD", settings={"cart_bg_pd_quiet": False})
-        d._cart_follow_deck(_STOPPED)
-        self.assertEqual(d._cart_voices.told, [False])
+        d._cart_follow_deck(STOPPED)
+        self.assertEqual(d.cart_voices.told, [False])
+
+    # The reason goes into the log (Marcel 2026-12-04: the bed sometimes
+    # stays silent, the log has to say which rule kept it down).
+    def test_the_reason_names_the_paso_doble_next(self):
+        d = self.pause_before("PD")
+        d._cart_follow_deck(STOPPED)
+        self.assertEqual(d.cart_voices.reasons, ["Paso Doble next"])
+
+    def test_the_reason_names_the_paso_doble_wait(self):
+        d = self.desk(holding=True)
+        d._cart_follow_deck(STOPPED)
+        self.assertEqual(d.cart_voices.reasons, ["Paso Doble wait"])
+
+    def test_the_reason_names_the_music_and_its_state(self):
+        d = self.desk(holding=False)
+        d._cart_follow_deck(PLAYING)
+        d._cart_follow_deck(PAUSED)
+        d._cart_follow_deck(STOPPED)
+        self.assertEqual(d.cart_voices.reasons,
+                         ["music playing", "music paused", "music stopped"])
 
 
 class _WallDesk(_Desk):
@@ -182,7 +205,7 @@ class _WallDesk(_Desk):
         self.seen = []
 
     def _cart_follow_deck(self, state):
-        self.seen.append(self._pd_hold is not None)
+        self.seen.append(self.pd_hold is not None)
 
 
 class HoldTellsTheWallTest(unittest.TestCase):
@@ -228,11 +251,11 @@ class StillnessTest(unittest.TestCase):
 
     def wait_left(self, down_ms, settings=None):
         d = _WallDesk()
-        d._cart_voices = _BedVoices(down_ms)
+        d.cart_voices = _BedVoices(down_ms)
         d._settings = settings or {}
         d._hold_pd_start(5.0, d.PATH)
         self.addCleanup(d._end_pd_hold)
-        return d._pd_hold[2] - time.monotonic()
+        return d.pd_hold[2] - time.monotonic()
 
     def test_the_wait_starts_once_the_bed_is_down(self):
         self.assertAlmostEqual(self.wait_left(2500), 7.5, delta=0.2)
@@ -250,7 +273,7 @@ class _PauseWallDesk(_AdvanceDesk):
 
     def __init__(self, table, **settings):
         super().__init__(table, **settings)
-        self._cart_voices = _Voices()
+        self.cart_voices = _Voices()
         self._mix = SimpleNamespace(fade=1.0)
         self.seen = []
 
@@ -273,13 +296,13 @@ class PauseTellsTheWallTest(_Fixture):
 
     def test_arming_the_advance_asks_the_wall(self):
         desk = self.desk()
-        self.table._current_play_row = self.song_rows()[0]
+        self.table.current_play_row = self.song_rows()[0]
         desk._queue_auto_advance()
         self.assertEqual(desk.seen, [True])
 
     def test_the_pause_ending_asks_it_again(self):
         desk = self.desk()
-        self.table._current_play_row = self.song_rows()[0]
+        self.table.current_play_row = self.song_rows()[0]
         desk._queue_auto_advance()
         desk._stop_play_timer()
         self.assertEqual(desk.seen, [True, False])
@@ -295,11 +318,11 @@ class _CueWallDesk(_LoadDesk):
 
     def __init__(self, table):
         super().__init__(table)
-        self._cart_voices = _Voices()
+        self.cart_voices = _Voices()
         self.seen = []
 
     def _cart_follow_deck(self, state):
-        self.seen.append((self._cued, self._playback.dance))
+        self.seen.append((self.cued, self._playback.dance))
 
     def _pd_highlight(self):
         return (False, 2)   # the 🐂 stop is not what this is about
@@ -318,15 +341,109 @@ class CueTellsTheWallTest(unittest.TestCase):
         self.addCleanup(reap_widget, table)
         table.load_warmup([_entry("PD", 1, 60)], "🤸 Eintanzen", "both", "S",
                           False, lambda *a: None, None)
-        row = next(r for r, m in enumerate(table._row_meta)
+        row = next(r for r, m in enumerate(table.row_meta)
                    if m and m.entry is not None)
         desk = _CueWallDesk(table)
         self.addCleanup(reap_widget, desk)
-        table._current_play_row = row
-        desk._load_track(table._row_meta[row].entry.path, start=False)
+        table.current_play_row = row
+        desk._load_track(table.row_meta[row].entry.path, start=False)
         self.assertEqual(desk.seen[-1:], [(True, "PD")])
         desk._load_track(None)
         self.assertEqual(desk.seen[-1:], [(False, "")], "unloaded: let it up")
+
+
+class _PausedPlayer:
+    """A deck paused on its title: stop() tells the wall, as Qt's
+    playbackStateChanged does."""
+
+    def __init__(self, desk):
+        self.desk = desk
+        self.state = PAUSED
+        self.src = "file:///C:/music/PD1.mp3"
+
+    def playbackState(self):
+        return self.state
+
+    def stop(self):
+        if self.state != STOPPED:
+            self.state = STOPPED
+            self.desk._cart_follow_deck(STOPPED)
+
+    def setSource(self, url):
+        self.src = url
+
+    def source(self):
+        return self.src
+
+
+class _EditWallDesk(_LoadDesk):
+    """The real load path and the wall's real view of the deck."""
+
+    _cart_follow_deck = CartwallMixin._cart_follow_deck
+
+    def __init__(self, table):
+        super().__init__(table)
+        self.cart_voices = _Voices()
+        self.player = _PausedPlayer(self)
+        self.cued = False
+
+    def _sync_pause_music(self):
+        pass
+
+    def _pd_highlight(self):
+        return (False, 2)
+
+
+class EditUnderAPauseTest(unittest.TestCase):
+    """Marcel: a drag from the party list to the wishlist started the
+    cartwall's background music, the main player not playing. The dragged
+    title was the paused one: taking it out of the list stopped the deck,
+    and a stopped deck let the held 🎶 bed come up as ■ does."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def paused_party_list(self):
+        table = PlaylistTable()
+        self.addCleanup(reap_widget, table)
+        table.load_warmup([_entry("CC", 1, 31), _entry("JI", 2, 43)],
+                          "🎉 Party", "both", "S", False, lambda *a: None, None)
+        row = next(r for r, m in enumerate(table.row_meta)
+                   if m and m.entry is not None)
+        desk = _EditWallDesk(table)
+        self.addCleanup(reap_widget, desk)
+        desk._playback.path = table.row_meta[row].entry.path
+        table.current_play_row = row
+        table.play_cb = desk._load_track
+        return table, desk, row
+
+    def test_taking_the_paused_title_out_keeps_the_bed_down(self):
+        table, desk, row = self.paused_party_list()
+        table.drop_running_order_rows({row})
+        self.assertEqual(desk.player.state, STOPPED, "the title left the deck")
+        self.assertTrue(desk.cart_voices.told)
+        self.assertTrue(all(desk.cart_voices.told), "the bed came up")
+
+    def test_stop_then_lets_the_bed_up(self):
+        table, desk, row = self.paused_party_list()
+        table.drop_running_order_rows({row})
+        desk._log_song_end = lambda *a: None
+        desk._end_crossfade = lambda: None
+        desk._reset_aux_play_markers = lambda: None
+        desk.announcer = SimpleNamespace(stop=lambda: None)
+        desk.load_timer = SimpleNamespace(stop=lambda: None)
+        desk.cart_voices.told.clear()
+        desk._on_stop_btn()
+        self.assertEqual(desk.cart_voices.told, [False])
+
+    def test_a_title_loaded_after_it_ends_the_hold(self):
+        table, desk, row = self.paused_party_list()
+        table.drop_running_order_rows({row})
+        desk._load_track(table.row_meta[row].entry.path, start=False)
+        desk.cart_voices.told.clear()
+        desk._cart_follow_deck(STOPPED)
+        self.assertEqual(desk.cart_voices.told, [False])
 
 
 if __name__ == "__main__":

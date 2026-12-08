@@ -47,13 +47,13 @@ class _Dlg:
 class _Cfg:
     def __init__(self, source, folders=()):
         self._source = source
-        self._folders = list(folders)
+        self.folders = list(folders)
 
     def get_source(self):
         return self._source
 
     def get_source_folders(self):
-        return list(self._folders)
+        return list(self.folders)
 
 
 class _Win:
@@ -61,13 +61,13 @@ class _Win:
 
     def __init__(self, source, lib_entries, wishlists=(), m3u_entries=(),
                  folders=()):
-        self._library = SimpleNamespace(lib=MusicLibrary())
-        self._library.lib.entries = list(lib_entries)
+        self.library = SimpleNamespace(lib=MusicLibrary())
+        self.library.lib._entries = list(lib_entries)
         self._settings = {"library_dir": "C:/lib"}
-        self._cfg = _Cfg(source, folders)
+        self.cfg = _Cfg(source, folders)
         self._deckset = DeckSet()
         self._deckset.wishlists = list(wishlists)
-        self._m3u_entries = list(m3u_entries)
+        self.m3u_entries = list(m3u_entries)
 
     _source_library = gen.GenerateMixin._source_library
 
@@ -75,7 +75,7 @@ class _Win:
         return _Dlg(), (lambda *_a, **_k: None)
 
     def _entries_from_m3u_file(self, _path, _tick=None):
-        return list(self._m3u_entries)
+        return list(self.m3u_entries)
 
 
 class GenerateSourceTest(unittest.TestCase):
@@ -87,7 +87,7 @@ class GenerateSourceTest(unittest.TestCase):
     def test_the_default_source_is_the_untouched_library(self):
         win = _Win(("library", ""), [_entry("A"), _entry("B")])
         lib, label, problem = win._source_library()
-        self.assertIs(lib, win._library.lib)
+        self.assertIs(lib, win.library.lib)
         self.assertEqual((label, problem), ("", ""))
 
     def test_the_wishlist_source_carries_only_parked_tracks(self):
@@ -96,7 +96,7 @@ class GenerateSourceTest(unittest.TestCase):
                    wishlists=[_Wishlist([parked])])
         lib, label, problem = win._source_library()
         self.assertEqual(self._titles(lib), ["Parked"])
-        self.assertEqual(self._titles(win._library.lib), ["A", "Parked"])   # untouched
+        self.assertEqual(self._titles(win.library.lib), ["A", "Parked"])   # untouched
         self.assertIn("wishlists", label)
         self.assertEqual(problem, "")
 
@@ -138,7 +138,7 @@ class GenerateSourceTest(unittest.TestCase):
                    folders=["lateincd/sa"])
         lib, label, problem = win._source_library()
         self.assertEqual(self._titles(lib), ["A"])
-        self.assertEqual(self._titles(win._library.lib), ["A", "B"])   # untouched
+        self.assertEqual(self._titles(win.library.lib), ["A", "B"])   # untouched
         self.assertIn("📁", label)
         self.assertEqual(problem, "")
 

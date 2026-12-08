@@ -5,9 +5,10 @@ import string
 import unittest
 from difflib import SequenceMatcher
 from types import SimpleNamespace
+from unittest import mock
 
 from planner.generate.ai import _contains_words, match_suggestions_to_library
-from planner.music.parsing import norm_title
+from planner.music.song_titles import norm_title
 
 
 def _brute(lib, suggestions, threshold=0.6):
@@ -49,6 +50,21 @@ class MatchPrefilterTest(unittest.TestCase):
         want = _brute(lib, sugg)
         self.assertEqual([(g["entry"], g["ratio"]) for g in got],
                          [(w["entry"], w["ratio"]) for w in want])
+
+    def test_a_title_that_cannot_win_is_never_indexed(self):
+        """Review P13: SequenceMatcher builds an index of seq2, the library
+        title, before its quick bounds could skip it — for every title. The
+        bounds now come from character counts made once."""
+        titles = ["song number 7"] + [f"song number {i}" for i in range(10, 59)]
+        lib = SimpleNamespace(entries=[SimpleNamespace(title=t) for t in titles])
+        chain_b = SequenceMatcher._SequenceMatcher__chain_b
+        with mock.patch.object(SequenceMatcher, "_SequenceMatcher__chain_b",
+                               autospec=True, side_effect=chain_b) as built:
+            [got] = match_suggestions_to_library(lib, [{"artist": "", "title": "song number 7"}])
+        self.assertIs(got["entry"], lib.entries[0])
+        # The exact match leaves nothing to beat: only it (and the matcher's
+        # empty start) is indexed.
+        self.assertLessEqual(built.call_count, 2)
 
 
 if __name__ == "__main__":

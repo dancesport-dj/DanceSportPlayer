@@ -14,8 +14,9 @@ import unittest
 from collections import Counter
 from pathlib import Path
 
-from dancesport_planner import MusicEntry, MusicLibrary, PlaylistSuggester
-from planner.models import RoundConfig
+from planner.generate.suggester import PlaylistSuggester
+from planner.models import MusicEntry, RoundConfig
+from planner.music.library import MusicLibrary
 
 
 def _paso(name: str, pop: int) -> MusicEntry:

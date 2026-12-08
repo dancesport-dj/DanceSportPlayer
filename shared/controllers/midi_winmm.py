@@ -15,9 +15,9 @@ import sys
 
 log = logging.getLogger("dancesport.midi")
 
-_CALLBACK_FUNCTION = 0x30000
-_MIM_DATA = 0x3C3
-_MAXPNAMELEN = 32
+CALLBACK_FUNCTION = 0x30000
+MIM_DATA = 0x3C3
+MAXPNAMELEN = 32
 
 if sys.platform == "win32":
     from ctypes import wintypes
@@ -27,7 +27,7 @@ if sys.platform == "win32":
     class _MidiInCaps(ctypes.Structure):
         _fields_ = [("wMid", wintypes.WORD), ("wPid", wintypes.WORD),
                     ("vDriverVersion", wintypes.UINT),
-                    ("szPname", wintypes.WCHAR * _MAXPNAMELEN),
+                    ("szPname", wintypes.WCHAR * MAXPNAMELEN),
                     ("dwSupport", wintypes.DWORD)]
 
     _MidiInProc = ctypes.WINFUNCTYPE(None, wintypes.HANDLE, wintypes.UINT,
@@ -80,30 +80,30 @@ class MidiInput:
         if name not in names:
             raise OSError(f"MIDI input not found: {name}")
         self.name = name
-        self._on_message = on_message
+        self.on_message = on_message
 
         def proc(_handle, msg, _instance, param1, _param2):
-            if msg == _MIM_DATA:
+            if msg == MIM_DATA:
                 try:
-                    self._on_message(*unpack(param1))
+                    self.on_message(*unpack(param1))
                 except Exception:   # a raise here would unwind into winmm
                     log.exception("🎛 MIDI message handler failed")
 
         # Kept on the instance: winmm calls it until close(), and a collected
         # ctypes callback is a crash, not an exception.
-        self._proc = _MidiInProc(proc)
+        self.proc = _MidiInProc(proc)
         handle = wintypes.HANDLE()
         err = _winmm.midiInOpen(ctypes.byref(handle), names.index(name),
-                                ctypes.cast(self._proc, ctypes.c_void_p).value,
-                                0, _CALLBACK_FUNCTION)
+                                ctypes.cast(self.proc, ctypes.c_void_p).value,
+                                0, CALLBACK_FUNCTION)
         if err:
             raise OSError(f"midiInOpen failed ({err}) for {name} — "
                           "another program may hold it")
-        self._handle = handle
+        self.handle = handle
         _winmm.midiInStart(handle)
 
     def close(self) -> None:
-        handle, self._handle = getattr(self, "_handle", None), None
+        handle, self.handle = getattr(self, "handle", None), None
         if handle and _winmm is not None:
             _winmm.midiInStop(handle)
             _winmm.midiInReset(handle)

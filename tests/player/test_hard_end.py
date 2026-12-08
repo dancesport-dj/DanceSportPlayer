@@ -168,20 +168,20 @@ class _Desk(PlayerControlMixin, QWidget):
     def __init__(self, limit=0.0, fade=3.0, looping=False):
         QWidget.__init__(self)
         self.media = _Media()
-        self._player = cast(Any, self.media)
-        self._play_panel = cast(Any, _Panel())
+        self.player = cast(Any, self.media)
+        self.play_panel = cast(Any, _Panel())
         self._playback = PlaybackState()
         self._playback.path = TRACK
-        self._silences = {}   # no dead air probed
+        self.silences = {}   # no dead air probed
         # These tests describe a one second fade; 2 s is the app's default.
         self._settings = {"hard_end_fade_secs": 1.0}
         self._mix = OutputMix()
         self._fade_now = FadeNow()
-        self._ramp_timer = SimpleNamespace(
+        self.ramp_timer = SimpleNamespace(
             start=lambda: None, stop=lambda: None, isActive=lambda: False)
         self._between = BetweenDances()
         self._between.pending = None
-        self._played_marked = True
+        self.played_marked = True
         self.limit = limit
         self.fade = fade
         self.looping = looping
@@ -325,7 +325,7 @@ class HardEndArmingTest(unittest.TestCase):
     def setUp(self):
         self.d = _Desk()
         self.addCleanup(reap_widget, self.d)
-        self.d._silences = {str(TRACK): []}
+        self.d.silences = {str(TRACK): []}
 
     def test_loading_a_title_asks_how_it_ends(self):
         with mock.patch.object(main_audio, "find_ffmpeg", return_value="ffmpeg"), \
@@ -353,6 +353,22 @@ class HardEndArmingTest(unittest.TestCase):
             self.d._ensure_silences(TRACK)
         worker.assert_not_called()
 
+    def test_a_title_loaded_again_while_its_probe_runs_is_not_asked_twice(self):
+        """Audio review 2026-12-01: ⏭ back and forth over one title started
+        one more ffmpeg per load, and a title that gave no answer was asked
+        again on every load all evening."""
+        with mock.patch.object(main_audio, "find_ffmpeg", return_value="ffmpeg"), \
+                mock.patch.object(main_audio, "HardEndWorker") as worker:
+            self.d._ensure_silences(TRACK)
+            self.d._ensure_silences(TRACK)
+        worker.assert_called_once()
+
+    def test_until_the_answer_lands_the_title_gets_no_fade(self):
+        with mock.patch.object(main_audio, "find_ffmpeg", return_value="ffmpeg"), \
+                mock.patch.object(main_audio, "HardEndWorker"):
+            self.d._ensure_silences(TRACK)
+        self.assertIs(self.d._playback.hard_ends[str(TRACK)], False)
+
     def test_without_ffmpeg_nothing_is_started(self):
         with mock.patch.object(main_audio, "find_ffmpeg", return_value=None), \
                 mock.patch.object(main_audio, "HardEndWorker") as worker:
@@ -370,14 +386,14 @@ class _ProbeDesk(_Desk):
 
     def __init__(self):
         super().__init__()
-        self._library = SimpleNamespace(cache=None)
-        self._silence_worker = None
-        self._silences = {}
+        self.library = SimpleNamespace(cache=None)
+        self.silence_worker = None
+        self.silences = {}
         self.silence_answers, self.silence_errors = [], []
 
     def _on_silences(self, path_str, spans):
         self.silence_answers.append((path_str, spans))
-        self._silences[path_str] = spans
+        self.silences[path_str] = spans
 
     def _on_silence_error(self, path_str, msg):
         self.silence_errors.append((path_str, msg))
@@ -427,8 +443,8 @@ class ProbesReadTheFileTheDeckPlaysTest(unittest.TestCase):
         worker = mock.Mock()
         worker.isRunning.return_value = True
         worker.key = str(self.stored)
-        self.d._silence_worker = worker
-        self.d._silences.clear()
+        self.d.silence_worker = worker
+        self.d.silences.clear()
         self.d._ensure_silences(self.stored)
         worker.cancel.assert_not_called()
 

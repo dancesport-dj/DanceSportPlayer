@@ -29,23 +29,23 @@ class MigrationAtomicTest(unittest.TestCase):
 
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp(prefix="dp_db_migrate_"))
-        self._saved = (planner_config.AUDIO_DB_FILE, pdb._DB_LOCAL, pdb._DB_INITIALIZED)
+        self._saved = (planner_config.AUDIO_DB_FILE, pdb.DB_LOCAL, pdb.DB_INITIALIZED)
         planner_config.AUDIO_DB_FILE = self.dir / "scratch.db"
         self.addCleanup(self._restore)
         self._fresh()
 
     def _fresh(self):
-        pdb._DB_LOCAL = threading.local()
-        pdb._DB_INITIALIZED = False
+        pdb.DB_LOCAL = threading.local()
+        pdb.DB_INITIALIZED = False
 
     def _close(self):
-        conn = getattr(pdb._DB_LOCAL, "conn", None)
+        conn = getattr(pdb.DB_LOCAL, "conn", None)
         if conn is not None:
             conn.close()
 
     def _restore(self):
         self._close()
-        planner_config.AUDIO_DB_FILE, pdb._DB_LOCAL, pdb._DB_INITIALIZED = self._saved
+        planner_config.AUDIO_DB_FILE, pdb.DB_LOCAL, pdb.DB_INITIALIZED = self._saved
 
     def _raw(self):
         conn = sqlite3.connect(str(planner_config.AUDIO_DB_FILE))
@@ -63,9 +63,9 @@ class MigrationAtomicTest(unittest.TestCase):
         raw.commit()
         raw.close()
 
-        with mock.patch.object(pdb, "_insert_legacy",
+        with mock.patch.object(pdb, "insert_legacy",
                                side_effect=OSError("disk full")), self.assertRaises(OSError):
-            pdb._db()
+            pdb.db()
         self._close()
 
         self.assertIn("key", self._cols("fingerprints"))
@@ -74,7 +74,7 @@ class MigrationAtomicTest(unittest.TestCase):
 
         # and the next start migrates them for real
         self._fresh()
-        conn = pdb._db()
+        conn = pdb.db()
         self.assertEqual(conn.execute("SELECT fp FROM fingerprints").fetchall(),
                          [("abc123",)])
 
@@ -84,7 +84,7 @@ class MigrationAtomicTest(unittest.TestCase):
         raw.execute("CREATE TABLE fingerprints (file_id INTEGER PRIMARY KEY, "
                     "mtime INTEGER, fp TEXT)")
         raw.execute(f"CREATE TABLE scan_meta (file_id INTEGER PRIMARY KEY, "
-                    f"size INTEGER, {pdb._META_COLS_SQL})")
+                    f"size INTEGER, {pdb.META_COLS_SQL})")
         raw.execute("INSERT INTO files VALUES (1, ?)", (r"F:\music\a.mp3",))
         raw.execute("INSERT INTO fingerprints VALUES (1, 0, 'abc123')")
         raw.execute("INSERT INTO scan_meta (file_id, size) VALUES (1, 4096)")
@@ -92,9 +92,9 @@ class MigrationAtomicTest(unittest.TestCase):
         raw.commit()
         raw.close()
 
-        with mock.patch.object(pdb, "_migrate_features_gauss",
+        with mock.patch.object(pdb, "migrate_features_gauss",
                                side_effect=OSError("disk full")), self.assertRaises(OSError):
-            pdb._db()
+            pdb.db()
         self._close()
 
         self.assertIn("file_id", self._cols("scan_meta"))
@@ -102,17 +102,29 @@ class MigrationAtomicTest(unittest.TestCase):
             self._raw().execute("SELECT file_id, size FROM scan_meta").fetchall(),
             [(1, 4096)])
 
+    def test_a_legacy_global_meta_row_that_is_not_an_entry_is_skipped(self):
+        """Review 2026-11-29: json.loads was guarded but meta_to_row was not.
+        A row holding valid JSON that is no dict ("null", "[]") raised inside
+        the one migration transaction, which rolled back on every start."""
+        from planner.music.db_schema import insert_legacy
+        conn = pdb.db()
+        legacy = {"gm": [(r"F:\music\null.mp3", 0, "null"),
+                         (r"F:\music\list.mp3", 0, "[]"),
+                         (r"F:\music\ok.mp3", 0, '{"dance": "LW"}')]}
+        insert_legacy(conn, legacy)
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM global_meta").fetchone()[0], 1)
+
     def test_the_same_thread_retries_a_migration_that_failed(self):
         # The connection was cached before the migration ran, so the next
-        # _db() on that thread handed it back with the schema never built.
-        with mock.patch.object(pdb, "_ensure_schema",
+        # db() on that thread handed it back with the schema never built.
+        with mock.patch.object(pdb, "ensure_schema",
                                side_effect=OSError("disk full")), self.assertRaises(OSError):
-            pdb._db()
+            pdb.db()
 
-        conn = pdb._db()
-        self.assertTrue(pdb._DB_INITIALIZED)
+        conn = pdb.db()
+        self.assertTrue(pdb.DB_INITIALIZED)
         self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],
-                         pdb._SCHEMA_VERSION)
+                         pdb.SCHEMA_VERSION)
 
 
 if __name__ == "__main__":

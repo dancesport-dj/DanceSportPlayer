@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from planner.music.db import _db
+from planner.music.db import db
 from planner.music.scan_caches import PlaylistIndexCache
 from tests.db_support import use_scratch_db
 
@@ -22,7 +22,7 @@ def _absent_volume_root() -> str:
 
 
 def _indexed_roots() -> set[str]:
-    return {r for (r,) in _db().execute(
+    return {r for (r,) in db().execute(
         "SELECT DISTINCT root FROM playlist_index").fetchall()}
 
 
@@ -37,16 +37,16 @@ class VanishedRootsTest(unittest.TestCase):
         self.deleted = str(Path(self.tmp.name) / "deleted")   # drive is present
         self.unplugged = _absent_volume_root()
         for root in (self.deleted, self.unplugged):
-            _db().execute(
+            db().execute(
                 "INSERT INTO playlist_index (root, pl_id, sig, mkeys) "
                 "VALUES (?, 'a', 's', 'k')", (root,))
 
     def test_a_deleted_tree_is_forgotten(self):
-        PlaylistIndexCache(self.live, "digest")
+        PlaylistIndexCache(self.live, {})
         self.assertNotIn(self.deleted, _indexed_roots())
 
     def test_an_unplugged_drive_keeps_its_index(self):
-        PlaylistIndexCache(self.live, "digest")
+        PlaylistIndexCache(self.live, {})
         self.assertIn(self.unplugged, _indexed_roots())
 
 

@@ -26,13 +26,13 @@ from PySide6.QtWidgets import QApplication
 from gui.common import C_LEN_WARN_FG
 from gui.table.playlist_table import PlaylistTable
 from planner.models import MusicEntry
-from shared.columns import _COL_LEN, _COL_TITLE
+from shared.columns import COL_LEN, COL_TITLE
 from tests.qt_test_support import reap_widget
 
-_TRIMMED = MusicEntry(path=Path(r"C:\music\hochzeit_aktuell_v9.mp3"),
+TRIMMED = MusicEntry(path=Path(r"C:\music\hochzeit_aktuell_v9.mp3"),
                       title="Hochzeit aktuell v9", dance="DISCOFOX",
                       duration=330)
-_WHOLE = MusicEntry(path=Path(r"C:\music\df2.mp3"), title="Kein Leerlauf",
+WHOLE = MusicEntry(path=Path(r"C:\music\df2.mp3"), title="Kein Leerlauf",
                     dance="DISCOFOX", duration=200)
 
 
@@ -46,21 +46,21 @@ class PlayTimeColumnTest(unittest.TestCase):
         t = PlaylistTable()
         self.addCleanup(reap_widget, t)
         if play_secs is not None:
-            t._play_secs_cb = play_secs
+            t.play_secs_cb = play_secs
             # Default: whatever was trimmed came off one edge, so the old
             # single-argument cases still describe a flag-worthy track.
-            t._edge_silence_cb = edge or (
+            t.edge_silence_cb = edge or (
                 lambda e: float(max(0, (e.duration or 0)
                                     - (play_secs(e) or e.duration or 0))))
-        t.load_warmup([_TRIMMED, _WHOLE], "Party", style="", dance_class="S",
+        t.load_warmup([TRIMMED, WHOLE], "Party", style="", dance_class="S",
                       relax=True, play_cb=None, suggester=None)
         return t
 
     def _len_cell(self, t: PlaylistTable, title: str):
         for row in range(t.rowCount()):
-            it = t.item(row, _COL_TITLE)
+            it = t.item(row, COL_TITLE)
             if it is not None and title in it.text():
-                return t.item(row, _COL_LEN)
+                return t.item(row, COL_LEN)
         self.fail(f"no row for {title!r}")
 
     def test_the_file_length_is_shown_not_the_playing_time(self):
@@ -102,14 +102,14 @@ class ShortEdgesAreNotWorthFlaggingTest(unittest.TestCase):
     def _cell(self, play, edge):
         t = PlaylistTable()
         self.addCleanup(reap_widget, t)
-        t._play_secs_cb = lambda e: play if "hochzeit" in e.path.name else None
-        t._edge_silence_cb = lambda e: edge if "hochzeit" in e.path.name else 0.0
-        t.load_warmup([_TRIMMED, _WHOLE], "Party", style="", dance_class="S",
+        t.play_secs_cb = lambda e: play if "hochzeit" in e.path.name else None
+        t.edge_silence_cb = lambda e: edge if "hochzeit" in e.path.name else 0.0
+        t.load_warmup([TRIMMED, WHOLE], "Party", style="", dance_class="S",
                       relax=True, play_cb=None, suggester=None)
         for row in range(t.rowCount()):
-            it = t.item(row, _COL_TITLE)
+            it = t.item(row, COL_TITLE)
             if it is not None and "Hochzeit" in it.text():
-                return t.item(row, _COL_LEN)
+                return t.item(row, COL_LEN)
         self.fail("no row for the trimmed track")
 
     def test_three_seconds_of_room_tone_stays_black(self):
@@ -140,22 +140,22 @@ class EdgeSilenceFromTheCacheTest(unittest.TestCase):
         class Win(MusicCheckMixin):
             pass
         w = Win()
-        w._library = SimpleNamespace(cache=PlaySecsFromTheCacheTest._Cache(spans))
+        w.library = SimpleNamespace(cache=PlaySecsFromTheCacheTest._Cache(spans))
         return w
 
     def test_the_tail_is_measured(self):
-        self.assertAlmostEqual(self._win([[260, 330]])._track_edge_silence(_TRIMMED),
+        self.assertAlmostEqual(self._win([[260, 330]])._track_edge_silence(TRIMMED),
                                70.0)
 
     def test_the_longer_of_the_two_ends_wins(self):
-        got = self._win([[0, 6], [310, 330]])._track_edge_silence(_TRIMMED)
+        got = self._win([[0, 6], [310, 330]])._track_edge_silence(TRIMMED)
         self.assertAlmostEqual(got, 20.0)
 
     def test_stillness_in_the_middle_is_not_an_edge(self):
-        self.assertEqual(self._win([[120, 180]])._track_edge_silence(_TRIMMED), 0.0)
+        self.assertEqual(self._win([[120, 180]])._track_edge_silence(TRIMMED), 0.0)
 
     def test_a_track_that_was_never_probed_flags_nothing(self):
-        self.assertEqual(self._win(None)._track_edge_silence(_TRIMMED), 0.0)
+        self.assertEqual(self._win(None)._track_edge_silence(TRIMMED), 0.0)
 
 
 class PlaySecsFromTheCacheTest(unittest.TestCase):
@@ -177,24 +177,24 @@ class PlaySecsFromTheCacheTest(unittest.TestCase):
         class Win(MusicCheckMixin):
             pass
         w = Win()
-        w._library = SimpleNamespace(cache=self._Cache(spans))
+        w.library = SimpleNamespace(cache=self._Cache(spans))
         return w
 
     def test_dead_air_at_the_end_comes_off_the_play_time(self):
-        self.assertEqual(self._win([[260, 330]])._track_play_secs(_TRIMMED), 260)
+        self.assertEqual(self._win([[260, 330]])._track_play_secs(TRIMMED), 260)
 
     def test_the_repaint_lookup_does_not_touch_the_disk(self):
         w = self._win([[260, 330]])
-        w._track_play_secs(_TRIMMED)
-        self.assertFalse(w._library.cache.touched_disk)
+        w._track_play_secs(TRIMMED)
+        self.assertFalse(w.library.cache.touched_disk)
 
     def test_a_track_that_was_never_probed_has_no_play_time(self):
-        self.assertIsNone(self._win(None)._track_play_secs(_TRIMMED))
+        self.assertIsNone(self._win(None)._track_play_secs(TRIMMED))
 
     def test_without_a_cache_nothing_is_claimed(self):
         w = self._win([[260, 330]])
-        w._library.cache = None
-        self.assertIsNone(w._track_play_secs(_TRIMMED))
+        w.library.cache = None
+        self.assertIsNone(w._track_play_secs(TRIMMED))
 
 
 if __name__ == "__main__":

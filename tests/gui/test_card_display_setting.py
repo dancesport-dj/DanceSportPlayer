@@ -40,8 +40,8 @@ class SoundTabTest(unittest.TestCase):
 
     def test_a_stored_choice_is_shown_and_saved(self):
         dlg = self._dlg({"show_artwork": False, "show_waveform": True})
-        self.assertFalse(dlg._artwork_chk.isChecked())
-        dlg._waveform_chk.setChecked(False)
+        self.assertFalse(dlg.artwork_chk.isChecked())
+        dlg.waveform_chk.setChecked(False)
         self.assertIs(dlg.values()["show_waveform"], False)
 
 
@@ -60,23 +60,23 @@ class WindowTest(unittest.TestCase):
 
     def setUp(self):
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()   # closeEvent blocks a plain close()
+        self.win.loading_dlg.accept()   # closeEvent blocks a plain close()
         self.addCleanup(reap_widget, self.win)
 
     def test_the_panel_has_neither_switch_any_more(self):
-        panel = self.win._play_panel
+        panel = self.win.play_panel
         self.assertFalse(hasattr(panel, "artwork_check"))
         self.assertFalse(hasattr(panel, "waveform_check"))
 
     def test_the_card_starts_as_the_setting_says(self):
         card = self.win._big_player
-        self.assertFalse(card._art_on)
-        self.assertTrue(card._wave_on)
+        self.assertFalse(card.art_on)
+        self.assertTrue(card.wave_on)
 
     def test_a_saved_change_reaches_the_card_at_once(self):
         self._save_settings({"show_artwork": True, "show_waveform": False})
-        self.assertTrue(self.win._big_player._art_on)
-        self.assertFalse(self.win._big_player._wave_on)
+        self.assertTrue(self.win._big_player.art_on)
+        self.assertFalse(self.win._big_player.wave_on)
 
     def test_a_panel_save_does_not_overwrite_it(self):
         self.win._settings["show_waveform"] = False
@@ -105,7 +105,7 @@ class WindowTest(unittest.TestCase):
                 pass
 
         with mock.patch("gui.window.main_global.SettingsDialog", Dlg), \
-                mock.patch("gui.window.main_global.save_settings"):
+                mock.patch("gui.window.main_global.save_settings_now"):
             self.win._open_settings()
 
 

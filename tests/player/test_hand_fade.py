@@ -71,7 +71,7 @@ class DeskTest(unittest.TestCase):
 
     def test_the_fade_before_quitting_too(self):
         d = self.desk({"hand_fade_secs": 4.0})
-        d._cart_voices = None
+        d.cart_voices = None
         d._fade_out_to_quit()
         self.assertEqual(d._fade_now.total, 4.0)
 
@@ -90,21 +90,21 @@ class DialogTest(unittest.TestCase):
 
     def test_the_playlist_fade_by_default(self):
         dlg = self._dialog({})
-        self.assertEqual(dlg._hand_fade_spin.value(), 0.0)
+        self.assertEqual(dlg.hand_fade_spin.value(), 0.0)
         self.assertEqual(dlg.values()["hand_fade_secs"], 0.0)
 
     def test_the_pick_is_saved(self):
         dlg = self._dialog({"hand_fade_secs": 1.5})
-        self.assertEqual(dlg._hand_fade_spin.value(), 1.5)
-        dlg._hand_fade_spin.setValue(4.0)
+        self.assertEqual(dlg.hand_fade_spin.value(), 1.5)
+        dlg.hand_fade_spin.setValue(4.0)
         self.assertEqual(dlg.values()["hand_fade_secs"], 4.0)
 
     def test_its_text_is_translated(self):
         from planner.i18n.lang_de import CATALOG
         dlg = self._dialog({})
-        for text in (dlg._hand_fade_spin.toolTip(),
-                     dlg._hand_fade_spin.specialValueText(),
-                     dlg._hand_fade_lbl.text()):
+        for text in (dlg.hand_fade_spin.toolTip(),
+                     dlg.hand_fade_spin.specialValueText(),
+                     dlg.hand_fade_lbl.text()):
             with self.subTest(text=text[:20]):
                 self.assertIn(text, CATALOG)
 

@@ -43,7 +43,7 @@ class PdRowDanceTest(unittest.TestCase):
 
     def setUp(self):
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()   # closeEvent blocks a plain close()
+        self.win.loading_dlg.accept()   # closeEvent blocks a plain close()
         self.addCleanup(reap_widget, self.win)
         self.table = self.win._deckset.tableB
         self.path = Path("C:/music/Espana Cani.mp3")
@@ -52,10 +52,10 @@ class PdRowDanceTest(unittest.TestCase):
         """`path` is ▶ on a row of `row_dance`; looked up by path it resolves
         to an entry of `resolved_dance` (None: no dance at all)."""
         self.table.setRowCount(1)
-        self.table._row_meta.append(Row(
+        self.table.row_meta.append(Row(
             entry=MusicEntry(path=self.path, title="Espana Cani", dance="PD"),
             dance=row_dance))
-        self.table._current_play_row = 0
+        self.table.current_play_row = 0
         self.win._resolve_entry = lambda _p: MusicEntry(
             path=self.path, title="Espana Cani", dance=resolved_dance)
         self.win._adopt_track(self.path)
@@ -65,7 +65,7 @@ class PdRowDanceTest(unittest.TestCase):
         self.assertEqual(self.win._playback.dance, "PD")
 
     def test_the_highlight_stop_runs_for_it(self):
-        self.win._play_panel.set_pd_highlight_stop(True)
+        self.win.play_panel.set_pd_highlight_stop(True)
         self.start("PD", None)
         self.assertTrue(self.win._pd_runs_to_its_highlight())
 
@@ -73,20 +73,20 @@ class PdRowDanceTest(unittest.TestCase):
         """The marked row may still be the title before — a drop onto the
         card cues without one. Then the entry's own dance stands."""
         self.start("PD", "SA")
-        self.table._row_meta.at(0).entry.path = Path("C:/music/other.mp3")
+        self.table.row_meta.at(0).entry.path = Path("C:/music/other.mp3")
         self.win._adopt_track(self.path)
         self.assertEqual(self.win._playback.dance, "SA")
 
     def test_without_a_playing_row_the_entry_decides(self):
         self.start("PD", "SA")
-        self.table._current_play_row = -1
+        self.table.current_play_row = -1
         self.win._adopt_track(self.path)
         self.assertEqual(self.win._playback.dance, "SA")
 
     def test_the_mark_tools_work_only_on_a_paso_doble(self):
         """F16: 🎯 ✖ ✏️ act on the title on the deck, and only a Paso Doble
         has highlights to mark."""
-        panel = self.win._play_panel
+        panel = self.win.play_panel
         tools = (panel.pd_learn_btn, panel.pd_clear_btn, panel.pd_edit_btn)
 
         def shown():
@@ -95,11 +95,11 @@ class PdRowDanceTest(unittest.TestCase):
         self.start("PD", None)
         self.assertTrue(all(shown()))
         self.start("PD", "SA")
-        self.table._current_play_row = -1
+        self.table.current_play_row = -1
         self.win._adopt_track(self.path)
         self.assertFalse(any(shown()), "a samba")
         self.start("PD", None)
-        self.win._unload_track(self.win._player)
+        self.win._unload_track(self.win.player)
         self.assertFalse(any(shown()), "unloaded")
 
 

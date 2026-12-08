@@ -20,19 +20,17 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 from mutagen.id3 import ID3, TIT2, TXXX
 from PySide6.QtCore import Qt
 
-from dancesport_planner import (
-    MusicEntry,
-    MusicLibrary,
-    PlaylistSuggester,
-    RoundConfig,
-)
-from gui.library_browser import LIB_COL_CUSTOM
+from gui.library_columns import LIB_COL_CUSTOM
+from gui.table.table_load import HeatGrid
+from planner.generate.suggester import PlaylistSuggester
+from planner.models import MusicEntry, RoundConfig
 from planner.music import custom_field, tag_edits
-from shared.columns import _COL_CUSTOM, _N_COLS, COL_REGEN
+from planner.music.library import MusicLibrary
+from shared.columns import COL_CUSTOM, COL_REGEN, N_COLS
 from tests.db_support import use_scratch_db
 from tests.qt_test_support import reap_widget, stub_window_startup
 
-_AUDIO = b"\xff\xfb\x90\x00" + b"\x00" * 4000
+AUDIO = b"\xff\xfb\x90\x00" + b"\x00" * 4000
 
 
 class _Cache:
@@ -60,7 +58,7 @@ class _Cache:
 class ColumnsTest(unittest.TestCase):
 
     def test_custom_sits_in_front_of_regen(self):
-        self.assertEqual((_COL_CUSTOM, COL_REGEN, _N_COLS), (10, 15, 16))
+        self.assertEqual((COL_CUSTOM, COL_REGEN, N_COLS), (10, 16, 17))
 
 
 class CustomColumnTest(unittest.TestCase):
@@ -80,15 +78,15 @@ class CustomColumnTest(unittest.TestCase):
         use_scratch_db(self, self.dir / "scratch.db")
 
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()
+        self.win.loading_dlg.accept()
         self.addCleanup(reap_widget, self.win)
 
         self.cha = self._entry("Cha One (CC 30)", "CC", "-1", custom="-1")
         self.rum = self._entry("Rum One (RB 25)", "RB", "7")
         lib = MusicLibrary()
         lib.entries.extend([self.cha, self.rum])
-        self.win._library.lib = lib
-        self.win._library.cache = _Cache({str(self.cha.path): "fpCha",
+        self.win.library.lib = lib
+        self.win.library.cache = _Cache({str(self.cha.path): "fpCha",
                                   str(self.rum.path): "fpRum"})
         # Deck C holds an outside copy of the same file, as a restored M3U would.
         self.copy = MusicEntry(path=self.cha.path, title=self.cha.title,
@@ -98,7 +96,7 @@ class CustomColumnTest(unittest.TestCase):
 
     def _entry(self, name, dance, played, **kw) -> MusicEntry:
         path = self.dir / f"{name}.mp3"
-        path.write_bytes(_AUDIO)
+        path.write_bytes(AUDIO)
         tags = ID3()
         tags.add(TIT2(encoding=1, text=name))
         tags.add(TXXX(encoding=1, desc="ultramixer_last_played", text=played))
@@ -110,17 +108,17 @@ class CustomColumnTest(unittest.TestCase):
         table.load({"Runde 1": [[entry, self.rum]]}, ["CC", "RB"],
                    [RoundConfig(name="Runde 1", heats=1, tier="final")], "S",
                    play_cb=self.win._play_or_stop,
-                   suggester=PlaylistSuggester(self.win._library.lib),
-                   use_timbre=False, style="Latin", dynamic=True, capacity=[1])
+                   suggester=PlaylistSuggester(self.win.library.lib),
+                   use_timbre=False, style="Latin", grid=HeatGrid(dynamic=True, capacity=[1]))
 
     def _cell(self, table, entry) -> str:
-        for r, m in table._row_meta.numbered():
+        for r, m in table.row_meta.numbered():
             if m.entry is entry:
-                return table.item(r, _COL_CUSTOM).text()
+                return table.item(r, COL_CUSTOM).text()
         self.fail(f"no row for {entry.title}")
 
     def _lib_cell(self, entry) -> str:
-        t = self.win._lib_browser._table
+        t = self.win.lib_browser.table
         for r in range(t.rowCount()):
             if str(t.item(r, 0).data(Qt.ItemDataRole.UserRole)) == str(entry.path):
                 return t.item(r, LIB_COL_CUSTOM).text()
@@ -129,16 +127,17 @@ class CustomColumnTest(unittest.TestCase):
     class _Answer:
         """A TagEditDialog after Save, without opening one."""
 
-        def __init__(self, changes, write_app=False):
-            self._changes = changes
-            self._write_app = write_app
+        def __init__(self, changes, write_app=False, mp3s=()):
+            self.changes = changes
+            self.mp3s = list(mp3s)
+            self.write_app = write_app
             self.reset_requested = False
 
         def write_app_to_mp3(self):
-            return self._write_app
+            return self.write_app
 
         def changes_for(self, entry):
-            return dict(self._changes)
+            return dict(self.changes)
 
         def raw_edits(self, entry=None):
             return None
@@ -147,23 +146,23 @@ class CustomColumnTest(unittest.TestCase):
             return {}
 
         def form_mp3s(self):
-            return []
+            return list(self.mp3s)
 
     # ----- the column ---------------------------------------------------------
 
     def test_a_deck_starts_with_it_put_away(self):
-        self.assertTrue(self.win._deckset.tableB.isColumnHidden(_COL_CUSTOM))
-        self.assertEqual(self.win._deckset.tableB.horizontalHeaderItem(_COL_CUSTOM).text(), "Custom")
+        self.assertTrue(self.win._deckset.tableB.isColumnHidden(COL_CUSTOM))
+        self.assertEqual(self.win._deckset.tableB.horizontalHeaderItem(COL_CUSTOM).text(), "Custom")
 
     def test_a_deck_row_shows_the_value(self):
         self.assertEqual(self._cell(self.win._deckset.tableB, self.cha), "-1")
         self.assertEqual(self._cell(self.win._deckset.tableB, self.rum), "")
 
     def test_the_library_starts_with_it_put_away(self):
-        self.assertIn(LIB_COL_CUSTOM, self.win._lib_browser.hidden_columns())
+        self.assertIn(LIB_COL_CUSTOM, self.win.lib_browser.hidden_columns())
 
     def test_the_library_shows_the_value(self):
-        self.win._lib_browser.set_entries(self.win._library.lib.entries)
+        self.win.lib_browser.set_entries(self.win.library.lib.entries)
         self.assertEqual(self._lib_cell(self.cha), "-1")
 
     def test_the_header_menu_offers_the_mapping(self):
@@ -173,17 +172,17 @@ class CustomColumnTest(unittest.TestCase):
         self.assertIn("Custom", texts)
 
     def test_the_library_header_menu_offers_the_mapping(self):
-        menu = self.win._lib_browser.build_column_menu()
+        menu = self.win.lib_browser.build_column_menu()
         self.assertIn("Map Custom to an MP3 tag…", [a.text() for a in menu.actions()])
 
     def test_it_sorts_by_the_value(self):
-        key = self.win._deckset.tableB._FLAT_SORT_KEYS[_COL_CUSTOM]
+        key = self.win._deckset.tableB.FLAT_SORT_KEYS[COL_CUSTOM]
         self.assertLess(key(self.rum), key(self.cha))
 
     # ----- the 🏷 editor -------------------------------------------------------
 
     def test_what_is_typed_reaches_every_row(self):
-        self.win._lib_browser.set_entries(self.win._library.lib.entries)
+        self.win.lib_browser.set_entries(self.win.library.lib.entries)
         self.win._apply_tag_dialog([self.cha], self._Answer({"custom": "Gala"}))
         self.assertEqual(tag_edits.load("fpCha"), {"custom": "Gala"})
         self.assertEqual(self._cell(self.win._deckset.tableB, self.cha), "Gala")
@@ -210,7 +209,8 @@ class CustomColumnTest(unittest.TestCase):
         """What the ticked editor's Save writes into the MP3, per file."""
         writes = []
         self.win._write_into_mp3 = lambda e, write, what: writes.append(what) or []
-        self.win._apply_tag_dialog([self.cha], self._Answer(changes, write_app=True))
+        self.win._apply_tag_dialog([self.cha], self._Answer(changes, write_app=True,
+                                                                  mp3s=[self.cha]))
         return writes
 
     def test_without_a_mapping_it_does_not_go_into_the_mp3(self):
@@ -232,16 +232,16 @@ class CustomColumnTest(unittest.TestCase):
     def _map(self, frame, desc=""):
         import time
         self.win._ask_custom_source = lambda: (frame, desc)
-        self.win._map_custom_field()
-        self.assertIsNotNone(self.win._custom_reader)
+        self.win.map_custom_field()
+        self.assertIsNotNone(self.win.custom_reader)
         end = time.monotonic() + 5
-        while self.win._custom_reader is not None and time.monotonic() < end:
+        while self.win.custom_reader is not None and time.monotonic() < end:
             self.app.processEvents()
             time.sleep(0.01)
-        self.assertIsNone(self.win._custom_reader, "the reader never reported back")
+        self.assertIsNone(self.win.custom_reader, "the reader never reported back")
 
     def test_a_new_mapping_reads_the_frame_into_every_row(self):
-        self.win._lib_browser.set_entries(self.win._library.lib.entries)
+        self.win.lib_browser.set_entries(self.win.library.lib.entries)
         self._map("TXXX", "ultramixer_meter")
         self.assertEqual(custom_field.source(), ("TXXX", "ultramixer_meter"))
         self.assertEqual(self._cell(self.win._deckset.tableB, self.cha), "meter Cha One (CC 30)")
@@ -259,17 +259,30 @@ class CustomColumnTest(unittest.TestCase):
         import time
         self.assertTrue(self.win._set_custom_source("TXXX", "ultramixer_meter"))
         end = time.monotonic() + 5
-        while self.win._custom_reader is not None and time.monotonic() < end:
+        while self.win.custom_reader is not None and time.monotonic() < end:
             self.app.processEvents()
             time.sleep(0.01)
         self.assertEqual(custom_field.source(), ("TXXX", "ultramixer_meter"))
         self.assertEqual(self._cell(self.win._deckset.tableB, self.rum), "meter Rum One (RB 25)")
 
     def test_while_a_reading_runs_the_tag_editor_is_told_no(self):
-        self.win._custom_reader = object()
-        self.addCleanup(setattr, self.win, "_custom_reader", None)
+        self.win.custom_reader = object()
+        self.addCleanup(setattr, self.win, "custom_reader", None)
         self.assertFalse(self.win._set_custom_source("TXXX", "ultramixer_meter"))
         self.assertIsNone(custom_field.source())
+
+    def test_a_mapping_refused_on_save_is_said(self):
+        """The editor hands its "Fill Custom" over on Save; a refusal there
+        closed the editor as if it had worked."""
+        from unittest import mock
+
+        from gui.window import main_tags
+        with mock.patch.object(self.win, "custom_reader", object()), \
+                mock.patch.object(main_tags, "show_toast") as toast, \
+                self.assertLogs("dancesport", "WARNING"):
+            self.win._set_custom_source("TXXX", "ultramixer_meter")
+        toast.assert_called_once()
+        self.assertTrue(toast.call_args.kwargs.get("error"))
 
     def test_the_dialog_is_shown_what_the_library_mp3s_hold(self):
         from unittest import mock
@@ -292,9 +305,9 @@ class CustomColumnTest(unittest.TestCase):
     def test_a_cancelled_dialog_changes_nothing(self):
         custom_field.set_source("TXXX", "ultramixer_last_played")
         self.win._ask_custom_source = lambda: None
-        self.win._map_custom_field()
+        self.win.map_custom_field()
         self.assertEqual(custom_field.source(), ("TXXX", "ultramixer_last_played"))
-        self.assertIsNone(self.win._custom_reader)
+        self.assertIsNone(self.win.custom_reader)
 
 
 if __name__ == "__main__":

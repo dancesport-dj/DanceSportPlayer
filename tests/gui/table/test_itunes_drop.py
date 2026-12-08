@@ -27,15 +27,15 @@ from PySide6.QtCore import QByteArray, QMimeData
 from PySide6.QtWidgets import QApplication
 
 from gui.table.playlist_table import PlaylistTable
-from player.widgets.cartwall import CartPadButton
+from player.widgets.cart_pad import CartPadButton
 from player.widgets.player import BigPlayerWidget
 from tests.qt_test_support import reap_widget
 
 # The two iTunes formats beside the URLs, byte for byte from the probe.
-_OBJECT_LIST = bytes.fromhex(
+OBJECT_LIST = bytes.fromhex(
     "0100000000000000080000000000000001000000"
     "2b010000e619840000000000" "20a44cfe2b010000")
-_TRACK_FIELD = bytes.fromhex(
+TRACK_FIELD = bytes.fromhex(
     "0100000000000000040000000000000001000000"
     "2b010000e619840000000000" "03000000")
 
@@ -47,9 +47,9 @@ def _itunes_mime(*paths: Path) -> QMimeData:
                    for p in paths)
     md.setData("text/uri-list", QByteArray(uris.encode("ascii")))
     md.setData('application/x-qt-windows-mime;value="iTunesObjectList"',
-               QByteArray(_OBJECT_LIST))
+               QByteArray(OBJECT_LIST))
     md.setData('application/x-qt-windows-mime;value="iTunesSourceViewTrackField"',
-               QByteArray(_TRACK_FIELD))
+               QByteArray(TRACK_FIELD))
     return md
 
 
@@ -58,10 +58,10 @@ class _Drop:
     of our own tables."""
 
     def __init__(self, md):
-        self._md = md
+        self.md = md
 
     def mimeData(self):
-        return self._md
+        return self.md
 
     def source(self):
         return None

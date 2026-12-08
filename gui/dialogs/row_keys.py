@@ -33,35 +33,35 @@ class RowKeys(QObject):
 
     def __init__(self, parent: QObject, keys: dict):
         super().__init__(parent)
-        self._keys = keys
-        self._rows: dict = {}
-        self._outlines: dict = {}
+        self.keys = keys
+        self.rows: dict = {}
+        self.outlines: dict = {}
 
     def add(self, combo: QComboBox, row: QWidget):
         """Outline `row` while `combo` has the focus."""
-        self._rows[combo] = row
-        self._outlines[row] = _Outline(row)
+        self.rows[combo] = row
+        self.outlines[row] = _Outline(row)
         combo.installEventFilter(self)
         row.installEventFilter(self)
 
     def eventFilter(self, obj, ev):
-        outline = self._outlines.get(obj)
+        outline = self.outlines.get(obj)
         if outline is not None:                      # a row
             if ev.type() == QEvent.Type.Resize:
                 outline.setGeometry(obj.rect())
             return super().eventFilter(obj, ev)
-        row = self._rows.get(obj)
+        row = self.rows.get(obj)
         if row is not None:
             kind = ev.type()
             if kind == QEvent.Type.FocusIn:
-                shown = self._outlines[row]
+                shown = self.outlines[row]
                 shown.setGeometry(row.rect())
                 shown.raise_()
                 shown.show()                  # a scroll area brings the focus into view
             elif kind == QEvent.Type.FocusOut:
-                self._outlines[row].hide()
-            elif kind == QEvent.Type.KeyPress and ev.key() in self._keys:
-                idx = obj.findData(self._keys[ev.key()])
+                self.outlines[row].hide()
+            elif kind == QEvent.Type.KeyPress and ev.key() in self.keys:
+                idx = obj.findData(self.keys[ev.key()])
                 if idx >= 0:
                     obj.setCurrentIndex(idx)
                     # setCurrentIndex stays silent; the owner listens to

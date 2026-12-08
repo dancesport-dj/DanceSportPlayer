@@ -15,14 +15,15 @@ from hypothesis import strategies as st
 
 from planner.models import MusicEntry
 from planner.playlist import m3u
-from planner.playlist.m3u import export_flat_m3u, m3u_marker_heats, read_m3u_tracks
+from planner.playlist.m3u import export_flat_m3u
+from planner.playlist.m3u_import import m3u_marker_heats, read_m3u_tracks
 
 # What a Windows file or folder name can hold: no control codes, none of
 # <>:"/\|?*, and no space or dot at its end. A '#' in front would make the
 # line a comment, but every path here starts with the drive.
-_NAME_CHARS = st.characters(codec="utf-8", exclude_categories=("Cc", "Cs", "Zl", "Zp"),
+NAME_CHARS = st.characters(codec="utf-8", exclude_categories=("Cc", "Cs", "Zl", "Zp"),
                             exclude_characters='<>:"/\\|?*')
-names = st.text(_NAME_CHARS, min_size=1, max_size=20).map(str.strip).filter(
+names = st.text(NAME_CHARS, min_size=1, max_size=20).map(str.strip).filter(
     lambda s: s and not s.endswith(".") and s not in (".", ".."))
 # A tag title may hold anything, line breaks included.
 titles = st.text(st.characters(codec="utf-8", exclude_categories=("Cs",)), max_size=40)
@@ -70,7 +71,8 @@ class FlatExportRoundTripTest(unittest.TestCase):
             plan.append((name, heats, heats * dances))
         songs = data.draw(entries(min_size=sum(n for *_x, n in plan), max_size=sum(n for *_x, n in plan)))
         out = export_flat_m3u(songs, "x", out_path=self.dir / "list.m3u8", heat_rounds=plan)
-        self.assertEqual(m3u_marker_heats(out), plan)
+        # A round name is a one-line comment, its whitespace collapsed ('0  0' -> '0 0').
+        self.assertEqual(m3u_marker_heats(out), [(" ".join(n.split()), h, s) for n, h, s in plan])
         self.assertEqual([p for p, _t in read_m3u_tracks(out)], [e.path for e in songs])
 
 

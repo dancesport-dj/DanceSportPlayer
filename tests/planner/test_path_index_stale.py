@@ -12,7 +12,8 @@ path and still found under the old one.
 import unittest
 from pathlib import Path
 
-from dancesport_planner import MusicEntry, MusicLibrary
+from planner.models import MusicEntry
+from planner.music.library import MusicLibrary
 
 ROOT = Path(r"C:\music\tanzcds\standardcd\TG")
 

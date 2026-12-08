@@ -26,15 +26,15 @@ from shared.controllers.midi_input import MidiStreamParser, unique_names
 
 log = logging.getLogger("dancesport.midi")
 
-_CF_UTF8 = 0x08000100
-_PACKET_DATA = 10           # offset of data[] in a MIDIPacket
-_LIST_FIRST = 4             # offset of packet[0] in a MIDIPacketList
-_LIST_MAX = 1 << 16         # no MIDIPacketList is larger: the walk never goes past it
+CF_UTF8 = 0x08000100
+PACKET_DATA = 10           # offset of data[] in a MIDIPacket
+LIST_FIRST = 4             # offset of packet[0] in a MIDIPacketList
+LIST_MAX = 1 << 16         # no MIDIPacketList is larger: the walk never goes past it
 
-_ReadProc = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p)
+ReadProc = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p)
 
-_api = None                 # (CoreMIDI, CoreFoundation), loaded on first use
-_client = None
+api = None                 # (CoreMIDI, CoreFoundation), loaded on first use
+client = None
 
 def packet_aligned() -> bool:
     """Whether MIDIPacketNext rounds up to 4 bytes: on ARM (Apple silicon),
@@ -47,23 +47,23 @@ def packet_list_bytes(addr: int, aligned: bool) -> list[bytes]:
     the lengths are read off the buffer, so the walk stops where a list could
     not reach any more (reading further would be a segfault no `try` catches)."""
     count = struct.unpack("=I", ctypes.string_at(addr, 4))[0]
-    out, pkt = [], addr + _LIST_FIRST
+    out, pkt = [], addr + LIST_FIRST
     for _ in range(count):
-        if pkt - addr + _PACKET_DATA > _LIST_MAX:
+        if pkt - addr + PACKET_DATA > LIST_MAX:
             break
         length = struct.unpack("=H", ctypes.string_at(pkt + 8, 2))[0]
-        if pkt - addr + _PACKET_DATA + length > _LIST_MAX:
+        if pkt - addr + PACKET_DATA + length > LIST_MAX:
             break
-        out.append(ctypes.string_at(pkt + _PACKET_DATA, length))
-        pkt += _PACKET_DATA + length
+        out.append(ctypes.string_at(pkt + PACKET_DATA, length))
+        pkt += PACKET_DATA + length
         if aligned:
             pkt = (pkt + 3) & ~3
     return out
 
 
 def _load():  # slop-mop noqa: ambiguity-mine - the MIDI backend interface, one module per OS
-    global _api
-    if _api is None:
+    global api
+    if api is None:
         if sys.platform != "darwin":
             raise OSError("CoreMIDI needs macOS")
         midi = ctypes.CDLL("/System/Library/Frameworks/CoreMIDI.framework/CoreMIDI")
@@ -86,7 +86,7 @@ def _load():  # slop-mop noqa: ambiguity-mine - the MIDI backend interface, one 
                                           ctypes.c_void_p,
                                           ctypes.POINTER(ctypes.c_uint32)]
         midi.MIDIInputPortCreate.restype = ctypes.c_int32
-        midi.MIDIInputPortCreate.argtypes = [ctypes.c_uint32, ctypes.c_void_p, _ReadProc,
+        midi.MIDIInputPortCreate.argtypes = [ctypes.c_uint32, ctypes.c_void_p, ReadProc,
                                              ctypes.c_void_p,
                                              ctypes.POINTER(ctypes.c_uint32)]
         midi.MIDIPortConnectSource.restype = ctypes.c_int32
@@ -96,20 +96,20 @@ def _load():  # slop-mop noqa: ambiguity-mine - the MIDI backend interface, one 
         midi.MIDIPortDisconnectSource.argtypes = [ctypes.c_uint32, ctypes.c_uint32]
         midi.MIDIPortDispose.restype = ctypes.c_int32
         midi.MIDIPortDispose.argtypes = [ctypes.c_uint32]
-        _api = midi, cf
-    return _api
+        api = midi, cf
+    return api
 
 
 def _cfstr(cf, text: str):
-    return cf.CFStringCreateWithCString(None, text.encode("utf-8"), _CF_UTF8)
+    return cf.CFStringCreateWithCString(None, text.encode("utf-8"), CF_UTF8)
 
 
 def _client_ref() -> int:
     """The one client, made on first use. Called from the GUI thread, whose
     run loop then carries CoreMIDI's hot-plug news, so a controller plugged in
     later shows up in the source list."""
-    global _client
-    if _client is None:
+    global client
+    if client is None:
         midi, cf = _load()
         name = _cfstr(cf, "DanceSport Player")
         ref = ctypes.c_uint32()
@@ -117,8 +117,8 @@ def _client_ref() -> int:
         cf.CFRelease(name)
         if err:
             raise OSError(f"MIDIClientCreate failed ({err})")
-        _client = ref.value
-    return _client
+        client = ref.value
+    return client
 
 
 def _sources() -> list[tuple[str, int]]:  # slop-mop noqa: ambiguity-mine - the MIDI backend interface, one module per OS
@@ -133,7 +133,7 @@ def _sources() -> list[tuple[str, int]]:  # slop-mop noqa: ambiguity-mine - the 
         name = ""
         if midi.MIDIObjectGetStringProperty(src, key, ctypes.byref(text)) == 0 and text.value:
             buf = ctypes.create_string_buffer(256)
-            if cf.CFStringGetCString(text, buf, len(buf), _CF_UTF8):
+            if cf.CFStringGetCString(text, buf, len(buf), CF_UTF8):
                 name = buf.value.decode("utf-8", "replace")
             cf.CFRelease(text)
         names.append(name or f"MIDI source {idx + 1}")
@@ -159,38 +159,38 @@ class MidiInput:
         if name not in found:
             raise OSError(f"MIDI input not found: {name}")
         self.name = name
-        self._on_message = on_message
-        self._parser = MidiStreamParser()
-        self._aligned = packet_aligned()
+        self.on_message = on_message
+        self.parser = MidiStreamParser()
+        self.aligned = packet_aligned()
         self._source = found[name]
 
         def read(pktlist, _ref, _conn):
             try:
-                for data in packet_list_bytes(pktlist, self._aligned):
-                    for msg in self._parser.feed(data):
-                        self._on_message(*msg)
+                for data in packet_list_bytes(pktlist, self.aligned):
+                    for msg in self.parser.feed(data):
+                        self.on_message(*msg)
             except Exception:   # a raise here would unwind into CoreMIDI
                 log.exception("🎛 MIDI message handler failed")
 
         # Kept on the instance: CoreMIDI calls it until the port is gone, and
         # a collected ctypes callback is a crash, not an exception.
-        self._proc = _ReadProc(read)
+        self.proc = ReadProc(read)
         port_name = _cfstr(cf, "Controller in")
         port = ctypes.c_uint32()
-        err = midi.MIDIInputPortCreate(_client_ref(), port_name, self._proc, None,
+        err = midi.MIDIInputPortCreate(_client_ref(), port_name, self.proc, None,
                                        ctypes.byref(port))
         cf.CFRelease(port_name)
         if err:
             raise OSError(f"MIDIInputPortCreate failed ({err}) for {name}")
-        self._port = port.value
-        err = midi.MIDIPortConnectSource(self._port, self._source, None)
+        self.port = port.value
+        err = midi.MIDIPortConnectSource(self.port, self._source, None)
         if err:
-            midi.MIDIPortDispose(self._port)
-            self._port = None
+            midi.MIDIPortDispose(self.port)
+            self.port = None
             raise OSError(f"MIDIPortConnectSource failed ({err}) for {name}")
 
     def close(self) -> None:
-        port, self._port = getattr(self, "_port", None), None
+        port, self.port = getattr(self, "port", None), None
         if port:
             midi, _cf = _load()
             midi.MIDIPortDisconnectSource(port, self._source)

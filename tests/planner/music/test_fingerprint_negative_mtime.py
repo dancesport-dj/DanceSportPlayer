@@ -19,8 +19,8 @@ from unittest import mock
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_negmt_state_"))
 
-import planner.music.db as pdb
-from planner.music.db import AudioCache
+from planner.music import audio_cache
+from planner.music.audio_cache import AudioCache
 from tests.db_support import use_scratch_db
 
 
@@ -41,7 +41,7 @@ class NegativeMtimeTest(unittest.TestCase):
 
         again = AudioCache()
         again.listed_mtimes[str(self.song)] = -5
-        with mock.patch.object(pdb, "fingerprints",
+        with mock.patch.object(audio_cache, "fingerprints",
                                side_effect=AssertionError("hashed again")):
             self.assertEqual(again.fingerprint(self.song), fp)
 

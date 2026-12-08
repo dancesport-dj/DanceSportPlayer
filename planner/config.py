@@ -83,7 +83,7 @@ def _in_app_bundle(folder: Path) -> bool:
 
 # The per-user data folder's name, and the one it had before the app was renamed.
 DATA_FOLDER_NAME = "DanceSport-Planner-Player"
-_OLD_DATA_FOLDER_NAME = "DancePlaylist"
+OLD_DATA_FOLDER_NAME = "DancePlaylist"
 
 
 def _user_data_dir() -> Path:
@@ -104,7 +104,7 @@ def _move_old_data_dir(new: Path) -> Path:
     only while the new one does not exist yet. If the rename fails (another
     copy of the app still has the database open) the old folder stays in use:
     starting empty beside the user's real data would look like data loss."""
-    old = new.with_name(_OLD_DATA_FOLDER_NAME)
+    old = new.with_name(OLD_DATA_FOLDER_NAME)
     if new.exists() or not old.is_dir():
         return new
     try:
@@ -176,9 +176,9 @@ def _env_data_dir() -> Path | None:
 
 
 INSTALL_DIR = _app_dir()      # read-only side: shipped files (ffmpeg, build marker)
-_BASE_DIR = _env_data_dir() or _data_dir(INSTALL_DIR)
-APP_DIR = _BASE_DIR   # public alias for the GUI / other modules
-PATH_CONFIG_FILE = _BASE_DIR / "planner_config.json"
+BASE_DIR = _env_data_dir() or _data_dir(INSTALL_DIR)
+APP_DIR = BASE_DIR   # public alias for the GUI / other modules
+PATH_CONFIG_FILE = BASE_DIR / "planner_config.json"
 
 
 def build_flavor() -> str:
@@ -226,11 +226,11 @@ def _load_path_config() -> dict:
         return {}
 
 
-_PATH_CFG = _load_path_config()
+PATH_CFG = _load_path_config()
 
 
 def _configured_dir(env_key: str, cfg_key: str, default: Path) -> Path:
-    val = os.environ.get(env_key) or _PATH_CFG.get(cfg_key)
+    val = os.environ.get(env_key) or PATH_CFG.get(cfg_key)
     # A hand-edited number or list must not stop the app at import.
     if not isinstance(val, str) or not val.strip():
         return default
@@ -262,7 +262,7 @@ MUSIC_DIR = _configured_dir("DANCEPLAYLIST_MUSIC_DIR", "music_dir",
 PLAYLIST_DIR = _configured_dir("DANCEPLAYLIST_PLAYLIST_DIR", "playlist_dir",
                                default_playlist_dir())
 OUTPUT_DIR = _configured_dir("DANCEPLAYLIST_OUTPUT_DIR", "output_dir",
-                             _BASE_DIR / "playlists")
+                             BASE_DIR / "playlists")
 
 
 def playlist_dir() -> Path:
@@ -297,10 +297,10 @@ def folders_below(path: str, root: str) -> list[str] | None:
     return rel.split(os.sep)[:-1]
 
 
-CACHE_FILE = _BASE_DIR / "audio_features.json"
-AUDIO_DB_FILE = _BASE_DIR / "audio_features.db"
-SCAN_CACHE_FILE = _BASE_DIR / "scan_cache.json"
-GLOBAL_SCAN_CACHE_FILE = _BASE_DIR / "global_scan_cache.json"
+CACHE_FILE = BASE_DIR / "audio_features.json"
+AUDIO_DB_FILE = BASE_DIR / "audio_features.db"
+SCAN_CACHE_FILE = BASE_DIR / "scan_cache.json"
+GLOBAL_SCAN_CACHE_FILE = BASE_DIR / "global_scan_cache.json"
 
 
 def audio_db_file() -> Path:

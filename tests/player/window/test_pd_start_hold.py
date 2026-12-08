@@ -30,11 +30,11 @@ from player.window.main_pd import PdStopMixin
 
 class _Panel:
     def __init__(self, delay=5, announce=False):
-        self._delay = delay
+        self.delay = delay
         self._announce = announce
 
     def pd_start_delay(self):
-        return self._delay
+        return self.delay
 
     def announce_next(self):
         return self._announce
@@ -101,30 +101,30 @@ class _Desk(QObject, PdStopMixin):
 
     def __init__(self, playing=True, dance="PD", **panel):
         QObject.__init__(self)
-        self._playing = playing
+        self.playing = playing
         self._playback = PlaybackState()
         self._playback.dance = dance
-        self._play_panel = _Panel(**panel)
-        self._announcer = _Announcer()
-        self._now_playing = _Label()
-        self._player = _Player()
+        self.play_panel = _Panel(**panel)
+        self.announcer = _Announcer()
+        self.now_playing = _Label()
+        self.player = _Player()
         self._fade_timer = _Fades()
         self._playback.token = 7
-        self._running = False
-        self._countdown = ""
-        self._announced_start = 0
-        self._pd_hold = None
-        self._pd_hold_timer = None
+        self.running = False
+        self.countdown = ""
+        self.announced_start = 0
+        self.pd_hold = None
+        self.pd_hold_timer = None
         self._big_player = _Card()
 
     def _is_playing_mode(self):
-        return self._playing
+        return self.playing
 
     def _is_player_running(self):
-        return self._running
+        return self.running
 
     def _set_countdown(self, text):
-        self._countdown = text
+        self.countdown = text
 
     def _playing_row(self):
         return (None, -1)
@@ -136,13 +136,13 @@ class _Desk(QObject, PdStopMixin):
 
     def _pv(self, key):
         # The playing list's own values; here the panel's stand in for them.
-        return {"announce": self._play_panel.announce_next()}[key]
+        return {"announce": self.play_panel.announce_next()}[key]
 
     def _heat_of(self, _table, _row):
         return None
 
     def _maybe_announce_start(self, _ent):
-        self._announced_start += 1
+        self.announced_start += 1
 
     def _check_playback(self, _token, _path):
         pass
@@ -186,12 +186,12 @@ class PdStartHoldTest(_HoldTest):
         again than it should not wait. the start after is only when a title is
         played from beginning" — the couples are on the floor mid-dance."""
         d = _Desk(delay=5)
-        d._resume_seek_ms = 63_000
+        d.resume_seek_ms = 63_000
         self.assertEqual(d._pd_start_hold(), 0.0)
 
     def test_a_title_from_its_top_still_waits(self):
         d = _Desk(delay=5)
-        d._resume_seek_ms = None
+        d.resume_seek_ms = None
         self.assertEqual(d._pd_start_hold(), 5.0)
 
 
@@ -210,11 +210,11 @@ class PdCallVoiceTest(_HoldTest):
         couples are already walking on, and this call is the moment the
         seconds are counted from."""
         d = self.hold(_Desk(announce=True))
-        self.assertEqual(d._announcer.said, [("PD", True)])
+        self.assertEqual(d.announcer.said, [("PD", True)])
 
     def test_the_hall_call_leaves_the_app_silent(self):
         d = self.hold(_Desk(announce=False))
-        self.assertEqual(d._announcer.said, [])
+        self.assertEqual(d.announcer.said, [])
 
 
 class PdTickerTest(_HoldTest):
@@ -223,7 +223,7 @@ class PdTickerTest(_HoldTest):
         """PL9: an unparented ticker outlives a window that is going away."""
         from PySide6.QtCore import QEvent, QTimer
         d = self.hold(_Desk())
-        self.assertIs(d._pd_hold_timer.parent(), d)
+        self.assertIs(d.pd_hold_timer.parent(), d)
         d._end_pd_hold()
         QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
         self.assertEqual(d.findChildren(QTimer), [], "one ticker left per hold")
@@ -232,9 +232,9 @@ class PdTickerTest(_HoldTest):
         """An orphaned ticker kept ticking into the next wait and could
         release it a tick early (BUG_REVIEW B1.2)."""
         d = self.hold(_Desk())
-        first = d._pd_hold_timer
+        first = d.pd_hold_timer
         d._hold_pd_start(5.0, d.PATH)
-        self.assertIsNot(d._pd_hold_timer, first)
+        self.assertIsNot(d.pd_hold_timer, first)
         self.assertFalse(first.isActive())
 
     def test_a_pause_that_already_announced_it_is_not_repeated(self):
@@ -254,12 +254,12 @@ class PdHoldDisplayTest(_HoldTest):
 
     def test_the_panel_says_what_is_coming_and_when(self):
         d = self.hold(_Desk(), 5.0)
-        self.assertIn("Paso Doble", d._countdown)
-        self.assertIn("5 s", d._countdown)
+        self.assertIn("Paso Doble", d.countdown)
+        self.assertIn("5 s", d.countdown)
 
     def test_the_card_counts_down_too(self):
         d = self.hold(_Desk(), 5.0)
-        self.assertIn("5 s", d._now_playing.text)
+        self.assertIn("5 s", d.now_playing.text)
 
     def test_the_card_shows_it_in_place_of_the_stats(self):
         d = self.hold(_Desk(), 5.0)
@@ -289,11 +289,11 @@ class PdHoldDisplayTest(_HoldTest):
 
     def test_the_blink_ends_with_the_wait(self):
         d = self.hold(_Desk(), 5.0)
-        token, path, _until = d._pd_hold
-        d._pd_hold = (token, path, time.monotonic() - 0.1)
+        token, path, _until = d.pd_hold
+        d.pd_hold = (token, path, time.monotonic() - 0.1)
         d._pd_hold_tick()
         self.assertEqual(d._big_player.fading[-1], False)
-        self.assertEqual(d._player.started, 1)
+        self.assertEqual(d.player.started, 1)
 
     def test_a_stop_during_the_wait_ends_the_blink(self):
         d = self.hold(_Desk(), 5.0)
@@ -308,29 +308,29 @@ class PdHoldDisplayTest(_HoldTest):
 
     def test_the_seconds_run_down(self):
         d = self.hold(_Desk(), 5.0)
-        token, path, _until = d._pd_hold
-        d._pd_hold = (token, path, time.monotonic() + 2.0)
+        token, path, _until = d.pd_hold
+        d.pd_hold = (token, path, time.monotonic() + 2.0)
         d._pd_hold_tick()
-        self.assertIn("2 s", d._countdown)
+        self.assertIn("2 s", d.countdown)
         self.assertEqual(d._big_player.wait[1], "2 s")
 
     def test_no_music_starts_before_the_wait_is_over(self):
         d = self.hold(_Desk(), 5.0)
-        self.assertEqual(d._player.started, 0)
+        self.assertEqual(d.player.started, 0)
         self.assertEqual(d._fade_timer.started, 0)
 
     def test_the_wait_running_out_starts_the_music(self):
         d = self.hold(_Desk(), 0.0)
         d._pd_hold_tick()
-        self.assertEqual(d._player.started, 1)
-        self.assertIsNone(d._pd_hold)
+        self.assertEqual(d.player.started, 1)
+        self.assertIsNone(d.pd_hold)
 
     def test_a_stop_during_the_wait_drops_it(self):
         d = self.hold(_Desk(), 5.0)
         d._playback.token += 1          # ■, the next title, another deck
         d._pd_hold_tick()
-        self.assertIsNone(d._pd_hold)
-        self.assertEqual(d._player.started, 0)
+        self.assertIsNone(d.pd_hold)
+        self.assertEqual(d.player.started, 0)
 
 
 class PdReleaseTest(_HoldTest):
@@ -342,10 +342,10 @@ class PdReleaseTest(_HoldTest):
     def test_the_music_starts_and_the_card_turns_over(self):
         d = _Desk()
         self._release(d)
-        self.assertEqual(d._player.started, 1)
+        self.assertEqual(d.player.started, 1)
         self.assertEqual(d._fade_timer.started, 1)
-        self.assertTrue(d._now_playing.text.startswith("▶"))
-        self.assertEqual(d._countdown, "")
+        self.assertTrue(d.now_playing.text.startswith("▶"))
+        self.assertEqual(d.countdown, "")
 
     def test_the_dance_is_not_called_a_second_time_over_the_first_bars(self):
         """It was called at the head of the wait — the seconds were counted
@@ -354,26 +354,26 @@ class PdReleaseTest(_HoldTest):
         d = _Desk(announce=True)
         self.hold(d, 0.0)
         d._pd_hold_tick()
-        self.assertEqual(d._announcer.said, [("PD", True)])
-        self.assertEqual(d._announced_start, 0)
+        self.assertEqual(d.announcer.said, [("PD", True)])
+        self.assertEqual(d.announced_start, 0)
 
     def test_a_start_pressed_during_the_wait_is_not_restarted(self):
         d = _Desk()
-        d._running = True
+        d.running = True
         self._release(d)
-        self.assertEqual(d._player.started, 0)
+        self.assertEqual(d.player.started, 0)
 
     def test_another_title_taking_the_player_cancels_it(self):
         """A stop, the next title or another deck moved the token on — the old
         wait must not start music over what is running now."""
         d = _Desk()
         self._release(d, token=6)
-        self.assertEqual(d._player.started, 0)
-        self.assertEqual(d._announced_start, 0)
+        self.assertEqual(d.player.started, 0)
+        self.assertEqual(d.announced_start, 0)
 
     def test_a_player_that_is_gone_is_not_touched(self):
         d = _Desk()
-        d._player = None
+        d.player = None
         self._release(d)
         self.assertEqual(d._fade_timer.started, 0)
 
@@ -386,21 +386,21 @@ class PdSkipTest(_HoldTest):
     def test_a_tap_starts_the_music_at_once(self):
         d = self.hold(_Desk(), 5.0)
         self.assertTrue(d._skip_pd_hold())
-        self.assertEqual(d._player.started, 1)
+        self.assertEqual(d.player.started, 1)
         self.assertEqual(d._fade_timer.started, 1)
 
     def test_the_countdown_gives_way_to_the_title(self):
         d = self.hold(_Desk(), 5.0)
         d._skip_pd_hold()
-        self.assertEqual(d._countdown, "")
-        self.assertTrue(d._now_playing.text.startswith("▶"))
+        self.assertEqual(d.countdown, "")
+        self.assertTrue(d.now_playing.text.startswith("▶"))
 
     def test_the_wait_is_gone_and_cannot_start_it_twice(self):
         d = self.hold(_Desk(), 5.0)
         d._skip_pd_hold()
-        self.assertIsNone(d._pd_hold)
+        self.assertIsNone(d.pd_hold)
         d._pd_hold_tick()          # a tick already queued when the tap landed
-        self.assertEqual(d._player.started, 1)
+        self.assertEqual(d.player.started, 1)
 
     def test_the_dance_is_not_called_again(self):
         """It was called at the head of the wait — cutting the wait short does
@@ -408,7 +408,7 @@ class PdSkipTest(_HoldTest):
         d = _Desk(announce=True)
         self.hold(d, 5.0)
         d._skip_pd_hold()
-        self.assertEqual(d._announcer.said, [("PD", True)])
+        self.assertEqual(d.announcer.said, [("PD", True)])
 
     def test_a_wait_that_lost_the_player_does_not_swallow_the_tap(self):
         """⏹ or the next title took the player; the wait is only dropped on
@@ -417,13 +417,13 @@ class PdSkipTest(_HoldTest):
         d = self.hold(_Desk(), 5.0)
         d._playback.token += 1
         self.assertFalse(d._skip_pd_hold())
-        self.assertIsNone(d._pd_hold)
-        self.assertEqual(d._player.started, 0)
+        self.assertIsNone(d.pd_hold)
+        self.assertEqual(d.player.started, 0)
 
     def test_with_no_wait_running_the_tap_is_not_ours(self):
         d = _Desk()
         self.assertFalse(d._skip_pd_hold())
-        self.assertEqual(d._player.started, 0)
+        self.assertEqual(d.player.started, 0)
 
 
 class PdHoldOnTheCardTest(unittest.TestCase):
@@ -443,10 +443,10 @@ class PdHoldOnTheCardTest(unittest.TestCase):
 
         from player.window.main_player import PlayerControlMixin
         d = PlayerControlMixin.__new__(PlayerControlMixin)
-        d._play_panel = self._Shown()
+        d.play_panel = self._Shown()
         d._big_player = self._Shown()
         d._between = SimpleNamespace(pending=object() if pause else None)
-        d._pd_hold = (7, _Desk.PATH, time.monotonic() + 5) if held else None
+        d.pd_hold = (7, _Desk.PATH, time.monotonic() + 5) if held else None
         return d
 
     def test_the_wait_is_not_doubled_beside_the_stats(self):
@@ -464,7 +464,7 @@ class PdHoldOnTheCardTest(unittest.TestCase):
     def test_normal_play_keeps_it_off_the_card(self):
         d = self.desk(held=False)
         d._set_countdown("⏳ 1:20")
-        self.assertEqual(d._play_panel.text, "⏳ 1:20")
+        self.assertEqual(d.play_panel.text, "⏳ 1:20")
         self.assertEqual(d._big_player.text, "")
 
 

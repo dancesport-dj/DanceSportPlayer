@@ -30,10 +30,10 @@ class GermanWishlistNameTest(unittest.TestCase):
     def setUpClass(cls):
         from PySide6.QtCore import QSettings
 
-        cls._qs_dir = tempfile.mkdtemp(prefix="dp_wish_name_qs_")
+        cls.qs_dir = tempfile.mkdtemp(prefix="dp_wish_name_qs_")
         QSettings.setDefaultFormat(QSettings.Format.IniFormat)
         QSettings.setPath(QSettings.Format.IniFormat,
-                          QSettings.Scope.UserScope, cls._qs_dir)
+                          QSettings.Scope.UserScope, cls.qs_dir)
         cls.app = QApplication.instance() or QApplication([])
         cls.gui = stub_window_startup(cls, {"app_mode": "both"})
 
@@ -41,7 +41,7 @@ class GermanWishlistNameTest(unittest.TestCase):
         i18n.set_active("de")
         self.addCleanup(i18n.set_active, i18n.DEFAULT_LANGUAGE)
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()   # closeEvent blocks a plain close()
+        self.win.loading_dlg.accept()   # closeEvent blocks a plain close()
         self.addCleanup(reap_widget, self.win)
 
     def names(self):
@@ -58,7 +58,7 @@ class GermanWishlistNameTest(unittest.TestCase):
 
     def test_a_clear_goes_back_to_the_german_name(self):
         wl = self.win._deckset.wishlist2
-        self.win._set_deck_name(wl, "Finale")
+        self.win.set_deck_name(wl, "Finale")
         self.win._reset_wishlist_name(wl)
         self.assertEqual(self.win.deck(wl).name, "⭐  Wunschliste 2")
 

@@ -26,10 +26,10 @@ from player.audio import cart_voices
 from shared.audio import audio_probes
 from tests.player.test_cartwall_voices import _factory, _pad
 
-_app = QApplication.instance() or QApplication(sys.argv)
+app = QApplication.instance() or QApplication(sys.argv)
 
 KEY = (0, 0, 0)
-PREROLL = cart_voices._LEAD_PREROLL_MS
+PREROLL = cart_voices.LEAD_PREROLL_MS
 
 
 def _started_at(voice):
@@ -152,9 +152,9 @@ class SkipLeadPadTest(unittest.TestCase):
         from player.dialogs import cart_pad_dialog as cpd
         dlg = cpd.CartPadDialog(pc.CartPad(path="a.mp3", skip_silence=True))
         self.addCleanup(dlg.deleteLater)
-        self.assertTrue(dlg._skip_silence.isChecked())
+        self.assertTrue(dlg.skip_silence.isChecked())
         self.assertTrue(dlg.pad().skip_silence)
-        dlg._skip_silence.setChecked(False)
+        dlg.skip_silence.setChecked(False)
         self.assertFalse(dlg.pad().skip_silence)
 
 
@@ -163,7 +163,7 @@ class AskBeforeTheFirstTapTest(unittest.TestCase):
     first Tusch already knows where its music starts."""
 
     def _host(self):
-        return SimpleNamespace(_cart_voices=mock.Mock(), _settings={})
+        return SimpleNamespace(cart_voices=mock.Mock(), _settings={})
 
     def test_flagged_pads_are_asked_for_under_the_path_that_fires(self):
         from player.window import main_cartwall as mc
@@ -173,7 +173,7 @@ class AskBeforeTheFirstTapTest(unittest.TestCase):
         with mock.patch.object(mc, "resolve_file",
                                side_effect=lambda p, s: f"D:\\found\\{p[-5:]}"):
             mc.CartwallMixin._ask_pad_edges(host, pads)
-        host._cart_voices.ask_edges.assert_called_once_with("D:\\found\\a.mp3")
+        host.cart_voices.ask_edges.assert_called_once_with("D:\\found\\a.mp3")
 
     def test_a_missing_file_is_not_asked_for(self):
         from player.window import main_cartwall as mc
@@ -181,12 +181,13 @@ class AskBeforeTheFirstTapTest(unittest.TestCase):
         with mock.patch.object(mc, "resolve_file", return_value=None):
             mc.CartwallMixin._ask_pad_edges(
                 host, [pc.CartPad(path="a.mp3", skip_silence=True)])
-        host._cart_voices.ask_edges.assert_not_called()
+        host.cart_voices.ask_edges.assert_not_called()
 
     def test_a_saved_pad_is_asked_for(self):
         from player.window import main_cartwall as mc
         host = self._host()
         host._ask_pad_edges = mock.Mock()
+        host._ask_pad_loudness = mock.Mock()
         pad = pc.CartPad(path="a.mp3", skip_silence=True)
         mc.CartwallMixin._on_cart_pad_refreshed(host, KEY, pad)
         host._ask_pad_edges.assert_called_once_with([pad])

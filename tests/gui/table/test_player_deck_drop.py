@@ -75,7 +75,7 @@ class _DeckTest(unittest.TestCase):
 
         def replace_row(r, *a, **kw):
             took.append("replace")
-            m = table._row_meta[r] if 0 <= r < len(table._row_meta) else None
+            m = table.row_meta[r] if 0 <= r < len(table.row_meta) else None
             self.replaced = m.entry.title if m is not None and m.entry else None
             return True
 
@@ -99,7 +99,7 @@ class _DeckTest(unittest.TestCase):
 class DropRouteTest(_DeckTest):
 
     def _song_row(self, table) -> int:
-        return next(r for r, m in enumerate(table._row_meta)
+        return next(r for r, m in enumerate(table.row_meta)
                     if m and m.entry is not None)
 
     def test_a_player_flattens_the_grid_and_inserts(self):
@@ -109,8 +109,8 @@ class DropRouteTest(_DeckTest):
         t = self.deck("player")
         self.assertEqual(self.drop(t, self._song_row(t)), [],
                          "took the grid-building or the slot-replacing route")
-        self.assertTrue(t._player_list)
-        titles = [m.entry.title for m in t._row_meta if m and m.entry]
+        self.assertTrue(t.player_list)
+        titles = [m.entry.title for m in t.row_meta if m and m.entry]
         self.assertIn("wish", titles)
         self.assertEqual(len(titles), 5, "the four planned titles are all kept")
 
@@ -118,7 +118,7 @@ class DropRouteTest(_DeckTest):
         """Review 8.A: the grid is flattened first, and the row number read
         from the grid then pointed at another title of the running order."""
         t = self.deck("player")
-        row = next(r for r, m in enumerate(t._row_meta)
+        row = next(r for r, m in enumerate(t.row_meta)
                    if m and m.entry is not None and m.entry.title == "LW 3")
         self.replaced = "nothing"
         self.assertEqual(self.drop(t, row, Qt.KeyboardModifier.ShiftModifier),
@@ -139,9 +139,9 @@ class AddsOnDropTest(_DeckTest):
         cursor gap — they must keep their own paths."""
         t = self.deck("player")
         self.assertTrue(t._deck_adds_on_drop())
-        t._warmup = True
+        t.warmup = True
         self.assertFalse(t._deck_adds_on_drop())
-        t._warmup, t._flat_mode = False, True
+        t.warmup, t.flat_mode = False, True
         self.assertFalse(t._deck_adds_on_drop())
 
     def test_a_planner_deck_does_not(self):
@@ -174,7 +174,7 @@ class ModeToggleTest(_DeckTest):
 
         t = self.deck(mode)
         t.resize(700, 400)
-        row = next(r for r, m in enumerate(t._row_meta) if m and m.entry)
+        row = next(r for r, m in enumerate(t.row_meta) if m and m.entry)
         pos = QPoint(20, t.rowViewportPosition(row) + 2)
         with mock.patch.object(table_menu, "QMenu", _Menu):
             t.contextMenuEvent(QContextMenuEvent(

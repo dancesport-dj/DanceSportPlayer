@@ -35,12 +35,8 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 
-from gui.dialogs import (
-    APP_MODE_CHOICES,
-    MEDIA_BACKEND_CHOICES,
-    PLAYER_LAYOUT_CHOICES,
-    AppModeDialog,
-)
+from gui.dialogs import APP_MODE_CHOICES, MEDIA_BACKEND_CHOICES, PLAYER_LAYOUT_CHOICES
+from gui.dialogs.first_run import AppModeDialog
 from gui.dialogs.settings_dialog import SettingsDialog
 from planner import i18n
 from tests.qt_test_support import reap_widget
@@ -81,7 +77,7 @@ class _Combos(unittest.TestCase):
 class AppModeComboI18nTest(_Combos):
 
     def combo(self, language):
-        return self.dlg(language)._app_mode_combo
+        return self.dlg(language).app_mode_combo
 
     def test_the_key_behind_every_entry_stays_english(self):
         """What app_mode_of and the saved settings compare against."""
@@ -121,7 +117,7 @@ class AppModeComboI18nTest(_Combos):
 class PlayerLayoutComboI18nTest(_Combos):
 
     def combo(self, language):
-        return self.dlg(language)._player_layout_combo
+        return self.dlg(language).player_layout_combo
 
     def test_the_key_behind_every_entry_stays_english(self):
         self.assertEqual(self.keys(self.combo("de")),
@@ -154,7 +150,7 @@ class MediaBackendComboI18nTest(_Combos):
     translated, so the test does not need to know which platform it is on."""
 
     def combo(self, language):
-        return self.dlg(language)._backend_combo
+        return self.dlg(language).backend_combo
 
     def test_the_key_behind_every_entry_stays_english(self):
         """media_backend_of and the Qt env var both read these."""
@@ -202,7 +198,7 @@ class TsoBandComboI18nTest(_Combos):
     """
 
     def combo(self, language, dance="RB"):
-        return self.dlg(language)._band_combos[dance]
+        return self.dlg(language).band_combos[dance]
 
     def test_the_key_behind_every_entry_stays_english(self):
         """tso_band_of and tso_band_target both compare against these."""
@@ -272,7 +268,7 @@ class FirstStartDialogI18nTest(unittest.TestCase):
     def test_the_radio_buttons_speak_german(self):
         dlg = self.dlg("de")
         for key, english, _blurb in APP_MODE_CHOICES:
-            self.assertNotEqual(dlg._radios[key].text(), english,
+            self.assertNotEqual(dlg.radios[key].text(), english,
                                 f"{key} stayed English")
 
     def test_the_mode_it_returns_is_still_a_key(self):

@@ -11,6 +11,7 @@ recomputes on its own thread whenever the hours or the options change.
 import os
 import time
 import unittest
+from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -20,7 +21,7 @@ from gui.dialogs.warmup_estimate import WarmupEstimateBox, estimate_text
 from planner.generate.warmup import WARMUP_BALLROOM, WARMUP_LATIN, WARMUP_MODE
 from tests.qt_test_support import reap_widget
 
-_ALL = WARMUP_BALLROOM + WARMUP_LATIN + WARMUP_MODE
+ALL = WARMUP_BALLROOM + WARMUP_LATIN + WARMUP_MODE
 
 
 class EstimateTextTest(unittest.TestCase):
@@ -49,7 +50,7 @@ class EstimateBoxTest(unittest.TestCase):
 
     def setUp(self):
         self.options = {"include_latin": False}
-        self.box = WarmupEstimateBox({c: [180] for c in _ALL}, lambda: dict(self.options))
+        self.box = WarmupEstimateBox({c: [180] for c in ALL}, lambda: dict(self.options))
         self.addCleanup(reap_widget, self.box)
 
     def _wait_for(self, needle):
@@ -100,6 +101,20 @@ class EstimateBoxTest(unittest.TestCase):
         self.box.hours_spin.setValue(1)
         self.box.hours_spin.setValue(2)
         self._wait_for("about 40 songs")
+
+    def test_a_failed_estimate_does_not_stay_at_calculating(self):
+        """B15: an error in the builder ended the run without a signal."""
+        from gui.dialogs import warmup_estimate
+        self.box.debounce.stop()
+        self.box.stop()          # the run the box started on its own
+        with (mock.patch.object(warmup_estimate, "estimate_warmup_counts",
+                                side_effect=ZeroDivisionError("no tracks")),
+              self.assertLogs("dancesport.gui", "ERROR") as logged):
+            self.box._start()
+            self.assertTrue(self.box.worker.wait(10_000))
+            self.app.processEvents()
+        self.assertNotIn("calculating", self.box.label.text())
+        self.assertIn("Traceback", logged.output[0])
 
 
 if __name__ == "__main__":

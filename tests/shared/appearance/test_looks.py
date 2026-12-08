@@ -34,7 +34,7 @@ class LookDataTest(unittest.TestCase):
             sum(look.group == "modern" for look in looks.LOOKS.values()), 6)
 
     def test_every_theme_has_a_preview_picture(self):
-        for key in theme._THEMES:
+        for key in theme.THEMES:
             with self.subTest(key=key):
                 self.assertTrue(looks.preview_path(key).is_file(),
                                 f"run: py -m tools.assets.theme_previews {key}")
@@ -46,14 +46,14 @@ class LookDataTest(unittest.TestCase):
 
     # Names that are the same word in German. The catalog may not carry an
     # entry translating to itself (test_i18n), so they are exempt here.
-    _SAME_IN_GERMAN = {"Carbon", "Neon", "Studio", "Aurora"}
+    SAME_IN_GERMAN = {"Carbon", "Neon", "Studio", "Aurora"}
 
     def test_every_caption_and_blurb_has_its_german(self):
         texts = [label for _g, label in looks.GROUPS]
         for look in looks.LOOKS.values():
             texts += [look.caption, look.blurb]
         for text in texts:
-            if text in self._SAME_IN_GERMAN:
+            if text in self.SAME_IN_GERMAN:
                 continue
             with self.subTest(text=text):
                 self.assertIn(text, lang_de.CATALOG)
@@ -171,7 +171,7 @@ class ActiveLookTest(unittest.TestCase):
         theme.install_stylesheet_hook()
         app = QApplication.instance()
         before = app.styleSheet()
-        self.addCleanup(theme._raw_app_set_stylesheet, app, before)
+        self.addCleanup(theme.raw_app_set_stylesheet, app, before)
         self.addCleanup(app.setFont, app.font())
         self.addCleanup(app.setPalette, app.palette())
         theme.set_active("paper", theme.ACCENT_DEFAULT)
@@ -188,7 +188,7 @@ class ActiveLookTest(unittest.TestCase):
 
         theme.install_stylesheet_hook()
         app = QApplication.instance()
-        self.addCleanup(theme._raw_app_set_stylesheet, app, app.styleSheet())
+        self.addCleanup(theme.raw_app_set_stylesheet, app, app.styleSheet())
         self.addCleanup(app.setFont, app.font())
         self.addCleanup(app.setPalette, app.palette())
         self.addCleanup(i18n.set_active, i18n.DEFAULT_LANGUAGE)

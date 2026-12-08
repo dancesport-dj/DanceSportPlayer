@@ -186,7 +186,7 @@ class _Table:
 
     def __init__(self):
         self.refreshed = 0
-        self._play_vals = None
+        self.play_vals = None
 
     def refresh_advance_toggle(self):
         self.refreshed += 1
@@ -204,7 +204,7 @@ class _Window(PlayerControlMixin):
     deck = DeckLayoutMixin.deck
 
     def __init__(self, tables=()):
-        self._play_panel = _Panel()
+        self.play_panel = _Panel()
         self._deckset = DeckSet()
         self._deckset.deck_of = {}
         if tables:

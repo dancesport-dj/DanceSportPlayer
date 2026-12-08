@@ -11,13 +11,14 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QTimer, QUrl
-from PySide6.QtWidgets import QMessageBox
 
 from planner import i18n
+from planner.dances import Dance
 from planner.music.paths import resolve_file
 from planner.playing import cartwall as pc
 from player.audio.pd_stop import pd_stop_at
 from player.window.main_audio import pendingWork
+from shared import ask
 from shared.audio.audio_probes import PdHighlightWorker  # auto-resolved
 
 if TYPE_CHECKING:
@@ -28,10 +29,13 @@ else:
 log = logging.getLogger("dancesport.gui.pd")
 
 # 🐂 How often the wait after the call repaints its countdown.
-_PD_HOLD_TICK_MS = 200
+PD_HOLD_TICK_MS = 200
 # 🎯 Hand-marking: a new mark this close to an existing one MOVES it (a second
 # tap corrects the first) instead of stacking two marks on the same crash.
-_PD_MARK_SNAP = 3.0
+PD_MARK_SNAP = 3.0
+# 🎯 A stop less than this far ahead of the playhead counts as passed: armed
+# there, the next tick would cut the title mid-phrase.
+PD_STOP_AHEAD = 1.0
 
 
 class PdStopMixin(MainWindowHost):
@@ -48,7 +52,36 @@ class PdStopMixin(MainWindowHost):
         ordinary title: the play length cuts it and the fade takes it out, like
         every other dance.
         """
-        return self._playback.dance == "PD" and self._pd_highlight()[0]
+        return self._playback.dance == Dance.PD and self._pd_highlight()[0]
+
+    def _pd_drop_jumped_stop(self, pos: float, rate: float):
+        """Disarm a stop the playhead got past by a seek (↩ resume, ⏩
+        pre-roll, a scrub) rather than by playing through it: it must not
+        cut, and left armed behind the playhead the card and the presenter
+        would still count down to it. The title plays on, as for a stop armed
+        behind the playhead (_arm_pd_stop). Called on every 🐂 tick, so it
+        also keeps the last playhead it saw. ✔ Done editing is exempt: that
+        stop pauses on any reach, it never cuts."""
+        stop = self.pd_stop_at
+        now = time.monotonic()
+        key = str(self._playback.path)
+        seen, self._playback.pd_seen = self._playback.pd_seen, (key, pos, now)
+        if stop is None or pos < stop or self._pd_verify_stop:
+            return
+        if seen is not None and seen[0] == key and now - seen[2] <= 2.0:
+            # A tick right before: past the mark by more than the music could
+            # have played since then is a jump.
+            jumped = seen[1] < stop and pos - seen[1] > (now - seen[2]) * rate + PD_STOP_AHEAD
+        else:
+            # No tick right before (title start, pause, a busy GUI): only a
+            # playhead just past the mark has played onto it.
+            jumped = pos - stop > PD_STOP_AHEAD
+        if jumped:
+            log.info("🎯 Highlight stop jumped past — the title plays on\n"
+                     "stop: %.1fs\n"
+                     "playhead: %.1fs", stop, pos)
+            self.pd_stop_at = None
+            self._sync_big_player_limit()
 
     # ── The wait after the call ───────────────────────────────────────────────
 
@@ -62,11 +95,11 @@ class PdStopMixin(MainWindowHost):
         Only from the top: a title picked up at its ↩ mark was stopped
         mid-dance, and the couples are still standing on the floor.
         """
-        if not self._is_playing_mode() or self._playback.dance != "PD":
+        if not self._is_playing_mode() or self._playback.dance != Dance.PD:
             return 0.0
-        if getattr(self, "_resume_seek_ms", None):
+        if getattr(self, "resume_seek_ms", None):
             return 0.0
-        return max(0.0, float(self._play_panel.pd_start_delay()))
+        return max(0.0, float(self.play_panel.pd_start_delay()))
 
     def _pd_call_wanted(self) -> bool:
         """Whether the app itself calls the dance at the head of the wait.
@@ -100,19 +133,19 @@ class PdStopMixin(MainWindowHost):
             # couples are already walking on when this is called; it is the
             # hall announcer's word for the dance that starts here, and the
             # seconds run from it.
-            self._announcer.speak(
+            self.announcer.speak(
                 "PD", now=True, heat=self._heat_of(*self._playing_row()),
-                heat_only=self._play_panel.announce_heat_only())
+                heat_only=self.play_panel.announce_heat_only())
         # 🎶 A bed still heard (✋ Manual: it came up after the last title)
         # dips out first: the wait is the couples' sign that the music comes
         # in a few seconds, so its seconds are silent ones.
         bed_ms = self._pd_wait_bed_ms()
         secs += bed_ms / 1000.0
-        self._pd_hold = (self._playback.token, path, time.monotonic() + secs)
-        self._pd_hold_timer = QTimer(self)
-        self._pd_hold_timer.setInterval(_PD_HOLD_TICK_MS)
-        self._pd_hold_timer.timeout.connect(self._pd_hold_tick)
-        self._pd_hold_timer.start()
+        self.pd_hold = (self._playback.token, path, time.monotonic() + secs)
+        self.pd_hold_timer = QTimer(self)
+        self.pd_hold_timer.setInterval(PD_HOLD_TICK_MS)
+        self.pd_hold_timer.timeout.connect(self._pd_hold_tick)
+        self.pd_hold_timer.start()
         self._cart_follow_deck(None)  # 🎶 the bed stays down through the wait
         self._pd_hold_tick()          # paint the first second without a delay
         log.info("🐂 Paso Doble held back after the call\n"
@@ -126,7 +159,7 @@ class PdStopMixin(MainWindowHost):
         """How long the 🎶 bed still needs to dip out before the wait's silent
         seconds can run; 0 with no bed heard, or when ⚙ Settings ▸ 🎛 Cartwall
         lets it play on through the wait."""
-        voices = getattr(self, "_cart_voices", None)
+        voices = getattr(self, "cart_voices", None)
         if voices is None or not pc.background_quiet_in_pd_wait(
                 getattr(self, "_settings", {})):
             return 0
@@ -139,9 +172,9 @@ class PdStopMixin(MainWindowHost):
         hall there is no sound at all — so the panel says what is coming and in
         how long, the way the between-songs pause does.
         """
-        if self._pd_hold is None:
+        if self.pd_hold is None:
             return
-        token, path, until = self._pd_hold
+        token, path, until = self.pd_hold
         if token != self._playback.token:
             self._end_pd_hold()       # a stop / the next title took the player
             return
@@ -157,7 +190,7 @@ class PdStopMixin(MainWindowHost):
                 # 🟧 Blinks like a 🔉↓ fade while it counts. Every tick: a halt
                 # of the title before stops the card's blink (see _on_state).
                 self._big_player.set_fading(True)
-            self._now_playing.setText(f"🐂  {r} s  —  {path.stem[:70]}")
+            self.now_playing.setText(f"🐂  {r} s  —  {path.stem[:70]}")
             return
         self._end_pd_hold()
         self._release_held_start(token, path)
@@ -171,9 +204,9 @@ class PdStopMixin(MainWindowHost):
         when a wait was actually running — not for one that has already lost
         the player and only waits for its next tick to be dropped.
         """
-        if self._pd_hold is None:
+        if self.pd_hold is None:
             return False
-        token, path, _until = self._pd_hold
+        token, path, _until = self.pd_hold
         self._end_pd_hold()
         if token != self._playback.token:
             return False
@@ -184,32 +217,32 @@ class PdStopMixin(MainWindowHost):
 
     def _end_pd_hold(self):
         """Drop the wait and its ticker — it has run out, or lost the player."""
-        held = self._pd_hold is not None
-        self._pd_hold = None
+        held = self.pd_hold is not None
+        self.pd_hold = None
         if held:
             self._cart_follow_deck(None)   # 🎶 the music or the stop decides now
         if self._big_player:
             self._big_player.set_wait("", "")   # the title's stats come back
             if held:
                 self._big_player.set_fading(False)
-        if self._pd_hold_timer is not None:
-            self._pd_hold_timer.stop()
-            self._pd_hold_timer.deleteLater()   # a child of the window: one per hold
-            self._pd_hold_timer = None
+        if self.pd_hold_timer is not None:
+            self.pd_hold_timer.stop()
+            self.pd_hold_timer.deleteLater()   # a child of the window: one per hold
+            self.pd_hold_timer = None
 
     def _release_held_start(self, token: int, path: Path):
         """The wait is over — start the music, unless something else has taken
         the player since (a stop, the next title, another deck)."""
-        if not self._player or token != self._playback.token:
+        if not self.player or token != self._playback.token:
             return
         if not self._is_player_running():
-            self._player.play()      # …⏯ during the wait already started it
+            self.player.play()      # …⏯ during the wait already started it
         self._fade_timer.start()
         # No `_maybe_announce_start` here: the dance has been called ALREADY —
         # at the head of the wait (or by the pause before it, or by the hall).
         # Naming it a second time over the first bars is the call arriving after
         # the music it was counted from.
-        self._now_playing.setText(f"▶  {path.stem[:80]}")
+        self.now_playing.setText(f"▶  {path.stem[:80]}")
         self._set_countdown("")
         QTimer.singleShot(2000, self, lambda: self._check_playback(token, path))
 
@@ -220,13 +253,13 @@ class PdStopMixin(MainWindowHost):
         cache or the DB (filled by 🐂 Analyze PD highlights) if we can, else
         run the detection in the background and arm once the result lands
         (the song keeps playing meanwhile)."""
-        if str(path) in self._pd_highlights:
+        if str(path) in self.pd_highlights:
             self._arm_pd_stop(path)
             return
-        if self._library.cache:
-            stored = self._library.cache.get_pd_highlights(path)
+        if self.library.cache:
+            stored = self.library.cache.get_pd_highlights(path)
             if stored is not None:
-                self._pd_highlights[str(path)] = list(stored)
+                self.pd_highlights[str(path)] = list(stored)
                 self._arm_pd_stop(path)
                 return
         # Nothing known yet: arm the standard phrase positions now so the track
@@ -252,21 +285,36 @@ class PdStopMixin(MainWindowHost):
     def _arm_pd_stop(self, path: Path):
         """Set the stop position from the highlights and the chosen highlight
         number — `pd_stop_at` has the policy."""
-        if self._play_panel.pd_editing():
+        if self.play_panel.pd_editing():
             # ✏️ Hand-marking: nothing cuts the title, so a later crash can be
             # reached, heard and marked — otherwise the mark just set becomes
             # the stop and the song ends the moment it's made.
-            self._pd_stop_at = None
+            self.pd_stop_at = None
         elif not self._pd_highlight()[0]:
-            self._pd_stop_at = None
+            self.pd_stop_at = None
         else:
-            self._pd_stop_at = pd_stop_at(
-                self._pd_highlights.get(str(path)) or [],
+            self.pd_stop_at = pd_stop_at(
+                self.pd_highlights.get(str(path)) or [],
                 self._pd_highlight()[1],
-                manual=bool(self._library.cache and self._library.cache.is_pd_manual(path)),
+                manual=bool(self.library.cache and self.library.cache.is_pd_manual(path)),
                 duration=self._track_duration(path),
                 takt=self._track_takt(path),
                 name=path.name)
+            player = self.player
+            if (self.pd_stop_at is not None and player is not None
+                    and str(path) == str(self._playback.path)
+                    and not self._pd_verify_stop
+                    and self.pd_stop_at <= player.position() / 1000.0 + PD_STOP_AHEAD):
+                # A mark tapped live (with a later highlight chosen), or a
+                # re-arm mid-song, can land where the music already is — the
+                # next tick would hard-cut the title. It plays on instead.
+                # ✔ Done editing is exempt: that stop pauses, it never cuts.
+                log.info("🎯 Highlight stop already passed — the title plays on\n"
+                         "file: %s\n"
+                         "stop: %.1fs\n"
+                         "playhead: %.1fs", path.name, self.pd_stop_at,
+                         player.position() / 1000.0)
+                self.pd_stop_at = None
         self._sync_big_player_limit()
 
     def _track_duration(self, path: Path) -> float:
@@ -276,7 +324,7 @@ class PdStopMixin(MainWindowHost):
         Holds, not "is the playing title": while a title is being loaded,
         `_playback.path` names it already but the player still has the one
         before, and its duration is that one's."""
-        player = self._player
+        player = self.player
         ms = player.duration() if player is not None else 0
         if (player is not None and ms > 0 and str(path) == str(self._playback.path)
                 and player.source() == QUrl.fromLocalFile(str(path))):
@@ -292,13 +340,13 @@ class PdStopMixin(MainWindowHost):
 
     @staticmethod
     def _merge_pd_mark(marks: list[float], pos: float) -> list[float]:
-        """The mark list after setting one at `pos`: a mark within _PD_MARK_SNAP
+        """The mark list after setting one at `pos`: a mark within PD_MARK_SNAP
         seconds MOVES there (correcting an early/late tap instead of stacking a
         second mark on the same crash), a fourth mark replaces the nearest one,
         and the result stays sorted. Same rule as the iOS ruler."""
         out = list(marks)
         near = next((i for i, t in enumerate(out)
-                     if abs(t - pos) <= _PD_MARK_SNAP), None)
+                     if abs(t - pos) <= PD_MARK_SNAP), None)
         if near is not None:
             out[near] = pos
         elif len(out) < 3:
@@ -312,16 +360,16 @@ class PdStopMixin(MainWindowHost):
         so 🐂 auto-detection never overwrites it). The first manual mark on a
         track replaces any auto guess; further marks add the 2nd / 3rd."""
         path = self._playback.path
-        if (self._playback.dance != "PD" or path is None or not self._library.cache
-                or self._player is None):
+        if (self._playback.dance != Dance.PD or path is None or not self.library.cache
+                or self.player is None):
             self.statusBar().showMessage(
                 "🎯 Play a Paso Doble first, then click when a highlight hits.", 4000)
             return
-        pos = self._player.position() / 1000.0
+        pos = self.player.position() / 1000.0
         if pos <= 0:
             return
-        if self._library.cache.is_pd_manual(path):
-            base = [t for t in (self._pd_highlights.get(str(path)) or [])
+        if self.library.cache.is_pd_manual(path):
+            base = [t for t in (self.pd_highlights.get(str(path)) or [])
                     if t is not None]
         else:
             base = []   # first manual mark wipes the auto guess
@@ -332,7 +380,7 @@ class PdStopMixin(MainWindowHost):
                  "file: %s\n"
                  "highlights: %s", path.name,
                  ", ".join(f"{t:.1f}s" for t in marks))
-        if self._play_panel.pd_editing():
+        if self.play_panel.pd_editing():
             self.statusBar().showMessage(
                 i18n.t("🎯 Highlight at %s — %d mark(s). ✔ Done editing arms the stop.")
                 % (mmss, len(marks)), 4000)
@@ -344,14 +392,14 @@ class PdStopMixin(MainWindowHost):
     def _store_pd_marks(self, path: Path, marks: list[float]):
         """Persist a hand-edited mark list, re-arm the stop and refresh the
         chips. An empty list means 'forget it' — auto-detection takes over."""
-        cache = self._library.cache
+        cache = self.library.cache
         if cache is None:
             return      # both callers check the cache first
         if marks:
-            self._pd_highlights[str(path)] = marks
+            self.pd_highlights[str(path)] = marks
             cache.put_pd_highlights(path, marks, manual=True)
         else:
-            self._pd_highlights.pop(str(path), None)
+            self.pd_highlights.pop(str(path), None)
             cache.clear_pd_highlights(path)
         cache.save()
         self._arm_pd_stop(path)
@@ -361,9 +409,9 @@ class PdStopMixin(MainWindowHost):
         """✕ on a mark chip. Dropping the last one reverts the track to 🐂
         auto-detection rather than leaving it with no highlights at all."""
         path = self._playback.path
-        if path is None or not self._library.cache:
+        if path is None or not self.library.cache:
             return
-        marks = [t for t in (self._pd_highlights.get(str(path)) or [])
+        marks = [t for t in (self.pd_highlights.get(str(path)) or [])
                  if t is not None and abs(t - secs) >= 0.05]
         self._store_pd_marks(path, marks)
         if not marks:
@@ -374,9 +422,9 @@ class PdStopMixin(MainWindowHost):
         """−/+ beside a mark chip: move that one mark by `delta` (±0.1 s) —
         a fine correction of a tap, never below a tenth from the start."""
         path = self._playback.path
-        if path is None or not self._library.cache:
+        if path is None or not self.library.cache:
             return
-        marks = [t for t in (self._pd_highlights.get(str(path)) or [])
+        marks = [t for t in (self.pd_highlights.get(str(path)) or [])
                  if t is not None]
         i = next((i for i, t in enumerate(marks) if abs(t - secs) < 0.05), None)
         if i is None:
@@ -393,22 +441,22 @@ class PdStopMixin(MainWindowHost):
         if path is None:
             return []
         key = str(path)
-        if key not in self._pd_highlights and self._library.cache:
-            stored = self._library.cache.get_pd_highlights(Path(path))
+        if key not in self.pd_highlights and self.library.cache:
+            stored = self.library.cache.get_pd_highlights(Path(path))
             if stored is not None:
-                self._pd_highlights[key] = list(stored)
-        return [t for t in (self._pd_highlights.get(key) or []) if t is not None]
+                self.pd_highlights[key] = list(stored)
+        return [t for t in (self.pd_highlights.get(key) or []) if t is not None]
 
     def _unarmed_pd_marks(self) -> list[float]:
         """What the bar shows for a title the 🐂 stop doesn't end: a Paso
         Doble played in full keeps its highlights in view, anything else none."""
-        if self._playback.dance != "PD":
+        if self._playback.dance != Dance.PD:
             return []
         return self._known_pd_marks(self._playback.path)
 
     def _refresh_pd_chips(self):
         """Push the current track's marks onto the panel's chip row."""
-        self._play_panel.set_pd_marks(self._known_pd_marks(self._playback.path))
+        self.play_panel.set_pd_marks(self._known_pd_marks(self._playback.path))
 
     def _on_pd_edit_toggled(self, on: bool):
         """✏️ Edit highlights on/off. On: the stop is suspended (see
@@ -417,12 +465,12 @@ class PdStopMixin(MainWindowHost):
         advancing, so the mark can be checked by ear."""
         self._pd_verify_stop = not on
         self._refresh_pd_chips()
-        if on and self._player:
+        if on and self.player:
             # Hold the music the moment editing starts: the stop is suspended,
             # so otherwise the title would just run on through the hall while
             # the marks are being sorted out. ⏯ / the scrubber resume it.
-            self._player.pause()
-        if self._playback.path is not None and self._playback.dance == "PD":
+            self.player.pause()
+        if self._playback.path is not None and self._playback.dance == Dance.PD:
             self._arm_pd_stop(self._playback.path)
         else:
             self._sync_big_player_limit()
@@ -436,36 +484,34 @@ class PdStopMixin(MainWindowHost):
         """✖ Forget the current track's highlights (manual or auto) and let
         auto-detection take over again on the next play."""
         path = self._playback.path
-        if path is None or not self._library.cache:
+        if path is None or not self.library.cache:
             return
-        if QMessageBox.question(
-                self, i18n.t("Clear highlights"),
+        if not ask.confirm(self, i18n.t("Clear highlights"),
                 i18n.t("Forget the highlights of this title?\n\n"
-                       "Manual marks are lost; 🐂 auto-detection runs again."),
-        ) != QMessageBox.StandardButton.Yes:
+                       "Manual marks are lost; 🐂 auto-detection runs again.")):
             return
-        self._library.cache.clear_pd_highlights(path)
-        self._library.cache.save()
-        self._pd_highlights.pop(str(path), None)
-        self._pd_stop_at = None
+        self.library.cache.clear_pd_highlights(path)
+        self.library.cache.save()
+        self.pd_highlights.pop(str(path), None)
+        self.pd_stop_at = None
         self._refresh_pd_chips()
         self.statusBar().showMessage(
             "🎯 Highlights cleared — 🐂 auto-detection will run again.", 4000)
-        if self._playback.dance == "PD" and self._pd_highlight()[0]:
+        if self._playback.dance == Dance.PD and self._pd_highlight()[0]:
             self._ensure_pd_highlights(path)
         self._sync_big_player_limit()
 
     def _hand_marked(self, path_str: str) -> bool:
         """A 🎯 mark set while the detection ran: it wins, as in the database."""
-        return bool(self._library.cache and self._library.cache.is_pd_manual(Path(path_str)))
+        return bool(self.library.cache and self.library.cache.is_pd_manual(Path(path_str)))
 
     def _on_pd_highlights(self, path_str: str, times: list):
         if self._hand_marked(path_str):
             return
-        self._pd_highlights[path_str] = list(times)
-        if self._library.cache:   # persist, so the next session arms instantly
-            self._library.cache.put_pd_highlights(Path(path_str), times)
-            self._library.cache.save()
+        self.pd_highlights[path_str] = list(times)
+        if self.library.cache:   # persist, so the next session arms instantly
+            self.library.cache.put_pd_highlights(Path(path_str), times)
+            self.library.cache.save()
         log.info("🐂 Paso Doble highlights detected\n"
                  "file: %s\n"
                  "highlights: %s", Path(path_str).name,
@@ -474,10 +520,10 @@ class PdStopMixin(MainWindowHost):
         # Arm only if that very track is still the one playing.
         if (self._playback.path is not None
                 and str(self._playback.path) == path_str
-                and self._playback.dance == "PD"):
+                and self._playback.dance == Dance.PD):
             self._arm_pd_stop(self._playback.path)
 
     def _on_pd_error(self, path_str: str, _msg: str):
         # Remember the failure so we don't re-analyze on every play.
         if not self._hand_marked(path_str):
-            self._pd_highlights[path_str] = []
+            self.pd_highlights[path_str] = []

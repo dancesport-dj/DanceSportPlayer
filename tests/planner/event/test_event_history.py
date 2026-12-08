@@ -17,17 +17,18 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from dancesport_planner import MusicEntry, MusicLibrary
 from planner.event import event_plan
 from planner.event.competition import competition_matches_file, parse_competition_schedule
+from planner.models import MusicEntry
+from planner.music.library import MusicLibrary
 
-_STD = ("LW", "TG", "WW", "SF", "QS")
-_BPM = {"LW": 29, "TG": 32, "WW": 59, "SF": 29, "QS": 50,
+STD = ("LW", "TG", "WW", "SF", "QS")
+BPM = {"LW": 29, "TG": 32, "WW": 59, "SF": 29, "QS": 50,
         "CC": 31, "RB": 25}
 
 
 def _path(title: str, dance: str) -> str:
-    return rf"C:\music\standardcd\{title} ({dance} {_BPM[dance]}).mp3"
+    return rf"C:\music\standardcd\{title} ({dance} {BPM[dance]}).mp3"
 
 
 class EventSeriesTest(unittest.TestCase):
@@ -44,8 +45,8 @@ class EventSeriesTest(unittest.TestCase):
 
     def test_a_dated_folder_keeps_its_event_words(self):
         self.assertEqual(
-            event_plan.event_series("07.12.2024 Weihnachtsparty Willich"),
-            "weihnachtsparty willich")
+            event_plan.event_series("07.12.2030 Christmas Party Lakeside"),
+            "christmas party lakeside")
 
     def same_series(self, *folders):
         series = {event_plan.event_series(f) for f in folders}
@@ -57,16 +58,16 @@ class EventSeriesTest(unittest.TestCase):
                          "dancecomp")
 
     def test_etds_wherever_it_is_held(self):  # overconfidence:short-test-ok - asserts in the helper
-        self.same_series("ETDS Mohnheim 2025", "ETDS Seesen 2023")
+        self.same_series("ETDS Lakeside 2025", "ETDS Riverside 2023")
 
     def test_every_ball_is_one_event(self):  # overconfidence:short-test-ok - asserts in the helper
-        self.same_series("Ball 2024 BostonClub", "Ball Boston-Club 02.12.2023",
-                         "Ball Recklinghausen 2025", "30.11.2013 Galaball")
+        self.same_series("Ball 2024 HarbourClub", "Ball Harbour-Club 02.12.2023",
+                         "Ball Hilltop 2025", "30.11.2013 Galaball")
 
     def test_every_ranking_tournament_is_one_event(self):  # overconfidence:short-test-ok - asserts in the helper
         self.same_series("09.10.2021 Ranglisten BC", "Rangliste BC 29.2.17",
                          "BC Rangliste 17.2.19",
-                         "20.02.2016 (u. 21.) Ranglisten STD BostonClub",
+                         "20.02.2016 (u. 21.) Ranglisten STD HarbourClub",
                          "22.02.2015 Rangliste Sen1S STD")
 
     def test_other_dc_folders_stay_what_they_were(self):
@@ -77,14 +78,14 @@ class EventSeriesTest(unittest.TestCase):
     def test_a_merged_event_is_listed_once_by_its_own_name(self):
         root = Path(tempfile.mkdtemp(prefix="dp_series_"))
         self.addCleanup(shutil.rmtree, root, True)
-        for name in ("Ball 2024 BostonClub", "Ball Recklinghausen 2025",
-                     "ETDS Seesen 2023", "ETDS Mohnheim 2025", "dC2013", "DanceComp 2026"):
+        for name in ("Ball 2024 HarbourClub", "Ball Hilltop 2025",
+                     "ETDS Riverside 2023", "ETDS Lakeside 2025", "dC2013", "DanceComp 2026"):
             (root / name).mkdir()
         self.assertEqual(event_plan.event_series_list(root),
                          [("ball", "Ball", 2), ("dancecomp", "DanceComp", 2),
                           ("etds", "ETDS", 2)])
         self.assertEqual([d.name for d in event_plan.past_editions("etds", root=root)],
-                         ["ETDS Mohnheim 2025", "ETDS Seesen 2023"])
+                         ["ETDS Lakeside 2025", "ETDS Riverside 2023"])
         self.assertEqual(event_plan.event_series("Ranglisten BC"),
                          event_plan.event_series("BC Rangliste 17.2.19"))
 
@@ -98,7 +99,7 @@ class EventHistoryTest(unittest.TestCase):
 
     def entry(self, title, dance):
         e = MusicEntry(path=Path(_path(title, dance)), title=title,
-                       dance=dance, bpm=_BPM[dance])
+                       dance=dance, bpm=BPM[dance])
         self.lib.entries.append(e)
         return e
 
@@ -112,8 +113,8 @@ class EventHistoryTest(unittest.TestCase):
     def hgr_2025(self):
         """2-1 as the DJ played it: both preliminary heats of a dance back to
         back, then the final — and one spare Quickstep at the very end."""
-        vr = [self.entry(f"VR{h} {d}", d) for d in _STD for h in (1, 2)]
-        er = [self.entry(f"ER {d}", d) for d in _STD]
+        vr = [self.entry(f"VR{h} {d}", d) for d in STD for h in (1, 2)]
+        er = [self.entry(f"ER {d}", d) for d in STD]
         spare = self.entry("Spare QS", "QS")
         self.write("DanceConvention 2025/HGR_S_STD.m3u", vr + er + [spare])
         return vr, er, spare
@@ -233,6 +234,71 @@ class EventHistoryTest(unittest.TestCase):
             self.lib, spec, [self.root / "DanceConvention 2025"])
         dances = {d for rnd in rounds for d in rnd}
         self.assertEqual(dances, {"LW", "TG", "CC", "RB"})
+
+
+class TaggedRoundHistoryTest(unittest.TestCase):
+    """Lists named by their round (HGR_S_STD_VR, …_ZR, …_ER) are aligned per
+    edition from the final upward: the highest stage an edition has is the
+    final, the next the round before it."""
+
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp(prefix="dp_event_tagged_"))
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.lib = MusicLibrary()
+
+    def write_round(self, edition, stage, dance="LW"):
+        """The edition's list of one round, holding one title named after both."""
+        title = f"{edition[-4:]} {stage} {dance}"
+        e = MusicEntry(path=Path(_path(title, dance)), title=title,
+                       dance=dance, bpm=BPM[dance])
+        self.lib.entries.append(e)
+        p = self.root / edition / f"HGR_S_STD_{stage}.m3u"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(f"#EXTM3U\n{e.path}\n", encoding="utf-8")
+
+    def history(self, schedule, *editions):
+        spec, = parse_competition_schedule(f"HGR S STD {schedule}")
+        rounds = event_plan.event_round_history(
+            self.lib, spec, [self.root / name for name in editions])
+        return [[e.title for e, _src in rnd.get("LW", [])] for rnd in rounds]
+
+    # ===== Acceptance criteria =====
+
+    def test_tagged_lists_are_aligned_from_the_final_upward(self):
+        for stage in ("VR", "ZR", "ER"):
+            self.write_round("DanceConvention 2025", stage)
+        self.assertEqual(self.history("3-2-1", "DanceConvention 2025"),
+                         [["2025 VR LW"], ["2025 ZR LW"], ["2025 ER LW"]])
+
+    def test_an_edition_with_fewer_stages_leaves_the_first_rounds_empty(self):
+        for stage in ("VR", "ER"):
+            self.write_round("DanceConvention 2025", stage)
+        self.assertEqual(self.history("3-2-1", "DanceConvention 2025"),
+                         [[], ["2025 VR LW"], ["2025 ER LW"]])
+
+    # ===== Core behavior =====
+
+    def test_each_edition_is_aligned_on_its_own(self):
+        for stage in ("VR", "ZR", "ER"):
+            self.write_round("DanceConvention 2025", stage)
+        for stage in ("VR", "ER"):
+            self.write_round("DanceConvention 2024", stage)
+        self.assertEqual(
+            self.history("3-2-1", "DanceConvention 2025", "DanceConvention 2024"),
+            [["2025 VR LW"], ["2025 ZR LW", "2024 VR LW"], ["2025 ER LW", "2024 ER LW"]])
+
+    def test_history_deeper_than_the_schedule_joins_the_first_round(self):
+        for stage in ("VR", "ZR", "ER"):
+            self.write_round("DanceConvention 2025", stage)
+        self.assertEqual(self.history("2-1", "DanceConvention 2025"),
+                         [["2025 ZR LW", "2025 VR LW"], ["2025 ER LW"]])
+
+    def test_a_tagged_title_of_a_dance_outside_the_programme_is_left_out(self):
+        self.write_round("DanceConvention 2025", "ER", dance="CC")
+        spec, = parse_competition_schedule("HGR S STD 2-1")
+        rounds = event_plan.event_round_history(
+            self.lib, spec, [self.root / "DanceConvention 2025"])
+        self.assertEqual(rounds, [{}, {}])
 
 
 class UnreadableListTest(unittest.TestCase):

@@ -31,6 +31,7 @@ differ in as "< keep >", like the form. The frames the form shows, and the one
 Custom is mapped to, are read-only there; the rest is edited there and written
 along, into each file on its own terms.
 """
+import logging
 import re
 from dataclasses import replace
 from pathlib import Path
@@ -59,6 +60,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from gui.dialogs.custom_source_dialog import frame_label
 from planner import i18n
 from planner.models import GENRE_TO_DANCE, OTHER_GENRE_LABELS
 from planner.music import id3_frames
@@ -67,21 +69,23 @@ from planner.music.paths import is_probeable
 from planner.music.tag_edits import genre_label
 from shared.plain_text import plain_label, plain_tip
 
+log = logging.getLogger("dancesport.gui.tag_edit")
+
 CLASSES = ("D", "C", "B", "A", "S")
-_KEEP = -1          # the stars combo's "keep each track's own"
+KEEP = -1          # the stars combo's "keep each track's own"
 # The title arrow's "< filename >" in form_changes: each track's own file name,
 # put in per file by with_filename_title.
 FILENAME_TITLE = "\0filename"
-_MAX_SUGGESTIONS = 12
-_CHIP_COLUMNS = 4
-_RAW_FRAME, _RAW_DESC, _RAW_VALUE = range(3)
-_KEY_ROLE = Qt.ItemDataRole.UserRole
-_FIXED_ROLE = Qt.ItemDataRole.UserRole + 1   # shown as text to copy, not changed
-_FRAME_ROLE = Qt.ItemDataRole.UserRole + 2   # the frame id of a row
-_EDITABLE_ROLE = Qt.ItemDataRole.UserRole + 3   # a text the frame can hold
-_WITH_DESC = ("TXXX", "COMM")    # added frames told apart by a description
+MAX_SUGGESTIONS = 12
+CHIP_COLUMNS = 4
+RAW_FRAME, RAW_DESC, RAW_VALUE = range(3)
+KEY_ROLE = Qt.ItemDataRole.UserRole
+FIXED_ROLE = Qt.ItemDataRole.UserRole + 1   # shown as text to copy, not changed
+FRAME_ROLE = Qt.ItemDataRole.UserRole + 2   # the frame id of a row
+EDITABLE_ROLE = Qt.ItemDataRole.UserRole + 3   # a text the frame can hold
+WITH_DESC = ("TXXX", "COMM")    # added frames told apart by a description
 # The MP3 form's rows as Mp3tag lays them out; several fields share a row.
-_FORM_ROWS = (
+FORM_ROWS = (
     (("title", "Title:"),),
     (("artist", "Artist:"),),
     (("album", "Album:"),),
@@ -92,7 +96,7 @@ _FORM_ROWS = (
     (("disc", "Disc number:"), ("replaygain", "Replay Gain:")),
 )
 # The database box's rows, laid out like the form: (tag_edits field, label).
-_DB_ROWS = (
+DB_ROWS = (
     (("title", "Title:"),),
     (("tag_artist", "Artist:"),),
     (("tag_album", "Album:"),),
@@ -100,10 +104,10 @@ _DB_ROWS = (
     (("tag_comment", "Comment:"),),
 )
 # A double-clicked column's form field → the database box's field.
-_DB_FIELD_OF = {"artist": "tag_artist", "album": "tag_album", "comment": "tag_comment"}
-_FORM_COLUMNS = 6           # label + field, three times
-_MAX_FORM_VALUES = 25       # a differing field's dropdown offers this many
-_COVER = 150
+DB_FIELD_OF = {"artist": "tag_artist", "album": "tag_album", "comment": "tag_comment"}
+FORM_COLUMNS = 6           # label + field, three times
+MAX_FORM_VALUES = 25       # a differing field's dropdown offers this many
+COVER = 150
 
 
 def parse_markers(text: str) -> list[str]:
@@ -117,7 +121,7 @@ def parse_markers(text: str) -> list[str]:
     return out
 
 
-def marker_suggestions(entries, limit: int = _MAX_SUGGESTIONS) -> list[str]:
+def marker_suggestions(entries, limit: int = MAX_SUGGESTIONS) -> list[str]:
     """The markers the library uses most, most-used first. One-off notes (a
     store's song id, a pasted album credit) are not offered."""
     counts: dict[str, int] = {}
@@ -142,16 +146,11 @@ def _tristate(values) -> Qt.CheckState:
     return Qt.CheckState.PartiallyChecked
 
 
-def _frame_label(frame_id: str) -> str:
-    name = id3_frames.FRAME_NAMES.get(frame_id)
-    return f"{i18n.t(name)} ({frame_id})" if name else frame_id
-
-
 def _source_label(source) -> str:
     """'Custom text (TXXX) "ultramixer_last_played"' — a mapping as the
     Extended tab shows the frame."""
     frame_id, desc = source
-    return f'{_frame_label(frame_id)} "{desc}"' if desc else _frame_label(frame_id)
+    return f'{frame_label(frame_id)} "{desc}"' if desc else frame_label(frame_id)
 
 
 class _CopyOnlyDelegate(QStyledItemDelegate):
@@ -160,12 +159,12 @@ class _CopyOnlyDelegate(QStyledItemDelegate):
 
     def createEditor(self, parent, option, index):
         editor = super().createEditor(parent, option, index)
-        if index.data(_FIXED_ROLE) and isinstance(editor, QLineEdit):
+        if index.data(FIXED_ROLE) and isinstance(editor, QLineEdit):
             editor.setReadOnly(True)
         return editor
 
     def setModelData(self, editor, model, index):
-        if not index.data(_FIXED_ROLE):
+        if not index.data(FIXED_ROLE):
             super().setModelData(editor, model, index)
 
 
@@ -183,102 +182,105 @@ class TagEditDialog(QDialog):
     def __init__(self, entries, suggestions=(), parent=None, custom_source=None,
                  map_custom=None, focus=None):
         super().__init__(parent)
-        self._entries = list(entries)
-        self._custom_source = custom_source
-        self._map_custom = map_custom
+        self.entries = list(entries)
+        self.custom_source = custom_source
+        self.map_custom = map_custom
+        self.custom_mapped_to = None   # 🏷 Fill Custom's frame, mapped on Save
         self.reset_requested = False
-        n = len(self._entries)
+        n = len(self.entries)
         self.setWindowTitle(i18n.t("🏷  Tags") if n == 1
                             else i18n.t("🏷  Tags of %d tracks") % n)
         outer = QVBoxLayout(self)
-        self._tabs = QTabWidget()
-        outer.addWidget(self._tabs)
+        self.tabs = QTabWidget()
+        outer.addWidget(self.tabs)
         page = QWidget()
         lyt = QVBoxLayout(page)
-        self._tabs.addTab(page, i18n.t("Tags"))
+        self.tabs.addTab(page, i18n.t("Tags"))
 
-        head = plain_label(self._entries[0].title or "" if n == 1
+        head = plain_label(self.entries[0].title or "" if n == 1
                       else i18n.t("%d tracks — a field they differ in is kept "
                                   "per track until you change it.") % n)
         head.setWordWrap(True)
         lyt.addWidget(head)
-        self._db: dict[str, QComboBox] = {}
-        self._db_start: dict[str, str] = {}
-        if any(_mp3_on_disk(e) for e in self._entries):
+        self.db: dict[str, QComboBox] = {}
+        self.db_start: dict[str, str] = {}
+        self.tags_read, self.tags_reason = self._read_mp3_tags()
+        if any(_mp3_on_disk(e) for e in self.entries):
             self._build_file_box(lyt)
         else:
             self._build_db_box(lyt)
 
-        self._app_box = QGroupBox(i18n.t("In the app"))
-        lyt.addWidget(self._app_box)
-        form = QFormLayout(self._app_box)
+        self.app_box = QGroupBox(i18n.t("In the app"))
+        lyt.addWidget(self.app_box)
+        form = QFormLayout(self.app_box)
 
         # ★ Stars
-        self._stars = QComboBox()
-        ratings = {int(e.rating or 0) for e in self._entries}
+        self.stars = QComboBox()
+        ratings = {int(e.rating or 0) for e in self.entries}
         if len(ratings) > 1:
-            self._stars.addItem(i18n.t("keep (differs per track)"), _KEEP)
-        self._stars.addItem(i18n.t("no stars"), 0)
+            self.stars.addItem(i18n.t("keep (differs per track)"), KEEP)
+        self.stars.addItem(i18n.t("no stars"), 0)
         for s in range(1, 6):
-            self._stars.addItem("★" * s, s)
-        self._stars.setCurrentIndex(
-            self._stars.findData(ratings.pop() if len(ratings) == 1 else _KEEP))
-        self._stars_start = self._stars.currentData()
-        form.addRow(i18n.t("Stars:"), self._stars)
+            self.stars.addItem("★" * s, s)
+        self.stars.setCurrentIndex(
+            self.stars.findData(ratings.pop() if len(ratings) == 1 else KEEP))
+        self.stars_start = self.stars.currentData()
+        form.addRow(i18n.t("Stars:"), self.stars)
 
         # Classes
         cls_row = QWidget()
         cls_lyt = QHBoxLayout(cls_row)
         cls_lyt.setContentsMargins(0, 0, 0, 0)
         self._cls: dict[str, QCheckBox] = {}
-        self._cls_start: dict[str, Qt.CheckState] = {}
+        self.cls_start: dict[str, Qt.CheckState] = {}
         for c in CLASSES:
             box = QCheckBox(c)
-            state = _tristate(c in (e.classes_ok or ()) for e in self._entries)
+            state = _tristate(c in (e.classes_ok or ()) for e in self.entries)
             box.setTristate(state == Qt.CheckState.PartiallyChecked)
             box.setCheckState(state)
             self._cls[c] = box
-            self._cls_start[c] = state
+            self.cls_start[c] = state
             cls_lyt.addWidget(box)
         cls_lyt.addStretch(1)
-        self._cls_row = cls_row
+        self.cls_row = cls_row
         form.addRow(i18n.t("Classes:"), cls_row)
         hint = QLabel(i18n.t("None ticked = suits every class."))
         hint.setStyleSheet("color: #777;")
         form.addRow("", hint)
 
         # Instrumental
-        self._instr = QCheckBox(i18n.t("Instrumental (no vocals)"))
-        state = _tristate(bool(e.is_instrumental) for e in self._entries)
-        self._instr.setTristate(state == Qt.CheckState.PartiallyChecked)
-        self._instr.setCheckState(state)
-        self._instr_start = state
-        form.addRow("", self._instr)
+        self.instr = QCheckBox(i18n.t("Instrumental (no vocals)"))
+        state = _tristate(bool(e.is_instrumental) for e in self.entries)
+        self.instr.setTristate(state == Qt.CheckState.PartiallyChecked)
+        self.instr.setCheckState(state)
+        self.instr_start = state
+        form.addRow("", self.instr)
 
         self._add_marker_rows(form, suggestions, n)
 
         # Custom — free text, or what the mapped frame says
-        values = {e.custom or "" for e in self._entries}
-        self._custom = QLineEdit(values.pop() if len(values) == 1 else "")
+        values = {e.custom or "" for e in self.entries}
+        self.custom_differs = len(values) > 1
+        self.custom = QLineEdit(values.pop() if len(values) == 1 else "")
         if values:
-            self._custom.setPlaceholderText(
+            self.custom.setPlaceholderText(
                 i18n.t("differs per track — typing here replaces them all"))
-        self._custom_start = self._custom.text()
+        self.custom_start = self.custom.text()
         self._custom_tip()
-        form.addRow(i18n.t("Custom:"), self._custom)
+        form.addRow(i18n.t("Custom:"), self.custom)
         self._add_write_app_row(form)
         lyt.addStretch(1)
         self._build_raw_tab()
 
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
-        self._reset_btn = buttons.addButton(
+        self.reset_btn = buttons.addButton(
             i18n.t("↺  Back to the file's tags"), QDialogButtonBox.ButtonRole.ResetRole)
-        self._reset_btn.setToolTip(i18n.t(
+        self.reset_btn.setToolTip(i18n.t(
             "Forget every change made here in the app — stars, classes,\n"
             "instrumental, markers and Custom read from the MP3 again."))
-        self._reset_btn.setEnabled(any(e.tag_edits for e in self._entries))
-        self._reset_btn.clicked.connect(self._on_reset)
+        self.reset_btn.setEnabled(any(e.tag_edits for e in self.entries))
+        self.reset_btn.clicked.connect(self._on_reset)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         outer.addWidget(buttons)
@@ -288,17 +290,17 @@ class TagEditDialog(QDialog):
         """The field of the column double-clicked in the list: framed in the
         highlight colour, so it is clear which one, and given the focus with
         its text selected — unless it is greyed out (no MP3 to write into)."""
-        self._focused = self._form.get(field) or self._db.get(
-            _DB_FIELD_OF.get(field, field or "")) or {
-            "stars": self._stars, "classes": self._cls_row,
-            "markers": self._markers, "custom": self._custom}.get(field)
-        w = self._focused
+        self.focused = self.form.get(field) or self.db.get(
+            DB_FIELD_OF.get(field, field or "")) or {
+            "stars": self.stars, "classes": self.cls_row,
+            "markers": self.markers, "custom": self.custom}.get(field)
+        w = self.focused
         if w is None:
             return
         w.setObjectName("tagFocus")
         w.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
         w.setStyleSheet("#tagFocus { border: 2px solid palette(highlight); border-radius: 3px; }")
-        if w is self._cls_row:
+        if w is self.cls_row:
             w = self._cls[CLASSES[0]]
         if not w.isEnabled():
             return
@@ -311,37 +313,38 @@ class TagEditDialog(QDialog):
         """Whether Save also writes the box's fields into the MP3, or keeps
         them in the app — unticked each time, the way the old question
         defaulted to No. Only with an MP3 on disk to write into."""
-        self._write_app = QCheckBox(i18n.t("Also write these into the MP3 file"))
+        self.write_app = QCheckBox(i18n.t("Also write these into the MP3 file"))
         tip = i18n.t(
             "Stars go into the Windows rating; classes, instrumental and markers "
             "into the comment, where other programs see them too. Unticked, "
             "they stay in the app only.")
-        src = self._custom_source
+        src = self.custom_source
         if src is not None and src[0] != V1:
             tip += " " + i18n.t("Custom goes into the tag it is mapped to.")
-        self._write_app.setToolTip(tip)
-        self._write_app.setEnabled(bool(self._mp3s))
-        form.addRow("", self._write_app)
+        self.write_app.setToolTip(tip)
+        self.write_app.setEnabled(bool(self.mp3s))
+        form.addRow("", self.write_app)
 
     def write_app_to_mp3(self) -> bool:
-        return self._write_app.isEnabled() and self._write_app.isChecked()
+        return self.write_app.isEnabled() and self.write_app.isChecked()
 
     def _add_marker_rows(self, form, suggestions, n):
         """The markers field and the library's most-used markers as chips."""
         # Markers
-        marks = {tuple(e.comment_tags or ()) for e in self._entries}
-        self._markers = QLineEdit(", ".join(marks.pop()) if len(marks) == 1 else "")
-        if self._markers.text() == "" and n > 1 and any(e.comment_tags for e in self._entries):
-            self._markers.setPlaceholderText(
+        marks = {tuple(e.comment_tags or ()) for e in self.entries}
+        self.markers_differ = len(marks) > 1
+        self.markers = QLineEdit(", ".join(marks.pop()) if len(marks) == 1 else "")
+        if self.markers.text() == "" and n > 1 and any(e.comment_tags for e in self.entries):
+            self.markers.setPlaceholderText(
                 i18n.t("differs per track — typing here replaces them all"))
         else:
-            self._markers.setPlaceholderText(i18n.t("e.g. classic, vocal_f"))
-        self._markers_start = self._markers.text()
-        form.addRow(i18n.t("Markers:"), self._markers)
+            self.markers.setPlaceholderText(i18n.t("e.g. classic, vocal_f"))
+        self.markers_start = self.markers.text()
+        form.addRow(i18n.t("Markers:"), self.markers)
         # The library's most-used markers as chips, lit while set. A fixed grid,
         # not a flow layout: a dialog sizes itself from its size hint and never
         # asks a wrapping row how tall it gets at the real width.
-        self._chips: dict[str, QPushButton] = {}
+        self.chips: dict[str, QPushButton] = {}
         if suggestions:
             chips = QWidget()
             chips.setStyleSheet(
@@ -357,88 +360,104 @@ class TagEditDialog(QDialog):
                 b.setCheckable(True)
                 b.setCursor(Qt.CursorShape.PointingHandCursor)
                 b.setToolTip(i18n.t("Add this marker, or take it out again"))
-                b.clicked.connect(lambda _=False, m=m: self.toggle_marker(m))
-                grid.addWidget(b, i // _CHIP_COLUMNS, i % _CHIP_COLUMNS)
-                self._chips[m] = b
+                b.clicked.connect(lambda _=False, m=m: self._toggle_marker(m))
+                grid.addWidget(b, i // CHIP_COLUMNS, i % CHIP_COLUMNS)
+                self.chips[m] = b
             form.addRow("", chips)
-            self._markers.textChanged.connect(self._sync_chips)
+            self.markers.textChanged.connect(self._sync_chips)
             self._sync_chips()
 
     # ── The MP3's own fields, like Mp3tag ───────────────────────────────────
+    def _read_mp3_tags(self) -> tuple[dict[str, tuple], str | None]:
+        """{path: id3_frames.read_all} of every selected MP3 on disk, each
+        file read once for the form and the "Extended tags" tab; and which
+        files could not be read and why, or None. A file that can't be read
+        is left out, the others stay editable (Marcel D2, 2026-12-03)."""
+        read, failed = {}, []
+        for e in self.entries:
+            if not _mp3_on_disk(e):
+                continue
+            try:
+                read[str(e.path)] = id3_frames.read_all(e.path)
+            except (OSError, ValueError, MutagenError) as exc:
+                log.warning("🏷 Couldn't read the tags, left out of the editor\n"
+                            "file: %s\n"
+                            "error: %s", e.path, exc)
+                failed.append(f"{Path(e.path).name}: {exc}")
+        if not failed:
+            return read, None
+        return read, i18n.t("Couldn't read the MP3 tags: %s") % "\n".join(failed)
+
     def _build_file_box(self, lyt):
         """Title, artist, … of every selected MP3 on disk: a value they share,
         or "< keep >" where they differ — written into the files on Save."""
-        self._keep = i18n.t("< keep >")
-        self._blank = i18n.t("< blank >")
-        self._filename = i18n.t("< filename >")
-        self._file_box = QGroupBox(i18n.t("In the MP3 file"))
-        lyt.addWidget(self._file_box)
-        row = QHBoxLayout(self._file_box)
+        self.keep = i18n.t("< keep >")
+        self.blank = i18n.t("< blank >")
+        self.filename = i18n.t("< filename >")
+        self.file_box = QGroupBox(i18n.t("In the MP3 file"))
+        lyt.addWidget(self.file_box)
+        row = QHBoxLayout(self.file_box)
         grid = QGridLayout()
         row.addLayout(grid, 1)
-        self._cover = QLabel()
-        self._cover.setFixedSize(_COVER, _COVER)
-        self._cover.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._cover.setStyleSheet("border: 1px solid palette(mid); color: #777;")
-        row.addWidget(self._cover, 0, Qt.AlignmentFlag.AlignTop)
+        self.cover = QLabel()
+        self.cover.setFixedSize(COVER, COVER)
+        self.cover.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.cover.setStyleSheet("border: 1px solid palette(mid); color: #777;")
+        row.addWidget(self.cover, 0, Qt.AlignmentFlag.AlignTop)
 
-        self._mp3s = [e for e in self._entries if _mp3_on_disk(e)]
-        self._form_read: list[dict] = []
-        covers = []
-        reason = None
-        try:
-            for e in self._mp3s:
-                self._form_read.append(id3_frames.read_form(e.path))
-                covers.append(id3_frames.read_cover(e.path))
-        except (OSError, ValueError, MutagenError) as exc:
-            reason = i18n.t("Couldn't read the MP3 tags: %s") % exc
-        if reason:
-            self._mp3s, self._form_read, covers = [], [], []
-            self._file_box.setEnabled(False)
-            self._file_box.setToolTip(plain_tip(reason))
+        self.mp3s = [e for e in self.entries if str(e.path) in self.tags_read]
+        self.form_read: list[dict] = [self.tags_read[str(e.path)][0] for e in self.mp3s]
+        covers = [self.tags_read[str(e.path)][1] for e in self.mp3s]
+        if self.tags_reason and not self.mp3s:
+            self.file_box.setEnabled(False)
+            self.file_box.setToolTip(plain_tip(self.tags_reason))
+        elif self.tags_reason:   # named once, here: the others are edited
+            skipped = plain_label(self.tags_reason)
+            skipped.setWordWrap(True)
+            lyt.addWidget(skipped)
 
-        self._form: dict[str, QComboBox] = {}
-        self._form_start: dict[str, str] = {}
-        for r, fields in enumerate(_FORM_ROWS):
+        self.form: dict[str, QComboBox] = {}
+        self.form_start: dict[str, str] = {}
+        for r, fields in enumerate(FORM_ROWS):
             for i, (field, label) in enumerate(fields):
                 combo = self._form_combo(
-                    [f[field].value if f[field] else "" for f in self._form_read] or [""],
-                    field == "title", self._mp3s)
+                    [f[field].value if f[field] else "" for f in self.form_read] or [""],
+                    field == "title", self.mp3s)
                 last = i == len(fields) - 1
                 grid.addWidget(QLabel(i18n.t(label)), r, 2 * i)
                 grid.addWidget(combo, r, 2 * i + 1, 1,
-                               _FORM_COLUMNS - 2 * i - 1 if last else 1)
-                self._form[field] = combo
-                self._form_start[field] = combo.currentText()
-        for c in range(1, _FORM_COLUMNS, 2):
+                               FORM_COLUMNS - 2 * i - 1 if last else 1)
+                self.form[field] = combo
+                self.form_start[field] = combo.currentText()
+        for c in range(1, FORM_COLUMNS, 2):
             grid.setColumnStretch(c, 1)
 
         if len(set(covers)) > 1:
-            self._cover.setText(i18n.t("Covers differ"))
+            self.cover.setText(i18n.t("Covers differ"))
         elif covers and covers[0] is not None:
             pm = QPixmap()
             if pm.loadFromData(covers[0]):
-                self._cover.setPixmap(pm.scaled(
-                    _COVER - 2, _COVER - 2, Qt.AspectRatioMode.KeepAspectRatio,
+                self.cover.setPixmap(pm.scaled(
+                    COVER - 2, COVER - 2, Qt.AspectRatioMode.KeepAspectRatio,
                     Qt.TransformationMode.SmoothTransformation))
             else:
-                self._cover.setText(i18n.t("Cover can't be shown"))
+                self.cover.setText(i18n.t("Cover can't be shown"))
         else:
-            self._cover.setText(i18n.t("No cover"))
+            self.cover.setText(i18n.t("No cover"))
 
     # ── The app's own title, artist, … (no MP3 to write into) ───────────────
     def _build_db_box(self, lyt):
         """Title, artist, album, year, genre and comment as the app shows
         them, with "< keep >" where the tracks differ — stored in the DB on
         Save and laid over what the files say; no file is written."""
-        self._keep = i18n.t("< keep >")
-        self._blank = i18n.t("< blank >")
-        self._filename = i18n.t("< filename >")
-        self._mp3s, self._form_read, self._form, self._form_start = [], [], {}, {}
-        self._db_box = QGroupBox(i18n.t("In the app's database"))
-        self._db_box.setToolTip(i18n.t("Kept in the app only — the file itself is not changed."))
-        lyt.addWidget(self._db_box)
-        grid = QGridLayout(self._db_box)
+        self.keep = i18n.t("< keep >")
+        self.blank = i18n.t("< blank >")
+        self.filename = i18n.t("< filename >")
+        self.mp3s, self.form_read, self.form, self.form_start = [], [], {}, {}
+        self.db_box = QGroupBox(i18n.t("In the app's database"))
+        self.db_box.setToolTip(i18n.t("Kept in the app only — the file itself is not changed."))
+        lyt.addWidget(self.db_box)
+        grid = QGridLayout(self.db_box)
         shown = {
             "title": lambda e: e.title or "",
             "tag_artist": lambda e: e.tag_artist or "",
@@ -447,22 +466,22 @@ class TagEditDialog(QDialog):
             "genre": lambda e: genre_label(e.dance, e.other_genre),
             "tag_comment": lambda e: e.tag_comment or "",
         }
-        for r, fields in enumerate(_DB_ROWS):
+        for r, fields in enumerate(DB_ROWS):
             for i, (field, label) in enumerate(fields):
-                combo = self._form_combo([shown[field](e) for e in self._entries],
-                                         field == "title", self._entries)
+                combo = self._form_combo([shown[field](e) for e in self.entries],
+                                         field == "title", self.entries)
                 last = i == len(fields) - 1
                 grid.addWidget(QLabel(i18n.t(label)), r, 2 * i)
                 grid.addWidget(combo, r, 2 * i + 1, 1,
-                               _FORM_COLUMNS - 2 * i - 1 if last else 1)
-                self._db[field] = combo
-                self._db_start[field] = combo.currentText()
-        for c in range(1, _FORM_COLUMNS, 2):
+                               FORM_COLUMNS - 2 * i - 1 if last else 1)
+                self.db[field] = combo
+                self.db_start[field] = combo.currentText()
+        for c in range(1, FORM_COLUMNS, 2):
             grid.setColumnStretch(c, 1)
-        year = self._db["year"].lineEdit()
+        year = self.db["year"].lineEdit()
         if year is not None:
             year.setValidator(QRegularExpressionValidator(QRegularExpression(r"\d{0,4}")))
-        genre = self._db["genre"]
+        genre = self.db["genre"]
         for g in [*dict.fromkeys(GENRE_TO_DANCE.values()), *OTHER_GENRE_LABELS.values()]:
             if genre.findText(g) < 0:
                 genre.addItem(g)
@@ -471,15 +490,15 @@ class TagEditDialog(QDialog):
         """{field: value} for every database field changed: "" (0 for the
         year) is an explicit blank, "< filename >" `entry`'s file name."""
         out = {}
-        for field, combo in self._db.items():
+        for field, combo in self.db.items():
             text = combo.currentText()
-            if text in (self._keep, self._db_start[field]):
+            if text in (self.keep, self.db_start[field]):
                 continue
-            value = ("" if text == self._blank
-                     else Path(entry.path).stem if text == self._filename
+            value = ("" if text == self.blank
+                     else Path(entry.path).stem if text == self.filename
                      else text.strip())
             if field == "year":
-                if value and not value.isdigit():
+                if value and not value.isdecimal():   # isdigit() lets "²" through to int()
                     continue
                 out[field] = int(value) if value else 0
             else:
@@ -498,38 +517,38 @@ class TagEditDialog(QDialog):
             QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         combo.setMinimumContentsLength(6)
         distinct = list(dict.fromkeys(values))
-        combo.addItem(self._keep)
-        combo.addItem(self._blank)
+        combo.addItem(self.keep)
+        combo.addItem(self.blank)
         if title:
-            combo.addItem(self._filename)
+            combo.addItem(self.filename)
             if len(entries) == 1:
                 # One track: picking it shows the name it stands for. Across
                 # a selection the placeholder stays, each track gets its own.
                 stem = Path(entries[0].path).stem
                 combo.currentIndexChanged.connect(
                     lambda i: combo.setEditText(stem)
-                    if combo.itemText(i) == self._filename else None)
-        for v in [v for v in distinct if v][:_MAX_FORM_VALUES]:
+                    if combo.itemText(i) == self.filename else None)
+        for v in [v for v in distinct if v][:MAX_FORM_VALUES]:
             combo.addItem(v)
-        combo.setEditText(distinct[0] if len(distinct) == 1 else self._keep)
+        combo.setEditText(distinct[0] if len(distinct) == 1 else self.keep)
         return combo
 
     def form_mp3s(self) -> list:
         """The entries the form is written into: the selection's MP3s on disk."""
-        return list(self._mp3s)
+        return list(self.mp3s)
 
     def form_changes(self) -> dict:
         """{form field: new value} for every field changed — '' removes it from
         the files, FILENAME_TITLE each file's own name; a field left on
         "< keep >" or as it was isn't there."""
-        if not self._mp3s:
+        if not self.mp3s:
             return {}
         out = {}
-        for field, combo in self._form.items():
+        for field, combo in self.form.items():
             text = combo.currentText()
-            if text not in (self._keep, self._form_start[field]):
-                out[field] = ("" if text == self._blank
-                              else FILENAME_TITLE if text == self._filename
+            if text not in (self.keep, self.form_start[field]):
+                out[field] = ("" if text == self.blank
+                              else FILENAME_TITLE if text == self.filename
                               else text)
         return out
 
@@ -537,7 +556,7 @@ class TagEditDialog(QDialog):
     def _build_raw_tab(self):
         page = QWidget()
         lyt = QVBoxLayout(page)
-        idx = self._tabs.addTab(page, i18n.t("Extended tags"))
+        idx = self.tabs.addTab(page, i18n.t("Extended tags"))
         hint = QLabel(i18n.t(
             "Every frame of the MP3, written straight into the file on Save. "
             "The fields of the form on the first tab are changed there."))
@@ -545,114 +564,110 @@ class TagEditDialog(QDialog):
         hint.setStyleSheet("color: #777;")
         lyt.addWidget(hint)
 
-        self._raw = QTableWidget(0, 3)
-        self._raw.setHorizontalHeaderLabels(
+        self.raw = QTableWidget(0, 3)
+        self.raw.setHorizontalHeaderLabels(
             [i18n.t("Frame"), i18n.t("Description"), i18n.t("Value")])
-        self._raw.verticalHeader().hide()
-        self._raw.horizontalHeader().setStretchLastSection(True)
-        self._raw.setColumnWidth(_RAW_FRAME, 170)
-        self._raw.setColumnWidth(_RAW_DESC, 170)
-        self._raw.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
-        self._raw.setMinimumSize(620, 280)
-        self._raw.setItemDelegateForColumn(_RAW_DESC, _CopyOnlyDelegate(self._raw))
-        self._raw.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-        self._raw.customContextMenuRequested.connect(self._raw_context_menu)
-        lyt.addWidget(self._raw)
+        self.raw.verticalHeader().hide()
+        self.raw.horizontalHeader().setStretchLastSection(True)
+        self.raw.setColumnWidth(RAW_FRAME, 170)
+        self.raw.setColumnWidth(RAW_DESC, 170)
+        self.raw.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self.raw.setMinimumSize(620, 280)
+        self.raw.setItemDelegateForColumn(RAW_DESC, _CopyOnlyDelegate(self.raw))
+        self.raw.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.raw.customContextMenuRequested.connect(self._raw_context_menu)
+        lyt.addWidget(self.raw)
 
         row = QHBoxLayout()
-        self._raw_add_btn = QPushButton(i18n.t("➕  Add field"))
-        self._raw_add_btn.clicked.connect(self._raw_add)
-        self._raw_remove_btn = QPushButton(i18n.t("➖  Remove selected"))
-        self._raw_remove_btn.clicked.connect(self._raw_remove)
-        row.addWidget(self._raw_add_btn)
-        row.addWidget(self._raw_remove_btn)
+        self.raw_add_btn = QPushButton(i18n.t("➕  Add field"))
+        self.raw_add_btn.clicked.connect(self._raw_add)
+        self.raw_remove_btn = QPushButton(i18n.t("➖  Remove selected"))
+        self.raw_remove_btn.clicked.connect(self._raw_remove)
+        row.addWidget(self.raw_add_btn)
+        row.addWidget(self.raw_remove_btn)
         row.addStretch(1)
         lyt.addLayout(row)
 
-        self._raw_start: dict[str, str] = {}
-        self._raw_deleted: list[str] = []
-        self._raw_version = 3
-        self._raw_ok = False
-        self._raw_form: dict[str, str] = {}
-        self._raw_custom: str | None = None   # key of the frame Custom is mapped to
+        self.raw_start: dict[str, str] = {}
+        self.raw_deleted: list[str] = []
+        self.raw_version = 3
+        self.raw_ok = False
+        self.raw_form: dict[str, str] = {}
+        self.raw_custom: str | None = None   # key of the frame Custom is mapped to
         # path → ({key: field}, tag version) of every selected MP3 on disk
-        self._raw_files: dict[str, tuple[dict, int]] = {}
+        self.raw_files: dict[str, tuple[dict, int]] = {}
         reason = None
-        mp3s = [Path(e.path) for e in self._entries
-                if Path(e.path).suffix.lower() == ".mp3" and Path(e.path).is_file()]
-        if not mp3s:
-            reason = (i18n.t("Only for an MP3 file on disk") if len(self._entries) == 1
+        if not any(_mp3_on_disk(e) for e in self.entries):
+            reason = (i18n.t("Only for an MP3 file on disk") if len(self.entries) == 1
                       else i18n.t("Only for MP3 files on disk"))
+        elif not self.tags_read:   # not one of them could be read
+            reason = self.tags_reason
         else:
-            try:
-                for path in mp3s:
-                    self._raw_files[str(path)] = (
-                        {f.key: f for f in id3_frames.read_fields(path)},
-                        id3_frames.tag_version(path))
-            except (OSError, ValueError, MutagenError) as exc:
-                reason = i18n.t("Couldn't read the MP3 tags: %s") % exc
+            self.raw_files = {path: ({f.key: f for f in fields}, version)
+                              for path, (_form, _cover, fields, version)
+                              in self.tags_read.items()}
         if reason:
-            self._raw_files = {}
-            self._tabs.setTabEnabled(idx, False)
-            self._tabs.setTabToolTip(idx, reason)
+            self.raw_files = {}
+            self.tabs.setTabEnabled(idx, False)
+            self.tabs.setTabToolTip(idx, reason)
             return
-        self._raw_ok = True
+        self.raw_ok = True
         # A field ➕ adds has to suit every file's tag version.
-        self._raw_version = min(v for _f, v in self._raw_files.values())
+        self.raw_version = min(v for _f, v in self.raw_files.values())
         fields = self._raw_merged()
         # The form's fields: shown here as the form has them, changed there.
-        self._raw_form = {f.key: field for form in self._form_read
+        self.raw_form = {f.key: field for form in self.form_read
                           for field, f in form.items() if f}
-        if self._custom_source:
-            frame_id, desc = self._custom_source
-            self._raw_custom = next(
+        if self.custom_source:
+            frame_id, desc = self.custom_source
+            self.raw_custom = next(
                 (f.key for f in fields if f.frame == frame_id
-                 and (f.frame not in _WITH_DESC or f.desc.lower() == desc.lower())), None)
+                 and (f.frame not in WITH_DESC or f.desc.lower() == desc.lower())), None)
         for f in fields:
             self._raw_fill(f)
-        for key, field in self._raw_form.items():
-            self._form[field].editTextChanged.connect(
+        for key, field in self.raw_form.items():
+            self.form[field].editTextChanged.connect(
                 lambda text, key=key: self._raw_mirror(key, text))
 
     def _raw_merged(self) -> list:
         """One row per frame any of the files has, sorted by key: the value
         they share, or "< keep >" where they differ or some lack the frame."""
-        files = [fields for fields, _v in self._raw_files.values()]
+        files = [fields for fields, _v in self.raw_files.values()]
         out = []
         for key in sorted({k for fields in files for k in fields}):
             have = [fields[key] for fields in files if key in fields]
             shared = len(have) == len(files) and len({f.value for f in have}) == 1
-            out.append(replace(have[0], value=have[0].value if shared else self._keep,
+            out.append(replace(have[0], value=have[0].value if shared else self.keep,
                                editable=all(f.editable for f in have)))
         return out
 
     def _raw_fill(self, f):
-        r = self._raw.rowCount()
-        self._raw.insertRow(r)
+        r = self.raw.rowCount()
+        self.raw.insertRow(r)
         fixed = ~Qt.ItemFlag.ItemIsEditable
-        frame = QTableWidgetItem(_frame_label(f.frame))
-        frame.setData(_KEY_ROLE, f.key)
-        frame.setData(_FRAME_ROLE, f.frame)
+        frame = QTableWidgetItem(frame_label(f.frame))
+        frame.setData(KEY_ROLE, f.key)
+        frame.setData(FRAME_ROLE, f.frame)
         frame.setFlags(frame.flags() & fixed)
         desc = QTableWidgetItem(f.desc)
-        desc.setData(_FIXED_ROLE, True)
+        desc.setData(FIXED_ROLE, True)
         value = QTableWidgetItem(f.value)
-        value.setData(_EDITABLE_ROLE, f.editable)
+        value.setData(EDITABLE_ROLE, f.editable)
         self._raw_lock(value, f.key)
-        self._raw.setItem(r, _RAW_FRAME, frame)
-        self._raw.setItem(r, _RAW_DESC, desc)
-        self._raw.setItem(r, _RAW_VALUE, value)
-        self._raw_start[f.key] = f.value
+        self.raw.setItem(r, RAW_FRAME, frame)
+        self.raw.setItem(r, RAW_DESC, desc)
+        self.raw.setItem(r, RAW_VALUE, value)
+        self.raw_start[f.key] = f.value
 
     def _raw_lock(self, value: QTableWidgetItem, key: str):
         """A value is typed here unless the form or the Custom field owns its
         frame, or the frame holds no text."""
         locked = True
-        if key in self._raw_form:
+        if key in self.raw_form:
             tip = i18n.t("Changed in the form on the first tab")
-        elif key == self._raw_custom:
+        elif key == self.raw_custom:
             tip = i18n.t("Changed in the Custom field on the first tab")
-        elif not value.data(_EDITABLE_ROLE):
+        elif not value.data(EDITABLE_ROLE):
             value.setForeground(Qt.GlobalColor.gray)
             tip = i18n.t("Can only be removed, not edited here")
         else:
@@ -663,40 +678,40 @@ class TagEditDialog(QDialog):
 
     def _raw_item(self, r: int, col: int) -> QTableWidgetItem:
         """A cell of the Extended tab: every row gets all three when it is added."""
-        item = self._raw.item(r, col)
+        item = self.raw.item(r, col)
         if item is None:
             raise LookupError(f"Extended tags row {r} has no cell {col}")
         return item
 
     def _raw_mirror(self, key: str, text: str):
-        if text == self._keep:
-            text = self._raw_start[key]
-        elif text == self._blank:
+        if text == self.keep:
+            text = self.raw_start[key]
+        elif text == self.blank:
             text = ""
-        for r in range(self._raw.rowCount()):
-            if self._raw_item(r, _RAW_FRAME).data(_KEY_ROLE) == key:
-                self._raw_item(r, _RAW_VALUE).setText(text)
+        for r in range(self.raw.rowCount()):
+            if self._raw_item(r, RAW_FRAME).data(KEY_ROLE) == key:
+                self._raw_item(r, RAW_VALUE).setText(text)
 
     def _raw_context_menu(self, pos):
-        index = self._raw.indexAt(pos)
+        index = self.raw.indexAt(pos)
         if index.isValid():
             self._raw_menu(index.row(), index.column()).exec(
-                self._raw.viewport().mapToGlobal(pos))
+                self.raw.viewport().mapToGlobal(pos))
 
     def _raw_menu(self, r: int, c: int) -> QMenu:
         """The right-click menu of a cell on the Extended tab."""
-        menu = QMenu(self._raw)
-        item = self._raw.item(r, c)
+        menu = QMenu(self.raw)
+        item = self.raw.item(r, c)
         text = item.text() if item is not None else ""
         copy = menu.addAction("📋  Copy")
         copy.setEnabled(bool(text))
         copy.triggered.connect(lambda: QGuiApplication.clipboard().setText(text))
-        if self._map_custom is not None:
+        if self.map_custom is not None:
             source = self._raw_source(r)
             fill = menu.addAction("🏷  Fill Custom from this tag")
             fill.setEnabled(source is not None
-                            and self._raw_item(r, _RAW_FRAME).data(_KEY_ROLE)
-                            != self._raw_custom)
+                            and self._raw_item(r, RAW_FRAME).data(KEY_ROLE)
+                            != self.raw_custom)
             fill.triggered.connect(lambda: self._map_custom_to_row(r))
         return menu
 
@@ -705,73 +720,76 @@ class TagEditDialog(QDialog):
         or None when that frame can't fill it: one the form shows, one that
         holds no text, a new row, or a comment without a description — that
         is the plain one the classes go into."""
-        frame = self._raw_item(r, _RAW_FRAME)
-        fid = frame.data(_FRAME_ROLE)
-        desc = self._raw_item(r, _RAW_DESC).text()
-        if (frame.data(_KEY_ROLE) is None or fid not in id3_frames.custom_frames()
-                or (fid in _WITH_DESC and not desc.strip())):
+        frame = self._raw_item(r, RAW_FRAME)
+        fid = frame.data(FRAME_ROLE)
+        desc = self._raw_item(r, RAW_DESC).text()
+        if (frame.data(KEY_ROLE) is None or fid not in id3_frames.custom_frames()
+                or (fid in WITH_DESC and not desc.strip())):
             return None
-        return fid, desc if fid in _WITH_DESC else ""
+        return fid, desc if fid in WITH_DESC else ""
 
     def _map_custom_to_row(self, r: int):
-        """🏷 Fill Custom from this tag: the window maps it (every track's
-        Custom is read from that frame), then this dialog shows it so."""
+        """🏷 Fill Custom from this tag: the form shows Custom read from that
+        frame. Like every other field it only takes effect on Save, when the
+        window maps it (every track's Custom is read from that frame);
+        Cancel forgets it."""
         source = self._raw_source(r)
-        if source is None or self._map_custom is None or not self._map_custom(*source):
+        if source is None or self.map_custom is None:
             return
-        old = self._raw_custom
-        self._custom_source = source
-        self._raw_custom = key = self._raw_item(r, _RAW_FRAME).data(_KEY_ROLE)
+        old = self.raw_custom
+        self.custom_mapped_to = source
+        self.custom_source = source
+        self.raw_custom = key = self._raw_item(r, RAW_FRAME).data(KEY_ROLE)
         # The frame's value is the Custom field's now; an edit made to it here
         # would be left out of the write.
-        self._raw_item(r, _RAW_VALUE).setText(self._raw_start[key])
-        for row in range(self._raw.rowCount()):
-            k = self._raw_item(row, _RAW_FRAME).data(_KEY_ROLE)
+        self._raw_item(r, RAW_VALUE).setText(self.raw_start[key])
+        for row in range(self.raw.rowCount()):
+            k = self._raw_item(row, RAW_FRAME).data(KEY_ROLE)
             if k in (old, key) and k is not None:
-                self._raw_lock(self._raw_item(row, _RAW_VALUE), k)
+                self._raw_lock(self._raw_item(row, RAW_VALUE), k)
         # An untouched Custom field shows what the files say, unless a value
         # typed in the app before still wins, or the files differ.
-        if (self._custom.text() == self._custom_start
-                and self._raw_start[key] != self._keep
-                and not any("custom" in (e.tag_edits or {}) for e in self._entries)):
-            self._custom.setText(self._raw_start[key])
-            self._custom_start = self._custom.text()
+        if (self.custom.text() == self.custom_start
+                and self.raw_start[key] != self.keep
+                and not any("custom" in (e.tag_edits or {}) for e in self.entries)):
+            self.custom.setText(self.raw_start[key])
+            self.custom_start = self.custom.text()
         self._custom_tip()
 
     def _custom_tip(self):
-        self._custom.setToolTip(
+        self.custom.setToolTip(
             i18n.t("Filled from the MP3 tag %s. What is typed here wins over it.")
-            % _source_label(self._custom_source) if self._custom_source
+            % _source_label(self.custom_source) if self.custom_source
             else i18n.t("Kept in the app only. Right-click a column header to fill "
                         "it from an MP3 tag."))
 
     def _raw_keys(self) -> set:
-        return {k for r in range(self._raw.rowCount())
-                if (k := self._raw_item(r, _RAW_FRAME).data(_KEY_ROLE)) is not None}
+        return {k for r in range(self.raw.rowCount())
+                if (k := self._raw_item(r, RAW_FRAME).data(KEY_ROLE)) is not None}
 
     def _raw_add(self):
         """➕ A new row: the frame from a list, its description, its value."""
         combo = QComboBox()
-        present = self._raw_keys() | id3_frames.form_frame_ids(self._raw_version)
-        for fid in id3_frames.addable_frames(self._raw_version, present):
-            combo.addItem(_frame_label(fid), fid)
-        r = self._raw.rowCount()
-        self._raw.insertRow(r)
+        present = self._raw_keys() | id3_frames.form_frame_ids(self.raw_version)
+        for fid in id3_frames.addable_frames(self.raw_version, present):
+            combo.addItem(frame_label(fid), fid)
+        r = self.raw.rowCount()
+        self.raw.insertRow(r)
         frame = QTableWidgetItem()
         frame.setFlags(frame.flags() & ~Qt.ItemFlag.ItemIsEditable)
-        self._raw.setItem(r, _RAW_FRAME, frame)
-        self._raw.setCellWidget(r, _RAW_FRAME, combo)
-        self._raw.setItem(r, _RAW_DESC, QTableWidgetItem(""))
-        self._raw.setItem(r, _RAW_VALUE, QTableWidgetItem(""))
+        self.raw.setItem(r, RAW_FRAME, frame)
+        self.raw.setCellWidget(r, RAW_FRAME, combo)
+        self.raw.setItem(r, RAW_DESC, QTableWidgetItem(""))
+        self.raw.setItem(r, RAW_VALUE, QTableWidgetItem(""))
         combo.currentIndexChanged.connect(lambda _i, c=combo: self._raw_frame_chosen(c))
-        self._raw.setCurrentCell(r, _RAW_DESC)
+        self.raw.setCurrentCell(r, RAW_DESC)
 
     def _raw_frame_chosen(self, combo):
         """Only a custom text or comment has a description to type."""
-        for r in range(self._raw.rowCount()):
-            if self._raw.cellWidget(r, _RAW_FRAME) is combo:
-                desc = self._raw_item(r, _RAW_DESC)
-                if combo.currentData() in _WITH_DESC:
+        for r in range(self.raw.rowCount()):
+            if self.raw.cellWidget(r, RAW_FRAME) is combo:
+                desc = self._raw_item(r, RAW_DESC)
+                if combo.currentData() in WITH_DESC:
                     desc.setFlags(desc.flags() | Qt.ItemFlag.ItemIsEditable)
                 else:
                     desc.setText("")
@@ -779,14 +797,14 @@ class TagEditDialog(QDialog):
                 return
 
     def _raw_remove(self):
-        rows = sorted({i.row() for i in self._raw.selectedIndexes()}, reverse=True)
+        rows = sorted({i.row() for i in self.raw.selectedIndexes()}, reverse=True)
         for r in rows:
-            key = self._raw_item(r, _RAW_FRAME).data(_KEY_ROLE)
-            if key in self._raw_form or (key is not None and key == self._raw_custom):
+            key = self._raw_item(r, RAW_FRAME).data(KEY_ROLE)
+            if key in self.raw_form or (key is not None and key == self.raw_custom):
                 continue
             if key is not None:
-                self._raw_deleted.append(key)
-            self._raw.removeRow(r)
+                self.raw_deleted.append(key)
+            self.raw.removeRow(r)
 
     def raw_edits(self, entry=None) -> dict | None:
         """What the "Extended tags" tab writes into `entry`'s file (the one
@@ -795,31 +813,31 @@ class TagEditDialog(QDialog):
         there. A value typed for the selection is set where the file has the
         frame and added where it hasn't; a removed frame goes where it is. A
         new row without a value is left out: an empty frame is never written."""
-        if not self._raw_ok:
+        if not self.raw_ok:
             return None
-        found = self._raw_files.get(str((entry or self._entries[0]).path))
+        found = self.raw_files.get(str((entry or self.entries[0]).path))
         if found is None:
             return None
         fields, version = found
         sets, adds = {}, []
-        for r in range(self._raw.rowCount()):
-            key = self._raw_item(r, _RAW_FRAME).data(_KEY_ROLE)
-            value = self._raw_item(r, _RAW_VALUE).text()
+        for r in range(self.raw.rowCount()):
+            key = self._raw_item(r, RAW_FRAME).data(KEY_ROLE)
+            value = self._raw_item(r, RAW_VALUE).text()
             if key is None:
-                combo = self._raw.cellWidget(r, _RAW_FRAME)
+                combo = self.raw.cellWidget(r, RAW_FRAME)
                 if not isinstance(combo, QComboBox):
                     continue
                 fid = combo.currentData()
-                desc = self._raw_item(r, _RAW_DESC).text() if fid in _WITH_DESC else ""
+                desc = self._raw_item(r, RAW_DESC).text() if fid in WITH_DESC else ""
                 if value:
                     self._raw_put(fields, version, id3_frames.added_key(fid, desc),
                                   (fid, desc, value), sets, adds)
-            elif (key not in self._raw_form and key != self._raw_custom
-                  and value != self._raw_start[key]):
-                fid = self._raw_item(r, _RAW_FRAME).data(_FRAME_ROLE)
-                desc = self._raw_item(r, _RAW_DESC).text() if fid in _WITH_DESC else ""
+            elif (key not in self.raw_form and key != self.raw_custom
+                  and value != self.raw_start[key]):
+                fid = self._raw_item(r, RAW_FRAME).data(FRAME_ROLE)
+                desc = self._raw_item(r, RAW_DESC).text() if fid in WITH_DESC else ""
                 self._raw_put(fields, version, key, (fid, desc, value), sets, adds)
-        deletes = [k for k in self._raw_deleted if k in fields]
+        deletes = [k for k in self.raw_deleted if k in fields]
         if not (sets or deletes or adds):
             return None
         return {"sets": sets, "deletes": deletes, "adds": adds}
@@ -833,35 +851,43 @@ class TagEditDialog(QDialog):
         if have is not None:
             if have.editable and have.value != value:
                 sets[key] = value
-        elif fid in _WITH_DESC or fid in id3_frames.addable_frames(version):
+        elif fid in WITH_DESC or fid in id3_frames.addable_frames(version):
             adds.append(add)
 
     # ── what the tracks become ──────────────────────────────────────────────
-    def toggle_marker(self, marker: str):
-        marks = parse_markers(self._markers.text())
+    def _toggle_marker(self, marker: str):
+        marks = parse_markers(self.markers.text())
         if marker in marks:
             marks.remove(marker)
         else:
             marks.append(marker)
-        self._markers.setText(", ".join(marks))
+        self.markers.setText(", ".join(marks))
 
     def _sync_chips(self):
-        marks = set(parse_markers(self._markers.text()))
-        for m, b in self._chips.items():
+        marks = set(parse_markers(self.markers.text()))
+        for m, b in self.chips.items():
             b.setChecked(m in marks)
 
     def _on_reset(self):
         self.reset_requested = True
         self.accept()
 
+    def accept(self):
+        # "Back to the file's tags" drops every edit, a Custom mapping too.
+        if (self.custom_mapped_to is not None and self.map_custom is not None
+                and not self.reset_requested
+                and not self.map_custom(*self.custom_mapped_to)):
+            return   # refused, and the window said why: Save can be pressed again
+        super().accept()
+
     def changes_for(self, entry) -> dict:
         """What `entry` should become: only the fields changed in the dialog,
         and for a half-ticked class the track's own say."""
         out = {}
-        stars = self._stars.currentData()
-        if stars != self._stars_start and stars != _KEEP:
+        stars = self.stars.currentData()
+        if stars != self.stars_start and stars != KEEP:
             out["rating"] = stars
-        if any(self._cls[c].checkState() != self._cls_start[c] for c in CLASSES):
+        if any(self._cls[c].checkState() != self.cls_start[c] for c in CLASSES):
             own = set(entry.classes_ok or ())
             keep = []
             for c in CLASSES:
@@ -870,15 +896,21 @@ class TagEditDialog(QDialog):
                         or (state == Qt.CheckState.PartiallyChecked and c in own)):
                     keep.append(c)
             out["classes_ok"] = keep
-        state = self._instr.checkState()
-        if state != self._instr_start and state != Qt.CheckState.PartiallyChecked:
+        state = self.instr.checkState()
+        if state != self.instr_start and state != Qt.CheckState.PartiallyChecked:
             out["is_instrumental"] = state == Qt.CheckState.Checked
-        if self._markers.text() != self._markers_start:
-            out["comment_tags"] = parse_markers(self._markers.text())
-        if self._custom.text() != self._custom_start:
-            out["custom"] = self._custom.text()
+        if changed_text(self.markers, self.markers_start, self.markers_differ):
+            out["comment_tags"] = parse_markers(self.markers.text())
+        if changed_text(self.custom, self.custom_start, self.custom_differs):
+            out["custom"] = self.custom.text()
         out.update(self._db_changes(entry))
         return out
+
+
+def changed_text(field: QLineEdit, start: str, differs: bool) -> bool:
+    """A text field's value is a change: it reads other than it opened, or the
+    tracks differed and it was edited back to empty, which blanks them all."""
+    return field.text() != start or (differs and field.isModified())
 
 
 def with_filename_title(changes: dict | None, path) -> dict | None:
@@ -888,98 +920,3 @@ def with_filename_title(changes: dict | None, path) -> dict | None:
         return changes
     return {**changes, "title": Path(path).stem}
 
-
-class CustomSourceDialog(QDialog):
-    """Which MP3 frame fills the Custom field: a custom text or comment by
-    its description, or a standard text frame the form doesn't show — or
-    none, and the field is kept in the app only. `source()` is the answer,
-    (frame id or None, description). `samples` is what a look into some MP3s
-    of the archive found (id3_frames.sample_custom): their descriptions are
-    offered, and what the chosen one holds is shown."""
-
-    def __init__(self, current=None, parent=None, samples=(0, {})):
-        super().__init__(parent)
-        self._read, self._samples = samples
-        self.setWindowTitle(i18n.t("🏷  Custom field"))
-        lyt = QVBoxLayout(self)
-        hint = QLabel(i18n.t(
-            "The Custom column shows this tag of each MP3. A value typed in the "
-            "🏷 editor wins over it, and on Save it can be written into it."))
-        hint.setWordWrap(True)
-        lyt.addWidget(hint)
-        form = QFormLayout()
-        lyt.addLayout(form)
-        self._frame = QComboBox()
-        self._frame.addItem(i18n.t("In the app only"), None)
-        for fid in id3_frames.custom_frames():
-            self._frame.addItem(_frame_label(fid), fid)
-        form.addRow(i18n.t("Frame:"), self._frame)
-        self._desc = QComboBox()
-        self._desc.setEditable(True)
-        self._desc.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
-        line_edit = self._desc.lineEdit()
-        if line_edit is not None:
-            line_edit.setPlaceholderText(i18n.t("e.g. ultramixer_last_played"))
-        form.addRow(i18n.t("Description:"), self._desc)
-        self._seen = plain_label()
-        self._seen.setWordWrap(True)
-        self._seen.setStyleSheet("color: #777;")
-        lyt.addWidget(self._seen)
-        buttons = QDialogButtonBox(
-            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
-        self._ok = buttons.button(QDialogButtonBox.StandardButton.Ok)
-        buttons.accepted.connect(self.accept)
-        buttons.rejected.connect(self.reject)
-        lyt.addWidget(buttons)
-        if current:
-            self._frame.setCurrentIndex(max(0, self._frame.findData(current[0])))
-        self._offer_descs()
-        if current:
-            self._desc.setEditText(current[1])
-        self._frame.currentIndexChanged.connect(self._offer_descs)
-        self._frame.currentIndexChanged.connect(self._sync)
-        self._desc.editTextChanged.connect(self._sync)
-        self._sync()
-
-    def _offer_descs(self):
-        """The descriptions the sampled MP3s have for the chosen frame, the
-        most common first; what is typed stays."""
-        fid, typed = self._frame.currentData(), self._desc.currentText()
-        found = sorted(((d, n) for (f, d), (n, _ex) in self._samples.items()
-                        if f == fid and d), key=lambda dn: (-dn[1], dn[0].lower()))
-        self._desc.blockSignals(True)
-        self._desc.clear()
-        for desc, _n in found:
-            self._desc.addItem(desc)
-        self._desc.setEditText(typed)
-        self._desc.blockSignals(False)
-
-    def _sync(self):
-        """A custom text or comment is told apart only by its description —
-        without one, a comment would be the plain one the classes go into."""
-        with_desc = self._frame.currentData() in _WITH_DESC
-        self._desc.setEnabled(with_desc)
-        self._ok.setEnabled(not with_desc or bool(self._desc.currentText().strip()))
-        self._show_seen()
-
-    def _show_seen(self):
-        """How many of the sampled MP3s hold the chosen tag, and one value —
-        and, for the old ID3v1 comment, that Save won't write into it."""
-        fid, desc = self.source()
-        lines = []
-        if fid is not None and self._read and not (fid in _WITH_DESC and not desc):
-            hit = next(((n, ex) for (f, d), (n, ex) in self._samples.items()
-                        if f == fid and d.lower() == desc.lower()), None)
-            if hit is None:
-                lines.append(i18n.t("In none of the %d sampled MP3s") % self._read)
-            else:
-                lines.append(i18n.t("In %d of %d sampled MP3s, e.g. “%s”")
-                             % (hit[0], self._read, hit[1]))
-        if fid == V1:
-            lines.append(i18n.t("The old tag's comment is read only: a value typed "
-                                "in the app stays in the app."))
-        self._seen.setText("\n".join(lines))
-
-    def source(self) -> tuple:
-        fid = self._frame.currentData()
-        return fid, self._desc.currentText().strip() if fid in _WITH_DESC else ""

@@ -17,10 +17,12 @@ from pathlib import Path
 from unittest import mock
 
 import planner.music.db as pdb
-from planner.music.library import MusicLibrary, ScanCancelled
+import planner.music.library as library
+from planner.music import audio_cache
+from planner.music.library import MusicLibrary, ScanCancelled, ScanHooks
 from tests.db_support import use_scratch_db
 
-_FILES = 29
+FILES = 29
 
 
 class ScanChunkedCommitsTest(unittest.TestCase):
@@ -30,17 +32,17 @@ class ScanChunkedCommitsTest(unittest.TestCase):
         self.db_path = use_scratch_db(self, self.dir / "scratch.db")
         self.root = self.dir / "music" / "standardcd"
         self.root.mkdir(parents=True)
-        for i in range(_FILES):
+        for i in range(FILES):
             (self.root / f"Waltz {i} LW 29.mp3").write_bytes(bytes([i]) * 64)
         self.statements = []
-        pdb._db().set_trace_callback(self.statements.append)
-        patcher = mock.patch.object(pdb, "_COMMIT_EVERY", 10)
+        pdb.db().set_trace_callback(self.statements.append)
+        patcher = mock.patch.object(pdb, "COMMIT_EVERY", 10)
         patcher.start()
         self.addCleanup(patcher.stop)
 
     def scan(self, **kw):
-        MusicLibrary().scan(pdb.AudioCache(), music_dir=self.root.parent,
-                            learn=False, interactive=False, **kw)
+        MusicLibrary().scan(audio_cache.AudioCache(), music_dir=self.root.parent,
+                            learn=False, interactive=False, hooks=ScanHooks(**kw))
 
     def rows_seen_by_another_connection(self):
         other = sqlite3.connect(str(self.db_path))
@@ -50,7 +52,14 @@ class ScanChunkedCommitsTest(unittest.TestCase):
             other.close()
 
     def test_writes_run_in_a_few_transactions(self):
-        self.scan()
+        # A read that is late commits the chunk early, so the other writers are
+        # not held up while it finishes. Under a full parallel run a 64-byte
+        # file's read took that long; here every read counts as in time. A chunk
+        # that runs past COMMIT_SECONDS commits early too: one 64-byte file took
+        # 2.2 s under 8 workers, a fourth commit. Here only the count ends one.
+        with mock.patch.object(library, "LOCKED_WAIT_SECS", 600), \
+                mock.patch.object(pdb, "COMMIT_SECONDS", 600):
+            self.scan()
         in_txn = False
         commits = 0
         for sql in self.statements:
@@ -64,14 +73,14 @@ class ScanChunkedCommitsTest(unittest.TestCase):
                 self.assertTrue(in_txn, f"written outside a transaction: {sql}")
         # 29 files in chunks of 10: after file 10, after file 20, and at the end.
         self.assertEqual(commits, 3)
-        self.assertEqual(self.rows_seen_by_another_connection(), _FILES)
+        self.assertEqual(self.rows_seen_by_another_connection(), FILES)
 
     def test_a_cancelled_scan_keeps_its_rows(self):
         # Polled before every file: asked "yes" the 25th time, it stops before the 25th.
         asked = []
         with self.assertRaises(ScanCancelled):
             self.scan(should_cancel=lambda: asked.append(1) or len(asked) >= 25)
-        self.assertFalse(pdb._db().in_transaction)
+        self.assertFalse(pdb.db().in_transaction)
         self.assertEqual(self.rows_seen_by_another_connection(), 24)
 
     def test_a_failed_scan_keeps_its_rows(self):
@@ -88,7 +97,7 @@ class ScanChunkedCommitsTest(unittest.TestCase):
 
         with mock.patch.object(MusicLibrary, "_make_entry_or_none", make_entry), self.assertRaises(RuntimeError):
             self.scan()
-        self.assertFalse(pdb._db().in_transaction)
+        self.assertFalse(pdb.db().in_transaction)
         self.assertEqual(self.rows_seen_by_another_connection(), 5)
 
 

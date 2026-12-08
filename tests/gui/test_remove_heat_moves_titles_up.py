@@ -22,10 +22,11 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 from PySide6.QtWidgets import QApplication
 
 from gui.table.playlist_table import PlaylistTable
+from gui.table.table_load import HeatGrid
 from planner.models import MusicEntry, RoundConfig
 from tests.qt_test_support import reap_widget
 
-_app = QApplication.instance() or QApplication(sys.argv)
+app = QApplication.instance() or QApplication(sys.argv)
 
 
 def _e(dance: str, n: int) -> MusicEntry:
@@ -38,24 +39,24 @@ class RemoveHeatMovesTitlesUpTest(unittest.TestCase):
     def setUp(self):
         self.t = PlaylistTable()
         self.addCleanup(reap_widget, self.t)
-        self.t._confirm_delete = lambda *_a: True
+        self.t.confirm_delete = lambda *_a: True
 
     def _load(self, heats):
         self.t.load({"Vorrunde": heats}, ["LW", "SF"],
                     [RoundConfig(name="Vorrunde", heats=len(heats), tier="semi")],
                     "A", play_cb=lambda *a: None, suggester=None,
-                    use_timbre=False, dynamic=True, capacity=[6])
+                    use_timbre=False, grid=HeatGrid(dynamic=True, capacity=[6]))
 
     def _row_of_heat(self, h_idx: int) -> int:
         for r in range(self.t.rowCount()):     # an all-empty heat has no track
-            m = self.t._row_meta.at(r)
+            m = self.t.row_meta.at(r)
             if m and not m.backup and m.round_name == "Vorrunde" and m.h_idx == h_idx:
                 return r
         raise AssertionError(f"no row for heat {h_idx}")
 
     def _grid(self):
         return [[e.title if e else None for e in h]
-                for h in self.t._playlist["Vorrunde"]]
+                for h in self.t.playlist["Vorrunde"]]
 
     def test_the_marcel_case_keeps_both_slowfox_titles(self):
         self._load([[_e("LW", 1), None], [_e("LW", 2), None],

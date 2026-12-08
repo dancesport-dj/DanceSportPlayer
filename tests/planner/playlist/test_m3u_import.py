@@ -7,21 +7,21 @@ from pathlib import Path
 
 from planner.models import MusicEntry
 from planner.music.library import MusicLibrary
-from planner.playlist.m3u import (
-    _IMPORT_EXTINF_RE,
-    _dance_from_header,
-    export_m3u,
+from planner.playlist.m3u import export_m3u
+from planner.playlist.m3u_bundle import m3u_track_sizes
+from planner.playlist.m3u_import import (
+    IMPORT_EXTINF_RE,
+    dance_from_header,
     grid_from_running_order,
     import_playlist_m3u,
     m3u_marker_rounds,
     m3u_marker_rounds_in_order,
-    m3u_track_sizes,
-    playlist_line_path,
     resolve_import_path,
     round_tiers,
     running_order_rounds,
     tier_for_round_name,
 )
+from planner.playlist.playlist_text import playlist_line_path
 
 
 def _e(name, dance, bpm=None, duration=120):
@@ -52,6 +52,17 @@ class TierForRoundNameTest(unittest.TestCase):
         self.assertEqual(tier_for_round_name("Viertelfinale"), "early")
         self.assertEqual(tier_for_round_name("Vorrunde"), "early")
         self.assertEqual(tier_for_round_name("1. Zwischenrunde"), "early")
+
+    def test_an_early_round_with_final_in_its_name_is_no_final(self):
+        """Review B18: 'final' anywhere in the name made the import's round a
+        final, while the final checks already knew these are early rounds."""
+        for name in ("Quarterfinal", "Quarter-Final", "1/4 Finale", "1/8 Final",
+                     "Achtelfinale", "Eighth final"):
+            with self.subTest(name=name):
+                self.assertEqual(tier_for_round_name(name), "early")
+        self.assertEqual(tier_for_round_name("1/2 Finale"), "semi")
+        self.assertEqual(round_tiers(["Vorfinale", "Zwischenrunde", "Finale"]),
+                         ["pre_semi", "semi", "final"])
 
 
 class RoundTiersTest(unittest.TestCase):
@@ -226,6 +237,13 @@ class ImportAccountingTest(unittest.TestCase):
         res = self._import(["lw30 - Waltz A", "lw30 - Waltz A"],
                            paths=[r"C:\music\lw30 - Waltz A.mp3",
                                   r'"C:\MUSIC\LW30 - WALTZ A.mp3"'])
+        self.assertEqual(res["dupes"], 1)
+
+    def test_the_same_file_by_another_route_is_a_duplicate(self):
+        # Review 12-07 F60: the count compared the line's text, not the file.
+        res = self._import(["lw30 - Waltz A", "lw30 - Waltz A"],
+                           paths=[r"C:\music\lw30 - Waltz A.mp3",
+                                  "C:/music/./LW/../lw30 - Waltz A.mp3"])
         self.assertEqual(res["dupes"], 1)
 
     def test_a_track_of_no_known_dance_is_missing_from_the_grid_not_the_count(self):
@@ -431,12 +449,12 @@ class DanceFromHeaderTest(unittest.TestCase):
                            ("West Coast Swing", "WCS"), ("Kizomba", "KIZOMBA"),
                            ("Forró", "FORRO"), ("Boogie Woogie", "BW"),
                            ("Line Dance", "LD")):
-            self.assertEqual(_dance_from_header(name), code, name)
+            self.assertEqual(dance_from_header(name), code, name)
 
     def test_the_competition_dances_stay(self):
-        self.assertEqual(_dance_from_header("Tango"), "TG")
-        self.assertEqual(_dance_from_header("Wiener Walzer"), "WW")
-        self.assertEqual(_dance_from_header("Cha-Cha"), "CC")
+        self.assertEqual(dance_from_header("Tango"), "TG")
+        self.assertEqual(dance_from_header("Wiener Walzer"), "WW")
+        self.assertEqual(dance_from_header("Cha-Cha"), "CC")
 
 
 class StrayTrackDanceTest(unittest.TestCase):
@@ -474,7 +492,7 @@ class ResolveAndLineTest(unittest.TestCase):
     def test_extinf_with_a_float_duration_or_attributes(self):
         """Review #134: both forms still give the title."""
         for line in ("#EXTINF:120.5,Song [T29]", '#EXTINF:-1 tvg-id="x",Song [T29]'):
-            m = _IMPORT_EXTINF_RE.match(line)
+            m = IMPORT_EXTINF_RE.match(line)
             self.assertIsNotNone(m, line)
             self.assertEqual(m.group(2), "Song [T29]")
 

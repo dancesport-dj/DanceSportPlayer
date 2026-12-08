@@ -29,7 +29,7 @@ from gui.window.main_decks import DeckLayoutMixin
 from planner.models import MusicEntry
 from tests.qt_test_support import reap_widget
 
-_app = QApplication.instance() or QApplication(sys.argv)
+app = QApplication.instance() or QApplication(sys.argv)
 
 
 def _entry(title: str) -> MusicEntry:
@@ -37,8 +37,8 @@ def _entry(title: str) -> MusicEntry:
                       title=title, dance="LW", bpm=29)
 
 
-_SOURCE = _entry("source")
-_RESULTS = [(0.9, _entry("alpha")), (0.8, _entry("beta"))]
+SOURCE = _entry("source")
+RESULTS = [(0.9, _entry("alpha")), (0.8, _entry("beta"))]
 
 
 class _Main(QWidget):
@@ -56,7 +56,7 @@ class _Main(QWidget):
             lambda: self.events.append("deck ▶"))
         self._deckset = DeckSet()
         self._deckset.all_tables = [self.deck]
-        self._lib_browser = mock.Mock()
+        self.lib_browser = mock.Mock()
         self.now = None
 
     def _play_or_stop(self, path):
@@ -75,18 +75,18 @@ class SimilarPreviewDecksTest(unittest.TestCase):
     def setUp(self):
         self.main = _Main()
         self.addCleanup(reap_widget, self.main)
-        self.dlg = SimilarTracksDialog(_SOURCE, _RESULTS, self.main,
+        self.dlg = SimilarTracksDialog(SOURCE, RESULTS, self.main,
                                        play_cb=self.main._play_or_stop)
         self.addCleanup(reap_widget, self.dlg)
 
     def test_a_row_preview_gives_the_deck_its_play_button_back(self):
         self.dlg._toggle_play(0)
-        self.assertEqual(self.main.events, ["deck ▶", _RESULTS[0][1].path])
-        self.main._lib_browser.on_playback_stopped.assert_called()
+        self.assertEqual(self.main.events, ["deck ▶", RESULTS[0][1].path])
+        self.main.lib_browser.on_playback_stopped.assert_called()
 
     def test_the_base_preview_gives_the_deck_its_play_button_back(self):
         self.dlg._toggle_play_base()
-        self.assertEqual(self.main.events, ["deck ▶", _SOURCE.path])
+        self.assertEqual(self.main.events, ["deck ▶", SOURCE.path])
 
     def test_stopping_the_preview_leaves_the_decks_alone(self):
         self.dlg._toggle_play(1)

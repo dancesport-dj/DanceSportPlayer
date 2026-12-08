@@ -50,7 +50,7 @@ class _Win(QWidget, DuplicateCheckMixin):
     def __init__(self):
         super().__init__()
         self._settings = {"app_mode": "full"}
-        self._library = SimpleNamespace(cache=None, lib=MusicLibrary())
+        self.library = SimpleNamespace(cache=None, lib=MusicLibrary())
         self._deckset = DeckSet()
         self._deckset.deck_of = {}
         self._deckset.decks = [self._table(f"Deck {c}") for c in "ABCDEFGH"]
@@ -68,11 +68,11 @@ class _Win(QWidget, DuplicateCheckMixin):
         return t
 
     def fill_deck(self, table, songs):
-        self._library.lib.entries += songs
+        self.library.lib.entries += songs
         heats = [[s] for s in songs]
         table.load({"Vorrunde": heats}, ["LW"],
                    [RoundConfig(name="Vorrunde", heats=len(heats), tier="early")],
-                   "D", play_cb=None, suggester=PlaylistSuggester(self._library.lib),
+                   "D", play_cb=None, suggester=PlaylistSuggester(self.library.lib),
                    use_timbre=False)
 
     def fill_list(self, table, songs):
@@ -131,7 +131,7 @@ class DuplicateCheckScopeTest(unittest.TestCase):
         wl = self.win._deckset.wishlists[0]
         self.win.fill_list(wl, [self.b])
         self.win._deck_dup_report()
-        slot = next(i for i, s in enumerate(self.win._dup_slots) if s[0] is wl)
+        slot = next(i for i, s in enumerate(self.win.dup_slots) if s[0] is wl)
         new = _waltz("New")
         self.win.statusBar = lambda: _Status()
         self.win._apply_dup_resolutions([(slot, new)])

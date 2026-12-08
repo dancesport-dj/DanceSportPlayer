@@ -29,8 +29,8 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 from PySide6.QtMultimedia import QMediaPlayer
 from PySide6.QtWidgets import QMessageBox
 
-from dancesport_planner import MusicLibrary
 from planner.models import MusicEntry
+from planner.music.library import MusicLibrary
 from planner.playing import play_session
 from player.audio.on_air_note import NOTE
 from player.window.main_resume import EVENING
@@ -64,15 +64,22 @@ class CrashResumeTest(unittest.TestCase):
         play_session.clear()
         self.addCleanup(play_session.clear)
         self.addCleanup(EVENING.flush)
+        # The notes go to disk on this thread: their writer runs at the lowest
+        # priority and missed the flush timeout under a loaded test machine.
+        # The writer thread itself is tested in tests/player/test_on_air_note.py.
+        for writer in (NOTE, EVENING):
+            inline = mock.patch.object(writer, "_post", writer._carry_out)
+            inline.start()
+            self.addCleanup(inline.stop)
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()
+        self.win.loading_dlg.accept()
         self.addCleanup(reap_widget, self.win)
-        self.win._library.lib = MusicLibrary()
+        self.win.library.lib = MusicLibrary()
         self.deck = self.win._deckset.tableB
         self.deck.load_player_list(SONGS, "🏁 Order", lambda *a: None, None)
         self.index = self.win._deckset.all_tables.index(self.deck)
         # Table rows, not song numbers: the deck sets rows between its titles.
-        self.rows = [r for r, _ in self.deck._row_meta.numbered()]
+        self.rows = [r for r, _ in self.deck.row_meta.numbered()]
 
     def play_on_air(self, song=1, pos=95_000):
         """Title `song` of deck B playing in Playing mode at `pos`, one tick."""
@@ -85,7 +92,7 @@ class CrashResumeTest(unittest.TestCase):
         player.position.return_value = pos
         player.duration.return_value = 180_000
         player.playbackRate.return_value = 1.0
-        win._player = player
+        win.player = player
         # Stopped again before the window goes, or its close asks to quit.
         self.addCleanup(setattr, player.playbackState, "return_value",
                         QMediaPlayer.PlaybackState.StoppedState)
@@ -104,21 +111,19 @@ class CrashResumeTest(unittest.TestCase):
 
     def test_a_playing_title_leaves_a_note(self):
         self.play_on_air()
-        self.assertTrue(NOTE.flush())
         self.assertEqual(ON_AIR.read(), {"table": self.index, "row": self.rows[1],
                                          "path": str(SONGS[1].path)})
 
     def test_the_note_is_written_once_a_title(self):
         with mock.patch.object(NOTE, "write") as write:
             self.play_on_air()
-            self.win._player.position.return_value = 96_000
+            self.win.player.position.return_value = 96_000
             self.tick()
         write.assert_called_once()
 
     def test_a_stop_takes_the_note_away(self):
         self.play_on_air()
         self.win._stop_play_timer()
-        self.assertTrue(NOTE.flush())
         self.assertFalse(ON_AIR.exists())
 
     def test_no_note_no_question(self):
@@ -133,8 +138,8 @@ class CrashResumeTest(unittest.TestCase):
         with mock.patch.object(self.win, "_load_track") as load:
             box.button(QMessageBox.StandardButton.Yes).click()
         load.assert_called_once_with(SONGS[2].path, False)
-        self.assertIsNone(self.win._resume_seek_ms)
-        self.assertEqual(self.deck._current_play_row, self.rows[2])
+        self.assertIsNone(self.win.resume_seek_ms)
+        self.assertEqual(self.deck.current_play_row, self.rows[2])
         self.assertTrue(self.win._is_playing_mode())
         self.assertFalse(ON_AIR.exists())
 
@@ -153,7 +158,7 @@ class CrashResumeTest(unittest.TestCase):
         box = self.offer()
         with mock.patch.object(self.win, "_load_track"):
             box.button(QMessageBox.StandardButton.Yes).click()
-        self.assertEqual(self.deck._current_play_row, self.rows[2])
+        self.assertEqual(self.deck.current_play_row, self.rows[2])
 
     def test_a_title_no_longer_on_its_deck_is_not_offered(self):
         ON_AIR.write({"table": self.index, "row": 1,
@@ -181,7 +186,6 @@ class CrashResumeTest(unittest.TestCase):
 
     def test_a_greyed_title_writes_the_evening_down(self):
         self.play_on_air()   # 1:35 in: heard, greyed
-        self.assertTrue(EVENING.flush())
         s = play_session.load(datetime.now())
         assert s is not None
         self.assertEqual(s.played, [str(SONGS[1].path)])
@@ -199,8 +203,8 @@ class CrashResumeTest(unittest.TestCase):
         with mock.patch.object(self.win, "_load_track") as load:
             box.button(QMessageBox.StandardButton.Yes).click()
         load.assert_called_once_with(SONGS[2].path, False)
-        self.assertEqual(self.deck._played_paths, {str(SONGS[0].path), str(SONGS[1].path)})
-        self.assertEqual(self.deck._current_play_row, self.rows[2])
+        self.assertEqual(self.deck.played_paths, {str(SONGS[0].path), str(SONGS[1].path)})
+        self.assertEqual(self.deck.current_play_row, self.rows[2])
 
     def test_no_after_a_crash_forgets_the_evening_too(self):
         self.evening(0)
@@ -210,7 +214,7 @@ class CrashResumeTest(unittest.TestCase):
         assert box is not None
         with mock.patch.object(self.win, "_load_track"):
             box.button(QMessageBox.StandardButton.No).click()
-        self.assertEqual(self.deck._played_paths, set())
+        self.assertEqual(self.deck.played_paths, set())
         self.assertIsNone(play_session.load(datetime.now()))
 
     def test_with_no_title_on_air_the_evening_is_asked_alone(self):
@@ -224,7 +228,7 @@ class CrashResumeTest(unittest.TestCase):
         with mock.patch.object(self.win, "_load_track") as load:
             pick.click()
         load.assert_not_called()   # nothing cued, nothing started
-        self.assertEqual(self.deck._played_paths, {str(SONGS[0].path)})
+        self.assertEqual(self.deck.played_paths, {str(SONGS[0].path)})
         self.assertTrue(self.win._is_playing_mode())
 
 

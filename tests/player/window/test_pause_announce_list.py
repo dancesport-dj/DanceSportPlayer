@@ -27,7 +27,7 @@ from player.window.main_play_values import PlayValuesMixin
 
 
 def _deck(announce: bool):
-    return SimpleNamespace(_current_play_row=-1,
+    return SimpleNamespace(current_play_row=-1,
                            vals={"announce": announce, "advance": True})
 
 
@@ -43,14 +43,14 @@ class _Desk:
 
     def __init__(self, armed, shown):
         self._deckset = SimpleNamespace(all_tables=[armed, shown])
-        self._panel_table = shown          # the tab the operator clicked
+        self.panel_table = shown          # the tab the operator clicked
         self._between = BetweenDances()
         self._between.pending = (armed, 4, Path(r"C:\music\TG.mp3"))
         self._between.advance_at = time.monotonic() + 60.0
-        self._announcer = mock.Mock()
-        self._play_panel = mock.Mock()
-        self._play_panel.announce_lead.return_value = True
-        self._play_panel.announce_heat_only.return_value = False
+        self.announcer = mock.Mock()
+        self.play_panel = mock.Mock()
+        self.play_panel.announce_lead.return_value = True
+        self.play_panel.announce_heat_only.return_value = False
 
     def _list_vals(self, table):
         return table.vals
@@ -67,13 +67,13 @@ class PauseAnnounceListTest(unittest.TestCase):
     def test_the_armed_list_calls_though_the_shown_one_is_silent(self):
         desk = _Desk(armed=_deck(True), shown=_deck(False))
         desk._maybe_announce_next()
-        desk._announcer.speak.assert_called_once()
+        desk.announcer.speak.assert_called_once()
         self.assertTrue(_Desk(armed=_deck(True), shown=_deck(False))._skip_to_call())
 
     def test_a_silent_armed_list_stays_silent(self):
         desk = _Desk(armed=_deck(False), shown=_deck(True))
         desk._maybe_announce_next()
-        desk._announcer.speak.assert_not_called()
+        desk.announcer.speak.assert_not_called()
         self.assertFalse(_Desk(armed=_deck(False), shown=_deck(True))._skip_to_call())
 
 

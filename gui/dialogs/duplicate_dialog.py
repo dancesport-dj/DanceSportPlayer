@@ -13,27 +13,20 @@ from PySide6.QtCore import (
     QTimer,
 )
 from PySide6.QtGui import (
-    QColor,
     QKeySequence,
     QShortcut,
 )
 from PySide6.QtWidgets import (
-    QAbstractItemView,
     QApplication,
     QComboBox,
     QDialog,
-    QFileDialog,
     QGridLayout,
     QGroupBox,
     QHBoxLayout,
-    QHeaderView,
     QLabel,
-    QMessageBox,
     QProgressBar,
     QPushButton,
     QScrollArea,
-    QTableWidget,
-    QTableWidgetItem,
     QTabWidget,
     QVBoxLayout,
     QWidget,
@@ -52,13 +45,7 @@ from gui.common import (  # noqa: F401  (shared primitives)
     C_SIM_FG,
     C_WARN_FG,
     BusyDialog,
-    DragTable,
-    DroppedFilesList,
-    DropZone,
     LoadingDialog,
-    MultiFileDropZone,
-    PathListWidget,
-    _lbl,
     apply_taskbar_icon,
     entry_tooltip,
     fmt_duration,
@@ -68,23 +55,22 @@ from gui.common import (  # noqa: F401  (shared primitives)
     reveal_in_explorer,
     sanitize_filename,
 )
+from gui.dialogs.duplicate_reference import ReferenceTabMixin
 from gui.dialogs.row_keys import RowKeys
-from gui.workers import adopt_running
+from gui.drop_widgets import DragTable, DroppedFilesList, DropZone, MultiFileDropZone, PathListWidget  # noqa: F401
 from planner import i18n
-from planner.config import replacing_text
-from planner.music.parsing import detect_bpm, detect_dance
-from planner.playlist.planned import path_key
 from planner.terms import dance_name
+from shared import ask
 from shared.plain_text import plain_label, plain_tip
 
 log = logging.getLogger("dancesport.gui")
 
-# Tournament dance order for the reference-base export; the codes are the real ones from
-# planner/dances.py, and the export's sort question lists them as its legend.
-TOURNAMENT_DANCE_ORDER = ("LW", "TG", "WW", "SF", "QS", "SA", "CC", "RB", "PD", "JI")
+
+class DropCheckStopped(Exception):
+    """Raised from the dropped-files check's progress: the dialog was closed."""
 
 
-class DuplicateResolveDialog(QDialog):
+class DuplicateResolveDialog(ReferenceTabMixin, QDialog):
     """Resolve songs that appear more than once across the playlist decks.
 
     Each duplicate set lists its occurrences; the user keeps the ones they want
@@ -94,7 +80,7 @@ class DuplicateResolveDialog(QDialog):
     number the report gave each occurrence, which only the caller can turn back
     into a deck and a row."""
 
-    _on_cancel: Callable[[], None] | None = None   # set by the caller that opens it
+    on_cancel: Callable[[], None] | None = None   # set by the caller that opens it
 
     def __init__(self, deck_report: dict, parent, pick_fn, drop_check_fn=None,
                  ref_clean_factory=None, play_cb=None, seek_cb=None,
@@ -102,29 +88,30 @@ class DuplicateResolveDialog(QDialog):
         super().__init__(parent)
         # One list only (opened by a drop that brought duplicates, not by the
         # global check): no tabs, no list names, nothing shared between lists.
-        self._single_list = single_list
+        self.single_list = single_list
         self.setWindowTitle(i18n.t("Duplicates in this list") if single_list
                             else "Check duplicates")
         self.resize(900, 300)
         self.setMinimumWidth(760)
-        self._pick_fn = pick_fn      # pick_fn(entry) -> MusicEntry | None
-        self._drop_check_fn = drop_check_fn  # drop_check_fn(paths) -> [ {title, files} ]
-        self._ref_clean_factory = ref_clean_factory  # () -> ReferenceCleanWorker
-        self._play_cb = play_cb      # play_cb(path|None): preview / stop a file
-        self._play_btn = None         # the ▶ button currently showing ■ (playing)
-        self._occ_state = []           # one record per resolvable occurrence
-        self._row_keys = RowKeys(self, {Qt.Key.Key_K: "keep", Qt.Key.Key_R: "replace",
+        self.pick_fn = pick_fn      # pick_fn(entry) -> MusicEntry | None
+        self.drop_check_fn = drop_check_fn  # drop_check_fn(paths) -> [ {title, files} ]
+        self.ref_clean_factory = ref_clean_factory  # () -> ReferenceCleanWorker
+        self.play_cb = play_cb      # play_cb(path|None): preview / stop a file
+        self.play_btn = None         # the ▶ button currently showing ■ (playing)
+        self.occ_state = []           # one record per resolvable occurrence
+        self.row_keys = RowKeys(self, {Qt.Key.Key_K: "keep", Qt.Key.Key_R: "replace",
                                         Qt.Key.Key_D: "remove", Qt.Key.Key_X: "remove"})
-        self._occ_seen = {}           # slot → state, dedup across sections
-        self._cross_cliques = {}           # clique root → member copies (built per report)
-        self._slot_clique = {}           # slot → clique root
-        self._drop_busy = False        # a tab-2 check is running
-        self._drop_dirty = False        # files arrived mid-check → re-run after
-        self._ref_path = None         # tab-3 reference .m3u
-        self._ref_worker = None         # running ReferenceCleanWorker (kept alive)
-        self._ref_result = None         # last comparison result (awaiting export)
-        self._ref_gen = 0               # bumped when the inputs change: older results are stale (#74)
-        self._play_path = ""            # the file the ■ button started (#73)
+        self.occ_seen = {}           # slot → state, dedup across sections
+        self.cross_cliques = {}           # clique root → member copies (built per report)
+        self.slot_clique = {}           # slot → clique root
+        self.drop_busy = False        # a tab-2 check is running
+        self.drop_dirty = False        # files arrived mid-check → re-run after
+        self.drop_stop = False         # the dialog was closed mid-check
+        self.ref_path = None         # tab-3 reference .m3u
+        self.ref_worker = None         # running ReferenceCleanWorker (kept alive)
+        self.ref_result = None         # last comparison result (awaiting export)
+        self.ref_gen = 0               # bumped when the inputs change: older results are stale (#74)
+        self.play_path = ""            # the file the ■ button started (#73)
         self.resolutions = []           # filled on accept
         self.finished.connect(lambda _=0: self._stop_preview())
         self.finished.connect(self._let_ref_worker_go)
@@ -138,41 +125,41 @@ class DuplicateResolveDialog(QDialog):
                       Qt.ShortcutContext.WindowShortcut)
 
         deck_report = deck_report or {"within": [], "cross": []}
-        self._has_dups = bool(deck_report.get("within") or deck_report.get("cross"))
-        self._drop_tab_w = None
-        self._ref_tab_w = None
+        self.has_dups = bool(deck_report.get("within") or deck_report.get("cross"))
+        self.drop_tab_w = None
+        self.ref_tab_w = None
 
         root = QVBoxLayout(self)
-        self._tabs = QTabWidget()
-        self._decks_tab_w = self._build_decks_tab(deck_report)
-        self._tabs.addTab(self._decks_tab_w, "🎚️  Open playlists")
+        self.tabs = QTabWidget()
+        self.decks_tab_w = self._build_decks_tab(deck_report)
+        self.tabs.addTab(self.decks_tab_w, "🎚️  Open playlists")
         if drop_check_fn is not None:
-            self._drop_tab_w = self._build_drop_tab()
-            self._tabs.addTab(self._drop_tab_w, "📂  Drag files in")
+            self.drop_tab_w = self._build_drop_tab()
+            self.tabs.addTab(self.drop_tab_w, "📂  Drag files in")
         if ref_clean_factory is not None:
-            self._ref_tab_w = self._build_reference_tab()
-            self._tabs.addTab(self._ref_tab_w, "🧹  Reference base")
-        self._tabs.tabBar().setVisible(not single_list)
-        self._tabs.currentChanged.connect(self._update_tab_action)
-        self._tabs.currentChanged.connect(self._sync_modality)
-        root.addWidget(self._tabs, stretch=1)
+            self.ref_tab_w = self._build_reference_tab()
+            self.tabs.addTab(self.ref_tab_w, "🧹  Reference base")
+        self.tabs.tabBar().setVisible(not single_list)
+        self.tabs.currentChanged.connect(self._update_tab_action)
+        self.tabs.currentChanged.connect(self._sync_modality)
+        root.addWidget(self.tabs, stretch=1)
 
         # The right-hand button is context-sensitive per tab: Apply (resolve open-deck
         # duplicates), OK (read-only Drag-files tab) or Export unused (Reference base).
         btns = QHBoxLayout()
         btns.addStretch(1)
-        close = QPushButton("Cancel" if self._has_dups else "Close")
+        close = QPushButton("Cancel" if self.has_dups else "Close")
         close.clicked.connect(self.reject)
         btns.addWidget(close)
-        self._action_btn = QPushButton()
-        self._action_btn.clicked.connect(self._on_tab_action)
-        btns.addWidget(self._action_btn)
+        self.action_btn = QPushButton()
+        self.action_btn.clicked.connect(self._on_tab_action)
+        btns.addWidget(self.action_btn)
         root.addLayout(btns)
         self._update_tab_action()
         # Enter applies: the Keep / Replace choices are made above, and Apply
         # is the answer almost every time the dialog comes up.
-        if self._action_btn.isVisibleTo(self) and self._action_btn.isEnabled():
-            self._action_btn.setFocus()
+        if self.action_btn.isVisibleTo(self) and self.action_btn.isEnabled():
+            self.action_btn.setFocus()
         self._sync_modality()
 
     def _sync_modality(self, *_):
@@ -181,7 +168,7 @@ class DuplicateResolveDialog(QDialog):
         The other tabs check files dragged in from outside and never touch a
         deck — there the decks stay usable beside the window."""
         want = (Qt.WindowModality.ApplicationModal
-                if self._tabs.currentWidget() is self._decks_tab_w
+                if self.tabs.currentWidget() is self.decks_tab_w
                 else Qt.WindowModality.NonModal)
         if self.windowModality() == want:
             return
@@ -195,19 +182,19 @@ class DuplicateResolveDialog(QDialog):
 
     def _update_tab_action(self, *_):
         """Relabel / enable the bottom-right action button for the active tab."""
-        w = self._tabs.currentWidget()
-        btn = self._action_btn
-        if w is self._ref_tab_w and w is not None:
+        w = self.tabs.currentWidget()
+        btn = self.action_btn
+        if w is self.ref_tab_w and w is not None:
             btn.setText("🧹  Export unused")
             btn.setVisible(True)
             # Exportable once a compare has produced tracks — even with 0 duplicates
             # removed, the user may still want the dance-sorted list written out.
-            btn.setEnabled(bool(self._ref_result and self._ref_result.get("kept_blocks")))
-        elif w is self._drop_tab_w and w is not None:
+            btn.setEnabled(bool(self.ref_result and self.ref_result.get("kept_blocks")))
+        elif w is self.drop_tab_w and w is not None:
             btn.setText("OK")
             btn.setVisible(True)
             btn.setEnabled(True)
-        elif w is self._decks_tab_w and self._has_dups:
+        elif w is self.decks_tab_w and self.has_dups:
             btn.setText("✅  Apply")
             btn.setVisible(True)
             btn.setEnabled(True)
@@ -217,10 +204,10 @@ class DuplicateResolveDialog(QDialog):
         btn.setDefault(not btn.isHidden() and btn.isEnabled())
 
     def _on_tab_action(self):
-        w = self._tabs.currentWidget()
-        if w is self._ref_tab_w and w is not None:
+        w = self.tabs.currentWidget()
+        if w is self.ref_tab_w and w is not None:
             self._on_ref_export_now()
-        elif w is self._decks_tab_w and self._has_dups:
+        elif w is self.decks_tab_w and self.has_dups:
             self._on_apply()
         else:
             self.accept()
@@ -238,7 +225,7 @@ class DuplicateResolveDialog(QDialog):
             "<br><span style='color:#666'>🟰 <b>Exact</b> = identical audio. "
             "≈ <b>Similar</b> = same title, a different recording. Keep the ones you "
             "want; switch the others to <b>Replace</b> and pick a track for each, or "
-            "to <b>Remove</b>.</span>" if self._single_list else
+            "to <b>Remove</b>.</span>" if self.single_list else
             "Duplicate songs across your open playlist(s), in playlist order."
             "<br><span style='color:#666'>🟰 <b>Exact</b> = identical audio. "
             "≈ <b>Similar</b> = same title, a different recording. Keep the ones you "
@@ -253,14 +240,14 @@ class DuplicateResolveDialog(QDialog):
             lyt.addStretch(1)
             return w
 
-        self._cross_cliques, self._slot_clique = self._build_cross_cliques(cross)
+        self.cross_cliques, self.slot_clique = self._build_cross_cliques(cross)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         inner = QWidget()
         iv = QVBoxLayout(inner)
         iv.setContentsMargins(2, 2, 2, 2)
         self._fill_report_layout(iv, within, cross,
-                                 None if self._single_list
+                                 None if self.single_list
                                  else "🔁  Doubled inside one playlist",
                                  "🔀  Shared between playlists", resolvable=True)
         iv.addStretch(1)
@@ -292,21 +279,21 @@ class DuplicateResolveDialog(QDialog):
         info.setWordWrap(True)
         lyt.addWidget(info)
 
-        self._drop_zone = MultiFileDropZone()
-        self._drop_zone.filesDropped.connect(lambda ps: self._drop_files.add_paths(ps))
-        lyt.addWidget(self._drop_zone)
+        self.drop_zone = MultiFileDropZone()
+        self.drop_zone.filesDropped.connect(lambda ps: self.drop_files.add_paths(ps))
+        lyt.addWidget(self.drop_zone)
 
-        self._drop_files = DroppedFilesList()
-        self._drop_files.changed.connect(self._refresh_drop_results)
-        lyt.addWidget(self._drop_files)
+        self.drop_files = DroppedFilesList()
+        self.drop_files.changed.connect(self._refresh_drop_results)
+        lyt.addWidget(self.drop_files)
 
-        self._drop_pbar = QProgressBar()
-        self._drop_pbar.setVisible(False)
-        lyt.addWidget(self._drop_pbar)
+        self.drop_pbar = QProgressBar()
+        self.drop_pbar.setVisible(False)
+        lyt.addWidget(self.drop_pbar)
 
-        self._drop_results = QScrollArea()
-        self._drop_results.setWidgetResizable(True)
-        lyt.addWidget(self._drop_results, stretch=1)
+        self.drop_results = QScrollArea()
+        self.drop_results.setWidgetResizable(True)
+        lyt.addWidget(self.drop_results, stretch=1)
         self._refresh_drop_results()
         return w
 
@@ -314,33 +301,45 @@ class DuplicateResolveDialog(QDialog):
         # Only bother showing the bar for sizeable loads — short ones finish instantly.
         if total <= 12:
             return
-        self._drop_pbar.setVisible(True)
-        self._drop_pbar.setRange(0, total)
-        self._drop_pbar.setValue(done)
+        self.drop_pbar.setVisible(True)
+        self.drop_pbar.setRange(0, total)
+        self.drop_pbar.setValue(done)
         QApplication.processEvents()
+        if self.drop_stop:
+            raise DropCheckStopped
+
+    def done(self, result: int):
+        """Closed mid-check (the bar's processEvents lets that through): the
+        check stops at its next file instead of reading them all."""
+        self.drop_stop = True
+        super().done(result)
 
     def _refresh_drop_results(self):
         # processEvents() during the check can deliver another drop, re-entering here;
         # defer it instead so the running pass finishes first.
-        if self._drop_busy:
-            self._drop_dirty = True
+        if self.drop_busy:
+            self.drop_dirty = True
             return
-        self._drop_busy = True
+        self.drop_busy = True
+        self.drop_stop = False
         try:
             self._run_drop_check()
+        except DropCheckStopped:
+            self.drop_dirty = False
+            log.info("⏹ Duplicate check of the dropped files stopped: dialog closed")
         finally:
-            self._drop_busy = False
-            self._drop_pbar.setVisible(False)
-        if self._drop_dirty:
-            self._drop_dirty = False
+            self.drop_busy = False
+            self.drop_pbar.setVisible(False)
+        if self.drop_dirty:
+            self.drop_dirty = False
             QTimer.singleShot(0, self._refresh_drop_results)
 
     def _run_drop_check(self):
-        paths = self._drop_files.paths()
+        paths = self.drop_files.paths()
         n = len(paths)
-        report = (self._drop_check_fn([Path(p) for p in paths],
+        report = (self.drop_check_fn([Path(p) for p in paths],
                                       progress_cb=self._drop_progress)
-                  if n and self._drop_check_fn else {"within": [], "cross": []})
+                  if n and self.drop_check_fn else {"within": [], "cross": []})
         within, cross = report.get("within", []), report.get("cross", [])
         inner = QWidget()
         iv = QVBoxLayout(inner)
@@ -355,243 +354,7 @@ class DuplicateResolveDialog(QDialog):
                                      "🔁  Doubled inside a playlist",
                                      "🔀  Shared between playlists")
         iv.addStretch(1)
-        self._drop_results.setWidget(inner)
-
-    # ── Tab 3 — reference base (export unused) ────────────────────────────────
-    def _build_reference_tab(self) -> QWidget:
-        """Tab 3 — the old TurnierCheck 'Referenzbasis': drop one reference .m3u and the
-        tournament files it should be compared against, then export the reference minus
-        every hard (byte-identical) duplicate that already appears in the tournament
-        files. Paso Doble is left untouched (excluded from the comparison)."""
-        w = QWidget()
-        lyt = QVBoxLayout(w)
-        info = QLabel(
-            "Drop a <b>reference playlist</b> (.m3u) and the <b>tournament files</b> "
-            "(.m3u playlists or audio) below. The reference is compared against the "
-            "tournament tracks and every <b>hard duplicate</b> (byte-identical audio) is "
-            "removed; the leftover <b>unused</b> tracks are exported to a new .m3u. "
-            "<span style='color:#666'>Paso Doble is excluded from the comparison and "
-            "always kept.</span>")
-        info.setWordWrap(True)
-        lyt.addWidget(info)
-
-        lyt.addWidget(self._section_heading("📌  Reference base (single .m3u)"))
-        self._ref_zone = MultiFileDropZone()
-        self._ref_zone.filesDropped.connect(self._on_ref_dropped)
-        lyt.addWidget(self._ref_zone)
-        self._ref_lbl = plain_label("No reference playlist yet.")   # later holds a file name
-        self._ref_lbl.setStyleSheet("color:#556; font-size:11px;")
-        lyt.addWidget(self._ref_lbl)
-
-        lyt.addWidget(self._section_heading("🎯  Tournament files (compared against)"))
-        self._ref_tour_zone = MultiFileDropZone()
-        self._ref_tour_zone.filesDropped.connect(
-            lambda ps: self._ref_tour_files.add_paths(ps))
-        lyt.addWidget(self._ref_tour_zone)
-        self._ref_tour_files = DroppedFilesList(clear_hook=self._reset_reference_base)
-        self._ref_tour_files.changed.connect(self._on_ref_inputs_changed)
-        lyt.addWidget(self._ref_tour_files)
-
-        self._ref_pbar = QProgressBar()
-        self._ref_pbar.setVisible(False)
-        lyt.addWidget(self._ref_pbar)
-
-        self._ref_compare_btn = QPushButton("🔍  Compare")
-        self._ref_compare_btn.setEnabled(False)
-        self._ref_compare_btn.clicked.connect(self._on_ref_compare)
-        lyt.addWidget(self._ref_compare_btn)
-
-        self._ref_summary = QLabel("")
-        self._ref_summary.setWordWrap(True)
-        lyt.addWidget(self._ref_summary)
-
-        # Overview of what the export will drop / keep — a playlist-style table,
-        # shown after a comparison.
-        self._ref_overview = QTableWidget(0, 5)
-        self._ref_overview.setHorizontalHeaderLabels(["", "Dance", "Title", "Takt", "File"])
-        self._ref_overview.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self._ref_overview.setSelectionBehavior(
-            QAbstractItemView.SelectionBehavior.SelectRows)
-        self._ref_overview.setAlternatingRowColors(True)
-        self._ref_overview.verticalHeader().setVisible(False)
-        hh = self._ref_overview.horizontalHeader()
-        hh.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
-        hh.setSectionResizeMode(4, QHeaderView.ResizeMode.Stretch)
-        self._ref_overview.setVisible(False)
-        lyt.addWidget(self._ref_overview, stretch=1)
-
-        # Export action lives on the dialog's bottom button row (see _update_tab_action).
-        lyt.addStretch(0)
-        return w
-
-    def _on_ref_dropped(self, paths: list):
-        m3us = [p for p in paths if str(p).lower().endswith((".m3u", ".m3u8"))]
-        if not m3us:
-            QMessageBox.warning(self, "Reference base",
-                                "The reference base must be a single .m3u playlist.")
-            return
-        self._ref_path = Path(m3us[0])
-        self._ref_lbl.setText(f"📌  {self._ref_path.name}")
-        self._on_ref_inputs_changed()
-
-    def _reset_reference_base(self):
-        """Clear the chosen reference .m3u (used as the 🗑 Clear hook on the tournament
-        list, so one Clear wipes both the reference base and the tournament files)."""
-        self._ref_path = None
-        self._ref_lbl.setText("No reference playlist yet.")
-        self._on_ref_inputs_changed()
-
-    def _on_ref_inputs_changed(self):
-        # Inputs changed → any earlier comparison is stale; hide the overview.
-        self._ref_gen += 1
-        self._ref_result = None
-        self._ref_summary.setText("")
-        self._ref_overview.setVisible(False)
-        self._update_tab_action()
-        self._ref_compare_btn.setEnabled(
-            bool(self._ref_path) and bool(self._ref_tour_files.paths())
-            and self._ref_worker is None)
-
-    def _on_ref_progress(self, done: int, total: int):
-        self._ref_pbar.setVisible(True)
-        self._ref_pbar.setRange(0, total)
-        self._ref_pbar.setValue(done)
-
-    def _on_ref_compare(self):
-        tour = self._ref_tour_files.paths()
-        factory = self._ref_clean_factory   # set whenever this tab exists
-        if (not (self._ref_path and tour) or self._ref_worker is not None
-                or factory is None):
-            return
-        self._ref_summary.setText("⏳  Comparing…")
-        self._ref_overview.setVisible(False)
-        self._update_tab_action()
-        self._ref_compare_btn.setEnabled(False)
-        worker = factory(self._ref_path, tour)
-        worker.progress.connect(self._on_ref_progress)
-        gen = self._ref_gen
-        worker.done.connect(lambda r, g=gen: g == self._ref_gen and self._on_ref_done(r))
-        worker.failed.connect(lambda m, g=gen: g == self._ref_gen and self._on_ref_failed(m))
-        worker.finished.connect(self._on_ref_worker_finished)
-        self._ref_worker = worker
-        worker.start()
-
-    def _let_ref_worker_go(self, _result=0):
-        """The compare has no parent, only this dialog holds it — and the
-        dialog goes when the main window does. Destroying it mid-run aborts
-        the process, and `_stop_workers` only finds children."""
-        if self._ref_worker is not None:
-            adopt_running(self._ref_worker)
-
-    def _on_ref_worker_finished(self):
-        self._ref_worker = None
-        self._ref_pbar.setVisible(False)
-        self._ref_compare_btn.setEnabled(
-            bool(self._ref_path) and bool(self._ref_tour_files.paths()))
-
-    def _on_ref_failed(self, msg: str):
-        self._ref_summary.setText("")
-        QMessageBox.critical(self, "Reference base", i18n.t("Comparison failed:\n%s") % msg)
-
-    def _on_ref_done(self, result: dict):
-        removed = result.get("removed", [])
-        kept_blocks = result.get("kept_blocks", [])
-        ref_total = result.get("ref_total", 0)
-        pd_kept = result.get("pd_kept", 0)
-        self._ref_result = result
-        self._ref_summary.setText(
-            i18n.t("✅  %d hard duplicate(s) to remove, %d unused track(s) to export "
-                   "(of %d; %d Paso Doble kept). Review below, then export.")
-            % (len(removed), len(kept_blocks), ref_total, pd_kept))
-        # Overview: the tracks that will be removed, then the ones that will be kept.
-        rows = [("🗑", "#b3261e", Path(p), title) for p, title in removed]
-        rows += [("✅", "#1b7f3b", blk["path"], blk.get("title") or blk["path"].stem)
-                 for blk in kept_blocks]
-        self._fill_ref_overview(rows)
-        self._update_tab_action()
-        if not removed:
-            QMessageBox.information(
-                self, "Reference base",
-                "No hard duplicates of the tournament files were found in the "
-                "reference — nothing to remove.")
-
-    def _fill_ref_overview(self, rows: list):
-        """Render the overview table from rows of (mark, colour_hex, Path, title)."""
-        self._ref_overview.setRowCount(len(rows))
-        for r, (mark, colour, path, title) in enumerate(rows):
-            dance = detect_dance(path.name.replace("_", " ")) or ""
-            bpm = detect_bpm(path.name)
-            takt = str(bpm) if bpm else ""
-            cells = [mark, dance, title, takt, path.name]
-            for c, text in enumerate(cells):
-                it = QTableWidgetItem(text)
-                it.setForeground(QColor(colour))
-                if c == 4:
-                    it.setToolTip(plain_tip(path))
-                self._ref_overview.setItem(r, c, it)
-        self._ref_overview.resizeColumnsToContents()
-        hh = self._ref_overview.horizontalHeader()
-        hh.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
-        hh.setSectionResizeMode(4, QHeaderView.ResizeMode.Stretch)
-        self._ref_overview.setVisible(True)
-
-    def _on_ref_export_now(self):
-        result = self._ref_result
-        if not result:
-            return
-        kept_blocks = result.get("kept_blocks", [])
-        # The first export empties "removed"; keep the count so a second export reports it too.
-        removed_count = result.setdefault("removed_count", len(result.get("removed", [])))
-        ref_path = Path(result["ref_path"])
-        default = ref_path.with_name(f"{ref_path.stem}_cleaned.m3u")
-        out, _ = QFileDialog.getSaveFileName(
-            self, "Export unused tracks", str(default),
-            "Playlists (*.m3u *.m3u8);;All files (*)")
-        if not out:
-            return
-        sort_by_dance = QMessageBox.question(
-            self, "Export unused tracks",
-            i18n.t("Sort the exported tracks by dance?\n\n(%s)")
-            % ", ".join(TOURNAMENT_DANCE_ORDER),
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.Yes) == QMessageBox.StandardButton.Yes
-        blocks = kept_blocks
-        if sort_by_dance:
-            # Tournament dance order; underscores normalised so 'PD_58_…' is detected.
-            rank = {d: i for i, d in enumerate(TOURNAMENT_DANCE_ORDER)}
-            blocks = sorted(kept_blocks, key=lambda b: rank.get(
-                detect_dance(b["path"].name.replace("_", " ")) or "",
-                len(TOURNAMENT_DANCE_ORDER)))  # stable: unknown dances keep their order, at the end
-        try:
-            lines = ["#EXTM3U"]
-            for blk in blocks:
-                lines.extend(blk["raw"])
-            with replacing_text(Path(out)) as f:
-                f.write("\n".join(lines) + "\n")
-        except Exception as exc:
-            QMessageBox.critical(self, "Reference base", i18n.t("Could not write file:\n%s") % exc)
-            return
-        # Only claim the reference is untouched when it really is a different file.
-        try:
-            overwrote_ref = Path(out).resolve() == ref_path.resolve()
-        except Exception:
-            overwrote_ref = path_key(out) == path_key(ref_path)
-        note = (i18n.t("The reference playlist itself was overwritten with the cleaned list.")
-                if overwrote_ref else i18n.t("The reference playlist was left unchanged."))
-        # Reflect what was actually written: drop the removed rows and adopt the exported
-        # (possibly re-sorted) order in both the table and the stored result.
-        result["kept_blocks"] = blocks
-        result["removed"] = []
-        self._fill_ref_overview(
-            [("✅", "#1b7f3b", blk["path"], blk.get("title") or blk["path"].stem)
-             for blk in blocks])
-        self._ref_summary.setText(
-            (i18n.t("📤  Exported %d track(s) (sorted by dance) → %s") if sort_by_dance
-             else i18n.t("📤  Exported %d track(s) → %s")) % (len(blocks), Path(out).name))
-        QMessageBox.information(
-            self, "Reference base",
-            i18n.t("Exported %d unused track(s) to:\n%s\n\n%d hard duplicate(s) removed. %s")
-            % (len(blocks), out, removed_count, note))
+        self.drop_results.setWidget(inner)
 
     @staticmethod
     def _section_heading(text: str) -> QLabel:
@@ -696,7 +459,7 @@ class DuplicateResolveDialog(QDialog):
         """A ▶ preview button wired to _toggle_play, or None when there's no player
         callback / path. Shared by the shared-pair cells and the within-playlist rows.
         (Named _make_play_btn — _play_btn is the instance attr for the playing button.)"""
-        if not (self._play_cb and path):
+        if not (self.play_cb and path):
             return None
         btn = QPushButton("▶")
         btn.setFixedSize(26, 20)
@@ -708,26 +471,26 @@ class DuplicateResolveDialog(QDialog):
 
     def _toggle_play(self, path: str, btn: QPushButton):
         """Preview one file, or stop it if it's the one already playing."""
-        if not self._play_cb:
+        if not self.play_cb:
             return
-        if self._play_btn is btn:                 # same file → stop
+        if self.play_btn is btn:                 # same file → stop
             self._stop_preview()
             return
-        if self._play_btn is not None:            # switch from another file
+        if self.play_btn is not None:            # switch from another file
             with contextlib.suppress(RuntimeError):
-                self._play_btn.setText("▶")
-        self._play_btn = btn
-        self._play_path = path
+                self.play_btn.setText("▶")
+        self.play_btn = btn
+        self.play_path = path
         btn.setText("■")
         self._release_decks()
-        self._play_cb(Path(path))
+        self.play_cb(Path(path))
 
     def _pick_replacement(self, entry):
         """Open the replacement picker. A title being previewed stops first: it
         would play on under the picker with its ■ still showing, and the new
         title's ▶ then needed a second click."""
         self._stop_preview()
-        return self._pick_fn(entry)
+        return self.pick_fn(entry)
 
     def _release_decks(self):
         """The preview takes the decks' shared player over — the row that was
@@ -742,16 +505,16 @@ class DuplicateResolveDialog(QDialog):
         """Stop the preview (its ■, or the dialog closing) — but only while the
         player is still on it. The decks share the player and stay usable beside
         the drag-in tabs, so a title started there since is the live music."""
-        btn, self._play_btn = self._play_btn, None
-        if btn is None or not self._play_cb:
+        btn, self.play_btn = self.play_btn, None
+        if btn is None or not self.play_cb:
             return
         with contextlib.suppress(RuntimeError):     # the report was rebuilt: the button is gone (#73)
             btn.setText("▶")
         host = self.parentWidget()
         deck_path = getattr(host.window(), "deck_path", None) if host else None
-        if deck_path is not None and deck_path() != Path(self._play_path):
+        if deck_path is not None and deck_path() != Path(self.play_path):
             return
-        self._play_cb(None)
+        self.play_cb(None)
 
     @staticmethod
     def _build_cross_cliques(cross):
@@ -809,11 +572,11 @@ class DuplicateResolveDialog(QDialog):
         root = None
         for side in (a, b):
             if side.get("slot") is not None:
-                root = self._slot_clique.get(side["slot"])
+                root = self.slot_clique.get(side["slot"])
                 if root is not None:
                     break
-        members = [m for m in self._cross_cliques.get(root, [])
-                   if m["slot"] not in self._occ_seen]
+        members = [m for m in self.cross_cliques.get(root, [])
+                   if m["slot"] not in self.occ_seen]
         if not members:
             return self._resolved_above_label()
         return self._clique_control(members)
@@ -868,7 +631,7 @@ class DuplicateResolveDialog(QDialog):
 
         state = {"kind": "clique", "combo": combo, "repl_lbl": repl_lbl,
                  "replacement": None, "members": members}
-        self._occ_state.append(state)
+        self.occ_state.append(state)
 
         def on_action(_idx, st=state):
             st["replacement"] = None
@@ -893,7 +656,7 @@ class DuplicateResolveDialog(QDialog):
         prefix = f"#{rec.get('idx', '')}"
         key = rec.get("slot")
         if (not resolvable or key is None or rec.get("entry") is None
-                or key in self._occ_seen):
+                or key in self.occ_seen):
             lbl = self._track_line(title, rec.get("path", ""), prefix=prefix)
             btn = self._make_play_btn(rec.get("path", ""))
             if btn is None:
@@ -928,7 +691,7 @@ class DuplicateResolveDialog(QDialog):
         combo.addItem("🗑  Remove", "remove")
         combo.setFixedWidth(130)
         combo.setToolTip(i18n.t("K = keep · R = replace · D / X = remove"))
-        self._row_keys.add(combo, w)
+        self.row_keys.add(combo, w)
         row.addWidget(combo)
 
         repl_lbl = QLabel("")
@@ -940,8 +703,8 @@ class DuplicateResolveDialog(QDialog):
         state = {"kind": "single",
                  "occ": {"entry": rec["entry"], "slot": rec["slot"]},
                  "combo": combo, "repl_lbl": repl_lbl, "replacement": None}
-        self._occ_state.append(state)
-        self._occ_seen[key] = state
+        self.occ_state.append(state)
+        self.occ_seen[key] = state
 
         def on_action(_idx, st=state):
             if st["combo"].currentData() != "replace":
@@ -987,7 +750,7 @@ class DuplicateResolveDialog(QDialog):
 
     def pending_replacements(self) -> list:
         """The tracks picked as replacements so far, not yet applied."""
-        return [st["replacement"] for st in self._occ_state
+        return [st["replacement"] for st in self.occ_state
                 if st["replacement"] is not None]
 
     @staticmethod
@@ -1015,7 +778,7 @@ class DuplicateResolveDialog(QDialog):
         chosen = {}          # slot → (slot, replacement or None)
         missing = 0
         conflicts = 0
-        for st in self._occ_state:
+        for st in self.occ_state:
             picked = self._chosen_occ(st)
             if picked is None:
                 continue
@@ -1031,13 +794,13 @@ class DuplicateResolveDialog(QDialog):
                 continue
             chosen[slot] = (slot, new)
         if missing:
-            QMessageBox.warning(
+            ask.warn(
                 self, "Resolve duplicates",
                 i18n.t("%d occurrence(s) are set to Replace but have no replacement "
                        "track yet.\nPick a track for each, or switch them back to Keep.") % missing)
             return
         if conflicts:
-            QMessageBox.warning(
+            ask.warn(
                 self, "Resolve duplicates",
                 i18n.t("%d copy/copies are set to two different changes on "
                        "different rows.\nChoose the same on each, or set one back "
@@ -1045,7 +808,7 @@ class DuplicateResolveDialog(QDialog):
             return
         resolutions = list(chosen.values())
         if not resolutions:
-            QMessageBox.information(
+            ask.inform(
                 self, "Resolve duplicates",
                 "Nothing to change — no occurrence is set to Replace or Remove.")
             return

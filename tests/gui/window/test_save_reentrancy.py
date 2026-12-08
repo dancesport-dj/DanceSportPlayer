@@ -22,10 +22,11 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 
 from PySide6.QtCore import QEventLoop
 
-from dancesport_planner import MusicEntry
+from planner.models import MusicEntry
+from tests.gui.save_all_support import EverythingToThePlaylistFolder
 from tests.qt_test_support import reap_widget, stub_window_startup
 
-_TMP = Path(tempfile.mkdtemp(prefix="dp_save_reentry_files_"))
+TMP = Path(tempfile.mkdtemp(prefix="dp_save_reentry_files_"))
 
 
 class _QueuedClick:
@@ -54,9 +55,9 @@ class SaveReentrancyTest(unittest.TestCase):
 
     def setUp(self):
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()
+        self.win.loading_dlg.accept()
         self.addCleanup(reap_widget, self.win)
-        track = _TMP / "c1.mp3"
+        track = TMP / "c1.mp3"
         track.touch()
         self.win._deckset.tableB.load_player_list(
             [MusicEntry(path=track, title="c1", dance="CC", duration=180)],
@@ -64,13 +65,14 @@ class SaveReentrancyTest(unittest.TestCase):
 
     def test_a_second_save_all_click_waits_for_the_first(self):
         from gui.window import main_export
-        out_dir = _TMP / "all"
+        out_dir = TMP / "all"
         box = mock.MagicMock()
         box.clickedButton.return_value = None
         pump = _QueuedClick(self.win._save_all_playlists)
         with mock.patch.object(main_export, "OUTPUT_DIR", out_dir), \
                 mock.patch("planner.playlist.m3u.OUTPUT_DIR", out_dir), \
                 mock.patch.object(main_export, "QMessageBox", return_value=box), \
+                mock.patch.object(main_export, "SaveAllDialog", EverythingToThePlaylistFolder), \
                 mock.patch.object(main_export.QApplication, "processEvents", pump):
             self.win._save_all_playlists()
         self.assertEqual(pump.delivered, 0, "the click ran a save inside the save")

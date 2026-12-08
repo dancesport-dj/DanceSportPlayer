@@ -14,7 +14,9 @@ dance allowed to, and the day planner relies on it (tests.planner.test_day_plan)
 import unittest
 from pathlib import Path
 
-from dancesport_planner import MusicEntry, MusicLibrary, PlaylistSuggester
+from planner.generate.suggester import PlaylistSuggester
+from planner.models import MusicEntry
+from planner.music.library import MusicLibrary
 
 
 def _entry(name: str, dance: str = "PD") -> MusicEntry:

@@ -52,20 +52,20 @@ class _DeckModeBase(unittest.TestCase):
     def setUpClass(cls):
         from PySide6.QtCore import QSettings
 
-        cls._qs_dir = tempfile.mkdtemp(prefix="dp_mode_qs_")
+        cls.qs_dir = tempfile.mkdtemp(prefix="dp_mode_qs_")
         QSettings.setDefaultFormat(QSettings.Format.IniFormat)
         QSettings.setPath(QSettings.Format.IniFormat,
-                          QSettings.Scope.UserScope, cls._qs_dir)
+                          QSettings.Scope.UserScope, cls.qs_dir)
         cls.app = QApplication.instance() or QApplication([])
 
         cls.gui = stub_window_startup(cls, {"app_mode": "both"})
 
     def setUp(self):
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()   # closeEvent blocks a plain close()
+        self.win.loading_dlg.accept()   # closeEvent blocks a plain close()
         self.addCleanup(reap_widget, self.win)
         self.entries = [_e("LW", 1), _e("TG", 2), _e("LW", 3), _e("TG", 4)]
-        self.win._library.lib = _lib_of(*self.entries)
+        self.win.library.lib = _lib_of(*self.entries)
         self.table = self.win._deckset.tableA
         self.draw()
 
@@ -82,13 +82,13 @@ class _DeckModeBase(unittest.TestCase):
         self.win._refresh_mode_btn(self.table)
 
     def songs(self):
-        return [m.entry.title for m in self.table._row_meta
+        return [m.entry.title for m in self.table.row_meta
                 if m and m.entry is not None]
 
     def strips(self):
         """What the ─── strips are called, without their summary."""
         out = []
-        for r, m in enumerate(self.table._row_meta):
+        for r, m in enumerate(self.table.row_meta):
             if m is None:
                 it = self.table.item(r, 0) or self.table.item(r, 3)
                 text = (it.text() if it else "").strip(" ▼▶─")
@@ -115,7 +115,7 @@ class DeckModeTest(_DeckModeBase):
         self.assertFalse(self.table._supports_row_reorder())
         self.win._set_deck_mode(self.table, "free")
         self.assertTrue(self.table._supports_row_reorder())
-        self.assertTrue(self.table._player_list)
+        self.assertTrue(self.table.player_list)
 
     def test_free_order_keeps_the_songs_in_their_playing_order(self):
         self.win._set_deck_mode(self.table, "free")
@@ -124,59 +124,74 @@ class DeckModeTest(_DeckModeBase):
 
     def test_free_order_throws_the_grid_away(self):
         self.win._set_deck_mode(self.table, "free")
-        self.assertIsNone(self.table._playlist)
+        self.assertIsNone(self.table.playlist)
+
+    def test_free_order_drops_the_generated_grid_from_the_deck_too(self):
+        """Review 12-07 F3: the deck kept the generated grid, so a strategy
+        re-roll loaded it back over the free list and its edits."""
+        ctx = self.win.deck(self.table).ctx
+        ctx.playlist = self.table.playlist
+        self.win._set_deck_mode(self.table, "free")
+        self.assertIsNone(ctx.playlist)
+
+    def test_the_way_back_hands_the_deck_its_new_grid(self):
+        ctx = self.win.deck(self.table).ctx
+        ctx.playlist = self.table.playlist
+        self.win._set_deck_mode(self.table, "free")
+        self.win._set_deck_mode(self.table, "static")
+        self.assertIs(ctx.playlist, self.table.playlist)
 
     # ── and back again ──────────────────────────────────────────────────────
     def test_going_back_builds_the_same_grid_again(self):
         self.win._set_deck_mode(self.table, "free")
         self.win._set_deck_mode(self.table, "static")
         self.assertEqual(self.win._deck_mode(self.table), "static")
-        self.assertEqual(list(self.table._playlist), ["Vorrunde", "Finale"])
+        self.assertEqual(list(self.table.playlist), ["Vorrunde", "Finale"])
         self.assertEqual(self.songs(), ["LW 1", "TG 2", "LW 3", "TG 4"])
 
     def test_pins_and_marks_survive_the_trip_back(self):
         """Free order paints them from the same sets; the grid load reset them
         and the autosave then stored the empty sets."""
         pinned, marked = {str(self.entries[0].path)}, {str(self.entries[1].path)}
-        self.table._pinned_paths = set(pinned)
-        self.table._marked_paths = set(marked)
+        self.table.pinned_paths = set(pinned)
+        self.table.marked_paths = set(marked)
         self.win._set_deck_mode(self.table, "free")
-        self.assertEqual(self.table._pinned_paths, pinned)
+        self.assertEqual(self.table.pinned_paths, pinned)
         self.win._set_deck_mode(self.table, "static")
-        self.assertEqual(self.table._pinned_paths, pinned)
-        self.assertEqual(self.table._marked_paths, marked)
+        self.assertEqual(self.table.pinned_paths, pinned)
+        self.assertEqual(self.table.marked_paths, marked)
 
     def test_going_back_to_dynamic_arrives_dynamic(self):
         self.win._set_deck_mode(self.table, "free")
         self.win._set_deck_mode(self.table, "dynamic")
-        self.assertTrue(self.table._dynamic)
-        self.assertEqual(list(self.table._playlist), ["Vorrunde", "Finale"])
+        self.assertTrue(self.table.dynamic)
+        self.assertEqual(list(self.table.playlist), ["Vorrunde", "Finale"])
 
     def test_what_was_dragged_in_while_free_comes_back_with_it(self):
         """Free order is for editing — an edit that the trip back drops would
         make the mode a trap."""
         self.win._set_deck_mode(self.table, "free")
-        entries = [m.entry for m in self.table._row_meta
+        entries = [m.entry for m in self.table.row_meta
                    if m and m.entry is not None]
-        self.table._reload_warmup(entries[:2] + [_e("WW", 9)] + entries[2:])
+        self.table.reload_warmup(entries[:2] + [_e("WW", 9)] + entries[2:])
         self.win._set_deck_mode(self.table, "static")
         self.assertIn("WW 9", self.songs())
-        self.assertIn("WW", self.table._loaded_dances)
+        self.assertIn("WW", self.table.loaded_dances)
 
     def test_a_track_dropped_into_a_round_stays_in_that_round(self):
         """It has no round of its own; the strip it was shown under is its round."""
         self.win._set_deck_mode(self.table, "free")
-        entries = [m.entry for m in self.table._row_meta
+        entries = [m.entry for m in self.table.row_meta
                    if m and m.entry is not None]
-        self.table._reload_warmup(entries[:2] + [_e("WW", 9)] + entries[2:])
+        self.table.reload_warmup(entries[:2] + [_e("WW", 9)] + entries[2:])
         self.win._set_deck_mode(self.table, "static")
-        self.assertEqual(list(self.table._playlist), ["Vorrunde", "Finale"])
-        titles = [e.title for e in self.table._playlist["Vorrunde"][0] if e]
+        self.assertEqual(list(self.table.playlist), ["Vorrunde", "Finale"])
+        titles = [e.title for e in self.table.playlist["Vorrunde"][0] if e]
         self.assertIn("WW 9", titles)
 
     def test_a_list_of_no_known_dance_stays_free(self):
         """Nothing to build a grid from — going blank would be worse than staying."""
-        from gui.window.main_decks import QMessageBox
+        from shared.ask import QMessageBox
 
         self.table.load_player_list(
             [MusicEntry(path=Path(r"C:\music\x.mp3"), title="x", duration=180)],
@@ -195,15 +210,15 @@ class DeckModeTest(_DeckModeBase):
     def _free_with_a_nameless_track(self):
         """The deck free, with one track whose dance nothing can name."""
         self.win._set_deck_mode(self.table, "free")
-        entries = [m.entry for m in self.table._row_meta
+        entries = [m.entry for m in self.table.row_meta
                    if m and m.entry is not None]
         stray = MusicEntry(path=Path(r"C:\music\mystery.mp3"),
                            title="mystery", duration=180)
-        self.table._reload_warmup(entries + [stray])
+        self.table.reload_warmup(entries + [stray])
 
     def _answer_question(self, button):
         """Make the next QMessageBox.question answer `button`; record the asking."""
-        from gui.window.main_decks import QMessageBox
+        from shared.ask import QMessageBox
 
         asked = []
         real = QMessageBox.question
@@ -219,7 +234,7 @@ class DeckModeTest(_DeckModeBase):
     def test_the_way_back_asks_before_it_drops_a_track(self):
         """A grid has no column for a dance-less track, so building one deletes
         it — and a deletion is asked for, not reported after the fact."""
-        from gui.window.main_decks import QMessageBox
+        from shared.ask import QMessageBox
 
         self._free_with_a_nameless_track()
         asked = self._answer_question(QMessageBox.StandardButton.No)
@@ -230,7 +245,7 @@ class DeckModeTest(_DeckModeBase):
                          ["LW 1", "TG 2", "LW 3", "TG 4", "mystery"])
 
     def test_saying_yes_builds_the_grid_without_it(self):
-        from gui.window.main_decks import QMessageBox
+        from shared.ask import QMessageBox
 
         self._free_with_a_nameless_track()
         self._answer_question(QMessageBox.StandardButton.Yes)
@@ -239,7 +254,7 @@ class DeckModeTest(_DeckModeBase):
         self.assertEqual(self.songs(), ["LW 1", "TG 2", "LW 3", "TG 4"])
 
     def test_a_list_it_can_place_whole_is_not_asked_about(self):
-        from gui.window.main_decks import QMessageBox
+        from shared.ask import QMessageBox
 
         self.win._set_deck_mode(self.table, "free")
         asked = self._answer_question(QMessageBox.StandardButton.No)
@@ -258,20 +273,20 @@ class DeckModeTest(_DeckModeBase):
     def test_an_emptied_free_deck_does_not_go_back_to_a_grid_on_its_own(self):
         """Free is a chosen mode — the next drop must not silently undo it."""
         self.win._set_deck_mode(self.table, "free")
-        self.table._reload_warmup([])
-        self.assertTrue(self.table._player_list)
-        self.assertFalse(self.table._dynamic)
+        self.table.reload_warmup([])
+        self.assertTrue(self.table.player_list)
+        self.assertFalse(self.table.dynamic)
 
 
 class _DragEvent:
     """Stands in for the drop event: a hand-built QDropEvent has no source()."""
 
     def __init__(self, src, ctrl: bool = False):
-        self._src = src
+        self.src = src
         self._ctrl = ctrl
 
     def source(self):
-        return self._src
+        return self.src
 
     def modifiers(self):
         from PySide6.QtCore import Qt
@@ -295,17 +310,17 @@ class FreeDeckDragTest(_DeckModeBase):
 
     def _drag_first_row_over(self, ctrl: bool = False) -> int:
         """Hand deck B the first track of deck A, then let it vacate the source."""
-        row = next(r for r, m in enumerate(self.table._row_meta)
+        row = next(r for r, m in enumerate(self.table.row_meta)
                    if m and m.entry is not None)
-        entry = self.table._row_meta[row].entry
-        self.table._drag_src_rows = [row]
-        held = [m.entry for m in self.other._row_meta if m and m.entry]
-        self.other._reload_warmup(held + [entry])
+        entry = self.table.row_meta[row].entry
+        self.table.drag_src_rows = [row]
+        held = [m.entry for m in self.other.row_meta if m and m.entry]
+        self.other.reload_warmup(held + [entry])
         return self.other._move_from_drag_source(
             _DragEvent(self.table, ctrl), pre_planned=set())
 
     def _titles(self, table):
-        return [m.entry.title for m in table._row_meta if m and m.entry]
+        return [m.entry.title for m in table.row_meta if m and m.entry]
 
     def test_a_title_dragged_to_the_other_deck_leaves_this_one(self):
         self.assertEqual(self._drag_first_row_over(), 1)
@@ -358,14 +373,14 @@ class PlayerOnlyModeTest(_DeckModeBase):
         dynamic underneath — with no toggle on screen to get out of it."""
         self.win._restore_deck_modes({"deck_b": "dynamic"})
         self.assertEqual(self.win._deck_mode(self.empty), "free")
-        self.assertFalse(self.empty._dynamic)
+        self.assertFalse(self.empty.dynamic)
 
     def test_a_deck_that_declined_the_replay_is_free_all_the_way_down(self):
         """Whatever the file said, every reader of the deck has to agree."""
         self.win._restore_deck_modes({"deck_a": "dynamic", "deck_b": "dynamic"})
         for table in (self.table, self.empty):
             self.assertEqual(self.win._deck_mode(table), "free")
-            self.assertFalse(table._dynamic)
+            self.assertFalse(table.dynamic)
 
     def test_the_mode_toggle_stays_hidden_across_a_fold(self):
         """Unfolding used to show the button by itself, which handed a
@@ -412,7 +427,7 @@ class DeckModePersistTest(_DeckModeBase):
         self.assertEqual(saved["deck_b"], "free")
         fresh = self.gui.MainWindow()
         self.addCleanup(reap_widget, fresh)
-        fresh._loading_dlg.accept()
+        fresh.loading_dlg.accept()
         fresh._restore_deck_modes(saved)
         self.assertEqual(fresh._deck_mode(fresh._deckset.tableB), "free")
 
@@ -462,7 +477,7 @@ class StartupWindowsTest(_DeckModeBase):
             win = self.gui.MainWindow()
         finally:
             self.app.removeEventFilter(spy)
-        win._loading_dlg.accept()
+        win.loading_dlg.accept()
         self.addCleanup(reap_widget, win)
         # The splash is the one window that is MEANT to show at this point.
         self.assertEqual([n for n in shown if n != "LoadingDialog"], [])

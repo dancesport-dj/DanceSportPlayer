@@ -13,12 +13,7 @@ plus the long-standing DJ-tag / dance-code collapses they build on.
 
 import unittest
 
-from planner.music.parsing import (
-    norm_title,
-    song_title_key,
-    song_title_keys,
-    song_use_keys,
-)
+from planner.music.song_titles import norm_title, song_title_key, song_title_keys, song_use_keys
 
 
 class SongTitleKeyTest(unittest.TestCase):
@@ -27,6 +22,15 @@ class SongTitleKeyTest(unittest.TestCase):
     def test_dj_tag_and_dance_code_collapse(self):
         self.assertEqual(song_title_key("Upside Down DJ Ice"),
                          song_title_key("Upside Down (JI43)"))
+
+    def test_sw_wa_and_wv_are_dance_codes_too(self):
+        """Marcel 2026-12-04: SW, WA and WV are dance codes like LW or WW, so a
+        title keyed with one is the same song as without it."""
+        for code in ("SW", "WA", "WV", "SW 29", "WV58"):
+            with self.subTest(code=code):
+                self.assertEqual(song_title_key(f"Moon River ({code})"),
+                                 song_title_key("Moon River"))
+        self.assertEqual(song_title_key("SW29 Moon River"), song_title_key("Moon River"))
 
     def test_leading_dj_artist_keeps_the_title(self):
         # 'S50  DJ Eiffel. <title>': the DJ is the artist IN FRONT of the title, not

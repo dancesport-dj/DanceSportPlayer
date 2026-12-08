@@ -62,7 +62,7 @@ class ThemeListI18nTest(_Look):
 
     def rows(self, language):
         """(key or None for a section header, shown text) per list row."""
-        lst = self.dlg(language)._theme_list
+        lst = self.dlg(language).theme_list
         return [(lst.item(i).data(Qt.ItemDataRole.UserRole), lst.item(i).text().strip())
                 for i in range(lst.count())]
 
@@ -84,7 +84,7 @@ class ThemeListI18nTest(_Look):
         self.assertIn("Hell", shown["light"])
         self.assertIn("Dunkel", shown["dark"])
         self.assertEqual(shown["contrast_dark"], "Hoher Kontrast · Dunkel")
-        lst = self.dlg("de")._theme_list
+        lst = self.dlg("de").theme_list
         heads = [lst.item(i).text() for i in range(lst.count())
                  if lst.item(i).font().bold()]
         self.assertEqual(heads, ["Standard", "Plattform-Looks", "Pult-Looks",
@@ -97,18 +97,18 @@ class ThemeListI18nTest(_Look):
     def test_german_blurbs(self):
         dlg = self.dlg("de")
         for key, _c, english in THEME_CHOICES:
-            self.assertNotEqual(dlg._theme_blurbs[key], english, key)
+            self.assertNotEqual(dlg.theme_blurbs[key], english, key)
         for look in looks.LOOKS.values():
-            self.assertNotEqual(dlg._theme_blurbs[look.key], look.blurb, look.key)
+            self.assertNotEqual(dlg.theme_blurbs[look.key], look.blurb, look.key)
 
     def test_the_accent_note_speaks_german(self):
-        self.assertIn("eigene Akzentfarbe", self.dlg("de")._accent_note.text())
+        self.assertIn("eigene Akzentfarbe", self.dlg("de").accent_note.text())
 
 
 class AccentPickerI18nTest(_Look):
 
     def button(self, language, accent="#3a7bd5"):
-        return self.dlg(language, {"accent_color": accent})._accent_btn
+        return self.dlg(language, {"accent_color": accent}).accent_btn
 
     def test_english_is_unchanged(self):
         self.assertEqual(self.button("en").text(),
@@ -127,7 +127,7 @@ class AccentPickerI18nTest(_Look):
                       self.button("de").toolTip())
 
     def test_the_reset_button_speaks_german(self):
-        self.assertEqual(self.dlg("de")._accent_reset.text(), "↺  Standardblau")
+        self.assertEqual(self.dlg("de").accent_reset.text(), "↺  Standardblau")
 
 
 class ColourDialogTitleI18nTest(_Look):

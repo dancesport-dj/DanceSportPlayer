@@ -44,20 +44,20 @@ class DefaultPlaybackPathTest(unittest.TestCase):
         self.addCleanup(pair_route.stop_audio_thread)
         self.win = self.dg.MainWindow()
         self.addCleanup(reap_widget, self.win)
-        self.device = self.win._audio_device
+        self.device = self.win.audio_device
 
     def assert_mains_path(self):
         """Nothing tapped anywhere; the deck on its own Qt output."""
-        self.assertEqual(self.device._routes, {}, "a music route was built")
-        self.assertIsNone(self.device._music_eq)
+        self.assertEqual(self.device.routes, {}, "a music route was built")
+        self.assertIsNone(self.device.music_eq)
         self.assertIsNone(pair_route._thread, "the audio thread was started")
-        self.assertIs(self.win._player.audioOutput(), self.win._audio_out)
+        self.assertIs(self.win.player.audioOutput(), self.win.audio_out)
         cue = self.device.cue
         if cue is not None:
-            self.assertFalse(cue._route.tapped, "the pre-listen is tapped")
-        announcer = getattr(self.win, "_announcer", None)
+            self.assertFalse(cue.route.tapped, "the pre-listen is tapped")
+        announcer = getattr(self.win, "announcer", None)
         if announcer is not None:
-            self.assertIsNone(announcer._eq, "the announcer has an EQ")
+            self.assertIsNone(announcer.eq, "the announcer has an EQ")
 
     # ===== Acceptance criteria =====
 
@@ -87,7 +87,7 @@ class DefaultPlaybackPathTest(unittest.TestCase):
 
     def test_a_tempo_change_goes_to_the_player_alone(self):
         """As on main: the rate reaches Qt, no stretch of the app's is made."""
-        self.win._player.setPlaybackRate(1.08)
+        self.win.player.setPlaybackRate(1.08)
         self.device.sync()
         self.assert_mains_path()
 

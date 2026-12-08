@@ -5,6 +5,9 @@ libraries, the audio cache and the embedding store — no window, no Qt.
 """
 import planner.music.scan_caches
 from planner import i18n
+from planner.dances import Dance
+from planner.lyrics import store as lyrics_store
+from planner.lyrics import transcriber
 
 
 def index_summary(cache, store, favorites, repository) -> dict:
@@ -17,7 +20,11 @@ def index_summary(cache, store, favorites, repository) -> dict:
     """
     from planner.music import embeddings as ae
     libro_parts, mert_parts, chroma_parts = [], [], []
-    loud_parts, sil_parts, pd_parts, afp_parts = [], [], [], []
+    loud_parts, sil_parts, pd_parts, afp_parts, lyric_parts = [], [], [], [], []
+    # 📝 Done = what a lyrics run would skip: this model, not failed.
+    lyrics_done = {fp for fp, (model, status) in lyrics_store.analysed().items()
+                   if model in transcriber.MODEL_TAGS
+                   and status != lyrics_store.STATUS_FAILED} if cache is not None else set()
     # 🔗 The audio fingerprints have no in-memory mirror — one query here,
     # shared by both libraries, instead of one per coverage call.
     afps = cache.audio_fp_keys() if cache is not None else set()
@@ -49,11 +56,15 @@ def index_summary(cache, store, favorites, repository) -> dict:
             note_gap(label, cov["audiofp"], n)
             note_gap(label, cov["loudness"], n)
             note_gap(label, cov["silences"], n)
-            pds = [e.path for e in lib.entries if e.dance == "PD"]
+            pds = [e.path for e in lib.entries if e.dance == Dance.PD]
             if pds:
                 npd = cache.coverage_counts(pds, afps)["pd"]
                 pd_parts.append(f"{shown} {npd:,}/{len(pds):,}")
                 note_gap(label, npd, len(pds))
+            # Not a gap for the 🧱 shortcut: Build ALL adds the lyrics only when asked.
+            lyrics = sum(1 for e in lib.entries
+                         if cache.recorded_fingerprint(e.path) in lyrics_done)
+            lyric_parts.append(f"{shown} {lyrics:,}/{n:,}")
         if store and cache is not None:
             # The fingerprint SETS, not the vectors: asking the store for
             # each entry's embedding unpacked every model's whole mirror —
@@ -99,5 +110,6 @@ def index_summary(cache, store, favorites, repository) -> dict:
         "loudness": join(loud_parts),
         "silences": join(sil_parts),
         "pd": join(pd_parts) if pd_parts else i18n.t("no Paso Doble in the library"),
+        "lyrics": join(lyric_parts),
         "favorites_gap": bool(gaps),
     }

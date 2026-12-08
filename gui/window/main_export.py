@@ -4,20 +4,17 @@ Split off gui/window/main_persist.py as a MainWindow mixin — everything that l
 app as a file the desk can carry to the hall.
 """
 import logging
-import os
 import re
-import shutil
 import time
-from collections import Counter
 from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import QEventLoop, QThread, QTimer, Signal
 from PySide6.QtWidgets import (
+    QAbstractButton,
     QApplication,
     QDialog,
-    QFileDialog,
     QMessageBox,
 )
 
@@ -26,27 +23,33 @@ from gui.common import (
     open_folder,
     sanitize_filename,
 )
+from gui.decks.deck_snapshot import renumbered_rounds, without_hidden_dances
 from gui.dialogs import (  # auto-resolved
     AUTOSAVE,
-    UsbBundleFolderDialog,
-    UsbExportDialog,
     default_save_dir,
 )
+from gui.dialogs.export_dialogs import SaveAllDialog
 from gui.dialogs.venue_parts_dialog import ask_pack_parts
 from gui.table.playlist_table import (  # auto-resolved
     PlaylistTable,
 )
+from gui.window.main_bundle import BundleExportMixin
 from planner import i18n
-from planner.config import OUTPUT_DIR, playlist_dir
+from planner.config import OUTPUT_DIR
 from planner.event import venue_pack
 from planner.models import split_day_rounds
 from planner.music.paths import PathRemapper, is_probeable
-from planner.playlist.m3u import export_flat_m3u, export_m3u, m3u_suffix, m3u_track_sizes, numbered_folder_m3u
+from planner.playlist.m3u import export_flat_m3u, export_m3u, m3u_suffix, m3u_target
+from planner.playlist.playlist_text import PLAYLIST_SUFFIXES
 from planner.store import state_dir
 from planner.terms import practice_name
+from shared import ask
 from shared.stores import (
     CARTWALL,
+    NOTEPAD,
+    NOTEPAD_WRITER,
     SETTINGS,
+    read_settings,
     save_settings,
 )
 from shared.widgets import (
@@ -68,7 +71,7 @@ def _repaint():
     QApplication.processEvents(QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents)
 
 
-_OFF_REFERENCE_SHOWN = 15
+OFF_REFERENCE_SHOWN = 15
 
 
 class _ReferenceMapper:
@@ -77,11 +80,11 @@ class _ReferenceMapper:
 
     def __init__(self, root: str):
         self.root = root
-        self._remapper = PathRemapper([root])
+        self.remapper = PathRemapper([root])
         self.missing: list[Path] = []
 
     def __call__(self, path: Path) -> Path:
-        hit = self._remapper.remap(path)
+        hit = self.remapper.remap(path)
         if hit is not None:
             return hit
         if path not in self.missing:
@@ -89,11 +92,72 @@ class _ReferenceMapper:
         return path
 
 
+def _track_sizes(tracks) -> dict:
+    """{track: size in bytes} for the tracks a venue pack can take along. A
+    track that is gone by the time it is stat'ed (a NAS that dropped) is left
+    out, as write_pack leaves it out."""
+    sizes = {}
+    for track in tracks:
+        if not is_probeable(track):
+            continue
+        try:
+            sizes[track] = Path(track).stat().st_size
+        except OSError:
+            continue
+    return sizes
+
+
 def _path_lines(paths: list[Path]) -> str:
-    lines = [f"  • {p}" for p in paths[:_OFF_REFERENCE_SHOWN]]
-    if len(paths) > _OFF_REFERENCE_SHOWN:
-        lines.append(i18n.t("  … and %d more") % (len(paths) - _OFF_REFERENCE_SHOWN))
+    lines = [f"  • {p}" for p in paths[:OFF_REFERENCE_SHOWN]]
+    if len(paths) > OFF_REFERENCE_SHOWN:
+        lines.append(i18n.t("  … and %d more") % (len(paths) - OFF_REFERENCE_SHOWN))
     return "\n".join(lines)
+
+
+def _badged(badge: str, name: str) -> str:
+    """`name` behind its badge, once: a name that starts with it already
+    ("⭐ Requests") keeps just its own."""
+    if not badge or name.startswith(badge):
+        return name
+    return f"{badge} {name}"
+
+
+class ReplaceAnswers:
+    """💾 Save all's answers for files already there: each one is asked about
+    (`ask_file(path)` → "replace", "all", "keep" or "keep_all") until
+    Replace all or Keep all."""
+
+    def __init__(self, ask_file):
+        self.ask_file = ask_file
+        self.replace_all = False
+        self.keep_all = False
+        self.kept: list[str] = []
+
+    def allows(self, out: Path) -> bool:
+        """May `out` be written? A kept file is noted for the summary."""
+        if self.replace_all or not out.exists():
+            return True
+        answer = "keep_all" if self.keep_all else self.ask_file(out)
+        self.replace_all = answer == "all"
+        self.keep_all = answer == "keep_all"
+        if answer in ("keep", "keep_all"):
+            self.kept.append(out.name)
+            return False
+        return True
+
+
+def unique_name(title: str, fallback: str, used_names: set[str]) -> str:
+    """A file name for `title` that no earlier one in `used_names` has: two
+    decks or competitions sharing a name get `_2`, `_3`, … Case-blind, since
+    "Final" and "final" are one file on Windows and macOS. Records the name."""
+    base = sanitize_filename(title) or fallback
+    uniq = base
+    n = 2
+    while uniq.casefold() in used_names:
+        uniq = f"{base}_{n}"
+        n += 1
+    used_names.add(uniq.casefold())
+    return uniq
 
 
 def _off_reference_text(path_for: _ReferenceMapper | None) -> str:
@@ -116,191 +180,20 @@ def _off_reference_text(path_for: _ReferenceMapper | None) -> str:
     return "\n\n".join(parts)
 
 
-def bundle_name_guess(m3us) -> str:
-    """The 🧳 bundle folder's name: the tournament's folder, guessed from the
-    folders the exported playlists were loaded from or saved to (`m3us`, None
-    for a deck that has no file). Lists in sibling folders name the folder
-    above them; otherwise the folder most of them lie in. The app's own output
-    folders, the playlist root and a year folder name nothing, and then the
-    dated ``Turnier_<date>`` it always was."""
-    root = playlist_dir()
-    generic = {OUTPUT_DIR, OUTPUT_DIR.parent / "wishlists"}
 
-    def tells(folder: Path) -> bool:
-        return (bool(folder.name) and not folder.name.isdigit()
-                and folder not in generic
-                and folder != root and folder not in root.parents)
-
-    folders = [Path(p).parent for p in m3us if p]
-    try:
-        common = Path(os.path.commonpath(folders)) if folders else None
-    except ValueError:      # on different drives
-        common = None
-    if common is not None and tells(common):
-        return common.name
-    for folder, _n in Counter(folders).most_common():
-        if tells(folder):
-            return folder.name
-    return f"Turnier_{date.today().isoformat()}"
-
-
-def _folder_name(name: str) -> str:
-    """A typed folder name made safe on every drive: the signs Windows forbids
-    become ``_``; spaces stay, a tournament's name has them."""
-    return re.sub(r'[<>:"/\\|?*]', "_", name).strip().rstrip(". ")
-
-
-_BUNDLE_TRACK_RE = re.compile(r"\d(_\d)+ - ")   # "0_0_1 - Title WW29.mp3"
 
 
 def with_m3u_suffix(path: Path) -> Path:
     """`path` as a playlist file: ".m3u"/".m3u8" stay, anything else is APPENDED —
     "Playlist v1.2" is a name with a dot in it, not a file type to replace."""
-    if path.suffix.lower() in (".m3u", ".m3u8"):
+    if path.suffix.lower() in PLAYLIST_SUFFIXES:
         return path
     return path.with_name(path.name + m3u_suffix())
 
 
-def _is_bundle_dir(folder: Path) -> bool:
-    """Whether `folder` holds no more than a USB export writes, so Replace
-    deletes nothing else: playlist folders, each with exactly one M3U named
-    after it and otherwise only tracks the export numbered (``0_0_1 - …``).
-    A person's own library of playlist folders, with its music under the
-    songs' own names, is not one. Hidden entries (a Mac's ``._`` files)
-    don't count."""
-    try:
-        for p in folder.iterdir():
-            if p.name.startswith("."):
-                continue
-            if not p.is_dir():
-                return False
-            m3us = []
-            for f in p.iterdir():
-                if f.name.startswith("."):
-                    continue
-                if f.suffix.lower() in (".m3u", ".m3u8"):
-                    m3us.append(f)
-                elif f.is_dir() or not _BUNDLE_TRACK_RE.match(f.name):
-                    return False
-            if len(m3us) != 1 or m3us[0].stem != p.name:
-                return False
-    except OSError:
-        return False
-    return True
 
 
-def _holds_any(folder: Path, paths) -> bool:
-    """Whether any of `paths` lies inside `folder` (case folded, no disk access)."""
-    root = os.path.normcase(os.path.abspath(folder))
-    for p in paths:
-        if not p:
-            continue
-        q = os.path.normcase(os.path.abspath(p))
-        if q == root or q.startswith(root.rstrip(os.sep) + os.sep):
-            return True
-    return False
 
-
-def bundle_detail(name: str, moved: float, whole: float) -> str:
-    """The USB export's file line, led by how far the whole transfer is:
-    "312 / 1,204 MB · Title" (the size first, a long title is cut short)."""
-    if whole <= 0:
-        return name
-    return f"{moved / 1e6:,.0f} / {whole / 1e6:,.0f} MB · {name}"
-
-
-class _BundleAbort(Exception):
-    """Raised inside the USB-export progress callback when the user hit Cancel."""
-
-
-class _BundleWriter(QThread):
-    """Writes the USB-export jobs into the bundle off the GUI thread — every
-    track is copied to the stick, seconds per file on a slow one. The outcome
-    is read from its attributes once it has finished."""
-
-    message = Signal(str)
-    # (done, total, title, eta_seconds, bytes_done, bytes_total)
-    progress = Signal(int, int, str, float, float, float)
-
-    def __init__(self, bundle: Path, jobs: list, parent=None):
-        super().__init__(parent)
-        self._bundle = bundle
-        self._jobs = jobs
-        self._cancelled = False
-        self.aborted = False
-        self.copied_files: list[Path] = []
-        self.created: list[Path] = []   # the playlist folders made, for an abort
-        self.written: list[str] = []
-        self.errors: list[str] = []
-        self.missing_total = 0
-
-    def cancel(self):
-        self._cancelled = True
-
-    def _prog(self, done: int, sizes: list[int], name: str, t0: float):
-        """Track `done` of the whole bundle's `sizes` is up next. The time
-        left runs over the whole transfer: the time per byte so far times the
-        bytes still to go, so a long title weighs as much as it takes; none
-        before the first one is through."""
-        if self._cancelled:
-            raise _BundleAbort()
-        moved = float(sum(sizes[:done - 1]))
-        whole = float(sum(sizes))
-        elapsed = time.monotonic() - t0
-        eta = elapsed * (whole - moved) / moved if moved > 0 else -1.0
-        self.progress.emit(done, len(sizes), name, eta, moved, whole)
-
-    def run(self):
-        used_names = set()
-
-        def _uniq_name(title: str, fallback: str) -> str:
-            base = sanitize_filename(title) or fallback
-            uniq = base
-            k = 2
-            # Never into a folder already there: in a picked folder that may
-            # be an older export the new copies would mix with.
-            while uniq.lower() in used_names or (self._bundle / uniq).exists():
-                uniq = f"{base}_{k}"
-                k += 1
-            used_names.add(uniq.lower())
-            return uniq
-
-        try:
-            # Every M3U first — quick, no music yet — so the progress and the
-            # time left can run over all the tracks of the bundle.
-            m3us = []
-            for title, write_fn in self._jobs:
-                self.message.emit(title)
-                if self._cancelled:
-                    raise _BundleAbort()
-                try:
-                    uniq = _uniq_name(title, "Playlist")
-                    folder = self._bundle / uniq
-                    folder.mkdir(parents=True)
-                    self.created.append(folder)
-                    out = write_fn(folder / f"{uniq}{m3u_suffix()}")
-                    m3us.append((title, uniq, out, m3u_track_sizes(out)))
-                except Exception as exc:
-                    self.errors.append(f"{title}: {exc}")
-            sizes = [s for *_rest, own in m3us for s in own]
-            before = 0
-            t0 = time.monotonic()
-            for title, uniq, out, own in m3us:
-                self.message.emit(title)
-                try:
-                    files, miss = numbered_folder_m3u(
-                        out, progress_cb=lambda i, _n, name, b=before:
-                        self._prog(b + i, sizes, name, t0))
-                    self.copied_files += files
-                    self.missing_total += miss
-                    self.written.append(uniq)
-                except _BundleAbort:
-                    raise
-                except Exception as exc:
-                    self.errors.append(f"{title}: {exc}")
-                before += len(own)
-        except _BundleAbort:
-            self.aborted = True
 
 
 class _VenueJob(QThread):
@@ -312,22 +205,22 @@ class _VenueJob(QThread):
 
     def __init__(self, fn, parent=None):
         super().__init__(parent)
-        self._fn = fn
-        self._cancelled = False
+        self.fn = fn
+        self.cancelled = False
         self.result: Any = None   # what fn returned
         self.error: BaseException | None = None
 
     def cancel(self):
-        self._cancelled = True
+        self.cancelled = True
 
     def run(self):
         try:
-            self.result = self._fn(self.progress.emit, lambda: self._cancelled)
+            self.result = self.fn(self.progress.emit, lambda: self.cancelled)
         except BaseException as exc:    # handed to the GUI thread, raised there
             self.error = exc
 
 
-class ExportMixin(MainWindowHost):
+class ExportMixin(BundleExportMixin, MainWindowHost):
     """💾 Playlists out to disk: single .m3u, day folders, USB bundle."""
 
     # ── 📦 Venue pack (⚙ Settings) ─────────────────────────────────────────────
@@ -344,42 +237,55 @@ class ExportMixin(MainWindowHost):
         job.start()
         loop.exec()
         dlg.finish()
+        dlg.deleteLater()      # children of the window: kept, every job adds two
+        job.deleteLater()
         if job.error is not None:
             raise job.error
         return job.result
 
     def _export_venue_pack(self):
-        """📦 This desk — settings, decks, cartwall and keys, the music if
-        wanted — to one file for another PC."""
+        """📦 This desk — settings, decks, cartwall and keys, the notes, the
+        music if wanted — to one file for another PC."""
         title = "Export venue pack"
         # What is on screen, not what was last written.
-        self._autosave_playlist()
+        landed = self._autosave_playlist()
         self._save_cartwall(edit=False)
+        self.notepad_dock.save()
+        NOTEPAD_WRITER.flush()
         save_settings(self._settings)
         docs = {}
-        for store in (SETTINGS, AUTOSAVE, CARTWALL):
-            obj = store.read()
+        for store, read in ((SETTINGS, read_settings), (AUTOSAVE, AUTOSAVE.read),
+                            (CARTWALL, CARTWALL.read)):
+            obj = read()
             if obj is not None:
                 docs[store.name] = obj
+        notes = NOTEPAD.read()
+        # An empty sheet stays at home: it would wipe the venue laptop's notes.
+        if isinstance(notes, dict) and notes.get("sheet"):
+            docs[NOTEPAD.name] = notes
+        if landed is False:
+            # The file on disk is from before the latest edits (review B25):
+            # the desk goes into the pack from memory instead.
+            env = self._build_env()
+            if env is None:
+                return   # the snapshot failed and said so in the status bar
+            docs[AUTOSAVE.name] = env
         tracks = venue_pack.track_paths(*docs.values())
-        present = [t for t in tracks if is_probeable(t)]
-        size_mb = sum(Path(t).stat().st_size for t in present) / 1e6
-        ans = QMessageBox.question(
+        sizes = _track_sizes(tracks)
+        present, size_mb = list(sizes), sum(sizes.values()) / 1e6
+        with_music = ask.decide(
             self, title,
             i18n.t("Include the music files?\n\n"
                    "Yes: the %d track(s) the decks and the cartwall use go into "
                    "the pack too (%s MB) — the other PC needs nothing else.\n"
                    "No: settings, decks and cartwall only — the other PC has the "
                    "music already.") % (len(present), f"{size_mb:.0f}"),
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
-            | QMessageBox.StandardButton.Cancel,
-            QMessageBox.StandardButton.No)
-        if ans not in (QMessageBox.StandardButton.Yes, QMessageBox.StandardButton.No):
+            default=False)
+        if with_music is None:
             return
-        with_music = ans == QMessageBox.StandardButton.Yes
         # The name tells a pack with music apart on the stick, before anyone opens it.
         mark = "-with-music" if with_music else ""
-        chosen, _ = QFileDialog.getSaveFileName(
+        chosen = ask.save_file(
             self, title,
             str(Path.home() / f"venue-{date.today().isoformat()}{mark}{venue_pack.SUFFIX}"),
             i18n.t("Venue packs") + f" (*{venue_pack.SUFFIX});;"
@@ -396,7 +302,7 @@ class ExportMixin(MainWindowHost):
             self.statusBar().showMessage("📦 Venue pack cancelled — nothing was written.")
             return
         except OSError as exc:
-            QMessageBox.warning(self, title, i18n.t("Could not write the file:") + "\n\n" + str(exc))
+            ask.warn(self, title, i18n.t("Could not write the file:") + "\n\n" + str(exc))
             return
         lines = [i18n.t("📦 Venue pack saved to:\n%s") % dest]
         if with_music:
@@ -404,7 +310,7 @@ class ExportMixin(MainWindowHost):
         if res.missing:
             lines.append(i18n.t("⚠ %d track(s) were missing on disk and are not "
                                 "in the pack.") % len(res.missing))
-        QMessageBox.information(self, title, "\n\n".join(lines))
+        ask.inform(self, title, "\n\n".join(lines))
 
     def dragEnterEvent(self, e):
         if self._dropped_venue_pack(e) is not None:
@@ -431,7 +337,7 @@ class ExportMixin(MainWindowHost):
         `src` is the dropped file; without it the file dialog asks."""
         title = "Import venue pack"
         if not isinstance(src, Path):
-            chosen, _ = QFileDialog.getOpenFileName(
+            chosen = ask.open_file(
                 self, title, str(Path.home()),
                 i18n.t("Venue packs") + f" (*{venue_pack.SUFFIX});;"
                 + i18n.t("All files") + " (*)")
@@ -441,33 +347,30 @@ class ExportMixin(MainWindowHost):
         try:
             pack = venue_pack.read_pack(src)
         except venue_pack.VenuePackError as exc:
-            QMessageBox.warning(self, title, i18n.t("This is no venue pack:") + "\n\n" + str(exc))
+            ask.warn(self, title, i18n.t("This is no venue pack:") + "\n\n" + str(exc))
             return
         # Not everything has to come: a pack carries settings, decks and
-        # cartwall, and the operator may want only one of them from it.
-        parts = [n for n in venue_pack.PACK_FILES if n in pack.docs]
-        if len(parts) > 1:
-            parts = ask_pack_parts(self, parts)
-            if parts is None:
-                return
+        # cartwall, and the operator may want only one of them from it. A
+        # pack of one part is asked about too: a drop must not stage alone.
+        parts = ask_pack_parts(
+            self, [n for n in venue_pack.PACK_FILES if n in pack.docs])
+        if parts is None:
+            return
         music_dir = None
         # Settings alone name no track: nothing to unpack then.
         if pack.music and parts != [venue_pack.SETTINGS_FILE]:
-            ans = QMessageBox.question(
+            unpack = ask.decide(
                 self, title,
                 i18n.t("The pack carries %d music file(s).\n\n"
                        "Yes: unpack them into a folder of this PC — the decks and "
                        "the cartwall then play them from there.\n"
                        "No: leave them in the pack — this PC has the music "
                        "already (🧭 Fix paths finds it if it lives elsewhere).")
-                % len(pack.music),
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
-                | QMessageBox.StandardButton.Cancel,
-                QMessageBox.StandardButton.Yes)
-            if ans not in (QMessageBox.StandardButton.Yes, QMessageBox.StandardButton.No):
+                % len(pack.music))
+            if unpack is None:
                 return
-            if ans == QMessageBox.StandardButton.Yes:
-                folder = QFileDialog.getExistingDirectory(
+            if unpack:
+                folder = ask.pick_folder(
                     self, i18n.t("Folder for the venue pack's music"), str(Path.home()))
                 if not folder:
                     return
@@ -481,7 +384,7 @@ class ExportMixin(MainWindowHost):
             self.statusBar().showMessage("📥 Venue pack import cancelled.")
             return
         except (OSError, venue_pack.VenuePackError) as exc:
-            QMessageBox.warning(self, title, i18n.t("The import did not run:") + "\n\n" + str(exc))
+            ask.warn(self, title, i18n.t("The import did not run:") + "\n\n" + str(exc))
             return
         log.info("📥 Venue pack staged\n"
                  "file: %s\n"
@@ -509,12 +412,13 @@ class ExportMixin(MainWindowHost):
         """⚠ After a single save: name the titles that are not on the Referenzpfad."""
         text = _off_reference_text(path_for)
         if text:
-            QMessageBox.warning(self, "Titles saved with their own path", text)
+            ask.warn(self, "Titles saved with their own path", text)
 
     def _save_all_playlists(self, decks=None):
         """💾 Save-all: export every non-empty playlist deck to its own .m3u in the
-        playlist folder in one go. Each file is named after the deck's title (dated, so
-        repeated saves don't clobber). The 🤸 Eintanzen panel goes out with them, flat.
+        playlist folder in one go. Each file is named after the deck's title (dated in
+        the playlist folder, so repeated saves don't clobber; the name only in a
+        folder of your own). The 🤸 Eintanzen panel goes out with them, flat.
         Wishlists are saved too, into a separate ``wishlists`` sub-folder (also name +
         date/time). Given `decks` (a Group tab's page), only those are saved."""
         only = decks is not None
@@ -527,29 +431,31 @@ class ExportMixin(MainWindowHost):
         # flat and with its rounds, into the playlist folder.
         warmup = (self._deckset.warmup_table
                   if not only and self._warmup_has_content()
-                  and self._deckset.warmup_table._row_meta.entries()
+                  and self._deckset.warmup_table.row_meta.entries()
                   else None)
         if not decks and not wishes and warmup is None:
             self.statusBar().showMessage("Nothing to save — all playlists are empty.")
             return
+        choice = self._ask_save_all(decks + ([warmup] if warmup is not None else []) + wishes)
+        if choice is None:
+            return
+        picked, folder = choice
+        decks = [t for t in decks if t in picked]
+        warmup = warmup if warmup in picked else None
+        wishes = [t for t in wishes if t in picked]
+        out_dir = folder or OUTPUT_DIR
+        # Dated in the playlist folder, where saves pile up; in a folder of
+        # your own the list's name only (Marcel 2026-12-06).
+        dated = folder is None
         saved, skipped, errors = [], [], []
         used_names = set()
         path_for = self._export_path_for()
         # One determinate dialog ticking over the decks (appears only if it takes a moment).
         dlg = BusyDialog(self, message="💾 Saving all playlists…")
         dlg.show_after(250)
-        def _uniq_name(title: str, fallback: str) -> str:
-            # Two decks / competitions sharing a name would collide → suffix later ones.
-            # Case-blind: "Final" and "final" are one file on Windows and macOS.
-            base = sanitize_filename(title) or fallback
-            uniq = base
-            n = 2
-            while uniq.casefold() in used_names:
-                uniq = f"{base}_{n}"
-                n += 1
-            used_names.add(uniq.casefold())
-            return uniq
-
+        # The bar may show while a question waits, and it is modal: the
+        # question is its child, so it stays on top (Marcel 2026-12-07).
+        replacing = ReplaceAnswers(lambda path: self._ask_replace_file(path, parent=dlg))
         for i, t in enumerate(decks, 1):
             title = (self.deck(t).name or "Playlist").replace("·", "-")
             dlg.set_progress(i, len(decks), title)
@@ -565,16 +471,24 @@ class ExportMixin(MainWindowHost):
                     if not entries:
                         skipped.append(title)
                         continue
-                    out = export_flat_m3u(entries, _uniq_name(title, "Playlist"),
-                                          path_for=path_for)
-                    t._m3u_path = Path(out)
+                    target = m3u_target(unique_name(title, "Playlist", used_names),
+                                        dated, out_dir)
+                    if not replacing.allows(target):
+                        continue
+                    out = export_flat_m3u(entries, target.stem, path_for=path_for,
+                                          out_path=target)
+                    t.m3u_path = Path(out)
                     saved.append(Path(out).name)
                     continue
                 # A stacked 📅 day-plan deck splits into one M3U per competition.
                 for comp, playlist, c_dances, c_cls in self._deck_export_jobs(data):
-                    name = _uniq_name((comp or title).replace("·", "-"), "Playlist")
-                    out = export_m3u(playlist, c_dances, name, c_cls, path_for=path_for)
-                    t._m3u_path = Path(out)
+                    name = unique_name((comp or title).replace("·", "-"), "Playlist", used_names)
+                    target = m3u_target(name, dated, out_dir)
+                    if not replacing.allows(target):
+                        continue
+                    out = export_m3u(playlist, c_dances, name, c_cls, path_for=path_for,
+                                     out_path=target)
+                    t.m3u_path = Path(out)
                     saved.append(Path(out).name)
             except Exception as exc:
                 errors.append(f"{title}: {exc}")
@@ -582,36 +496,91 @@ class ExportMixin(MainWindowHost):
             title = (self.deck(warmup).name or practice_name()).replace("·", "-")
             dlg.set_progress(1, 1, title)
             _repaint()
+            target = m3u_target(unique_name(title, practice_name(), used_names),
+                                dated, out_dir)
             try:
-                out = export_flat_m3u(warmup._row_meta.entries(),
-                                      _uniq_name(title, practice_name()),
-                                      path_for=path_for,
-                                      heat_rounds=warmup._heat_plan)
-                warmup._m3u_path = Path(out)
-                saved.append(Path(out).name)
+                if replacing.allows(target):
+                    out = export_flat_m3u(warmup.row_meta.entries(), target.stem,
+                                          path_for=path_for, out_path=target,
+                                          heat_rounds=warmup.heat_plan)
+                    warmup.m3u_path = Path(out)
+                    saved.append(Path(out).name)
             except Exception as exc:
                 errors.append(f"{title}: {exc}")
-        wish_dir, saved_wish = self._save_wishlists(wishes, dlg, path_for, errors)
+        # Beside the playlist folder as before; inside a folder of your own.
+        wish_dir = folder / "wishlists" if folder else OUTPUT_DIR.parent / "wishlists"
+        saved_wish = self._save_wishlists(wishes, dlg, path_for, errors, wish_dir,
+                                          dated=dated, replacing=replacing)
         dlg.finish()
         if saved or saved_wish:
             n_total = len(saved) + len(saved_wish)
             self.statusBar().showMessage(
                 (i18n.t("💾 Saved %d playlist → %s") if n_total == 1
-                 else i18n.t("💾 Saved %d playlists → %s")) % (n_total, OUTPUT_DIR))
-        self._report_save_all(saved, saved_wish, wish_dir, skipped, errors, path_for)
+                 else i18n.t("💾 Saved %d playlists → %s")) % (n_total, out_dir))
+        self._report_save_all(saved, saved_wish, (out_dir, wish_dir), skipped, errors,
+                              path_for, kept=replacing.kept)
 
-    def _report_save_all(self, saved, saved_wish, wish_dir, skipped, errors,
-                         path_for):
-        """The summary box after 💾 Save-all, with 📂 Open folder."""
+    def _ask_save_all(self, lists):
+        """The 💾 Save all window: (the ticked `lists`, a folder of your own or
+        None for the playlist folder), or None on Cancel. The folder becomes
+        the one the single save opens in next, and the other way round."""
+        settings = self._settings
+        names = [self._save_all_label(t) for t in lists]
+        dlg = SaveAllDialog(self, names, OUTPUT_DIR,
+                            settings.get("save_dir") or str(default_save_dir()))
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return None
+        folder = dlg.folder()
+        if folder is not None:
+            settings["save_dir"] = str(folder)
+            save_settings(settings)
+        return [lists[i] for i in dlg.picks()], folder
+
+    def _save_all_label(self, table) -> str:
+        """A list's line in the 💾 Save all window: its badge and its name."""
+        deck = self.deck(table)
+        if table in self._deckset.wishlists:
+            return _badged("⭐", deck.name or "Wishlist")
+        if table is self._deckset.warmup_table:
+            return _badged("🤸", deck.name or practice_name())
+        return _badged(deck.letter, deck.name or "Playlist")
+
+    def _ask_replace_file(self, path: Path, *, parent=None) -> str:
+        """`path` is already there: "replace", "all" (Replace all), "keep" or
+        "keep_all" (Keep all).
+        Keep is what Enter and Escape give, so nothing is lost by a key.
+        `parent`: the progress bar, which the question must stand above."""
+        box = QMessageBox(parent or self)
+        box.setWindowTitle("Save all playlists")
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setText(i18n.t("%s already exists.\n\nReplace it?") % path.name)
+        replace = box.addButton("Replace", QMessageBox.ButtonRole.AcceptRole)
+        replace_all = box.addButton("Replace all", QMessageBox.ButtonRole.YesRole)
+        keep = box.addButton("Keep it", QMessageBox.ButtonRole.RejectRole)
+        keep_all = box.addButton("Keep all", QMessageBox.ButtonRole.NoRole)
+        box.setDefaultButton(keep)
+        box.setEscapeButton(keep)
+        box.exec()
+        answers: dict[QAbstractButton, str] = {
+            replace: "replace", replace_all: "all", keep_all: "keep_all"}
+        return answers.get(box.clickedButton(), "keep")
+
+    def _report_save_all(self, saved, saved_wish, dirs, skipped, errors,
+                         path_for, *, kept=()):
+        """The summary box after 💾 Save-all, with 📂 Open folder. `dirs`:
+        (where the playlists went, where the wishlists went)."""
+        out_dir, wish_dir = dirs
         lines = []
         if saved:
-            lines.append(i18n.t("Saved %d playlist(s) to:\n%s") % (len(saved), OUTPUT_DIR)
+            lines.append(i18n.t("Saved %d playlist(s) to:\n%s") % (len(saved), out_dir)
                          + "\n\n" + "\n".join(f"  • {n}" for n in saved))
         if saved_wish:
             lines.append(i18n.t("Saved %d wishlist(s) to:\n%s") % (len(saved_wish), wish_dir)
                          + "\n\n" + "\n".join(f"  • {n}" for n in saved_wish))
         if skipped:
             lines.append(i18n.t("Skipped (empty): %s") % ", ".join(skipped))
+        if kept:
+            lines.append(i18n.t("Kept as they were: %s") % ", ".join(kept))
         off_reference = _off_reference_text(path_for)
         if off_reference:
             lines.append(off_reference)
@@ -629,12 +598,13 @@ class ExportMixin(MainWindowHost):
         box.addButton(QMessageBox.StandardButton.Ok)
         box.exec()
         if open_btn is not None and box.clickedButton() is open_btn:
-            open_folder(OUTPUT_DIR, self)
+            open_folder(out_dir if saved else wish_dir, self)
 
-    def _save_wishlists(self, wishes, dlg, path_for, errors):
-        """Each wishlist into its own file in the ``wishlists`` folder."""
-        # Wishlists go to their own dated files in a sibling folder of the playlists dir.
-        wish_dir = OUTPUT_DIR.parent / "wishlists"
+    def _save_wishlists(self, wishes, dlg, path_for, errors, wish_dir, *, dated=True,
+                        replacing):
+        """Each wishlist into its own file in `wish_dir`, dated unless `dated`
+        is False, a file already there only as `replacing` allows; the names
+        written."""
         saved_wish = []
         wish_names = set()
         for i, t in enumerate(wishes, 1):
@@ -648,248 +618,17 @@ class ExportMixin(MainWindowHost):
                 uniq = f"{basename}_{n}"
                 n += 1
             wish_names.add(uniq.casefold())
+            target = m3u_target(uniq, dated, wish_dir)
+            if not replacing.allows(target):
+                continue
             try:
-                out = export_flat_m3u(t.wishlist_entries(), uniq, out_dir=wish_dir,
+                out = export_flat_m3u(t.wishlist_entries(), uniq, out_path=target,
                                       path_for=path_for)
-                t._m3u_path = Path(out)
+                t.m3u_path = Path(out)
                 saved_wish.append(Path(out).name)
             except Exception as exc:
                 errors.append(f"{title}: {exc}")
-        return wish_dir, saved_wish
-
-    def _export_bundle(self):
-        """🧳 USB export: each exported playlist becomes its own sub-folder holding
-        the tracks copied in numbered play order (``0_0_1 - Title WW29.mp3``) plus
-        the playlist's M3U pointing at those copies — so each folder plays in
-        order even without the M3U (imported file-by-file on a USB player /
-        UltraMixer at the venue, no 🧭 path fixing needed there).
-
-        Asks first WHAT to bundle, in any combination: the open decks, the 📅
-        tournament day, the party list, the ⭐ wishlists with titles, saved .m3u
-        files dragged in. Each gets a folder of its own. The 📦 venue pack is
-        offered there too, and runs `_export_venue_pack` instead."""
-        decks = [t for t in self._deckset.decks if t.rowCount() > 0]
-        day = [t for t in self._deckset.day_decks if t.rowCount() > 0]
-        wishes = [t for t in self._deckset.wishlists if t.wishlist_entries()]
-        party = self._deckset.warmup_table
-        party_entries = party._row_meta.entries() if self._warmup_has_content() else []
-        ask = UsbExportDialog(
-            self, n_decks=len(decks), n_day=len(day),
-            day_selected=self._grid.deck_tabs.currentWidget() is self._grid.day_tabs,
-            n_wish=len(wishes), n_party=len(party_entries),
-            deck_names=[self.deck(t).name or "Playlist" for t in decks],
-            wish_names=[self.deck(t).name or "Wishlist" for t in wishes])
-        if ask.exec() != QDialog.DialogCode.Accepted:
-            return
-        if ask.venue_pack():
-            self._export_venue_pack()
-            return
-        if ask.include_decks() and ask.deck_picks():
-            decks = [decks[i] for i in ask.deck_picks()]
-        if ask.include_wishlists() and ask.wish_picks():
-            wishes = [wishes[i] for i in ask.wish_picks()]
-        selected = (decks if ask.include_decks() else []) + (day if ask.include_day() else [])
-        jobs, skipped = self._bundle_jobs_for_decks(selected)
-        flat = []
-        if ask.include_party():
-            flat.append((party, self.deck(party).name or practice_name(), party_entries))
-        if ask.include_wishlists():
-            flat += [(t, self.deck(t).name or "Wishlist", t.wishlist_entries()) for t in wishes]
-        for _t, title, entries in flat:
-            jobs.append((title.replace("·", "-"), lambda out, e=entries:
-                         Path(export_flat_m3u(e, out.stem, out_path=out))))
-        sources = [getattr(t, "_m3u_path", None) for t in selected + [f[0] for f in flat]]
-        for p in ask.dropped_paths():
-            # Pre-saved playlists: each dropped .m3u is copied into its folder
-            # as-is, then the copy is rewritten to the numbered track names.
-            jobs.append((p.stem, lambda out, src=p: Path(shutil.copyfile(src, out))))
-            sources.append(p)
-        if not jobs:
-            self.statusBar().showMessage("Nothing to export — all playlists are empty.")
-            return
-        in_use = sources + [e.path for t in selected for e in t.wishlist_entries()]
-        in_use += [e.path for _t, _title, entries in flat for e in entries]
-        picked = self._pick_bundle_dir(bundle_name_guess(sources), in_use)
-        if picked is None:
-            return
-        bundle, own_folder = picked
-        self._write_bundle(bundle, jobs, skipped, own_folder=own_folder)
-
-    def _bundle_jobs_for_decks(self, decks) -> tuple[list, list[str]]:
-        """(title, write_fn) bundle jobs for the given decks — ``write_fn(out)``
-        writes the playlist's M3U at `out` and returns its path. A stacked 📅
-        day-plan deck yields one job per competition. Second value: the titles
-        skipped because their deck had nothing to export."""
-        jobs, skipped = [], []
-        for t in decks:
-            title = (self.deck(t).name or "Playlist").replace("·", "-")
-            data = self._serialize_playlist_state(t)
-            if not data:
-                skipped.append(title)
-                continue
-            if data.get("mode") == "Theme":
-                entries = [e for e in (self._resolve_entry(p)
-                                       for p in data.get("theme_entries", [])) if e]
-                if not entries:
-                    skipped.append(title)
-                    continue
-                jobs.append((title, lambda out, e=entries:
-                             Path(export_flat_m3u(e, out.stem, out_path=out))))
-                continue
-            for comp, playlist, c_dances, c_cls in self._deck_export_jobs(data):
-                jobs.append(((comp or title).replace("·", "-"),
-                             lambda out, pl=playlist, dl=c_dances, cl=c_cls:
-                             Path(export_m3u(pl, dl, out.stem, cl, out_path=out))))
-        return jobs, skipped
-
-    def _pick_bundle_dir(self, guess: str, in_use=()) -> tuple[Path, bool] | None:
-        """Pick the target drive / folder, then the bundle folder in it, named
-        after the tournament (`guess` filled in): on a drive's top level
-        always, in a sub folder only if wanted, else straight into it. A
-        folder to make that already exists asks Replace / Keep both / Cancel,
-        so nothing is ever silently overwritten. `in_use`: the files this
-        export reads — an old bundle holding one of them (a deck loaded from
-        the stick) cannot be replaced, it would be gone before the copy.
-        → (bundle, whether the bundle folder was made for it); None: cancelled."""
-        root = QFileDialog.getExistingDirectory(
-            self, "USB export — pick the target drive / folder",
-            str(default_save_dir()))
-        if not root:
-            return None
-        root = Path(root)
-        ask = UsbBundleFolderDialog(self, root, guess, os.path.ismount(root))
-        if ask.exec() != QDialog.DialogCode.Accepted:
-            return None
-        if ask.into_root():
-            return root, False
-        name = _folder_name(ask.name()) or guess
-        bundle = root / name
-        if bundle.exists():
-            # Only an older export can be replaced: a folder of that name
-            # with anything else in it is the user's, and stays.
-            replaceable = _is_bundle_dir(bundle)
-            reads_it = replaceable and _holds_any(bundle, in_use)
-            box = QMessageBox(self)
-            box.setWindowTitle("USB export")
-            box.setIcon(QMessageBox.Icon.Question)
-            if replaceable and not reads_it:
-                box.setText(i18n.t("“%s” already exists in the target folder.\n"
-                                   "Replace it, or keep both?") % bundle)
-                replace_btn = box.addButton("Replace",
-                                            QMessageBox.ButtonRole.DestructiveRole)
-            elif reads_it:
-                box.setText(i18n.t("“%s” already exists in the target folder, and "
-                                   "this export reads tracks from it, so it cannot "
-                                   "be replaced.\nKeep both?") % bundle)
-                replace_btn = None
-            else:
-                box.setText(i18n.t("“%s” already exists in the target folder and "
-                                   "holds more than a USB export, so it cannot be "
-                                   "replaced.\nKeep both?") % bundle)
-                replace_btn = None
-            keep_btn = box.addButton("Keep both", QMessageBox.ButtonRole.ActionRole)
-            box.addButton(QMessageBox.StandardButton.Cancel)
-            box.setDefaultButton(keep_btn)
-            box.exec()
-            if replace_btn is not None and box.clickedButton() is replace_btn:
-                try:
-                    shutil.rmtree(bundle)
-                except OSError as exc:
-                    log.warning("⚠️ USB export could not remove the old bundle\n"
-                                "folder: %s\n"
-                                "error: %s", bundle, exc)
-                    QMessageBox.critical(self, "USB export", i18n.t(
-                        "Could not remove “%s”:\n%s\n\n"
-                        "It may be partly deleted; nothing was exported.")
-                        % (bundle, exc))
-                    return None
-            elif box.clickedButton() is keep_btn:
-                n = 2
-                while bundle.exists():
-                    bundle = root / f"{name}_{n}"
-                    n += 1
-            else:
-                return None
-        try:
-            bundle.mkdir(parents=True)
-        except OSError as exc:
-            log.warning("⚠️ USB export could not create the bundle folder\n"
-                        "folder: %s\n"
-                        "error: %s", bundle, exc)
-            QMessageBox.critical(self, "USB export", i18n.t(
-                "Could not create “%s”:\n%s") % (bundle, exc))
-            return None
-        return bundle, True
-
-    def _write_bundle(self, bundle: Path, jobs: list, skipped: list[str],
-                      own_folder: bool = True):
-        """Write the (title, write_fn) jobs into the bundle — one numbered folder
-        per playlist — behind an abortable progress dialog. Cancel (or ESC) stops
-        the copy and removes the incomplete bundle folder; written into a folder
-        the user picked (`own_folder` False), only the playlist folders made."""
-        dlg = BusyDialog(self, message="🧳 Exporting venue bundle…", cancelable=True)
-        dlg.show_after(250)
-        worker = _BundleWriter(bundle, jobs, self)
-        worker.message.connect(lambda title: dlg.set_message(f"🧳 {title}"))
-        worker.progress.connect(
-            lambda done, total, name, eta, moved, whole: dlg.set_progress(
-                done, total, bundle_detail(name, moved, whole), eta))
-        dlg.cancel_requested.connect(worker.cancel)
-        # Queued from the worker's thread, so a quit posted before exec()
-        # starts still ends the loop.
-        loop = QEventLoop()
-        worker.finished.connect(loop.quit)
-        worker.start()
-        loop.exec()
-
-        copied_files = worker.copied_files
-        written, errors = worker.written, worker.errors
-        missing_total = worker.missing_total
-        if worker.aborted:
-            dlg.finish()
-            for folder in ([bundle] if own_folder else worker.created):
-                shutil.rmtree(folder, ignore_errors=True)
-            log.info("🧳 USB export aborted by the user\n"
-                     "removed incomplete bundle: %s", bundle)
-            self.statusBar().showMessage(
-                "🧳 USB export aborted — incomplete bundle removed.")
-            return
-        dlg.finish()
-
-        size_mb = sum(p.stat().st_size for p in copied_files) / 1e6
-        log.info("🧳 Venue bundle written\n"
-                 "folder: %s\n"
-                 "playlist folders: %d\n"
-                 "tracks copied: %d (%.0f MB)\n"
-                 "missing: %d", bundle, len(written), len(copied_files),
-                 size_mb, missing_total)
-        self.statusBar().showMessage(
-            i18n.t("🧳 Bundle: %d playlist folder(s), %d track(s), %s MB → %s")
-            % (len(written), len(copied_files), f"{size_mb:.0f}", bundle))
-        lines = [i18n.t("Bundle written to:\n%s") % bundle,
-                 i18n.t("%d playlist folder(s) · %d track(s) · %s MB — each folder "
-                        "holds the tracks numbered in play order plus the playlist's "
-                        "M3U, so it plays even without the M3U.")
-                 % (len(written), len(copied_files), f"{size_mb:.0f}")]
-        if missing_total:
-            lines.append(i18n.t("⚠ %d track(s) were missing on disk and kept "
-                                "their original absolute path.") % missing_total)
-        if skipped:
-            lines.append(i18n.t("Skipped (empty): %s") % ", ".join(skipped))
-        if errors:
-            lines.append(i18n.t("Errors:") + "\n" + "\n".join(f"  • {e}" for e in errors))
-        box = QMessageBox(self)
-        box.setWindowTitle("USB export")
-        box.setIcon(QMessageBox.Icon.Warning if (errors or missing_total)
-                    else QMessageBox.Icon.Information)
-        box.setText("\n\n".join(lines))
-        open_btn = None
-        if written:
-            open_btn = box.addButton("📂  Open folder", QMessageBox.ButtonRole.ActionRole)
-        box.addButton(QMessageBox.StandardButton.Ok)
-        box.exec()
-        if open_btn is not None and box.clickedButton() is open_btn:
-            open_folder(bundle, self)
+        return saved_wish
 
     def _save_day_plan_m3us(self, file_in_tree: bool = False):
         """Right-click on the 📅 tab → save every competition held in the day
@@ -902,76 +641,21 @@ class ExportMixin(MainWindowHost):
         if not decks:
             self.statusBar().showMessage("Nothing to save — the day decks are empty.")
             return
-        root = QFileDialog.getExistingDirectory(
+        root = ask.pick_folder(
             self, "Save tournament day — pick the target folder",
             str(default_save_dir()))
         if not root:
             return
-        title = getattr(self, "_day_tab_title", "").strip()
+        title = getattr(self, "day_tab_title", "").strip()
         sub = (sanitize_filename(title) if title
                else f"Tournament_day_{date.today().isoformat()}")
-        target = Path(root) / sub
-        if target.is_dir() and any(target.iterdir()):
-            # An earlier save of this day: its files are written over, and the
-            # ones of competitions the plan has dropped since stay beside them.
-            box = QMessageBox(self)
-            box.setWindowTitle("Save tournament day")
-            box.setIcon(QMessageBox.Icon.Question)
-            box.setText(i18n.t("“%s” already exists and holds files.\n"
-                               "Replace writes the playlists over the files of the "
-                               "same name; other files in it stay.\n"
-                               "Keep both saves into a new folder.") % target)
-            box.setStandardButtons(QMessageBox.StandardButton.Yes
-                                   | QMessageBox.StandardButton.No
-                                   | QMessageBox.StandardButton.Cancel)
-            box.button(QMessageBox.StandardButton.Yes).setText("Replace")
-            box.button(QMessageBox.StandardButton.No).setText("Keep both")
-            box.setDefaultButton(QMessageBox.StandardButton.No)
-            answer = box.exec()
-            if answer == QMessageBox.StandardButton.Yes:
-                pass
-            elif answer == QMessageBox.StandardButton.No:
-                n = 2
-                while (Path(root) / f"{sub}_{n}").exists():
-                    n += 1
-                sub = f"{sub}_{n}"
-                target = Path(root) / sub
-            else:
-                return
+        picked = self._day_save_target(Path(root), sub)
+        if picked is None:
+            return
+        target, sub = picked
         target.mkdir(parents=True, exist_ok=True)
-        saved, errors = [], []
-        written: list[Path] = []
-        used_names = set()
         path_for = self._export_path_for()
-        dlg = BusyDialog(self, message="💾 Saving tournament-day playlists…")
-        dlg.show_after(250)
-        for i, t in enumerate(decks, 1):
-            title = (self.deck(t).name or "Playlist").replace("·", "-")
-            dlg.set_progress(i, len(decks), title)
-            _repaint()
-            try:
-                data = self._serialize_playlist_state(t)
-                if not data:
-                    continue
-                for comp, playlist, c_dances, c_cls in self._deck_export_jobs(data):
-                    base = sanitize_filename(
-                        (comp or title).replace("·", "-")) or "Playlist"
-                    uniq = base
-                    n = 2
-                    # The file system ignores case, so "Final" and "final" collide.
-                    while uniq.casefold() in used_names:
-                        uniq = f"{base}_{n}"
-                        n += 1
-                    used_names.add(uniq.casefold())
-                    out = export_m3u(playlist, c_dances, uniq, c_cls,
-                                     out_path=target / f"{uniq}{m3u_suffix()}",
-                                     path_for=path_for)
-                    t._m3u_path = Path(out)
-                    saved.append(Path(out).name)
-                    written.append(Path(out))
-            except Exception as exc:
-                errors.append(f"{title}: {exc}")
-        dlg.finish()
+        saved, written, errors = self._write_day_m3us(decks, target, path_for)
         if file_in_tree and written:
             self._file_in_tournaments(written, sub)
         elif saved:
@@ -979,6 +663,79 @@ class ExportMixin(MainWindowHost):
                 (i18n.t("💾 Saved %d competition playlist → %s") if len(saved) == 1
                  else i18n.t("💾 Saved %d competition playlists → %s"))
                 % (len(saved), target))
+        self._report_day_save(target, saved, errors, path_for)
+
+    def _day_save_target(self, root: Path, sub: str) -> tuple[Path, str] | None:
+        """The day's folder under `root` and its name, or None when the
+        operator cancels. A folder that holds files already is asked about:
+        Replace writes into it, Keep both picks `sub_2`, `sub_3`, …"""
+        target = root / sub
+        if not (target.is_dir() and any(target.iterdir())):
+            return target, sub
+        answer = self._ask_replace_or_keep_both(target)
+        if answer == QMessageBox.StandardButton.Yes:
+            return target, sub
+        if answer == QMessageBox.StandardButton.No:
+            n = 2
+            while (root / f"{sub}_{n}").exists():
+                n += 1
+            return root / f"{sub}_{n}", f"{sub}_{n}"
+        return None
+
+    def _ask_replace_or_keep_both(self, target: Path):
+        """An earlier save of this day: its files are written over, and the
+        ones of competitions the plan has dropped since stay beside them.
+        Yes = Replace, No = Keep both (the default), else Cancel."""
+        box = QMessageBox(self)
+        box.setWindowTitle("Save tournament day")
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setText(i18n.t("“%s” already exists and holds files.\n"
+                           "Replace writes the playlists over the files of the "
+                           "same name; other files in it stay.\n"
+                           "Keep both saves into a new folder.") % target)
+        box.setStandardButtons(QMessageBox.StandardButton.Yes
+                               | QMessageBox.StandardButton.No
+                               | QMessageBox.StandardButton.Cancel)
+        box.button(QMessageBox.StandardButton.Yes).setText("Replace")
+        box.button(QMessageBox.StandardButton.No).setText("Keep both")
+        box.setDefaultButton(QMessageBox.StandardButton.No)
+        return box.exec()
+
+    def _write_day_m3us(self, decks, target: Path, path_for):
+        """One .m3u per competition of the day decks into `target`, names kept
+        apart regardless of case. Returns (saved names, written paths, errors)."""
+        errors = []
+        written: list[Path] = []
+        used_names = set()
+
+        def write_deck(t, title):
+            data = self._serialize_playlist_state(t)
+            if not data:
+                return
+            for comp, playlist, c_dances, c_cls in self._deck_export_jobs(data):
+                uniq = unique_name((comp or title).replace("·", "-"), "Playlist", used_names)
+                out = Path(export_m3u(playlist, c_dances, uniq, c_cls,
+                                      out_path=target / f"{uniq}{m3u_suffix()}",
+                                      path_for=path_for))
+                t.m3u_path = out
+                written.append(out)
+
+        dlg = BusyDialog(self, message="💾 Saving tournament-day playlists…")
+        dlg.show_after(250)
+        for i, t in enumerate(decks, 1):
+            title = (self.deck(t).name or "Playlist").replace("·", "-")
+            dlg.set_progress(i, len(decks), title)
+            _repaint()
+            try:
+                write_deck(t, title)
+            except Exception as exc:
+                errors.append(f"{title}: {exc}")
+        dlg.finish()
+        return [p.name for p in written], written, errors
+
+    def _report_day_save(self, target: Path, saved, errors, path_for):
+        """The closing box: what went where, paths off the reference folder,
+        the errors, and a button that opens the folder."""
         lines = []
         if saved:
             lines.append(i18n.t("Saved %d competition playlist(s) to:\n%s")
@@ -1005,12 +762,15 @@ class ExportMixin(MainWindowHost):
     def _deck_export_jobs(self, data: dict) -> list[tuple[str | None, dict, list[str], str]]:
         """(label, playlist, dances, class) export jobs for one serialized deck —
         a stacked 📅 day-plan deck yields one job per competition (plain round
-        names, own dance columns), an ordinary deck one job with label None."""
+        names, own dance columns), an ordinary deck one job with label None.
+        A grid saved with gaps is renumbered first (review B0, W7)."""
         dances = data.get("dances") or []
         cls = data.get("dance_class", "S")
-        groups = split_day_rounds(data.get("rounds") or [], dances)
+        rounds = renumbered_rounds(data.get("rounds") or [], len(dances))
+        groups = split_day_rounds(rounds, dances)
         if not groups:
-            playlist = self._playlist_from_grid(data.get("rounds") or [], len(dances))
+            rounds, dances = without_hidden_dances(rounds, dances)
+            playlist = self._playlist_from_grid(rounds, len(dances))
             return [(None, playlist, dances, cls)]
         return [(g["comp"],
                  self._playlist_from_grid(g["rounds"], len(g["dances"])),
@@ -1030,12 +790,12 @@ class ExportMixin(MainWindowHost):
         # The 🤸 Eintanzen panel is flat like a wishlist, and it is neither a deck
         # nor a wishlist — without this it fell through to the grid branch and a
         # party list came out wrapped in a competition draw's heat comments.
-        is_flat = is_wish or getattr(table, "_warmup", False)
+        is_flat = is_wish or getattr(table, "warmup", False)
         path_for = self._export_path_for()
         if is_flat:
-            entries = table._row_meta.entries()
+            entries = table.row_meta.entries()
             if not entries:
-                QMessageBox.information(
+                ask.inform(
                     self, "Save as M3U",
                     "This wishlist is empty." if is_wish else "This list is empty.")
                 return
@@ -1043,11 +803,11 @@ class ExportMixin(MainWindowHost):
                 "💾 Saving wishlist…" if is_wish else "💾 Saving playlist…",
                 lambda cb: export_flat_m3u(entries, basename, progress_cb=cb, out_path=out,
                                            path_for=path_for,
-                                           heat_rounds=getattr(table, "_heat_plan", None)))
+                                           heat_rounds=getattr(table, "heat_plan", None)))
         else:
             data = self._serialize_playlist_state(table)
             if not data:
-                QMessageBox.information(self, "Save as M3U", "This deck is empty.")
+                ask.inform(self, "Save as M3U", "This deck is empty.")
                 return
             # Both branches resolve their tracks INSIDE the export closure: on a
             # long imported list that is the slow half of the save (tags read off
@@ -1077,7 +837,7 @@ class ExportMixin(MainWindowHost):
         except Exception as exc:
             log.debug("📁 Could not create the save folder %s: %s", start_dir, exc)
         suggested = str(Path(start_dir) / f"{basename}{m3u_suffix()}")
-        chosen, _ = QFileDialog.getSaveFileName(
+        chosen = ask.save_file(
             self, "Save as M3U", suggested,
             "M3U playlists (*.m3u *.m3u8);;All files (*)")
         if not chosen:
@@ -1086,12 +846,9 @@ class ExportMixin(MainWindowHost):
         # The dialog asked about the name as typed. A suffix added here can land
         # on a file it never looked at — "Playlist v1.2" next to "Playlist v1.2.m3u".
         if out_path != Path(chosen) and out_path.exists():
-            ans = QMessageBox.question(
-                self, "Save as M3U",
-                i18n.t("%s already exists.\n\nReplace it?") % out_path.name,
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                QMessageBox.StandardButton.No)
-            if ans != QMessageBox.StandardButton.Yes:
+            ans = ask.confirm(self, "Save as M3U",
+                i18n.t("%s already exists.\n\nReplace it?") % out_path.name, default=False)
+            if not ans:
                 return
         # Remember the folder the user chose for next time.
         if isinstance(getattr(self, "_settings", None), dict):
@@ -1100,9 +857,9 @@ class ExportMixin(MainWindowHost):
         try:
             out = export(out_path)
         except Exception as exc:
-            QMessageBox.critical(self, "Save Error", str(exc))
+            ask.error(self, "Save Error", str(exc))
             return
-        table._m3u_path = Path(out)
+        table.m3u_path = Path(out)
         self.statusBar().showMessage(i18n.t("Saved → %s") % out)
         show_toast(self, i18n.t("💾  Saved → %s") % Path(out).name)
         if file_in_tree:
@@ -1113,13 +870,13 @@ class ExportMixin(MainWindowHost):
         """File just-saved playlists in the 🏆 Tournaments tree — into its
         selected folder, like "Add playlists…"; a day as folder `folder` — and
         bring that tab to the front, the pane unfolded."""
-        tree = getattr(self, "_tourney_tree", None)
+        tree = getattr(self, "tourney_tree", None)
         if tree is None:
             return
         n = tree.file_saved(paths, folder)
-        if getattr(self, "_lib_pane_folded", False):
+        if getattr(self, "lib_pane_folded", False):
             self._toggle_lib_pane_fold(False)
-        self._lib_tabs.setCurrentWidget(tree)
+        self.lib_tabs.setCurrentWidget(tree)
         self.statusBar().showMessage(
             ((i18n.t("🏆 Saved and added %d playlist to Tournaments") if n == 1
               else i18n.t("🏆 Saved and added %d playlists to Tournaments")) % n)
@@ -1128,7 +885,7 @@ class ExportMixin(MainWindowHost):
     def _save_focused(self):
         """Ctrl+S — save the currently focused playlist/wishlist as M3U, falling back
         to the active deck when nothing has been focused yet."""
-        table = getattr(self, "_focused_table", None) or self._deckset.table
+        table = getattr(self, "focused_table", None) or self._deckset.table
         if table is None:
             self.statusBar().showMessage("Nothing to save yet.")
             return
@@ -1137,9 +894,9 @@ class ExportMixin(MainWindowHost):
     def _clear_focused(self):
         """Ctrl+Shift+Del — empty the focused playlist/wishlist, after the
         same question Del asks."""
-        table = getattr(self, "_focused_table", None) or self._deckset.table
+        table = getattr(self, "focused_table", None) or self._deckset.table
         if table is not None:
-            table._clear_entire()
+            table.clear_entire()
 
     def _run_export(self, message: str, fn):
         """Run a single export `fn(progress_cb)` behind a determinate progress dialog.
@@ -1167,36 +924,31 @@ class ExportMixin(MainWindowHost):
             dlg.finish()
 
     def _save_m3u(self):
-        # A focused wishlist is saved directly (flat M3U with a name prompt).
-        focused = getattr(self, "_focused_table", None)
-        if focused is not None and focused in self._deckset.wishlists:
+        # A focused wishlist or 🤸 warm-up list is saved directly (flat M3U with
+        # a name prompt), like Ctrl+S does (review 12-07 F19).
+        focused = getattr(self, "focused_table", None)
+        if focused is not None and (focused in self._deckset.wishlists
+                                    or focused is self._deckset.warmup_table):
             self._on_table_save_requested(focused)
             return
-        if self._mode == "Theme":
-            if not self._theme_entries:
-                return
-            safe = re.sub(r"[^\w]+", "_", self._theme_label).strip("_") or "Theme"
-            path_for = self._export_path_for()
-            out = self._run_export(
-                "💾 Saving playlist…",
-                lambda cb: export_flat_m3u(self._theme_entries, f"Theme_{safe}",
-                                           progress_cb=cb, path_for=path_for))
-            self.statusBar().showMessage(i18n.t("Saved → %s") % out)
-            show_toast(self, i18n.t("💾  Saved → %s") % Path(out).name)
-            self._warn_off_reference(path_for)
+        # The rows shown, not the list the deck was generated with: ✋ free
+        # order, a regrid and every edit since leave that one behind
+        # (review 12-07 F3, F4).
+        data = self._serialize_playlist_state(self._deckset.table)
+        if not data:
+            return
+        if data.get("mode") == "Theme":
+            self._save_flat_deck(data)
             return
 
-        grid = self._playlist
-        if not grid:
-            return
         # A stacked 📅 day-plan deck saves one M3U per competition it holds.
-        comps = {c.get("comp") for c in getattr(self._deckset.table, "_round_ctx", {}).values()
+        comps = {c.get("comp") for c in getattr(self._deckset.table, "round_ctx", {}).values()
                  if c.get("comp")}
+        jobs = self._deck_export_jobs(data)
         if len(comps) > 1:
-            data = self._serialize_playlist_state(self._deckset.table)
             outs = []
             path_for = self._export_path_for()
-            for comp, playlist, c_dances, c_cls in self._deck_export_jobs(data or {}):
+            for comp, playlist, c_dances, c_cls in jobs:
                 base = sanitize_filename((comp or "Playlist").replace("·", "-")) or "Playlist"
                 out = self._run_export(
                     i18n.t("💾 Saving %s…") % comp,
@@ -1208,23 +960,37 @@ class ExportMixin(MainWindowHost):
             show_toast(self, i18n.t("💾  Saved %d competition playlist(s)") % len(outs))
             self._warn_off_reference(path_for)
             return
-        suffix = f"_v{self._iteration}" if self._iteration > 1 else ""
-        if self._replay_label:
+        suffix = f"_v{self.iteration}" if self.iteration > 1 else ""
+        # The deck's own dance columns, not the live checkboxes: a dance ticked
+        # since the deck was generated has no song in any heat.
+        _, grid, dances, cls = jobs[0]
+        if not grid:
+            return
+        if self.replay_label:
             # Seeded from a past competition → name the export after that class
-            dances = self._dances
-            cls = self._dance_class
-            basename = f"{self._replay_label}{suffix}"
+            basename = f"{self.replay_label}{suffix}"
         else:
-            # What the playlist was generated with, not the live checkboxes: a
-            # dance ticked since then has no song in any heat.
-            dances = self._dances
-            cls = self._dance_class
-            basename = f"{self._age.replace(' ', '_')}_{cls}_{self._style}{suffix}"
+            basename = f"{self.age.replace(' ', '_')}_{cls}_{self._style}{suffix}"
         path_for = self._export_path_for()
         out = self._run_export(
             "💾 Saving playlist…",
             lambda cb: export_m3u(grid, dances, basename, cls, progress_cb=cb,
                                   path_for=path_for))
+        self.statusBar().showMessage(i18n.t("Saved → %s") % out)
+        show_toast(self, i18n.t("💾  Saved → %s") % Path(out).name)
+        self._warn_off_reference(path_for)
+
+    def _save_flat_deck(self, data: dict):
+        """💾 a 🎨 Theme deck or a ✋ free running order: its rows as one flat
+        M3U, named after the theme."""
+        label = data.get("theme_label") or self.theme_label
+        safe = re.sub(r"[^\w]+", "_", label).strip("_") or "Theme"
+        paths = list(data.get("theme_entries", []))
+        path_for = self._export_path_for()
+        out = self._run_export(
+            "💾 Saving playlist…",
+            lambda cb: export_flat_m3u(self._resolve_paths(paths, cb), f"Theme_{safe}",
+                                       progress_cb=cb, path_for=path_for))
         self.statusBar().showMessage(i18n.t("Saved → %s") % out)
         show_toast(self, i18n.t("💾  Saved → %s") % Path(out).name)
         self._warn_off_reference(path_for)

@@ -20,7 +20,7 @@ from PySide6.QtWidgets import QApplication, QWidget
 from gui.common import BusyDialog
 from tests.qt_test_support import reap_widget
 
-_app = QApplication.instance() or QApplication(sys.argv)
+app = QApplication.instance() or QApplication(sys.argv)
 
 BAIT = '<img src="\\\\evil-host\\share\\x.png">'
 
@@ -34,13 +34,13 @@ class BusyPlainTextTest(unittest.TestCase):
 
     def test_both_labels_are_plain_text(self):
         dlg = self._dialog()
-        self.assertEqual(dlg._lbl.textFormat(), Qt.TextFormat.PlainText)
-        self.assertEqual(dlg._detail.textFormat(), Qt.TextFormat.PlainText)
+        self.assertEqual(dlg.lbl.textFormat(), Qt.TextFormat.PlainText)
+        self.assertEqual(dlg.detail.textFormat(), Qt.TextFormat.PlainText)
 
     def test_the_markup_stays_visible_as_text(self):
         dlg = self._dialog()
         dlg.set_progress(1, 2, BAIT)
-        self.assertIn(BAIT, dlg._lbl.text() + dlg._detail.text())
+        self.assertIn(BAIT, dlg.lbl.text() + dlg.detail.text())
 
 if __name__ == "__main__":
     unittest.main()

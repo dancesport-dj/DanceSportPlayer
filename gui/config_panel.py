@@ -17,7 +17,6 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
-    QMessageBox,
     QPlainTextEdit,
     QPushButton,
     QSpinBox,
@@ -26,10 +25,9 @@ from PySide6.QtWidgets import (
 )
 
 from gui import screen_mode
-from gui.common import (
-    DropZone,
-    _lbl,
-)
+from gui.common import lbl
+from gui.drop_widgets import DropZone
+from gui.pool_source import Source
 from planner import i18n, terms
 from planner.event.competition import CompetitionSpec, parse_competition_schedule
 from planner.generate.scoring import FRESH_STRATEGIES, STRATEGIES, STRATEGY_HELP, STRATEGY_LABELS, resolve_strategy
@@ -45,6 +43,7 @@ from planner.models import (
 )
 from planner.terms import dance_name
 from planner.themes import all_themes
+from shared import ask
 from shared.plain_text import plain_label
 from shared.widgets import (
     hsep,
@@ -53,7 +52,7 @@ from shared.widgets import (
 log = logging.getLogger("dancesport.gui.config_panel")
 
 # "1,234/3,638" — an "analyzed / total" count in the status block.
-_COUNT_PAIR = re.compile(r"(\d[\d,]*)/(\d[\d,]*)")
+COUNT_PAIR = re.compile(r"(\d[\d,]*)/(\d[\d,]*)")
 
 
 def mark_index_gaps(msg: str) -> str:
@@ -71,7 +70,7 @@ def mark_index_gaps(msg: str) -> str:
             return m.group(0)
         return f'<span style="color:#c77700">{m.group(1)}</span>/{m.group(2)}'
 
-    return _COUNT_PAIR.sub(paint, html.escape(msg)).replace("\n", "<br>")
+    return COUNT_PAIR.sub(paint, html.escape(msg)).replace("\n", "<br>")
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -82,6 +81,7 @@ class ConfigPanel(QWidget):
     import_requested = Signal()
     ai_requested = Signal()
     ai_playlist_requested = Signal()
+    ask_ai_requested = Signal()
     ai_log_requested = Signal()
     settings_requested = Signal()
     build_all_requested = Signal()       # 🧱 next to the status counts
@@ -98,10 +98,10 @@ class ConfigPanel(QWidget):
         # can't swallow the playlist area; initial width set by splitter.setSizes.
         self.setMinimumWidth(250)
         self.setMaximumWidth(640)
-        self._round_cfgs: list[RoundConfig] = []
-        self._strategy_combos: dict[str, QComboBox] = {}
-        self._scope_checks: dict[str, QCheckBox] = {}   # per-round 🎯 same-comp toggle
-        self._last_parsed_rounds: str = ""   # guard against redundant re-parse
+        self.round_cfgs: list[RoundConfig] = []
+        self.strategy_combos: dict[str, QComboBox] = {}
+        self.scope_checks: dict[str, QCheckBox] = {}   # per-round 🎯 same-comp toggle
+        self.last_parsed_rounds: str = ""   # guard against redundant re-parse
         self.rounds_valid = True   # False while the rounds text does not parse (#76)
         # Will be populated in _update_dances
         self.dance_checks: dict[str, QCheckBox] = {}
@@ -110,7 +110,7 @@ class ConfigPanel(QWidget):
         self.apply_density()
 
         # ── Mode switch ──
-        layout.addWidget(_lbl("Mode:"))
+        layout.addWidget(lbl("Mode:"))
         self.mode_combo = QComboBox()
         # (caption, value) pairs, never addItems: the caption is translated and
         # the value is not. These three strings ARE the mode — fourteen sites
@@ -125,8 +125,8 @@ class ConfigPanel(QWidget):
         self._build_rounds_box()
         self._build_replay_box()
         # Order: replay box sits ABOVE the shared rounds/strategy box
-        layout.addWidget(self._replay_box)
-        layout.addWidget(self._rounds_box)
+        layout.addWidget(self.replay_box)
+        layout.addWidget(self.rounds_box)
 
         self._build_theme_box(layout)
 
@@ -159,7 +159,7 @@ class ConfigPanel(QWidget):
 
         # Populate dances + parse default rounds
         self._update_dances()
-        self._parse_rounds()
+        self.parse_rounds()
 
     def apply_density(self):
         """📐 Compact closes the fields up: a row more of them in sight."""
@@ -176,23 +176,23 @@ class ConfigPanel(QWidget):
     def _build_favorites_box(self, layout):
         """Source, style, age, class and the dance checkboxes (Favorites mode)."""
         # ── Favorites config (hidden in Theme mode) ──
-        self._comp = QWidget()
-        clyt = QVBoxLayout(self._comp)
+        self.comp = QWidget()
+        clyt = QVBoxLayout(self.comp)
         clyt.setContentsMargins(0, 0, 0, 0)
         clyt.setSpacing(5)
-        layout.addWidget(self._comp)
+        layout.addWidget(self.comp)
 
         # ── Where the titles come from ──
         # Default: the scored Favorites library. The other two draw from a
         # hand-picked pool instead — what is parked in the open ⭐ wishlists, or
         # one .m3u file — and then only from it: a dance the pool has no track
         # for stays blank rather than being filled from the whole library.
-        clyt.addWidget(_lbl("Draw tracks from:"))
+        clyt.addWidget(lbl("Draw tracks from:"))
         self.source_combo = QComboBox()
-        self.source_combo.addItem("⭐  Favorites library", "library")
-        self.source_combo.addItem("⭐  Open wishlists", "wishlists")
-        self.source_combo.addItem("📂  An .m3u playlist file", "m3u")
-        self.source_combo.addItem("📁  Chosen library folders", "folders")
+        self.source_combo.addItem("⭐  Favorites library", Source.LIBRARY.value)
+        self.source_combo.addItem("⭐  Open wishlists", Source.WISHLISTS.value)
+        self.source_combo.addItem("📂  An .m3u playlist file", Source.M3U.value)
+        self.source_combo.addItem("📁  Chosen library folders", Source.FOLDERS.value)
         self.source_combo.setToolTip(
             "Which titles ⚡ Generate may pick from.\n"
             "Favorites library — everything scanned from your library folder.\n"
@@ -200,8 +200,8 @@ class ConfigPanel(QWidget):
             "An .m3u file — only the tracks in that one playlist.\n"
             "With the last two, a dance the pool cannot cover stays blank.")
         clyt.addWidget(self.source_combo)
-        self._source_m3u_row = QWidget()
-        m3u_hl = QHBoxLayout(self._source_m3u_row)
+        self.source_m3u_row = QWidget()
+        m3u_hl = QHBoxLayout(self.source_m3u_row)
         m3u_hl.setContentsMargins(0, 0, 0, 0)
         self.source_m3u_edit = QLineEdit()
         self.source_m3u_edit.setPlaceholderText("Choose an .m3u file…")
@@ -210,20 +210,20 @@ class ConfigPanel(QWidget):
         source_m3u_btn.setFixedWidth(70)
         source_m3u_btn.clicked.connect(self.m3u_source_requested)
         m3u_hl.addWidget(source_m3u_btn)
-        self._source_m3u_row.setVisible(False)
-        clyt.addWidget(self._source_m3u_row)
-        self._source_folders: list[str] = []
-        self._source_folders_row = QWidget()
-        fol_hl = QHBoxLayout(self._source_folders_row)
+        self.source_m3u_row.setVisible(False)
+        clyt.addWidget(self.source_m3u_row)
+        self.source_folders: list[str] = []
+        self.source_folders_row = QWidget()
+        fol_hl = QHBoxLayout(self.source_folders_row)
         fol_hl.setContentsMargins(0, 0, 0, 0)
-        self._source_folders_lbl = QLabel()
-        fol_hl.addWidget(self._source_folders_lbl, stretch=1)
+        self.source_folders_lbl = QLabel()
+        fol_hl.addWidget(self.source_folders_lbl, stretch=1)
         source_folders_btn = QPushButton("Choose…")
         source_folders_btn.setFixedWidth(70)
         source_folders_btn.clicked.connect(self.folders_source_requested)
         fol_hl.addWidget(source_folders_btn)
-        self._source_folders_row.setVisible(False)
-        clyt.addWidget(self._source_folders_row)
+        self.source_folders_row.setVisible(False)
+        clyt.addWidget(self.source_folders_row)
         self.source_combo.currentIndexChanged.connect(self._on_source_changed)
         self.skip_planned_cb = QCheckBox("Skip greyed titles")
         self.skip_planned_cb.setToolTip(
@@ -233,14 +233,14 @@ class ConfigPanel(QWidget):
         clyt.addWidget(self.skip_planned_cb)
 
         # ── Dance style ──
-        clyt.addWidget(_lbl("Dance Style:"))
+        clyt.addWidget(lbl("Dance Style:"))
         self.style_combo = QComboBox()
         self.style_combo.addItems(list(DANCE_STYLES))
         self.style_combo.setCurrentText("Latin")
         clyt.addWidget(self.style_combo)
 
         # ── Age class ──
-        clyt.addWidget(_lbl("Age Class:"))
+        clyt.addWidget(lbl("Age Class:"))
         self.age_combo = QComboBox()
         self.age_combo.addItems([
             "Kinder", "Junioren", "Jugend",
@@ -251,7 +251,7 @@ class ConfigPanel(QWidget):
         clyt.addWidget(self.age_combo)
 
         # ── Start class ──
-        clyt.addWidget(_lbl("Start Class:"))
+        clyt.addWidget(lbl("Start Class:"))
         self.class_combo = QComboBox()
         self.class_combo.addItems(["D", "C", "B", "A", "S"])
         self.class_combo.setCurrentText("S")
@@ -260,7 +260,7 @@ class ConfigPanel(QWidget):
         clyt.addWidget(hsep())
 
         # ── Dances ──
-        clyt.addWidget(_lbl("Dances:"))
+        clyt.addWidget(lbl("Dances:"))
         self.dances_box = QWidget()
         self.dances_layout = QVBoxLayout(self.dances_box)
         self.dances_layout.setContentsMargins(4, 0, 4, 0)
@@ -271,13 +271,13 @@ class ConfigPanel(QWidget):
     def _build_rounds_box(self):
         """Rounds, round strategy, auto re-roll and timbre (Favorites + Past Competitions)."""
         # ── Rounds + strategy + options (shared by Favorites & Past Competitions) ──
-        self._rounds_box = QWidget()
-        rlyt = QVBoxLayout(self._rounds_box)
+        self.rounds_box = QWidget()
+        rlyt = QVBoxLayout(self.rounds_box)
         rlyt.setContentsMargins(0, 0, 0, 0)
         rlyt.setSpacing(5)
 
         # ── Rounds ──
-        rlyt.addWidget(_lbl("Rounds  (e.g. 6-3-2-1):"))
+        rlyt.addWidget(lbl("Rounds  (e.g. 6-3-2-1):"))
         row_w = QWidget()
         row_hl = QHBoxLayout(row_w)
         row_hl.setContentsMargins(0, 0, 0, 0)
@@ -285,10 +285,10 @@ class ConfigPanel(QWidget):
         row_hl.addWidget(self.rounds_edit)
         parse_btn = QPushButton("Parse")
         parse_btn.setMinimumWidth(55)
-        parse_btn.clicked.connect(self._parse_rounds)
+        parse_btn.clicked.connect(self.parse_rounds)
         row_hl.addWidget(parse_btn)
         rlyt.addWidget(row_w)
-        self.rounds_edit.editingFinished.connect(self._parse_rounds)
+        self.rounds_edit.editingFinished.connect(self.parse_rounds)
 
         # ── Round strategy ──
         self.strategy_group = QGroupBox("Round Strategy")
@@ -331,11 +331,11 @@ class ConfigPanel(QWidget):
     def _build_replay_box(self):
         """Schedule paste, parse and competition pick (Past Competitions mode)."""
         # ── Past Competitions config (above the rounds box; hidden in Favorites mode) ──
-        self._replay_box = QWidget()
-        plyt = QVBoxLayout(self._replay_box)
+        self.replay_box = QWidget()
+        plyt = QVBoxLayout(self.replay_box)
         plyt.setContentsMargins(0, 0, 0, 0)
         plyt.setSpacing(5)
-        plyt.addWidget(_lbl("Paste competition schedule:"))
+        plyt.addWidget(lbl("Paste competition schedule:"))
         self.replay_text = QPlainTextEdit()
         # i18n: data — an example of the schedule the parser reads
         self.replay_text.setPlaceholderText(
@@ -348,43 +348,43 @@ class ConfigPanel(QWidget):
         replay_parse_btn = QPushButton("Parse schedule")
         replay_parse_btn.clicked.connect(self._parse_schedule)
         plyt.addWidget(replay_parse_btn)
-        plyt.addWidget(_lbl("Competition:"))
+        plyt.addWidget(lbl("Competition:"))
         self.replay_combo = QComboBox()
         self.replay_combo.currentIndexChanged.connect(self._on_replay_selected)
         plyt.addWidget(self.replay_combo)
-        plyt.addWidget(_lbl(
+        plyt.addWidget(lbl(
             "Seeds the grid from songs you played at this\n"
             "class before (matching per-class M3U files)."
         ))
         plyt.addWidget(hsep())
-        self._replay_specs: list[CompetitionSpec] = []
-        self._replay_box.setVisible(False)
+        self.replay_specs: list[CompetitionSpec] = []
+        self.replay_box.setVisible(False)
 
     def _build_theme_box(self, layout):
         """Theme pick and track count (Theme mode)."""
         # ── Theme config (hidden in Favorites mode) ──
-        self._theme_box = QWidget()
-        tlyt = QVBoxLayout(self._theme_box)
+        self.theme_box = QWidget()
+        tlyt = QVBoxLayout(self.theme_box)
         tlyt.setContentsMargins(0, 0, 0, 0)
         tlyt.setSpacing(5)
-        tlyt.addWidget(_lbl("Theme:"))
+        tlyt.addWidget(lbl("Theme:"))
         self.theme_combo = QComboBox()
-        self._theme_keys: list[str] = []
+        self.theme_keys: list[str] = []
         for key, spec in all_themes().items():
-            self._theme_keys.append(key)
+            self.theme_keys.append(key)
             self.theme_combo.addItem(spec.get("label", key))
         tlyt.addWidget(self.theme_combo)
-        tlyt.addWidget(_lbl("Number of tracks:"))
+        tlyt.addWidget(lbl("Number of tracks:"))
         self.theme_count = QSpinBox()
         self.theme_count.setRange(5, 200)
         self.theme_count.setValue(30)
         tlyt.addWidget(self.theme_count)
-        tlyt.addWidget(_lbl(
+        tlyt.addWidget(lbl(
             "Themes use ID3 year tags + themes.json overrides.\n"
             "Decade themes need year data in your MP3s."
         ))
-        self._theme_box.setVisible(False)
-        layout.addWidget(self._theme_box)
+        self.theme_box.setVisible(False)
+        layout.addWidget(self.theme_box)
 
     def _build_actions(self, layout):
         """Generate, Save, Import and the AI playlist row."""
@@ -422,6 +422,15 @@ class ConfigPanel(QWidget):
         )
         self.ai_playlist_btn.clicked.connect(self.ai_playlist_requested)
 
+        self.ask_ai_btn = QPushButton("✨  Ask AI…")
+        self.ask_ai_btn.setEnabled(False)
+        self.ask_ai_btn.setToolTip(
+            "Ask anything about your music, e.g. new favorites for a dance\n"
+            "that suit kids, or what last year's list lacks. The model plans,\n"
+            "the library is searched here, and the result can be rated."
+        )
+        self.ask_ai_btn.clicked.connect(self.ask_ai_requested)
+
         # The last conversation is kept until the next run replaces it, so it
         # needs a way back once its window has been closed. Hidden until there
         # is something to reopen.
@@ -437,6 +446,7 @@ class ConfigPanel(QWidget):
         ai_row.setContentsMargins(0, 0, 0, 0)
         ai_row.setSpacing(4)
         ai_row.addWidget(self.ai_playlist_btn, stretch=1)
+        ai_row.addWidget(self.ask_ai_btn, stretch=1)
         ai_row.addWidget(self.ai_log_btn)
         layout.addLayout(ai_row)
 
@@ -479,11 +489,11 @@ class ConfigPanel(QWidget):
         is_theme = (mode == "Theme")
         is_replay = (mode == "Past Competitions")
         # style/age/class/dances only make sense in Favorites mode
-        self._comp.setVisible(not is_theme and not is_replay)
+        self.comp.setVisible(not is_theme and not is_replay)
         # rounds + strategy combos shared by Favorites & Past Competitions
-        self._rounds_box.setVisible(not is_theme)
-        self._replay_box.setVisible(is_replay)
-        self._theme_box.setVisible(is_theme)
+        self.rounds_box.setVisible(not is_theme)
+        self.replay_box.setVisible(is_replay)
+        self.theme_box.setVisible(is_theme)
         if is_theme:
             text = "⚡  Generate Theme Playlist"
         elif is_replay:
@@ -493,15 +503,15 @@ class ConfigPanel(QWidget):
         self.generate_btn.setText(text)
         # Strategy defaults differ per mode (replay → all 'proven'); force a rebuild
         if not is_theme:
-            self._last_parsed_rounds = ""
-            self._parse_rounds()
+            self.last_parsed_rounds = ""
+            self.parse_rounds()
         self._update_strategy_note()
 
     def _parse_schedule(self):
         """Parse the pasted schedule into CompetitionSpecs and fill the dropdown."""
         text = self.replay_text.toPlainText()
         specs = parse_competition_schedule(text)
-        self._replay_specs = specs
+        self.replay_specs = specs
         # New schedule → drop any per-competition work stashes (they no longer match).
         self.schedule_parsed.emit()
         self.replay_combo.blockSignals(True)
@@ -513,7 +523,7 @@ class ConfigPanel(QWidget):
             self.replay_combo.setCurrentIndex(0)
             self._on_replay_selected(0)
         else:
-            QMessageBox.warning(
+            ask.warn(
                 self, "No competitions parsed",
                 "Could not parse any competition lines from the pasted text.\n"
                 "Each line needs a class label, a style (STD/LAT) and the\n"
@@ -521,12 +531,12 @@ class ConfigPanel(QWidget):
             )
 
     def _on_replay_selected(self, idx: int):
-        if not (0 <= idx < len(self._replay_specs)):
+        if not (0 <= idx < len(self.replay_specs)):
             return
-        spec = self._replay_specs[idx]
+        spec = self.replay_specs[idx]
         self.rounds_edit.setText("-".join(str(h) for h in spec.heats))
-        self._last_parsed_rounds = ""   # force rebuild so 'proven' defaults apply
-        self._parse_rounds()
+        self.last_parsed_rounds = ""   # force rebuild so 'proven' defaults apply
+        self.parse_rounds()
         # Let the main window swap the visible grid to this competition's saved work.
         self.replay_competition_changed.emit(idx)
 
@@ -562,9 +572,9 @@ class ConfigPanel(QWidget):
         self.rounds_edit.setStyleSheet("" if ok else "border:1px solid #c0392b;")
         self.rounds_edit.setToolTip("" if ok else i18n.t("Not a round pattern — fix it (e.g. 6-3-2-1)."))
 
-    def _parse_rounds(self):
+    def parse_rounds(self):
         raw = self.rounds_edit.text().strip()
-        if raw == self._last_parsed_rounds:
+        if raw == self.last_parsed_rounds:
             self._flag_rounds(True)
             return   # text unchanged – keep existing combo selections
         cfgs = rounds_from_pattern(raw)
@@ -572,8 +582,8 @@ class ConfigPanel(QWidget):
             self._flag_rounds(False)   # the old rounds stay on screen, but generate refuses
             return   # not remembered: retyping it must be judged again (#76)
         self._flag_rounds(True)
-        self._last_parsed_rounds = raw
-        self._round_cfgs = cfgs
+        self.last_parsed_rounds = raw
+        self.round_cfgs = cfgs
 
         # Rebuild strategy UI
         while self.strategy_lyt.count():
@@ -581,8 +591,8 @@ class ConfigPanel(QWidget):
             w = item.widget() if item is not None else None
             if w:
                 w.setParent(None)
-        self._strategy_combos.clear()
-        self._scope_checks.clear()
+        self.strategy_combos.clear()
+        self.scope_checks.clear()
 
         # Past Competitions seeds per-round from the matching history (final↔final,
         # semi↔semi). Final + semi reuse the perennial finalist songs (top_proven);
@@ -640,7 +650,7 @@ class ConfigPanel(QWidget):
             # native rendering and makes their heights inconsistent — use a fixed size
             # instead so every round's combo is identical.
             combo.setFixedSize(110 if is_replay else 130, 26)
-            self._strategy_combos[rc.name] = combo
+            self.strategy_combos[rc.name] = combo
             rhl.addWidget(combo)
 
             if is_replay:
@@ -654,7 +664,7 @@ class ConfigPanel(QWidget):
                 scope.toggled.connect(
                     lambda _on, rn=rc.name, c=combo:
                         self.round_strategy_changed.emit(rn, c.currentData() or ""))
-                self._scope_checks[rc.name] = scope
+                self.scope_checks[rc.name] = scope
                 rhl.addWidget(scope)
 
             self.strategy_lyt.addWidget(rw)
@@ -681,25 +691,25 @@ class ConfigPanel(QWidget):
     def round_scope(self, round_name: str) -> bool:
         """True if this round should pull 'proven' from THIS competition only
         (🎯 ticked); False to draw from all playlists. Defaults to True."""
-        cb = self._scope_checks.get(round_name)
+        cb = self.scope_checks.get(round_name)
         return cb.isChecked() if cb else True
 
     # ── Public API ────────────────────────────────────────────────────────────
 
     def get_config(self) -> tuple[str, str, str, list[str], list[RoundConfig], bool]:
-        self._parse_rounds()   # ensure rounds reflect any unsaved edits
+        self.parse_rounds()   # ensure rounds reflect any unsaved edits
         style = self.style_combo.currentText()
         age = self.age_combo.currentText()
         cls = self.class_combo.currentText()
         dances = [d for d, cb in self.dance_checks.items() if cb.isChecked()]
         # Apply user-chosen strategies
-        for rc in self._round_cfgs:
-            combo = self._strategy_combos.get(rc.name)
+        for rc in self.round_cfgs:
+            combo = self.strategy_combos.get(rc.name)
             if combo:
                 rc.strategy = Strategy.of(combo.currentData())
                 rc.prefer_fresh = (rc.strategy in FRESH_STRATEGIES)   # keep legacy flag in sync
         use_timbre = self.timbre_check.isChecked()
-        return style, age, cls, dances, self._round_cfgs, use_timbre
+        return style, age, cls, dances, self.round_cfgs, use_timbre
 
     def apply_config(self, mode=None, style=None, age=None, cls=None, dances=None,
                      replay_idx=None):
@@ -718,15 +728,15 @@ class ConfigPanel(QWidget):
         # Restore which past-competition this deck was working on. Block signals so
         # we don't re-run the grid-swap (_on_replay_competition_changed) — the deck's
         # rows are already in its own table; we only need the combo to match.
-        if (replay_idx is not None and self._replay_specs
+        if (replay_idx is not None and self.replay_specs
                 and 0 <= replay_idx < self.replay_combo.count()):
             self.replay_combo.blockSignals(True)
             self.replay_combo.setCurrentIndex(replay_idx)
             self.replay_combo.blockSignals(False)
-            spec = self._replay_specs[replay_idx]
+            spec = self.replay_specs[replay_idx]
             self.rounds_edit.setText("-".join(str(h) for h in spec.heats))
-            self._last_parsed_rounds = ""
-            self._parse_rounds()
+            self.last_parsed_rounds = ""
+            self.parse_rounds()
         # When an explicit dance set is given, the style must be one whose checkbox
         # list can actually hold those dances — otherwise a mismatch (e.g. a Latin
         # deck whose `_dances` slipped to Standard codes) would silently drop dances
@@ -766,15 +776,15 @@ class ConfigPanel(QWidget):
         cleared): Favorites · Latin · Hauptgruppe · S · 6-3-2-1, style-default dances."""
         # dances=None → the style/class rebuild leaves that style's default checks.
         self.apply_config(mode="Favorites", style="Latin", age="Hauptgruppe", cls="S")
-        self.reset_source()
+        self._reset_source()
         self.rounds_edit.setText("6-3-2-1")
-        self._parse_rounds()
+        self.parse_rounds()
 
     def _on_source_changed(self, _idx: int = 0):
         """Only the .m3u source needs a path, so its row shows with it."""
         kind = self.get_source()[0]
-        self._source_m3u_row.setVisible(kind == "m3u")
-        self._source_folders_row.setVisible(kind == "folders")
+        self.source_m3u_row.setVisible(kind == Source.M3U)
+        self.source_folders_row.setVisible(kind == Source.FOLDERS)
 
     def skip_planned(self) -> bool:
         """Whether ⚡ Generate leaves out the titles other decks already hold."""
@@ -783,39 +793,39 @@ class ConfigPanel(QWidget):
     def get_source(self) -> tuple[str, str]:
         """(kind, m3u_path) for ⚡ Generate: kind is 'library' (the default),
         'wishlists' or 'm3u'; the path is empty unless kind is 'm3u'."""
-        kind = self.source_combo.currentData() or "library"
-        path = self.source_m3u_edit.text().strip() if kind == "m3u" else ""
+        kind = self.source_combo.currentData() or Source.LIBRARY
+        path = self.source_m3u_edit.text().strip() if kind == Source.M3U else ""
         return kind, path
 
     def get_source_folders(self) -> list[str]:
         """The library folders picked for the 'folders' source (names relative
         to the library, "" being its main folder)."""
-        return list(self._source_folders)
+        return list(self.source_folders)
 
     def set_source_folders(self, folders: list[str]):
         """Fill in the folders picked in the dialog and select that source."""
-        self._source_folders = list(folders)
-        n = len(self._source_folders)
-        self._source_folders_lbl.setText(
+        self.source_folders = list(folders)
+        n = len(self.source_folders)
+        self.source_folders_lbl.setText(
             i18n.t("%d folders chosen") % n if n else i18n.t("No folder chosen"))
-        i = self.source_combo.findData("folders")
+        i = self.source_combo.findData(Source.FOLDERS.value)
         if i >= 0:
             self.source_combo.setCurrentIndex(i)
 
     def set_source_m3u(self, path: str):
         """Fill in a browsed/dropped .m3u and select that source."""
         self.source_m3u_edit.setText(path)
-        i = self.source_combo.findData("m3u")
+        i = self.source_combo.findData(Source.M3U.value)
         if i >= 0:
             self.source_combo.setCurrentIndex(i)
 
-    def reset_source(self):
+    def _reset_source(self):
         """Back to the Favorites library — a fresh start never plans from a
         pool the user picked in some earlier session."""
         self.source_combo.setCurrentIndex(0)
         self.source_m3u_edit.clear()
-        self._source_folders = []
-        self._source_folders_lbl.setText(i18n.t("No folder chosen"))
+        self.source_folders = []
+        self.source_folders_lbl.setText(i18n.t("No folder chosen"))
 
     def get_mode(self) -> str:
         return self.mode_combo.currentData()
@@ -823,7 +833,7 @@ class ConfigPanel(QWidget):
     def get_theme_config(self) -> tuple[str, str, int]:
         """Return (theme_key, theme_label, count) for the selected theme."""
         idx = self.theme_combo.currentIndex()
-        key = self._theme_keys[idx] if 0 <= idx < len(self._theme_keys) else ""
+        key = self.theme_keys[idx] if 0 <= idx < len(self.theme_keys) else ""
         return key, self.theme_combo.currentText(), self.theme_count.value()
 
     def get_replay_config(self) -> tuple[CompetitionSpec, list[RoundConfig], bool] | None:
@@ -833,16 +843,16 @@ class ConfigPanel(QWidget):
         round draws from the matched history pool.
         """
         idx = self.replay_combo.currentIndex()
-        if not (0 <= idx < len(self._replay_specs)):
+        if not (0 <= idx < len(self.replay_specs)):
             return None
-        spec = self._replay_specs[idx]
-        self._parse_rounds()
-        for rc in self._round_cfgs:
-            combo = self._strategy_combos.get(rc.name)
+        spec = self.replay_specs[idx]
+        self.parse_rounds()
+        for rc in self.round_cfgs:
+            combo = self.strategy_combos.get(rc.name)
             if combo:
                 rc.strategy = Strategy.of(combo.currentData())
                 rc.prefer_fresh = (rc.strategy in FRESH_STRATEGIES)
-        return spec, self._round_cfgs, self.timbre_check.isChecked()
+        return spec, self.round_cfgs, self.timbre_check.isChecked()
 
     def set_library_status(self, msg: str, enable_generate: bool = False,
                            n_unanalyzed: int = 0, needs_build: bool = False):
@@ -865,3 +875,4 @@ class ConfigPanel(QWidget):
             self.generate_btn.setEnabled(True)
             self.import_btn.setEnabled(True)
             self.ai_playlist_btn.setEnabled(True)
+            self.ask_ai_btn.setEnabled(True)

@@ -7,12 +7,24 @@ the rows it changed and tinting the ↶/↷ buttons stay with the window.
 """
 import copy
 
+# The play values (🔉 fade, ⏸ pause, …) ride along in every state but are never
+# undone: they move with every nudge of the panel, and a step that differs only
+# in them would be a Ctrl+Z that changes nothing.
+NOT_UNDONE = ("list_play",)
+
+
+def _same_desk(a: dict, b: dict) -> bool:
+    """True when two states differ in nothing an undo brings back."""
+    def desk(env):
+        return {k: v for k, v in env.items() if k not in NOT_UNDONE}
+    return desk(a) == desk(b)
+
 
 class UndoTimeline:
     """Past states, the current one, and the redo branch after an undo."""
 
     def __init__(self, limit: int = 50):
-        self._limit = limit
+        self.limit = limit
         self._undo: list[dict] = []
         self._redo: list[dict] = []
         self.current: dict | None = None
@@ -37,11 +49,12 @@ class UndoTimeline:
 
         Stored as-is: _build_env() returns a freshly-built, never-mutated dict,
         so no deepcopy is needed (that copy was a measurable drop-lag cost)."""
-        if self.current is not None and env == self.current:
+        if self.current is not None and _same_desk(env, self.current):
+            self.current = env
             return False
         if self.current is not None:
             self._undo.append(self.current)
-            if len(self._undo) > self._limit:
+            if len(self._undo) > self.limit:
                 self._undo.pop(0)
         self.current = env
         self._redo.clear()

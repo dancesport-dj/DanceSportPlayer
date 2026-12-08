@@ -23,7 +23,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_sil_paint_"))
 
-_TRACK = r"F:\my music\tanzcds\hochzeit\hochzeit_aktuellv9.mp3"
+TRACK = r"F:\my music\tanzcds\hochzeit\hochzeit_aktuellv9.mp3"
 
 
 class _Table:
@@ -45,8 +45,8 @@ class ProbeWhilePlayingTest(unittest.TestCase):
             pass
 
         w = Win()
-        w._silences = {}
-        w._library = SimpleNamespace(cache=None)
+        w.silences = {}
+        w.library = SimpleNamespace(cache=None)
         w._playback = PlaybackState()
         w._playback.path = None
         w._big_player = None
@@ -57,15 +57,15 @@ class ProbeWhilePlayingTest(unittest.TestCase):
 
     def test_the_rows_showing_that_file_are_repainted(self):
         w = self._win()
-        w._on_silences(_TRACK, [[131.7, 225.9]])
-        self.assertEqual(w.table.asked, [[_TRACK]])
+        w._on_silences(TRACK, [[131.7, 225.9]])
+        self.assertEqual(w.table.asked, [[TRACK]])
 
     def test_a_probe_that_found_nothing_repaints_too(self):
         # "No silence here" is an answer, and the cell may be red from an
         # earlier threshold — it has to go back to black.
         w = self._win()
-        w._on_silences(_TRACK, [])
-        self.assertEqual(w.table.asked, [[_TRACK]])
+        w._on_silences(TRACK, [])
+        self.assertEqual(w.table.asked, [[TRACK]])
 
 
 class BulkProbeTest(unittest.TestCase):
@@ -85,8 +85,8 @@ class BulkProbeTest(unittest.TestCase):
 
     def test_every_probed_path_is_repainted_when_the_pass_ends(self):
         w = self._win()
-        w._repaint_silence_flags([Path(_TRACK)])
-        self.assertEqual(w.table.asked, [[_TRACK]])
+        w._repaint_silence_flags([Path(TRACK)])
+        self.assertEqual(w.table.asked, [[TRACK]])
 
 
 if __name__ == "__main__":

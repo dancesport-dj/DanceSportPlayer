@@ -14,7 +14,7 @@ DEFAULT_LABELS = {
     "pin": "PIN",
     "enter": "Connect",
     "wrong": "Wrong PIN",
-    "locked": "Too many wrong PINs — wait a minute",
+    "locked": "Too many wrong PINs — wait, or ask the desk for a new PIN",
     "offline": "No connection to the desk",
     "next": "Next",
     "jump": "Play \"%s\" now? The playing title fades out.",
@@ -31,7 +31,7 @@ DEFAULT_LABELS = {
     "volume": "Volume",
 }
 
-_PAGE = """<!doctype html>
+PAGE = """<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -290,7 +290,7 @@ poll(); setInterval(poll, 1000);
 
 # The big player card's own artwork (shared/appearance/iconset.py), so the phone's
 # buttons look like the desk's — not like whatever emoji the phone draws.
-_ICON_SLOT = re.compile(r"__I_([a-z_]+?)__")
+ICON_SLOT = re.compile(r"__I_([a-z_]+?)__")
 
 
 def _svg(name: str) -> str:
@@ -305,5 +305,5 @@ def page_html(labels: dict) -> str:
     blob = json.dumps(words, ensure_ascii=False).replace("</", "<\\/")
     title = (words["title"].replace("&", "&amp;").replace("<", "&lt;")
              .replace(">", "&gt;"))
-    page = _ICON_SLOT.sub(lambda m: _svg(m.group(1)), _PAGE)
+    page = ICON_SLOT.sub(lambda m: _svg(m.group(1)), PAGE)
     return page.replace("__TITLE__", title).replace("__LABELS__", blob)

@@ -154,7 +154,15 @@ def run_mutants(db, copies: list[Path], command: str, timeout: float) -> None:
                                    "occurrence": m.occurrence} for m in item.mutations],
                 }) + "\n")
                 stdin.flush()
-                results.put(json.loads(stdout.readline()))
+                line = stdout.readline()
+                if not line:
+                    # The worker died: its job counts as abnormal, and the
+                    # jobs still queued are left to the other copies.
+                    results.put({"job_id": item.job_id, "worker_outcome": "abnormal",
+                                 "test_outcome": None, "output": "the mutation worker died",
+                                 "diff": None})
+                    break
+                results.put(json.loads(line))
         finally:
             stdin.close()
             proc.wait()
@@ -162,8 +170,18 @@ def run_mutants(db, copies: list[Path], command: str, timeout: float) -> None:
     threads = [threading.Thread(target=feed, args=(c,), daemon=True) for c in copies]
     for t in threads:
         t.start()
-    for n in range(1, len(pending) + 1):
-        got = results.get()
+    n = 0
+    while n < len(pending):
+        try:
+            got = results.get(timeout=1)
+        except queue.Empty:
+            if any(t.is_alive() for t in threads) or not results.empty():
+                continue
+            # Every worker died: what is left stays pending for the next run.
+            print(f"  ⚠️ every mutation worker died, {len(pending) - n} mutants left pending",
+                  flush=True)
+            break
+        n += 1
         job_id = got.pop("job_id")
         db.set_result(job_id, WorkResult(**got))
         if n % 25 == 0 or n == len(pending):

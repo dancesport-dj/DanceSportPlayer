@@ -40,23 +40,23 @@ class GainGapTest(unittest.TestCase):
 
     def test_the_db_value_sits_close_to_the_subtitle(self):
         card = self.card()
-        sub, icon, lbl = card._sub, card._gain_icon, card._gain_lbl
+        sub, icon, lbl = card.sub, card.gain_icon, card.gain_lbl
         # Marcel then: "make spacing to 5px".
         self.assertEqual(icon.geometry().left() - sub.geometry().right() - 1, 5)
         self.assertEqual(lbl.geometry().left() - icon.geometry().right() - 1, 5)
 
     def test_the_pause_countdown_still_gets_its_place(self):
         card = self.card()
-        self.assertFalse(card._countdown_lbl.isVisible())
+        self.assertFalse(card.countdown_lbl.isVisible())
         card.set_pause_active(True)
         card.set_countdown("⏸ 12 s")
         self.app.processEvents()
-        self.assertTrue(card._countdown_lbl.isVisible())
-        self.assertGreater(card._countdown_lbl.geometry().left(),
-                           card._sub.geometry().right())
+        self.assertTrue(card.countdown_lbl.isVisible())
+        self.assertGreater(card.countdown_lbl.geometry().left(),
+                           card.sub.geometry().right())
         card.set_pause_active(False)
         self.app.processEvents()
-        self.assertFalse(card._countdown_lbl.isVisible())
+        self.assertFalse(card.countdown_lbl.isVisible())
 
 
 if __name__ == "__main__":

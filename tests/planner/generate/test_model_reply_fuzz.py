@@ -11,7 +11,7 @@ import unittest
 from hypothesis import example, given
 from hypothesis import strategies as st
 
-from planner.generate import ai, llm
+from planner.generate import ai, llm_reply
 from tests.fuzz_support import fuzz, json_docs, texts
 
 answers = st.one_of(
@@ -28,7 +28,7 @@ class ModelReplyFuzzTest(unittest.TestCase):
     @example('{"playlist": [null, 1, {"title": []}]}')
     @example('{"swaps": [{"out": {}}], "notes": []}')
     def test_the_strict_parsers_raise_only_what_their_callers_catch(self, text):
-        for parse in (llm.parse_reply, llm.parse_swaps):
+        for parse in (llm_reply.parse_reply, llm_reply.parse_swaps):
             try:
                 out = parse(text)
             except RuntimeError:
@@ -38,7 +38,7 @@ class ModelReplyFuzzTest(unittest.TestCase):
     @fuzz(150)
     @given(answers)
     def test_the_lenient_parsers_never_raise(self, text):
-        queries = llm.parse_queries(text)
+        queries = llm_reply.parse_queries(text)
         self.assertIsInstance(queries, list)
         self.assertTrue(all(isinstance(q, dict) for q in queries))
         picks = ai.parse_ai_suggestions(text)

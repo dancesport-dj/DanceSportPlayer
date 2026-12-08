@@ -25,50 +25,51 @@ def _player_mixin():
 
 class _FakePanel:
     def __init__(self, n=2, on=True, editing=False):
-        self._n = n
-        self._on = on
-        self._editing = editing
+        self.n = n
+        self.on = on
+        self.editing = editing
 
     def pd_highlight_stop(self):
-        return self._on
+        return self.on
 
     def pd_highlight_n(self):
-        return self._n
+        return self.n
 
     def pd_editing(self):
-        return self._editing
+        return self.editing
 
 
 class _FakeWindow:
     """Just enough MainWindow for _arm_pd_stop."""
 
     PATH = Path(r"C:\music\paso.mp3")
+    player = None     # no media: nothing to hold the stop against
 
     def __init__(self, highlights, dur=126.0, n=2, on=True, editing=False,
                  takt=0.0):
-        self._pd_highlights = {str(self.PATH): list(highlights)}
-        self._play_panel = _FakePanel(n, on, editing)
-        self._library = SimpleNamespace(cache=None)  # no DB → never "manually learned"
-        self._pd_stop_at = None
-        self._dur = dur
-        self._takt = takt             # 0 = unscanned tempo
+        self.pd_highlights = {str(self.PATH): list(highlights)}
+        self.play_panel = _FakePanel(n, on, editing)
+        self.library = SimpleNamespace(cache=None)  # no DB → never "manually learned"
+        self.pd_stop_at = None
+        self.dur = dur
+        self.takt = takt             # 0 = unscanned tempo
 
     def _pd_highlight(self):
         # No round in play: the panel's highlight stop is the one.
-        return self._play_panel.pd_highlight_stop(), self._play_panel.pd_highlight_n()
+        return self.play_panel.pd_highlight_stop(), self.play_panel.pd_highlight_n()
 
     def _track_duration(self, _path):
-        return self._dur
+        return self.dur
 
     def _track_takt(self, _path):
-        return self._takt
+        return self.takt
 
     def _sync_big_player_limit(self):
         pass
 
     def arm(self):
         self._arm_pd_stop(self.PATH)
-        return self._pd_stop_at
+        return self.pd_stop_at
 
 
 class PdStopTest(unittest.TestCase):
@@ -202,11 +203,11 @@ class _TickPlayer:
 
     def __init__(self, pos_ms):
         from PySide6.QtMultimedia import QMediaPlayer
-        self._state = QMediaPlayer.PlaybackState.PlayingState
+        self.state = QMediaPlayer.PlaybackState.PlayingState
         self._pos = pos_ms
 
     def playbackState(self):
-        return self._state
+        return self.state
 
     def position(self):
         return self._pos
@@ -250,23 +251,23 @@ class _TickDesk:
         self._playback = PlaybackState()
         self._playback.dance = "PD"
         self._playback.path = Path(r"C:\music\paso.mp3")
-        self._play_panel = _TickPanel(on)
+        self.play_panel = _TickPanel(on)
         self._deckset = DeckSet()
         self._deckset.all_tables = ()    # no list: the panel's values are the ones
-        self._player = _TickPlayer(pos_ms)
+        self.player = _TickPlayer(pos_ms)
         self._mix = OutputMix()
-        self._library = SimpleNamespace(cache=None)
-        self._pd_stop_at = None
-        self._pending = PendingWork()
+        self.library = SimpleNamespace(cache=None)
+        self.pd_stop_at = None
+        self.pending = PendingWork()
         self._between = BetweenDances()
         self._between.pending = None
         self._fade_now = FadeNow()
         self._playback.offset_ms = 0
-        self._ramp_timer = SimpleNamespace(
+        self.ramp_timer = SimpleNamespace(
             start=lambda: None, stop=lambda: None, isActive=lambda: False)
-        self._played_marked = True
-        self._countdown = ""
-        self._ended = []
+        self.played_marked = True
+        self.countdown = ""
+        self.ended = []
         self._settings = {}              # no 🏆 per-dance lengths
 
     def _is_playing_mode(self):
@@ -279,10 +280,10 @@ class _TickDesk:
         pass
 
     def _set_countdown(self, text):
-        self._countdown = text
+        self.countdown = text
 
     def _on_timed_end(self, why):
-        self._ended.append(why)
+        self.ended.append(why)
 
 
 class PdWithoutTheStopTest(unittest.TestCase):
@@ -302,12 +303,12 @@ class PdWithoutTheStopTest(unittest.TestCase):
         d = self.Desk(on=False, pos_ms=99_000)      # 1 s of a 100 s cut left
         d._on_play_tick()
         self.assertAlmostEqual(d._mix.fade, 0.5)
-        self.assertEqual(d._countdown, "⏳  0:01")
+        self.assertEqual(d.countdown, "⏳  0:01")
 
     def test_the_play_length_cuts_it(self):
         d = self.Desk(on=False, pos_ms=101_000)
         d._on_play_tick()
-        self.assertEqual(d._ended, ["play length reached"])
+        self.assertEqual(d.ended, ["play length reached"])
 
     def test_with_the_loop_on_the_title_is_neither_faded_nor_cut(self):
         """Marcel: "even on the main player it makes no sense to loop with a
@@ -317,16 +318,119 @@ class PdWithoutTheStopTest(unittest.TestCase):
                                         loop_cut=lambda: False)
         d._on_play_tick()
         self.assertEqual(d._mix.fade, 1.0)
-        d._player._pos = 101_000
+        d.player._pos = 101_000
         d._on_play_tick()
-        self.assertEqual(d._ended, [])
+        self.assertEqual(d.ended, [])
 
     def test_under_the_stop_it_is_still_never_faded(self):
         d = self.Desk(on=True, pos_ms=99_000)
         d._on_play_tick()
         self.assertEqual(d._mix.fade, 1.0)
-        self.assertEqual(d._ended, [])
-        self.assertEqual(d._countdown, "🐂  plays to the end")
+        self.assertEqual(d.ended, [])
+        self.assertEqual(d.countdown, "🐂  plays to the end")
+
+
+class PdStopBehindThePlayheadTest(unittest.TestCase):
+    """A stop armed where the music already is would cut the title on the
+    next tick. A re-arm mid-song (a settings change, a detection landing)
+    that lands at or behind the playhead arms nothing: the title plays on."""
+
+    def setUp(self):
+        class Desk(_TickDesk, _player_mixin()):
+            _pd_verify_stop = False
+
+            def _resolve_entry(self, _path):
+                return None
+
+            def _sync_big_player_limit(self):
+                pass
+        self.d = Desk(on=True, pos_ms=50_000)
+        self.d.pd_highlights = {str(self.d._playback.path): [43.65, 78.69, 121.67]}
+
+    def test_a_settings_rearm_behind_the_playhead_does_not_stop_playback(self):
+        d = self.d
+        d._ensure_pd_highlights(d._playback.path)
+        self.assertAlmostEqual(d.pd_stop_at, 78.69)
+        d.play_panel.n = 1          # highlight #1 chosen at 0:50, past it
+        d._ensure_pd_highlights(d._playback.path)   # what _save_play_settings does
+        d._on_play_tick()
+        self.assertEqual(d.ended, [])
+        self.assertIsNone(d.pd_stop_at)
+
+    def test_a_stop_ahead_of_the_playhead_is_still_armed(self):
+        d = self.d
+        d.player._pos = 40_000
+        d.play_panel.n = 1
+        d._ensure_pd_highlights(d._playback.path)
+        self.assertAlmostEqual(d.pd_stop_at, 43.65)
+
+
+class PdStopJumpedPastTest(unittest.TestCase):
+    """An armed stop the playhead jumps past — a ↩ resume, the ⏩ pre-roll, a
+    scrub — must not cut the title on the next tick. Only playing through the
+    mark ends it."""
+
+    def setUp(self):
+        class Desk(_TickDesk, _player_mixin()):
+            _pd_verify_stop = False
+        self.d = Desk(on=True, pos_ms=70_000)
+        self.d.pd_stop_at = 78.0
+
+    def tick_at(self, secs):
+        self.d.player._pos = int(secs * 1000)
+        self.d._on_play_tick()
+
+    def test_a_seek_past_the_armed_stop_does_not_cut_the_title(self):
+        self.tick_at(70.0)
+        self.tick_at(90.0)          # scrubbed past the mark
+        self.tick_at(90.2)
+        self.assertEqual(self.d.ended, [])
+        self.assertEqual(self.d.countdown, "🐂  plays to the end")
+
+    def test_a_stop_jumped_past_is_disarmed(self):
+        """Left armed behind the playhead, the card's span and the presenter's
+        countdown would still run to it (a red 00:00 on the hall screen)."""
+        synced = []
+        self.d._sync_big_player_limit = lambda: synced.append(True)
+        self.tick_at(70.0)
+        self.tick_at(90.0)
+        self.assertIsNone(self.d.pd_stop_at)
+        self.assertEqual(synced, [True])
+
+    def test_a_resume_landing_past_the_stop_does_not_cut_the_title(self):
+        self.d.player._pos = 95_000    # ↩ the first tick already sees 1:35
+        self.d._on_play_tick()
+        self.assertEqual(self.d.ended, [])
+        self.assertIsNone(self.d.pd_stop_at)
+
+    def test_playing_through_the_mark_still_ends_the_title(self):
+        self.tick_at(77.8)
+        self.tick_at(78.0)
+        self.assertEqual(self.d.ended, ["PD highlight stop"])
+
+    def test_after_the_title_was_scrubbed_back_the_first_bars_still_play(self):
+        """A stop already passed counts again only when the title is armed
+        anew (a settings change, a reload) — a scrub back plays on."""
+        self.tick_at(70.0)
+        self.tick_at(90.0)
+        self.tick_at(77.8)          # back before the mark
+        self.tick_at(78.1)
+        self.assertEqual(self.d.ended, [])
+
+    def test_a_tick_on_the_mark_after_a_stall_still_cuts(self):
+        """No tick right before (a pause, a busy GUI): a playhead within a
+        second past the mark has played onto it."""
+        self.tick_at(78.9)
+        self.assertEqual(self.d.ended, ["PD highlight stop"])
+
+    def test_done_editing_still_pauses_on_a_mark_scrubbed_past(self):
+        paused = []
+        self.d.player.pause = lambda: paused.append(True)
+        self.d._pd_verify_stop = True
+        self.tick_at(70.0)
+        self.tick_at(90.0)
+        self.assertEqual(paused, [True])
+        self.assertEqual(self.d.ended, [])
 
 
 class PdH2PositionTest(unittest.TestCase):

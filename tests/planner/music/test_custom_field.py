@@ -10,9 +10,12 @@ that frame.
 """
 import os
 import shutil
+import sqlite3
 import tempfile
+import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_custom_"))
@@ -26,7 +29,7 @@ from planner.music import custom_field, id3_frames, tag_edits
 from planner.music.library import MusicLibrary
 from tests.db_support import use_scratch_db
 
-_AUDIO = b"\xff\xfb\x90\x00" + b"\x00" * 4000
+AUDIO = b"\xff\xfb\x90\x00" + b"\x00" * 4000
 
 
 class _ScratchDb(unittest.TestCase):
@@ -38,7 +41,7 @@ class _ScratchDb(unittest.TestCase):
 
     def mp3(self, *frames, name="t.mp3") -> Path:
         p = self.dir / name
-        p.write_bytes(_AUDIO)
+        p.write_bytes(AUDIO)
         if frames:
             tags = ID3()
             for f in frames:
@@ -87,7 +90,7 @@ class SourceTest(_ScratchDb):
         """The scan cache keeps the file value of the mapped frame; under a new
         mapping it is NULL again, which the next scan reads afresh."""
         custom_field.set_source("TXXX", "a")
-        conn = pdb._db()
+        conn = pdb.db()
         cols = ",".join(pdb.META_COLS)
         meta = {"title": "x", "custom": "old"}
         conn.execute(f"INSERT INTO scan_meta (ckey, {cols}) VALUES "
@@ -105,6 +108,41 @@ class SourceTest(_ScratchDb):
         self.assertIn("TIT1", frames)
         for owned in ("TIT2", "TPE1", "TALB", "TCON", "TYER", "TDRC", "TRCK"):
             self.assertNotIn(owned, frames)
+
+    def test_a_scan_does_not_ask_the_database_once_per_file(self):
+        """A scan asks for the mapping two or three times per file: 54 000
+        files paid over 100 000 SELECTs for one row that does not change."""
+        custom_field.set_source("TXXX", "ultramixer_last_played")
+        asked = []
+        conn = pdb.db()
+        conn.set_trace_callback(
+            lambda sql: asked.append(sql) if "custom_source" in sql or "app_meta" in sql else None)
+        self.addCleanup(conn.set_trace_callback, None)
+        for _ in range(500):
+            custom_field.source()
+        conn.set_trace_callback(None)
+        self.assertLessEqual(len(asked), 1)
+
+    def test_a_new_mapping_is_seen_at_once(self):
+        custom_field.set_source("TXXX", "a")
+        self.assertEqual(custom_field.source(), ("TXXX", "a"))
+        custom_field.set_source("TIT1")
+        self.assertEqual(custom_field.source(), ("TIT1", ""))
+        custom_field.set_source(None)
+        self.assertIsNone(custom_field.source())
+
+    def test_a_mapping_changed_by_the_other_app_is_seen_soon(self):
+        """The Planner and the Player share the database: the remembered
+        mapping is only trusted for a moment."""
+        custom_field.set_source("TXXX", "a")
+        self.assertEqual(custom_field.source(), ("TXXX", "a"))
+        other = sqlite3.connect(str(pdb.audio_db_file()))
+        self.addCleanup(other.close)
+        with other:
+            other.execute("UPDATE app_meta SET value = 'TIT1' WHERE key = 'custom_source'")
+        later = time.monotonic() + custom_field.REMEMBER_SECONDS + 1
+        with mock.patch.object(custom_field.time, "monotonic", return_value=later):
+            self.assertEqual(custom_field.source(), ("TIT1", ""))
 
 
 class ReadTest(_ScratchDb):
@@ -173,6 +211,13 @@ class Id3v1Test(_ScratchDb):
         p = self.v1(TIT2(encoding=1, text="x"))
         self.assertEqual(custom_field.value_of(ID3(p), p), "vocal AS")
 
+    def test_a_scan_that_read_the_tail_already_hands_it_in(self):
+        custom_field.set_source(custom_field.V1)
+        with mock.patch.object(custom_field, "read_id3v1_comment") as read:
+            self.assertEqual(custom_field.value_of(None, self.dir / "x.mp3", "D C"), "D C")
+            self.assertEqual(custom_field.value_of(None, self.dir / "x.mp3", None), "")
+        read.assert_not_called()
+
     def test_only_a_frame_of_the_new_tag_is_written(self):
         self.assertFalse(custom_field.writable())
         custom_field.set_source("TXXX", "ultramixer_last_played")
@@ -193,13 +238,16 @@ class _StubScan:
     """The ScanCache seam, as a dict."""
 
     def __init__(self, cached=None):
-        self._cache = None
+        self.cache = None
         self.store = dict(cached or {})
 
     def get(self, path):
         return self.store.get(str(path))
 
-    def put(self, path, data):
+    def is_outdated(self, path):
+        return False
+
+    def put(self, path, data, raw=None):
         self.store[str(path)] = dict(data)
 
     def save(self):
@@ -301,8 +349,8 @@ class ReadAgainTest(_ScratchDb):
         self.e = MusicEntry(path=self.p, title="x", custom="-1")
         self.lib.entries = [self.e]
         self.scan = _StubScan({str(self.p): {"title": "x", "custom": "-1"}})
-        self.lib._scan_cache = self.scan
-        self.lib._scan_cache._cache = self.cache = _Cache({})
+        self.lib.scan_cache = self.scan
+        self.lib.scan_cache.cache = self.cache = _Cache({})
 
     def test_the_new_frame_is_read_and_kept(self):
         custom_field.set_source("TIT1", "")
@@ -335,10 +383,10 @@ class ReadAgainTest(_ScratchDb):
         value must not survive there for a file no list shows right now."""
         custom_field.set_source("TXXX", "ultramixer_last_played")
         scan = scan_caches.ScanCache(_Cache({str(self.p): "fpP"}))
-        self.lib._scan_cache = scan
+        self.lib.scan_cache = scan
         self.assertEqual(self.lib._make_entry(self.p, scan).custom, "-1")
         custom_field.set_source("TIT1", "")
-        self.lib.read_custom([], scan._cache)
+        self.lib.read_custom([], scan.cache)
         self.assertEqual(self.lib._make_entry(self.p, scan).custom, "Gala")
 
 
@@ -355,7 +403,7 @@ class ClassesTest(_ScratchDb):
     def entry(self, **kw):
         e = MusicEntry(path=self.dir / "x.mp3", title="x", **kw)
         self.lib.entries = [e]
-        self.lib.apply_tag_edits(self.cache)
+        self.lib._apply_tag_edits(self.cache)
         return e
 
     def test_the_mapped_frame_gives_the_classes(self):
@@ -373,23 +421,23 @@ class ClassesTest(_ScratchDb):
         scan = _StubScan()
         e = self.lib._make_entry(p, scan)
         self.lib.entries = [e]
-        self.lib.apply_tag_edits(self.cache)
+        self.lib._apply_tag_edits(self.cache)
         self.assertEqual(e.classes_ok, ["D", "C", "B"])
         self.assertIsNone(scan.store[str(p)]["classes_ok"])
 
     def test_a_typed_custom_value_sets_no_classes(self):
         tag_edits.apply(e := self.entry(), {"custom": "AS"})
-        self.lib.apply_tag_edits(self.cache)
+        self.lib._apply_tag_edits(self.cache)
         self.assertIsNone(e.classes_ok)
 
     def remapped(self, cached_classes, custom="AS", new="Gala"):
         p = self.mp3(TIT2(encoding=1, text="x"), TIT1(encoding=1, text=new))
         e = MusicEntry(path=p, title="x", classes_ok=cached_classes, custom=custom)
         self.lib.entries = [e]
-        self.lib.apply_tag_edits(self.cache)
-        self.lib._scan_cache = _StubScan({str(p): {"title": "x", "custom": custom,
+        self.lib._apply_tag_edits(self.cache)
+        self.lib.scan_cache = _StubScan({str(p): {"title": "x", "custom": custom,
                                                     "classes_ok": cached_classes}})
-        self.lib._scan_cache._cache = self.cache
+        self.lib.scan_cache.cache = self.cache
         custom_field.set_source("TIT1", "")
         return e, self.lib.read_custom([e], self.cache)
 
@@ -410,8 +458,8 @@ class ClassesTest(_ScratchDb):
         p = self.mp3(TIT2(encoding=1, text="x"), TIT1(encoding=1, text="Gala"))
         e = self.entry(custom="AS")
         e.path = p
-        self.lib._scan_cache = _StubScan()
-        self.lib._scan_cache._cache = self.cache
+        self.lib.scan_cache = _StubScan()
+        self.lib.scan_cache.cache = self.cache
         custom_field.set_source("TIT1", "")
         self.lib.read_custom([e], self.cache)
         self.assertIsNone(e.classes_ok)
@@ -420,11 +468,11 @@ class ClassesTest(_ScratchDb):
         p = self.mp3(TIT2(encoding=1, text="x"), TIT1(encoding=1, text="BAS"))
         e = MusicEntry(path=p, title="x", custom="DC")
         self.lib.entries = [e]
-        self.lib.apply_tag_edits(self.cache)
+        self.lib._apply_tag_edits(self.cache)
         tag_edits.apply(e, {"classes_ok": ["S"]})
-        self.lib._scan_cache = _StubScan({str(p): {"title": "x", "custom": "DC",
+        self.lib.scan_cache = _StubScan({str(p): {"title": "x", "custom": "DC",
                                                     "classes_ok": None}})
-        self.lib._scan_cache._cache = self.cache
+        self.lib.scan_cache.cache = self.cache
         custom_field.set_source("TIT1", "")
         self.lib.read_custom([e], self.cache)
         self.assertEqual(e.classes_ok, ["S"])

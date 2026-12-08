@@ -62,8 +62,8 @@ class PartyReportGermanTest(unittest.TestCase):
         for attr, value in kw.items():
             setattr(t, attr, value)
         host._show_party_report(host._party_findings(),
-                                len(t._row_meta.song_rows()))
-        dlg = host._party_dlg
+                                len(t.row_meta.song_rows()))
+        dlg = host.party_dlg
         self.addCleanup(reap_widget, dlg)
         return dlg
 
@@ -86,7 +86,7 @@ class PartyReportGermanTest(unittest.TestCase):
 
     def test_a_list_with_no_name_of_its_own(self):
         dlg = self.report(('LW', 'TG', 'QS', 'CC', 'RB', 'JI'),
-                          _warmup_label="")
+                          warmup_label="")
         self.assertIn("Partyliste", self.labels(dlg))
 
     def test_every_group_heading(self):

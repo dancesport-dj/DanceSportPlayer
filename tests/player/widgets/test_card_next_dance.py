@@ -36,23 +36,23 @@ class NextDanceButtonTest(unittest.TestCase):
 
     def test_it_shows_only_while_the_pause_runs(self):
         card = self.card()
-        self.assertFalse(card._skip_pause_btn.isVisible())
+        self.assertFalse(card.skip_pause_btn.isVisible())
         card.set_pause_active(True)
         self.app.processEvents()
-        self.assertTrue(card._skip_pause_btn.isVisible())
-        self.assertTrue(card._extend_btn.isVisible())
+        self.assertTrue(card.skip_pause_btn.isVisible())
+        self.assertTrue(card.extend_btn.isVisible())
         card.set_pause_active(False)
         self.app.processEvents()
-        self.assertFalse(card._skip_pause_btn.isVisible())
+        self.assertFalse(card.skip_pause_btn.isVisible())
 
     def test_it_is_as_wide_as_the_extend_button(self):
         card = self.card()
         card.set_pause_active(True)
         self.app.processEvents()
-        self.assertEqual(card._skip_pause_btn.width(), card._extend_btn.width())
+        self.assertEqual(card.skip_pause_btn.width(), card.extend_btn.width())
 
     def test_it_shows_only_its_icon(self):
-        btn = self.card()._skip_pause_btn
+        btn = self.card().skip_pause_btn
         self.assertEqual(btn.text(), "")
         self.assertFalse(btn.icon().isNull())
         self.assertIn("next dance", btn.toolTip())
@@ -62,7 +62,7 @@ class NextDanceButtonTest(unittest.TestCase):
         card.set_pause_active(True)
         asked = []
         card.nextRequested.connect(lambda: asked.append(True))
-        card._skip_pause_btn.click()
+        card.skip_pause_btn.click()
         self.assertEqual(asked, [True])
 
 

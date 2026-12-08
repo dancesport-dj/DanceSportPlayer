@@ -14,8 +14,8 @@ from player.window.main_audio import AudioLevelMixin
 
 def _host(output="Headphones (Realtek)", base=1.0, master=1.0, form=None):
     host = mock.Mock()
-    host._audio_device.music_output_state.return_value = (master, form)
-    host._audio_device.music_output_name.return_value = output
+    host.audio_device.music_output_state.return_value = (master, form)
+    host.audio_device.music_output_name.return_value = output
     host._mix.base = base
 
     def set_base(v):
@@ -63,7 +63,7 @@ class HeadsetVolumeTest(unittest.TestCase):
             host._playback.token = 5
         box.exec.side_effect = stopped
         self.guard(host, box)
-        host._player.play.assert_not_called()
+        host.player.play.assert_not_called()
         self.assertEqual(host._mix.base, SAFE_FULL, "the answer still sets the level")
 
     def test_a_skip_while_the_box_is_open_still_plays_the_next_title(self):
@@ -80,30 +80,30 @@ class HeadsetVolumeTest(unittest.TestCase):
         box = _box(False)
         box.exec.side_effect = skipped
         self.guard(host, box)
-        host._player.play.assert_called_once()
+        host.player.play.assert_called_once()
 
     def test_the_answer_starts_the_music_when_nothing_stopped_it(self):
         host = _host()
         host._playback.token = 4
         self.guard(host, _box(False))
-        host._player.play.assert_called_once()
+        host.player.play.assert_called_once()
 
     def test_playing_music_is_never_stopped_only_warned_once_per_level(self):
         host = _host()
-        host._player.playbackState.return_value = main_audio.QMediaPlayer.PlaybackState.PlayingState
+        host.player.playbackState.return_value = main_audio.QMediaPlayer.PlaybackState.PlayingState
         box = _box(False)
         with mock.patch.object(main_audio, "show_toast") as toast:
             self.guard(host, box, start=False)
             self.guard(host, box, start=False)   # same level: no second warning
         box.exec.assert_not_called()
-        host._player.pause.assert_not_called()
+        host.player.pause.assert_not_called()
         host._set_base_volume.assert_not_called()
         toast.assert_called_once()
         self.assertTrue(toast.call_args.kwargs["error"])
 
     def test_an_idle_player_is_not_bothered_by_a_fader_move(self):
         host = _host()
-        host._player.playbackState.return_value = main_audio.QMediaPlayer.PlaybackState.StoppedState
+        host.player.playbackState.return_value = main_audio.QMediaPlayer.PlaybackState.StoppedState
         box = _box(False)
         with mock.patch.object(main_audio, "show_toast") as toast:
             self.guard(host, box, start=False)
@@ -112,9 +112,9 @@ class HeadsetVolumeTest(unittest.TestCase):
 
     def test_stopped_music_is_not_started_by_the_guard(self):
         host = _host()
-        host._player.playbackState.return_value = main_audio.QMediaPlayer.PlaybackState.StoppedState
+        host.player.playbackState.return_value = main_audio.QMediaPlayer.PlaybackState.StoppedState
         self.guard(host, _box(False), start=False)
-        host._player.play.assert_not_called()
+        host.player.play.assert_not_called()
 
     def test_below_full_the_button_offers_70_at_full_it_offers_50(self):
         for base, want in ((1.0, SAFE_FULL), (0.9, SAFE)):
@@ -151,9 +151,9 @@ class HeadsetVolumeTest(unittest.TestCase):
                 seen["held"] = AudioLevelMixin._headset_play_gate(host)
                 seen["scheduled"] = single.called
                 # and its question, were it to run, opens no second box
-                before = host._player.play.call_count
+                before = host.player.play.call_count
                 AudioLevelMixin._guard_headset_volume(host, True)
-                seen["played"] = host._player.play.call_count - before
+                seen["played"] = host.player.play.call_count - before
         box.exec.side_effect = inside
         self.guard(host, box)
         self.assertTrue(seen["flag"])
@@ -161,7 +161,7 @@ class HeadsetVolumeTest(unittest.TestCase):
         self.assertFalse(seen["scheduled"])
         self.assertEqual(seen["played"], 0)
         self.assertFalse(vars(host).get("_headset_dialog"))   # closed again
-        host._player.play.assert_called_once()                # only the answer plays
+        host.player.play.assert_called_once()                # only the answer plays
 
     def test_a_third_button_goes_lower_still(self):
         for base, want in ((1.0, LOWER_FULL), (0.9, LOWER)):
@@ -188,7 +188,7 @@ class HeadsetVolumeTest(unittest.TestCase):
             host = _host(base=base, master=master)
             self.guard(host, _box(False, lower=True))
             self.assertAlmostEqual(host._mix.base * master, want, msg=(base, master))
-            host._player.play.assert_called_once()
+            host.player.play.assert_called_once()
 
     def test_keeping_the_volume_puts_it_back(self):
         host = _host(base=0.9)
@@ -229,7 +229,7 @@ class HeadsetVolumeTest(unittest.TestCase):
             self.guard(host, box)  # a toast, no dialog, the music starts
         box.exec.assert_not_called()
         toast.assert_called_once()
-        host._player.play.assert_called()
+        host.player.play.assert_called()
         self.assertEqual(host._mix.base, 1.0)
 
     def test_the_mac_jack_asks_at_100_on_both_only(self):
@@ -267,7 +267,7 @@ class PlayGateTest(unittest.TestCase):
         self.assertTrue(held)
         single.assert_called_once()
         host._set_base_volume.assert_not_called()
-        host._player.play.assert_not_called()
+        host.player.play.assert_not_called()
 
     def test_a_second_press_does_not_ask_twice(self):
         host = mock.Mock(spec=[])
@@ -292,7 +292,7 @@ class PlayGateTest(unittest.TestCase):
                     with mock.patch.object(main_audio, "sys",
                                            types.SimpleNamespace(platform=platform)):
                         self.gate(host)
-                    self.assertEqual(host._audio_device.music_output_state.called, read)
+                    self.assertEqual(host.audio_device.music_output_state.called, read)
 
     def test_windows_always_reads_the_very_device(self):
         # In-process there, and the form factor says what the name does not.
@@ -300,7 +300,7 @@ class PlayGateTest(unittest.TestCase):
         host = _host("Speakers (Realtek)", 1.0)
         with mock.patch.object(main_audio, "sys", types.SimpleNamespace(platform="win32")):
             self.gate(host)
-        host._audio_device.music_output_state.assert_called_once()
+        host.audio_device.music_output_state.assert_called_once()
 
     def test_a_safe_play_goes_through(self):
         held, single = self.gate(_host(base=0.4))
@@ -309,31 +309,31 @@ class PlayGateTest(unittest.TestCase):
 
     def test_the_answer_starts_the_held_music_at_the_chosen_level(self):
         host = _host()
-        host._player.playbackState.return_value = main_audio.QMediaPlayer.PlaybackState.StoppedState
+        host.player.playbackState.return_value = main_audio.QMediaPlayer.PlaybackState.StoppedState
         with mock.patch.dict(os.environ, {"DANCEPLAYLIST_NO_HEADSET_GUARD": ""}),                 mock.patch.object(main_audio, "QMessageBox", return_value=_box(False)) as cls:
             cls.Icon = cls.ButtonRole = mock.MagicMock()
             box = cls.return_value
             box.exec.side_effect = lambda: (
                 self.assertEqual(host._mix.base, 1.0),
-                host._player.play.assert_not_called())
+                host.player.play.assert_not_called())
             AudioLevelMixin._guard_headset_volume(host, True)
         self.assertEqual(host._mix.base, SAFE_FULL)
-        host._player.play.assert_called_once()
+        host.player.play.assert_called_once()
 
 
 class TriggerTest(unittest.TestCase):
     """The check is not only for start-up: play and a settled fader run it too."""
 
     def test_the_deck_player_has_the_gate(self):
-        with open("dancesport_gui.py", encoding="utf-8") as fh:
+        with open("player/window/main_sound_out.py", encoding="utf-8") as fh:
             src = fh.read()
-        self.assertIn("self._player = GatedMediaPlayer(self)", src)
-        self.assertIn("self._player.gate = self._headset_play_gate", src)
+        self.assertIn("self.player = GatedMediaPlayer(self)", src)
+        self.assertIn("self.player.gate = self._play_gate", src)
 
     def test_a_settled_fader_runs_the_check(self):
         with open("dancesport_gui.py", encoding="utf-8") as fh:
             src = fh.read()
-        self.assertIn("_vol_save_timer.timeout.connect(self._guard_headset_volume)", src)
+        self.assertIn("vol_save_timer.timeout.connect(self._guard_headset_volume)", src)
 
 
 if __name__ == "__main__":

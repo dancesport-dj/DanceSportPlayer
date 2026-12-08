@@ -46,9 +46,9 @@ class FindBar(QFrame):
         self._genre.textChanged.connect(lambda _t: self.edited.emit())
         self._title.installEventFilter(self)
         self._genre.installEventFilter(self)
-        self._prev = self._button(lyt, "caret_up", "Previous match (Shift+Enter)",
+        self.prev = self._button(lyt, "caret_up", "Previous match (Shift+Enter)",
                                   lambda: self.stepped.emit(-1))
-        self._next = self._button(lyt, "caret_down", "Next match (Enter)",
+        self.next = self._button(lyt, "caret_down", "Next match (Enter)",
                                   lambda: self.stepped.emit(1))
         self._close = self._button(lyt, "close", "Close (Esc)", self.dismiss)
         # A click on a button that takes no focus hands it up to the first parent

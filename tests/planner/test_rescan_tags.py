@@ -13,6 +13,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_rescan_"))
@@ -23,7 +24,7 @@ from planner.models import MusicEntry
 from planner.music.library import MusicLibrary
 from tests.db_support import use_scratch_db
 
-_PATH = Path(r"C:\music\Latein\Rumba RB 25.mp3")
+PATH = Path(r"C:\music\Latein\Rumba RB 25.mp3")
 
 
 class _FakeCache:
@@ -42,20 +43,23 @@ class _StubScan:
     """
 
     def __init__(self, cache, cached=None):
-        self._cache = cache
-        self._store = {str(_PATH): dict(cached)} if cached else {}
+        self.cache = cache
+        self.store = {str(PATH): dict(cached)} if cached else {}
         self.forgotten: list[Path] = []
         self.saves = 0
 
     def get(self, path):
-        return self._store.get(str(path))
+        return self.store.get(str(path))
 
-    def put(self, path, data):
-        self._store[str(path)] = dict(data)
+    def is_outdated(self, path):
+        return False
+
+    def put(self, path, data, raw=None):
+        self.store[str(path)] = dict(data)
 
     def forget(self, path):
         self.forgotten.append(path)
-        return self._store.pop(str(path), None) is not None
+        return self.store.pop(str(path), None) is not None
 
     def save(self):
         self.saves += 1
@@ -65,21 +69,26 @@ class RescanTagsTest(unittest.TestCase):
 
     def setUp(self):
         self.cache = _FakeCache()
+        # PATH does not exist: a real read would be a FailedRead and keep the
+        # stale row, so the tag read answers "no tags" like an untagged file.
+        patch = mock.patch("planner.music.library.read_tags_once", return_value=(None, 0))
+        patch.start()
+        self.addCleanup(patch.stop)
         self.lib = MusicLibrary()
         # Stale metadata, as a cache written before the tags were edited: the
         # dance and bpm say Slowfox, the filename says Rumba.
-        self.entry = MusicEntry(path=_PATH, title="Old title", dance="SF", bpm=29)
+        self.entry = MusicEntry(path=PATH, title="Old title", dance="SF", bpm=29)
         self.lib.entries = [self.entry]
         self._scan(cached={"title": "Old title", "dance": "SF", "bpm": 29})
 
     def _scan(self, cached=None):
         self.scan = _StubScan(self.cache, cached)
-        self.lib._scan_cache = self.scan
+        self.lib.scan_cache = self.scan
         return self.scan
 
     def test_the_cached_row_is_dropped_before_the_re_read(self):
         self.lib.rescan_tags(self.entry, self.cache)
-        self.assertEqual(self.scan.forgotten, [_PATH])
+        self.assertEqual(self.scan.forgotten, [PATH])
 
     def test_the_entry_itself_is_updated_not_replaced(self):
         """Deck rows hold this very object — a fresh MusicEntry would not show."""
@@ -100,7 +109,7 @@ class RescanTagsTest(unittest.TestCase):
     def test_the_librarys_own_entry_is_updated_too(self):
         """A deck row can hold an EXTERNAL entry for a path the library also
         knows — both objects have to end up saying the same thing."""
-        external = MusicEntry(path=_PATH, title="Old title", dance="SF", bpm=29)
+        external = MusicEntry(path=PATH, title="Old title", dance="SF", bpm=29)
         self.lib.rescan_tags(external, self.cache)
         self.assertEqual((external.dance, self.entry.dance), ("RB", "RB"))
 
@@ -116,13 +125,13 @@ class RescanTagsTest(unittest.TestCase):
     def test_a_re_read_that_regroups_nothing_keeps_the_memos(self):
         self.lib.rescan_tags(self.entry, self.cache)
         self._scan()
-        version = self.lib._entries_version
+        version = self.lib.entries_version
         self.lib.rescan_tags(self.entry, self.cache)
-        self.assertEqual(self.lib._entries_version, version)
+        self.assertEqual(self.lib.entries_version, version)
 
     def test_the_re_read_is_persisted(self):
         self.lib.rescan_tags(self.entry, self.cache)
-        self.assertEqual(self.scan.get(_PATH)["dance"], "RB")
+        self.assertEqual(self.scan.get(PATH)["dance"], "RB")
         self.assertGreaterEqual(self.scan.saves, 1)
 
 
@@ -141,29 +150,29 @@ class ScanCacheForgetTest(unittest.TestCase):
         self.scan = scan_caches.ScanCache(self._FpCache())
 
     def _rows(self) -> int:
-        return pdb._db().execute("SELECT COUNT(*) FROM scan_meta").fetchone()[0]
+        return pdb.db().execute("SELECT COUNT(*) FROM scan_meta").fetchone()[0]
 
     def test_forgetting_clears_the_row_and_the_next_read_misses(self):
-        self.scan.put(_PATH, {"title": "Rumba", "dance": "RB", "bpm": 25})
+        self.scan.put(PATH, {"title": "Rumba", "dance": "RB", "bpm": 25})
         self.assertEqual(self._rows(), 1)
-        self.assertTrue(self.scan.forget(_PATH))
-        self.assertIsNone(self.scan.get(_PATH))
+        self.assertTrue(self.scan.forget(PATH))
+        self.assertIsNone(self.scan.get(PATH))
         self.assertEqual(self._rows(), 0)
 
     def test_only_the_one_file_is_forgotten(self):
         other = Path(r"C:\music\Standard\Slowfox SF 29.mp3")
-        self.scan.put(_PATH, {"title": "Rumba"})
+        self.scan.put(PATH, {"title": "Rumba"})
         self.scan.put(other, {"title": "Slowfox"})
-        self.scan.forget(_PATH)
+        self.scan.forget(PATH)
         self.assertEqual(self.scan.get(other)["title"], "Slowfox")
         self.assertEqual(self._rows(), 1)
 
     def test_forgetting_an_unknown_file_is_a_no_op(self):
-        self.assertFalse(self.scan.forget(_PATH))
+        self.assertFalse(self.scan.forget(PATH))
 
     def test_a_file_that_cannot_be_hashed_is_a_no_op(self):
-        self.scan._cache = type("_Gone", (), {"fingerprint": lambda s, p: None})()
-        self.assertFalse(self.scan.forget(_PATH))
+        self.scan.cache = type("_Gone", (), {"fingerprint": lambda s, p: None})()
+        self.assertFalse(self.scan.forget(PATH))
 
 
 if __name__ == "__main__":

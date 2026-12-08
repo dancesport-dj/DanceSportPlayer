@@ -10,7 +10,8 @@ from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QEventLoop, Qt, QTimer
+from PySide6.QtCore import QEvent, QEventLoop, Qt, QTimer
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMainWindow
 
 from planner.terms import dance_name
@@ -35,7 +36,7 @@ class _Wishlist:
     def rowCount(self):
         return len(self.entries)
 
-    def _append_entry(self, entry):
+    def append_entry(self, entry):
         if entry not in self.entries:
             self.entries.append(entry)
 
@@ -44,15 +45,15 @@ class _Window(GuestMixin, QMainWindow):
     def __init__(self, entries):
         super().__init__()
         self._settings = {"guest_port": 0}
-        self._library = cast(Any, types.SimpleNamespace(
+        self.library = cast(Any, types.SimpleNamespace(
             lib=types.SimpleNamespace(entries=entries)))
         self.wishlist = _Wishlist()
         self._deckset = cast(Any, types.SimpleNamespace(wishlists=[self.wishlist]))
 
-    def _presenter_state(self):
+    def presenter_state(self):
         return "Slow Waltz", "Moon River", ("", "", False, 0.0), [], ("", "")
 
-    def _presenter_upcoming(self, count):
+    def presenter_upcoming(self, count):
         return [("Tango", "Hernando's Hideaway"), ("Samba", "Senorita")][:count]
 
 
@@ -120,10 +121,10 @@ class GuestDeskTest(unittest.TestCase):
         """Review 3.E: the catalogue was taken once, at server start. Switched
         on while the startup scan still ran, the page offered nothing until
         the server was switched off and on."""
-        self.win._library.lib = None
+        self.win.library.lib = None
         self._start()
         self.assertEqual(json.loads(self._server().catalog_json())["songs"], [])
-        self.win._library.lib = types.SimpleNamespace(entries=[self.moon, self.samba])
+        self.win.library.lib = types.SimpleNamespace(entries=[self.moon, self.samba])
         self.win._guest_library_changed()
         ids = [row[0] for row in json.loads(self._server().catalog_json())["songs"]]
         self.assertCountEqual(ids, [song_id(self.moon), song_id(self.samba)])
@@ -159,6 +160,32 @@ class GuestDeskTest(unittest.TestCase):
         self.assertTrue(any(song_label(self.moon) in line for line in self.desk.log),
                         list(self.desk.log))
 
+    def test_the_inbox_has_a_ceiling_and_keeps_what_came_first(self):
+        """Every distinct wish is a row: a phone typing new words in a loop
+        would grow the inbox (and the 📨 window's list) without end. Full, a
+        new wish is turned away; what is there still counts up."""
+        cap = main_guest.INBOX_MAX
+        with mock.patch.object(main_guest, "show_toast"):
+            for i in range(cap + 50):
+                self.desk._on_arrived({"text": f"wish {i}"})
+            self.desk._on_arrived({"text": "wish 0"})
+        self.assertEqual(len(self.desk.inbox), cap)
+        self.assertEqual(self.desk.inbox[0], {**self.desk.inbox[0], "text": "wish 0",
+                                              "count": 2})
+        self.assertEqual(self.desk.inbox[-1]["text"], f"wish {cap - 1}")
+
+    def test_a_full_inbox_says_so_once_not_per_request(self):
+        """A flood turned away must not become a flood in session.log."""
+        cap = main_guest.INBOX_MAX
+        with mock.patch.object(main_guest, "show_toast"), \
+                self.assertLogs(main_guest.log, "WARNING") as said:
+            for i in range(cap + 50):
+                self.desk._on_arrived({"text": f"wish {i}"})
+            self.desk.drop(self.desk.inbox[0])          # room again…
+            for i in range(cap + 50, cap + 60):         # …and full again
+                self.desk._on_arrived({"text": f"wish {i}"})
+        self.assertEqual(len(said.output), 2, said.output)
+
     def test_taking_puts_the_title_on_the_wishlist(self):
         self.desk._catalog()
         self.desk._on_arrived({"song": song_id(self.moon)})
@@ -185,7 +212,7 @@ class GuestDeskTest(unittest.TestCase):
 
     def test_the_badge_counts_what_waits_and_opens_the_window(self):
         self._start()
-        badge = self.desk._badge
+        badge = self.desk.badge
         if badge is None:
             self.fail("no badge")
         self.assertFalse(badge.isHidden())
@@ -203,7 +230,7 @@ class GuestDeskTest(unittest.TestCase):
 
     def test_a_new_request_flashes_the_badge_and_says_what_came(self):
         self._start()
-        badge = self.desk._badge
+        badge = self.desk.badge
         if badge is None:
             self.fail("no badge")
         calm = badge.styleSheet()
@@ -213,14 +240,31 @@ class GuestDeskTest(unittest.TestCase):
         self.assertEqual([c.args[1] for c in toast.call_args_list],
                          ["📨 Guest request: " + song_label(self.moon),
                           "📨 Guest wish: Dancing Queen"])
-        self.assertTrue(self.desk._flash.isActive())
-        self.desk._flash.timeout.emit()
+        self.assertTrue(self.desk.flash.isActive())
+        self.desk.flash.timeout.emit()
         lit = badge.styleSheet()
-        self.desk._flash.timeout.emit()
+        self.desk.flash.timeout.emit()
         self.assertNotEqual(lit, badge.styleSheet())
         self.win.open_guest_window()             # seen: the badge calms down
-        self.assertFalse(self.desk._flash.isActive())
+        self.assertFalse(self.desk.flash.isActive())
         self.assertEqual(badge.styleSheet(), calm)
+
+    def test_a_flashing_badge_ends_with_its_window(self):
+        """The desk had no parent: its flash timer outlived the window and
+        restyled a deleted badge every tick, an exception in every later test
+        of that process."""
+        win = _Window([self.moon])
+        desk = win.guest_desk()
+        desk._sync_badge()
+        with mock.patch.object(main_guest, "show_toast"):
+            desk._on_arrived({"text": "Dancing Queen"})
+        self.assertTrue(desk.flash.isActive())
+        win.deleteLater()
+        QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        escaped = []
+        with mock.patch("sys.excepthook", lambda *exc: escaped.append(exc[1])):
+            QTest.qWait(main_guest.FLASH_MS * 3)
+        self.assertEqual(escaped, [])
 
     def test_nothing_flashes_while_the_inbox_is_open(self):
         self._start()
@@ -229,7 +273,7 @@ class GuestDeskTest(unittest.TestCase):
         with mock.patch.object(main_guest, "show_toast") as toast:
             self.desk._on_arrived({"song": song_id(self.moon)})
         toast.assert_not_called()
-        self.assertFalse(self.desk._flash.isActive())
+        self.assertFalse(self.desk.flash.isActive())
 
     def test_a_wish_is_shown_as_the_text_it_is(self):
         """R6: the toast label took a guest's '<b>' or '<img>' as markup."""
@@ -252,6 +296,61 @@ class GuestDeskTest(unittest.TestCase):
         old = self._server().code
         self.desk.new_code()
         self.assertNotEqual(self._server().code, old)
+
+    def test_a_second_fetch_while_one_runs_starts_no_second_download(self):
+        """Review 2026-11-29: the 📱 and the 📨 window both fetch through this
+        desk, and two downloads wrote the same .part file."""
+        import threading
+        release, calls = threading.Event(), []
+
+        def download(dest, progress=None):
+            calls.append(dest)
+            release.wait(5)
+            return Path(dest) / "cloudflared.exe"
+        done = []
+        self.desk.fetch_done.connect(lambda path, error: done.append(path))
+        with mock.patch.object(main_guest.tn, "download", side_effect=download):
+            self.desk.fetch_cloudflared()
+            self.desk.fetch_cloudflared()
+            release.set()
+            loop = QEventLoop()
+            self.desk.fetch_done.connect(loop.quit)
+            QTimer.singleShot(5000, loop.quit)
+            loop.exec()
+            self.app.processEvents()
+            self.desk.fetch_cloudflared()     # done: a later fetch runs again
+            QTimer.singleShot(5000, loop.quit)
+            loop.exec()
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(len(done), 2)
+
+    def test_a_download_failing_otherwise_still_reports_and_frees_the_fetch(self):
+        """A cut-off response raises IncompleteRead, no OSError: the thread
+        died with `fetching` left True, and no later ask fetched again."""
+        done = []
+        self.desk.fetch_done.connect(lambda path, error: done.append((path, error)))
+        loop = QEventLoop()
+        self.desk.fetch_done.connect(loop.quit)
+        with mock.patch.object(main_guest.tn, "download",
+                               side_effect=http.client.IncompleteRead(b"")):
+            self.desk.fetch_cloudflared()
+            QTimer.singleShot(5000, loop.quit)
+            loop.exec()
+        self.assertFalse(self.desk.fetching)
+        self.assertEqual(len(done), 1)
+        self.assertEqual(done[0][0], "")
+
+    def test_a_failed_download_logs_its_traceback(self):
+        """R8: an exception nobody expected is only found from its traceback."""
+        loop = QEventLoop()
+        self.desk.fetch_done.connect(loop.quit)
+        with mock.patch.object(main_guest.tn, "download",
+                               side_effect=http.client.IncompleteRead(b"")), \
+                self.assertLogs(main_guest.log, "WARNING") as logs:
+            self.desk.fetch_cloudflared()
+            QTimer.singleShot(5000, loop.quit)
+            loop.exec()
+        self.assertIsNotNone(logs.records[-1].exc_info)
 
     def test_a_taken_port_is_reported_not_raised(self):
         self._start()
@@ -297,27 +396,27 @@ class GuestDialogTest(unittest.TestCase):
         items = self.desk.inbox
         self.assertEqual(inbox_row(items[0]), f"{items[0]['at']}  {song_label(self.moon)}  ×2")
         self.assertEqual(inbox_row(items[1]), f"{items[1]['at']}  💬 Dancing Queen")
-        self.assertEqual(self.dlg._inbox.count(), 2)
+        self.assertEqual(self.dlg.inbox.count(), 2)
 
     def test_only_titles_go_to_the_wishlist(self):
         self.desk._on_arrived({"song": song_id(self.moon)})
         self.desk._on_arrived({"text": "Dancing Queen"})
-        self.dlg._inbox.setCurrentRow(1)
-        self.assertFalse(self.dlg._take_btn.isEnabled())
-        self.assertTrue(self.dlg._drop_btn.isEnabled())
-        self.dlg._inbox.setCurrentRow(0)
-        self.assertTrue(self.dlg._take_btn.isEnabled())
-        self.dlg._take_btn.click()
+        self.dlg.inbox.setCurrentRow(1)
+        self.assertFalse(self.dlg.take_btn.isEnabled())
+        self.assertTrue(self.dlg.drop_btn.isEnabled())
+        self.dlg.inbox.setCurrentRow(0)
+        self.assertTrue(self.dlg.take_btn.isEnabled())
+        self.dlg.take_btn.click()
         self.assertEqual(self.win.wishlist.entries, [self.moon])
-        self.assertEqual(self.dlg._inbox.count(), 1)
-        self.dlg._inbox.setCurrentRow(0)
-        self.dlg._drop_btn.click()
-        self.assertEqual(self.dlg._inbox.count(), 0)
-        self.assertFalse(self.dlg._drop_btn.isEnabled())
+        self.assertEqual(self.dlg.inbox.count(), 1)
+        self.dlg.inbox.setCurrentRow(0)
+        self.dlg.drop_btn.click()
+        self.assertEqual(self.dlg.inbox.count(), 0)
+        self.assertFalse(self.dlg.drop_btn.isEnabled())
 
     def test_closed_shows_no_code(self):
-        self.assertFalse(self.dlg._new_code_btn.isEnabled())
-        self.assertIn("—", self.dlg._code.text())
+        self.assertFalse(self.dlg.new_code_btn.isEnabled())
+        self.assertIn("—", self.dlg.code.text())
 
 
 class _FakeTunnel:
@@ -389,7 +488,7 @@ class GuestTunnelTest(unittest.TestCase):
         self.assertEqual(self.desk.status()["mode"], "wifi")
         dlg = GuestDialog(self.desk)
         self.addCleanup(dlg.deleteLater)
-        self.assertEqual([dlg._mode.itemData(i) for i in range(dlg._mode.count())],
+        self.assertEqual([dlg.mode.itemData(i) for i in range(dlg.mode.count())],
                          ["wifi", "tunnel"])
 
     def test_the_public_address_comes_first(self):
@@ -456,15 +555,15 @@ class GuestTunnelTest(unittest.TestCase):
     def test_the_window_picks_the_mode_and_shows_the_public_address(self):
         dlg = GuestDialog(self.desk)
         self.addCleanup(dlg.deleteLater)
-        self.assertEqual(dlg._mode.currentData(), "wifi")
-        dlg._mode.setCurrentIndex(dlg._mode.findData("tunnel"))
+        self.assertEqual(dlg.mode.currentData(), "wifi")
+        dlg.mode.setCurrentIndex(dlg.mode.findData("tunnel"))
         self.assertEqual(self.win._settings["guest_mode"], "tunnel")
-        self.assertIn("mobile data", dlg._hint.text())
-        dlg._toggle_btn.click()
-        self.assertIn("Cloudflare", dlg._status.text())
+        self.assertIn("mobile data", dlg.hint.text())
+        dlg.toggle_btn.click()
+        self.assertIn("Cloudflare", dlg.status.text())
         self.tunnels[0].on_url(self.URL)
-        self.assertEqual(dlg._addr.currentText(), self.URL)
-        self.assertNotIn("Cloudflare", dlg._status.text())
+        self.assertEqual(dlg.addr.currentText(), self.URL)
+        self.assertNotIn("Cloudflare", dlg.status.text())
 
     def test_no_code_while_the_tunnel_connects(self):
         """Marcel: "if i switch the connection method with the server running the
@@ -473,21 +572,21 @@ class GuestTunnelTest(unittest.TestCase):
         self.win._settings["guest_mode"] = "tunnel"
         dlg = GuestDialog(self.desk)
         self.addCleanup(dlg.deleteLater)
-        dlg._toggle_btn.click()
-        self.assertTrue(dlg._qr.pixmap().isNull())
-        self.assertIn("Connecting", dlg._qr.text())
+        dlg.toggle_btn.click()
+        self.assertTrue(dlg.qr.pixmap().isNull())
+        self.assertIn("Connecting", dlg.qr.text())
         self.tunnels[0].on_url(self.URL)
-        self.assertFalse(dlg._qr.pixmap().isNull())
-        self.assertIn(self.URL, dlg._link.text())
+        self.assertFalse(dlg.qr.pixmap().isNull())
+        self.assertIn(self.URL, dlg.link.text())
 
     def test_switching_the_way_hides_the_old_code_at_once(self):
         dlg = GuestDialog(self.desk)
         self.addCleanup(dlg.deleteLater)
-        dlg._toggle_btn.click()
-        self.assertFalse(dlg._qr.pixmap().isNull())
-        dlg._mode.setCurrentIndex(dlg._mode.findData("tunnel"))
-        self.assertTrue(dlg._qr.pixmap().isNull())
-        self.assertIn("Connecting", dlg._qr.text())
+        dlg.toggle_btn.click()
+        self.assertFalse(dlg.qr.pixmap().isNull())
+        dlg.mode.setCurrentIndex(dlg.mode.findData("tunnel"))
+        self.assertTrue(dlg.qr.pixmap().isNull())
+        self.assertIn("Connecting", dlg.qr.text())
 
     def _toggle_without_cloudflared(self, answer):
         self.win._settings["guest_mode"] = "tunnel"
@@ -498,7 +597,7 @@ class GuestTunnelTest(unittest.TestCase):
                 mock.patch.object(box, "question", return_value=answer) as asked, \
                 mock.patch.object(box, "information") as told, \
                 mock.patch.object(box, "warning") as warned:
-            dlg._toggle_btn.click()
+            dlg.toggle_btn.click()
         asked.assert_called_once()
         return told, warned
 
@@ -554,32 +653,32 @@ class GuestPresenterQrTest(unittest.TestCase):
     def setUp(self):
         GuestTunnelTest.setUp(cast(Any, self))
         self.screen = _FakePresenter()
-        cast(Any, self.win)._presenter = self.screen
+        cast(Any, self.win).presenter = self.screen
 
     def _code(self):
         srv = self.desk.server
         return srv.code if srv is not None else ""
 
     def test_closed_shows_no_code(self):
-        self.assertEqual(self.desk.presenter_link(), "")
+        self.assertEqual(self.desk._presenter_link(), "")
 
     def test_open_shows_the_page_with_its_event_code(self):
         self.desk.set_running(True)
-        link = self.desk.presenter_link()
+        link = self.desk._presenter_link()
         self.assertEqual(link, guest_qr_url(self.desk.status()["urls"][0], self._code()))
         self.assertIsNotNone(self.screen.shown[-1])
         self.desk.new_code()
-        self.assertTrue(self.desk.presenter_link().endswith(self._code()))
+        self.assertTrue(self.desk._presenter_link().endswith(self._code()))
         self.desk.set_running(False)
         self.assertIsNone(self.screen.shown[-1])
 
     def test_no_code_on_the_screen_while_connecting(self):
         self.win._settings["guest_mode"] = "tunnel"
         self.desk.set_running(True)
-        self.assertEqual(self.desk.presenter_link(), "")
+        self.assertEqual(self.desk._presenter_link(), "")
         self.assertIsNone(self.screen.shown[-1])
         self.tunnels[0].on_url(self.URL)
-        self.assertEqual(self.desk.presenter_link(), guest_qr_url(self.URL, self._code()))
+        self.assertEqual(self.desk._presenter_link(), guest_qr_url(self.URL, self._code()))
         self.assertIsNotNone(self.screen.shown[-1])
 
     def test_the_public_address_takes_over_when_it_arrives(self):
@@ -587,35 +686,35 @@ class GuestPresenterQrTest(unittest.TestCase):
         self.desk.set_running(True)
         self.desk.pick_address(self.desk.status()["urls"][0])   # a LAN one, picked before
         self.tunnels[0].on_url(self.URL)
-        self.assertEqual(self.desk.presenter_link(), guest_qr_url(self.URL, self._code()))
+        self.assertEqual(self.desk._presenter_link(), guest_qr_url(self.URL, self._code()))
 
     def test_the_address_picked_in_the_window_is_the_one_shown(self):
         self.desk.set_running(True)
         dlg = GuestDialog(self.desk)
         self.addCleanup(dlg.deleteLater)
-        dlg._addr.addItem("http://10.0.0.7:8766")
-        dlg._addr.setCurrentIndex(dlg._addr.count() - 1)
+        dlg.addr.addItem("http://10.0.0.7:8766")
+        dlg.addr.setCurrentIndex(dlg.addr.count() - 1)
         self.desk.status = lambda: {**GuestDesk.status(self.desk),
                                     "urls": ["http://192.168.1.20:8766", "http://10.0.0.7:8766"]}
         dlg._show_code()
-        self.assertEqual(self.desk.presenter_link(),
+        self.assertEqual(self.desk._presenter_link(),
                          guest_qr_url("http://10.0.0.7:8766", self._code()))
 
     def test_the_window_switches_it_off_and_on(self):
         self.desk.set_running(True)
         dlg = GuestDialog(self.desk)
         self.addCleanup(dlg.deleteLater)
-        self.assertTrue(dlg._on_presenter.isChecked())
-        dlg._on_presenter.click()
+        self.assertTrue(dlg.on_presenter.isChecked())
+        dlg.on_presenter.click()
         self.assertFalse(self.win._settings["guest_qr_presenter"])
-        self.assertEqual(self.desk.presenter_link(), "")
+        self.assertEqual(self.desk._presenter_link(), "")
         self.assertIsNone(self.screen.shown[-1])
         self.saved.assert_called()
-        dlg._on_presenter.click()
+        dlg.on_presenter.click()
         self.assertIsNotNone(self.screen.shown[-1])
 
     def test_no_presenter_screen_is_no_trouble(self):
-        cast(Any, self.win)._presenter = None
+        cast(Any, self.win).presenter = None
         self.desk.set_running(True)
         self.desk.sync_presenter()
 

@@ -25,6 +25,13 @@ class ServerTest(unittest.TestCase):
         self.srv.start()
         self.addCleanup(self.srv.stop)
 
+    def test_a_second_start_keeps_the_running_server(self):
+        """Review 2026-11-29: a second start bound a new server and dropped
+        the first, which kept serving with nothing left to stop it."""
+        first = self.srv.httpd
+        self.srv.start()
+        self.assertIs(self.srv.httpd, first)
+
     def _req(self, method, path, body=None, code: str | None = "ABC234", headers=None):
         conn = http.client.HTTPConnection("127.0.0.1", self.srv.port, timeout=5)
         h = dict(headers or {})
@@ -38,6 +45,15 @@ class ServerTest(unittest.TestCase):
         out = resp.status, dict(resp.getheaders()), resp.read()
         conn.close()
         return out
+
+    def test_reloading_the_page_is_one_event_a_minute(self):
+        """Review 2026-11-29: the page costs no budget, so anyone holding the
+        public link could loop GET / and push the real wishes out of the
+        desk's log."""
+        for _ in range(5):
+            self._req("GET", "/", code=None)
+        self.assertEqual([e for e in self.events if e[0] == "page"],
+                         [("page", "127.0.0.1", "")])
 
     def test_a_204_carries_no_content_length(self):
         status, headers, _ = self._req("POST", "/api/request", {"song": "a1b2c3d4"})
@@ -201,7 +217,7 @@ class ServerTest(unittest.TestCase):
         self.assertTrue(self._head_only("WRONG1").recv(64).startswith(b"HTTP/1.0 403"))
 
     def test_a_body_that_never_comes_is_given_up(self):
-        with mock.patch.object(gs, "_BODY_SECS", 0.3):
+        with mock.patch.object(gs, "BODY_SECS", 0.3):
             self.assertEqual(self._head_only("ABC234").recv(64), b"")
         self.assertEqual(self.requests, [])
 
@@ -296,7 +312,7 @@ class ReadCapacityTest(unittest.TestCase):
     def test_every_phone_the_server_holds_can_keep_polling_for_a_window(self):
         """#9: the shared read budget ran dry at about 100 phones, and then
         every guest got 429 until the window rolled over."""
-        polls = gs._WINDOW_SECS // 20 + 2       # the page polls every 20 s, plus its first loads
+        polls = gs.WINDOW_SECS // 20 + 2       # the page polls every 20 s, plus its first loads
         self.assertGreaterEqual(gs.ALL_READS, gs.MAX_CONNECTIONS * polls)
 
 

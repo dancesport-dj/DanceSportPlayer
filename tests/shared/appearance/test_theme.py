@@ -325,23 +325,23 @@ class ThemeTransformTest(unittest.TestCase):
         against the real compositor by hand (HRESULT 0)."""
         from PySide6.QtWidgets import QApplication, QWidget
         QApplication.instance() or QApplication([])
-        was = theme._frame_watcher
+        was = theme.frame_watcher
         try:
-            theme._frame_watcher = None
+            theme.frame_watcher = None
             theme.set_active("light", theme.ACCENT_DEFAULT)
             theme.install_titlebar_hook()
-            self.assertIsNone(theme._frame_watcher,
+            self.assertIsNone(theme.frame_watcher,
                               "light mode asked Windows for a dark title bar")
             self.assertFalse(theme.apply_window_frame(QWidget()))
 
             theme.set_active("dark", theme.ACCENT_DEFAULT)
             theme.install_titlebar_hook()
-            first = theme._frame_watcher
+            first = theme.frame_watcher
             self.assertIsNotNone(first, "dark mode installed no title-bar hook")
             theme.install_titlebar_hook()
-            self.assertIs(theme._frame_watcher, first, "hook installed twice")
+            self.assertIs(theme.frame_watcher, first, "hook installed twice")
         finally:
-            theme._frame_watcher = was
+            theme.frame_watcher = was
             theme.set_active("light", theme.ACCENT_DEFAULT)
 
     def test_the_bevel_roles_follow_the_theme_too(self):

@@ -34,9 +34,9 @@ class _Desk(PlayerControlMixin):
     def __init__(self, *, cued=True, stopped=True):
         self._playback = PlaybackState()
         self._playback.path = self.PATH
-        self._cued = cued
-        self._stopped = stopped
-        self._pd_hold = None
+        self.cued = cued
+        self.stopped = stopped
+        self.pd_hold = None
         self._between = BetweenDances()
         self._between.round_start = None
         self._playback.token = 1
@@ -46,7 +46,7 @@ class _Desk(PlayerControlMixin):
         self.loads = []
 
     def _is_player_stopped(self):
-        return self._stopped
+        return self.stopped
 
     def _play_or_stop(self, path, start=True):
         self.loads.append((path, start))

@@ -26,7 +26,7 @@ class _ModeDesk(_PausingDesk):
         self.playing_mode = True
         self.countdown = ""
         self.released = []
-        self._player.setSource = self.released.append
+        self.player.setSource = self.released.append
 
     def _is_playing_mode(self):
         return self.playing_mode
@@ -43,7 +43,7 @@ class _Clock:
         return self.now
 
 
-@mock.patch("player.window.main_player.live_target", side_effect=lambda nxt: nxt)
+@mock.patch("player.window.main_advance.live_target", side_effect=lambda nxt: nxt)
 class PauseAcrossPlanningTest(unittest.TestCase):
 
     @classmethod
@@ -52,7 +52,7 @@ class PauseAcrossPlanningTest(unittest.TestCase):
 
     def setUp(self):
         self.clock = _Clock()
-        patcher = mock.patch("player.window.main_player.time.monotonic", self.clock)
+        patcher = mock.patch("player.window.main_play_tick.time.monotonic", self.clock)
         patcher.start()
         self.addCleanup(patcher.stop)
         self.desk = _ModeDesk()

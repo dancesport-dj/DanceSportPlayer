@@ -25,12 +25,13 @@ from PySide6.QtCore import QPoint, QPointF, Qt
 from PySide6.QtGui import QDragEnterEvent, QDragMoveEvent, QDropEvent
 from PySide6.QtWidgets import QApplication
 
+from gui import tournament_store as ts
 from gui import tournament_tiles as tiles
 from gui import tournament_tree as gt
 from planner.store import JsonStore
 from tests.qt_test_support import reap_widget
 
-_app = QApplication.instance() or QApplication(sys.argv)
+app = QApplication.instance() or QApplication(sys.argv)
 
 
 def _names(nodes):
@@ -85,7 +86,7 @@ class TreeDragTest(unittest.TestCase):
         self.addCleanup(reap_widget, self.pane)
         for name in ("A", "B", "C"):
             (self.dir / f"{name}.m3u").write_text("#EXTM3U\n", encoding="utf-8")
-        self.pane._nodes[:] = [
+        self.pane.nodes[:] = [
             {"name": "Fr", "children": [
                 {"name": "A", "m3u": str(self.dir / "A.m3u")},
                 {"name": "B", "m3u": str(self.dir / "B.m3u")}]},
@@ -96,8 +97,8 @@ class TreeDragTest(unittest.TestCase):
         self.pane._toggle_view()      # ▤ — the leaves are rows
         self.pane.resize(900, 400)
         self.pane.show()
-        _app.processEvents()
-        self.tree = self.pane._tree
+        app.processEvents()
+        self.tree = self.pane.tree
         patch = mock.patch.object(tiles, "QDrag", _FakeDrag)
         patch.start()
         self.addCleanup(patch.stop)
@@ -120,10 +121,10 @@ class TreeDragTest(unittest.TestCase):
             self.item(k).setSelected(True)             # …so mark after it
         _FakeDrag.target = (self.item(onto) if onto is not None else None, frac)
         self.tree.startDrag(Qt.DropAction.CopyAction)
-        _app.processEvents()   # the move lands on the next tick
+        app.processEvents()   # the move lands on the next tick
 
     def shape(self):
-        return _names(self.pane._nodes)
+        return _names(self.pane.nodes)
 
     def test_a_playlist_dragged_within_the_tree_is_moved_not_filed_twice(self):
         self.drag(["0/0"], "1/0", 0.5)       # A onto the folder "Unter"
@@ -137,11 +138,11 @@ class TreeDragTest(unittest.TestCase):
 
     def test_a_row_dropped_on_the_upper_edge_goes_before_it(self):
         self.drag(["2"], "0", 0.05)          # So before Fr
-        self.assertEqual([n["name"] for n in self.pane._nodes], ["So", "Fr", "Sa"])
+        self.assertEqual([n["name"] for n in self.pane.nodes], ["So", "Fr", "Sa"])
 
     def test_a_row_dropped_on_the_lower_edge_goes_after_it(self):
         self.drag(["0"], "2", 0.95)          # Fr after So
-        self.assertEqual([n["name"] for n in self.pane._nodes], ["Sa", "So", "Fr"])
+        self.assertEqual([n["name"] for n in self.pane.nodes], ["Sa", "So", "Fr"])
 
     def test_the_line_under_an_open_folder_means_its_first_entry(self):
         self.drag(["2"], "0", 0.95)          # So under the open folder Fr
@@ -178,7 +179,7 @@ class TreeDragTest(unittest.TestCase):
     def test_the_moved_entry_is_the_picked_one_and_the_move_is_saved(self):
         self.drag(["0/0"], "1/0", 0.5)
         self.assertEqual(self.pane._current_node()["name"], "A")
-        saved = gt.load_tree(self.pane._store)
+        saved = ts.load_tree(self.pane.store)
         self.assertEqual(_names(saved), self.shape())
 
     def test_the_playlist_still_leaves_as_a_file_for_a_deck(self):
@@ -205,7 +206,7 @@ class TreeDragTest(unittest.TestCase):
         self.tree.dropEvent(QDropEvent(
             QPointF(pos), Qt.DropAction.CopyAction, mime,
             Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier))
-        _app.processEvents()
+        app.processEvents()
         self.assertEqual(self.shape()[-1], "So/[Neu]")
 
 

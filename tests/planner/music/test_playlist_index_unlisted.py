@@ -45,11 +45,11 @@ class UnlistedPlaylistFolderTest(unittest.TestCase):
 
     def learn(self):
         lib = MusicLibrary()
-        lib._learn_playlists()
+        lib.learn_playlists()
 
     def rows(self):
-        cache = PlaylistIndexCache(self.lists, MusicLibrary()._dance_map_digest())
-        return set(cache._rows)
+        cache = PlaylistIndexCache(self.lists, MusicLibrary().stem_dance)
+        return set(cache.rows)
 
     def refuse(self, folder):
         def scandir(path):

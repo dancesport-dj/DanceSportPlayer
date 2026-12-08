@@ -20,7 +20,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QFileDialog, QPushButton
 
-from shared.columns import _COL_TITLE
+from shared.columns import COL_TITLE
 
 # First: it points the app's state files at a temp folder before any app
 # module is imported.
@@ -49,19 +49,19 @@ class ThemeClickTest(ClickThrough):
         folder = Path(tempfile.mkdtemp(prefix="dp_click_themes_"))
         if data is not None:
             (folder / "themes.json").write_text(json.dumps(data), encoding="utf-8")
-        p = mock.patch.object(planner.store.USER_THEMES, "_root", lambda: folder)
+        p = mock.patch.object(planner.store.USER_THEMES, "root", lambda: folder)
         p.start()
         self.addCleanup(p.stop)
 
     def mode(self, mode: str, button: str):
-        cfg = self.win._cfg
+        cfg = self.win.cfg
         cfg.mode_combo.setCurrentIndex(cfg.mode_combo.findData(mode))
         self.assertEqual(cfg.generate_btn.text(), button)
 
     def theme(self, label: str) -> list:
         """Mode Theme, the theme `label`, ⚡ Generate Theme Playlist: the
         titles of the list."""
-        cfg = self.win._cfg
+        cfg = self.win.cfg
         self.mode("Theme", "⚡  Generate Theme Playlist")
         cfg.theme_combo.setCurrentIndex(cfg.theme_combo.findText(label))
         self.assertEqual(cfg.theme_combo.currentText(), label)
@@ -70,7 +70,7 @@ class ThemeClickTest(ClickThrough):
 
     def test_a_party_theme_takes_its_dances_and_spreads_them(self):
         self.own_themes()
-        cfg = self.win._cfg
+        cfg = self.win.cfg
         with self.clicking():
             self.assertEqual(cfg.theme_count.value(), 30)
             self.type_into(cfg.theme_count, "5")
@@ -84,7 +84,7 @@ class ThemeClickTest(ClickThrough):
         self.assertEqual(set(dances), {"CC", "SA", "JI", "QS", "TG"})
         self.assertEqual([d for d, nxt in zip(dances, dances[1:], strict=False) if d == nxt], [],
                          dances)
-        self.assertIn("Party: 15 tracks", printable(self.win._hints_lbl.text()))
+        self.assertIn("Party: 15 tracks", printable(self.win.hints_lbl.text()))
 
     def test_wedding_and_gala_take_only_titles_played_before(self):
         self.own_themes()
@@ -162,7 +162,7 @@ class ThemeClickTest(ClickThrough):
 
     def schedule(self, *lines: str):
         """Mode Past Competitions, `lines` pasted, Parse schedule."""
-        cfg = self.win._cfg
+        cfg = self.win.cfg
         self.mode("Past Competitions", "⚡  Generate from History")
         cfg.replay_text.setFocus()
         cfg.replay_text.selectAll()
@@ -184,11 +184,11 @@ class ThemeClickTest(ClickThrough):
 
     def round_titles(self) -> list[set[str]]:
         return [{e.path.name for heat in heats for e in heat if e}
-                for heats in self.win._playlist.values()]
+                for heats in self.win.playlist.values()]
 
     def test_past_competitions_fill_each_round_from_the_old_list(self):
         early, final = self.sen_history()
-        cfg = self.win._cfg
+        cfg = self.win.cfg
         with self.clicking():
             self.schedule("Fr: SEN I LAT (38) 2 - 1", "    U21 STD (50) 2 - 1")
             self.assertEqual([cfg.replay_combo.itemText(i)
@@ -199,17 +199,17 @@ class ThemeClickTest(ClickThrough):
             self.assertEqual(self.round_titles(),
                              [{p.name for p in early}, {p.name for p in final}])
             self.assertEqual(self.win.deck(self.win._deckset.table).name, "SEN I LAT")
-            hint = self.win._hints_lbl.text()
+            hint = self.win.hints_lbl.text()
             self.assertIn("Seeded from 1 past", hint)
             self.assertIn("round pool sizes", hint)
-            tip = self.win._deckset.table.item(self.song_rows()[0], _COL_TITLE).toolTip()
+            tip = self.win._deckset.table.item(self.song_rows()[0], COL_TITLE).toolTip()
             self.assertIn("In these matching past lists:", tip)
             self.assertIn("SEN I LAT 2024", tip)
 
             # 🎯 off: the final draws from all playlists; on again: from this
             # competition's list, which holds one title per dance.
-            final_round = list(self.win._playlist)[-1]
-            scope = cfg._scope_checks[final_round]
+            final_round = list(self.win.playlist)[-1]
+            scope = cfg.scope_checks[final_round]
             self.tick(cfg.auto_reroll_check)
             self.tick(scope)
             self.assertFalse(scope.isChecked())
@@ -222,7 +222,7 @@ class ThemeClickTest(ClickThrough):
 
     def test_each_competition_keeps_its_own_work(self):
         self.sen_history()
-        cfg = self.win._cfg
+        cfg = self.win.cfg
         with self.clicking():
             self.schedule("Fr: SEN I LAT (38) 2 - 1", "    U21 STD (50) 2 - 1")
             self.click(cfg.generate_btn)
@@ -233,8 +233,8 @@ class ThemeClickTest(ClickThrough):
                 "🆕 This competition has no saved work yet"))
             self.click(cfg.generate_btn)
             under21 = self.titles()
-            self.assertIn("No past “U21 STD” lists found", self.win._hints_lbl.text())
-            self.assertEqual({m.dance for m in self.win._deckset.table._row_meta if m and m.dance},
+            self.assertIn("No past “U21 STD” lists found", self.win.hints_lbl.text())
+            self.assertEqual({m.dance for m in self.win._deckset.table.row_meta if m and m.dance},
                              {"LW", "TG", "WW", "SF", "QS"})
             cfg.replay_combo.setCurrentIndex(0)
             self.assertEqual(self.titles(), senior)
@@ -244,6 +244,59 @@ class ThemeClickTest(ClickThrough):
             self.schedule("Fr: SEN I LAT (38) 2 - 1", "    U21 STD (50) 2 - 1")
             self.assertEqual(cfg.replay_combo.currentIndex(), 0)
             self.assertEqual(self.titles(), [])
+
+
+class ThemeRestoreClickTest(ClickThrough):
+    """A themed list left on the deck comes back as that theme after a restart."""
+
+    # The scenario's helpers, not its tests: a subclass would run those twice.
+    own_themes = ThemeClickTest.own_themes
+    mode = ThemeClickTest.mode
+    theme = ThemeClickTest.theme
+
+    def party_theme(self) -> list[str]:
+        """⚡ Party, five titles; their titles in order."""
+        self.own_themes()
+        self.type_into(self.win.cfg.theme_count, "5")
+        entries = self.theme("Party")
+        self.assertEqual(len(entries), 5)
+        return [e.title for e in entries]
+
+    # ===== Acceptance criteria =====
+
+    def test_a_theme_deck_comes_back_title_for_title_after_a_restart(self):
+        with self.clicking():
+            themed = self.party_theme()
+        self.restart()
+        self.assertEqual(self.titles(), themed)
+
+    # ===== Core behavior =====
+
+    def test_the_restored_deck_is_a_theme_with_its_label(self):
+        with self.clicking():
+            self.party_theme()
+        self.restart()
+        ctx = self.win.focused_ctx()
+        self.assertEqual((ctx.mode, ctx.theme_label), ("Theme", "Party"))
+        self.assertIsNone(self.win._deckset.table.playlist, "the theme came back as a grid")
+        self.assertTrue(self.win.cfg.save_btn.isEnabled())
+
+    # ===== Coverage and null checks =====
+
+    def test_a_theme_whose_files_are_gone_leaves_the_deck_empty(self):
+        with self.clicking():
+            themed = self.party_theme()
+        paths = [self.entry_at(r).path for r in self.song_rows()]
+        self.assertEqual(len(paths), len(themed))
+        hidden = Path(tempfile.mkdtemp(prefix="dp_click_gone_"))
+
+        def move_away():
+            for i, path in enumerate(paths):
+                path.rename(hidden / f"{i}.mp3")
+        self.addCleanup(lambda: [(hidden / f"{i}.mp3").rename(path)
+                                 for i, path in enumerate(paths)])
+        self.restart(at_start=move_away)
+        self.assertEqual(self.titles(), [])
 
 
 if __name__ == "__main__":

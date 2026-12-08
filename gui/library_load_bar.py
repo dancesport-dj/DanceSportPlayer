@@ -26,7 +26,7 @@ class LibraryLoadBar(QWidget):
         """`repository`: the bar of 🔄 the whole-repository walk instead, which
         says so and greys nothing out (the favorites library is loaded)."""
         super().__init__(parent)
-        self._repository = repository
+        self.repository = repository
         self.label = QLabel(self)
         self.progress = QProgressBar(self)
         self.progress.setTextVisible(False)
@@ -55,22 +55,22 @@ class LibraryLoadBar(QWidget):
         # half its width, and the text would sit mid-window, apart from the bar.
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Preferred)
         self.running = False
-        self._done = 0
-        self._total = 0
-        self._stopping = False
+        self.done = 0
+        self.total = 0
+        self.stopping = False
         self._show_pause_state(False)
-        self._was_enabled: list[tuple[QWidget, bool]] = []
+        self.was_enabled: list[tuple[QWidget, bool]] = []
         self.hide()
 
     def start(self, root: QWidget | None = None) -> None:
         """Grey out what under `root` needs the library, and show the bar."""
-        self._was_enabled = ([] if root is None else
+        self.was_enabled = ([] if root is None else
                              [(w, w.isEnabled()) for w in root.findChildren(QWidget)
                               if w.property(NEEDS_LIBRARY)])
-        for w, _ in self._was_enabled:
+        for w, _ in self.was_enabled:
             w.setEnabled(False)
         self.running = True
-        self._stopping = False
+        self.stopping = False
         self.pause_btn.blockSignals(True)
         self.pause_btn.setChecked(False)
         self.pause_btn.blockSignals(False)
@@ -81,9 +81,9 @@ class LibraryLoadBar(QWidget):
         self.show()
 
     def set_progress(self, done: int, total: int) -> None:
-        self._done, self._total = done, total
-        repo = self._repository
-        if self._stopping:
+        self.done, self.total = done, total
+        repo = self.repository
+        if self.stopping:
             self.label.setText(i18n.t("⏹ Stopping the repository scan…") if repo
                                else i18n.t("⏹ Stopping the library scan…"))
             return
@@ -105,15 +105,15 @@ class LibraryLoadBar(QWidget):
 
     def finish(self) -> None:
         """Give every greyed-out widget back the state it had, and hide."""
-        for w, enabled in self._was_enabled:
+        for w, enabled in self.was_enabled:
             w.setEnabled(enabled)
-        self._was_enabled = []
+        self.was_enabled = []
         self.running = False
         self.hide()
 
     def _show_pause_state(self, on: bool) -> None:
         self.pause_btn.setText("▶" if on else "⏸")
-        if self._repository:
+        if self.repository:
             self.pause_btn.setToolTip(i18n.t("Go on with the repository scan") if on
                                       else i18n.t("Pause the repository scan"))
             return
@@ -122,12 +122,12 @@ class LibraryLoadBar(QWidget):
 
     def _on_pause(self, on: bool) -> None:
         self._show_pause_state(on)
-        self.set_progress(self._done, self._total)
+        self.set_progress(self.done, self.total)
         self.paused.emit(on)
 
     def _on_stop(self) -> None:
-        self._stopping = True
+        self.stopping = True
         self.pause_btn.setEnabled(False)
         self.stop_btn.setEnabled(False)
-        self.set_progress(self._done, self._total)
+        self.set_progress(self.done, self.total)
         self.stop_requested.emit()

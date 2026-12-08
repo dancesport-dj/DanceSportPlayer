@@ -88,8 +88,8 @@ class ClosingEngineTest(_Fixture):
     def stopping_deck(self, closing: str):
         desk = self.deck(closing_song=closing)
         self.rows = self.song_rows()
-        self.table._current_play_row = self.rows[0]
-        p = desk._play_panel
+        self.table.current_play_row = self.rows[0]
+        p = desk.play_panel
         p.stop_combo.setCurrentIndex(p.stop_combo.findData("this"))
         self.loads = []
         desk._play_or_stop = lambda path, start=True: self.loads.append((path, start))
@@ -129,7 +129,7 @@ class ClosingEngineTest(_Fixture):
         self.assertEqual(len(self.loads), 1)
         path, start = self.loads[0]
         self.assertFalse(start)
-        self.assertEqual(path, self.table._row_meta[self.rows[1]].entry.path)
+        self.assertEqual(path, self.table.row_meta[self.rows[1]].entry.path)
 
     def test_a_missing_file_stops_as_before(self):
         desk = self.stopping_deck(r"Z:\nowhere\clock.mp3")
@@ -158,7 +158,7 @@ class ClosingEngineTest(_Fixture):
     def test_an_end_that_does_not_stop_plays_no_song(self):
         song = _closing_file(self)
         desk = self.stopping_deck(str(song))
-        p = desk._play_panel
+        p = desk.play_panel
         p.stop_combo.setCurrentIndex(p.stop_combo.findData("never"))
         desk._queue_auto_advance()
         self.assertIsNone(desk._between.closing)
@@ -189,11 +189,11 @@ class ClosingTickTest(unittest.TestCase):
 
         class Desk(PlayerControlMixin):
             def __init__(self):
-                self._player = _TickPlayer()
+                self.player = _TickPlayer()
                 self._playback = PlaybackState(path=song, closing=song)
                 self._between = BetweenDances()
                 self._fade_now = FadeNow()
-                self._played_marked = False
+                self.played_marked = False
                 self._mix = SimpleNamespace(fade=0.2)
                 self.countdowns = []
                 self.on_air = []
@@ -227,7 +227,7 @@ class ClosingTickTest(unittest.TestCase):
         self.assertEqual(desk._mix.fade, 1.0)
         self.assertEqual(desk.countdowns, ["🌙  1:00"])
         self.assertEqual(desk.on_air, [])
-        self.assertFalse(desk._played_marked)
+        self.assertFalse(desk.played_marked)
 
     def test_another_title_on_the_deck_is_not_it(self):
         desk = self.desk(Path(r"C:\music\clock.mp3"))
@@ -243,7 +243,7 @@ class ClosingAdoptTest(unittest.TestCase):
             def __init__(self):
                 self._playback = PlaybackState()
                 self._between = BetweenDances()
-                self._play_panel = SimpleNamespace(set_pd_loaded=lambda on: None)
+                self.play_panel = SimpleNamespace(set_pd_loaded=lambda on: None)
 
             def _sync_celebrate_btn(self):
                 pass

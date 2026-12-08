@@ -9,7 +9,6 @@ rows (tag edits, hand-set PD marks, play log). Whatever is picked, the user's
 own rows are backed up first, so ♻ Restore can bring them back.
 """
 
-import datetime
 import os
 import sqlite3
 import tempfile
@@ -22,7 +21,9 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 
 import planner.music.db as pdb
 import planner.music.db_upkeep as upkeep
+from planner.music import cache_writer
 from tests.db_support import use_scratch_db
+from tests.planner.music.test_cache_writer import _HeldWriter
 
 
 class ResetTest(unittest.TestCase):
@@ -30,10 +31,10 @@ class ResetTest(unittest.TestCase):
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp(prefix="dp_reset_db_"))
         use_scratch_db(self, self.dir / "scratch.db")
-        patch = mock.patch.object(upkeep, "_backup_folder", self.dir / "backups")
+        patch = mock.patch.object(upkeep, "backup_folder", self.dir / "backups")
         patch.start()
         self.addCleanup(patch.stop)
-        c = self.conn = pdb._db()
+        c = self.conn = pdb.db()
         c.execute("CREATE TABLE IF NOT EXISTS embeddings ("
                   "  fp TEXT NOT NULL, model TEXT NOT NULL, vec BLOB NOT NULL,"
                   "  PRIMARY KEY (fp, model))")
@@ -58,6 +59,10 @@ class ResetTest(unittest.TestCase):
         c.execute("INSERT INTO tag_edits (fp, rating) VALUES ('fp', 5)")
         c.execute("INSERT INTO play_log (started_at, path) VALUES ('2026-10-20T20:00', 'C:/a.mp3')")
 
+    def pre_reset_copies(self) -> list[Path]:
+        folder = self.dir / "backups" / (__import__("platform").node() or "this-pc")
+        return sorted(folder.glob("user-data-before-reset-*.db"))
+
     def count(self, table, where="1"):
         return self.conn.execute(f"SELECT COUNT(*) FROM {table} WHERE {where}").fetchone()[0]
 
@@ -79,6 +84,17 @@ class ResetTest(unittest.TestCase):
         self.assertEqual(self.count("pd_highlights", "manual = 1"), 1)
         self.assertEqual(self.count("files"), 1)
 
+    def test_a_write_still_queued_lands_before_the_reset(self):
+        """P2: a measurement put on the GUI thread waits in the cache writer's
+        queue. Run after the reset (at the latest by the quit's flush), it
+        put its row back into the emptied table."""
+        writer = _HeldWriter()
+        with mock.patch.object(cache_writer, "CACHE_WRITER", writer):
+            writer.post("INSERT OR REPLACE INTO noise (fp, floor_db) VALUES ('fp9', -80)")
+            upkeep.reset_database({"analysis"})
+            writer.flush()
+        self.assertEqual(self.count("noise"), 0)
+
     def test_the_users_own_rows_go_only_when_ticked(self):
         upkeep.reset_database({"scan", "analysis"})
         self.assertEqual(self.count("tag_edits"), 1)
@@ -94,15 +110,25 @@ class ResetTest(unittest.TestCase):
 
     def test_the_users_own_rows_are_backed_up_first(self):
         upkeep.reset_database({"user"})
-        bak = self.dir / "backups" / (__import__("platform").node() or "this-pc") / \
-            f"user-data-{datetime.date.today().isoformat()}.db"
-        self.assertTrue(bak.exists())
+        [bak] = self.pre_reset_copies()
         with sqlite3.connect(bak) as b:
             self.assertEqual(b.execute("SELECT COUNT(*) FROM tag_edits").fetchone()[0], 1)
             self.assertEqual(b.execute("SELECT COUNT(*) FROM play_log").fetchone()[0], 1)
 
+    def test_a_quit_the_same_day_leaves_the_pre_reset_copy_alone(self):
+        """Review B1: the copy taken before the reset was the day's dated
+        backup, which the quit's refresh rewrote with the post-reset rows."""
+        upkeep.reset_database({"user"})
+        self.conn.execute("INSERT INTO play_log (started_at, path) "
+                          "VALUES ('2026-10-21T20:00', 'C:/b.mp3')")
+        upkeep.backup_user_data(refresh=True)
+        [bak] = self.pre_reset_copies()
+        with sqlite3.connect(bak) as b:
+            self.assertEqual(b.execute("SELECT COUNT(*) FROM tag_edits").fetchone()[0], 1)
+            self.assertEqual(b.execute("SELECT path FROM play_log").fetchall(), [("C:/a.mp3",)])
+
     def test_a_failed_backup_resets_nothing(self):
-        with mock.patch.object(upkeep, "backup_user_data", side_effect=OSError("full")):
+        with mock.patch.object(upkeep, "backup_before", side_effect=OSError("full")):
             with self.assertRaises(OSError):
                 upkeep.reset_database({"user"})
         self.assertEqual(self.count("tag_edits"), 1)

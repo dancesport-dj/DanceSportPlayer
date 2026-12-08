@@ -30,9 +30,10 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 from PySide6.QtCore import QMimeData, QUrl
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from gui.table import table_actions, table_load
+from gui.table import table_drop_resolve
 from gui.table.playlist_table import PlaylistTable
 from planner.models import MusicEntry
+from shared import ask
 from tests.qt_test_support import reap_widget
 
 
@@ -40,13 +41,13 @@ class _Sig:
     """The one thing `_entries_for_paths` asks of cancel_requested."""
 
     def __init__(self):
-        self._cbs = []
+        self.cbs = []
 
     def connect(self, cb):
-        self._cbs.append(cb)
+        self.cbs.append(cb)
 
     def emit(self):
-        for cb in self._cbs:
+        for cb in self.cbs:
             cb()
 
 
@@ -81,11 +82,11 @@ class _Drop:
     source that is not one of our own tables (i.e. an Explorer drag)."""
 
     def __init__(self, *paths):
-        self._md = QMimeData()
-        self._md.setUrls([QUrl.fromLocalFile(str(p)) for p in paths])
+        self.md = QMimeData()
+        self.md.setUrls([QUrl.fromLocalFile(str(p)) for p in paths])
 
     def mimeData(self):
-        return self._md
+        return self.md
 
     def source(self):
         return None
@@ -177,18 +178,33 @@ class BigFolderTest(_FolderTest):
     read on the way in. So past a hundred tracks the folder drop asks first."""
 
     def _question(self, answer):
-        return mock.patch.object(table_load.QMessageBox, "question",
+        return mock.patch.object(ask.QMessageBox, "question",
                                  return_value=answer)
 
     def test_a_big_folder_asks(self):
-        self.table._DIR_DROP_ASK = 1
+        self.table.DIR_DROP_ASK = 1
         with self._question(QMessageBox.StandardButton.Yes) as q:
             got = self.table._wishlist_droppables(_Drop(self.root))
         q.assert_called_once()
         self.assertEqual(self.names(got), ["a.mp3", "b.mp3", "c.flac"])
 
+    def test_it_asks_before_walking_the_rest_of_the_tree(self):
+        """A whole music root takes seconds to walk: the question comes as
+        soon as the hundred is passed, and a No walks no further."""
+        self.table.DIR_DROP_ASK = 1
+        real = sorted(self.root.rglob("*"))
+
+        def walk(_self, _pattern):
+            yield from real[:3]       # a.mp3, b.mp3 and list.m3u in path order
+            raise AssertionError("walked on past the question")
+
+        with mock.patch.object(Path, "rglob", walk), \
+                self._question(QMessageBox.StandardButton.No) as q:
+            self.assertEqual(self.table._files_from_dir(self.root), [])
+        q.assert_called_once()
+
     def test_no_means_nothing_is_added(self):
-        self.table._DIR_DROP_ASK = 1
+        self.table.DIR_DROP_ASK = 1
         with self._question(QMessageBox.StandardButton.No):
             self.assertEqual(self.table._wishlist_droppables(_Drop(self.root)), [])
 
@@ -198,7 +214,7 @@ class BigFolderTest(_FolderTest):
         q.assert_not_called()
 
     def test_the_threshold_is_a_hundred(self):
-        self.assertEqual(PlaylistTable._DIR_DROP_ASK, 100)
+        self.assertEqual(PlaylistTable.DIR_DROP_ASK, 100)
 
 
 class ProgressTest(_FolderTest):
@@ -211,7 +227,7 @@ class ProgressTest(_FolderTest):
         _RecordingBusy.cancel_at_once = False
         self.table._entry_for = lambda p: MusicEntry(
             path=p, title=p.stem, dance="WW", bpm=None)
-        patch = mock.patch.object(table_actions, "BusyDialog", _RecordingBusy)
+        patch = mock.patch.object(table_drop_resolve, "BusyDialog", _RecordingBusy)
         patch.start()
         self.addCleanup(patch.stop)
 
@@ -224,28 +240,28 @@ class ProgressTest(_FolderTest):
         self.assertEqual(_RecordingBusy.made, [], "a window flashed up for 3 files")
 
     def test_a_long_add_gets_a_dialog_and_closes_it(self):
-        self.table._DROP_PROGRESS_AFTER = 0   # "it has already taken too long"
+        self.table.DROP_PROGRESS_AFTER = 0   # "it has already taken too long"
         self.table._entries_for_paths(self.paths(5))
         self.assertEqual(len(_RecordingBusy.made), 1)
         self.assertTrue(_RecordingBusy.made[0].progress, "the bar never moved")
         self.assertTrue(_RecordingBusy.made[0].finished, "the dialog was left open")
 
     def test_it_says_how_many_are_coming(self):
-        self.table._DROP_PROGRESS_AFTER = 0
+        self.table.DROP_PROGRESS_AFTER = 0
         self.table._entries_for_paths(self.paths(250))
         self.assertIn("250", _RecordingBusy.made[0].message)
 
     def test_half_a_second_is_the_wait(self):
-        self.assertEqual(PlaylistTable._DROP_PROGRESS_AFTER, 0.5)
+        self.assertEqual(PlaylistTable.DROP_PROGRESS_AFTER, 0.5)
 
     def test_the_last_file_is_never_worth_a_window(self):
         """It would appear and close in the same breath."""
-        self.table._DROP_PROGRESS_AFTER = 0
+        self.table.DROP_PROGRESS_AFTER = 0
         self.table._entries_for_paths(self.paths(1))
         self.assertEqual(_RecordingBusy.made, [])
 
     def test_cancelling_stops_it_and_keeps_what_was_found(self):
-        self.table._DROP_PROGRESS_AFTER = 0
+        self.table.DROP_PROGRESS_AFTER = 0
         _RecordingBusy.cancel_at_once = True
         got = self.table._entries_for_paths(self.paths(50))
         self.assertLess(len(got), 50, "Cancel didn't stop the resolve")
@@ -254,14 +270,14 @@ class ProgressTest(_FolderTest):
 
     def test_a_cancelled_drop_keeps_its_tracks(self):
         """The short list is the contract; pairing it up must not raise."""
-        self.table._DROP_PROGRESS_AFTER = 0
+        self.table.DROP_PROGRESS_AFTER = 0
         _RecordingBusy.cancel_at_once = True
         got = self.table._resolve_drop_entries(self.paths(50))
         self.assertTrue(got, "what had already been found was thrown away")
         self.assertLess(len(got), 50)
 
     def test_a_cancelled_slot_drop_does_not_raise(self):
-        self.table._DROP_PROGRESS_AFTER = 0
+        self.table.DROP_PROGRESS_AFTER = 0
         _RecordingBusy.cancel_at_once = True
         self.assertEqual(self.table._fill_empty_slots_with(self.paths(50), 0), [])
 
@@ -280,7 +296,7 @@ class UnreadableReportTest(_FolderTest):
     boxes is not a report — one is."""
 
     def _information(self):
-        return mock.patch.object(table_actions.QMessageBox, "information")
+        return mock.patch.object(ask, "inform")
 
     def test_one_message_for_the_lot(self):
         # Nothing resolves: the table has no library behind it.

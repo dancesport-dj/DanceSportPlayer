@@ -21,6 +21,7 @@ from PySide6.QtWidgets import QApplication, QDialog
 
 import dancesport_gui as gui
 from gui.window import main_global
+from shared import ask
 from tests.qt_test_support import reap_widget
 
 MUTED = ["{0.0.0.00000000}.{00aae184-test}"]
@@ -31,16 +32,16 @@ class _Dialog:
     changes two others behind it."""
 
     def __init__(self, settings, parent, **_kw):
-        self._given = dict(settings)
-        self._win = parent
+        self.given = dict(settings)
+        self.win = parent
 
     def exec(self):
-        self._win._settings["system_sounds_muted"] = MUTED
-        self._win._settings["master_volume"] = 0.42
+        self.win._settings["system_sounds_muted"] = MUTED
+        self.win._settings["master_volume"] = 0.42
         return QDialog.DialogCode.Accepted
 
     def values(self):
-        vals = dict(self._given)
+        vals = dict(self.given)
         vals["check_tempo_dev_pct"] = 7
         return vals
 
@@ -64,10 +65,10 @@ class _SettingsCase(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
         self.win = gui.MainWindow()
-        self.win._loading_dlg.accept()
+        self.win.loading_dlg.accept()
         self.addCleanup(reap_widget, self.win)
         for name, value in (("SettingsDialog", _Dialog),
-                            ("save_settings", lambda s, **_: None)):
+                            ("save_settings_now", lambda s, **_: None)):
             patch = mock.patch.object(main_global, name, value)
             patch.start()
             self.addCleanup(patch.stop)
@@ -90,15 +91,15 @@ class SettingsWriteFailureTest(_SettingsCase):
     values then lasted until the next start only."""
 
     def test_a_failed_write_is_said_out_loud(self):
-        with mock.patch.object(main_global, "save_settings", lambda s, **_: False), \
-                mock.patch.object(main_global.QMessageBox, "warning") as warn:
+        with mock.patch.object(main_global, "save_settings_now", lambda s, **_: False), \
+                mock.patch.object(ask, "warn") as warn:
             self.win._open_settings()
         warn.assert_called_once()
         self.assertEqual(self.win._settings.get("check_tempo_dev_pct"), 7)
 
     def test_a_good_write_says_nothing(self):
-        with mock.patch.object(main_global, "save_settings", lambda s, **_: True), \
-                mock.patch.object(main_global.QMessageBox, "warning") as warn:
+        with mock.patch.object(main_global, "save_settings_now", lambda s, **_: True), \
+                mock.patch.object(ask, "warn") as warn:
             self.win._open_settings()
         warn.assert_not_called()
 
@@ -112,11 +113,11 @@ class _ButtonDialog(_Dialog):
 
     def __init__(self, settings, parent, **kw):
         super().__init__(settings, parent)
-        self._kw = kw
+        self.kw = vars(kw["callbacks"])
 
     def exec(self):
         super().exec()
-        cb = self._kw[self.BUTTON]
+        cb = self.kw[self.BUTTON]
         cb(self.values()) if self.BUTTON in ("rescan_cb", "all_cb", "build_cb") else cb()
         return QDialog.DialogCode.Accepted
 

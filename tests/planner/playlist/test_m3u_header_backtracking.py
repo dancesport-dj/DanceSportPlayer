@@ -13,7 +13,7 @@ thread, so a damaged or crafted file hung the app.
 import time
 import unittest
 
-from planner.playlist import m3u
+from planner.playlist import m3u_import
 
 
 class HeaderBacktrackingTest(unittest.TestCase):
@@ -29,17 +29,21 @@ class HeaderBacktrackingTest(unittest.TestCase):
             for n in (300, 480, 2000, 20000):
                 line = f"# {bar}" + " " * n + "x"
                 with self.subTest(bar=bar, n=n):
-                    self.assertIsNone(self._quick(m3u._IMPORT_ROUND_RE, line))
-                    self.assertIsNone(self._quick(m3u._IMPORT_DANCE_RE, line))
+                    self.assertIsNone(self._quick(m3u_import.IMPORT_ROUND_RE, line))
+                    self.assertIsNone(self._quick(m3u_import.IMPORT_DANCE_RE, line))
+                    self.assertIsNone(self._quick(m3u_import.IMPORT_HEATS_RE, line))
 
     def test_the_headers_still_read(self):
-        m = m3u._IMPORT_ROUND_RE.match("# ═══ Vorrunde (3 Heats) ═══")
+        m = m3u_import.IMPORT_ROUND_RE.match("# ═══ Vorrunde (3 Heats) ═══")
         self.assertEqual(m.group(1).strip(), "Vorrunde")
-        m = m3u._IMPORT_ROUND_RE.match("#═ Finale (A) ( 1 heat )═")
+        m = m3u_import.IMPORT_ROUND_RE.match("#═ Finale (A) ( 1 heat )═")
         self.assertEqual(m.group(1).strip(), "Finale (A)")
-        m = m3u._IMPORT_DANCE_RE.match("# ─── Wiener Walzer ───")
+        m = m3u_import.IMPORT_DANCE_RE.match("# ─── Wiener Walzer ───")
         self.assertEqual(m.group(1).strip(), "Wiener Walzer")
-        self.assertIsNone(m3u._IMPORT_DANCE_RE.match("# ─── Walzer"))
+        self.assertIsNone(m3u_import.IMPORT_DANCE_RE.match("# ─── Walzer"))
+        m = m3u_import.IMPORT_HEATS_RE.match("#═ Finale (A) ( 12 heats )═")
+        assert m is not None
+        self.assertEqual((m.group(1).strip(), m.group(2)), ("Finale (A)", "12"))
 
 
 if __name__ == "__main__":

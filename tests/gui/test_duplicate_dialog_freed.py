@@ -24,7 +24,7 @@ from tests.qt_test_support import reap_widget
 
 
 class _Win(QWidget, DuplicateCheckMixin):
-    _library = SimpleNamespace(lib=object())
+    library = SimpleNamespace(lib=object())
 
     def _library_still_loading(self):
         return False   # the library scan is done

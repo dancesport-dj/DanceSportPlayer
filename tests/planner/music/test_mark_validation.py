@@ -11,6 +11,7 @@ from pathlib import Path
 
 import planner.music.db as pdb
 import planner.music.db_upkeep as upkeep
+from planner.music import audio_cache
 from tests.db_support import use_scratch_db
 
 
@@ -20,10 +21,10 @@ class MarkImportTest(unittest.TestCase):
         self.dir = Path(tempfile.mkdtemp(prefix="dp_marks_"))
         self.addCleanup(shutil.rmtree, self.dir, ignore_errors=True)
         use_scratch_db(self, self.dir / "scratch.db")
-        self.cache = pdb.AudioCache()
+        self.cache = audio_cache.AudioCache()
 
     def _stored(self):
-        return pdb._db().execute("SELECT fp FROM pd_highlights").fetchall()
+        return pdb.db().execute("SELECT fp FROM pd_highlights").fetchall()
 
     def test_an_enormous_times_list_is_refused(self):
         n, _ = self.cache.import_manual_pd([
@@ -45,9 +46,9 @@ class RestoreValidationTest(unittest.TestCase):
         self.dir = Path(tempfile.mkdtemp(prefix="dp_restore_marks_"))
         self.addCleanup(shutil.rmtree, self.dir, ignore_errors=True)
         use_scratch_db(self, self.dir / "scratch.db")
-        pdb._db().execute("INSERT INTO tag_edits (fp, rating) VALUES ('fp1', 4)")
+        pdb.db().execute("INSERT INTO tag_edits (fp, rating) VALUES ('fp1', 4)")
         self.backup = upkeep.backup_user_data()
-        pdb._db().execute("DELETE FROM tag_edits")
+        pdb.db().execute("DELETE FROM tag_edits")
 
     def _put(self, fp, times):
         with contextlib.closing(sqlite3.connect(self.backup)) as bak:
@@ -61,9 +62,9 @@ class RestoreValidationTest(unittest.TestCase):
         self._put("junk", "{not json")
         self._put("huge", json.dumps([1.0] * 100_000))
         self._put("str", json.dumps(["a"]))
-        _edits, marks, _plays = upkeep.restore_user_data(self.backup)
+        marks = upkeep.restore_user_data(self.backup).marks
         self.assertEqual(marks, 1)
-        self.assertEqual(pdb._db().execute("SELECT fp FROM pd_highlights").fetchall(),
+        self.assertEqual(pdb.db().execute("SELECT fp FROM pd_highlights").fetchall(),
                          [("good",)])
 
 

@@ -8,11 +8,11 @@ from pathlib import Path
 from unittest import mock
 
 from planner.music import scan_caches
-from planner.music.db import AudioCache
+from planner.music.audio_cache import AudioCache
 from planner.music.scan_caches import GlobalScanCache, ScanCache
 from tests.db_support import use_scratch_db
 
-_GOOD = {"title": "Good", "duration": 1, "comment_tags": [], "tag_album": ""}
+GOOD = {"title": "Good", "duration": 1, "comment_tags": [], "tag_album": ""}
 
 
 class _Legacy(unittest.TestCase):
@@ -40,20 +40,20 @@ class ScanCacheImportTest(_Legacy):
     def test_a_damaged_entry_costs_a_rescan_not_the_start(self):
         size = self.song.stat().st_size
         cache = self.load({f"{self.song}::{size}": None, f"{self.dir / 'b.mp3'}::1": "x"})
-        self.assertEqual(cache._data, {})
+        self.assertEqual(cache.data, {})
 
     def test_a_file_that_changed_since_is_not_imported(self):
         size = self.song.stat().st_size
-        cache = self.load({f"{self.song}::{size + 1}": dict(_GOOD)})
-        self.assertEqual(cache._data, {})
+        cache = self.load({f"{self.song}::{size + 1}": dict(GOOD)})
+        self.assertEqual(cache.data, {})
 
     def test_entries_that_are_not_an_object_are_skipped(self):
-        self.assertEqual(self.load([1, 2])._data, {})
+        self.assertEqual(self.load([1, 2]).data, {})
 
     def test_an_unchanged_file_is_imported(self):
         size = self.song.stat().st_size
-        cache = self.load({f"{self.song}::{size}": dict(_GOOD)})
-        self.assertEqual(len(cache._data), 1)
+        cache = self.load({f"{self.song}::{size}": dict(GOOD)})
+        self.assertEqual(len(cache.data), 1)
 
 
 class GlobalImportTest(_Legacy):
@@ -62,17 +62,17 @@ class GlobalImportTest(_Legacy):
         file = self.write("global_scan_cache.json", {
             "version": GlobalScanCache.VERSION,
             "entries": {str(self.song): None, "b": "x",
-                        "c": {"mtime": 5, "entry": dict(_GOOD)}}})
+                        "c": {"mtime": 5, "entry": dict(GOOD)}}})
         with mock.patch.object(scan_caches, "GLOBAL_SCAN_CACHE_FILE", file):
             cache = GlobalScanCache()
-        self.assertEqual(list(cache._data), ["c"])
+        self.assertEqual(list(cache.data), ["c"])
 
     def test_entries_that_are_not_an_object_are_skipped(self):
         file = self.write("global_scan_cache.json", {
             "version": GlobalScanCache.VERSION, "entries": [1, 2]})
         with mock.patch.object(scan_caches, "GLOBAL_SCAN_CACHE_FILE", file):
             cache = GlobalScanCache()
-        self.assertEqual(cache._data, {})
+        self.assertEqual(cache.data, {})
 
 
 if __name__ == "__main__":

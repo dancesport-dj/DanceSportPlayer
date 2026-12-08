@@ -1,7 +1,7 @@
 """🎛 Cartwall wiring: the dock, the toolbar toggle and cartwall.json.
 
 Only wiring lives here. Every Qt event handler belongs to the widgets in
-player.widgets.cartwall — QMainWindow comes first in MainWindow's bases, so anything Qt
+player.widgets.cartwall and cart_pad — QMainWindow comes first in MainWindow's bases, so anything Qt
 delivers by virtual dispatch would never reach a mixin method.
 """
 import logging
@@ -15,15 +15,22 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QDockWidget
 
 from planner import i18n
+from planner.dances import Dance
 from planner.music.paths import resolve_file
 from planner.playing import cartwall as pc
 from planner.playing import play_log
+from planner.settings_defaults import setting
 from player.audio.cart_voices import CartVoices
 from player.audio.mix import cart_duck_level, cart_pad_duck_level
 from player.widgets.cartwall import CartwallWidget
 from player.window.main_audio import pendingWork
 from player.window.main_pause import live_target
-from shared.audio.audio_probes import SilenceWorker, detect_edge_silence, find_ffmpeg
+from shared.audio.audio_probes import (
+    LoudnessWorker,
+    SilenceWorker,
+    detect_edge_silence,
+    find_ffmpeg,
+)
 from shared.stores import CARTWALL, load_cartwall_file, save_cartwall_file, save_settings
 
 if TYPE_CHECKING:
@@ -51,8 +58,8 @@ def paso_comes_next(between) -> bool:
     nxt = live_target(between.pending) if between is not None else None
     if nxt is None:
         return False
-    meta = nxt[0]._row_meta.at(nxt[1])
-    return meta is not None and meta.dance == "PD"
+    meta = nxt[0].row_meta.at(nxt[1])
+    return meta is not None and meta.dance == Dance.PD
 
 
 class CartwallMixin(MainWindowHost):
@@ -60,56 +67,58 @@ class CartwallMixin(MainWindowHost):
 
     def _build_cartwall(self):
         """Create the wall, its dock and its audio pool, and load the saved wall."""
-        self._cartwall = CartwallWidget()
-        self._cartwall.keysRequested.connect(
-            lambda: self.open_desk_keys_window(over=self._cartwall, tab=1))
-        self._cartwall.settingsRequested.connect(
-            lambda: self._open_settings(open_cartwall=True))
-        self._cartwall.padClicked.connect(self._on_pad_clicked)
-        self._cartwall.changed.connect(self._save_cartwall)
-        self._cartwall.stopAll.connect(self._on_cart_stop_all)
-        self._cartwall.padRefreshed.connect(self._on_cart_pad_refreshed)
-        self._cartwall.previewVolume.connect(self._on_cart_preview_volume)
-        self._cartwall.previewFire.connect(self._on_cart_preview_fire)
-        self._cartwall.fadeChanged.connect(self._on_cart_wall_fade)
-        self._cartwall.set_level(self._mix.cart)
-        self._cartwall.levelChanged.connect(self._set_cart_volume)
-        self._cartwall.muteChanged.connect(self._set_cart_muted)
-        self._cartwall.set_vol_buttons_shown(
-            self._settings.get("vol_buttons", True) is not False)
+        self.cartwall = CartwallWidget()
+        self.cartwall.keysRequested.connect(
+            lambda: self.open_desk_keys_window(over=self.cartwall, tab=1))
+        self.cartwall.settingsRequested.connect(
+            lambda: self._open_settings(open_tab="cartwall"))
+        self.cartwall.padClicked.connect(self._on_pad_clicked)
+        self.cartwall.changed.connect(self._save_cartwall)
+        self.cartwall.stopAll.connect(self._on_cart_stop_all)
+        self.cartwall.padRefreshed.connect(self._on_cart_pad_refreshed)
+        self.cartwall.previewVolume.connect(self._on_cart_preview_volume)
+        self.cartwall.previewFire.connect(self._on_cart_preview_fire)
+        self.cartwall.fadeChanged.connect(self._on_cart_wall_fade)
+        self.cartwall.set_level(self._mix.cart)
+        self.cartwall.levelChanged.connect(self._set_cart_volume)
+        self.cartwall.muteChanged.connect(self._set_cart_muted)
+        self.cartwall.set_vol_buttons_shown(
+            setting(self._settings, "vol_buttons") is not False)
 
         # A dock rather than a tab: the wall has to sit BESIDE the playlists —
         # you fire a Tusch while looking at the running heat, not instead of it.
         # Dockable to any edge, floatable onto a second screen, and the splitter
         # between it and the decks resizes it.
-        self._cart_dock = QDockWidget("🎛  Cartwall", self)
-        self._cart_dock.setObjectName(CART_DOCK)
-        self._cart_dock.setWidget(self._cartwall)
-        self._cart_dock.setAllowedAreas(Qt.DockWidgetArea.AllDockWidgetAreas)
-        self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self._cart_dock)
+        self.cart_dock = QDockWidget("🎛  Cartwall", self)
+        self.cart_dock.setObjectName(CART_DOCK)
+        self.cart_dock.setWidget(self.cartwall)
+        self.cart_dock.setAllowedAreas(Qt.DockWidgetArea.AllDockWidgetAreas)
+        self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self.cart_dock)
         self._wire_cart_dock()
-        self._cart_dock.setVisible(self._cartwall_shown)
+        self.cart_dock.setVisible(self.cartwall_shown)
 
-        if self._player is not None:
-            self._cart_voices = CartVoices(self)
-            self._cart_voices.padStopped.connect(self._on_cart_pad_stopped)
-            self._cart_voices.padEnded.connect(self._on_cart_pad_ended)
-            self._cart_voices.padPlayed.connect(self._on_cart_pad_played)
-            self._cart_voices.padFading.connect(self._cartwall.set_fading)
-            self._cart_voices.padHeld.connect(self._cartwall.set_held)
-            self._cart_voices.padTick.connect(self._on_cart_tick)
-            self._cart_voices.activeChanged.connect(self._on_cart_active)
-            self._cart_voices.activeChanged.connect(self._audio_device.on_activity)
-            self._cart_voices.duckChanged.connect(self._on_cart_duck_changed)
-            self._cart_voices.wantsDevice.connect(self._audio_device.ensure)
-            self._cart_voices.wantsSilences.connect(
+        if self.player is not None:
+            self.cart_voices = CartVoices(self)
+            self.cart_voices.padStopped.connect(self._on_cart_pad_stopped)
+            self.cart_voices.padEnded.connect(self._on_cart_pad_ended)
+            self.cart_voices.padPlayed.connect(self._on_cart_pad_played)
+            self.cart_voices.padFading.connect(self.cartwall.set_fading)
+            self.cart_voices.padHeld.connect(self.cartwall.set_held)
+            self.cart_voices.bedsBack.connect(self._on_beds_back)
+            self.cart_voices.padTick.connect(self._on_cart_tick)
+            self.cart_voices.activeChanged.connect(self._on_cart_active)
+            self.cart_voices.activeChanged.connect(self.audio_device.on_activity)
+            self.cart_voices.duckChanged.connect(self._on_cart_duck_changed)
+            self.cart_voices.wantsDevice.connect(self.audio_device.ensure)
+            self.cart_voices.wantsSilences.connect(
                 lambda path: self._arm_pad_silences(Path(path)))
-            self._cart_voices.wantsEdges.connect(
+            self.cart_voices.wantsEdges.connect(
                 lambda path: self._arm_pad_edges(Path(path)))
-            self._audio_device.sync()   # 🔊 the wall's own output, if one is chosen
-            self._cartwall.padsMoved.connect(self._cart_voices.rekey)
-            self._cartwall.padCleared.connect(self._cart_voices.stop)
-            self._cartwall.padSeekRequested.connect(self._cart_voices.seek)
+            self.cart_voices.wantsLoudness.connect(self._arm_pad_loudness)
+            self.audio_device.sync()   # 🔊 the wall's own output, if one is chosen
+            self.cartwall.padsMoved.connect(self.cart_voices.rekey)
+            self.cartwall.padCleared.connect(self.cart_voices.stop)
+            self.cartwall.padSeekRequested.connect(self.cart_voices.seek)
             self._apply_volume()      # push the desk level into the fresh pool
             self.apply_cart_settings()
         self._load_cartwall()
@@ -117,13 +126,13 @@ class CartwallMixin(MainWindowHost):
     # ── the dock and the toolbar toggle ──────────────────────────────────────
     def _wire_cart_dock(self):
         """Everything the dock and the wall have to tell each other."""
-        self._cart_dock.visibilityChanged.connect(self._on_cart_dock_visibility)
-        self._cart_dock.dockLocationChanged.connect(self._on_cart_dock_moved)
+        self.cart_dock.visibilityChanged.connect(self._on_cart_dock_visibility)
+        self.cart_dock.dockLocationChanged.connect(self._on_cart_dock_moved)
         # Dragged out or put back — by the title bar or by 📌, both arrive here,
         # so the button is never left standing on a wall that is already docked.
-        self._cart_dock.topLevelChanged.connect(self._cartwall.set_floating)
-        self._cartwall.dockRequested.connect(self._on_cart_dock_back)
-        self._cartwall.set_floating(self._cart_dock.isFloating())
+        self.cart_dock.topLevelChanged.connect(self.cartwall.set_floating)
+        self.cartwall.dockRequested.connect(self._on_cart_dock_back)
+        self.cartwall.set_floating(self.cart_dock.isFloating())
 
     def _on_cart_dock_back(self):
         """📌 on the wall: snap the floating wall back into the main window.
@@ -131,21 +140,21 @@ class CartwallMixin(MainWindowHost):
         Qt puts it back at the edge it last sat at. The window is raised with
         it — the wall may have been floating on a second screen, and the main
         window behind everything else there."""
-        if not self._cart_dock.isFloating():
+        if not self.cart_dock.isFloating():
             return
-        self._cart_dock.setFloating(False)
+        self.cart_dock.setFloating(False)
         self.raise_()
         self.statusBar().showMessage("📌 Cartwall docked")
         log.info("📌 Cartwall snapped back\n"
-                 "area: %s", self.dockWidgetArea(self._cart_dock).name)
+                 "area: %s", self.dockWidgetArea(self.cart_dock).name)
 
     def _on_cartwall_toggled(self, on: bool):
-        self._cartwall_shown = bool(on)
-        self._settings["cartwall_pane"] = self._cartwall_shown
+        self.cartwall_shown = bool(on)
+        self._settings["cartwall_pane"] = self.cartwall_shown
         save_settings(self._settings)
-        self._cart_dock.setVisible(self._cartwall_shown)
+        self.cart_dock.setVisible(self.cartwall_shown)
         if on:
-            self._cartwall.refresh_missing()
+            self.cartwall.refresh_missing()
         self.statusBar().showMessage(
             "🎛 Cartwall shown" if on else "🎛 Cartwall hidden")
 
@@ -154,9 +163,9 @@ class CartwallMixin(MainWindowHost):
         the truth. Ignored while the window is not up yet or is minimised — Qt
         calls every dock invisible then, and neither is the user closing one."""
         if (not self.isVisible() or self.isMinimized()
-                or visible == self._cart_btn.isChecked()):
+                or visible == self.cart_btn.isChecked()):
             return
-        self._cart_btn.setChecked(visible)      # runs _on_cartwall_toggled
+        self.cart_btn.setChecked(visible)      # runs _on_cartwall_toggled
 
     def _on_cart_dock_moved(self, area):
         """A side edge gives the wall height and no width, a top or bottom edge
@@ -166,73 +175,87 @@ class CartwallMixin(MainWindowHost):
                         Qt.DockWidgetArea.RightDockWidgetArea)
         # Not an edit: the startup dock restore lands here too, and a file this
         # build could not read must survive it.
-        self._cart_turning = True
+        self.cart_turning = True
         try:
-            self._cartwall.set_portrait(side)
+            self.cartwall.set_portrait(side)
         finally:
-            self._cart_turning = False
+            self.cart_turning = False
         log.info("🎛 Cartwall re-docked\n"
                  "area: %s\n"
-                 "grid: %d × %d", area.name, *self._cartwall.grid())
+                 "grid: %d × %d", area.name, *self.cartwall.grid())
 
     # ── firing ───────────────────────────────────────────────────────────────
     def _on_pad_clicked(self, key):
         """Tap = fire, tap the same pad again = fade it out."""
-        pad = self._cartwall.pad_at(key)
+        pad = self.cartwall.pad_at(key)
         if pad is None:
             return
-        if self._cart_voices is None:
+        if self.cart_voices is None:
             self.statusBar().showMessage(
                 "🔇 No audio backend — the cartwall cannot play here.")
             return
-        run = self._cartwall.queue_run()
-        if self._cart_voices.is_playing(key):
+        run = self.cartwall.queue_run()
+        if self.cart_voices.is_playing(key):
             if run is not None and run[0] == key:
-                self._cartwall.end_queue_run()   # stopping the run's pad stops the run
-            self._cart_voices.stop(key)
+                self.cartwall.end_queue_run()   # stopping the run's pad stops the run
+            self.cart_voices.stop(key)
             return
         if pad.queue:
             # ▶ A queued pad starts the queue from itself; a run already going
-            # is replaced, so the pad it was playing ends without handing on.
+            # is replaced, and its pad fades out: a queue plays one at a time.
+            self._fade_queued_pads_but(key)
             self._cart_run_from(key, pad)
             return
         if pad.stops_others:
-            self._cartwall.end_queue_run()       # it takes the floor from the run too
+            self.cartwall.end_queue_run()       # it takes the floor from the run too
         # Checked on the tap, not on a timer: a stick that came up as a different
         # drive letter must say so instead of firing silence.
         found = resolve_file(pad.path, self._settings)
         if found is None:
-            self._cartwall.refresh_missing()
+            self.cartwall.refresh_missing()
             self.statusBar().showMessage(i18n.t("⚠️ Sample not found: %s") % pad.path)
             log.warning("🎛 Pad file is gone\n"
                         "path: %s", pad.path)
             return
         # The copy found fires; the pad keeps its own path for when the stick
         # comes back under its old letter.
-        fired = self._cart_voices.fire(key, replace(pad, path=str(found)))
+        fired = self.cart_voices.fire(key, replace(pad, path=str(found)))
         if fired:
-            self._cartwall.set_playing(key, True)
+            self.cartwall.set_playing(key, True)
         elif fired is False:   # None: a double-click's second half
             self.statusBar().showMessage(
                 "🎛 No free pad voice — every voice holds a looping pad.")
+
+    def _fade_queued_pads_but(self, key):
+        """Every other ▶ queued pad still sounding fades out. Marcel: "Since it
+        is a queue it should only play one. So the other must fade out"."""
+        voices = self.cart_voices
+        if voices is None:
+            return
+        for other in voices.playing_keys():
+            pad = self.cartwall.pad_at(other)
+            if other != key and pad is not None and pad.queue and voices.is_playing(other):
+                voices.stop(other)
 
     def _cart_run_from(self, key, pad, *, tapped=True):
         """▶ Play the queue on from this pad: the first one, counting from it,
         whose file is there. Its own 🔁 is not heard — a looping pad would
         hold the queue up for good — and every other flag is."""
-        voices = self._cart_voices
+        voices = self.cart_voices
         if voices is None:
             return
-        for _ in range(len(pc.queued(self._cartwall.pages()))):
+        for _ in range(len(pc.queued(self.cartwall.pages()))):
             found = resolve_file(pad.path, self._settings)
             if found is not None:
                 fired = voices.fire(
                     key, replace(pad, path=str(found), loop=False), tapped=tapped)
                 if fired:
-                    self._cartwall.set_playing(key, True)
-                    self._cartwall.set_queue_run(key, pad.queue)
+                    self.cartwall.set_playing(key, True)
+                    self.cartwall.set_queue_run(key, pad.queue)
+                    if not tapped and pad.background:
+                        self.cartwall.reveal(key)   # 🎶 started by itself: show where
                 elif fired is False:
-                    self._cartwall.end_queue_run()
+                    self.cartwall.end_queue_run()
                     self.statusBar().showMessage(
                         "🎛 No free pad voice — every voice holds a looping pad.")
                 return
@@ -240,13 +263,13 @@ class CartwallMixin(MainWindowHost):
                 i18n.t("⚠️ Sample not found, skipped: %s") % pad.path)
             log.warning("🎛 Queued pad file is gone\n"
                         "path: %s", pad.path)
-            hit = pc.queue_next(self._cartwall.pages(), pad.queue)
+            hit = pc.queue_next(self.cartwall.pages(), pad.queue)
             if hit is None:
                 break
             page, (row, col), pad = hit
             key = (page, row, col)
-        self._cartwall.end_queue_run()
-        self._cartwall.refresh_missing()
+        self.cartwall.end_queue_run()
+        self.cartwall.refresh_missing()
         self.statusBar().showMessage(
             i18n.t("⚠️ Queue stopped: none of its samples were found"))
 
@@ -254,24 +277,35 @@ class CartwallMixin(MainWindowHost):
         """⏸ A pause between two titles: the ▶ queue plays from its first 🎶
         background pad, unless a run is going already. Only a background pad
         steps back by itself when the next title starts."""
-        if self._cart_voices is None or self._cartwall.queue_run() is not None:
+        if self.cart_voices is None or self.cartwall.queue_run() is not None:
             return
+        if self._wishlist_on_air():
+            return   # ⭐ requests are songs on their own, not a heat with pauses
         if self._endless_pad_playing():
             return   # 🔁 an endless pad started by hand is the pause music
         if self._background_pad_playing():
             return   # 🎶 a bed outside the queue is the pause music: the queue waits
-        for page, (row, col), pad in pc.queued(self._cartwall.pages()):
+        for page, (row, col), pad in pc.queued(self.cartwall.pages()):
             if pad.background:
                 self._cart_run_from((page, row, col), pad, tapped=False)
                 return
         self._start_pause_pad()
 
+    def _wishlist_on_air(self) -> bool:
+        """⭐ Whether the evening runs on a wishlist. Marcel: the 🎶 pause music
+        belongs to the playlists and the 🎉 party list, never to a wishlist."""
+        deckset = getattr(self, "_deckset", None)   # a bare wall has no decks
+        if deckset is None:
+            return False
+        deck = self._engine_list()
+        return any(deck is wish for wish in deckset.wishlists)
+
     def _endless_pad_playing(self):
         """🔁 Whether a pad outside the ▶ queue that repeats forever is sounding:
         started by hand, it runs until it is stopped, and neither the queue nor
         a 🎶 pad takes its place."""
-        wall = self._cartwall
-        voices = self._cart_voices
+        wall = self.cartwall
+        voices = self.cart_voices
         return voices is not None and any(
             (pad := wall.pad_at(key)) is not None
             and pad.loop and not pad.queue and not pad.background
@@ -280,8 +314,8 @@ class CartwallMixin(MainWindowHost):
     def _background_pad_playing(self):
         """🎶 Whether a background pad is sounding, held under the last title or
         not: it is the pause music already."""
-        wall = self._cartwall
-        voices = self._cart_voices
+        wall = self.cartwall
+        voices = self.cart_voices
         return voices is not None and any(
             (pad := wall.pad_at(key)) is not None and pad.background
             for key in voices.playing_keys())
@@ -291,8 +325,8 @@ class CartwallMixin(MainWindowHost):
         With none selected nothing plays: the first pad on the wall is not a
         choice. A bed that is going, or held under the last title and about to
         carry on, is the pause music already."""
-        wall = self._cartwall
-        voices = self._cart_voices
+        wall = self.cartwall
+        voices = self.cart_voices
         if voices is None:
             return
         if self._background_pad_playing():
@@ -307,19 +341,26 @@ class CartwallMixin(MainWindowHost):
             key = (page, *cell)
             if voices.fire(key, replace(pad, path=str(found)), tapped=False):
                 wall.set_playing(key, True)
+                wall.reveal(key)   # 🎶 started by itself: show where
             else:
                 self.statusBar().showMessage(
                     "🎛 No free pad voice — every voice holds a looping pad.")
             return
 
+    def _on_beds_back(self, keys):
+        """🎶 Beds come back by themselves after a title: show where, like a
+        bed that starts by itself. With one on the page shown, it stays."""
+        if not any(key[0] == self.cartwall.current_page() for key in keys):
+            self.cartwall.reveal(keys[0])
+
     def _on_cart_pad_ended(self, key):
         """A pad ran out on its own. If it was the run's, the next one plays."""
-        run = self._cartwall.queue_run()
+        run = self.cartwall.queue_run()
         if run is None or run[0] != key:
             return
-        hit = pc.queue_next(self._cartwall.pages(), run[1])
+        hit = pc.queue_next(self.cartwall.pages(), run[1])
         if hit is None:
-            self._cartwall.end_queue_run()
+            self.cartwall.end_queue_run()
             return
         page, (row, col), pad = hit
         self._cart_run_from((page, row, col), pad, tapped=False)
@@ -328,8 +369,8 @@ class CartwallMixin(MainWindowHost):
         """📜 A pad that was heard for as long as a song must be goes into the
         play log under "Cartwall", like a title — a Tusch stays out, a birthday
         track goes in. Pre-listening in planning mode is not a play."""
-        if (self._library.cache is None or not self._is_playing_mode()
-                or heard * 1000 < self._PLAYED_AFTER_MS):
+        if (self.library.cache is None or not self._is_playing_mode()
+                or heard * 1000 < self.PLAYED_AFTER_MS):
             return
         try:
             play_log.record(
@@ -342,10 +383,10 @@ class CartwallMixin(MainWindowHost):
                         "error: %s", pad.path, exc)
 
     def _on_cart_pad_stopped(self, key):
-        self._cartwall.set_playing(key, False)
+        self.cartwall.set_playing(key, False)
         # 🔁 The endless pad that held the pause is down: the queue is next, if
         # the pause is still running.
-        pad = self._cartwall.pad_at(key)
+        pad = self.cartwall.pad_at(key)
         between = getattr(self, "_between", None)
         if (pad is not None and pad.loop and not pad.queue and not pad.background
                 and between is not None and between.pending is not None):
@@ -356,10 +397,10 @@ class CartwallMixin(MainWindowHost):
         file, from the main player's probe: the library cache has it, or an
         ffmpeg pass in the background does (the pad plays meanwhile). A pad
         asks once per file; a failed probe leaves it without."""
-        voices = self._cart_voices
+        voices = self.cart_voices
         if voices is None:
             return
-        cache = self._library.cache
+        cache = self.library.cache
         stored = cache.get_silences(path) if cache else None
         if stored is not None:
             voices.set_silences(path, stored)
@@ -380,7 +421,7 @@ class CartwallMixin(MainWindowHost):
         """🔇 Probe the lead-in and the tail of every pad that skips them,
         under the path it would fire from: at the wall's load and a pad's
         save, so the evening's first tap already starts at the music."""
-        voices = self._cart_voices
+        voices = self.cart_voices
         if voices is None:
             return
         for pad in pads:
@@ -390,11 +431,20 @@ class CartwallMixin(MainWindowHost):
             if found is not None:
                 voices.ask_edges(str(found))
 
+    def _ask_pad_loudness(self, pads) -> None:
+        """📊 The equalizing gain of every 🎶 pad, asked at the wall's load
+        and a pad's save, so the first break already hears the bed levelled."""
+        if self.cart_voices is None:
+            return
+        for pad in pads:
+            if pad.background:
+                self.cart_voices.ask_loudness(str(pad.path))
+
     def _arm_pad_edges(self, path: Path) -> None:
         """The short probes of a pad's first and last seconds, in the
         background. Not the library cache: that holds the title probe's long
         stretches only. A failed probe leaves the pad playing its whole file."""
-        voices = self._cart_voices
+        voices = self.cart_voices
         ffmpeg = find_ffmpeg()
         if voices is None or not ffmpeg:
             return
@@ -409,44 +459,92 @@ class CartwallMixin(MainWindowHost):
         probes[slot] = w
         w.start()
 
+    def _arm_pad_loudness(self, key: str) -> None:
+        """📊 A 🎶 pad's equalizing gain, the deck's own (_loudness_gain):
+        from the library cache, or from a measurement in the background that
+        is stored there and applied when it lands (the bed plays at its file
+        level meanwhile). With 📊 Equalize volume off the bed keeps its level.
+        Asked at every bed's fire, so 📊 and its target are read as they are
+        now; a file is measured once at a time, and never again after ffmpeg
+        failed on it."""
+        voices = self.cart_voices
+        if voices is None:
+            return
+        path = Path(key)
+        if not self._pv("loudness"):
+            voices.set_gain(key, 1.0)
+            return
+        cache = self.library.cache
+        if cache is not None and cache.get_lufs(path) is not None:
+            voices.set_gain(key, self._loudness_gain(path))
+            return
+        ffmpeg = find_ffmpeg()
+        slot = "lufs:" + key
+        probes = pendingWork(self).pad_probes
+        if (not ffmpeg or cache is None or slot in probes
+                or key in self.lufs_failed):
+            return
+        log.info("📊 Pad loudness measurement started (background)\n"
+                 "file: %s", path.name)
+        w = LoudnessWorker(resolve_file(path, self._settings) or path, ffmpeg,
+                           key=key, parent=self)
+        w.done.connect(self._on_pad_lufs)
+        w.error.connect(lambda failed, _msg: self.lufs_failed.add(failed))
+        w.finished.connect(lambda slot=slot: probes.pop(slot, None))
+        probes[slot] = w
+        w.start()
+
+    def _on_pad_lufs(self, key: str, lufs: float, tp: float | None) -> None:
+        path = Path(key)
+        cache = self.library.cache
+        if cache is not None:
+            cache.put_lufs(path, lufs, tp)
+            cache.save()
+        log.info("📊 Pad loudness measured\n"
+                 "file: %s\n"
+                 "lufs: %.1f", path.name, lufs)
+        if self.cart_voices is not None:
+            self.cart_voices.set_gain(key, self._loudness_gain(path))
+
     def _on_cart_stop_all(self):
-        self._cartwall.end_queue_run()
-        if self._cart_voices is not None:
-            self._cart_voices.stop_all()
+        self.cartwall.end_queue_run()
+        if self.cart_voices is not None:
+            self.cart_voices.stop_all()
 
     def _on_cart_pad_refreshed(self, key, pad):
         """Volume / loop changed in the pad dialog — apply it to a live voice at
         once, so dragging the slider on a running bed is audible."""
-        if self._cart_voices is not None:
-            self._cart_voices.refresh_pad(key, pad)
+        if self.cart_voices is not None:
+            self.cart_voices.refresh_pad(key, pad)
         self._ask_pad_edges([pad])   # 🔇 just ticked: probed before its first tap
+        self._ask_pad_loudness([pad])
 
     def _on_cart_preview_volume(self, key, level: float):
         """The pad dialog's volume slider, applied to the running voice as it
         moves — you cannot pick a level for a bed without hearing it under the
         music. Nothing is stored: Cancel leaves the pad's trim alone."""
-        if self._cart_voices is not None:
-            self._cart_voices.preview_volume(key, level)
+        if self.cart_voices is not None:
+            self.cart_voices.preview_volume(key, level)
 
     def _on_cart_preview_fire(self, key, on: bool):
         """▶ in the pad dialog. It goes through the normal fire path, so a pad
         that is already running is left alone and the duck behaves as usual."""
-        if self._cart_voices is None:
+        if self.cart_voices is None:
             self.statusBar().showMessage(
                 "🔇 No audio backend — the cartwall cannot play here.")
             return
         if on:
-            pad = self._cartwall.pad_at(key)
+            pad = self.cartwall.pad_at(key)
             found = resolve_file(pad.path, self._settings) if pad is not None else None
             if (pad is not None and found is not None
-                    and self._cart_voices.fire(key, replace(pad, path=str(found)))):
-                self._cartwall.set_playing(key, True)
-        elif self._cart_voices.is_playing(key):
-            self._cart_voices.stop(key)
+                    and self.cart_voices.fire(key, replace(pad, path=str(found)))):
+                self.cartwall.set_playing(key, True)
+        elif self.cart_voices.is_playing(key):
+            self.cart_voices.stop(key)
 
     def _on_cart_wall_fade(self, ms: int):
-        if self._cart_voices is not None:
-            self._cart_voices.set_wall_fade(ms)
+        if self.cart_voices is not None:
+            self.cart_voices.set_wall_fade(ms)
 
     def apply_cart_settings(self):
         """⚙ Settings ▸ 🎛 Cartwall, as far as the wall's audio follows it:
@@ -456,7 +554,7 @@ class CartwallMixin(MainWindowHost):
         if "cartwall" in self._mix.duck_reasons:
             self._set_duck_reason("cartwall", True)   # a pad ducking now moves to it
         pauses = pc.background_pauses(self._settings)
-        voices = getattr(self, "_cart_voices", None)
+        voices = getattr(self, "cart_voices", None)
         if voices is not None:
             voices.set_pad_duck_level(cart_pad_duck_level(self._settings))
             voices.set_loop_mode(pc.loop_mode(self._settings))
@@ -466,7 +564,7 @@ class CartwallMixin(MainWindowHost):
             voices.set_background_fade_out(pc.background_fade_out_ms(self._settings))
             voices.set_background_fire_fade(pc.background_fire_fade_ms(self._settings))
             voices.set_background_hold(pc.background_hold_ms(self._settings))
-        wall = getattr(self, "_cartwall", None)
+        wall = getattr(self, "cartwall", None)
         if wall is not None:
             wall.set_background_pauses(pauses)   # the pad dialog's 🎶 wording
             wall.set_background_volume(pc.background_volume(self._settings))
@@ -477,13 +575,13 @@ class CartwallMixin(MainWindowHost):
         """A pad is red only when 🧭's search finds its file nowhere either.
         The settings are read on every check, so a changed search folder
         counts from the next refresh on."""
-        self._cartwall.set_file_check(
+        self.cartwall.set_file_check(
             lambda p: resolve_file(p, self._settings) is not None)
 
     def cart_wall_settings(self) -> dict:
         """The wall's fade-out and colour, for ⚙ Settings ▸ 🎛 Cartwall:
         they are kept in cartwall.json, not with the settings."""
-        wall = getattr(self, "_cartwall", None)
+        wall = getattr(self, "cartwall", None)
         if wall is None:
             return {}
         return {"cart_fade_ms": wall.fade_ms(),
@@ -491,7 +589,7 @@ class CartwallMixin(MainWindowHost):
 
     def apply_cart_wall(self, vals: dict):
         """…and back onto the wall, which saves them in its file."""
-        wall = getattr(self, "_cartwall", None)
+        wall = getattr(self, "cartwall", None)
         if wall is None:
             return
         if "cart_fade_ms" in vals:
@@ -500,15 +598,16 @@ class CartwallMixin(MainWindowHost):
             wall.set_default_colour(vals["cart_wall_colour"])
 
     def _on_cart_active(self, count: int):
-        self._cartwall.set_active(count)
+        self.cartwall.set_active(count)
         self._sync_pause_music()
+        self._refresh_wake_lock()
 
     def _sync_pause_music(self):
         """🎶 The big player's volume and tempo grey out while the pause
         music plays: a background or endless pad with the deck stopped. It
         follows neither (Mix.cartwall), so they would move nothing."""
         card = getattr(self, "_big_player", None)
-        player = getattr(self, "_player", None)
+        player = getattr(self, "player", None)
         if card is None or player is None:
             return
         stopped = player.playbackState() == QMediaPlayer.PlaybackState.StoppedState
@@ -529,7 +628,7 @@ class CartwallMixin(MainWindowHost):
         the bed stays down unless ⚙ Settings ▸ 🎛 Cartwall lets it back.
         So does a title waiting for the bed to fade out (bed_wait): it is
         on its way down for that title."""
-        voices = getattr(self, "_cart_voices", None)
+        voices = getattr(self, "cart_voices", None)
         if voices is None:
             return
         # 🐂 …and so is the auto-advance pause running into a Paso Doble with
@@ -539,35 +638,49 @@ class CartwallMixin(MainWindowHost):
         playback = getattr(self, "_playback", None)
         settings = getattr(self, "_settings", {})
         before_pd = (paso_comes_next(getattr(self, "_between", None))
-                     or (getattr(self, "_cued", False) and playback is not None
-                         and playback.dance == "PD"))
-        pd_wait = ((getattr(self, "_pd_hold", None) is not None
-                    and pc.background_quiet_in_pd_wait(settings))
-                   or (before_pd and pc.background_quiet_before_pd(settings)))
+                     or (getattr(self, "cued", False) and playback is not None
+                         and playback.dance == Dance.PD))
+        in_pd_wait = (getattr(self, "pd_hold", None) is not None
+                      and pc.background_quiet_in_pd_wait(settings))
+        quiet_before_pd = before_pd and pc.background_quiet_before_pd(settings)
+        pd_wait = in_pd_wait or quiet_before_pd
         bed_wait = playback is not None and playback.bed_wait is not None
+        # ⏸ The paused title was taken out of its list: still the pause.
+        paused_unload = playback is not None and playback.paused_unload
         playing = QMediaPlayer.PlaybackState.PlayingState
         paused = QMediaPlayer.PlaybackState.PausedState
-        player = getattr(self, "_player", None)
+        player = getattr(self, "player", None)
         # ⏯ A pause is a full stop of all music: the bed stays down in it, as
         # it does under the title. (A stop or a fade-out into the pause is
         # the other thing: that one lets it up.)
         states = [state] + ([player.playbackState()] if player is not None else [])
         # Only paused, nothing playing: a bed the operator taps still sounds.
+        if paused_unload and playing not in states:
+            states.append(paused)
         only_paused = (paused in states and playing not in states
                        and not (pd_wait or bed_wait))
+        # 🪵 Which rule keeps the bed down, for the log (Marcel 2026-12-04:
+        # it sometimes stays silent while its pad runs on).
+        reasons = [why for why, on in (
+            ("Paso Doble wait", in_pd_wait),
+            ("Paso Doble next", quiet_before_pd),
+            ("bed fading out for a title", bed_wait),
+            ("paused title taken out of its list", paused_unload),
+            ("music playing", playing in states),
+            ("music paused", paused in states and playing not in states)) if on]
         voices.set_music_playing(
             pd_wait or bed_wait or any(s in (playing, paused) for s in states),
-            paused=only_paused)
+            paused=only_paused, reason=", ".join(reasons) or "music stopped")
         self._sync_pause_music()
 
     def _on_cart_tick(self, rows):
         for key, ms_left, frac in rows:
-            self._cartwall.set_remaining(key, ms_left, frac)
+            self.cartwall.set_remaining(key, ms_left, frac)
 
     def _cartwall_shutdown(self):
         """Release every sample file before the widgets go — a looping bed can
         hold a handle open for an hour, and WMF keeps it until told otherwise."""
-        voices = getattr(self, "_cart_voices", None)
+        voices = getattr(self, "cart_voices", None)
         if voices is not None:
             voices.shutdown()
 
@@ -578,33 +691,34 @@ class CartwallMixin(MainWindowHost):
         # None is both "no file yet" and "a file that could not be read" — only
         # the first is a clean slate.
         unreadable = raw is None and CARTWALL.exists()
-        self._cart_file_foreign = not doc.ok or unreadable
-        if self._cart_file_foreign:
+        self.cart_file_foreign = not doc.ok or unreadable
+        if self.cart_file_foreign:
             log.warning("🎛 cartwall.json is not a wall this build understands\n"
                         "action: starting empty, and NOT overwriting the file")
         self._file_check_for_wall()
-        self._cartwall.set_wall(doc.grid, doc.pages, doc.page, doc.colour,
+        self.cartwall.set_wall(doc.grid, doc.pages, doc.page, doc.colour,
                                 doc.fade_ms, doc.slot_keys)
         log.info("🎛 Cartwall loaded\n"
                  "grid: %d × %d\n"
                  "pages: %d\n"
                  "pads: %d", doc.grid[0], doc.grid[1], len(doc.pages),
                  pc.pad_count(doc.pages))
-        self._ask_pad_edges(
-            [pad for page in doc.pages for pad in page.pads.values()])
+        pads = [pad for page in doc.pages for pad in page.pads.values()]
+        self._ask_pad_edges(pads)
+        self._ask_pad_loudness(pads)
 
     def _save_cartwall(self, *, edit: bool = True):
         """Write the wall — except over a file this build could not read, which
         stays untouched until the user chooses to start over by editing the
         wall. Neither 📌 (`edit=False`) nor the wall turning to fit its dock
         edge is that choice."""
-        if getattr(self, "_cart_file_foreign", False):
-            if not edit or getattr(self, "_cart_turning", False):
+        if getattr(self, "cart_file_foreign", False):
+            if not edit or getattr(self, "cart_turning", False):
                 return
-            self._cart_file_foreign = False
-        save_cartwall_file(pc.dump_doc(self._cartwall.grid(),
-                                       self._cartwall.pages(),
-                                       self._cartwall.current_page(),
-                                       self._cartwall.default_colour(),
-                                       self._cartwall.fade_ms(),
-                                       self._cartwall.slot_keys()))
+            self.cart_file_foreign = False
+        save_cartwall_file(pc.dump_doc(self.cartwall.grid(),
+                                       self.cartwall.pages(),
+                                       self.cartwall.current_page(),
+                                       self.cartwall.default_colour(),
+                                       self.cartwall.fade_ms(),
+                                       self.cartwall.slot_keys()))

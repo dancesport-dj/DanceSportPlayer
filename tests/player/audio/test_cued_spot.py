@@ -113,7 +113,7 @@ class CuedSpotTest(unittest.TestCase):
         desk = _Desk(answer=None)
         self.assertTrue(desk._resume_tap())
         self.assertEqual(desk.loads, [])
-        self.assertTrue(desk._cued)
+        self.assertTrue(desk.cued)
 
     def test_an_untouched_playhead_asks_nothing(self):
         desk = _Desk(spot=None)

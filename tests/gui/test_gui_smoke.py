@@ -33,16 +33,26 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_smoke_"))
 
 # Files holding MainWindow and its mixins — the assembly under test.
-_ASSEMBLY = (
+ASSEMBLY = (
     "dancesport_gui.py",
+    "player/window/main_advance.py",
     "gui/window/main_ai.py",
     "gui/window/main_allcache.py",
     "gui/window/main_analyze.py",
+    "gui/window/main_app_mode.py",
+    "gui/window/main_ask.py",
     "player/window/main_audio.py",
+    "gui/window/main_bundle.py",
+    "gui/window/main_build.py",
     "player/window/main_cartwall.py",
+    "player/window/main_celebration.py",
     "player/window/main_controller.py",
+    "gui/window/main_day_plan.py",
     "gui/window/main_deck_setup.py",
+    "gui/window/main_deck_box.py",
+    "gui/window/main_deck_tabs.py",
     "gui/window/main_decks.py",
+    "player/window/main_desktop.py",
     "gui/window/main_drives.py",
     "gui/window/main_dupes.py",
     "gui/window/main_embed.py",
@@ -53,34 +63,48 @@ _ASSEMBLY = (
     "gui/window/main_generate.py",
     "gui/window/main_global.py",
     "player/window/main_guest.py",
+    "player/window/main_heat_tempo.py",
     "gui/window/main_import.py",
+    "gui/window/main_keys.py",
+    "gui/window/main_kids_check.py",
     "gui/window/main_libpane.py",
     "player/window/main_load.py",
+    "gui/window/main_menus.py",
     "gui/window/main_music.py",
+    "gui/window/main_music_report.py",
+    "gui/window/main_notepad.py",
     "gui/window/main_paths.py",
     "player/window/main_pause.py",
     "player/window/main_pd.py",
     "gui/window/main_persist.py",
+    "player/window/main_play_tick.py",
     "player/window/main_play_values.py",
     "player/window/main_player.py",
     "player/window/main_presenter.py",
     "gui/window/main_print.py",
+    "player/window/main_quiet_volume.py",
     "player/window/main_remote.py",
     "player/window/main_resume.py",
     "gui/window/main_restore.py",
+    "player/window/main_sound_out.py",
     "gui/window/main_tags.py",
+    "player/window/main_title_end.py",
+    "player/window/main_title_limit.py",
+    "gui/window/main_toolbar.py",
     "gui/window/main_undo.py",
+    "gui/window/main_upkeep.py",
+    "gui/window/main_warmup.py",
     "gui/window/main_wish.py",
     "player/window/main_xfade.py",
 )
 
-_REPO = pathlib.Path(__file__).resolve().parents[2]
+REPO = pathlib.Path(__file__).resolve().parents[2]
 
 
 def _assembly_classes():
     """(file, ClassDef) for MainWindow and every *Mixin in the assembly."""
-    for name in _ASSEMBLY:
-        tree = ast.parse((_REPO / name).read_text(encoding="utf-8"))
+    for name in ASSEMBLY:
+        tree = ast.parse((REPO / name).read_text(encoding="utf-8"))
         for node in tree.body:
             if isinstance(node, ast.ClassDef) and (
                     node.name == "MainWindow" or node.name.endswith("Mixin")):
@@ -146,10 +170,10 @@ class MainWindowSmokeTest(unittest.TestCase):
         from PySide6.QtWidgets import QApplication
 
         # Keep QSettings out of the real registry / user config.
-        cls._settings_dir = tempfile.mkdtemp(prefix="dp_smoke_qs_")
+        cls.settings_dir = tempfile.mkdtemp(prefix="dp_smoke_qs_")
         QSettings.setDefaultFormat(QSettings.Format.IniFormat)
         QSettings.setPath(QSettings.Format.IniFormat,
-                          QSettings.Scope.UserScope, cls._settings_dir)
+                          QSettings.Scope.UserScope, cls.settings_dir)
 
         cls.app = QApplication.instance() or QApplication([])
 
@@ -160,12 +184,12 @@ class MainWindowSmokeTest(unittest.TestCase):
     def setUp(self):
         from tests.qt_test_support import reap_widget  # Qt stays out of module import
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()   # closeEvent blocks a plain close()
+        self.win.loading_dlg.accept()   # closeEvent blocks a plain close()
         self.addCleanup(reap_widget, self.win)
 
     def test_window_constructs_without_a_library(self):
-        self.assertIsNone(self.win._library.lib)
-        self.assertTrue(self.win._library.loader.started)
+        self.assertIsNone(self.win.library.lib)
+        self.assertTrue(self.win.library.loader.started)
         self.assertEqual(self.win.windowTitle(), "DanceSport Planner & Player")
 
     def test_the_guest_window_opens_before_any_library(self):
@@ -180,7 +204,7 @@ class MainWindowSmokeTest(unittest.TestCase):
         """Review 1.2: a bare QLabel took a stem holding markup as markup
         ("Song <b>Remix</b>"); under a classic theme it is plain text."""
         from PySide6.QtCore import Qt
-        self.assertEqual(self.win._now_playing.textFormat(), Qt.TextFormat.PlainText)
+        self.assertEqual(self.win.now_playing.textFormat(), Qt.TextFormat.PlainText)
 
     def test_every_mixin_contributed_its_methods(self):
         """Each mixin's public entry points really landed on the instance."""
@@ -200,7 +224,7 @@ class MainWindowSmokeTest(unittest.TestCase):
         for expected in (2, 4, 8, 0, 1):
             self.win._cycle_deck_view()
             self.assertEqual(self.win._deckset.deck_count, expected)
-        self.assertTrue(self.win._grid.deck_tabs.isVisible() or self.win.isHidden())
+        self.assertTrue(self.win.grid.deck_tabs.isVisible() or self.win.isHidden())
 
     def test_a_right_click_walks_the_deck_cycle_backwards(self):
         """Right click = one step back, so overshooting the view you wanted
@@ -218,13 +242,13 @@ class MainWindowSmokeTest(unittest.TestCase):
         for state, grid in ((0, False), (4, True), (4, False),
                             (3, False), (2, False), (1, False)):
             self.win._cycle_wish_view(back=True)
-            self.assertEqual((self.win._wish_state, self.win._wish_grid),
+            self.assertEqual((self.win.wish_state, self.win.wish_grid),
                              (state, grid))
 
     def test_no_playlist_view_hides_the_decks(self):
         self.win._deckset.deck_count = 0
         self.win._apply_deck_view()
-        self.assertFalse(self.win._grid.deck_tabs.isVisibleTo(self.win))
+        self.assertFalse(self.win.grid.deck_tabs.isVisibleTo(self.win))
 
     def test_a_filled_deck_is_brought_back_into_view(self):
         """A playlist generated behind the 'No playlist' view looks exactly like
@@ -233,7 +257,7 @@ class MainWindowSmokeTest(unittest.TestCase):
         self.win._apply_deck_view()
         self.win._reveal_deck(self.win._deckset.tableA)
         self.assertGreaterEqual(self.win._deckset.deck_count, 1)
-        self.assertTrue(self.win._grid.deck_tabs.isVisibleTo(self.win))
+        self.assertTrue(self.win.grid.deck_tabs.isVisibleTo(self.win))
         self.assertIs(self.win._deckset.table, self.win._deckset.tableA)
 
     def test_revealing_a_later_deck_widens_the_view_and_fronts_its_tab(self):
@@ -241,7 +265,7 @@ class MainWindowSmokeTest(unittest.TestCase):
         self.win._apply_deck_view()
         self.win._reveal_deck(self.win._deckset.tableF)
         self.assertEqual(self.win._deckset.deck_count, 8)
-        self.assertEqual(self.win._grid.deck_tabs.currentIndex(), 1)
+        self.assertEqual(self.win.grid.deck_tabs.currentIndex(), 1)
         self.assertTrue(self.win._box_shown(self.win._deckset.tableF))
 
     def test_revealing_unfolds_a_deck_folded_to_a_strip(self):
@@ -265,9 +289,9 @@ class MainWindowSmokeTest(unittest.TestCase):
         self.win._set_wish_state(1)
         wl = self.win._deckset.wishlists[2]
         self.win._focus_list("wish", 3)
-        self.assertGreaterEqual(self.win._wish_state, 3)
+        self.assertGreaterEqual(self.win.wish_state, 3)
         self.assertTrue(self.win.deck(wl).active)
-        self.assertTrue(self.win._grid.wish_box3.isVisibleTo(self.win))
+        self.assertTrue(self.win.grid.wish_box3.isVisibleTo(self.win))
 
     def test_focusing_the_one_wishlist_in_the_one_deck_view_shows_it(self):
         """A focus button pressed with the wishlists off must not light up a
@@ -276,8 +300,8 @@ class MainWindowSmokeTest(unittest.TestCase):
         self.win._apply_deck_view()
         self.win._set_wish_state(0)
         self.win._focus_list("wish", 1)
-        self.assertEqual(self.win._wish_state, 1)
-        self.assertTrue(self.win._grid.wish_box.isVisibleTo(self.win))
+        self.assertEqual(self.win.wish_state, 1)
+        self.assertTrue(self.win.grid.wish_box.isVisibleTo(self.win))
         self.assertTrue(self.win.deck(self.win._deckset.wishlists[0]).active)
 
     def test_a_focused_list_takes_the_keyboard(self):
@@ -301,7 +325,7 @@ class MainWindowSmokeTest(unittest.TestCase):
         self.win.show()
         self.win.activateWindow()
         self.assertTrue(QTest.qWaitForWindowActive(self.win))
-        t._warmup, t._player_list = True, False
+        t.warmup, t.player_list = True, False
         with mock.patch.object(t, "_swap_selected") as swap:
             t.setFocus()
             QTest.keyClick(t, Qt.Key.Key_S, Qt.KeyboardModifier.AltModifier)
@@ -327,7 +351,7 @@ class MainWindowSmokeTest(unittest.TestCase):
     @staticmethod
     def _waltz_on_disk():
         """A title whose file exists — a missing one is refused before it
-        reaches _on_play_click (see PlaylistTable._start_refused)."""
+        reaches on_play_click (see PlaylistTable._start_refused)."""
         path = pathlib.Path(tempfile.mkdtemp(prefix="dp_smoke_play_")) / "Waltz LW 29.mp3"
         path.write_bytes(b"")
         return path
@@ -342,8 +366,8 @@ class MainWindowSmokeTest(unittest.TestCase):
         a, b = self.win._deckset.tableA, self.win._deckset.tableB
         card = self._playing_desk(engine=a)
         path = self._waltz_on_disk()
-        with mock.patch.object(b, "_selected_song_row", return_value=(3, path)), \
-                mock.patch.object(b, "_on_play_click") as play_b:
+        with mock.patch.object(b, "selected_song_row", return_value=(3, path)), \
+                mock.patch.object(b, "on_play_click") as play_b:
             self.win._focus_list("deck", 2)
             QTest.keyClick(self.win.focusWidget(), Qt.Key.Key_Space)
         play_b.assert_called_once_with(3, path)
@@ -355,8 +379,8 @@ class MainWindowSmokeTest(unittest.TestCase):
         a = self.win._deckset.tableA
         card = self._playing_desk(engine=a)
         path = pathlib.Path("C:/m/Waltz LW 29.mp3")
-        with mock.patch.object(a, "_selected_song_row", return_value=(3, path)), \
-                mock.patch.object(a, "_on_play_click") as play_a:
+        with mock.patch.object(a, "selected_song_row", return_value=(3, path)), \
+                mock.patch.object(a, "on_play_click") as play_a:
             self.win._focus_list("deck", 1)
             QTest.keyClick(self.win.focusWidget(), Qt.Key.Key_Space)
         card.toggle_play.assert_called_once_with()
@@ -382,23 +406,23 @@ class MainWindowSmokeTest(unittest.TestCase):
             path = folder / f"Waltz {i} LW 29.mp3"
             path.write_bytes(b"")      # a drop takes only files that exist
             entries.append(MusicEntry(path=path, title=f"Waltz {i}", dance="LW"))
-        self.win._library.lib = MusicLibrary()
-        self.win._library.lib.entries = entries
-        self.win._lib_browser.set_entries(entries)
+        self.win.library.lib = MusicLibrary()
+        self.win.library.lib.entries = entries
+        self.win.lib_browser.set_entries(entries)
         return entries
 
     def test_the_library_focus_takes_the_keyboard(self):
         self.win.show()
-        self.win._lib_btn.setChecked(False)
+        self.win.lib_btn.setChecked(False)
         self.win._run_controller_action("lib", 1.0)
-        self.assertTrue(self.win._lib_tabs.isVisible())
-        self.assertIs(self.win.focusWidget(), self.win._lib_browser._table)
+        self.assertTrue(self.win.lib_tabs.isVisible())
+        self.assertIs(self.win.focusWidget(), self.win.lib_browser.table)
 
     def test_browsing_moves_the_selection_of_the_focused_list(self):
         """⬆ ⬇ and the endless knob are the arrow keys of the list in focus."""
         self._library_of(6)
         self.win.show()
-        lib = self.win._lib_browser._table
+        lib = self.win.lib_browser.table
         self.win._run_controller_action("lib", 1.0)
         lib.setCurrentCell(0, 2)
         self.win._run_controller_action("browse_down", 1.0)
@@ -414,7 +438,7 @@ class MainWindowSmokeTest(unittest.TestCase):
     def test_play_selected_is_space_in_the_focused_list(self):
         self._library_of(3)
         self.win.show()
-        lib = self.win._lib_browser._table
+        lib = self.win.lib_browser.table
         lib.space_cb = mock.Mock()
         self.win._run_controller_action("lib", 1.0)
         lib.setCurrentCell(1, 2)
@@ -424,7 +448,7 @@ class MainWindowSmokeTest(unittest.TestCase):
     def test_play_selected_plays_the_library_title_while_one_plays(self):
         self._library_of(3)
         card = self._playing_desk(engine=self.win._deckset.tableA)
-        lib = self.win._lib_browser._table
+        lib = self.win.lib_browser.table
         lib.space_cb = mock.Mock()
         self.win._run_controller_action("lib", 1.0)
         lib.setCurrentCell(1, 2)
@@ -438,8 +462,8 @@ class MainWindowSmokeTest(unittest.TestCase):
         a = self.win._deckset.tableA
         card = self._playing_desk(engine=a)
         path = self._waltz_on_disk()
-        with mock.patch.object(a, "_selected_song_row", return_value=(3, path)), \
-                mock.patch.object(a, "_on_play_click") as play_a:
+        with mock.patch.object(a, "selected_song_row", return_value=(3, path)), \
+                mock.patch.object(a, "on_play_click") as play_a:
             self.win._focus_list("deck", 1)
             self.win._run_controller_action("pick_play", 1.0)
         play_a.assert_called_once_with(3, path)
@@ -453,10 +477,10 @@ class MainWindowSmokeTest(unittest.TestCase):
         card = self._playing_desk(engine=a)
         path = self._waltz_on_disk()
         for key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
-            with mock.patch.object(a, "_selected_song_row", return_value=(3, path)), \
-                    mock.patch.object(a, "_on_play_click") as play_a:
+            with mock.patch.object(a, "selected_song_row", return_value=(3, path)), \
+                    mock.patch.object(a, "on_play_click") as play_a:
                 self.win._focus_list("deck", 1)
-                a._space_at = 0.0       # not a double tap of the last key
+                a.space_at = 0.0       # not a double tap of the last key
                 QTest.keyClick(self.win.focusWidget(), key)
             play_a.assert_called_once_with(3, path)
         card.toggle_play.assert_not_called()
@@ -466,7 +490,7 @@ class MainWindowSmokeTest(unittest.TestCase):
         from PySide6.QtTest import QTest
         self._library_of(3)
         self._playing_desk(engine=self.win._deckset.tableA)
-        lib = self.win._lib_browser._table
+        lib = self.win.lib_browser.table
         lib.space_cb = mock.Mock()
         self.win._run_controller_action("lib", 1.0)
         lib.setCurrentCell(1, 2)
@@ -482,23 +506,23 @@ class MainWindowSmokeTest(unittest.TestCase):
         self.win._apply_deck_view()
         self.win._set_wish_state(0)
         wl = self.win._deckset.wishlists[0]
-        lib = self.win._lib_browser._table
+        lib = self.win.lib_browser.table
         self.win._run_controller_action("lib", 1.0)
         for row in (2, 0):
             lib.setCurrentCell(row, 2)
             self.win._run_controller_action("pick_wish", 1.0)
-        self.assertGreaterEqual(self.win._wish_state, 1)   # shown for it
-        self.assertEqual([str(e.path) for e in wl._row_meta.entries()],
-                         [str(self.win._lib_browser._row_path(r)) for r in (2, 0)])
+        self.assertGreaterEqual(self.win.wish_state, 1)   # shown for it
+        self.assertEqual([str(e.path) for e in wl.row_meta.entries()],
+                         [str(self.win.lib_browser.row_path(r)) for r in (2, 0)])
         self.assertTrue({str(e.path) for e in entries}
-                        >= {str(e.path) for e in wl._row_meta.entries()})
+                        >= {str(e.path) for e in wl.row_meta.entries()})
         self.assertIs(self.win.focusWidget(), lib)   # browsing goes on there
 
     def test_a_picked_title_goes_to_the_active_playlist(self):
         self._library_of(2)
         self.win.show()
         deck = self.win._deckset.table
-        lib = self.win._lib_browser._table
+        lib = self.win.lib_browser.table
         self.win._run_controller_action("lib", 1.0)
         lib.setCurrentCell(1, 2)
         seen = []
@@ -510,7 +534,7 @@ class MainWindowSmokeTest(unittest.TestCase):
         with mock.patch.object(deck, "dropEvent", side_effect=drop):
             self.win._run_controller_action("pick_deck", 1.0)
         self.assertEqual(seen, [(
-            [pathlib.Path(self.win._lib_browser._row_path(1)).as_posix()],
+            [pathlib.Path(self.win.lib_browser.row_path(1)).as_posix()],
             -1,       # below the rows: the end of the list
             None)])   # no drag source: a copy, the library keeps it
 
@@ -526,20 +550,20 @@ class MainWindowSmokeTest(unittest.TestCase):
     def test_the_cartwall_is_a_dock_beside_the_decks_not_a_tab(self):
         from PySide6.QtCore import Qt
 
-        self.assertEqual(self.win._grid.deck_tabs.count(), 3)
-        self.assertIs(self.win._cart_dock.widget(), self.win._cartwall)
-        self.assertEqual(self.win.dockWidgetArea(self.win._cart_dock),
+        self.assertEqual(self.win.grid.deck_tabs.count(), 3)
+        self.assertIs(self.win.cart_dock.widget(), self.win.cartwall)
+        self.assertEqual(self.win.dockWidgetArea(self.win.cart_dock),
                          Qt.DockWidgetArea.RightDockWidgetArea)
 
     def test_the_wall_can_ask_the_desk_for_the_sound_device(self):
         """🔇 idle release: a pad fires straight from the wall, so the wall has
         to be able to tell the desk to take the card back — see
         player.audio.audio_device.AudioDevice.ensure."""
-        if self.win._cart_voices is None:
+        if self.win.cart_voices is None:
             self.skipTest("no audio backend here")
-        self.win._audio_device.released = True
-        self.win._cart_voices.wantsDevice.emit()
-        self.assertFalse(self.win._audio_device.released)
+        self.win.audio_device.released = True
+        self.win.cart_voices.wantsDevice.emit()
+        self.assertFalse(self.win.audio_device.released)
 
     def test_the_cartwall_dock_can_be_moved_and_floated(self):
         """The whole point of the dock: park it left, right, below or on a
@@ -547,16 +571,16 @@ class MainWindowSmokeTest(unittest.TestCase):
         from PySide6.QtCore import Qt
         from PySide6.QtWidgets import QDockWidget
 
-        feats = self.win._cart_dock.features()
+        feats = self.win.cart_dock.features()
         self.assertTrue(feats & QDockWidget.DockWidgetFeature.DockWidgetMovable)
         self.assertTrue(feats & QDockWidget.DockWidgetFeature.DockWidgetFloatable)
-        self.assertEqual(self.win._cart_dock.allowedAreas(),
+        self.assertEqual(self.win.cart_dock.allowedAreas(),
                          Qt.DockWidgetArea.AllDockWidgetAreas)
 
     def test_the_cartwall_dock_can_be_narrowed(self):
         """'Snapped on the right … and resized' — the wall has to be draggable
         down to a slim strip, not only wider."""
-        self.assertLess(self.win._cart_dock.minimumSizeHint().width(), 500)
+        self.assertLess(self.win.cart_dock.minimumSizeHint().width(), 500)
 
     def test_a_first_run_opens_the_cartwall_at_a_quarter_of_the_window(self):
         """No saved layout yet: a third of the window was too much wall."""
@@ -567,37 +591,37 @@ class MainWindowSmokeTest(unittest.TestCase):
         # whatever an earlier test's window saved — fullscreen, say.
         layout_settings().clear()
         win = self.gui.MainWindow()
-        win._loading_dlg.accept()
+        win.loading_dlg.accept()
         self.addCleanup(reap_widget, win)
         win.resize(1600, 900)
-        win._cartwall_shown = False
+        win.cartwall_shown = False
         win._restore_layout()
         win.show()
         # The wall comes up later, from the toolbar, as on a real first run.
-        win._cart_btn.setChecked(True)
+        win.cart_btn.setChecked(True)
         self.app.processEvents()
-        self.assertAlmostEqual(win._cart_dock.width(), 400, delta=30)
-        win._cart_btn.setChecked(False)
+        self.assertAlmostEqual(win.cart_dock.width(), 400, delta=30)
+        win.cart_btn.setChecked(False)
 
     def test_the_toolbar_toggle_and_the_dock_stay_in_step(self):
         self.win.show()     # a dock closing before the window is up is not a click
-        self.win._cart_btn.setChecked(True)
-        self.assertTrue(self.win._cartwall_shown)
-        self.assertFalse(self.win._cart_dock.isHidden())
+        self.win.cart_btn.setChecked(True)
+        self.assertTrue(self.win.cartwall_shown)
+        self.assertFalse(self.win.cart_dock.isHidden())
         # Closing the dock itself has to un-press the toolbar button.
-        self.win._cart_dock.close()
-        self.assertFalse(self.win._cart_btn.isChecked())
-        self.assertFalse(self.win._cartwall_shown)
+        self.win.cart_dock.close()
+        self.assertFalse(self.win.cart_btn.isChecked())
+        self.assertFalse(self.win.cartwall_shown)
 
     def test_the_cartwall_survives_the_no_playlist_view(self):
         """A dock is not inside _deck_tabs, so the view that hides the whole tab
         area no longer takes the wall down with it."""
-        self.win._cart_btn.setChecked(True)
+        self.win.cart_btn.setChecked(True)
         self.win._deckset.deck_count = 0
         self.win._apply_deck_view()
-        self.assertFalse(self.win._grid.deck_tabs.isVisibleTo(self.win))
-        self.assertFalse(self.win._cart_dock.isHidden())
-        self.win._cart_btn.setChecked(False)
+        self.assertFalse(self.win.grid.deck_tabs.isVisibleTo(self.win))
+        self.assertFalse(self.win.cart_dock.isHidden())
+        self.win.cart_btn.setChecked(False)
 
     def test_one_wishlist_shows_in_the_one_deck_view(self):
         """⭐ 1 shows one wishlist under a single playlist too. It used to step
@@ -605,9 +629,9 @@ class MainWindowSmokeTest(unittest.TestCase):
         self.win._set_wish_state(1)
         self.win._deckset.deck_count = 1
         self.win._apply_deck_view()
-        self.assertTrue(self.win._grid.wish_split.isVisibleTo(self.win))
-        self.assertTrue(self.win._grid.wish_box.isVisibleTo(self.win))
-        self.assertFalse(self.win._grid.wish_box2.isVisibleTo(self.win))
+        self.assertTrue(self.win.grid.wish_split.isVisibleTo(self.win))
+        self.assertTrue(self.win.grid.wish_box.isVisibleTo(self.win))
+        self.assertFalse(self.win.grid.wish_box2.isVisibleTo(self.win))
 
     def test_one_wishlist_shows_in_the_no_playlist_view(self):
         """With the decks hidden entirely (party list, no normal playlists) the
@@ -615,21 +639,21 @@ class MainWindowSmokeTest(unittest.TestCase):
         self.win._set_wish_state(1)
         self.win._deckset.deck_count = 0
         self.win._apply_deck_view()
-        self.assertTrue(self.win._grid.wish_split.isVisibleTo(self.win))
-        self.assertTrue(self.win._grid.wish_box.isVisibleTo(self.win))
+        self.assertTrue(self.win.grid.wish_split.isVisibleTo(self.win))
+        self.assertTrue(self.win.grid.wish_box.isVisibleTo(self.win))
 
     def test_the_wishlist_off_state_survives_the_no_playlist_view(self):
         """⭐ off means off — even with every deck hidden."""
         self.win._set_wish_state(0)
         self.win._deckset.deck_count = 0
         self.win._apply_deck_view()
-        self.assertFalse(self.win._grid.wish_split.isVisibleTo(self.win))
+        self.assertFalse(self.win.grid.wish_split.isVisibleTo(self.win))
 
     def test_active_deck_can_be_switched(self):
         """Focusing a deck makes it the Generate / Save / ↺ target."""
-        self.win._set_active_table(self.win._deckset.tableB)
+        self.win.set_active_table(self.win._deckset.tableB)
         self.assertIs(self.win._deckset.table, self.win._deckset.tableB)
-        self.win._set_active_table(self.win._deckset.tableA)
+        self.win.set_active_table(self.win._deckset.tableA)
         self.assertIs(self.win._deckset.table, self.win._deckset.tableA)
 
 

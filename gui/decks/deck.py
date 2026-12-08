@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from PySide6.QtWidgets import QLabel, QToolButton, QWidget
 
     from gui.table.playlist_table import PlaylistTable
+    from planner.generate.suggester import PlaylistSuggester
 
 
 @dataclass
@@ -47,6 +48,9 @@ class DeckContext:
     dance_class: str = "S"
     dances: list = field(default_factory=list)
     playlist: dict | None = None
+    # The PlaylistSuggester the playlist was drawn with (its seed, its
+    # similarity cache): a re-roll must use this deck's, not the last one made.
+    suggester: PlaylistSuggester | None = None
     theme_entries: list = field(default_factory=list)
     theme_label: str = ""
     # 'Past competitions' live-regen context (set by _generate_replay)
@@ -81,10 +85,10 @@ class DeckField:
     def __get__(self, win, owner=None):
         if win is None:
             return self
-        return getattr(win._focused_ctx(), self.field)
+        return getattr(win.focused_ctx(), self.field)
 
     def __set__(self, win, value):
-        setattr(win._focused_ctx(), self.field, value)
+        setattr(win.focused_ctx(), self.field, value)
 
 
 class DeckPlaylist(DeckField):
@@ -96,9 +100,9 @@ class DeckPlaylist(DeckField):
     def __get__(self, win, owner=None):
         if win is None:
             return self
-        ctx = win._focused_ctx()
+        ctx = win.focused_ctx()
         if ctx.playlist is None and win._deckset.deck_of:
-            ctx.playlist = getattr(win._deckset.table, "_playlist", None)
+            ctx.playlist = getattr(win._deckset.table, "playlist", None)
         return ctx.playlist
 
 

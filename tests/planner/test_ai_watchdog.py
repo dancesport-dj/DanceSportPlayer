@@ -22,7 +22,7 @@ from unittest import mock
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_ai_watchdog_"))
 
-from planner.generate import ai, llm
+from planner.generate import ai, llm, llm_backend
 
 STALL = 0.4
 KEEP_ALIVE = b": OPENROUTER PROCESSING\n\n"
@@ -127,10 +127,17 @@ class StreamTest(WatchdogCase):
         with self.assertRaisesRegex(RuntimeError, "empty answer.*length"):
             self.chat(["head", chunk(finish="length"), DONE])
 
+    def test_a_data_line_that_is_no_object_reads_like_a_garbled_one(self):
+        """Review 2026-11-29: valid JSON that is no object ("null", a list)
+        raised AttributeError on .get, past the retry and the fallback."""
+        for line in (b"data: null\n\n", b'data: {"choices": ["x"]}\n\n'):
+            with self.subTest(line=line), self.assertRaises(ConnectionError):
+                self.chat(["head", chunk("par"), line])
+
     def test_a_line_cut_mid_answer_can_be_retried(self):
         with self.assertRaises(ConnectionError) as caught:
             self.chat(["head", chunk("half an ans")])
-        self.assertTrue(llm.is_transient(caught.exception))
+        self.assertTrue(llm_backend.is_transient(caught.exception))
 
 
 class NoOutputTest(WatchdogCase):
@@ -165,7 +172,7 @@ class NoOutputTest(WatchdogCase):
             self.assertGivesUp([5.0], within=2, timeout=0.5)
 
     def test_it_is_not_a_wobble_to_wait_out(self):
-        self.assertFalse(llm.is_transient(ai.NoOutput("silent")))
+        self.assertFalse(llm_backend.is_transient(ai.NoOutput("silent")))
 
 
 class CancelTest(WatchdogCase):

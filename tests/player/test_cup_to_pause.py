@@ -44,7 +44,7 @@ class _Desk:
         self._between = BetweenDances()
         self._playback = PlaybackState()
         self._playback.path = Path(r"C:\music\LW.mp3")
-        self._player = _Player(state)
+        self.player = _Player(state)
         self.calls = []
 
     def _is_playing_mode(self):

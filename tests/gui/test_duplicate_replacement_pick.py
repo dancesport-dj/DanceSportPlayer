@@ -21,8 +21,9 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_dup_pick_"))
 
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtWidgets import QApplication
 
+from shared import ask
 from tests.gui.window.test_duplicate_check_scope import _waltz, _Win
 from tests.qt_test_support import reap_widget
 
@@ -34,13 +35,13 @@ class _PickWin(_Win):
     def _play_or_stop(self, path):
         pass
 
-    def _prehear(self, path):
+    def prehear(self, path):
         pass
 
     def _seek(self, ms):
         pass
 
-    def _prehear_seek(self, ms):
+    def prehear_seek(self, ms):
         pass
 
 
@@ -60,7 +61,7 @@ class DuplicateReplacementPickTest(unittest.TestCase):
         self.offered = None
 
     def _pick(self, results, fn=None):
-        self.win._library.lib.similar_tracks = lambda *a, **k: results
+        self.win.library.lib.similar_tracks = lambda *a, **k: results
 
         def capture(entry, res, *a, **k):
             self.offered = [e.title for _s, e in res]
@@ -96,12 +97,12 @@ class DuplicateReplacementPickTest(unittest.TestCase):
     def test_a_replacement_chosen_in_the_dialog_is_not_offered_again(self):
         dlg = mock.Mock()
         dlg.pending_replacements.return_value = [_waltz("Zeta")]
-        self.win._dup_dlg = dlg
+        self.win.dup_dlg = dlg
         self._pick([(0.7, _waltz("Zeta")), (0.6, _waltz("Eta"))])
         self.assertEqual(self.offered, ["Eta"])
 
     def test_nothing_left_says_why(self):
-        with mock.patch.object(QMessageBox, "information") as info:
+        with mock.patch.object(ask, "inform") as info:
             self.assertIsNone(self._pick([(0.9, _waltz("Gamma", folder="other"))]))
         self.assertIsNone(self.offered)
         self.assertIn("already in an open playlist", info.call_args[0][2])

@@ -16,11 +16,11 @@ import numpy as np
 
 from tests.gui.test_same_audio_dupes import _ScratchDbTest
 
-_WORDS = ["Moon", "River", "Candela", "Tango", "Blue", "Night", "Fire", "Dream"]
+WORDS = ["Moon", "River", "Candela", "Tango", "Blue", "Night", "Fire", "Dream"]
 
 
 def _name(i: int, tag: str) -> str:
-    return f"{_WORDS[i % 8]} {_WORDS[(i // 8) % 8]} {tag}{i} (LW 29)"
+    return f"{WORDS[i % 8]} {WORDS[(i // 8) % 8]} {tag}{i} (LW 29)"
 
 
 class _FakeBusy:
@@ -65,7 +65,7 @@ class _Base(_ScratchDbTest):
         t = self.table()
         t.load_wishlist([self.entry(p) for p in held], play_cb=None, suggester=None)
         t._prime_chroma = lambda _entries: None      # no fpcalc in a unit test
-        return t, t._row_meta.entries()
+        return t, t.row_meta.entries()
 
     def dropped(self, n: int, first: int = 1000):
         return [self.entry(self.file("F", _name(first + i, "d"),
@@ -78,7 +78,7 @@ class ClustersOncePerDropTest(_Base):
     def test_the_title_clusters_are_built_once_per_drop_not_per_title(self):
         t, held = self.wishlist(12)
         new = self.dropped(12)
-        with mock.patch("gui.table.table_dynamic.title_cluster_map",
+        with mock.patch("gui.table.table_dupes.title_cluster_map",
                         wraps=__import__("planner.playlist.checks",
                                          fromlist=["x"]).title_cluster_map) as built:
             t._drop_dup_pairs(new, held)
@@ -89,7 +89,7 @@ class ClustersOncePerDropTest(_Base):
         t = self.static_deck([[self.entry(p)] for p in held])
         t._prime_chroma = lambda _entries: None
         new = self.dropped(10)
-        with mock.patch("gui.table.table_dynamic.title_cluster_map",
+        with mock.patch("gui.table.table_dupes.title_cluster_map",
                         wraps=__import__("planner.playlist.checks",
                                          fromlist=["x"]).title_cluster_map) as built, \
                 mock.patch.object(type(t), "_ask_drop_duplicates", return_value=[]):
@@ -104,14 +104,14 @@ class PerTitleNotPerPairTest(_Base):
     one. A drop now looks at each title once, and compares two fingerprints in
     full only when they share words, the shortlist Check duplicates uses."""
 
-    _RNG = __import__("numpy").random.default_rng(11)
+    RNG = __import__("numpy").random.default_rng(11)
 
     def chroma(self, entries, words):
         for e, w in zip(entries, words, strict=True):
             self.cache.put_chroma(e.path, w, 150.0)
 
     def song(self):
-        return self._RNG.integers(0, 2 ** 32, 600, dtype="uint64").astype("uint32")
+        return self.RNG.integers(0, 2 ** 32, 600, dtype="uint64").astype("uint32")
 
     def test_each_title_is_fingerprinted_once_per_drop_not_once_per_pair(self):
         t, held = self.wishlist(12)
@@ -127,13 +127,13 @@ class PerTitleNotPerPairTest(_Base):
         new = self.dropped(10)
         songs = [self.song() for _ in range(20)]
         reencode = songs[3].copy()
-        flip = self._RNG.random(len(reencode)) < 0.3          # 30 % of the words differ
-        reencode[flip] ^= self._RNG.integers(1, 2 ** 32, int(flip.sum()),
+        flip = self.RNG.random(len(reencode)) < 0.3          # 30 % of the words differ
+        reencode[flip] ^= self.RNG.integers(1, 2 ** 32, int(flip.sum()),
                                              dtype="uint64").astype("uint32")
         cut = songs[7][50:530]                                 # starts 6 s late
         self.chroma(held, songs[:10])
         self.chroma(new, [*songs[10:18], reencode, cut])
-        with mock.patch("gui.table.table_dynamic.chroma_match.compare",
+        with mock.patch("gui.table.table_dupes.chroma_match.compare",
                         wraps=chroma_match.compare) as compare:
             pairs = t._drop_dup_pairs(new, held)
         self.assertEqual(sorted((p[0].path.name, p[1].path.name) for p in pairs),
@@ -159,7 +159,7 @@ class PerTitleNotPerPairTest(_Base):
         from planner.music import chroma_match
         t, held = self.wishlist(2)
         song = self.song()
-        bit = self._RNG.integers(0, 32, len(song), dtype="uint64").astype("uint32")
+        bit = self.RNG.integers(0, 32, len(song), dtype="uint64").astype("uint32")
         copy = song ^ (np.uint32(1) << bit)
         self.assertTrue(chroma_match.is_same(chroma_match.compare(song, copy)))
         self.assertEqual(len(np.intersect1d(song, copy)), 0)
@@ -185,7 +185,7 @@ class MoveOutOfTheWishlistTest(_Base):
         party = self.table()
         party.load_warmup([*self.dropped(n_party), *wished], "Party", "", "S", True,
                           lambda _p: None, None)
-        wish._drag_src_rows = list(range(len(wish._row_meta)))
+        wish.drag_src_rows = list(range(len(wish.row_meta)))
         event = SimpleNamespace(source=lambda: wish,
                                 modifiers=lambda: Qt.KeyboardModifier.NoModifier)
         return wish, party, event
@@ -196,17 +196,17 @@ class MoveOutOfTheWishlistTest(_Base):
                                wraps=self.cache.fingerprint) as fp:
             moved = party._move_from_drag_source(event, pre_planned=set())
         self.assertEqual(moved, 12)
-        self.assertEqual(len(wish._row_meta), 0)
+        self.assertEqual(len(wish.row_meta), 0)
         self.assertLessEqual(fp.call_count, 2 * (12 + 24))
 
     def test_a_title_the_party_list_does_not_hold_stays_in_the_wishlist(self):
         wish, party, event = self.drag(4, 2)
-        kept = wish._row_meta[2].entry
+        kept = wish.row_meta[2].entry
         # The party list lost one wished title (the drop skipped it, say).
-        party.load_warmup([e for e in party._row_meta.entries() if e.path != kept.path],
+        party.load_warmup([e for e in party.row_meta.entries() if e.path != kept.path],
                           "Party", "", "S", True, lambda _p: None, None)
         self.assertEqual(party._move_from_drag_source(event, pre_planned=set()), 3)
-        self.assertEqual([m.entry.path for m in wish._row_meta if m and m.entry],
+        self.assertEqual([m.entry.path for m in wish.row_meta if m and m.entry],
                          [kept.path])
 
 
@@ -220,7 +220,7 @@ class StillFindsTheTwinsTest(_Base):
                         play_cb=None, suggester=None)
         t._prime_chroma = lambda _entries: None
         cut = self.entry(self.file("F", "Friends and Lovers Cut Version (LW 29)", b"fc" * 300))
-        pairs = t._drop_dup_pairs([*self.dropped(6), cut], t._row_meta.entries())
+        pairs = t._drop_dup_pairs([*self.dropped(6), cut], t.row_meta.entries())
         self.assertEqual([(p[0].path.name, p[1].path.name, p[2]) for p in pairs],
                          [(cut.path.name, friends.name, False)])
 
@@ -231,7 +231,7 @@ class StillFindsTheTwinsTest(_Base):
         t._prime_chroma = lambda _entries: None
         other = self.entry(self.file("F", "Friends and Lovers Cut Version (RB 25)",
                                      b"zz" * 300), "RB")
-        self.assertEqual(t._drop_dup_pairs([other], t._row_meta.entries()), [])
+        self.assertEqual(t._drop_dup_pairs([other], t.row_meta.entries()), [])
 
     def test_a_title_chain_through_another_dance_is_no_twin(self):
         """A ~ B and B ~ C does not make A a twin of C once B is another dance."""
@@ -242,7 +242,7 @@ class StillFindsTheTwinsTest(_Base):
         t._prime_chroma = lambda _entries: None
         c = self.entry(self.file("F", "Dancing in the Moonlight Now Remix Extended Cut (RB 25)",
                                  b"c" * 300), "RB")
-        pairs = t._drop_dup_pairs([c], t._row_meta.entries())
+        pairs = t._drop_dup_pairs([c], t.row_meta.entries())
         self.assertEqual([p[1] for p in pairs], [b])
 
 
@@ -250,13 +250,13 @@ class ProgressTest(_Base):
 
     def setUp(self):
         super().setUp()
-        patcher = mock.patch("gui.table.table_dynamic.BusyDialog", _FakeBusy)
+        patcher = mock.patch("gui.table.table_dupes.BusyDialog", _FakeBusy)
         patcher.start()
         self.addCleanup(patcher.stop)
 
     def test_a_long_check_shows_a_cancelable_bar_that_counts_the_titles(self):
         t, held = self.wishlist(6)
-        t._DROP_PROGRESS_AFTER = 0.0
+        t.DROP_PROGRESS_AFTER = 0.0
         t._drop_dup_pairs(self.dropped(6), held)
         self.assertEqual(len(_FakeBusy.made), 1)
         bar = _FakeBusy.made[0]
@@ -271,7 +271,7 @@ class ProgressTest(_Base):
 
     def test_cancel_drops_the_whole_drop(self):
         t, held = self.wishlist(6)
-        t._DROP_PROGRESS_AFTER = 0.0
+        t.DROP_PROGRESS_AFTER = 0.0
         orig = _FakeBusy.__init__
 
         def cancelling(self, *a, **kw):
@@ -283,7 +283,7 @@ class ProgressTest(_Base):
 
     def test_cancel_in_the_wishlist_adds_nothing(self):
         t, held = self.wishlist(4)
-        t._DROP_PROGRESS_AFTER = 0.0
+        t.DROP_PROGRESS_AFTER = 0.0
         new = self.dropped(5)
         orig = _FakeBusy.__init__
 
@@ -297,7 +297,7 @@ class ProgressTest(_Base):
         held = [self.file("C", _name(i, "h")) for i in range(4)]
         t = self.static_deck([[self.entry(p)] for p in held])
         t._prime_chroma = lambda _entries: None
-        t._DROP_PROGRESS_AFTER = 0.0
+        t.DROP_PROGRESS_AFTER = 0.0
         orig = _FakeBusy.__init__
 
         def cancelling(self, *a, **kw):

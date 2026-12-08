@@ -12,14 +12,14 @@ import contextlib
 import logging
 
 from PySide6.QtCore import QObject, Qt, Signal
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtWidgets import QApplication
 
 from planner import i18n
-from shared import stores
+from shared import ask, stores
 
 log = logging.getLogger(__name__)
 
-_STATUS_MS = 15000
+STATUS_MS = 15000
 
 
 class _Reporter(QObject):
@@ -28,21 +28,21 @@ class _Reporter(QObject):
     def __init__(self, window):
         super().__init__(window)
         self.setObjectName("settingsSaveReport")
-        self._window = window
-        self._told = False      # the box came this session
+        self.window = window
+        self.told = False      # the box came this session
         self.failed.connect(self._tell, Qt.ConnectionType.QueuedConnection)
 
     def _tell(self):
-        self._window.statusBar().showMessage(
+        self.window.statusBar().showMessage(
             i18n.t("⚠️ The settings could not be saved — is the settings folder "
-                   "writable and the disk not full?"), _STATUS_MS)
-        if self._told:
+                   "writable and the disk not full?"), STATUS_MS)
+        if self.told:
             return
-        self._told = True
+        self.told = True
         log.warning("💾 Settings not saved: the user is told\n"
                     "file: %s", stores.SETTINGS.path)
-        QMessageBox.warning(
-            QApplication.activeModalWidget() or self._window, i18n.t("⚙  Settings"),
+        ask.warn(
+            QApplication.activeModalWidget() or self.window, i18n.t("⚙  Settings"),
             i18n.t("The settings could not be saved.\n\n"
                    "They apply until the app is closed. Is the settings "
                    "folder writable and the disk not full?")

@@ -11,6 +11,8 @@ list must not be added again — and a list that arrives holding such a pair
 """
 import os
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -19,23 +21,25 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_sameaudio_"))
 
+from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication
 
-import planner.music.db as pdb
 from gui.table.playlist_table import PlaylistTable
 from planner.models import MusicEntry, RoundConfig
+from planner.music import audio_cache, cache_writer
 from planner.music.chroma_match import Chroma
 from tests.db_support import use_scratch_db
+from tests.planner.music.test_cache_writer import _HeldWriter
 from tests.qt_test_support import reap_widget, stub_window_startup
 
-_AUDIO = bytes(range(256)) * 2048          # 512 KB of "music"
+AUDIO = bytes(range(256)) * 2048          # 512 KB of "music"
 
 
 def _synchsafe_bytes(n: int) -> bytes:
     return bytes(((n >> 21) & 0x7f, (n >> 14) & 0x7f, (n >> 7) & 0x7f, n & 0x7f))
 
 
-def _mp3(audio: bytes = _AUDIO, tag: int = 0) -> bytes:
+def _mp3(audio: bytes = AUDIO, tag: int = 0) -> bytes:
     """[ID3v2 tag of `tag` bytes] + audio — an edited tag changes the bytes only."""
     if not tag:
         return audio
@@ -52,7 +56,7 @@ class _ScratchDbTest(unittest.TestCase):
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp(prefix="dp_sameaudio_f_"))
         use_scratch_db(self, self.dir / "scratch.db")
-        self.cache = pdb.AudioCache()
+        self.cache = audio_cache.AudioCache()
 
     def file(self, drive: str, name: str, data: bytes = _mp3()) -> Path:
         p = self.dir / drive / f"{name}.mp3"
@@ -67,7 +71,7 @@ class _ScratchDbTest(unittest.TestCase):
     def table(self) -> PlaylistTable:
         t = PlaylistTable()
         self.addCleanup(reap_widget, t)
-        t._cache = self.cache
+        t.cache = self.cache
         t.resize(700, 400)
         return t
 
@@ -81,7 +85,7 @@ class _ScratchDbTest(unittest.TestCase):
         return t
 
     def songs(self, t) -> list[str]:
-        return [str(e.path) for e in t._row_meta.entries()]
+        return [str(e.path) for e in t.row_meta.entries()]
 
 
 class AddIsRefusedTest(_ScratchDbTest):
@@ -91,7 +95,7 @@ class AddIsRefusedTest(_ScratchDbTest):
         c = self.file("C", "Moon River (LW 29)")
         f = self.file("F", "Moon River (LW 29)")
         t = self.static_deck([[self.entry(c)], [None]])
-        empty = next(r for r, m in enumerate(t._row_meta)
+        empty = next(r for r, m in enumerate(t.row_meta)
                      if m and not m.theme and m.entry is None)
         t._entry_for = lambda p: self.entry(Path(p))
         t._ask_held_drop = mock.Mock(
@@ -115,7 +119,7 @@ class AddIsRefusedTest(_ScratchDbTest):
         t = self.table()
         t.load_wishlist([self.entry(c)], play_cb=None, suggester=None)
         t._resolve_drop_entries = lambda files: [self.entry(Path(p)) for p in files]
-        self.assertEqual(t._insert_drop_files([f], t.rowCount()), 0)
+        self.assertEqual(t.insert_drop_files([f], t.rowCount()), 0)
         self.assertEqual(self.songs(t), [str(c)])
 
     def answer(self, answers):
@@ -139,7 +143,7 @@ class AddIsRefusedTest(_ScratchDbTest):
         return t
 
     def two_pairs(self):
-        other = _mp3(bytes(reversed(_AUDIO)))
+        other = _mp3(bytes(reversed(AUDIO)))
         c1, c2 = self.file("C", "A (LW 1)"), self.file("C", "B (LW 2)", other)
         f1, f2 = self.file("F", "A (LW 1)"), self.file("F", "B (LW 2)", other)
         return c1, c2, f1, f2
@@ -148,7 +152,7 @@ class AddIsRefusedTest(_ScratchDbTest):
         c1, c2, f1, f2 = self.two_pairs()
         t = self.wishlist_with(c1, c2)
         ask = self.answer(["skip", "skip"])
-        self.assertEqual(t._insert_drop_files([f1, f2], t.rowCount()), 0)
+        self.assertEqual(t.insert_drop_files([f1, f2], t.rowCount()), 0)
         ask.assert_called_once()
         pairs = ask.call_args.args[0]
         self.assertEqual([(str(p[0].path), str(p[1].path), p[2]) for p in pairs],
@@ -159,22 +163,22 @@ class AddIsRefusedTest(_ScratchDbTest):
         c1, c2, f1, f2 = self.two_pairs()
         t = self.wishlist_with(c1, c2)
         self.answer(["add", "add"])
-        self.assertEqual(t._insert_drop_files([f1, f2], t.rowCount()), 2)
+        self.assertEqual(t.insert_drop_files([f1, f2], t.rowCount()), 2)
         self.assertEqual(self.songs(t), [str(c1), str(c2), str(f1), str(f2)])
 
     def test_replace_swaps_the_held_file_for_the_dropped_one(self):
         c1, c2, f1, f2 = self.two_pairs()
         t = self.wishlist_with(c1, c2)
         self.answer(["replace", "skip"])
-        self.assertEqual(t._insert_drop_files([f1, f2], t.rowCount()), 1)
+        self.assertEqual(t.insert_drop_files([f1, f2], t.rowCount()), 1)
         self.assertEqual(self.songs(t), [str(c2), str(f1)])
 
     def test_cancel_adds_nothing_of_the_drop(self):
         c1, c2, f1, _f2 = self.two_pairs()
-        new = self.file("F", "Fly Me (LW 3)", _AUDIO[::-1])
+        new = self.file("F", "Fly Me (LW 3)", AUDIO[::-1])
         t = self.wishlist_with(c1, c2)
         self.answer(None)
-        self.assertEqual(t._insert_drop_files([f1, new], t.rowCount()), 0)
+        self.assertEqual(t.insert_drop_files([f1, new], t.rowCount()), 0)
         self.assertEqual(self.songs(t), [str(c1), str(c2)])
 
     def test_a_player_list_drop_is_asked_and_can_add_too(self):
@@ -194,12 +198,25 @@ class AddIsRefusedTest(_ScratchDbTest):
 
     def test_one_copy_among_others_is_asked_about_alone(self):
         c1 = self.file("C", "A (LW 1)")
-        c2 = self.file("C", "B (LW 2)", _mp3(bytes(reversed(_AUDIO))))
+        c2 = self.file("C", "B (LW 2)", _mp3(bytes(reversed(AUDIO))))
         f1 = self.file("F", "A (LW 1)")
         t = self.wishlist_with(c1)
         ask = self.answer(["skip"])
-        self.assertEqual(t._insert_drop_files([f1, c2], t.rowCount()), 1)
+        self.assertEqual(t.insert_drop_files([f1, c2], t.rowCount()), 1)
         self.assertEqual(len(ask.call_args.args[0]), 1)
+        self.assertEqual(self.songs(t), [str(c1), str(c2)])
+
+    def test_the_very_file_the_list_holds_is_not_offered_to_keep_twice(self):
+        """Review 2026-12-07: in a multi-drop "Keep both" was offered for the
+        file the list already holds; a list takes a file once, so it went
+        without a word while the count and the focus said it was added."""
+        c1 = self.file("C", "A (LW 1)")
+        c2 = self.file("C", "B (LW 2)", _mp3(bytes(reversed(AUDIO))))
+        t = self.wishlist_with(c1)
+        ask = self.answer([])
+        self.assertEqual(t.insert_drop_files([c1, c2], t.rowCount()), 1)
+        self.assertEqual(ask.call_args.args[0], [])
+        self.assertEqual([str(e.path) for e in t.drop_added], [str(c2)])
         self.assertEqual(self.songs(t), [str(c1), str(c2)])
 
     def test_one_exact_copy_alone_is_refused_quietly(self):
@@ -207,7 +224,7 @@ class AddIsRefusedTest(_ScratchDbTest):
         f1 = self.file("F", "A (LW 1)")
         t = self.wishlist_with(c1)
         ask = self.answer(["add"])
-        self.assertEqual(t._insert_drop_files([f1], t.rowCount()), 0)
+        self.assertEqual(t.insert_drop_files([f1], t.rowCount()), 0)
         ask.assert_not_called()
         self.assertEqual(self.songs(t), [str(c1)])
 
@@ -223,7 +240,7 @@ class AddIsRefusedTest(_ScratchDbTest):
 
     def test_different_audio_under_the_same_name_stays_a_question(self):
         c = self.file("C", "Moon River (LW 29)")
-        f = self.file("F", "Moon River (LW 29)", _AUDIO[::-1])
+        f = self.file("F", "Moon River (LW 29)", AUDIO[::-1])
         t = self.static_deck([[self.entry(c)], [None]])
         dup = t._find_duplicate(self.entry(f))
         self.assertEqual(dup[0] if dup else None, "soft")
@@ -231,14 +248,14 @@ class AddIsRefusedTest(_ScratchDbTest):
     def test_a_cut_edit_of_a_planned_title_is_a_question(self):
         """'…_cut' is its own encode — no bytes in common, the same song all the same."""
         c = self.file("C", "1-14 A New Life (TG 32)")
-        f = self.file("F", "1-14 A New Life (TG 32)_cut", _AUDIO[::-1])
+        f = self.file("F", "1-14 A New Life (TG 32)_cut", AUDIO[::-1])
         t = self.static_deck([[self.entry(c, "TG")], [None]])
         dup = t._find_duplicate(self.entry(f, "TG"))
         self.assertEqual(dup[0] if dup else None, "soft")
 
     def test_a_different_title_is_added(self):
         c = self.file("C", "Moon River (LW 29)")
-        other = self.file("F", "Fly Me (LW 29)", _AUDIO[::-1])
+        other = self.file("F", "Fly Me (LW 29)", AUDIO[::-1])
         t = self.table()
         t.load_player_list([self.entry(c)], "Order", play_cb=None)
         t._resolve_drop_entries = lambda files: [self.entry(Path(p)) for p in files]
@@ -249,9 +266,9 @@ class ChromaOnDropTest(_ScratchDbTest):
     """A drop reads the Chromaprints silently: a cut or re-encoded copy whose name
     shares nothing with the planned title still counts as that title."""
 
-    _RNG = __import__("numpy").random.default_rng(7)
-    SONG = _RNG.integers(0, 2 ** 32, 600, dtype="uint64").astype("uint32")
-    OTHER = _RNG.integers(0, 2 ** 32, 600, dtype="uint64").astype("uint32")
+    RNG = __import__("numpy").random.default_rng(7)
+    SONG = RNG.integers(0, 2 ** 32, 600, dtype="uint64").astype("uint32")
+    OTHER = RNG.integers(0, 2 ** 32, 600, dtype="uint64").astype("uint32")
 
     def setUp(self):
         super().setUp()
@@ -263,8 +280,8 @@ class ChromaOnDropTest(_ScratchDbTest):
             words = self.words.get(Path(path).name)
             return None if words is None else Chroma(150.0, words)
         for target, value in (
-                ("gui.table.table_dynamic.find_fpcalc", lambda: "fpcalc"),
-                ("gui.table.table_dynamic.fingerprint_file", fake)):
+                ("gui.table.table_dupes.find_fpcalc", lambda: "fpcalc"),
+                ("gui.table.table_dupes.fingerprint_file", fake)):
             patcher = mock.patch(target, value)
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -272,7 +289,7 @@ class ChromaOnDropTest(_ScratchDbTest):
     def twin_files(self):
         """C: the planned title; F: a cut of it under a name nothing like it."""
         c = self.file("C", "Friends and Lovers (LW 1)")
-        f = self.file("F", "Track 07 (LW 1)", _AUDIO[::-1])
+        f = self.file("F", "Track 07 (LW 1)", AUDIO[::-1])
         self.words[c.name] = self.SONG
         self.words[f.name] = self.SONG[60:540]      # starts 7 s late, ends early
         return c, f
@@ -293,9 +310,25 @@ class ChromaOnDropTest(_ScratchDbTest):
         dup = t._find_duplicate(self.entry(f))
         self.assertEqual(dup[0] if dup else None, "soft")
 
+    def test_a_drop_compares_with_the_fingerprints_it_just_read(self):
+        """P2 rest (Marcel, 2026-12-04): the Chromaprints the drop reads are
+        put from the GUI thread, so they wait in the writer's queue; the
+        comparison right after must still see them."""
+        c, f = self.twin_files()
+        t = self.static_deck([[self.entry(c)], [None]])
+        writer = _HeldWriter()
+        posted = []
+        real_post = writer.post
+        writer.post = lambda sql, params=(): posted.append(sql) or real_post(sql, params)
+        with mock.patch.object(cache_writer, "CACHE_WRITER", writer):
+            t._prime_chroma([self.entry(f), self.entry(c)])
+            dup = t._find_duplicate(self.entry(f))
+        self.assertEqual(sum("chroma_fps" in sql for sql in posted), 2)
+        self.assertEqual(dup[0] if dup else None, "soft")
+
     def test_another_song_is_no_duplicate(self):
         c, _f = self.twin_files()
-        g = self.file("F", "Moon River (LW 2)", _AUDIO[::-1])
+        g = self.file("F", "Moon River (LW 2)", AUDIO[::-1])
         self.words[g.name] = self.OTHER
         t = self.static_deck([[self.entry(c)], [None]])
         t._prime_chroma([self.entry(g), self.entry(c)])
@@ -308,7 +341,7 @@ class ChromaOnDropTest(_ScratchDbTest):
         t._resolve_drop_entries = lambda files: [self.entry(Path(p)) for p in files]
         with mock.patch.object(PlaylistTable, "_ask_drop_duplicates",
                                return_value=["replace"]) as ask:
-            self.assertEqual(t._insert_drop_files([f], t.rowCount()), 1)
+            self.assertEqual(t.insert_drop_files([f], t.rowCount()), 1)
         pairs = ask.call_args.args[0]
         self.assertEqual([(str(p[1].path), p[2]) for p in pairs], [(str(c), False)])
         self.assertEqual(self.songs(t), [str(f)])
@@ -317,11 +350,11 @@ class ChromaOnDropTest(_ScratchDbTest):
         """'... Cut Version' is no '_cut' the title key strips, but the Check
         duplicates rule clusters the two titles; so does the drop."""
         c = self.file("C", "Friends and Lovers (SW 12)")
-        f = self.file("F", "Friends and Lovers Cut Version (SW 12)", _AUDIO[::-1])
+        f = self.file("F", "Friends and Lovers Cut Version (SW 12)", AUDIO[::-1])
         t = self.table()
         t.load_player_list([self.entry(c, "SW")], "Order", play_cb=None)
         t._resolve_drop_entries = lambda files: [self.entry(Path(p), "SW") for p in files]
-        with mock.patch("gui.table.table_dynamic.find_fpcalc", lambda: None), \
+        with mock.patch("gui.table.table_dupes.find_fpcalc", lambda: None), \
                 mock.patch.object(PlaylistTable, "_ask_drop_duplicates",
                                   return_value=["skip"]) as ask:
             self.assertEqual(t._insert_warmup_files([f], t.rowCount()), 0)
@@ -364,6 +397,19 @@ class ChromaOnDropTest(_ScratchDbTest):
         self.assertIsNone(plan)
         self.assertEqual(self.songs(t), [str(c)])
 
+    def test_a_cancelled_resolve_places_only_the_titles_it_read(self):
+        """Review 2026-11-29: Cancel on the 'Adding tracks' dialog brought the
+        resolve back short, but every dropped path went on to be placed, the
+        unread ones without the duplicate question."""
+        c, f = self.twin_files()
+        later = self.file("F", "Later Song (LW 30)", AUDIO[::-1])
+        t = self.static_deck([[self.entry(c)], [None], [None]])
+        t._entries_for_paths = lambda paths: [self.entry(Path(paths[0]))]
+        with mock.patch.object(PlaylistTable, "_ask_drop_duplicates",
+                               return_value=["add"]):
+            plan = t._static_drop_plan([f, later])
+        self.assertEqual(plan, ([f], [], True))
+
     def test_one_exact_copy_on_a_static_deck_keeps_the_held_title_question(self):
         c = self.file("C", "Moon River (LW 29)")
         f = self.file("F", "Moon River (LW 29)")
@@ -381,7 +427,7 @@ class ChromaOnDropTest(_ScratchDbTest):
             def __init__(self, *a, **kw):
                 super().__init__(*a, **kw)
                 made.append(self)
-        patcher = mock.patch("gui.table.table_dynamic.QProgressDialog", _Recording)
+        patcher = mock.patch("gui.table.table_dupes.QProgressDialog", _Recording)
         patcher.start()
         self.addCleanup(patcher.stop)
         return made
@@ -393,6 +439,7 @@ class ChromaOnDropTest(_ScratchDbTest):
         for f in files:
             self.words[f.name] = self.SONG
         t = self.table()
+        t.DROP_PROGRESS_AFTER = 0
         t._prime_chroma([self.entry(f) for f in files])
         self.assertEqual(len(made), 1)
         self.assertEqual(made[0].windowTitle(), "Comparing recordings")
@@ -402,17 +449,61 @@ class ChromaOnDropTest(_ScratchDbTest):
         # each one would bring its own dialog.
         made = self.progress_dialogs()
         held = [self.file("C", f"Held {n} (LW {n})") for n in range(3)]
-        dropped = [self.file("F", f"New {n} (LW {n + 10})", _AUDIO[::-1]) for n in range(3)]
+        dropped = [self.file("F", f"New {n} (LW {n + 10})", AUDIO[::-1]) for n in range(3)]
         t = self.static_deck([[self.entry(h)] for h in held] + [[None]])
         t._entry_for = lambda p: self.entry(Path(p))
+        t.DROP_PROGRESS_AFTER = 0
         with mock.patch.object(PlaylistTable, "_ask_drop_duplicates", return_value=[]):
             t._static_drop_plan(dropped)
         self.assertEqual(len(made), 1)
 
+    def test_one_slow_title_gets_the_bar_while_it_is_still_read(self):
+        """Marcel, 2026-12-02: "moving titles ... can lag", "if it takes longer
+        than a progress dialog should be shown". One title is reason enough:
+        the bar goes by the time, not the count, and is up before fpcalc is done."""
+        made = self.progress_dialogs()
+        c, f = self.twin_files()
+        saw_bar = []
+
+        def slow(_fpcalc, path, on_proc=None):
+            deadline = time.monotonic() + 3
+            while not made and time.monotonic() < deadline:
+                time.sleep(0.01)
+            saw_bar.append(bool(made))
+            return Chroma(150.0, self.words[Path(path).name])
+        t = self.static_deck([[self.entry(c)], [None]])
+        self.cache.put_chroma(c, self.SONG, 150.0)
+        t.DROP_PROGRESS_AFTER = 0
+        with mock.patch("gui.table.table_dupes.fingerprint_file", slow):
+            t._prime_chroma([self.entry(f), self.entry(c)])
+        self.assertEqual(saw_bar, [True])
+
+    def test_cancel_skips_the_comparison_and_keeps_the_drop_going(self):
+        made = self.progress_dialogs()
+        c, f = self.twin_files()
+        release = threading.Event()
+        self.addCleanup(release.set)
+
+        def stuck(_fpcalc, path, on_proc=None):
+            release.wait(5)
+            return Chroma(150.0, self.words[Path(path).name])
+        t = self.static_deck([[self.entry(c)], [None]])
+        t.DROP_PROGRESS_AFTER = 0
+        cancel_soon = QTimer()
+        cancel_soon.setInterval(20)
+        cancel_soon.timeout.connect(lambda: made and made[0].cancel())
+        cancel_soon.start()
+        self.addCleanup(cancel_soon.stop)
+        started = time.monotonic()
+        with mock.patch("gui.table.table_dupes.fingerprint_file", stuck):
+            t._prime_chroma([self.entry(f), self.entry(c)])
+        self.assertLess(time.monotonic() - started, 4, "the drop waited for fpcalc")
+        self.assertIsNone(self.cache.get_chroma(f))
+
     def test_without_fpcalc_nothing_is_read_and_nothing_breaks(self):
         c, f = self.twin_files()
         t = self.static_deck([[self.entry(c)], [None]])
-        with mock.patch("gui.table.table_dynamic.find_fpcalc", lambda: None):
+        with mock.patch("gui.table.table_dupes.find_fpcalc", lambda: None):
             t._prime_chroma([self.entry(f), self.entry(c)])
         self.assertEqual(self.fingerprinted, [])
         self.assertIsNone(t._find_duplicate(self.entry(f)))
@@ -424,11 +515,11 @@ class CleanupTest(_ScratchDbTest):
 
     def setUp(self):
         super().setUp()
-        import gui.table.table_actions as ta
+        import gui.table.table_remove as tr  # where remove_duplicate_titles lives
         self.toasts = []
-        real = ta.show_toast
-        ta.show_toast = lambda _w, text, **kw: self.toasts.append(text)
-        self.addCleanup(setattr, ta, "show_toast", real)
+        real = tr.show_toast
+        tr.show_toast = lambda _w, text, **kw: self.toasts.append(text)
+        self.addCleanup(setattr, tr, "show_toast", real)
 
     def ask(self, t, answer=True, keep=None):
         """Stand in for both questions: the plain Yes/No over identical copies, and
@@ -440,12 +531,12 @@ class CleanupTest(_ScratchDbTest):
         def confirm(title, text):
             t.asked = text
             return answer
-        t._confirm_delete = confirm
+        t.confirm_delete = confirm
 
         def choose(identical, groups):
             t.asked = "choice"
             t.groups = groups
-            t.group_paths = [[str(t._row_meta[r].entry.path) for r in g] for g in groups]
+            t.group_paths = [[str(t.row_meta[r].entry.path) for r in g] for g in groups]
             if keep is None:
                 return None
             gone = {r for r, _first in identical}
@@ -458,13 +549,13 @@ class CleanupTest(_ScratchDbTest):
 
     def test_the_player_list_loses_the_earlier_copy(self):
         c = self.file("C", "Moon River (LW 29)")
-        other = self.file("C", "Fly Me (LW 29)", _AUDIO[::-1])
+        other = self.file("C", "Fly Me (LW 29)", AUDIO[::-1])
         f = self.file("F", "Moon River (LW 29)")
         t = self.table()
         t.load_player_list([self.entry(c), self.entry(other), self.entry(f)],
                            "Order", play_cb=None)
         self.ask(t)
-        self.assertEqual(t._remove_duplicate_titles(), 1)
+        self.assertEqual(t.remove_duplicate_titles(), 1)
         self.assertEqual(self.songs(t), [str(other), str(f)])
         self.assertIn("Moon River", t.asked)
 
@@ -476,7 +567,7 @@ class CleanupTest(_ScratchDbTest):
         t.load_player_list([self.entry(c), self.entry(f), self.entry(d)],
                            "Order", play_cb=None)
         self.ask(t)
-        self.assertEqual(t._remove_duplicate_titles(), 2)
+        self.assertEqual(t.remove_duplicate_titles(), 2)
         self.assertEqual(self.songs(t), [str(d)])
 
     def test_a_deck_empties_the_slot_of_the_earlier_copy(self):
@@ -484,18 +575,18 @@ class CleanupTest(_ScratchDbTest):
         f = self.file("F", "Moon River (LW 29)")
         t = self.static_deck([[self.entry(c)], [self.entry(f)]])
         self.ask(t)
-        self.assertEqual(t._remove_duplicate_titles(), 1)
+        self.assertEqual(t.remove_duplicate_titles(), 1)
         self.assertEqual(self.songs(t), [str(f)])
 
     def test_for_another_file_of_the_same_title_the_user_picks_the_one_to_keep(self):
         """A '_cut' edit or a re-encode shares no audio key, only the title — two
         recordings, so which one stays is the user's call, here the later one."""
         c = self.file("C", "1-14 A New Life (TG 32)")
-        f = self.file("F", "1-14 A New Life (TG 32)_cut", _AUDIO[::-1])
+        f = self.file("F", "1-14 A New Life (TG 32)_cut", AUDIO[::-1])
         t = self.table()
         t.load_player_list([self.entry(c, "TG"), self.entry(f, "TG")], "Order", play_cb=None)
         self.ask(t, keep=lambda group: group[1])
-        self.assertEqual(t._remove_duplicate_titles(), 1)
+        self.assertEqual(t.remove_duplicate_titles(), 1)
         self.assertEqual(self.songs(t), [str(f)])
         self.assertEqual(len(t.groups), 1)
         self.assertEqual(len(t.groups[0]), 2)
@@ -504,13 +595,13 @@ class CleanupTest(_ScratchDbTest):
         """Which identical byte copy goes doesn't matter, so by default it goes."""
         c = self.file("C", "Moon River (LW 29)")
         f = self.file("F", "Moon River (LW 29)")
-        new = self.file("C", "1-14 A New Life (TG 32)", _AUDIO[::-1])
-        cut = self.file("F", "1-14 A New Life (TG 32)_cut", _AUDIO[1:] + b"x")
+        new = self.file("C", "1-14 A New Life (TG 32)", AUDIO[::-1])
+        cut = self.file("F", "1-14 A New Life (TG 32)_cut", AUDIO[1:] + b"x")
         t = self.table()
         t.load_player_list([self.entry(c), self.entry(new, "TG"), self.entry(f),
                             self.entry(cut, "TG")], "Order", play_cb=None)
         self.ask(t, keep=lambda group: None)
-        self.assertEqual(t._remove_duplicate_titles(), 1)
+        self.assertEqual(t.remove_duplicate_titles(), 1)
         self.assertEqual(self.songs(t), [str(new), str(f), str(cut)])
 
     def test_keeping_the_identical_copies_keeps_them(self):
@@ -518,8 +609,8 @@ class CleanupTest(_ScratchDbTest):
         from gui.dialogs import duplicate_titles_dialog as dtd
         c = self.file("C", "Moon River (LW 29)")
         f = self.file("F", "Moon River (LW 29)")
-        new = self.file("C", "1-14 A New Life (TG 32)", _AUDIO[::-1])
-        cut = self.file("F", "1-14 A New Life (TG 32)_cut", _AUDIO[1:] + b"x")
+        new = self.file("C", "1-14 A New Life (TG 32)", AUDIO[::-1])
+        cut = self.file("F", "1-14 A New Life (TG 32)_cut", AUDIO[1:] + b"x")
         t = self.table()
         t.load_player_list([self.entry(c), self.entry(new, "TG"), self.entry(f),
                             self.entry(cut, "TG")], "Order", play_cb=None)
@@ -537,20 +628,20 @@ class CleanupTest(_ScratchDbTest):
             def keeps_identical(self):
                 return True
         with mock.patch.object(dtd, "DuplicateTitlesDialog", _Kept):
-            self.assertEqual(t._remove_duplicate_titles(), 0)
+            self.assertEqual(t.remove_duplicate_titles(), 0)
         self.assertEqual(len(self.songs(t)), 4)
 
     def test_the_title_choice_offers_the_copy_that_stays(self):
         """A New Life, its _cut, then the very same _cut again: the first _cut goes
         as an identical copy, so the choice is between A New Life and the last _cut."""
-        new = self.file("C", "1-14 A New Life (TG 32)", _AUDIO[::-1])
+        new = self.file("C", "1-14 A New Life (TG 32)", AUDIO[::-1])
         cut_c = self.file("C", "1-14 A New Life (TG 32)_cut")
         cut_f = self.file("F", "1-14 A New Life (TG 32)_cut")
         t = self.table()
         t.load_player_list([self.entry(new, "TG"), self.entry(cut_c, "TG"),
                             self.entry(cut_f, "TG")], "Order", play_cb=None)
         self.ask(t, keep=lambda group: None)
-        self.assertEqual(t._remove_duplicate_titles(), 1)
+        self.assertEqual(t.remove_duplicate_titles(), 1)
         self.assertEqual(t.group_paths, [[str(new), str(cut_f)]])
         self.assertEqual(self.songs(t), [str(new), str(cut_f)])
 
@@ -558,26 +649,26 @@ class CleanupTest(_ScratchDbTest):
         """Moon River, another file of it, then the first file again: the choice
         lists the other file and the last copy, in list order."""
         c = self.file("C", "Moon River (LW 29)")
-        edit = self.file("C", "Moon River (LW 29)_cut", _AUDIO[::-1])
+        edit = self.file("C", "Moon River (LW 29)_cut", AUDIO[::-1])
         f = self.file("F", "Moon River (LW 29)")
         t = self.table()
         t.load_player_list([self.entry(c), self.entry(edit), self.entry(f)],
                            "Order", play_cb=None)
         self.ask(t, keep=lambda group: group[0])
-        self.assertEqual(t._remove_duplicate_titles(), 2)
+        self.assertEqual(t.remove_duplicate_titles(), 2)
         self.assertEqual(t.group_paths, [[str(edit), str(f)]])
         self.assertEqual(self.songs(t), [str(edit)])
 
     def test_cancelling_the_choice_removes_nothing(self):
         c = self.file("C", "Moon River (LW 29)")
         f = self.file("F", "Moon River (LW 29)")
-        new = self.file("C", "1-14 A New Life (TG 32)", _AUDIO[::-1])
-        cut = self.file("F", "1-14 A New Life (TG 32)_cut", _AUDIO[1:] + b"x")
+        new = self.file("C", "1-14 A New Life (TG 32)", AUDIO[::-1])
+        cut = self.file("F", "1-14 A New Life (TG 32)_cut", AUDIO[1:] + b"x")
         t = self.table()
         t.load_player_list([self.entry(c), self.entry(f), self.entry(new, "TG"),
                             self.entry(cut, "TG")], "Order", play_cb=None)
         self.ask(t, keep=None)
-        self.assertEqual(t._remove_duplicate_titles(), 0)
+        self.assertEqual(t.remove_duplicate_titles(), 0)
         self.assertEqual(len(self.songs(t)), 4)
         self.assertEqual(t.asked, "choice")
 
@@ -585,22 +676,22 @@ class CleanupTest(_ScratchDbTest):
         """'1-18 Amame Otra Vez (Love Me Again)_cut' names no dance, and a file
         outside the library has none on record — no dance is no counter-evidence."""
         cut = self.file("C", "1-18 Amame Otra Vez (Love Me Again)_cut")
-        orig = self.file("F", "1-18 Amame Otra Vez (Love Me Again)", _AUDIO[::-1])
+        orig = self.file("F", "1-18 Amame Otra Vez (Love Me Again)", AUDIO[::-1])
         t = self.table()
         t.load_player_list([self.entry(cut, None), self.entry(orig, "TG")], "Order",
                            play_cb=None)
         self.ask(t, keep=lambda group: group[0])
-        self.assertEqual(t._remove_duplicate_titles(), 1)
+        self.assertEqual(t.remove_duplicate_titles(), 1)
         self.assertEqual(self.songs(t), [str(cut)])
 
     def test_the_same_title_in_another_dance_is_another_song(self):
         """'Candela' as a Cha Cha and 'Candela' as a Rumba are two songs."""
         cc = self.file("C", "Candela (CC 30)")
-        rb = self.file("F", "Candela (RB 25)", _AUDIO[::-1])
+        rb = self.file("F", "Candela (RB 25)", AUDIO[::-1])
         t = self.table()
         t.load_player_list([self.entry(cc, "CC"), self.entry(rb, "RB")], "Order", play_cb=None)
         self.ask(t)
-        self.assertEqual(t._remove_duplicate_titles(), 0)
+        self.assertEqual(t.remove_duplicate_titles(), 0)
         self.assertIsNone(t.asked)
 
     def test_a_paso_may_come_round_again_in_a_deck(self):
@@ -609,7 +700,7 @@ class CleanupTest(_ScratchDbTest):
         f = self.file("F", "Espana Cani (PD 60)")
         t = self.static_deck([[self.entry(c, "PD")], [self.entry(f, "PD")]])
         self.ask(t)
-        self.assertEqual(t._remove_duplicate_titles(), 0)
+        self.assertEqual(t.remove_duplicate_titles(), 0)
         self.assertIsNone(t.asked)
 
     def test_the_wishlist_loses_the_earlier_copy(self):
@@ -618,7 +709,7 @@ class CleanupTest(_ScratchDbTest):
         t = self.table()
         t.load_wishlist([self.entry(c), self.entry(f)], play_cb=None, suggester=None)
         self.ask(t)
-        self.assertEqual(t._remove_duplicate_titles(), 1)
+        self.assertEqual(t.remove_duplicate_titles(), 1)
         self.assertEqual(self.songs(t), [str(f)])
 
     def test_saying_no_keeps_both(self):
@@ -627,7 +718,7 @@ class CleanupTest(_ScratchDbTest):
         t = self.table()
         t.load_player_list([self.entry(c), self.entry(f)], "Order", play_cb=None)
         self.ask(t, answer=False)
-        self.assertEqual(t._remove_duplicate_titles(), 0)
+        self.assertEqual(t.remove_duplicate_titles(), 0)
         self.assertEqual(len(self.songs(t)), 2)
         self.assertIsNotNone(t.asked, "removed without asking")
 
@@ -636,7 +727,7 @@ class CleanupTest(_ScratchDbTest):
         t = self.table()
         t.load_player_list([self.entry(c)], "Order", play_cb=None)
         self.ask(t)
-        self.assertEqual(t._remove_duplicate_titles(), 0)
+        self.assertEqual(t.remove_duplicate_titles(), 0)
         self.assertIsNone(t.asked)
         self.assertTrue(any("No duplicate" in s for s in self.toasts), self.toasts)
 
@@ -645,7 +736,7 @@ class CleanupTest(_ScratchDbTest):
         t = self.table()
         t.load_player_list([self.entry(c)], "Order", play_cb=None)
         self.ask(t)
-        self.assertEqual(t._remove_duplicate_titles(on_load=True), 0)
+        self.assertEqual(t.remove_duplicate_titles(on_load=True), 0)
         self.assertEqual(self.toasts, [])
 
 
@@ -665,19 +756,19 @@ class LoadOffersCleanupTest(_ScratchDbTest):
         super().setUp()
         from planner.music.library import MusicLibrary
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()
+        self.win.loading_dlg.accept()
         self.addCleanup(reap_widget, self.win)
-        self.win._library.lib = MusicLibrary()
-        self.win._library.cache = self.cache
+        self.win.library.lib = MusicLibrary()
+        self.win.library.cache = self.cache
         for t in self.win._deckset.all_tables:
-            t._cache = self.cache
+            t.cache = self.cache
 
     def m3u(self) -> Path:
         c = self.file("C", "Moon River (LW 29)")
-        other = self.file("C", "Fly Me (TG 32)", _AUDIO[::-1])
+        other = self.file("C", "Fly Me (TG 32)", AUDIO[::-1])
         f = self.file("F", "Moon River (LW 29)")
         for p, d in ((c, "LW"), (other, "TG"), (f, "LW")):
-            self.win._library.lib.entries.append(
+            self.win.library.lib.entries.append(
                 MusicEntry(path=p, title=p.stem, dance=d, duration=180))
         m = self.dir / "order.m3u"
         m.write_text("#EXTM3U\n" + "\n".join(map(str, (c, other, f))), encoding="utf-8")
@@ -685,7 +776,7 @@ class LoadOffersCleanupTest(_ScratchDbTest):
 
     def answer(self, table, yes: bool):
         asked = []
-        table._confirm_delete = lambda title, text: asked.append(text) or yes
+        table.confirm_delete = lambda title, text: asked.append(text) or yes
         return asked
 
     def test_the_player_list_load_asks_and_removes(self):
@@ -693,28 +784,28 @@ class LoadOffersCleanupTest(_ScratchDbTest):
         asked = self.answer(table, True)
         self.win._load_player_list_from_m3u(table, self.m3u())
         self.assertEqual(len(asked), 1)
-        self.assertEqual(len(table._row_meta.entries()), 2)
+        self.assertEqual(len(table.row_meta.entries()), 2)
 
     def test_the_deck_import_asks_and_empties_the_slot(self):
         table = self.win._deckset.table
         asked = self.answer(table, True)
         self.win._import_playlist_path(str(self.m3u()))
         self.assertEqual(len(asked), 1)
-        self.assertEqual(len(table._row_meta.entries()), 2)
+        self.assertEqual(len(table.row_meta.entries()), 2)
 
     def test_the_eintanzen_load_asks_and_keeps_on_no(self):
         table = self.win._deckset.warmup_table
         asked = self.answer(table, False)
         self.win._load_warmup_from_m3u(table, self.m3u())
         self.assertEqual(len(asked), 1)
-        self.assertEqual(len(table._row_meta.entries()), 3)
+        self.assertEqual(len(table.row_meta.entries()), 3)
 
     def repeats_m3u(self) -> Path:
         """One file listed five times, another once: six track lines."""
         moon = self.file("C", "Moon River (LW 29)")
-        fly = self.file("C", "Fly Me (TG 32)", _AUDIO[::-1])
+        fly = self.file("C", "Fly Me (TG 32)", AUDIO[::-1])
         for p, d in ((moon, "LW"), (fly, "TG")):
-            self.win._library.lib.entries.append(
+            self.win.library.lib.entries.append(
                 MusicEntry(path=p, title=p.stem, dance=d, duration=180))
         m = self.dir / "repeats.m3u"
         m.write_text("#EXTM3U\n" + "\n".join(map(str, [moon, fly, moon, moon, moon, moon])),
@@ -729,21 +820,21 @@ class LoadOffersCleanupTest(_ScratchDbTest):
         asked = self.answer(table, False)
         self.win._load_player_list_from_m3u(table, self.repeats_m3u())
         self.assertEqual(len(asked), 1)
-        self.assertEqual(len(table._row_meta.entries()), 6)
+        self.assertEqual(len(table.row_meta.entries()), 6)
 
     def test_no_keeps_every_repeat_in_the_eintanzen_panel(self):
         table = self.win._deckset.warmup_table
         asked = self.answer(table, False)
         self.win._load_warmup_from_m3u(table, self.repeats_m3u())
         self.assertEqual(len(asked), 1)
-        self.assertEqual(len(table._row_meta.entries()), 6)
+        self.assertEqual(len(table.row_meta.entries()), 6)
 
     def test_no_keeps_every_repeat_in_the_deck_import(self):
         table = self.win._deckset.table
         asked = self.answer(table, False)
         self.win._import_playlist_path(str(self.repeats_m3u()))
         self.assertEqual(len(asked), 1)
-        self.assertEqual(len(list(table._iter_planned_entries())), 6)
+        self.assertEqual(len(list(table.iter_planned_entries())), 6)
 
 
 class ChoiceDialogTest(unittest.TestCase):
@@ -873,7 +964,7 @@ class DropDuplicatesDialogKeysTest(unittest.TestCase):
         dlg = DropDuplicatesDialog(None, [(ent, ent, False), (ent, ent, True)])
         self.addCleanup(dlg.deleteLater)
         dlg.show()
-        first, second = dlg._combos
+        first, second = dlg.combos
         self.assertEqual(dlg.choices(), ["skip", "skip"])
         with mock.patch.object(first, "focusNextChild") as advance:
             QTest.keyClick(first, Qt.Key.Key_R)
@@ -888,8 +979,8 @@ class DropDuplicatesDialogKeysTest(unittest.TestCase):
         from PySide6.QtCore import QEvent
         from PySide6.QtGui import QFocusEvent
         QApplication.sendEvent(first, QFocusEvent(QEvent.Type.FocusIn))
-        outline = dlg._keys._outlines[dlg._keys._rows[first]]
+        outline = dlg.keys.outlines[dlg.keys.rows[first]]
         self.assertFalse(outline.isHidden())
-        self.assertEqual(dlg._keys._rows[first].styleSheet(), "")
+        self.assertEqual(dlg.keys.rows[first].styleSheet(), "")
         QApplication.sendEvent(first, QFocusEvent(QEvent.Type.FocusOut))
         self.assertTrue(outline.isHidden())

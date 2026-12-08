@@ -4,6 +4,7 @@ Run:  py -m unittest tests.shared.controllers.test_hid_devices -v
 
 hidapi is faked: the tests hand-build what `hid.enumerate()` returns.
 """
+import threading
 import unittest
 from unittest import mock
 
@@ -56,6 +57,51 @@ class HidUnitsTest(unittest.TestCase):
     def test_a_unit_gone_is_not_found(self):
         self._plug(_iface(b"a0", "S1"))
         self.assertIsNone(hid_input._path_for("17cc:1500 #2"))
+
+
+class _StuckDevice:
+    """A device whose read hangs in the native call until released."""
+
+    def __init__(self):
+        self.reading = threading.Event()
+        self.release = threading.Event()
+        self.closed_while_reading = False
+        self.closed = False
+        self.in_read = False
+
+    def open_path(self, path):
+        pass
+
+    def read(self, size, timeout_ms):
+        self.in_read = True
+        self.reading.set()
+        self.release.wait(10.0)
+        self.in_read = False
+        return []
+
+    def close(self):
+        self.closed_while_reading = self.in_read
+        self.closed = True
+
+
+class HidCloseTest(unittest.TestCase):
+    """B10: close() freed the hidapi handle after a timed-out join while the
+    reader thread was still inside dev.read() — a native use-after-free."""
+
+    def test_a_reader_still_in_its_read_closes_the_device_itself(self):
+        dev = _StuckDevice()
+        fake = _Hid([_iface(b"a0")])
+        fake.device = lambda: dev
+        with mock.patch.object(hid_input, "hid", fake), \
+                mock.patch.object(hid_input, "CLOSE_JOIN_SECS", 0.0, create=True):
+            unit = hid_input.HidInput("17cc:1500", lambda data: None)
+            self.assertTrue(dev.reading.wait(10.0))
+            unit.close()
+            self.assertFalse(dev.closed)          # not under the running read
+            dev.release.set()
+            unit._thread.join(10.0)
+        self.assertTrue(dev.closed)               # the reader closed it on its way out
+        self.assertFalse(dev.closed_while_reading)
 
 
 if __name__ == "__main__":

@@ -19,11 +19,11 @@ from planner.models import MusicEntry, rounds_from_pattern
 from planner.music.chroma_twins import twin_paths
 from planner.music.library import MusicLibrary
 
-_RNG = np.random.default_rng(7)
-_SONG = _RNG.integers(0, 2**32, 400, dtype=np.uint64).astype(np.uint32)
-_OTHER = _RNG.integers(0, 2**32, 400, dtype=np.uint64).astype(np.uint32)
+RNG = np.random.default_rng(7)
+SONG = RNG.integers(0, 2**32, 400, dtype=np.uint64).astype(np.uint32)
+OTHER = RNG.integers(0, 2**32, 400, dtype=np.uint64).astype(np.uint32)
 # Names that share no title key: only the audio says they are one recording.
-_TWIN_A, _TWIN_B, _OTHER_SONG = "Alpha Song", "Zulu Tune", "Mango Dance"
+TWIN_A, TWIN_B, OTHER_SONG = "Alpha Song", "Zulu Tune", "Mango Dance"
 
 
 class _Cache:
@@ -50,7 +50,7 @@ def _library(cache) -> MusicLibrary:
     lib = MusicLibrary()
     lib.entries.extend(
         MusicEntry(path=Path(rf"C:\music\LateinCD\{n}.mp3"), title=n, dance="SA", bpm=51)
-        for n in (_TWIN_A, _TWIN_B))
+        for n in (TWIN_A, TWIN_B))
     lib.audio_cache = cache
     return lib
 
@@ -75,22 +75,40 @@ class ChromaTwinsTest(unittest.TestCase):
     def test_asking_for_twins_again_does_not_read_every_key(self):
         """twins() runs on every mark_used/expand_used; the key list is a full
         table read on a big library."""
-        cache = _CountingCache({_TWIN_A: _SONG, _TWIN_B: _SONG.copy()})
+        cache = _CountingCache({TWIN_A: SONG, TWIN_B: SONG.copy()})
         sugg = PlaylistSuggester(_library(cache), seed=1)
         for _ in range(4):
-            self.assertTrue(sugg.twins())
+            self.assertTrue(sugg._twins())
         self.assertEqual(cache.keys_read, 0)
 
+    def test_a_generation_counts_the_chromaprints_once(self):
+        """Review appendix A: every pick asked the database for the count
+        (SELECT COUNT(*) FROM chroma_fps) to see whether the index grew."""
+        cache = _CountingCache({TWIN_A: SONG, TWIN_B: SONG.copy()})
+        counted = []
+        count = cache.chroma_count
+        cache.chroma_count = lambda: counted.append(1) or count()
+        lib = _library(cache)
+        lib.entries.extend(
+            MusicEntry(path=Path(rf"C:\music\LateinCD\Song {i}.mp3"), title=f"Song {i}",
+                       dance="SA", bpm=51) for i in range(6))
+        playlist = PlaylistSuggester(lib, seed=1).suggest(
+            "S", rounds_from_pattern("4"), ["SA"], use_timbre=False, style="Latin")
+        picked = [e for heats in playlist.values() for heat in heats
+                  for e in heat if e is not None]
+        self.assertGreater(len(picked), 2)
+        self.assertEqual(len(counted), 1)
+
     def test_a_grown_index_is_still_noticed(self):
-        cache = _CountingCache({_TWIN_A: _SONG})
+        cache = _CountingCache({TWIN_A: SONG})
         sugg = PlaylistSuggester(_library(cache), seed=1)
-        self.assertEqual(sugg.twins(), {})
-        cache.words_by_name[_TWIN_B] = _SONG.copy()
-        self.assertTrue(sugg.twins())
+        self.assertEqual(sugg._twins(), {})
+        cache.words_by_name[TWIN_B] = SONG.copy()
+        self.assertTrue(sugg._twins())
 
     def test_two_files_with_one_chromaprint_are_twins(self):
-        cache = _cache((_TWIN_A, _SONG), (_TWIN_B, _SONG.copy()), (_OTHER_SONG, _OTHER))
-        paths = [rf"C:\music\{n}.mp3" for n in (_TWIN_A, _TWIN_B, _OTHER_SONG)]
+        cache = _cache((TWIN_A, SONG), (TWIN_B, SONG.copy()), (OTHER_SONG, OTHER))
+        paths = [rf"C:\music\{n}.mp3" for n in (TWIN_A, TWIN_B, OTHER_SONG)]
         twins = twin_paths(cache, paths)
         self.assertEqual(twins[paths[0]], frozenset({paths[1]}))
         self.assertEqual(twins[paths[1]], frozenset({paths[0]}))
@@ -100,7 +118,7 @@ class ChromaTwinsTest(unittest.TestCase):
         self.assertEqual(twin_paths(None, ["a.mp3", "b.mp3"]), {})
 
     def test_a_round_does_not_draw_both_twins(self):
-        lib = _library(_cache((_TWIN_A, _SONG), (_TWIN_B, _SONG.copy())))
+        lib = _library(_cache((TWIN_A, SONG), (TWIN_B, SONG.copy())))
         playlist = PlaylistSuggester(lib, seed=1).suggest(
             "S", rounds_from_pattern("2"), ["SA"], use_timbre=False, style="Latin")
         picked = [e for heats in playlist.values() for heat in heats
@@ -117,7 +135,7 @@ class ChromaTwinsTest(unittest.TestCase):
         self.assertEqual(len(picked), 2)
 
     def test_a_reroll_skips_the_twin_of_a_planned_song(self):
-        lib = _library(_cache((_TWIN_A, _SONG), (_TWIN_B, _SONG.copy())))
+        lib = _library(_cache((TWIN_A, SONG), (TWIN_B, SONG.copy())))
         sugg = PlaylistSuggester(lib, seed=1)
         tier = rounds_from_pattern("1")[0].tier
         planned = {str(lib.entries[0].path)}
@@ -125,7 +143,7 @@ class ChromaTwinsTest(unittest.TestCase):
                                           use_timbre=False, style="Latin"))
 
     def test_a_practice_reroll_skips_the_twin_of_a_planned_song(self):
-        lib = _library(_cache((_TWIN_A, _SONG), (_TWIN_B, _SONG.copy())))
+        lib = _library(_cache((TWIN_A, SONG), (TWIN_B, SONG.copy())))
         sugg = PlaylistSuggester(lib, seed=1)
         planned = {str(lib.entries[0].path)}
         got = sugg.regenerate_warmup("SA", "Latin", "S", planned)
@@ -133,7 +151,7 @@ class ChromaTwinsTest(unittest.TestCase):
 
     def test_a_whole_round_reroll_skips_the_twin_of_a_planned_song(self):
         """The GUI hands over a plain mark_used set — no twins in it."""
-        lib = _library(_cache((_TWIN_A, _SONG), (_TWIN_B, _SONG.copy())))
+        lib = _library(_cache((TWIN_A, SONG), (TWIN_B, SONG.copy())))
         sugg = PlaylistSuggester(lib, seed=1)
         rc = rounds_from_pattern("1")[0]
         planned = {str(lib.entries[0].path)}

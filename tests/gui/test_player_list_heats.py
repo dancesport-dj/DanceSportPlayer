@@ -53,7 +53,7 @@ class PlayerListHeatsTest(unittest.TestCase):
     def heats(self, t):
         """{title: Heat cell} of every song row."""
         return {meta.entry.title: t.item(row, COL_HEAT).text()
-                for row, meta in t._row_meta.numbered()}
+                for row, meta in t.row_meta.numbered()}
 
     def test_a_restored_running_order_shows_its_heats(self):
         t = self.table(_round("Vorrunde", ["LW", "TG"], 3)
@@ -89,16 +89,16 @@ class PlayerListHeatsTest(unittest.TestCase):
         t = PlaylistTable()
         self.addCleanup(reap_widget, t)
         t.load_player_list(entries, "Paso", play_cb=lambda *a: None)
-        t._player_sections = {}
-        t._reload_warmup()
+        t.player_sections = {}
+        t.reload_warmup()
         self.assertEqual(set(self.heats(t).values()), {""})
 
     def test_a_dropped_title_renumbers_its_round(self):
         rounds = _round("Vorrunde", ["LW", "TG"], 2)
         t = self.table(rounds)
-        entries = t._row_meta.entries()
+        entries = t.row_meta.entries()
         extra = _e("Dropped-LW", "LW")
-        t._reload_warmup(entries[:1] + [extra] + entries[1:])
+        t.reload_warmup(entries[:1] + [extra] + entries[1:])
         heats = self.heats(t)
         self.assertEqual(heats["Vorrunde-LW1"], "Heat 1")
         self.assertEqual(heats["Dropped-LW"], "Heat 2")
@@ -114,8 +114,8 @@ class PlayerListHeatsTest(unittest.TestCase):
                   + [("Vorrunde", paso), ("Vorrunde", paso)]
                   + [("Finale", _e("Finale-SA1", "SA")), ("Finale", paso)])
         t = self.table(rounds)
-        rows = t._row_meta.numbered()
-        self.assertEqual(t._player_section_labels([m.entry for _, m in rows]),
+        rows = t.row_meta.numbered()
+        self.assertEqual(t.player_section_labels([m.entry for _, m in rows]),
                          [name for name, _ in rounds])
         self.assertEqual([t.item(r, COL_HEAT).text() for r, _ in rows],
                          ["Heat 1", "Heat 2", "Heat 1", "Heat 2", "", ""])

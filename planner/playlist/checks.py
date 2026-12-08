@@ -9,7 +9,8 @@ the ImportMixin methods are thin wrappers that fill in the GUI-side context
 import numpy as np
 
 from planner import i18n
-from planner.models import ALLOW_REPEAT, TEMPO_RANGES, RoundTier
+from planner.dances import Dance
+from planner.models import ALLOW_REPEAT, TEMPO_RANGES, RoundName, RoundTier, round_half_up, round_name_kind
 from planner.music import chroma_match
 from planner.terms import dance_name
 
@@ -399,7 +400,7 @@ def build_dropped_dup_report(files: list) -> dict:
     inside one playlist; 'cross' lists songs shared between each pair of playlists."""
     within = []
     for name, recs in files:
-        clusters = []
+        clusters: list[dict] = []
         covered: set = set()
         by_exact: dict[str, list] = {}
         for r in recs:
@@ -459,39 +460,30 @@ def entry_takt(e, beats_per_bar: dict, dance: str | None = None) -> int:
         return takt
     bpb = beats_per_bar.get(e.dance or dance or "")
     measured = float(getattr(e.features, "bpm", 0) or 0) if e.features else 0.0
-    return round(measured / bpb) if (measured > 0 and bpb) else 0
-
-
-# A round is the final when its config says so, or when it is called one —
-# an imported .m3u carries a name ("Finale", "Final") but no tier. A semifinal
-# is called one too, in both languages, and is NOT the final.
-_FINAL_NAMES = ("final", "endrunde")
-_NOT_THE_FINAL = ("halb", "semi", "viertel", "achtel", "zwischen", "quarter",
-                  "eighth", "vor", "1/4", "1/8", "1/2")
+    return round_half_up(measured / bpb) if (measured > 0 and bpb) else 0
 
 
 def is_final_round(round_name: str = "", tier: RoundTier | str = "") -> bool:
-    """Is this slot in the final? Used by the checks that only bite there."""
+    """Is this slot in the final? Used by the checks that only bite there.
+    It is when its config says so, or when it is called one — an imported
+    .m3u carries a name ("Finale", "Final") but no tier."""
     if str(tier).strip().lower() == RoundTier.FINAL:
         return True
-    name = (round_name or "").strip().lower()
-    if any(word in name for word in _NOT_THE_FINAL):
-        return False
-    return any(word in name for word in _FINAL_NAMES)
+    return round_name_kind(round_name) == RoundName.FINAL
 
 
 # How much stillness the 🔇 skip acts on, and how close to an edge a span has to
 # reach to count as the head or the tail of the track. Mirrors the playing side
 # (player.window.main_audio._maybe_skip_silence): a span is only skipped when it is at
-# least _SKIP_MIN long, a tail is anything that runs to within _TAIL_GAP of the
-# end, and a head is anything starting in the first _HEAD_GAP. The probe keeps
-# nothing under 2 s except a tail, so _SKIP_MIN is the shortest tail it reports.
-_SKIP_MIN = 1.5
-_TAIL_GAP = 1.5
-_HEAD_GAP = 0.5
+# least SKIP_MIN long, a tail is anything that runs to within TAIL_GAP of the
+# end, and a head is anything starting in the first HEAD_GAP. The probe keeps
+# nothing under 2 s except a tail, so SKIP_MIN is the shortest tail it reports.
+SKIP_MIN = 1.5
+TAIL_GAP = 1.5
+HEAD_GAP = 0.5
 
 # How much stillness at ONE end earns the red ⏱ cell. The player skips anything
-# over _SKIP_MIN, but two or three seconds of room tone before the first note is
+# over SKIP_MIN, but two or three seconds of room tone before the first note is
 # ordinary mastering — flagging that would paint half the library red and the
 # flag would stop meaning anything. Red is for a track that will visibly not
 # play as long as it says.
@@ -499,7 +491,7 @@ FLAG_EDGE_SILENCE = 5.0
 
 
 def edge_silence_secs(duration, spans, *,
-                      min_span: float = _SKIP_MIN) -> tuple[float, float]:
+                      min_span: float = SKIP_MIN) -> tuple[float, float]:
     """(head, tail) seconds of stillness the 🔇 skip takes off the two ends.
 
     Stillness in the MIDDLE belongs to neither end — it is played as recorded,
@@ -514,14 +506,14 @@ def edge_silence_secs(duration, spans, *,
         end = min(dur, float(end))
         if end - start < min_span:
             continue
-        if end >= dur - _TAIL_GAP:
+        if end >= dur - TAIL_GAP:
             tail = max(tail, dur - start)
-        elif start <= _HEAD_GAP:
+        elif start <= HEAD_GAP:
             head = max(head, end - start)
     return head, tail
 
 
-def audible_track_secs(duration, spans, *, min_span: float = _SKIP_MIN) -> float:
+def audible_track_secs(duration, spans, *, min_span: float = SKIP_MIN) -> float:
     """Seconds of a track the floor actually hears.
 
     The player jumps a silent intro and ends the song when only dead air is
@@ -539,7 +531,7 @@ def audible_track_secs(duration, spans, *, min_span: float = _SKIP_MIN) -> float
 
 
 def trailing_silence_secs(duration, spans, *,
-                          min_span: float = _SKIP_MIN) -> float | None:
+                          min_span: float = SKIP_MIN) -> float | None:
     """Second the dead air behind the last note begins, or None.
 
     That is where the 🔇 skip ends the song, so it is also where the player's
@@ -552,7 +544,7 @@ def trailing_silence_secs(duration, spans, *,
     for start, end in spans:
         start = max(0.0, float(start))
         end = min(dur, float(end))
-        if end - start >= min_span and end >= dur - _TAIL_GAP:
+        if end - start >= min_span and end >= dur - TAIL_GAP:
             return start
     return None
 
@@ -561,13 +553,16 @@ def track_issues(e, *, beats_per_bar: dict, tempo_ratios, tempo_pct: float,
                  min_secs: int, max_secs: int, silence_secs: float = 0.0,
                  check_long: bool = False, noise_db: float | None = None,
                  noise_max_db: float = -50.0,
-                 in_final: bool = False) -> list[str]:
+                 in_final: bool = False, silence_spans=None) -> list[str]:
     """Collect every tournament problem for one track as a list of short
     strings: tempo mismatch (measured vs label), TSO takt out of range,
     too-short / too-long play length, and background hiss. Empty list → the
     track is fine.
     `silence_secs` is the stillness inside the file (probed by the caller) —
     not play time, so it's subtracted before the length is judged.
+    `silence_spans`, the probe's [[start, end], …] when the caller has them,
+    take its place: only the head and tail the player skips are cut, a break
+    inside the title is played (review B7, see `audible_track_secs`).
     `noise_db` is the measured noise floor (also probed by the caller); None
     means the hiss check is off or the track was never probed.
     `in_final` says the track is planned in a final — the only round where a
@@ -591,7 +586,7 @@ def track_issues(e, *, beats_per_bar: dict, tempo_ratios, tempo_pct: float,
     # 2) TSO range — is the takt inside the official per-dance window? Prefer
     #    the filename label; fall back to the measured tempo ÷ meter.
     rng = TEMPO_RANGES.get(e.dance or "", {}).get("S")
-    takt = label_takt or (round(measured / bpb) if (measured > 0 and bpb) else 0)
+    takt = label_takt or (round_half_up(measured / bpb) if (measured > 0 and bpb) else 0)
     if rng and takt:
         lo, hi = rng
         src = i18n.t("label") if label_takt else i18n.t("measured")
@@ -604,13 +599,15 @@ def track_issues(e, *, beats_per_bar: dict, tempo_ratios, tempo_pct: float,
     #    Stillness inside the file (fade-out padding, hidden-track gaps) is
     #    not play time — subtract it so the REAL play length is judged.
     dur = int(getattr(e, "duration", 0) or 0)
+    if silence_spans is not None:
+        silence_secs = dur - audible_track_secs(dur, silence_spans)
     sil = silence_secs if dur > 0 else 0.0
     eff = int(dur - sil)
     mn = min_secs
     mx = max_secs
     # A Paso Doble is played to the first highlight in the early rounds, so a
     # short one is normal there — only a final needs the whole España cañí.
-    check_short = not ((e.dance or "") == "PD" and not in_final)
+    check_short = not ((e.dance or "") == Dance.PD and not in_final)
     if check_short and dur > 0 and eff <= mn:
         if sil >= 1.0:
             issues.append(i18n.t("⏱ Short: real play %s — %s file minus %ss silence (≤ %s)")

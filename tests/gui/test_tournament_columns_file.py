@@ -29,12 +29,12 @@ class SavedOrderTest(unittest.TestCase):
 
     def test_the_column_numbers_in_it_are_kept(self):
         got = self.columns({"hidden": [], "order": [2, None, 0, 1],
-                            "count": tree._TRACK_COLS})
+                            "count": tree.TRACK_COLS})
         self.assertEqual(got["order"], [2, 0, 1])
 
     def test_a_good_order_is_untouched(self):
-        order = list(reversed(range(tree._TRACK_COLS)))
-        got = self.columns({"hidden": [1], "order": order, "count": tree._TRACK_COLS})
+        order = list(reversed(range(tree.TRACK_COLS)))
+        got = self.columns({"hidden": [1], "order": order, "count": tree.TRACK_COLS})
         self.assertEqual(got["order"], order)
 
 

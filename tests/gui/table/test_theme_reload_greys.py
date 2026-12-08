@@ -23,16 +23,16 @@ from PySide6.QtWidgets import QApplication, QWidget
 
 from gui.table.playlist_table import PlaylistTable
 from planner.models import MusicEntry
-from shared.columns import _COL_TITLE
+from shared.columns import COL_TITLE
 from tests.qt_test_support import reap_widget
 
 # Real files: a row whose file is not on disk is painted light red.
-_MUSIC = Path(tempfile.mkdtemp(prefix="dp_theme_greys_music_"))
-_GREY = QColor("#a8aeb8")
+MUSIC = Path(tempfile.mkdtemp(prefix="dp_theme_greys_music_"))
+GREY = QColor("#a8aeb8")
 
 
 def _e(n):
-    path = _MUSIC / f"CC{n}.mp3"
+    path = MUSIC / f"CC{n}.mp3"
     path.write_bytes(b"x")
     return MusicEntry(path=path, title=f"CC {n}", dance="CC", duration=150)
 
@@ -62,8 +62,8 @@ class ThemeReloadGreysTest(unittest.TestCase):
         self.table.set_play_highlight_enabled(True)
 
     def greyed(self):
-        return {m.entry.title for r, m in self.table._row_meta.numbered()
-                if self.table.item(r, _COL_TITLE).foreground().color() == _GREY}
+        return {m.entry.title for r, m in self.table.row_meta.numbered()
+                if self.table.item(r, COL_TITLE).foreground().color() == GREY}
 
     def test_a_played_track_is_grey_again_after_the_reload(self):
         t = self.table
@@ -100,8 +100,8 @@ class ThemeReloadGreysTest(unittest.TestCase):
         (BUG_REVIEW B5.5)."""
         t = self.table
         t.mark_path_played(str(self.entries[1].path))
-        row = next(r for r, m in t._row_meta.numbered() if m.entry is self.entries[1])
-        meta = t._row_meta.at(row)
+        row = next(r for r, m in t.row_meta.numbered() if m.entry is self.entries[1])
+        meta = t.row_meta.at(row)
         t._refill_row(row, meta)
         self.assertEqual(self.greyed(), {"CC 2"})
         meta.entry = self.entries[2]           # a re-roll: an unplayed title

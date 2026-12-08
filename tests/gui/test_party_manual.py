@@ -69,7 +69,7 @@ class PartyManualTest(unittest.TestCase):
         return w, t, btn
 
     def titles(self, t):
-        return [m.entry.title for _r, m in t._row_meta.numbered()]
+        return [m.entry.title for _r, m in t.row_meta.numbered()]
 
     def test_button_shows_on_a_party_list(self):
         w, _t, btn = self.window()
@@ -85,7 +85,7 @@ class PartyManualTest(unittest.TestCase):
         w, t, btn = self.window()
         before = self.titles(t)
         GenerateMixin._warmup_to_manual(w, btn)
-        self.assertTrue(t._player_list)
+        self.assertTrue(t.player_list)
         self.assertEqual(self.titles(t), before)
         w._autosave_playlist.assert_called_once()
 
@@ -108,12 +108,12 @@ class PartyManualTest(unittest.TestCase):
         w._warmup_to_manual = lambda b: GenerateMixin._warmup_to_manual(w, b)
         before = self.titles(t)
         GenerateMixin._warmup_toggle_manual(w, btn)
-        self.assertTrue(t._player_list)
+        self.assertTrue(t.player_list)
         GenerateMixin._warmup_toggle_manual(w, btn)
-        self.assertFalse(t._player_list)
+        self.assertFalse(t.player_list)
         self.assertFalse(btn.isChecked())
         self.assertEqual(self.titles(t), before)
-        self.assertTrue(t._party_swap())
+        self.assertTrue(t.party_swap())
 
 
 if __name__ == "__main__":

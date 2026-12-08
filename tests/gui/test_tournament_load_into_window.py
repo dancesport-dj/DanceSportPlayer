@@ -21,7 +21,7 @@ from planner.models import MusicEntry
 from planner.music.library import MusicLibrary
 from tests.qt_test_support import reap_widget, stub_window_startup
 
-_STD = ("LW", "TG", "WW", "SF", "QS")
+STD = ("LW", "TG", "WW", "SF", "QS")
 
 
 class LoadIntoWindowTest(unittest.TestCase):
@@ -30,22 +30,22 @@ class LoadIntoWindowTest(unittest.TestCase):
     def setUpClass(cls):
         from PySide6.QtCore import QSettings
 
-        cls._qs_dir = tempfile.mkdtemp(prefix="dp_load_into_qs_")
+        cls.qs_dir = tempfile.mkdtemp(prefix="dp_load_into_qs_")
         QSettings.setDefaultFormat(QSettings.Format.IniFormat)
         QSettings.setPath(QSettings.Format.IniFormat,
-                          QSettings.Scope.UserScope, cls._qs_dir)
+                          QSettings.Scope.UserScope, cls.qs_dir)
         cls.app = QApplication.instance() or QApplication([])
         cls.gui = stub_window_startup(cls)
         cls.dir = Path(tempfile.mkdtemp(prefix="dp_load_into_m3u_"))
 
     def setUp(self):
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()
+        self.win.loading_dlg.accept()
         self.addCleanup(reap_widget, self.win)
         self.lib = MusicLibrary()
-        self.win._library.lib = self.lib
+        self.win.library.lib = self.lib
 
-    def m3u(self, name, dances=_STD):
+    def m3u(self, name, dances=STD):
         paths = []
         for i, d in enumerate(dances):
             p = self.dir / f"{name}_{i:03d}_{d}.mp3"
@@ -57,7 +57,7 @@ class LoadIntoWindowTest(unittest.TestCase):
         return str(f)
 
     def songs(self, table):
-        return table._row_meta.song_count()
+        return table.row_meta.song_count()
 
     def test_playlist_3_is_loaded_into_the_third_deck(self):
         win = self.win
@@ -81,7 +81,7 @@ class LoadIntoWindowTest(unittest.TestCase):
         win._load_tournament_m3u_into(self.m3u("w2"), "wish", 2)
         self.assertEqual(len(wish.wishlist_entries()), 5)
         self.assertEqual(len(win._deckset.wishlists[0].wishlist_entries()), 0)
-        self.assertIs(win._focused_table, wish)
+        self.assertIs(win.focused_table, wish)
 
     def test_party_reads_the_file_as_its_list(self):
         win = self.win
@@ -94,8 +94,8 @@ class LoadIntoWindowTest(unittest.TestCase):
         deck_a = win._deckset.decks[0]
         win._load_tournament_m3u_into(self.m3u("first"), "deck", 1)
         asked = []
-        deck_a._confirm_m3u_replaces = lambda m3u: asked.append(m3u.name) or False
-        win._load_tournament_m3u_into(self.m3u("second", _STD * 2), "deck", 1)
+        deck_a.confirm_m3u_replaces = lambda m3u: asked.append(m3u.name) or False
+        win._load_tournament_m3u_into(self.m3u("second", STD * 2), "deck", 1)
         self.assertEqual(asked, ["second.m3u"])
         self.assertEqual(self.songs(deck_a), 5, "declined: the old list stays")
 

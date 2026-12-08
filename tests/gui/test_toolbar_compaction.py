@@ -48,14 +48,14 @@ class ToolbarCompactionTest(unittest.TestCase):
     def window(self):
         """A shown window wide enough that the row starts with full labels."""
         win = self.gui.MainWindow()
-        win._loading_dlg.accept()          # closeEvent blocks a plain close()
+        win.loading_dlg.accept()          # closeEvent blocks a plain close()
         self.addCleanup(reap_widget, win)
         win.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
         win.show()
         self.settle()
         # The production measurement, taken for whatever font this host has.
         # Everything below is sized from it, never from a px budget.
-        win.resize(win._toolbar_full_width * 2, 900)
+        win.resize(win.toolbar_full_width * 2, 900)
         self.settle()
         self.splitter(win).setSizes([0, win.width()])
         self.settle()
@@ -74,21 +74,21 @@ class ToolbarCompactionTest(unittest.TestCase):
         changes size, and a bar that grows because the panel beside it went
         away."""
         win = self.window()
-        bar = win._toolbar_widget
-        self.assertEqual(0, win._toolbar_compact,
+        bar = win.toolbar_widget
+        self.assertEqual(0, win.toolbar_compact,
                          "a bar of %d px should carry every label (needs %d)"
-                         % (bar.width(), win._toolbar_full_width))
+                         % (bar.width(), win.toolbar_full_width))
 
         fixed = win.width()
         # Hand most of the width to the config panel: the bar is squeezed to
         # a fraction of what the labels need and has to compact.
         self.splitter(win).setSizes([fixed - 200, 200])
         self.settle()
-        self.assertEqual(2, win._toolbar_compact,
+        self.assertEqual(2, win.toolbar_compact,
                          "the bar is down to %d px, far under the %d every "
                          "label needs, and the row is still at level %d"
-                         % (bar.width(), win._toolbar_full_width,
-                            win._toolbar_compact))
+                         % (bar.width(), win.toolbar_full_width,
+                            win.toolbar_compact))
 
         # …and fold the panel away again. The window still has not changed
         # size, so nothing tells resizeEvent anything — but the bar is wide.
@@ -96,33 +96,33 @@ class ToolbarCompactionTest(unittest.TestCase):
         self.settle()
         self.assertEqual(fixed, win.width(), "the window was not to be resized")
         self.assertGreaterEqual(
-            bar.width(), win._toolbar_full_width,
+            bar.width(), win.toolbar_full_width,
             "the bar is not actually wide again, so the test proves nothing")
         self.assertEqual(
-            0, win._toolbar_compact,
+            0, win.toolbar_compact,
             "the bar is %d px wide and every label fits in %d, but the row is "
             "still at compaction level %d — it only ever listens to the "
             "window, and the window did not move"
-            % (bar.width(), win._toolbar_full_width, win._toolbar_compact))
+            % (bar.width(), win.toolbar_full_width, win.toolbar_compact))
 
     def test_stale_widths_do_not_leave_truncated_labels(self):
         """macOS: the widths were measured before the font was in place, came
         out too small, and the row sat at full labels with "USB expo" cut
         short. What the buttons need NOW decides, not only the stored widths."""
         win = self.window()
-        full = win._toolbar_full_width
+        full = win.toolbar_full_width
         bar_w = int(full * 0.6)
         self.splitter(win).setSizes([win.width() - bar_w, bar_w])
         self.settle()
-        self.assertGreaterEqual(win._toolbar_compact, 1)
-        win._toolbar_full_width = win._toolbar_l1_width = 10
-        win._toolbar_l2_width = 10
+        self.assertGreaterEqual(win.toolbar_compact, 1)
+        win.toolbar_full_width = win.toolbar_l1_width = 10
+        win.toolbar_l2_width = 10
         win._update_toolbar_compact()
         self.settle()
         self.assertGreaterEqual(
-            win._toolbar_compact, 1,
+            win.toolbar_compact, 1,
             "the bar is %d px, its labels need %d, and the row kept them"
-            % (win._toolbar_widget.width(), full))
+            % (win.toolbar_widget.width(), full))
 
 
 if __name__ == "__main__":

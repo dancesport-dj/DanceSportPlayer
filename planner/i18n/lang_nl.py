@@ -51,6 +51,7 @@ CATALOG = {
     "fade-out → within the length": "uitfaden → binnen de speelduur",
     "fade-out → after the length": "uitfaden → na de speelduur",
     "Fade-out:": "Uitfaden:",
+    "Own colour": "Eigen kleur",
     "Own fade-out": "Eigen uitfade",
     "Play length:": "Speelduur:",
     "Start after:": "Start na:",
@@ -92,6 +93,8 @@ CATALOG = {
     "Favorites: %d": "Favorieten: %d",
     "Library loaded — %s MP3 files, %s favorites songs, %s audio cached.":
         "Bibliotheek geladen — %s MP3-bestanden, %s favoriete nummers, %s in de audiocache.",
+    "📁 This folder is not there — no playlist history is learned.":
+        "📁 Deze map bestaat niet — er wordt geen afspeellijstgeschiedenis geleerd.",
     "— Indexes (analyzed / total) —": "— Indexen (geanalyseerd / totaal) —",
     "🔗 Fingerprints: %s": "🔗 Vingerafdrukken: %s",
     "📊 Loudness: %s": "📊 Luidheid: %s",
@@ -100,6 +103,8 @@ CATALOG = {
     "🎙️ Demucs vocals: %s measured": "🎙️ Demucs-zang: %s gemeten",
     "🌐 Global index: %s files, %s analyzed":
         "🌐 Globale index: %s bestanden, %s geanalyseerd",
+    "🌐 The repository changed while it loaded — please try again.":
+        "🌐 De bibliotheek veranderde tijdens het laden — probeer het opnieuw.",
     "🌐 Global index: %s files built (loads on first global search)":
         "🌐 Globale index: %s bestanden gebouwd (laadt bij de eerste globale zoekopdracht)",
     "🌐 Global index: not built (⚙ Settings to build)":
@@ -176,6 +181,10 @@ CATALOG = {
         "🧱  Zoeken naar ffmpeg en de AI-backends…",
     "🧱  Checking what this machine can build…":
         "🧱  Controleren wat deze computer kan bouwen…",
+    "🔬  Checking that audio can be decoded…":
+        "🔬  Controleren of audio kan worden gedecodeerd…",
+    "🎵  Measuring the tempo…":
+        "🎵  Tempo meten…",
     "librosa is not installed, so tempo and timbre cannot be measured and similar-track search stays unavailable.\n"
     "\n"
     "Install it, then restart the app:\n"
@@ -204,6 +213,20 @@ CATALOG = {
     "Build all caches — librosa: analyzing %s files…":
         "Alle caches bouwen — librosa: %s bestanden analyseren…",
     "Build all caches — %s…": "Alle caches bouwen — %s…",
+    "Build all caches — step %s of %s: %s…": "Alle caches bouwen — stap %s van %s: %s…",
+    "🔁 Endless repeat: plays over and over until tapped again or ⏹": "🔁 Eindeloos herhalen: speelt steeds opnieuw tot opnieuw getikt of ⏹",
+    "🔁 Own crossover: %s s": "🔁 Eigen overgang: %s s",
+    "🎶 Background: steps aside while a title plays, back in the pauses": "🎶 Achtergrond: gaat opzij zolang een titel speelt, terug in de pauzes",
+    "↓ Pulls the main music down while it plays": "↓ Zet de hoofdmuziek zachter zolang hij speelt",
+    "↓ Pulls the other pads down while it plays": "↓ Zet de andere pads zachter zolang hij speelt",
+    "🅂 Stops the other pads when it starts": "🅂 Stopt de andere pads bij het starten",
+    "🔇 Starts where the music does and ends where it stops": "🔇 Begint waar de muziek begint en eindigt waar ze stopt",
+    "🔉 Plays at %d %% of its level": "🔉 Speelt op %d %% van zijn niveau",
+    "⏱ Own fade-out: hard cut": "⏱ Eigen uitfaden: harde stop",
+    "⏱ Own fade-out: %s s": "⏱ Eigen uitfaden: %s s",
+    "🎶 Only background pads can join the queue.\nTick 🎶 Background in the pad's settings first.":
+        "🎶 Alleen achtergrondpads kunnen in de wachtrij.\nVink eerst 🎶 Achtergrond aan in de instellingen van de pad.",
+    "🔎 Checking what is already built…": "🔎 Controleren wat al gebouwd is…",
     "Build all caches — %s embeddings…": "Alle caches bouwen — %s-embeddings…",
     "mostly: %s": "meestal: %s",
     "%s: %s file(s) failed": "%s: %s bestand(en) mislukt",
@@ -389,6 +412,9 @@ CATALOG = {
     "Previous page": "Vorige pagina",
     "Keep all": "Alles behouden",
     "Keep both": "Beide behouden",
+    "Replace all": "Alles vervangen",
+    "Keep it": "Behouden",
+    "🔈 Music volume": "🔈 Muziekvolume",
     "Keep existing": "Bestaande behouden",
     "No key": "Geen toets",
     "Print / Export": "Afdrukken / Exporteren",
@@ -434,6 +460,7 @@ CATALOG = {
     "Filter by the instrumental tag": "Filteren op het instrumentaal-kenmerk",
     "Short dance names  (LW, SB)": "Korte dansnamen  (LW, SB)",
     "Date only (no hour)": "Alleen datum (geen tijd)",
+    "🔢  Numbers (place in the list)": "🔢  Nummers (plaats in de lijst)",
     "Auto re-roll round on strategy change":
         "Ronde opnieuw loten bij strategiewissel",
     "Re-analyze tracks that already have highlights":
@@ -585,8 +612,12 @@ CATALOG = {
     "⌨  Keyboard shortcuts  (F1)": "⌨  Sneltoetsen  (F1)",
     "⛶  Fullscreen  (F11)": "⛶  Volledig scherm  (F11)",
     "⛶  Exit Fullscreen  (F11)": "⛶  Volledig scherm verlaten  (F11)",
-    "⛶  Fullscreen clock: only the time (20:45:12), no date":
-        "⛶  Klok op volledig scherm: alleen de tijd (20:45:12), geen datum",
+    "⛶  Fullscreen clock:":
+        "⛶  Klok op volledig scherm:",
+    "Date and time (Sat, 10.10.2026 20:45:12)":
+        "Datum en tijd (Za, 10.10.2026 20:45:12)",
+    "Only the time (20:45:12)":
+        "Alleen de tijd (20:45:12)",
     "Shortcuts (F1), manual and about this app":
         "Sneltoetsen (F1), handleiding en over deze app",
     "📖  Manual": "📖  Handleiding",
@@ -606,6 +637,7 @@ CATALOG = {
     "AI-generated, non-commercial use":
         "AI-gegenereerd, alleen niet-commercieel gebruik",
     "Libraries": "Bibliotheken",
+    "Word lists: %s": "Woordenlijsten: %s",
     "all licences": "alle licenties",
     "Which library should this index cover?":
         "Welke bibliotheek moet deze index omvatten?",
@@ -617,6 +649,8 @@ CATALOG = {
     "Library: loading…": "Bibliotheek: laden…",
     "Generating playlist…": "Afspeellijst maken…",
     "Matching against your library…": "Vergelijken met je bibliotheek…",
+    "Dance music for kids from the last 18 months": "Dansmuziek voor kinderen uit de laatste 18 maanden",
+    "🤖  The model is thinking": "🤖  Het model denkt na",
     "Asking the model…": "Het model vragen…",
     "Asking the model for a playlist…":
         "Het model om een afspeellijst vragen…",
@@ -675,6 +709,8 @@ CATALOG = {
     "No reference playlist yet.": "Nog geen referentie-afspeellijst.",
     "No auto-advance pause is running to extend.":
         "Er loopt geen auto-door-pauze die verlengd kan worden.",
+    "The cartwall's page, cursor and volume keys are on the ⌨  Desk keys tab.":
+        "De pagina-, cursor- en volumetoetsen van de Cartwall staan op het tabblad ⌨  Bedieningstoetsen.",
     "This wall has no pads yet.": "Deze Cartwall heeft nog geen pads.",
     "Your wishlist is empty — add tracks to a wishlist first.":
         "Je wensenlijst is leeg — voeg eerst nummers toe aan een wensenlijst.",
@@ -939,7 +975,8 @@ CATALOG = {
     "📅  New tournament day…": "📅  Nieuwe toernooidag…",
     "✏️  Rename tab…": "✏️  Tab hernoemen…",
     "✏️  Edit highlights": "✏️  Hoogtepunten bewerken",
-    "✏  Editing — pads do not play": "✏  Bewerken — pads spelen niet",
+    "✏  Editing — pads do not play. Ctrl+click picks several, right-click ⚙ Settings… sets them together.":
+        "✏  Bewerken — pads spelen niet. Ctrl+klik kiest er meerdere, rechtsklik ⚙ Instellingen… stelt ze samen in.",
     "✕  Close tournament day": "✕  Toernooidag sluiten",
     "✦  Only never played": "✦  Alleen nooit gespeelde",
     "✦ Never played": "✦ Nooit gespeeld",
@@ -983,6 +1020,7 @@ CATALOG = {
     "🆕 Last 90 days": "🆕 Laatste 90 dagen",
     "🆕 Last 12 months": "🆕 Laatste 12 maanden",
     "🆕 Last 18 months": "🆕 Laatste 18 maanden",
+    '🆕 Last 24 months': '🆕 Laatste 24 maanden',
     "🆕 Unplanned": "🆕 Ongepland",
     "📅  Only not since 1 y": "📅  Alleen al 1 jaar niet gespeeld",
     "📅 Not since 1 y": "📅 Al 1 jaar niet",
@@ -1125,7 +1163,7 @@ CATALOG = {
     "Full headers": "Alle koppen",
     "Split 50:50": "50:50 verdelen",
     "Click picks the header view, the mouse wheel steps through them.": "Een klik kiest de kopweergave, het muiswiel loopt ze door.",
-    "🧹  Clear all": "🧹  Leegmaken",
+    "🧹  Clear": "🧹  Wissen",
     "🧹  Clear all playlists": "🧹  Alle afspeellijsten leegmaken",
     "🧹  Empty this playlist": "🧹  Deze afspeellijst leegmaken",
     "🧹  Clean up database…": "🧹  Database opruimen…",
@@ -1268,12 +1306,34 @@ CATALOG = {
         "Het muiswiel loopt ze door, een rechtsklik gaat een stap terug.\n"
         "Uit verbergt het helemaal, ook bij meerdere decks.\n"
         "Dubbelklik op een deck- of wensenlijsttitel om hem te hernoemen.",
-    "Export every non-empty playlist deck to its own .m3u in the\n"
-    "playlist folder at once (wishlists are not included).\n"
-    "Each file is named after its deck title.":
-        "Elk niet-leeg afspeellijstdeck in één keer naar een eigen .m3u in de\n"
-        "afspeellijstmap exporteren (wensenlijsten niet inbegrepen).\n"
-        "Elk bestand krijgt de naam van zijn decktitel.",
+    "Export the playlist decks, the party list and the wishlists,\n"
+    "each to its own .m3u named after it. Asks first which ones,\n"
+    "and where: the playlist folder or a folder of your own.":
+        "De afspeellijstdecks, de feestlijst en de wensenlijsten exporteren,\n"
+        "elk naar een eigen .m3u met hun naam. Vraagt eerst welke\n"
+        "en waarheen: de afspeellijstmap of een eigen map.",
+    "💾 Save all playlists": "💾 Alle afspeellijsten opslaan",
+    "What should be saved?": "Wat moet er worden opgeslagen?",
+    "Where?": "Waarheen?",
+    "The playlist folder: %s": "De afspeellijstmap: %s",
+    "A folder of your own:": "Een eigen map:",
+    "📂  Choose…": "📂  Kiezen…",
+    "💾  Save": "💾  Opslaan",
+    "Put the notes back into the main window.\n"
+    "They return to the edge they were last docked at.":
+        "De notities terugzetten in het hoofdvenster.\n"
+        "Ze keren terug naar de rand waar ze het laatst vastgezet waren.",
+    "Import notes from a Markdown or text file, at the cursor.\n"
+    "Dropping the file onto the sheet does the same.":
+        "Notities importeren uit een Markdown- of tekstbestand, bij de cursor.\n"
+        "Het bestand op het blad slepen doet hetzelfde.",
+    "Export the notes as a Markdown file (Ctrl+S).": "De notities exporteren als Markdown-bestand (Ctrl+S).",
+    "Empty the whole sheet, no selection needed.\nCtrl+Z brings the notes back.":
+        "Het hele blad leegmaken, zonder iets te selecteren.\nCtrl+Z haalt de notities terug.",
+    "Import notes": "Notities importeren",
+    "Export notes": "Notities exporteren",
+    "Notes (*.md *.markdown *.txt);;All files (*)": "Notities (*.md *.markdown *.txt);;Alle bestanden (*)",
+    "Could not read file:\n%s": "Bestand kon niet worden gelezen:\n%s",
     "Export playlists as a self-contained venue bundle — asks first\n"
     "what to take: open decks, the 📅 tournament day, the party list,\n"
     "⭐ wishlists or saved .m3u files, in any combination.\n"
@@ -1769,14 +1829,14 @@ CATALOG = {
     "Once per start, the app asks GitHub (api.github.com) for the latest\n"
     "release. The request carries nothing about you or your music; GitHub\n"
     "sees the IP address it comes from. A newer version is announced once,\n"
-    "with a link to its download page. Nothing is downloaded or installed.\n"
+    "with a link to its download page. Nothing is downloaded or installed unless you ask.\n"
     "\n"
     "You can change this at any time under ⚙ Settings → ⚙ General.":
         "Eén keer per start vraagt de app GitHub (api.github.com) naar de\n"
         "nieuwste release. Het verzoek bevat niets over jou of je muziek; GitHub\n"
         "ziet het IP-adres waar het vandaan komt. Een nieuwere versie wordt één\n"
         "keer aangekondigd, met een link naar de downloadpagina. Er wordt niets\n"
-        "gedownload of geïnstalleerd.\n"
+        "gedownload of geïnstalleerd, tenzij je erom vraagt.\n"
         "\n"
         "Je kunt dit altijd wijzigen onder ⚙ Instellingen → ⚙ Algemeen.",
     "New versions": "Nieuwe versies",
@@ -1788,19 +1848,41 @@ CATALOG = {
     "Asks api.github.com for the latest release. The request carries\n"
     "nothing about you or your music; GitHub sees the IP address it\n"
     "comes from. A newer version is announced once, with a link to\n"
-    "its download page. Nothing is downloaded or installed.\n"
+    "its download page. Nothing is downloaded or installed unless you ask.\n"
     "\n"
     "Off by default. Applies from the next start.":
         "Vraagt api.github.com naar de nieuwste release. Het verzoek bevat niets\n"
         "over jou of je muziek; GitHub ziet het IP-adres waar het vandaan komt.\n"
         "Een nieuwere versie wordt één keer aangekondigd, met een link naar de\n"
-        "downloadpagina. Er wordt niets gedownload of geïnstalleerd.\n"
+        "downloadpagina. Er wordt niets gedownload of geïnstalleerd, tenzij je erom vraagt.\n"
         "\n"
         "Standaard uit. Geldt vanaf de volgende start.",
     "New version": "Nieuwe versie",
     "Version %s is out.": "Versie %s is uit.",
     "You are running %s. The download page lists what changed.":
         "Je gebruikt %s. De downloadpagina vermeldt wat er veranderd is.",
+    "🔔  Check for updates":
+        "🔔  Naar updates zoeken",
+    "Only a release build with internet access can check.":
+        "Alleen een releasebuild met internettoegang kan zoeken.",
+    "Asking GitHub…":
+        "GitHub wordt gevraagd…",
+    "GitHub could not be reached. Try again later.":
+        "GitHub was niet bereikbaar. Probeer het later opnieuw.",
+    "You have the latest version (%s).":
+        "Je hebt de nieuwste versie (%s).",
+    "Download and install":
+        "Downloaden en installeren",
+    "Downloading version %s …":
+        "Versie %s wordt gedownload…",
+    "Preparing version %s for the install …":
+        "Versie %s wordt voorbereid voor de installatie…",
+    "The update could not be downloaded:\n%s\n\nOpen the download page instead?":
+        "De update kon niet worden gedownload:\n%s\n\nDe downloadpagina openen?",
+    "Version %s is downloaded. The app closes, installs it and starts again.\n\nInstall now?":
+        "Versie %s is gedownload. De app sluit, installeert hem en start opnieuw.\n\nNu installeren?",
+    "Could not start the setup — please start the app again yourself.":
+        "De installatie kon niet starten — start de app zelf opnieuw.",
     "Open download page": "Downloadpagina openen",
     "The music and the computer share the one sound card, so every\n"
     "sound the system makes goes out over the PA too.\n"
@@ -1919,10 +2001,32 @@ CATALOG = {
     "Rename tournament day": "Toernooidag hernoemen",
     "Rename tab": "Tab hernoemen",
     "Name (empty = default):": "Naam (leeg = standaard):",
-    "Shuffle — put the same titles in a fresh order,\n"
-    "as if the party list were built again from scratch.":
-        "Schudden — dezelfde titels in een nieuwe volgorde zetten,\n"
-        "alsof de feestlijst opnieuw vanaf nul werd gebouwd.",
+    "Shuffle — the whole list at random, or refresh the proven\nstart with titles from further down (asks how).":
+        "Schudden — de hele lijst willekeurig, of het beproefde begin\nopfrissen met titels van verder onderaan (vraagt hoe).",
+    "🔀  Shuffle the party list":
+        "🔀  Feestlijst schudden",
+    "🎲  Random — the whole list in a fresh order":
+        "🎲  Willekeurig — de hele lijst in een nieuwe volgorde",
+    "♻  Refresh — keep the proven start, bring in titles from below":
+        "♻  Opfrissen — het beproefde begin houden, titels van onderaan erbij halen",
+    "Refresh":
+        "Opfrissen",
+    "Proven start: the first":
+        "Beproefd begin: de eerste",
+    "titles, of them keep":
+        "titels, daarvan houden",
+    "Keep the order — a title makes room for one of the same dance\nin its place (otherwise the start is shuffled again)":
+        "Volgorde houden — een titel maakt plaats voor een van dezelfde dans\nop zijn plek (anders wordt het begin opnieuw geschud)",
+    "→ %d of the first %d titles come from further down the list,\nthe never played first, then the longest unheard":
+        "→ %d van de eerste %d titels komen van verder onderaan de lijst,\neerst de nooit gespeelde, dan de langst niet gehoorde",
+    "♻ %s refreshed — %d of the first %d titles came from below, %d of them not played on the ticked evenings":
+        "♻ %s opgefrist — %d van de eerste %d titels kwamen van onderaan, %d daarvan niet gespeeld op de aangevinkte avonden",
+    "Heard by these guests on (📜 play log)":
+        "Al gehoord door deze gasten op (📜 speellog)",
+    "No evening in the play log yet — every title counts as fresh.":
+        "Nog geen avond in het speellog — elke titel telt als nieuw.",
+    "%d titles":
+        "%d titels",
     "Total play time of this playlist\n"
     "(↳ backup rows not counted — they only play as stand-ins)\n"
     "Click ▸ for the songs per dance":
@@ -1961,8 +2065,6 @@ CATALOG = {
         "De ronde waarin de grens valt wordt uitgespeeld, dus de lijst kan een titel of twee langer zijn.\n"
         "0 = Geen grens (elk geschikt nummer gebruiken).",
     "Choose an .m3u file first.": "Kies eerst een .m3u-bestand.",
-    "Dances come in alternating 3-dance rounds (not competition rounds).":
-        "Dansen komen in afwisselende rondes van 3 dansen (geen wedstrijdrondes).",
     "Day plan": "Dagplan",
     "Draw from your library, exactly like the left panel's Favorites mode.":
         "Uit je bibliotheek putten, precies zoals de modus Favorieten van het linkerpaneel.",
@@ -2079,8 +2181,8 @@ CATALOG = {
     "No alternative song found.": "Geen ander nummer gevonden.",
     "Re-roll this song — best timbre match first  (Ctrl+R / Ctrl+N)":
         "Dit nummer opnieuw kiezen — beste klankovereenkomst eerst  (Ctrl+R / Ctrl+N)",
-    "Swap with a %s from the end of the list — a leftover that fits no round first, else one from the last third  (Ctrl+R / Ctrl+N)":
-        "Ruilen met een %s van het einde van de lijst — eerst een restant dat in geen ronde past, anders een uit het laatste derde  (Ctrl+R / Ctrl+N)",
+    "Swap with a %s from the end of the list — a leftover that fits no round first; clicked again, one from the bottom 30%% as well  (Ctrl+R / Ctrl+N)":
+        "Ruilen met een %s van het einde van de lijst — eerst een restant dat in geen ronde past; nogmaals geklikt, ook een uit de onderste 30%%  (Ctrl+R / Ctrl+N)",
     "↺ click to swap it with a %s from the end of the list":
         "↺ klik om het te ruilen met een %s van het einde van de lijst",
     "↺ click to re-roll a replacement":
@@ -2866,7 +2968,85 @@ CATALOG = {
     "Interleave short social-dance rounds — needs those tracks in your library.":
         "Korte rondes sociale dansen tussenvoegen — vereist die nummers in je bibliotheek.",
     "No Paso Doble": "Geen Paso Doble",
-    "Start with a Latin round": "Met een Latijnse ronde beginnen",
+    # 🤸 party round order
+    "Dances come in rounds; the round order below sets which and how long (not competition rounds).":
+        "Dansen komen in rondes; de rondevolgorde hieronder bepaalt welke en hoe lang (geen wedstrijdrondes).",
+    "Round order:":
+        "Rondevolgorde:",
+    "Standard %s":
+        "Standaard %s",
+    "Latin %s":
+        "Latijn %s",
+    "Social %s":
+        "Sociaal %s",
+    "%s Standard":
+        "%s standaard",
+    "%s Latin":
+        "%s Latijn",
+    "%s social":
+        "%s sociaal",
+    "Standard":
+        "Standaard",
+    "Latin":
+        "Latijn",
+    "Social":
+        "Sociaal",
+    "+ Add round":
+        "+ Ronde toevoegen",
+    "Add a round at the end; drag it where it belongs.":
+        "Voegt aan het eind een ronde toe; sleep die naar de juiste plek.",
+    "Drag to move this round.":
+        "Sleep om deze ronde te verplaatsen.",
+    "Titles in this round.":
+        "Titels in deze ronde.",
+    "Remove this round.":
+        "Deze ronde verwijderen.",
+    "A ready-made order; it sets the rounds below.":
+        "Een kant-en-klare volgorde; die stelt de rondes hieronder in.",
+    "The rounds, repeated to the end of the list (drag a round to move it):":
+        "De rondes, herhaald tot het eind van de lijst (sleep een ronde om die te verplaatsen):",
+    "Save as preset":
+        "Opslaan als voorinstelling",
+    "Keep the rounds below in the list.":
+        "Bewaart de rondes hieronder in de lijst.",
+    "Take your own preset out of the list.":
+        "Haalt je eigen voorinstelling uit de lijst.",
+    "🧒 Kids: all":
+        "🧒 Kinderen: alle",
+    "✅ Fine for kids":
+        "✅ Geschikt voor kinderen",
+    "🚫 Not for kids":
+        "🚫 Niet voor kinderen",
+    'By the kid flag: your own flag first, else the lyrics analysis.\nFine needs your ✅ or the whole song heard without a hit;\nmaybe is a mild word, or the word lists and the AI check disagree;\na title nobody analysed shows only under 🧒 Kids: all.':
+        'Volgens de kindermarkering: eerst je eigen, anders de songtekstanalyse.\nGeschikt vraagt je ✅ of het hele nummer zonder treffer gehoord;\nMisschien is een mild woord, of de woordenlijsten en de AI-controle zijn het oneens;\neen nummer dat niemand analyseerde staat alleen onder 🧒 Kinderen: alle.',
+    '🟡 Maybe for kids':
+        '🟡 Misschien voor kinderen',
+    "1 social":
+        "1 sociaal",
+    "📤  Export database…":
+        "📤  Database exporteren…",
+    "📤 Export database":
+        "📤 Database exporteren",
+    "Exporting the database…":
+        "Database wordt geëxporteerd…",
+    "The export did not run:":
+        "Het exporteren is niet uitgevoerd:",
+    "again from the start":
+        "weer van voren af aan",
+    "Round order: %s":
+        "Rondevolgorde: %s",
+    "“%s” is not a block like S3, L3 or M1-2":
+        "‘%s’ is geen blok zoals S3, L3 of M1-2",
+    "“%s”: only a social block may be 1-2":
+        "‘%s’: alleen een sociaal blok mag 1-2 zijn",
+    "“%s”: 1 to %d titles":
+        "‘%s’: 1 tot %d titels",
+    "needs at least one Standard (S) or Latin (L) block":
+        "heeft minstens één standaard- (S) of Latijns blok (L) nodig",
+    "all Standard rounds hold the same number of titles, and so do all Latin rounds":
+        "alle standaardrondes hebben evenveel titels, en zo ook alle Latijnse rondes",
+    "Standard and Latin rounds take turns":
+        "standaard- en Latijnse rondes wisselen elkaar af",
     "Late Wiener Walzer (hold back early / not back-to-back)":
         "Weense wals laat (vroeg achterhouden / niet direct na elkaar)",
     "Late Paso Doble (not in the first ~40 songs)":
@@ -3275,10 +3455,10 @@ CATALOG = {
     "Standard rounds": "Standaardrondes",
     "Latin rounds": "Latijnse rondes",
     "Social rounds": "Sociale rondes",
-    "“%s” is %d title long, not 3 — from ":
-        "‘%s’ is %d titel lang, geen 3 — vanaf ",
-    "“%s” is %d titles long, not 3 — from ":
-        "‘%s’ is %d titels lang, geen 3 — vanaf ",
+    "“%s” is %d title long, not %d — from ":
+        "‘%s’ is %d titel lang, geen %d — vanaf ",
+    "“%s” is %d titles long, not %d — from ":
+        "‘%s’ is %d titels lang, geen %d — vanaf ",
     "a round": "een ronde",
     "the Samba plays two %s running, the second at ":
         "de Samba speelt in twee %s achter elkaar, de tweede op ",
@@ -3409,6 +3589,20 @@ CATALOG = {
         "⏬  Tempo langzamer",
     "🎯  Tempo back to ±0 %":
         "🎯  Tempo terug naar ±0 %",
+    '📌  Pin the tempo on / off':
+        '📌  Tempo vastzetten aan / uit',
+    'TSO  Equalize the heat tempo on / off':
+        'TSO  Heattempo gelijktrekken aan / uit',
+    "🎚  Music EQ: bass (knob)":
+        "🎚  Muziek-EQ: lage tonen (draaiknop)",
+    "🎚  Music EQ: low mid (knob)":
+        "🎚  Muziek-EQ: laag-midden (draaiknop)",
+    "🎚  Music EQ: presence (knob)":
+        "🎚  Muziek-EQ: presentie (draaiknop)",
+    "🎚  Music EQ: treble (knob)":
+        "🎚  Muziek-EQ: hoge tonen (draaiknop)",
+    "🎚  The music EQ is off: switch it on in the 🎚 card first.":
+        "🎚  De muziek-EQ staat uit: zet hem eerst aan in de 🎚-kaart.",
     "⌨  Keys":
         "⌨  Toetsen",
     "Keys: the pads' and the desk's, in one window":
@@ -3542,6 +3736,8 @@ CATALOG = {
         "★  De waardering kon niet opgeslagen worden: %s",
     "🏷  Couldn't store the tags: %s":
         "🏷  De tags konden niet opgeslagen worden: %s",
+    "🏷  Custom was not mapped — the tags are still being read. Try again in a moment.":
+        "🏷  Custom is niet gekoppeld — de tags worden nog gelezen. Probeer het zo opnieuw.",
     "🏷  Edit tags…": "🏷  Tags bewerken…",
     "🏷  Edit tags of %d tracks…": "🏷  Tags van %d nummers bewerken…",
     "%d tracks — a field they differ in is kept per track until you change it.":
@@ -3966,6 +4162,8 @@ CATALOG = {
         "%s-indexering afgebroken — tot nu toe %d verwerkt (bewaard).",
     "Library error: %s": "Bibliotheekfout: %s",
     "Analyzing %s …": "%s analyseren …",
+    "⏳ Still busy with the last job — try again when it is done.":
+        "⏳ De vorige taak loopt nog — probeer het opnieuw als die klaar is.",
     "Only %s of %s tracks are analyzed so far (analysis is still running). Let analysis finish and try again.":
         "Pas %s van %s nummers zijn geanalyseerd (de analyse loopt nog). Laat de analyse afmaken en probeer het opnieuw.",
     "Only %s of %s tracks are analyzed so far. Let analysis finish and try again.":
@@ -4077,6 +4275,18 @@ CATALOG = {
         "De andere blijven bewaard en gelden zodra die muziek hier opduikt.",
     "<b>Backup folder</b> — where the daily backup of your own data goes (e.g. a Dropbox folder). Empty: next to the database.":
         "<b>Back-upmap</b> — waar de dagelijkse back-up van je eigen gegevens heen gaat (bijv. een Dropbox-map). Leeg: naast de database.",
+    "waveforms":
+        "golfvormen",
+    "chroma fingerprints":
+        "chroma-vingerafdrukken",
+    "AI lyrics checks":
+        "AI-controles van songteksten",
+    "Added rows: %s.":
+        "Toegevoegde rijen: %s.",
+    "The merge did not run:":
+        "Het samenvoegen is niet uitgevoerd:",
+    "Merging analysis…":
+        "Analyse wordt samengevoegd…",
     "♻  Restore user data backup…":
         "♻  Back-up van eigen gegevens terugzetten…",
     "Restore user data backup": "Back-up van eigen gegevens terugzetten",
@@ -4087,12 +4297,8 @@ CATALOG = {
         "Paso Doble-hoogtepunten en afspeellogboek terugzetten. De app bewaart er één per dag voor de laatste 7 dagen.\n"
         "Al het andere in de database blijft zoals het is.",
     "This is no user data backup:": "Dit is geen back-up van eigen gegevens:",
-    "♻ %d tag edit(s) and %d hand-set Paso Doble highlight(s) restored, %d played title(s) added to the play log.\n"
-    "\n"
-    "They take effect after a restart of the app.":
-        "♻ %d tagwijziging(en) en %d met de hand gezet(te) Paso Doble-hoogtepunt(en) teruggezet, %d gespeelde titel(s) aan het logboek toegevoegd.\n"
-        "\n"
-        "Ze werken na een herstart van de app.",
+    '♻ %d tag edit(s), %d hand-set Paso Doble highlight(s), %d kid flag(s) and %d title(s) left out of lyrics runs restored, %d played title(s) added to the play log.\n\nThey take effect after a restart of the app.':
+        '♻ %d tagwijziging(en), %d met de hand gezette Paso Doble-highlight(s), %d kindermarkering(en) en %d van songtekstrondes uitgesloten nummer(s) teruggezet, %d afgespeeld(e) nummer(s) aan het afspeellogboek toegevoegd.\n\nZe werken na een herstart van de app.',
     "Date": "Datum",
     "List": "Lijst",
     "Duration": "Duur",
@@ -4163,6 +4369,7 @@ CATALOG = {
         "%d wensenlijst(en) opgeslagen in:\n"
         "%s",
     "Skipped (empty): %s": "Overgeslagen (leeg): %s",
+    "Kept as they were: %s": "Ongewijzigd gelaten: %s",
     "Errors:": "Fouten:",
     "“%s” already exists in the target folder.\n"
     "Replace it, or keep both?":
@@ -4293,8 +4500,10 @@ CATALOG = {
         "Momentopname kon niet worden toegepast: %s",
     "Could not restore saved playlist: %s":
         "Opgeslagen afspeellijst kon niet worden hersteld: %s",
-    "⚠  %d saved track(s) not found — is the music drive plugged in?":
-        "⚠  %d opgeslagen nummer(s) niet gevonden — is de muziekschijf aangesloten?",
+    "⚠  %d saved track(s) not found.":
+        "⚠  %d opgeslagen nummer(s) niet gevonden.",
+    "Is the music drive plugged in?":
+        "Is de muziekschijf aangesloten?",
     "The saved session is kept as %s.":
         "De opgeslagen sessie blijft bewaard als %s.",
     "↩  Restored your in-progress playlist — %d songs (%s, %s)":
@@ -4625,6 +4834,10 @@ CATALOG = {
         "Er is op dit niveau al een map ‘%s’.",
     "No .m3u playlists found under “%s”.":
         "Geen .m3u-afspeellijsten gevonden onder ‘%s’.",
+    "Couldn't read the folder “%s”:\n"
+    "%s":
+        "De map ‘%s’ kon niet worden gelezen:\n"
+        "%s",
     "Remove “%s” from the tree?\n"
     "\n"
     "%d playlist file(s) are listed under it — they stay on disk, only this entry goes.":
@@ -4649,6 +4862,8 @@ CATALOG = {
         "Alle %d nummer(s) uit wensenlijst%s verwijderen?",
     "Remove the entire playlist%s? The table will be blank again.":
         "De hele afspeellijst%s verwijderen? De tabel is daarna weer leeg.",
+    "The title playing now stops.":
+        "Het nummer dat nu speelt, stopt dan.",
     "Couldn't read as an audio track:":
         "Kon niet als audionummer worden gelezen:",
     "This list": "Deze lijst",
@@ -4681,12 +4896,12 @@ CATALOG = {
     "thinking…": "denkt na…",
     "Couldn't read “%s” as an audio track.":
         "‘%s’ kon niet als audionummer worden gelezen.",
-    "“%s” holds %d tracks (subfolders included).\n"
+    "“%s” holds more than %d tracks (subfolders included).\n"
     "\n"
     "Reading them all takes a moment — every file's tags are read on the way in.\n"
     "\n"
     "Add them?":
-        "‘%s’ bevat %d nummers (submappen meegeteld).\n"
+        "‘%s’ bevat meer dan %d nummers (submappen meegeteld).\n"
         "\n"
         "Alles inlezen duurt even — van elk bestand worden onderweg de tags gelezen.\n"
         "\n"
@@ -4716,10 +4931,8 @@ CATALOG = {
     "🟰  Identical files (%d)": "🟰  Identieke bestanden (%d)",
     "🧹  Remove the earlier copies, the last stays":
         "🧹  De eerdere kopieën verwijderen, de laatste blijft",
-    "✏  %d pads selected — what you change here (colour, volume, fade, 🔁, 🔈, 🎶, S) applies to all of them.\n"
-    "Label and shortcut stay with this pad.":
-        "✏  %d pads geselecteerd — wat je hier wijzigt (kleur, volume, uitfaden, 🔁, 🔈, 🎶, S) geldt voor allemaal.\n"
-        "Label en sneltoets blijven bij deze pad.",
+    "✏  %d pads selected — what you set here (colour, volume, fade, 🔁, 🔈, 🎶, S) applies to all of them. A half-ticked box or “< keep >” leaves each pad its own.\nLabel and shortcut stay with this pad.":
+        "✏  %d pads geselecteerd — wat je hier instelt (kleur, volume, uitfaden, 🔁, 🔈, 🎶, S) geldt voor allemaal. Een half aangevinkt vakje of „< behouden >” laat elke pad zijn eigen waarde.\nLabel en sneltoets blijven bij deze pad.",
     "Empty = this slot's default (%s)": "Leeg = standaard van dit slot (%s)",
     "Empty = no key (this slot has no default)":
         "Leeg = geen toets (dit slot heeft geen standaard)",
@@ -4842,6 +5055,9 @@ CATALOG = {
         "Uit: een titel wacht tot een 🎛 cartwall-pad met 🎶 Achtergrond\nhelemaal is uitgefade, en begint dan in de stilte. De wachttijd is\nde uitfadetijd hierboven, of korter als hij al aan het zakken is.\nAan: de titel start meteen en speelt over het uitfaden heen.",
     "🔉↓  Fade by hand over:":
         "🔉↓  Met de hand uitfaden over:",
+    "📊  Equalize volume to:": "📊  Volume gelijktrekken naar:",
+    "The loudness 🔊 Equalize volume brings every title to.\n−14 LUFS is the streaming level: most dance tracks are louder\nand are turned down to it. If the evening is too quiet with the\namplifier at its top, a louder target turns them down less.\nA quiet title is never lifted past −1 dB under full scale,\nwhere its peak is measured. Takes effect from the next title.":
+        "De luidheid waarop 🔊 Volume gelijktrekken elke titel brengt.\n−14 LUFS is het niveau van streamingdiensten: de meeste dansnummers\nzijn luider en worden daarnaar teruggebracht. Is de avond te zacht met\nde versterker helemaal open, dan brengt een luider doel ze minder terug.\nEen zachte titel wordt nooit boven −1 dB onder volle schaal gebracht,\nals zijn piek gemeten is. Geldt vanaf de volgende titel.",
     "as the list's fade-out":
         "zoals het uitfaden van de lijst",
     "How long 🔉↓ Fade out now, 🛑 Fade out and hold, a ⏹ stop at a time\nand the fade before quitting take. The fade at the end of the play\nlength keeps the playlist's own fade-out time.\n0 = the playlist's fade-out time for these as well.":
@@ -4888,8 +5104,6 @@ CATALOG = {
         "zachter",
     "louder":
         "harder",
-    "The pause music is a cartwall pad: its level is the\ncartwall's fader. Back with the next title.":
-        "De pauzemuziek is een cartwall-pad: het niveau is de\nregelaar van de cartwall. Terug bij de volgende titel.",
     "The pause music is a cartwall pad: it plays at its\nown tempo. Back with the next title.":
         "De pauzemuziek is een cartwall-pad: het speelt in zijn\neigen tempo. Terug bij de volgende titel.",
     "Ducks the pause music too.":
@@ -4900,6 +5114,8 @@ CATALOG = {
         "Dempen naar %d %%, nog eens dempen tot stil, nog eens terug naar vol",
     "🎶 Pause music: the cartwall's ▶ queue plays its 🎶 Background pads.":
         "🎶 Pauzemuziek: de ▶ wachtrij van de cartwall speelt zijn 🎶 Achtergrond-pads.",
+    "🎶 Pause music: off for a wishlist, its pauses stay silent.":
+        "🎶 Pauzemuziek: uit bij een wensenlijst, de pauzes blijven stil.",
     "mute":
         "stil",
     "🌙  Then:":
@@ -4986,6 +5202,8 @@ CATALOG = {
     "artist": "artiest",
     "length": "lengte",
     "markers": "markeringen",
+    "🧒 %d title(s) not for kids left out.":
+        "🧒 %d titel(s) niet geschikt voor kinderen weggelaten.",
     "⚠ %s: only %d proven song(s) — finals need %d; expect fresh fill-ins.":
         "⚠ %s: maar %d beproefd(e) nummer(s) — finales hebben er %d nodig; reken op nieuwe opvullers.",
     "♪ %s: no track near the ideal %s bpm.":
@@ -5177,9 +5395,9 @@ CATALOG = {
         "Lijsten van dezelfde klasse bij andere evenementen",
     "New titles:": "Nieuwe titels:",
     "How much of a variant may be titles that came into the archive in\n"
-    "the last 18 months and were never played at the class. \"Like last\n"
+    "the last 24 months and were never played at the class. \"Like last\n"
     "year\" takes none — it offers them as replacements instead.":
-        "Hoeveel van een variant mag bestaan uit titels die in de laatste 18 maanden\n"
+        "Hoeveel van een variant mag bestaan uit titels die in de laatste 24 maanden\n"
         "in het archief kwamen en nooit in de klasse zijn gespeeld. ‘Zoals vorig\n"
         "jaar’ neemt er geen — het biedt ze in plaats daarvan als vervanging aan.",
     "Rarely played:": "Zelden gespeeld:",
@@ -5301,6 +5519,8 @@ CATALOG = {
     "is offered for another slot": "is voorgesteld voor een andere plek",
     "too many swaps": "te veel wissels",
     "that slot is swapped already": "die plek is al gewisseld",
+    "belongs to another competition's history": "hoort bij de geschiedenis van een ander toernooi",
+    "nothing there to offer a replacement for": "daar staat niets om te vervangen",
     "📦 Venue pack": "📦 Zaalpakket",
     "Take this desk to another PC in one file: the settings, every deck "
     "and wishlist, the 🎛 cartwall with its pads and keys — and, if you "
@@ -5403,15 +5623,6 @@ CATALOG = {
     "📱 Phone remote on — open %s on the phone, PIN %s":
         "📱 Telefoonbediening aan — open %s op de telefoon, pincode %s",
     "📱  Phone remote": "📱  Telefoonbediening",
-    "📱  Phone remote…": "📱  Telefoonbediening…",
-    "Play, skip, fade and fire pads from a phone's browser on this\n"
-    "network — no app to install. Opens the window to start the\n"
-    "server, with a QR code that logs the phone in and a log of what\n"
-    "reached it.":
-        "Afspelen, overslaan, uitfaden en pads afvuren vanuit de browser van een\n"
-        "telefoon in dit netwerk — geen app te installeren. Opent het venster dat\n"
-        "de server start, met een QR-code die de telefoon aanmeldt en een log van\n"
-        "wat er binnenkwam.",
     "Scan the code with the phone's camera — it opens the remote, logged in. Or type the address:":
         "Scan de code met de camera van de telefoon — die opent de bediening, al aangemeld. Of typ het adres:",
     "This PC is on more than one network. The first one is the way to\n"
@@ -5443,16 +5654,16 @@ CATALOG = {
     "✖ %(ip)s sent a wrong PIN": "✖ %(ip)s stuurde een verkeerde pincode",
     "⛔ %(ip)s locked out for %(detail)s s — too many wrong PINs":
         "⛔ %(ip)s %(detail)s s buitengesloten — te veel verkeerde pincodes",
-    "⛔ New phones paused for %(detail)s s — too many wrong PINs from the network":
-        "⛔ Nieuwe telefoons %(detail)s s gepauzeerd — te veel verkeerde pincodes uit het netwerk",
+    "⛔ New phones refused until a new PIN — too many wrong PINs from the network":
+        "⛔ Nieuwe telefoons geweigerd tot een nieuwe pincode — te veel verkeerde pincodes uit het netwerk",
     "⛔ %(ip)s refused — not on the local network":
         "⛔ %(ip)s geweigerd — niet in het lokale netwerk",
     "⚠ Could not start: %(detail)s": "⚠ Kon niet starten: %(detail)s",
     "DanceSport Player remote": "DanceSport Player-bediening",
     "Connect": "Verbinden",
     "Wrong PIN": "Verkeerde pincode",
-    "Too many wrong PINs — wait a minute":
-        "Te veel verkeerde pincodes — wacht even",
+    "Too many wrong PINs — wait, or ask the desk for a new PIN":
+        "Te veel verkeerde pincodes — wacht of vraag de tafel om een nieuwe pincode",
     "No connection to the desk": "Geen verbinding met de tafel",
     "Nothing is playing": "Er speelt niets",
     "Play \"%s\" now? The playing title fades out.":
@@ -5527,14 +5738,34 @@ CATALOG = {
         '⏭  Volgende titel',
     '⏮  Previous title':
         '⏮  Vorige titel',
+    '⇤  Back to the start (0:00)':
+        '⇤  Terug naar het begin (0:00)',
+    '⏪  Back 10 s':
+        '⏪  10 s terug',
+    '⏩  Forward 10 s':
+        '⏩  10 s vooruit',
+    '🔁  Repeat this title on / off':
+        '🔁  Dit nummer herhalen aan / uit',
     '🔉↓  Fade out now':
         '🔉↓  Nu uitfaden',
     '🛑  Fade out and hold':
         '🛑  Uitfaden en vasthouden',
+    '☕  Fade out, then the pause music':
+        '☕  Uitfaden, dan de pauzemuziek',
+    '🔀  Crossfade into the next title now':
+        '🔀  Nu overvloeien naar de volgende titel',
+    '⏱➕  Extend the pause':
+        '⏱➕  Pauze verlengen',
+    '⏭/✋  Auto-advance / manual':
+        '⏭/✋  Automatisch door / handmatig',
+    '⏱  Play length shorter':
+        '⏱  Speelduur korter',
+    '⏱  Play length longer':
+        '⏱  Speelduur langer',
     '🛋  Relaxed on / off':
         '🛋  Gemütlich aan / uit',
-    '🔉  Duck the music on / off':
-        '🔉  Muziek dempen aan / uit',
+    '🔉  Duck, mute, back to full':
+        '🔉  Dempen, stil, weer vol',
     '🔈  Announce the next dance on / off':
         '🔈  Volgende dans aankondigen aan / uit',
     '🔊  Music volume (fader or knob)':
@@ -5575,6 +5806,16 @@ CATALOG = {
         "Zolang er muziek speelt of het presentatiescherm open is, blijven het scherm, de beamer en de computer wakker.",
     "☀ Keep the screen awake is off — an hour nobody touches the desk blanks the screen and the beamer, and may put the computer to sleep.":
         "☀ Het scherm wakker houden staat uit — een uur zonder iemand aan de tafel maakt het scherm en de beamer zwart, en kan de computer in slaap brengen.",
+    "🧒  Kids' rounds":
+        "🧒  Kinderrondes",
+    "No title in the kids' rounds is flagged as not for kids.":
+        "Geen titel in de kinderrondes is gemarkeerd als niet geschikt voor kinderen.",
+    "%d titles not for kids: %s":
+        "%d titels niet geschikt voor kinderen: %s",
+    "%d titles maybe not for kids: %s":
+        "%d titels misschien niet geschikt voor kinderen: %s",
+    "%d of %d titles have no transcript — run 📝 Analyze lyrics.":
+        "%d van %d titels hebben geen transcriptie — start 📝 Songtekst analyseren.",
     "🔋  Power":
         "🔋  Stroom",
     "🔌 On mains power":
@@ -5852,6 +6093,16 @@ CATALOG = {
         "📚  Bibliotheek focussen",
     "🔄  Browse the list (endless knob)":
         "🔄  Door de lijst bladeren (eindeloze draaiknop)",
+    "🔄  Browse the cartwall pads (endless knob)":
+        "🔄  Door de cartwall-pads bladeren (eindeloze draaiknop)",
+    "◀  Previous cartwall pad":
+        "◀  Vorige cartwall-pad",
+    "▶  Next cartwall pad":
+        "▶  Volgende cartwall-pad",
+    "▶  Play the cartwall pad under the cursor":
+        "▶  Cartwall-pad onder de cursor afspelen",
+    "Ctrl + Alt + Return":
+        "Ctrl + Alt + Enter",
     "⬆  Browse up":
         "⬆  Omhoog bladeren",
     "⬇  Browse down":
@@ -5958,6 +6209,10 @@ CATALOG = {
         "%s — eigen lengte, speelt dan door",
     "Plays on after its length":
         "Speelt na de lengte door",
+    "These settings are not the ones of the list playing now":
+        "Deze instellingen zijn niet die van de lijst die nu speelt",
+    "These settings are for the picked title, not the one playing now":
+        "Deze instellingen horen bij het gekozen nummer, niet bij het nummer dat nu speelt",
     "Hold:":
         "Vasthouden:",
     "How long it stays at its dip before it comes back up.\n0 = it comes up at once.":
@@ -5993,6 +6248,16 @@ CATALOG = {
     "⬇  Move to the end of the list": "⬇  Naar het einde van de lijst",
     "⬇  Move %d selected titles to the end":
         "⬇  %d gekozen titels naar het einde",
+    "⤴  Move up: play next": "⤴  Omhoog: hierna afspelen",
+    "⤴  Move %d selected titles up: play next":
+        "⤴  %d geselecteerde titels omhoog: hierna afspelen",
+    "⤵  Move down: play next": "⤵  Omlaag: hierna afspelen",
+    "⤵  Move %d selected titles down: play next":
+        "⤵  %d geselecteerde titels omlaag: hierna afspelen",
+    "At 100 %%: each click takes back %g dB of the cut 🔊 Equalize volume put on this title, up to its full level":
+        "Op 100 %%: elke klik neemt %g dB terug van de verlaging die 🔊 Volume gelijktrekken op deze titel zette, tot het volle niveau",
+    "Right after the playing title; with nothing playing, after the last one played":
+        "Direct na de titel die nu speelt; speelt er niets, dan na de laatst gespeelde",
     "Reset the played titles (grey)":
         "Gespeelde titels terugzetten (grijs)",
     "Drag to change the width. Double-click for the automatic width.":
@@ -6001,6 +6266,8 @@ CATALOG = {
         "↔  Deze wensenlijst vergroten\tCtrl+Shift+E",
     "↔  Show all wishlists again\tCtrl+Shift+E":
         "↔  Alle wensenlijsten weer tonen\tCtrl+Shift+E",
+    "Your notes: opens the sheet with the keyboard in it; from inside the sheet, closes it":
+        "Je notities: opent het blad met het toetsenbord erin; vanuit het blad sluit het",
     "The focused wishlist gets the whole area, the others fold to tabs; again: all open":
         "De actieve wensenlijst krijgt het hele gebied, de andere klappen in tot tabs; nogmaals: alle open",
     "Find a title or a genre in the focused list. Enter steps to the next match, Shift + Enter back; Esc closes the bar":
@@ -6037,6 +6304,24 @@ CATALOG = {
         "Dit model eerst vragen — de claude-CLI wordt de reserve",
     "Off: the claude CLI answers, this model steps in when that fails.\nOn: this model answers, the CLI steps in when it fails.":
         "Uit: de claude-CLI antwoordt, dit model springt in als dat mislukt.\nAan: dit model antwoordt, de CLI springt in als het mislukt.",
+    "Check transcribed lyrics for kids with Jev (OpenRouter keys only)":
+        "Herkende songteksten met Jev controleren op geschiktheid voor kinderen (alleen OpenRouter-sleutels)",
+    "The lyrics analysis sends each transcript's text and title to\nOpenRouter, where TypeSafe's Jev model judges whether it suits\nchildren. Only those leave this PC, never a folder path.":
+        "De songtekstanalyse stuurt de tekst en de titel van elke herkenning naar\nOpenRouter, waar het model Jev van TypeSafe beoordeelt of die geschikt is\nvoor kinderen. Alleen die verlaten deze pc, nooit een mappad.",
+    "OpenRouter key for Jev:":
+        "OpenRouter-sleutel voor Jev:",
+    "Jev runs on OpenRouter only. Put an OpenRouter key here when the\nAPI key above belongs to another host. Empty: the key above is used\nif it is OpenRouter's. Kept on this PC only.":
+        "Jev werkt alleen via OpenRouter. Vul hier een OpenRouter-sleutel in als de\nAPI-sleutel hierboven bij een andere aanbieder hoort. Leeg: de sleutel hierboven\nwordt gebruikt als die van OpenRouter is. Blijft alleen op deze pc.",
+    "maybe not for kids (a mild or sexual word)":
+        "misschien niet voor kinderen (een mild scheldwoord of een seksueel woord)",
+    "AI: not for kids (%s)":
+        "AI: niet voor kinderen (%s)",
+    "swearing":
+        "scheldwoorden",
+    "sexual":
+        "seksueel",
+    "violence":
+        "geweld",
     "Could not fetch the model list: %s":
         "Kon de modellenlijst niet ophalen: %s",
     "AI settings":
@@ -6059,6 +6344,13 @@ CATALOG = {
         '🤖  OpenRouter-verbinding',
     '📁 Folders':
         '📁 Mappen',
+    "Search the transcribed lyrics too: the search box then also finds\n"
+    "the titles that sing the typed words, in that order. Only tracks\n"
+    "whose lyrics were analysed (⚙ Settings → Analysis) can match.":
+        "Ook in de uitgeschreven songteksten zoeken: het zoekveld vindt dan\n"
+        "ook de nummers die de getypte woorden in die volgorde zingen.\n"
+        "Alleen nummers met een geanalyseerde songtekst\n"
+        "(⚙ Instellingen → Analyse) komen in aanmerking.",
     '📁 All folders':
         '📁 Alle mappen',
     'Show the folders beside the list: choosing one lists only the titles\ndirectly in it. Here 🆕 Unplanned hides the planned file itself, and\nthe same music in another folder stays, marked with ♊.':
@@ -6104,6 +6396,8 @@ CATALOG = {
         'Het spelende nummer stoppen?',
     'The list changed meanwhile — nothing done':
         'De lijst is intussen veranderd — niets gedaan',
+    '“%s” is playing now — nothing replaced':
+        '‘%s’ speelt nu — niets vervangen',
     'What a party list is for. It is sent with the task, after the rules,\nand says which of the rules do not apply. Each mode keeps its own text.':
         'Waar een feestlijst voor dient. Hij wordt met de taak na de regels\nmeegestuurd en zegt welke regels niet gelden. Elke modus houdt zijn eigen tekst.',
     'What a warm-up list is for. It is sent with the task, after the\nrules, and says which of the rules do not apply. Each mode keeps\nits own text.':
@@ -6210,8 +6504,8 @@ CATALOG = {
         '🏃  Trainingsset toegepast',
     "A party's way of playing with a pause between the titles to talk and take position, and a short wait before a Paso Doble.":
         'De speelwijze van een feest met pauze tussen de titels om te praten en op te stellen, en een korte wachttijd voor een Paso Doble.',
-    "Every title of this list plays on after the play length: the\nmusic comes back up while the couples celebrate.\nWorks only with a play length set, not with 'full'.":
-        "Elke titel van deze lijst speelt na de speeltijd door: de\nmuziek komt weer omhoog terwijl de paren vieren.\nWerkt alleen met een ingestelde speeltijd, niet met 'volledig'.",
+    "Every title of this list plays on after the play length: the\nmusic comes back up while the couples celebrate.\nWorks only with a play length set, not with 'full',\nand only in ✋ Manual, not with ⏭ auto-advance.":
+        "Elke titel van deze lijst speelt na de speeltijd door: de\nmuziek komt weer omhoog terwijl de paren vieren.\nWerkt alleen met een ingestelde speeltijd, niet met 'volledig',\nen alleen in ✋ Handmatig, niet met ⏭ automatisch naar het volgende nummer.",
     '↺ Reset to defaults':
         '↺ Standaardwaarden herstellen',
     'Puts everything on this tab back on the values the program\nships with. Nothing is saved until you press OK.':
@@ -6238,14 +6532,16 @@ CATALOG = {
         "🥇  Viering: de muziek speelt door",
     "After the play length has faded a title out, it can come back up\nas background while the couples celebrate. Which titles do:\nthe 🥇 switch on the ▶ panel, and for the 🏆 tournament set's\nfinals ⚙ Settings → 🎛 Playsets.":
         "Nadat de speelduur een titel heeft weggefaded, kan hij als\nachtergrond terugkomen terwijl de paren vieren. Welke titels:\nde 🥇 schakelaar in het ▶ paneel en, voor de finales van de\n🏆 toernooiset, ⚙ Instellingen → 🎛 Speelsets.",
-    "Clear all":
-        "Alles leegmaken",
-    "What should be emptied? This can't be undone.":
-        "Wat moet er leeggemaakt worden? Dit kan niet ongedaan worden gemaakt.",
-    "🧹  All playlists (%d filled)":
-        "🧹  Alle afspeellijsten (%d gevuld)",
-    "⭐  All wishlists (%d filled)":
-        "⭐  Alle wensenlijsten (%d gevuld)",
+    "Clear":
+        "Leegmaken",
+    "Which lists should be emptied? This can't be undone.":
+        "Welke lijsten moeten leeggemaakt worden? Dit kan niet ongedaan worden gemaakt.",
+    "🎚  Playlists (%d)":
+        "🎚  Afspeellijsten (%d)",
+    "⭐  Wishlists (%d)":
+        "⭐  Wensenlijsten (%d)",
+    "📅  Tournament day (%d)":
+        "📅  Toernooidag (%d)",
     "🤸  Party / competition list (%d titles)":
         "🤸  Party-/wedstrijdlijst (%d titels)",
     "Put every value on the 🎛 Cartwall tab back on the default? Nothing is saved until you press OK.":
@@ -6266,8 +6562,8 @@ CATALOG = {
         "Alleen trekken uit de titels van de aangevinkte bibliotheekmappen. Een map telt voor de titels die er direct in staan, niet voor die eronder.",
     "Leave out the titles another deck already holds — planned or played (played ones stay in their deck, greyed).":
         "Titels weglaten die een ander deck al bevat — gepland of gespeeld (gespeelde blijven grijs in hun deck staan).",
-    "Ask what to empty: all playlists (ticked), all wishlists and the\nparty / competition list (both unticked, so they are kept).\nTip: Del on a deck's title clears just that one playlist;\nDel on a wishlist's title clears that wishlist.":
-        "Vraagt wat er leeggemaakt moet worden: alle afspeellijsten (aangevinkt), alle wensenlijsten en\nde party-/wedstrijdlijst (beide niet aangevinkt, dus ze blijven behouden).\nTip: Del op de titel van een deck maakt alleen die ene afspeellijst leeg;\nDel op de titel van een wensenlijst maakt die wensenlijst leeg.",
+    "Ask which lists to empty: every playlist, wishlist and the party /\ncompetition list that has titles, all ticked; untick what to keep.\nTip: Del on a deck's title clears just that one playlist;\nDel on a wishlist's title clears that wishlist.":
+        "Vraagt welke lijsten leeggemaakt moeten worden: elke afspeellijst, wensenlijst en de\nparty-/wedstrijdlijst met titels, allemaal aangevinkt; vink uit wat moet blijven.\nTip: Del op de titel van een deck maakt alleen die ene afspeellijst leeg;\nDel op de titel van een wensenlijst maakt die wensenlijst leeg.",
     "Nothing to clear — all lists are empty.":
         "Niets om leeg te maken — alle lijsten zijn leeg.",
     "🧹 Cleared the chosen lists.":
@@ -6309,6 +6605,8 @@ CATALOG = {
         "🎼 Decks en afspeellijsten",
     "🎛 Cartwall — pads and keys":
         "🎛 Cartwall — pads en toetsen",
+    "📝 Notes":
+        "📝 Notities",
     "Zip archive (*.zip)":
         "Zip-archief (*.zip)",
     "All lists":
@@ -6335,6 +6633,14 @@ CATALOG = {
         "„%s” heeft een tijdmarkering op %s.\nVanaf waar starten?",
     "↺  Swap with a %s from the end of the list":
         "↺  Wisselen met een %s van het einde van de lijst",
+    "↺  Swap with a %s further up…":
+        "↺  Wisselen met een %s hoger in de lijst…",
+    "↺  Swap further up":
+        "↺  Naar boven wisselen",
+    "Swap “%s” with a %s further up: ▶ to hear it first, double-click or ⇅ Swap to take it.":
+        "„%s” wisselen met een %s hoger in de lijst: ▶ om eerst te luisteren, dubbelklik of ⇅ Wisselen om hem te nemen.",
+    "⇅  Swap":
+        "⇅  Wisselen",
     "🎧  Profile:":
         "🎧  Profiel:",
     "A profile is a saved set of the outputs below. Main is the hall\n(music on the PA); Rehearsal is everything on the headphones and\nthe hall hears nothing of it. Both always exist; you can add more\nof your own. Switch here, or from the status bar at the bottom\nwhile the app runs.":
@@ -6377,8 +6683,26 @@ CATALOG = {
         "⋯ Meer filters",
     "⋯ Filters (%d)":
         "⋯ Meer filters (%d)",
-    "Show the vocal, play-history and added-date filters.":
-        "Toont de filters voor zang, speelgeschiedenis en datum van toevoegen.",
+    "Show the vocal, play-history, added-date, language and kid filters.":
+        "Toont de filters voor zang, speelgeschiedenis, datum van toevoegen, taal en kinderen.",
+    "🧹 Clear filters":
+        "🧹 Filters wissen",
+    "Reset every library filter: the search text, the lists, the ticks and the 📁 folder.":
+        "Zet alle bibliotheekfilters terug: de zoektekst, de keuzelijsten, de vinkjes en de 📁 map.",
+    "Only tracks whose lyrics are sung in this language. Known for the\ntracks whose lyrics were analysed (⚙ Settings → Analysis).":
+        "Alleen nummers waarvan de songtekst in deze taal wordt gezongen. Bekend voor\nde nummers waarvan de songtekst is geanalyseerd (⚙ Instellingen → Analyse).",
+    "🗣 Any language":
+        "🗣 Elke taal",
+    "🗣 English":
+        "🗣 Engels",
+    "🗣 German":
+        "🗣 Duits",
+    "🗣 Spanish":
+        "🗣 Spaans",
+    "🗣 Russian":
+        "🗣 Russisch",
+    "🗣 Other language":
+        "🗣 Andere taal",
     "📐  Screen:":
         "📐  Scherm:",
     "Auto":
@@ -6473,8 +6797,8 @@ CATALOG = {
         'Voorbeluisteren speelt op de uitgang van de muziek ("Zoals de muziek"):\ndaar is de EQ van de muziek te horen.',
     'Only with the FFmpeg engine: ⚙ Settings → 🔊 Sound & player → Audio backend.':
         'Alleen met de FFmpeg-engine: ⚙ Instellingen → 🔊 Geluid & speler → Audio-backend.',
-    '♪ Tempo check':
-        '♪ Tempocontrole',
+    'Tempo check':
+        'Tempocontrole',
     '♪ Tempo check  ·  🎚 Equalizer':
         '♪ Tempocontrole  ·  🎚 Equalizer',
     '🎚 Equalizer: fit the music, the announcements and the pre-listen\nto the room and its speakers.':
@@ -6503,4 +6827,429 @@ CATALOG = {
         'Je voorinstelling "%s" verwijderen?',
     'Takes away everything below this frequency: rumble, stage\nthumps, hum. Off lets the deepest bass through.':
         'Haalt alles onder deze frequentie weg: gerommel, gebonk op het\npodium, brom. Uit laat ook de diepste bas door.',
+    '%d titles, rate them?':
+        '%d titels, laten beoordelen?',
+    'The model could not answer: %s':
+        'Het model kon niet antwoorden: %s',
+    '💾 %d titles saved to %s':
+        '💾 %d titels opgeslagen in %s',
+    '📄 %d titles copied':
+        '📄 %d titels gekopieerd',
+    '⭐ %d of %d added to the wishlist':
+        '⭐ %d van %d toegevoegd aan de wensenlijst',
+    '📋 %d of %d added to the active deck':
+        '📋 %d van %d toegevoegd aan het actieve deck',
+    '📋 %d titles loaded as a new list':
+        '📋 %d titels geladen als nieuwe lijst',
+    'AI hint':
+        'AI-hint',
+    'Last year':
+        'Vorig jaar',
+    '✨  Ask AI':
+        '✨  AI vragen',
+    '✨  Ask AI…':
+        '✨  AI vragen…',
+    "Ask anything about your music, e.g. new favorites for a dance\nthat suit kids, or what last year's list lacks. The model plans,\nthe library is searched here, and the result can be rated.":
+        'Vraag alles over je muziek, bijv. nieuwe favorieten voor een dans\ndie bij kinderen passen, of wat de lijst van vorig jaar mist. Het model plant,\ner wordt hier in de bibliotheek gezocht en het resultaat kan worden beoordeeld.',
+    "Type a request about your music, e.g. “new favorites for LW CC RB JV that suit kids, mark last year's Kinder list”.":
+        'Typ een vraag over je muziek, bijv. ‘nieuwe favorieten voor LW CC RB JV die bij kinderen passen, Kinder-lijst van vorig jaar markeren’.',
+    'What are you looking for?':
+        'Wat zoek je?',
+    '✨  Ask':
+        '✨  Vragen',
+    '📂  Reference…':
+        '📂  Referentie…',
+    'Pick one or more playlists to compare with, instead\nof the one found by year and age class.':
+        'Kies een of meer afspeellijsten om mee te vergelijken, in plaats\nvan de lijst die via jaar en leeftijdsklasse wordt gevonden.',
+    '✨  Rate':
+        '✨  Beoordelen',
+    '➕  Add checked to…':
+        '➕  Aangevinkte toevoegen aan…',
+    '⭐  Wishlist':
+        '⭐  Wensenlijst',
+    '📋  Active deck':
+        '📋  Actief deck',
+    '🆕  New flat list':
+        '🆕  Nieuwe platte lijst',
+    '💾  Save M3U…':
+        '💾  Opslaan als M3U…',
+    '📄  Copy as text':
+        '📄  Kopiëren als tekst',
+    'Follow-up, e.g. “only the Cha Chas”':
+        'Vervolgvraag, bijv. ‘alleen de Cha Cha’s’',
+    '↪  Ask':
+        '↪  Vragen',
+    '↩  Back':
+        '↩  Terug',
+    'Show the result before the last question again':
+        'Het resultaat van vóór de laatste vraag weer tonen',
+    '📜  My rules':
+        '📜  Mijn regels',
+    '💬  Conversation with the model':
+        '💬  Gesprek met het model',
+    'Your answer…':
+        'Je antwoord…',
+    'Your last questions':
+        'Je laatste vragen',
+    'Rules for every question, e.g. “no titles under 2:30”, “no remixes”.':
+        'Regels voor elke vraag, bijv. ‘geen titels korter dan 2:30’, ‘geen remixen’.',
+    'Loading the whole repository…':
+        'De hele repository wordt geladen…',
+    'Tick the titles first (the ✔ column).':
+        'Vink eerst titels aan (kolom ✔).',
+    'How it read the request':
+        'Zo begreep het de vraag',
+    'Rating…':
+        'Bezig met beoordelen…',
+    'Every deck already holds a list — clear one first.':
+        'Elk deck heeft al een lijst — maak er eerst een leeg.',
+    'The active deck is a round/heat draw — pick a flat list, a wishlist or a new list.':
+        'Het actieve deck is een loting per ronde en heat — kies een platte lijst, een wensenlijst of een nieuwe lijst.',
+    'Whole repository':
+        'Hele repository',
+    'Previous result':
+        'Vorig resultaat',
+    'Result':
+        'Resultaat',
+    'added since %s':
+        'toegevoegd sinds %s',
+    'created since %s':
+        'aangemaakt sinds %s',
+    '%s → %d titles':
+        '%s → %d titels',
+    'on %s → %d titles':
+        'op %s → %d titels',
+    'not on %s → %d titles':
+        'niet op %s → %d titels',
+    'AI rated':
+        'door de AI beoordeeld',
+    'not rated':
+        'niet beoordeeld',
+    'No reference playlist found for %s. Pick one with 📂 Reference…, or name the year and age class.':
+        'Geen referentie-afspeellijst gevonden voor %s. Kies er een met 📂 Referentie… of noem het jaar en de leeftijdsklasse.',
+    'reference %s → %d marked':
+        'referentie %s → %d gemarkeerd',
+    'reference %s → %d left out':
+        'referentie %s → %d weggelaten',
+    'Playlists':
+        'Afspeellijsten',
+    'Which playlists do you mean? Name the event or the playlist.':
+        'Welke afspeellijsten bedoel je? Noem het evenement of de lijst.',
+    ' · %d not in the library':
+        ' · %d niet in de bibliotheek',
+    '%s (%d playlists)':
+        '%s (%d afspeellijsten)',
+    'Playlists read':
+        'Gelezen afspeellijsten',
+    'compare skipped: no reference list':
+        'vergelijking overgeslagen: geen referentielijst',
+    'sorted by %s':
+        'gesorteerd op %s',
+    'first %d':
+        'de eerste %d',
+    'Which time frame do you mean? This one I cannot read: %s':
+        'Welke periode bedoel je? Deze kan ik niet lezen: %s',
+    'duplicates → %d left out':
+        'dubbele → %d weggelaten',
+    'duplicates → %d marked':
+        'dubbele → %d gemarkeerd',
+    '%d titles match; the first %d are rated. Narrow the request to rate the rest.':
+        '%d titels passen; de eerste %d worden beoordeeld. Maak de vraag nauwer om de rest te beoordelen.',
+    'added %s':
+        'toegevoegd %s',
+    'created %s':
+        'aangemaakt %s',
+    '📂  %d playlists':
+        '📂  %d afspeellijsten',
+    'Reference playlists':
+        'Referentie-afspeellijsten',
+    "🧱  Build all caches for %d tracks…": "🧱  Alle caches voor %d nummers opbouwen…",
+    "🧱  Build all caches for this track…": "🧱  Alle caches voor dit nummer opbouwen…",
+    "the selected tracks": "de geselecteerde nummers",
+    '📝  Analyze lyrics…':
+        '📝  Songtekst analyseren…',
+    "Transcribe the lyrics of every track of the music library on this\n"
+    "computer (Whisper; already-transcribed tracks are skipped). Slow:\n"
+    "about 40 s per track. Can be cancelled, results so far are kept.\n"
+    "Feeds the lyrics search and the kid flag of 🤖 Ask AI.":
+        "De songteksten van elk nummer in de muziekbibliotheek op deze\n"
+        "computer uitschrijven (Whisper; al uitgeschreven nummers worden\n"
+        "overgeslagen). Traag: zo'n 40 s per nummer. Afbreken kan altijd,\n"
+        "wat klaar is blijft bewaard. Voedt het zoeken in songteksten en\n"
+        "de kindermarkering van 🤖 Ask AI.",
+    "📝  Lyrics transcribed": "📝  Songteksten uitgeschreven",
+    "📝 Lyrics: %s": "📝 Songteksten: %s",
+    "📝  Show lyrics…":
+        "📝  Songtekst tonen…",
+    "No transcript of this title yet: 📝 Analyze lyrics in ⚙ Settings makes one.":
+        "Deze titel heeft nog geen transcriptie: 📝 Songtekst analyseren in ⚙ Instellingen maakt er een.",
+    "📝  Lyrics — %s":
+        "📝  Songtekst — %s",
+    "Language: %s":
+        "Taal: %s",
+    "🚫 Not for kids (set by hand)":
+        "🚫 Niet voor kinderen (handmatig gezet)",
+    "✅ Fine for kids (set by hand)":
+        "✅ Geschikt voor kinderen (handmatig gezet)",
+    "✅ Fine for kids (lyrics analysis)":
+        "✅ Geschikt voor kinderen (volgens de songtekstanalyse)",
+    "🚫 Not for kids: the marked words":
+        "🚫 Niet voor kinderen: de gemarkeerde woorden",
+    "🚫 Not for kids: a word in its title":
+        "🚫 Niet voor kinderen: een woord in de titel",
+    "🟡 Maybe for kids: a word in its title":
+        "🟡 Misschien voor kinderen: een woord in de titel",
+    "No swear word heard. Whisper can mishear one: no hit is no proof.":
+        "Geen scheldwoord gehoord. Whisper kan zich vergissen: geen treffer is geen bewijs.",
+    "⚠ The transcriber got stuck in a loop: this is what it heard until then.":
+        "⚠ De transcriptie bleef in een lus hangen: dit heeft ze tot dan gehoord.",
+    "⚠ The transcriber could not read this file.":
+        "⚠ De transcriptie kon dit bestand niet lezen.",
+    "Skipped by its name (instrumental or karaoke).":
+        "Overgeslagen vanwege de naam (instrumentaal of karaoke).",
+    "%d tracks could not be transcribed:\n%s\n\nLeave them out of later lyrics runs? Otherwise every run tries them again. A repaired file is transcribed afresh either way.":
+        "%d nummers konden niet worden getranscribeerd:\n%s\n\nBij latere songtekstrondes overslaan? Anders probeert elke ronde het opnieuw. Een gerepareerd bestand wordt hoe dan ook opnieuw getranscribeerd.",
+    "⚠ The transcriber failed on this file, and it was left out of later lyrics runs by hand.":
+        "⚠ De transcriptie mislukte bij dit bestand, en het is handmatig uit latere songtekstrondes gehaald.",
+    "📝 %s transcripts (%s KB) are kept: Clean up does not remove lyrics.":
+        "📝 %s transcripties (%s KB) blijven bewaard: opschonen verwijdert geen songteksten.",
+    "🧑 Jugend: %d title(s) in this list are flagged not for kids — check whether they fit.":
+        "🧑 Jugend: %d titels in deze lijst zijn gemarkeerd als niet geschikt voor kinderen — controleer of ze passen.",
+    "🧑  Jugend rounds":
+        "🧑  Jugendrondes",
+    "No title in the Jugend rounds is flagged as not for kids.":
+        "Geen titel in de Jugendrondes is gemarkeerd als niet geschikt voor kinderen.",
+    "%d titles flagged not for kids — check whether they fit: %s":
+        "%d titels gemarkeerd als niet geschikt voor kinderen — controleer of ze passen: %s",
+    "%d titles maybe not for kids — check whether they fit: %s":
+        "%d titels misschien niet geschikt voor kinderen — controleer of ze passen: %s",
+    '🚫  Not for kids':
+        '🚫  Niet voor kinderen',
+    '✅  Fine for kids':
+        '✅  Geschikt voor kinderen',
+    '↺  As the lyrics analysis says':
+        '↺  Zoals de songtekstanalyse zegt',
+    'Analyze lyrics':
+        'Songteksten analyseren',
+    'The lyrics analysis is not available in this build.\nIt needs the faster-whisper add-on.':
+        'De songtekstanalyse is in deze versie niet beschikbaar.\nZe heeft de faster-whisper-uitbreiding nodig.',
+    'The lyrics analysis needs a speech model first: %s MB from\nhuggingface.co, downloaded once into the app\'s data folder.\n\nDownload it now?':
+        'De songtekstanalyse heeft eerst een spraakmodel nodig: %s MB van\nhuggingface.co, eenmalig gedownload naar de gegevensmap van de app.\n\nNu downloaden?',
+    'Downloading the speech model…':
+        'Spraakmodel wordt gedownload…',
+    'The speech model could not be downloaded:\n%s':
+        'Het spraakmodel kon niet worden gedownload:\n%s',
+    'The speech model is downloaded first: %s MB from huggingface.co.':
+        'Eerst wordt het spraakmodel gedownload: %s MB van huggingface.co.',
+    'lyrics':
+        'songteksten',
+    'All %s tracks already have their lyrics.':
+        'Alle %s nummers hebben hun songtekst al.',
+    'Transcribing lyrics…':
+        'Songteksten uitschrijven…',
+    'Lyrics analysis':
+        'Songtekstanalyse',
+    'tracks transcribed':
+        'nummers uitgeschreven',
+    ' · lyrics known for %d of %d':
+        ' · songtekst bekend bij %d van %d',
+    "Kids":
+        "Kinderen",
+    "Kids — 🚫 not for kids, ✅ fine, ✋ set by hand (right-click a\n"
+    "title → 📝 Show lyrics). Empty: nobody has analysed the lyrics.":
+        "Kinderen — 🚫 niet voor kinderen, ✅ geschikt, ✋ met de hand gezet (rechtsklik op een\n"
+        "titel → 📝 Songtekst tonen). Leeg: de songtekst is nog niet geanalyseerd.",
+    '🔀 Merge database':
+        '🔀 Database samenvoegen',
+    '🔀  Merge another database…':
+        '🔀  Andere database samenvoegen…',
+    'Bring in what another PC has (e.g. a Mac): its analysis, PD marks and\nkid flags set by hand, tag edits and play log; you tick which. Tracks\nare matched by the music itself, not the path. What this PC measured\nis kept; where both hold a different value of your own, you are asked.':
+        'Haalt op wat een andere pc heeft (bijv. een Mac): de analyse, met de hand\ngezette PD-markeringen en kindermarkeringen, tagwijzigingen en het\nafspeellogboek; jij kiest wat. Nummers worden aan de muziek zelf herkend,\nniet aan het pad. Wat deze pc gemeten heeft, blijft; waar beide een andere\neigen waarde hebben, wordt het je gevraagd.',
+    'Write the whole database (analysis and your own data) to one file,\ne.g. into Dropbox. On another PC, 🔀 Merge another database brings it in.':
+        'Schrijft de hele database (analyse en je eigen gegevens) naar één bestand,\nbijv. in Dropbox. Op een andere pc haalt 🔀 Andere database samenvoegen hem binnen.',
+    'The database is in %s.\n\nOn the other PC, ⚙ Settings → Analysis → 🔀 Merge another database… brings it in.':
+        'De database staat in %s.\n\nOp de andere pc haalt ⚙ Instellingen → Analyse → 🔀 Andere database samenvoegen… hem binnen.',
+    '⚗ Analysis (tempo, loudness, AI embeddings, lyrics …)':
+        '⚗ Analyse (tempo, luidheid, AI-embeddings, songteksten …)',
+    '🐂 Paso Doble highlights set by hand':
+        '🐂 Met de hand gezette Paso Doble-highlights',
+    '🧒 Kid flags set by hand':
+        '🧒 Met de hand gezette kindermarkeringen',
+    '🏷 Tag edits':
+        '🏷 Tagwijzigingen',
+    '📜 Play log':
+        '📜 Afspeellogboek',
+    'Paso Doble highlights':
+        'Paso Doble-highlights',
+    'kid flag':
+        'kindermarkeringen',
+    'tag edits':
+        'tagwijzigingen',
+    '★ Rating':
+        '★ Waardering',
+    'Classes':
+        'Klassen',
+    'Comment tags':
+        'Commentaartags',
+    '%s — %s MB, %s tables':
+        '%s — %s MB, %s tabellen',
+    'What should come into this database?':
+        'Wat moet er in deze database komen?',
+    'Table':
+        'Tabel',
+    'Columns':
+        'Kolommen',
+    'Rows':
+        'Rijen',
+    'Both databases hold different %s for “%s”.':
+        'Beide databases hebben verschillende %s voor ‘%s’.',
+    'This PC: %s':
+        'Deze pc: %s',
+    'The other database: %s':
+        'De andere database: %s',
+    'Do this for the next %d of the same kind':
+        'Doe dit ook voor de volgende %d van dezelfde soort',
+    "Take the other database's":
+        'Die van de andere database nemen',
+    "Keep this PC's":
+        'Die van deze pc houden',
+    'Reading the other database…':
+        'De andere database wordt gelezen…',
+    'Merging the database…':
+        'Database wordt samengevoegd…',
+    'Nothing to add: this database already has all of that.':
+        'Niets toe te voegen: deze database heeft dat allemaal al.',
+    'Not merged, the other database is too old for it:':
+        'Niet samengevoegd, de andere database is daarvoor te oud:',
+    'hand-set PD highlights':
+        'met de hand gezette PD-highlights',
+    'kid flags':
+        'kindermarkeringen',
+    'plays':
+        'afgespeelde nummers',
+    '(%s titles, %s rows)':
+        '(%s nummers, %s rijen)',
+    '(%s rows)':
+        '(%s rijen)',
+    'Library: show the lyrics of the selected title':
+        'Bibliotheek: de songtekst van de gekozen titel tonen',
+    'maybe not for kids (a swear word heard, the AI check disagrees)':
+        'misschien niet voor kinderen (scheldwoord gehoord, de AI-controle is het er niet mee eens)',
+    '🟡 Maybe for kids: a mild or sexual word':
+        '🟡 Misschien voor kinderen: een mild of seksueel woord',
+    '🟡 Maybe for kids: a swear word heard, the AI check disagrees':
+        '🟡 Misschien voor kinderen: een scheldwoord gehoord, de AI-controle is het er niet mee eens',
+    '🟡 Maybe for kids: the AI check marks it, the word lists heard nothing':
+        '🟡 Misschien voor kinderen: de AI-controle markeert het, de woordenlijsten vonden niets',
+    '🤖 AI check (Jev): %s':
+        '🤖 AI-controle (Jev): %s',
+    '🤖 AI check (Jev): no answer':
+        '🤖 AI-controle (Jev): geen antwoord',
+    '🤖  Ask Jev':
+        '🤖  Jev vragen',
+    '🤖  Asking Jev…':
+        '🤖  Jev wordt gevraagd…',
+    'Ask Jev':
+        'Jev vragen',
+    'Ask Jev whether this title suits children? Its name and its lyrics text go to OpenRouter (Jev), never its folder path.':
+        'Jev vragen of deze titel geschikt is voor kinderen? De naam en de songtekst gaan naar OpenRouter (Jev), nooit het mappad.',
+    'Jev did not answer:\n%s':
+        'Jev heeft niet geantwoord:\n%s',
+    'Analyze the lyrics of %s tracks?':
+        'De songteksten van %s titels analyseren?',
+    'Also analyze the lyrics of %s tracks?':
+        'Ook de songteksten van %s titels analyseren?',
+    '🎙 Whisper transcribes %s tracks on this computer (~%s min), below the priority of playback.':
+        '🎙 Whisper zet %s titels op deze computer om in tekst (~%s min), met lagere prioriteit dan het afspelen.',
+    '🤖 Jev then reads the new transcripts: their text and title go to OpenRouter (Jev).':
+        '🤖 Daarna leest Jev de nieuwe teksten: die gaan met de titel naar OpenRouter (Jev).',
+    '🤖 Jev only reads %s tracks transcribed before: their text and title go to OpenRouter (Jev).':
+        '🤖 Jev leest alleen %s eerder omgezette titels: hun tekst en titel gaan naar OpenRouter (Jev).',
+    '🤖 Jev is off (⚙ Settings → 🤖 AI): no AI kid check.':
+        '🤖 Jev staat uit (⚙ Instellingen → 🤖 AI): geen AI-controle voor kinderen.',
+    'The library search then finds what a title sings too.':
+        'Dan vindt het zoeken in de bibliotheek ook wat er in een titel gezongen wordt.',
+    'Asking Jev…':
+        'Jev wordt gevraagd…',
+    'Lyrics AI check':
+        'AI-controle van de songteksten',
+    'tracks checked':
+        'titels gecontroleerd',
+    'You can cancel anytime; results so far are kept.':
+        'Je kunt altijd annuleren; wat tot dan klaar is, blijft bewaard.',
+    '🌐  Online translate → EN':
+        '🌐  Online vertalen → EN',
+    '🌐  Translating…':
+        '🌐  Bezig met vertalen…',
+    '📝  Show original':
+        '📝  Origineel tonen',
+    'Online translate':
+        'Online vertalen',
+    'The online translators are refusing requests from this computer for now. Try again later.':
+        'De online vertalers weigeren op dit moment verzoeken van deze computer. Probeer het later opnieuw.',
+    'No connection to the online translators. Check the internet connection.':
+        'Geen verbinding met de online vertalers. Controleer de internetverbinding.',
+    'The online translators took too long. Try again later.':
+        'De online vertalers deden er te lang over. Probeer het later opnieuw.',
+    'The online translators answered with an error. Try again later.':
+        'De online vertalers antwoordden met een fout. Probeer het later opnieuw.',
+    'The online translators sent no translation back.':
+        'De online vertalers stuurden geen vertaling terug.',
+    'Shows the lyrics in English, translated online for free by Google\nTranslate, or by MyMemory when Google refuses. Only the lyrics text is\nsent, never the title or path; the translation is kept for the next\ntime. A second click shows the original.':
+        'Toont de songtekst in het Engels, gratis online vertaald door Google\nTranslate, of door MyMemory als Google weigert. Alleen de songtekst wordt\nverstuurd, nooit de titel of het pad; de vertaling wordt bewaard voor de\nvolgende keer. Een tweede klik toont het origineel.',
+    '🌐  Show English':
+        '🌐  Engels tonen',
+    '🎙  Transcribe again':
+        '🎙  Opnieuw transcriberen',
+    '🎙  Transcribing…':
+        '🎙  Bezig met transcriberen…',
+    "Lets Whisper listen to this title again, on this computer. The same\nengine hears the same text again; a transcript made on the Mac gets\nthis computer's engine, which may hear more. Jev's answer on the old\ntext is dropped.":
+        'Laat Whisper deze titel opnieuw beluisteren, op deze computer. Dezelfde\nengine hoort weer dezelfde tekst; een transcriptie van de Mac krijgt de\nengine van deze computer, die meer kan horen. Het antwoord van Jev op de\noude tekst vervalt.',
+    # 📝 the notepad (gui.notepad, gui.window.main_notepad)
+    "📝  Notes":
+        "📝  Notities",
+    "Show / hide your notes (Ctrl+Shift+N)":
+        "Je notities tonen / verbergen (Ctrl+Shift+N)",
+    "📝 Notes shown":
+        "📝 Notities getoond",
+    "📝 Notes hidden":
+        "📝 Notities verborgen",
+    "Your own notes — Ctrl+B bold, Ctrl+I italic, Esc back to the list.":
+        "Je eigen notities — Ctrl+B vet, Ctrl+I cursief, Esc terug naar de lijst.",
+    "Bold (Ctrl+B)":
+        "Vet (Ctrl+B)",
+    "Italic (Ctrl+I)":
+        "Cursief (Ctrl+I)",
+    '<b>🔈 The music is set to %d %%.</b><br><br>Is that intended?':
+        '<b>🔈 De muziek staat op %d %%.</b><br><br>Is dat zo bedoeld?',
+    'Playback waits for your choice. You are asked again only if it gets quieter than what you keep now.':
+        'Het afspelen wacht op je keuze. Je wordt alleen opnieuw gevraagd als het zachter wordt dan wat je nu houdt.',
+    '📄  Cartwall page 1':
+        '📄  Cartwall-pagina 1',
+    '📄  Cartwall page 2':
+        '📄  Cartwall-pagina 2',
+    '📄  Cartwall page 3':
+        '📄  Cartwall-pagina 3',
+    '📄  Cartwall page 4':
+        '📄  Cartwall-pagina 4',
+    "🎧  Pre-listen":
+        "🎧  Voorbeluisteren",
+    "🎧  Stop pre-listening":
+        "🎧  Voorbeluisteren stoppen",
+    "Not for kids":
+        "Niet geschikt voor kinderen",
+    "Maybe not for kids":
+        "Misschien niet geschikt voor kinderen",
+    "No transcript":
+        "Geen transcriptie",
+    "Fine":
+        "In orde",
+    "🧒  Show the titles…":
+        "🧒  Titels tonen…",
+    "🧑  Show the titles…":
+        "🧑  Titels tonen…",
+    "🧒  Titles on the kids' decks":
+        "🧒  Titels van de kinderrondes",
+    "🧑  Titles on the Jugend decks":
+        "🧑  Titels van de jeugdrondes",
 }

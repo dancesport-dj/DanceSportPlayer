@@ -30,8 +30,10 @@ class TrainingSetTest(unittest.TestCase):
         self.assertFalse(tso_of({}, "training"))
         self.assertTrue(dblclick_ask_of({}, "training"))
 
-    def test_party_and_tournament_carry_no_pause_seconds(self):
-        self.assertNotIn("pause_secs", play_set_of({}, "party"))
+    def test_the_party_has_a_pause_length_but_no_pause_and_the_tournament_has_neither(self):
+        party = play_set_of({}, "party")
+        self.assertTrue(party["pause_off"])
+        self.assertEqual(party["pause_secs"], 3)
         self.assertNotIn("pause_secs", play_set_of({}, "tournament"))
 
     def test_settings_override_the_pause_and_a_broken_value_falls_back(self):

@@ -19,7 +19,6 @@ from PySide6.QtWidgets import (
     QGroupBox,
     QHBoxLayout,
     QLabel,
-    QMessageBox,
     QPushButton,
     QTabWidget,
     QVBoxLayout,
@@ -37,7 +36,8 @@ from planner.music.paths import (
     search_roots,
 )
 from planner.playing import cartwall
-from planner.playlist.playlist_text import rerooted, rewrite_playlist_paths
+from planner.playlist.playlist_text import PLAYLIST_SUFFIXES, rerooted, rewrite_playlist_paths
+from shared import ask
 from shared.widgets import (
     show_toast,
 )
@@ -50,110 +50,70 @@ else:
 log = logging.getLogger("dancesport.gui.paths")
 
 
-class PathFixMixin(MainWindowHost):
-    """🔗 Re-pointing broken track paths at a reference folder."""
+class FixPathsDialog(QDialog):
+    """🧭 The path-fixer. Tab 1 re-roots broken references in the OPEN decks
+    (live swap, Ctrl+Z undoes) the moment it opens and reports valid tracks off
+    the Referenzpfad, which 🧭 Fix swaps onto their copy there; tab 2 lets you drag .m3u
+    playlists in and rewrite their broken track paths on disk via the search folders.
 
-    def _fix_deck_paths(self):
-        """🧭: open the path-fixer. Tab 1 re-roots broken references in the OPEN decks
-        (live swap, Ctrl+Z undoes) the moment it opens and reports valid tracks off
-        the Referenzpfad, which 🧭 Fix swaps onto their copy there; tab 2 lets you drag .m3u
-        playlists in and rewrite their broken track paths on disk via the search folders."""
-        dlg = QDialog(self)
-        dlg.setWindowTitle("🧭  Fix paths")
-        dlg.resize(720, 520)
-        lyt = QVBoxLayout(dlg)
-        tabs = QTabWidget()
+    The work is the window's (PathFixMixin); this holds the two tabs, the shared
+    summary line and the 🧭 Fix button that acts on the tab in front."""
+
+    def __init__(self, win):
+        super().__init__(win)
+        self.win = win
+        # What the last look at the disk found, for each tab: a tab switch only
+        # shows it again. It is looked at again when the dialog opens, on a
+        # drop, and after a Fix.
+        self.drop_info: dict = {}
+        self.swappable = 0
+        self.checking = False
+        self.setWindowTitle("🧭  Fix paths")
+        self.resize(720, 520)
+        lyt = QVBoxLayout(self)
+        self.tabs = QTabWidget()
 
         # Tab 1 — open decks: run the fix straight away (keeps the old one-click feel).
-        deck_tab = QWidget()
-        dv = QVBoxLayout(deck_tab)
-        result = QLabel(self._run_deck_path_fix())
-        result.setWordWrap(True)
-        result.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        dv.addWidget(result)
+        self.deck_tab = QWidget()
+        dv = QVBoxLayout(self.deck_tab)
+        self.deck_result = QLabel(win._run_deck_path_fix())
+        self.deck_result.setWordWrap(True)
+        self.deck_result.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        dv.addWidget(self.deck_result)
         dv.addStretch(1)
-        tabs.addTab(deck_tab, "🎚️  Open playlists")
+        self.tabs.addTab(self.deck_tab, "🎚️  Open playlists")
 
-        panel = self._add_drop_paths_tab(tabs)
-
-        lyt.addWidget(tabs, stretch=1)
+        self.panel = self._add_drop_tab()
+        lyt.addWidget(self.tabs, stretch=1)
 
         # Bottom row: summary (left) + 🧭 Fix (overwrite) + Close. The Fix button only
         # applies to the dropped-files tab and lights up (orange) when fixes are pending.
-        summary = QLabel("")
-        summary.setWordWrap(True)
-        fix_btn = QPushButton("🧭  Fix (overwrite)")
-        fix_btn.setEnabled(False)
-
-        def _on_fixable(info: dict):
-            n = info.get("fixable", 0)
-            on_drop_tab = tabs.currentWidget() is panel
-            fix_btn.setEnabled(n > 0 and on_drop_tab)
-            if not on_drop_tab:
-                _deck_tab_state()
-                return
-            fix_btn.setText("🧭  Fix (overwrite)")
-            n_pl = info.get("playlists", 0)
-            counts = (i18n.t("%d valid · %d unresolved across %d playlist.") if n_pl == 1
-                      else i18n.t("%d valid · %d unresolved across %d playlists.")) % (
-                info.get("valid", 0), info.get("unresolved", 0), n_pl)
-            if n:
-                summary.setText(
-                    "<b style='color:#e07b00;'>"
-                    + (i18n.t("🔧 %d path line to fix") if n == 1
-                       else i18n.t("🔧 %d path lines to fix")) % n
-                    + "</b> · " + counts)
-            elif n_pl:
-                summary.setText(
-                    "<span style='color:#2a7a45;'>" + i18n.t("✅ Nothing to fix")
-                    + "</span> · " + counts)
-            else:
-                summary.setText("")
-
-        def _deck_tab_state():
-            # Tab 1: Fix swaps the deck tracks that have a copy on the Referenzpfad.
-            n = len(self._deck_reference_rows()[0])
-            fix_btn.setText("🧭  Fix (swap in playlists)")
-            fix_btn.setEnabled(n > 0)
-            summary.setText(
-                "<b style='color:#e07b00;'>"
-                + (i18n.t("🔧 %d track can be moved onto the Reference path") if n == 1
-                   else i18n.t("🔧 %d tracks can be moved onto the Reference path")) % n
-                + "</b>" if n else "")
-
-        panel.resultsReady.connect(_on_fixable)
+        self.summary = QLabel("")
+        self.summary.setWordWrap(True)
+        self.fix_btn = QPushButton("🧭  Fix (overwrite)")
+        self.fix_btn.setEnabled(False)
+        self.panel.resultsReady.connect(self._on_results)
         # Off while a check runs — a click mid-check would rewrite the playlists
         # it is still reading; `_on_fixable` lights it again from the result.
-        panel.checkStarted.connect(lambda: fix_btn.setEnabled(False))
+        self.panel.checkStarted.connect(self._on_check_started)
         # Re-evaluate the summary/button when switching tabs.
-        tabs.currentChanged.connect(lambda *_: panel.refresh())
-
-        def _do_fix():
-            if tabs.currentWidget() is deck_tab:
-                self._swap_decks_to_reference()
-                result.setText(self._run_deck_path_fix())
-                _deck_tab_state()
-                return
-            self._fix_dropped_paths(panel.paths())
-            panel.refresh()
-
-        fix_btn.clicked.connect(_do_fix)
+        self.tabs.currentChanged.connect(lambda *_: self._on_fixable(self.drop_info))
+        self.fix_btn.clicked.connect(self._do_fix)
 
         close = QPushButton("Close")
-        close.clicked.connect(dlg.accept)
+        close.clicked.connect(self.accept)
         row = QHBoxLayout()
-        row.addWidget(summary, stretch=1)
-        row.addWidget(fix_btn)
+        row.addWidget(self.summary, stretch=1)
+        row.addWidget(self.fix_btn)
         row.addWidget(close)
         lyt.addLayout(row)
-        _deck_tab_state()
-        dlg.exec()
+        self._check_deck_tab()
 
-    def _add_drop_paths_tab(self, tabs):
+    def _add_drop_tab(self) -> FileDropCheckPanel:
         """📂 The tab that checks dropped .m3u playlists' track paths."""
         # Tab 2 — drag .m3u files in and rewrite their broken path lines on disk. The
-        # Fix button + summary live in the dialog's shared bottom row (below), not in
-        # the panel, so they sit next to Close.
+        # Fix button + summary live in the dialog's shared bottom row, not in the
+        # panel, so they sit next to Close.
         panel = FileDropCheckPanel(
             "Drag <b>.m3u playlists</b> here to check their track paths against the "
             "<b>search folders</b> (Settings). Broken references <b>and valid paths on a "
@@ -161,9 +121,81 @@ class PathFixMixin(MainWindowHost):
             "playlist; <b>🧭 Fix &amp; overwrite</b> rewrites those "
             "path lines <b>in place</b> — only the file path changes, every #EXTINF / "
             "comment line is kept exactly as-is.",
-            run_fn=self._check_dropped_paths)
-        tabs.addTab(panel, "📂  Drag files in")
+            run_fn=self.win._check_dropped_paths)
+        self.tabs.addTab(panel, "📂  Drag files in")
         return panel
+
+    def _on_check_started(self):
+        self.checking = True
+        self.fix_btn.setEnabled(False)
+
+    def _on_results(self, info: dict):
+        self.checking = False
+        self.drop_info.clear()
+        self.drop_info.update(info)
+        self._on_fixable(info)
+
+    def _on_fixable(self, info: dict):
+        n = info.get("fixable", 0)
+        on_drop_tab = self.tabs.currentWidget() is self.panel
+        self.fix_btn.setEnabled(n > 0 and on_drop_tab and not self.checking)
+        if on_drop_tab:
+            self._drop_tab_state(info)
+        else:
+            self._deck_tab_state()
+
+    def _drop_tab_state(self, info: dict):
+        """Tab 2: how many path lines Fix would rewrite, of how many playlists."""
+        n = info.get("fixable", 0)
+        self.fix_btn.setText("🧭  Fix (overwrite)")
+        n_pl = info.get("playlists", 0)
+        counts = (i18n.t("%d valid · %d unresolved across %d playlist.") if n_pl == 1
+                  else i18n.t("%d valid · %d unresolved across %d playlists.")) % (
+            info.get("valid", 0), info.get("unresolved", 0), n_pl)
+        if n:
+            self.summary.setText(
+                "<b style='color:#e07b00;'>"
+                + (i18n.t("🔧 %d path line to fix") if n == 1
+                   else i18n.t("🔧 %d path lines to fix")) % n
+                + "</b> · " + counts)
+        elif n_pl:
+            self.summary.setText(
+                "<span style='color:#2a7a45;'>" + i18n.t("✅ Nothing to fix")
+                + "</span> · " + counts)
+        else:
+            self.summary.setText("")
+
+    def _check_deck_tab(self):
+        self.swappable = len(self.win._deck_reference_rows()[0])
+        self._deck_tab_state()
+
+    def _deck_tab_state(self):
+        """Tab 1: Fix swaps the deck tracks that have a copy on the Referenzpfad."""
+        n = self.swappable
+        self.fix_btn.setText("🧭  Fix (swap in playlists)")
+        self.fix_btn.setEnabled(n > 0)
+        self.summary.setText(
+            "<b style='color:#e07b00;'>"
+            + (i18n.t("🔧 %d track can be moved onto the Reference path") if n == 1
+               else i18n.t("🔧 %d tracks can be moved onto the Reference path")) % n
+            + "</b>" if n else "")
+
+    def _do_fix(self):
+        if self.tabs.currentWidget() is self.deck_tab:
+            self.win._swap_decks_to_reference()
+            self.deck_result.setText(self.win._run_deck_path_fix())
+            self._check_deck_tab()
+            return
+        self.win._fix_dropped_paths(self.panel.paths())
+        self.panel.refresh()
+
+
+class PathFixMixin(MainWindowHost):
+    """🔗 Re-pointing broken track paths at a reference folder."""
+
+    def _fix_deck_paths(self):
+        """🧭: open the path-fixer (FixPathsDialog)."""
+        FixPathsDialog(self).exec()
 
     def _remap_index(self):
         """(by_name, by_path, remapper) shared by deck and dropped-file path fixing:
@@ -172,7 +204,7 @@ class PathFixMixin(MainWindowHost):
         the user's home folder, in that order."""
         by_name: dict[str, list[MusicEntry]] = {}
         by_path: dict[str, MusicEntry] = {}
-        lib = self._library.lib
+        lib = self.library.lib
         if lib and lib.entries:
             for e in lib.entries:
                 by_name.setdefault(Path(e.path).name.lower(), []).append(e)
@@ -199,7 +231,7 @@ class PathFixMixin(MainWindowHost):
         """Relocate broken track references in the visible deck(s) — first by re-rooting
         under the search folders, then by a same-named library file — applying the swaps
         live. Returns an HTML summary for the dialog."""
-        lib = self._library.lib
+        lib = self.library.lib
         if not lib or not lib.entries:
             return "The library is still loading — try again in a moment."
         by_name, by_path, remapper = self._remap_index()
@@ -207,7 +239,7 @@ class PathFixMixin(MainWindowHost):
         unresolved: list[str] = []
         for table in self._path_fix_tables():
             changed = False
-            for r, m in table._row_meta.numbered():
+            for r, m in table.row_meta.numbered():
                 e = m.entry
                 checked += 1
                 p = Path(e.path)
@@ -244,7 +276,7 @@ class PathFixMixin(MainWindowHost):
                 else:
                     unresolved.append(e.title or foreign_name(p))
             if changed:
-                table._notify_changed()
+                table.notify_changed()
         pads = self._fix_cartwall_paths(remapper)
 
         if checked == 0:
@@ -309,7 +341,7 @@ class PathFixMixin(MainWindowHost):
         copies: list = []
         no_copy: list[str] = []
         for table in self._path_fix_tables():
-            for r, m in table._row_meta.numbered():
+            for r, m in table.row_meta.numbered():
                 p = Path(m.entry.path)
                 try:
                     if is_foreign_network(p) or not p.exists():
@@ -331,13 +363,13 @@ class PathFixMixin(MainWindowHost):
         swapped = 0
         changed = []
         for table, r, hit in copies:
-            entry = table._row_meta[r].entry
+            entry = table.row_meta[r].entry
             if self._replace_occurrence(table, r, replace(entry, path=hit)):
                 swapped += 1
                 if table not in changed:
                     changed.append(table)
         for table in changed:
-            table._notify_changed()
+            table.notify_changed()
         if swapped:
             log.info("🧭 Deck tracks moved onto the Reference path\n"
                      "tracks: %s\n"
@@ -353,7 +385,7 @@ class PathFixMixin(MainWindowHost):
         The pads are filled once and played by muscle memory, so they are worth
         as much as the decks on a new PC — and unlike a deck they are never
         rebuilt by a generate run."""
-        wall = getattr(self, "_cartwall", None)
+        wall = getattr(self, "cartwall", None)
         if wall is None or not remapper:
             return []
         moved = cartwall.remap_pads(wall.pages(), remapper.remap)
@@ -377,7 +409,7 @@ class PathFixMixin(MainWindowHost):
         is what actually rewrites them. Returns (results widget, summary dict) so the
         host dialog can drive its bottom summary + Fix button."""
         _, _, remapper = self._remap_index()
-        m3us = [p for p in paths if p.suffix.lower() in (".m3u", ".m3u8")]
+        m3us = [p for p in paths if p.suffix.lower() in PLAYLIST_SUFFIXES]
         box = QWidget()
         v = QVBoxLayout(box)
         if not remapper:
@@ -440,30 +472,27 @@ class PathFixMixin(MainWindowHost):
         .m3u IN PLACE — only the file-path lines change. Confirms first (irreversible)."""
         _, _, remapper = self._remap_index()
         if not remapper:
-            QMessageBox.information(
+            ask.inform(
                 self, "Fix paths",
                 "Set a Reference path or a search folder in Settings before fixing "
                 "dropped playlists.")
             return
-        m3us = [p for p in paths if p.suffix.lower() in (".m3u", ".m3u8")]
+        m3us = [p for p in paths if p.suffix.lower() in PLAYLIST_SUFFIXES]
         fixable = 0
         for m3u in m3us:
             for t in self._m3u_track_paths(m3u):
                 if rerooted(t, remapper) is not None:
                     fixable += 1
         if not fixable:
-            QMessageBox.information(
+            ask.inform(
                 self, "Fix paths",
                 "No track paths that can be re-rooted under the search folders.")
             return
-        if QMessageBox.question(
-                self, "Fix & overwrite",
+        if not ask.confirm(self, "Fix & overwrite",
                 i18n.t("Rewrite %d path line(s) across %d playlist(s) in place?\n\n"
                        "Only the file-path lines change — #EXTINF and every other line stay "
                        "exactly as-is. This overwrites the .m3u files on disk; each "
-                       "original is kept next to it as <name>.m3u.bak.") % (fixable, len(m3us)),
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
+                       "original is kept next to it as <name>.m3u.bak.") % (fixable, len(m3us)), default=False):
             return
         fixed = files_changed = 0
         errors: list[str] = []
@@ -482,7 +511,7 @@ class PathFixMixin(MainWindowHost):
             msg.extend("   • " + e for e in errors)
         # Shown as text (every message box is, see shared/plain_text.py): the
         # lines carry file names and error text.
-        QMessageBox.information(self, "Fix paths", "\n".join(msg))
+        ask.inform(self, "Fix paths", "\n".join(msg))
         if fixed:
             # One fixed path lives in one file; more can share one or spread.
             if fixed == 1:

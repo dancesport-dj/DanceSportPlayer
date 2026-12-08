@@ -21,12 +21,14 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QDialog,
+    QLineEdit,
     QRadioButton,
     QSpinBox,
 )
 
 from gui.dialogs import M3uDropDialog
 from gui.dialogs.warmup_dialog import ask_warmup_options
+from shared import ask
 
 ACCEPTED = QDialog.DialogCode.Accepted
 REJECTED = QDialog.DialogCode.Rejected
@@ -89,6 +91,68 @@ class WarmupDialogTest(unittest.TestCase):
              "max_tracks": 100, "fresh_ratio": 0.25, "relax": True})
         self.assertEqual(opts["etds"]["max_tracks"], 120)
         self.assertEqual(opts["etds"]["modetaenze"], ["DISCOFOX", "SALSA"])
+
+    def test_the_round_order_defaults_to_the_old_party_cycle(self):
+        opts = answered(lambda dlg: ACCEPTED)
+        self.assertEqual(opts["etds"]["round_pattern"], "S3 L3 M1-2")
+        self.assertNotIn("social_between", opts["etds"])
+
+    def test_a_typed_round_order_is_answered(self):
+        def act(dlg):
+            dlg.findChild(QLineEdit, "party_round_pattern").setText("s3 m1  l3 m1")
+            return ACCEPTED
+        opts = answered(act)
+        self.assertEqual(opts["etds"]["round_pattern"], "S3 M1 L3 M1")
+
+    def test_a_preset_fills_the_line_and_typing_picks_the_preset(self):
+        seen = {}
+
+        def act(dlg):
+            line = dlg.findChild(QLineEdit, "party_round_pattern")
+            combo = line.parent().presets
+            combo.setCurrentIndex(combo.findData("S5 L5 M2"))
+            seen["line"] = line.text()
+            line.setText("S3 M1 L3 M1")
+            seen["preset"] = combo.currentData()
+            line.setText("S4 L4 M3")
+            seen["custom"] = combo.currentData()
+            return REJECTED
+        answered(act)
+        self.assertEqual(seen, {"line": "S5 L5 M2", "preset": "S3 M1 L3 M1",
+                                "custom": ""})
+
+    def test_a_saved_preset_is_kept_even_when_the_dialog_is_cancelled(self):
+        def save(dlg):
+            line = dlg.findChild(QLineEdit, "party_round_pattern")
+            line.setText("L4 S4 M1")
+            line.parent().save.click()
+            return REJECTED
+        answered(save)
+        self.assertEqual(self.store["party_round_presets"], ["L4 S4 M1"])
+        seen = {}
+
+        def look(dlg):
+            combo = dlg.findChild(QLineEdit, "party_round_pattern").parent().presets
+            seen["index"] = combo.findData("L4 S4 M1")
+            return REJECTED
+        answered(look)
+        self.assertGreaterEqual(seen["index"], 0)
+
+    def test_an_unreadable_round_order_asks_again(self):
+        def act(dlg):
+            dlg.findChildren(QRadioButton)[1].setChecked(True)
+            dlg.findChild(QLineEdit, "party_round_pattern").setText("S3 X2")
+        with mock.patch.object(ask, "warn") as warn:
+            self.assertIsNone(answered(then_cancel(act)))
+        warn.assert_called_once()
+        self.assertIn("X2", warn.call_args.args[2])
+
+    def test_the_old_social_switches_come_back_as_a_round_order(self):
+        self.store["warmup_dialog"] = dict(mode=1, source=0, fields={
+            "party_social_between": True, "party_social_titles": "1",
+            "party_latfirst": True})
+        opts = answered(lambda dlg: ACCEPTED)
+        self.assertEqual(opts["etds"]["round_pattern"], "L3 M1 S3 M1")
 
     def test_cancel_answers_nothing(self):
         self.assertIsNone(answered(lambda dlg: REJECTED))
@@ -162,7 +226,7 @@ class WarmupDialogTest(unittest.TestCase):
             for cb in dlg.findChildren(QCheckBox):
                 if cb.objectName().startswith("dance_"):
                     cb.setChecked(False)
-        with mock.patch("gui.dialogs.warmup_dialog.QMessageBox.warning") as warn:
+        with mock.patch.object(ask, "warn") as warn:
             self.assertIsNone(answered(then_cancel(third_mode_then(act))))
         warn.assert_called_once()
 
@@ -253,7 +317,7 @@ class WarmupDialogTest(unittest.TestCase):
                 if cb.text().startswith(("W1", "W2")):
                     cb.setChecked(False)
             return ACCEPTED
-        with mock.patch("gui.dialogs.warmup_dialog.QMessageBox.warning") as warn:
+        with mock.patch.object(ask, "warn") as warn:
             self.assertIsNone(answered(then_cancel(act), [("W1", 3)]))
         warn.assert_called_once()
 

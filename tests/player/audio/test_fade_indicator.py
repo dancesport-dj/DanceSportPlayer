@@ -67,7 +67,7 @@ class FadeBlinkTest(unittest.TestCase):
 
     def test_the_card_blinks_orange_while_a_fade_runs(self):
         self.card.set_fading(True)
-        self.assertTrue(self.card._flash.isActive())
+        self.assertTrue(self.card.flash.isActive())
         self.assertEqual(_skin(self.card), "fade")
 
     def test_the_skins_paint_their_colours(self):
@@ -101,8 +101,8 @@ class FadeBlinkTest(unittest.TestCase):
     def test_the_fade_colour_wins_over_the_red_end_warning(self):
         """Both can be true at once — the last seconds of a song the operator
         is fading out anyway. Orange is the one that says why."""
-        self.card._flash.start()          # as the end warning would
-        self.card._flash_on = False
+        self.card.flash.start()          # as the end warning would
+        self.card.flash_on = False
         self.card.set_fading(True)
         self.assertEqual(_skin(self.card), "fade")
 
@@ -112,8 +112,8 @@ class FadeBlinkTest(unittest.TestCase):
         running fade alone."""
         self.card.set_fading(True)
         self.card._update_end_flash(0, 0)   # nothing playing → no red warning
-        self.assertTrue(self.card._flash.isActive())
-        self.assertTrue(self.card._fading)
+        self.assertTrue(self.card.flash.isActive())
+        self.assertTrue(self.card.fading)
 
     def test_the_seek_bar_turns_red_even_when_a_fade_started_first(self):
         """The bar marks the final stretch whether or not the beat is already
@@ -123,21 +123,21 @@ class FadeBlinkTest(unittest.TestCase):
         self.addCleanup(reap_widget, card)
         card.set_fading(True)                 # 🔉↓ before the last seconds
         card._update_end_flash(5_000, 200_000)
-        self.assertIn(RED, card._slider.styleSheet())
+        self.assertIn(RED, card.slider.styleSheet())
 
     def test_the_seek_bar_goes_back_to_blue_after_the_warning(self):
         card = BigPlayerWidget(_PlayingStub())
         self.addCleanup(reap_widget, card)
         card._update_end_flash(5_000, 200_000)
-        self.assertIn(RED, card._slider.styleSheet())
+        self.assertIn(RED, card.slider.styleSheet())
         card._update_end_flash(0, 0)          # song over
-        self.assertEqual(card._slider.styleSheet(), "")
+        self.assertEqual(card.slider.styleSheet(), "")
 
     def test_the_card_goes_quiet_when_the_fade_ends(self):
         self.card.set_fading(True)
         self.card.set_fading(False)
-        self.assertFalse(self.card._flash.isActive())
-        self.assertFalse(self.card._fading)
+        self.assertFalse(self.card.flash.isActive())
+        self.assertFalse(self.card.fading)
         self.assertEqual(_skin(self.card), "")
 
     def test_asking_twice_does_not_restart_the_beat(self):
@@ -148,7 +148,7 @@ class FadeBlinkTest(unittest.TestCase):
 
     def test_a_card_that_never_faded_is_untouched_by_the_off_switch(self):
         self.card.set_fading(False)
-        self.assertFalse(self.card._flash.isActive())
+        self.assertFalse(self.card.flash.isActive())
         self.assertEqual(_skin(self.card), "")
 
     def test_a_stop_on_a_plain_card_leaves_its_style_alone(self):
@@ -160,7 +160,7 @@ class FadeBlinkTest(unittest.TestCase):
         repolished, restyled = [], []
         self.card.style = lambda: SimpleNamespace(unpolish=repolished.append,
                                                   polish=lambda w: None)
-        self.card._slider.setStyleSheet = restyled.append
+        self.card.slider.setStyleSheet = restyled.append
         self.card._on_state(QMediaPlayer.PlaybackState.StoppedState)
         self.assertEqual(repolished, [])
         self.assertEqual(restyled, [])
@@ -172,7 +172,7 @@ class FadeBlinkTest(unittest.TestCase):
         self.assertEqual(_skin(card), "end")
         card._on_state(QMediaPlayer.PlaybackState.StoppedState)
         self.assertEqual(_skin(card), "")
-        self.assertEqual(card._slider.styleSheet(), "")
+        self.assertEqual(card.slider.styleSheet(), "")
 
 
 class _Card:
@@ -234,12 +234,12 @@ class _Desk(PlayerControlMixin, QWidget):
 
     def __init__(self):
         QWidget.__init__(self)
-        self._player = _MediaStub()
-        self._play_panel = _Panel()
+        self.player = _MediaStub()
+        self.play_panel = _Panel()
         self._deckset = DeckSet()
         self._deckset.all_tables = ()    # no list: the panel's values are the ones
         self._fade_timer = _TimerStub()
-        self._ramp_timer = _TimerStub()
+        self.ramp_timer = _TimerStub()
         self._big_player = _Card()
         self._playback = PlaybackState()
         self._playback.path = Path(r"C:\music\WW.mp3")
@@ -247,10 +247,10 @@ class _Desk(PlayerControlMixin, QWidget):
         self._fade_now = FadeNow()
         self._fade_now.total = 2.0
         self._between = BetweenDances()
-        self._resume = ResumeMarks()   # ↩ the advance clears a title's marker
+        self.resume = ResumeMarks()   # ↩ the advance clears a title's marker
         self._between.pending = None
-        self._pd_stop_at = None
-        self._ended = []
+        self.pd_stop_at = None
+        self.ended = []
         self._settings = {}
 
     def _is_playing_mode(self):
@@ -266,7 +266,7 @@ class _Desk(PlayerControlMixin, QWidget):
         return False
 
     def _on_timed_end(self, why):
-        self._ended.append(why)
+        self.ended.append(why)
 
 
 class _PausingDesk(_Desk):
@@ -291,13 +291,13 @@ class _PausingDesk(_Desk):
 
     def _set_pause(self, secs):
         table = SimpleNamespace(
-            _on_play_click=lambda row, path: self.fired.append(path),
+            on_play_click=lambda row, path: self.fired.append(path),
             scroll_row_into_play_view=lambda row: None)
         self._between.pending = (table, 3, "next.mp3")
         self._between.advance_at = time.monotonic() + secs
 
 
-@mock.patch("player.window.main_player.live_target", side_effect=lambda nxt: nxt)
+@mock.patch("player.window.main_advance.live_target", side_effect=lambda nxt: nxt)
 class PauseCountdownBlinkTest(unittest.TestCase):
     """⏸ A configured wait counts on the card the way the 🐂 wait does."""
 
@@ -329,9 +329,9 @@ class PauseCountdownBlinkTest(unittest.TestCase):
         self.desk._set_pause(10)
         self.desk._on_play_tick()
         card._on_state(QMediaPlayer.PlaybackState.StoppedState)
-        self.assertFalse(card._flash.isActive())
+        self.assertFalse(card.flash.isActive())
         self.desk._on_play_tick()
-        self.assertTrue(card._flash.isActive())
+        self.assertTrue(card.flash.isActive())
         self.assertEqual(_skin(card), "fade")
 
     def test_without_a_wait_nothing_blinks(self, _live):
@@ -367,7 +367,7 @@ class PauseCountdownBlinkTest(unittest.TestCase):
         self.desk._set_pause(10)
         self.desk._on_play_tick()
         self.desk.advancing = False
-        self.desk._player.setSource = lambda url: None
+        self.desk.player.setSource = lambda url: None
         self.desk._on_play_tick()
         self.assertFalse(self.desk._big_player.fading)
 
@@ -395,21 +395,31 @@ class FadeIndicatorWiringTest(unittest.TestCase):
         self.desk._fade_out_now()
         self.desk._fade_now.end = time.monotonic() - 0.1   # ramp finished
         self.desk._on_play_tick()
-        self.assertEqual(self.desk._ended, ["fade-out finished"])
+        self.assertEqual(self.desk.ended, ["fade-out finished"])
         self.assertFalse(self.desk._big_player.fading)
 
     def test_it_goes_out_when_the_panic_fade_reaches_the_hold(self):
         self.desk._fade_and_hold()
         self.desk._fade_now.end = time.monotonic() - 0.1
         self.desk._on_play_tick()
-        self.assertEqual(self.desk._player.paused, 1)
+        self.assertEqual(self.desk.player.paused, 1)
         self.assertFalse(self.desk._big_player.fading)
+
+    def test_the_panic_button_during_a_fade_out_holds_the_title(self):
+        """🛑 pressed while 🔉↓ runs did nothing: the title ended and the
+        next one started, the opposite of a hold."""
+        self.desk._fade_out_now()
+        self.desk._fade_and_hold()
+        self.desk._fade_now.end = time.monotonic() - 0.1
+        self.desk._on_play_tick()
+        self.assertEqual(self.desk.ended, [])
+        self.assertEqual(self.desk.player.paused, 1)
 
     def _held(self):
         self.desk._fade_and_hold()
         self.desk._fade_now.end = time.monotonic() - 0.1
         self.desk._on_play_tick()
-        self.assertEqual(self.desk._player.paused, 1)
+        self.assertEqual(self.desk.player.paused, 1)
 
     def test_play_after_the_panic_fade_fades_in_like_a_marker_start(self):
         """'if i used the button fade the music out and STOP and then press
@@ -462,12 +472,12 @@ class FadeIndicatorWiringTest(unittest.TestCase):
         self.desk._fade_and_hold()
         self.desk._fade_now.end = time.monotonic() - 0.1
         self.desk._on_play_tick()
-        self.assertEqual(self.desk._player.paused, 1)
+        self.assertEqual(self.desk.player.paused, 1)
         self.desk._fade_out_now()
         self.assertIsNotNone(self.desk._fade_now.end)
         self.desk._fade_now.end = time.monotonic() - 0.1
         self.desk._on_play_tick()
-        self.assertEqual(self.desk._ended, ["fade-out finished"])
+        self.assertEqual(self.desk.ended, ["fade-out finished"])
 
     def test_a_second_press_does_not_restart_the_ramp(self):
         """A nervous double 🔉↓: restarting the ramp put the volume back to
@@ -487,8 +497,8 @@ class FadeIndicatorWiringTest(unittest.TestCase):
         self.assertEqual(self.desk._fade_now.end, end)
         self.desk._fade_now.end = time.monotonic() - 0.1
         self.desk._on_play_tick()
-        self.assertEqual(self.desk._ended, ["fade-out finished"])
-        self.assertEqual(self.desk._player.paused, 0)
+        self.assertEqual(self.desk.ended, ["fade-out finished"])
+        self.assertEqual(self.desk.player.paused, 0)
 
     def test_no_card_on_the_desk_is_survived(self):
         self.desk._big_player = None

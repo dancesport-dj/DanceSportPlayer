@@ -38,9 +38,9 @@ SEED = _seed()
 
 class TagReadFuzzTest(unittest.TestCase):
     def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self._tmp.cleanup)
-        self.path = Path(self._tmp.name) / "Song 01 (LW 29).mp3"
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.path = Path(self.tmp.name) / "Song 01 (LW 29).mp3"
 
     @fuzz(80)
     @given(mutated(SEED))

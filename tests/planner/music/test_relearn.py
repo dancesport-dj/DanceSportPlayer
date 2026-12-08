@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Tests for MusicLibrary.relearn_playlists() — popularity refresh WITHOUT a
-library rescan.
+"""Tests for the 📜 re-learn (`learn_playlist_index` + `adopt_playlist_index`):
+popularity refresh WITHOUT a library rescan.
 
 Run:  py -m unittest tests.planner.music.test_relearn -v
 
@@ -15,21 +15,23 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from dancesport_planner import MusicEntry, MusicLibrary
 from planner import config as planner_config
+from planner.models import MusicEntry
+from planner.music.library import MusicLibrary
+from tests.library_support import relearn
 
 
 class PlaylistDirTestBase(unittest.TestCase):
     """Shared temp PLAYLIST_DIR redirect + a one-track library."""
 
     def setUp(self):
-        self._orig_dir = planner_config.PLAYLIST_DIR
-        self._dir = Path(tempfile.mkdtemp(prefix="dp_relearn_"))
-        self._point_at(self._dir)
+        self.orig_dir = planner_config.PLAYLIST_DIR
+        self.dir = Path(tempfile.mkdtemp(prefix="dp_relearn_"))
+        self._point_at(self.dir)
 
     def tearDown(self):
-        self._point_at(self._orig_dir)
-        shutil.rmtree(self._dir, ignore_errors=True)
+        self._point_at(self.orig_dir)
+        shutil.rmtree(self.dir, ignore_errors=True)
 
     @staticmethod
     def _point_at(folder: Path) -> None:
@@ -58,40 +60,40 @@ class OldLookingTempDirTest(PlaylistDirTestBase):
         (old / "Turnier 2026 Hgr B TG.m3u").write_text(
             r"D:\export\Tanguera (TG 32).mp3", encoding="utf-8")
         lib = self._lib_with_entry()
-        lib.relearn_playlists()
+        relearn(lib)
         self.assertEqual(lib.entries[0].popularity, 1)
 
 
 class RelearnPlaylistsTest(PlaylistDirTestBase):
     def test_new_playlist_counts_without_rescan(self):
         lib = self._lib_with_entry()
-        self.assertEqual(lib.relearn_playlists(), 0)
+        self.assertEqual(relearn(lib), 0)
         self.assertEqual(lib.entries[0].popularity, 0)
 
         # A tournament export appears (different drive — filename matching).
-        (self._dir / "Turnier 2026 Hgr B TG.m3u").write_text(
+        (self.dir / "Turnier 2026 Hgr B TG.m3u").write_text(
             r"D:\export\Tanguera (TG 32).mp3", encoding="utf-8")
-        self.assertEqual(lib.relearn_playlists(), 1)
+        self.assertEqual(relearn(lib), 1)
         self.assertEqual(lib.entries[0].popularity, 1)
 
     def test_index_is_rebuilt_not_accumulated(self):
         lib = self._lib_with_entry()
-        m3u = self._dir / "Turnier 2026 Hgr B TG.m3u"
+        m3u = self.dir / "Turnier 2026 Hgr B TG.m3u"
         m3u.write_text(r"D:\export\Tanguera (TG 32).mp3", encoding="utf-8")
-        lib.relearn_playlists()
-        lib.relearn_playlists()   # a second run must not double-count
+        relearn(lib)
+        relearn(lib)   # a second run must not double-count
         self.assertEqual(lib.entries[0].popularity, 1)
 
         m3u.unlink()              # playlist gone → popularity resets
-        lib.relearn_playlists()
+        relearn(lib)
         self.assertEqual(lib.entries[0].popularity, 0)
         self.assertEqual(lib.entries[0].source_info, "")
 
     def test_eintanzen_playlists_stay_excluded(self):
         lib = self._lib_with_entry()
-        (self._dir / "Eintanzen Samstag.m3u").write_text(
+        (self.dir / "Eintanzen Samstag.m3u").write_text(
             r"D:\export\Tanguera (TG 32).mp3", encoding="utf-8")
-        lib.relearn_playlists()
+        relearn(lib)
         self.assertEqual(lib.entries[0].popularity, 0)
 
     def test_practice_playlists_in_every_language_stay_excluded(self):
@@ -100,10 +102,10 @@ class RelearnPlaylistsTest(PlaylistDirTestBase):
                      "Практика Latin D"):
             with self.subTest(name=name):
                 lib = self._lib_with_entry()
-                path = self._dir / f"{name}.m3u"
+                path = self.dir / f"{name}.m3u"
                 path.write_text(r"D:\export\Tanguera (TG 32).mp3", encoding="utf-8")
                 try:
-                    lib.relearn_playlists()
+                    relearn(lib)
                 finally:
                     path.unlink()
                 self.assertEqual(lib.entries[0].popularity, 0)
@@ -114,7 +116,7 @@ class LearnPlaylistFoldersTest(PlaylistDirTestBase):
 
     def _copy_track(self, *parts) -> Path:
         """Drop a dummy copy of the library track under the playlist dir."""
-        folder = self._dir.joinpath(*parts)
+        folder = self.dir.joinpath(*parts)
         folder.mkdir(parents=True, exist_ok=True)
         f = folder / "Tanguera (TG 32).mp3"
         f.write_bytes(b"\x00" * 64)
@@ -123,7 +125,7 @@ class LearnPlaylistFoldersTest(PlaylistDirTestBase):
     def test_folder_tree_counts_as_playlist(self):
         lib = self._lib_with_entry()
         self._copy_track("DM Latein 2026", "HGR S Lat", "Finale")
-        self.assertEqual(lib.relearn_playlists(), 1)
+        self.assertEqual(relearn(lib), 1)
         self.assertEqual(lib.entries[0].popularity, 1)
         self.assertIn("Finale", lib.entries[0].source_info)
 
@@ -131,21 +133,21 @@ class LearnPlaylistFoldersTest(PlaylistDirTestBase):
         lib = self._lib_with_entry()
         self._copy_track("Sven Musik DanceComp 2026", "Standard")
         self._copy_track("Tobi Musik DanceComp 2026", "Standard")
-        self.assertEqual(lib.relearn_playlists(), 2)
+        self.assertEqual(relearn(lib), 2)
         self.assertEqual(lib.entries[0].popularity, 2)
 
     def test_tree_with_m3u_is_not_double_counted(self):
         lib = self._lib_with_entry()
         folder = self._copy_track("Turnier 2026", "music")
-        (self._dir / "Turnier 2026" / "Hgr B TG.m3u").write_text(
+        (self.dir / "Turnier 2026" / "Hgr B TG.m3u").write_text(
             str(folder / "Tanguera (TG 32).mp3"), encoding="utf-8")
-        self.assertEqual(lib.relearn_playlists(), 1)   # the m3u only
+        self.assertEqual(relearn(lib), 1)   # the m3u only
         self.assertEqual(lib.entries[0].popularity, 1)
 
     def test_eintanzen_folder_stays_excluded(self):
         lib = self._lib_with_entry()
         self._copy_track("DM Latein 2026", "Eintanzen")
-        lib.relearn_playlists()
+        relearn(lib)
         self.assertEqual(lib.entries[0].popularity, 0)
 
 
@@ -175,8 +177,8 @@ class LineKeyMemoTest(PlaylistDirTestBase):
         it would corrupt every later line."""
         lib = self._lib_with_entry()
         for name in ("Turnier A Hgr B TG.m3u", "Turnier B Hgr B TG.m3u"):
-            (self._dir / name).write_text(self.LINE, encoding="utf-8")
-        lib.relearn_playlists()
+            (self.dir / name).write_text(self.LINE, encoding="utf-8")
+        relearn(lib)
         self.assertEqual(lib.entries[0].popularity, 2)
 
 
@@ -188,7 +190,7 @@ class SourceInfoTest(PlaylistDirTestBase):
     LINE = r"D:\export\Tanguera (TG 32).mp3"
 
     def _write(self, rel: str):
-        p = self._dir / rel
+        p = self.dir / rel
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(self.LINE, encoding="utf-8")
 
@@ -196,7 +198,7 @@ class SourceInfoTest(PlaylistDirTestBase):
         for name in "EDCBA":                      # written out of order on purpose
             self._write(f"Turnier {name} Hgr B TG.m3u")
         lib = self._lib_with_entry()
-        lib.relearn_playlists()
+        relearn(lib)
         self.assertEqual(lib.entries[0].popularity, 5)
         self.assertEqual(lib.entries[0].source_info,
                          "Turnier A Hgr B TG, Turnier B Hgr B TG, Turnier C Hgr B TG")
@@ -206,7 +208,7 @@ class SourceInfoTest(PlaylistDirTestBase):
             self._write(f"{year}/Turnier Hgr B TG.m3u")
         self._write("2026/Anderes Turnier Hgr B TG.m3u")
         lib = self._lib_with_entry()
-        lib.relearn_playlists()
+        relearn(lib)
         self.assertEqual(lib.entries[0].popularity, 4)
         self.assertEqual(lib.entries[0].source_info,
                          "Turnier Hgr B TG, Anderes Turnier Hgr B TG")
@@ -244,28 +246,28 @@ class PlaylistIndexCacheTest(PlaylistDirTestBase):
         return lib
 
     def _write(self, name: str, *lines: str):
-        (self._dir / name).write_text("\n".join(lines), encoding="utf-8")
+        (self.dir / name).write_text("\n".join(lines), encoding="utf-8")
 
     def test_an_unchanged_playlist_is_not_read_again(self):
         self._write("Turnier 2026 Hgr B TG.m3u", self.LINE)
         lib = self._lib()
-        lib.relearn_playlists()
+        relearn(lib)
         self.assertEqual(len(self.reads), 1)
         self.reads.clear()
 
-        lib.relearn_playlists()                 # nothing changed on disk
+        relearn(lib)                 # nothing changed on disk
         self.assertEqual(self.reads, [])
         self.assertEqual(lib.entries[0].popularity, 1)
 
     def test_an_edited_playlist_is_read_again(self):
         self._write("Turnier 2026 Hgr B TG.m3u", self.OTHER)
         lib = self._lib()
-        lib.relearn_playlists()
+        relearn(lib)
         self.assertEqual(lib.entries[0].popularity, 0)   # our track is not in it yet
         self.reads.clear()
 
         self._write("Turnier 2026 Hgr B TG.m3u", self.OTHER, self.LINE)
-        lib.relearn_playlists()
+        relearn(lib)
         self.assertEqual(self.reads, ["Turnier 2026 Hgr B TG.m3u"])
         self.assertEqual(lib.entries[0].popularity, 1)
 
@@ -277,22 +279,22 @@ class PlaylistIndexCacheTest(PlaylistDirTestBase):
         lib = self._lib()
         with mock.patch("planner.music.playlist_index.read_playlist_text",
                         side_effect=PermissionError("locked")):
-            lib.relearn_playlists()
+            relearn(lib)
         self.assertEqual(lib.entries[0].popularity, 0)
         self.reads.clear()
 
-        lib.relearn_playlists()                 # the file itself never changed
+        relearn(lib)                 # the file itself never changed
         self.assertEqual(self.reads, ["Turnier 2026 Hgr B TG.m3u"])
         self.assertEqual(lib.entries[0].popularity, 1)
 
     def test_only_the_new_playlist_is_read(self):
         self._write("Turnier A Hgr B TG.m3u", self.LINE)
         lib = self._lib()
-        lib.relearn_playlists()
+        relearn(lib)
         self.reads.clear()
 
         self._write("Turnier B Hgr B TG.m3u", self.LINE)
-        lib.relearn_playlists()
+        relearn(lib)
         self.assertEqual(self.reads, ["Turnier B Hgr B TG.m3u"])
         self.assertEqual(lib.entries[0].popularity, 2)
 
@@ -300,11 +302,11 @@ class PlaylistIndexCacheTest(PlaylistDirTestBase):
         self._write("Turnier A Hgr B TG.m3u", self.LINE)
         self._write("Turnier B Hgr B TG.m3u", self.LINE)
         lib = self._lib()
-        lib.relearn_playlists()
+        relearn(lib)
         self.assertEqual(lib.entries[0].popularity, 2)
 
-        (self._dir / "Turnier B Hgr B TG.m3u").unlink()
-        lib.relearn_playlists()
+        (self.dir / "Turnier B Hgr B TG.m3u").unlink()
+        relearn(lib)
         self.assertEqual(lib.entries[0].popularity, 1)
 
     def test_a_changed_dance_map_invalidates_every_cached_key(self):
@@ -312,31 +314,58 @@ class PlaylistIndexCacheTest(PlaylistDirTestBase):
         dance map is not part of any playlist's mtime — so it has its own digest."""
         self._write("Turnier 2026 Hgr B TG.m3u", self.LINE)
         lib = self._lib()
-        lib.relearn_playlists()
-        before = {k: set(v) for k, v in lib._track_playlists.items()}
+        relearn(lib)
+        before = {k: set(v) for k, v in lib.track_playlists.items()}
         self.reads.clear()
 
         lib.entries[0].dance = "WW"             # e.g. a corrected genre tag
-        lib.relearn_playlists()
+        relearn(lib)
         self.assertEqual(self.reads, ["Turnier 2026 Hgr B TG.m3u"])
-        self.assertNotEqual({k: set(v) for k, v in lib._track_playlists.items()}, before)
+        self.assertNotEqual({k: set(v) for k, v in lib.track_playlists.items()}, before)
+
+    def test_a_new_file_no_playlist_names_keeps_the_cache(self):
+        """Review P12: the digest covered the whole library's stem → dance map,
+        so one added file re-read all ~2100 playlists."""
+        self._write("Turnier 2026 Hgr B TG.m3u", self.LINE)
+        lib = self._lib()
+        relearn(lib)
+        self.reads.clear()
+
+        lib.entries.append(MusicEntry(path=Path(r"C:\music\standardcd\New One (SF 29).mp3"),
+                                      title="New One", dance="SF", bpm=29))
+        relearn(lib)
+        self.assertEqual(self.reads, [])
+        self.assertEqual(lib.entries[0].popularity, 1)
+
+    def test_a_new_file_a_playlist_names_drops_the_cache(self):
+        """The control: a line whose file was not in the library was keyed by
+        the dance its name gives; once the file is there, its own dance counts."""
+        self._write("Turnier 2026 Hgr B TG.m3u", self.LINE, self.OTHER)
+        lib = self._lib()
+        relearn(lib)
+        self.reads.clear()
+
+        lib.entries.append(MusicEntry(path=Path(r"C:\music\standardcd\Sway (TG 33).mp3"),
+                                      title="Sway", dance="QS", bpm=33))
+        relearn(lib)
+        self.assertEqual(self.reads, ["Turnier 2026 Hgr B TG.m3u"])
 
     def test_a_folder_playlist_is_cached_by_its_file_list(self):
-        folder = self._dir / "DM Latein 2026" / "HGR S Lat" / "Finale"
+        folder = self.dir / "DM Latein 2026" / "HGR S Lat" / "Finale"
         folder.mkdir(parents=True)
         (folder / "Tanguera (TG 32).mp3").write_bytes(b"\x00" * 64)
         lib = self._lib()
-        self.assertEqual(lib.relearn_playlists(), 1)
+        self.assertEqual(relearn(lib), 1)
         self.assertEqual(lib.entries[0].popularity, 1)
 
-        lib.relearn_playlists()                 # served from the cache
+        relearn(lib)                 # served from the cache
         self.assertEqual(lib.entries[0].popularity, 1)
-        cached = set(lib._track_playlists)
+        cached = set(lib.track_playlists)
 
         (folder / "Sway (TG 33).mp3").write_bytes(b"\x00" * 64)
-        lib.relearn_playlists()                 # a new track → the folder re-derives
+        relearn(lib)                 # a new track → the folder re-derives
         self.assertEqual(lib.entries[0].popularity, 1)
-        self.assertTrue(set(lib._track_playlists) > cached,
+        self.assertTrue(set(lib.track_playlists) > cached,
                         "the second track's keys never made it into the index")
 
 
@@ -372,7 +401,7 @@ class LateRoundTest(PlaylistDirTestBase):
         return rf"D:\export\{self._name(dance, i)}"
 
     def _write(self, name: str, *lines: str):
-        (self._dir / name).write_text("\n".join(lines), encoding="utf-8")
+        (self.dir / name).write_text("\n".join(lines), encoding="utf-8")
 
     def _finals(self, lib: MusicLibrary) -> dict:
         return {e.title: e.final_plays for e in lib.entries}
@@ -388,7 +417,7 @@ class LateRoundTest(PlaylistDirTestBase):
         heats = [self._line(d, i) for i in (1, 2) for d in self.DANCES]
         self._write("HGR S Lat.m3u", *heats, *self._heat(3))
         lib = self._lib()
-        lib.relearn_playlists()
+        relearn(lib)
         finals = self._finals(lib)
         for dance in self.DANCES:
             self.assertEqual(finals[f"{dance} 3"], 1, dance)
@@ -401,7 +430,7 @@ class LateRoundTest(PlaylistDirTestBase):
         heats = [self._line(d, i) for i in (1, 2) for d in self.DANCES]
         self._write("HGR S Lat.m3u", *heats, *self._heat(3), *self._heat(1))
         lib = self._lib()
-        lib.relearn_playlists()
+        relearn(lib)
         finals, semis = self._finals(lib), self._semis(lib)
         for dance in self.DANCES:
             self.assertEqual((finals[f"{dance} 1"], semis[f"{dance} 1"]), (1, 0), dance)
@@ -414,14 +443,14 @@ class LateRoundTest(PlaylistDirTestBase):
         heats = [self._line(d, i) for d in self.DANCES for i in (1, 2)]
         self._write("HGR S Lat.m3u", *heats, *self._heat(3))
         lib = self._lib()
-        lib.relearn_playlists()
+        relearn(lib)
         self.assertEqual(self._finals(lib)["SA 3"], 1)
         self.assertEqual(sum(self._semis(lib).values()), 0)
 
     def test_a_list_that_names_the_semifinal_is_all_semifinal(self):
         self._write("HGR S Lat Halbfinale.m3u", *self._heat(1))
         lib = self._lib()
-        lib.relearn_playlists()
+        relearn(lib)
         self.assertEqual(self._semis(lib)["SA 1"], 1)
         self.assertEqual(self._finals(lib)["SA 1"], 0)
 
@@ -429,7 +458,7 @@ class LateRoundTest(PlaylistDirTestBase):
         """The final is an extra fact about a play, never a filter on it."""
         self._write("HGR S Lat.m3u", *self._heat(1), *self._heat(2))
         lib = self._lib()
-        lib.relearn_playlists()
+        relearn(lib)
         by_title = {e.title: e for e in lib.entries}
         self.assertEqual(by_title["SA 1"].popularity, 1)
         self.assertEqual(by_title["SA 1"].final_plays, 0)
@@ -437,7 +466,7 @@ class LateRoundTest(PlaylistDirTestBase):
     def test_a_list_that_names_the_final_is_all_final(self):
         self._write("HGR S Lat Finale.m3u", *self._heat(1))
         lib = self._lib()
-        lib.relearn_playlists()
+        relearn(lib)
         self.assertEqual(self._finals(lib)["SA 1"], 1)
 
     def test_a_list_that_names_an_earlier_round_has_no_final(self):
@@ -445,7 +474,7 @@ class LateRoundTest(PlaylistDirTestBase):
         the name says so and outranks the position."""
         self._write("HGR S Lat Vorrunde.m3u", *self._heat(1), *self._heat(2))
         lib = self._lib()
-        lib.relearn_playlists()
+        relearn(lib)
         self.assertEqual(self._finals(lib)["SA 2"], 0)
 
     def test_an_uneven_heat_count_does_not_hide_the_final(self):
@@ -460,7 +489,7 @@ class LateRoundTest(PlaylistDirTestBase):
                     self._line("JI", 1), self._line("JI", 2),
                     *self._heat(3))
         lib = self._lib()
-        lib.relearn_playlists()
+        relearn(lib)
         self.assertEqual(self._finals(lib)["SA 3"], 1)
         self.assertEqual(self._finals(lib)["SA 1"], 0)
 
@@ -471,7 +500,7 @@ class LateRoundTest(PlaylistDirTestBase):
         self._write("HGR S Lat.m3u", *self._heat(1),
                     r"D:\export\Siegerehrung.mp3", *self._heat(2))
         lib = self._lib()
-        lib.relearn_playlists()
+        relearn(lib)
         self.assertEqual(self._finals(lib)["SA 2"], 1)
         self.assertEqual(self._finals(lib)["SA 1"], 0)
 
@@ -486,7 +515,7 @@ class LateRoundTest(PlaylistDirTestBase):
         self._write("HGR S Lat.m3u", *self._heat(1),
                     self._line("SA", 2), self._line("CC", 2))
         lib = self._lib()
-        lib.relearn_playlists()
+        relearn(lib)
         self.assertEqual(self._finals(lib)["SA 2"], 1)
         self.assertEqual(self._finals(lib)["SA 1"], 0)
 
@@ -496,7 +525,7 @@ class LateRoundTest(PlaylistDirTestBase):
         lines = [self._line(d, i) for d in self.DANCES for i in (1, 2)]
         self._write("HGR S Lat.m3u", *lines)
         lib = self._lib()
-        lib.relearn_playlists()
+        relearn(lib)
         self.assertEqual(sum(self._finals(lib).values()), 0)
 
     def test_a_two_dance_list_says_nothing_about_finals(self):
@@ -504,33 +533,33 @@ class LateRoundTest(PlaylistDirTestBase):
         nothing — a tournament round is three dances at the very least."""
         self._write("Kür.m3u", self._line("SA", 1), self._line("CC", 1))
         lib = self._lib()
-        lib.relearn_playlists()
+        relearn(lib)
         self.assertEqual(sum(self._finals(lib).values()), 0)
 
     def test_a_finale_folder_counts_the_same_as_a_finale_list(self):
         """Not everyone writes .m3u — many just copy the round into a folder."""
-        folder = self._dir / "DM Latein 2026" / "HGR S Lat" / "Finale"
+        folder = self.dir / "DM Latein 2026" / "HGR S Lat" / "Finale"
         folder.mkdir(parents=True)
         (folder / self._name("SA", 1)).write_bytes(b"\x00" * 64)
         lib = self._lib()
-        lib.relearn_playlists()
+        relearn(lib)
         self.assertEqual(self._finals(lib)["SA 1"], 1)
 
     def test_two_events_add_up_and_survive_the_cache(self):
         self._write("Turnier A.m3u", *self._heat(1), *self._heat(2))
         self._write("Turnier B.m3u", *self._heat(1), *self._heat(2))
         lib = self._lib()
-        lib.relearn_playlists()
+        relearn(lib)
         self.assertEqual(self._finals(lib)["SA 2"], 2)
-        lib.relearn_playlists()          # second run: served from the cache
+        relearn(lib)          # second run: served from the cache
         self.assertEqual(self._finals(lib)["SA 2"], 2)
 
     def test_a_removed_playlist_takes_its_final_with_it(self):
         self._write("Turnier A.m3u", *self._heat(1), *self._heat(2))
         lib = self._lib()
-        lib.relearn_playlists()
-        (self._dir / "Turnier A.m3u").unlink()
-        lib.relearn_playlists()
+        relearn(lib)
+        (self.dir / "Turnier A.m3u").unlink()
+        relearn(lib)
         self.assertEqual(sum(self._finals(lib).values()), 0)
 
 
@@ -540,28 +569,28 @@ class LearnOffTheLibraryTest(PlaylistDirTestBase):
     index (the old one stays whole until the swap)."""
 
     def test_learning_leaves_the_library_as_it_was(self):
-        (self._dir / "Turnier 2026 Hgr B TG.m3u").write_text(
+        (self.dir / "Turnier 2026 Hgr B TG.m3u").write_text(
             r"D:\export\Tanguera (TG 32).mp3", encoding="utf-8")
         lib = self._lib_with_entry()
-        index_before = lib._track_playlists
+        index_before = lib.track_playlists
         learned = lib.learn_playlist_index()
-        self.assertIs(lib._track_playlists, index_before)
-        self.assertEqual(dict(lib._track_playlists), {})
+        self.assertIs(lib.track_playlists, index_before)
+        self.assertEqual(dict(lib.track_playlists), {})
         self.assertEqual(lib.entries[0].popularity, 0)
 
         self.assertEqual(lib.adopt_playlist_index(learned), 1)
         self.assertEqual(lib.entries[0].popularity, 1)
-        self.assertTrue(lib._track_playlists)
+        self.assertTrue(lib.track_playlists)
 
     def test_the_old_index_stays_whole_while_learning(self):
-        m3u = self._dir / "Turnier 2026 Hgr B TG.m3u"
+        m3u = self.dir / "Turnier 2026 Hgr B TG.m3u"
         m3u.write_text(r"D:\export\Tanguera (TG 32).mp3", encoding="utf-8")
         lib = self._lib_with_entry()
-        lib.relearn_playlists()
-        old = {k: set(v) for k, v in lib._track_playlists.items()}
+        relearn(lib)
+        old = {k: set(v) for k, v in lib.track_playlists.items()}
         m3u.unlink()
         learned = lib.learn_playlist_index()
-        self.assertEqual({k: set(v) for k, v in lib._track_playlists.items()}, old)
+        self.assertEqual({k: set(v) for k, v in lib.track_playlists.items()}, old)
         self.assertEqual(lib.entries[0].popularity, 1)
         lib.adopt_playlist_index(learned)
         self.assertEqual(lib.entries[0].popularity, 0)
@@ -572,8 +601,8 @@ class UnreadablePlaylistTest(PlaylistDirTestBase):
     def test_a_playlist_that_fails_is_logged_not_swallowed(self):
         """One broken playlist must not stop the others, but it must leave a
         trace: which file, and why, plus how many were skipped in all."""
-        good = self._dir / "Turnier 2026 Hgr B TG.m3u"
-        bad = self._dir / "Turnier 2026 Hgr A TG.m3u"
+        good = self.dir / "Turnier 2026 Hgr B TG.m3u"
+        bad = self.dir / "Turnier 2026 Hgr A TG.m3u"
         good.write_text(r"D:\export\Tanguera (TG 32).mp3", encoding="utf-8")
         bad.write_text(r"D:\export\Tanguera (TG 32).mp3", encoding="utf-8")
         real = MusicLibrary._m3u_keys
@@ -586,7 +615,7 @@ class UnreadablePlaylistTest(PlaylistDirTestBase):
         lib = self._lib_with_entry()
         with mock.patch.object(MusicLibrary, "_m3u_keys", keys), \
                 self.assertLogs("dancesport.library", "DEBUG") as logs:
-            lib.relearn_playlists()
+            relearn(lib)
         self.assertEqual(lib.entries[0].popularity, 1)
         text = "\n".join(logs.output)
         self.assertIn(str(bad), text)

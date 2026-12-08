@@ -67,11 +67,11 @@ class DropReasonTest(unittest.TestCase):
                ["LW", "TG"],
                [RoundConfig(name="Vorrunde", heats=1, tier="early")],
                "S", play_cb=None, suggester=None, use_timbre=False)
-        # …through the real door: _enter_dynamic is what recovers the dance
+        # …through the real door: enter_dynamic is what recovers the dance
         # columns from the grid, and without them the first new column rebuilds
         # every heat as empty.
-        t._enter_dynamic([1])
-        t._notify_changed = lambda *a, **kw: None
+        t.enter_dynamic([1])
+        t.notify_changed = lambda *a, **kw: None
         t._confirm_cross_style = lambda entries: True
         return t
 
@@ -93,8 +93,20 @@ class DropReasonTest(unittest.TestCase):
         t = self.deck()
         seen = self.drop(t, [_wish("Something (WW 29).mp3", "Something")])
         self.assertTrue(seen and seen[-1].startswith("➕"), seen)
-        planned = [e.title for e in t._iter_planned_entries()]
+        planned = [e.title for e in t.iter_planned_entries()]
         self.assertIn("Something", planned)
+
+    def test_the_dropped_entry_itself_keeps_its_empty_dance(self):
+        """The dragged entry is the wishlist's (or the library's) own object:
+        the deck files a copy under the dance it read, and the source keeps
+        saying it does not know."""
+        t = self.deck()
+        wish = _wish("Something (WW 29).mp3", "Something")
+        self.drop(t, [wish])
+        self.assertIsNone(wish.dance)
+        placed = [e for e in t.iter_planned_entries() if e.title == "Something"]
+        self.assertEqual([e.dance for e in placed], ["WW"])
+        self.assertIsNot(placed[0], wish)
 
     def test_a_track_with_no_dance_is_not_called_already_planned(self):
         t = self.deck()

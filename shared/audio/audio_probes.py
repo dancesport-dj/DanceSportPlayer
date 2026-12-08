@@ -10,7 +10,6 @@ Qt only for the threads; no widgets, no librosa, so the player build keeps it.
 """
 import logging
 import re
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -20,6 +19,7 @@ from PySide6.QtCore import QThread, Signal
 from planner.config import INSTALL_DIR
 from planner.music.db import SILENCE_NOISE_DB, SILENCE_TAIL_MIN_SECS
 from planner.music.paths import is_probeable
+from shared.path_lookup import find_tool
 
 log = logging.getLogger("dancesport.workers")
 
@@ -39,7 +39,7 @@ def unpacked_ffmpeg_builds(root: Path) -> list[Path]:
 # Locations of a bundled ffmpeg.exe, tried before PATH: next to the app / .exe
 # (where a deployed build keeps it), then the full essentials build kept in the
 # dev tree.
-_BUNDLED_FFMPEG = (
+BUNDLED_FFMPEG = (
     INSTALL_DIR / "ffmpeg.exe",
     *unpacked_ffmpeg_builds(INSTALL_DIR),
     *unpacked_ffmpeg_builds(Path(__file__).parents[2]),
@@ -49,7 +49,7 @@ _BUNDLED_FFMPEG = (
 # NOT the shell's PATH, and a desktop launcher on Linux is no better — so a
 # Homebrew ffmpeg is installed and still invisible to shutil.which. A path that
 # cannot exist on the running platform simply never matches.
-_FFMPEG_CANDIDATES = (
+FFMPEG_CANDIDATES = (
     Path("/opt/homebrew/bin/ffmpeg"),                 # Homebrew, Apple silicon
     Path("/usr/local/bin/ffmpeg"),                    # Homebrew, Intel
     Path("/opt/local/bin/ffmpeg"),                    # MacPorts
@@ -59,39 +59,30 @@ _FFMPEG_CANDIDATES = (
 # Last "I: -xx.x LUFS" line of the ebur128 stderr output = the integrated
 # (whole-file) loudness summary; earlier I: lines are the running measurement.
 # A digitally silent track reports "-inf".
-_LUFS_RE = re.compile(r"I:\s*(-inf|-?\d+(?:\.\d+)?)\s+LUFS")
+LUFS_RE = re.compile(r"I:\s*(-inf|-?\d+(?:\.\d+)?)\s+LUFS")
 # What "-inf" is stored as: ebur128's absolute gate, the quietest it measures.
 SILENT_LUFS = -70.0
 # 🔝 The summary's true peak (with peak=true): "Peak: -0.4 dBFS", signed when
 # a master runs over full scale. The per-frame lines say "TPK:", not "Peak:".
 # A silent track's "-inf" is stored as SILENT_LUFS too: as far under any
 # ceiling as its loudness is under any target.
-_TP_RE = re.compile(r"Peak:\s*(-inf|[-+]?\d+(?:\.\d+)?)\s+dBFS")
+TP_RE = re.compile(r"Peak:\s*(-inf|[-+]?\d+(?:\.\d+)?)\s+dBFS")
 
 
 def find_ffmpeg() -> str | None:
-    """The copy bundled with the project, else ffmpeg on PATH, else the usual
-    Homebrew / MacPorts prefixes, else None. On PATH never one in the current
-    folder: Windows' lookup tries that first, so a planted ffmpeg.exe in a
-    music folder would run on every probe."""
-    for cand in _BUNDLED_FFMPEG:
-        if cand.is_file():
-            return str(cand)
-    exe = shutil.which("ffmpeg")
-    if exe and Path(exe).resolve().parent != Path.cwd().resolve():
-        return exe
-    for cand in _FFMPEG_CANDIDATES:
-        if cand.is_file():
-            return str(cand)
-    return None
+    """The copy bundled with the project, else ffmpeg on PATH (never one in
+    the current folder), else the usual Homebrew / MacPorts prefixes, else None."""
+    return find_tool("ffmpeg", BUNDLED_FFMPEG, FFMPEG_CANDIDATES)
 
 
-_filters: dict[str, bool] = {}
+filters: dict[str, bool] = {}
 
 
 def ffmpeg_has_filter(name: str) -> bool:
-    """Whether find_ffmpeg()'s copy has the filter `name` (asked once)."""
-    if name not in _filters:
+    """Whether find_ffmpeg()'s copy has the filter `name`. A clear answer is
+    kept for the session; a listing that failed or timed out (a cold disk, a
+    virus scan) is not, so the next call asks again."""
+    if name not in filters:
         exe = find_ffmpeg()
         found = False
         if exe:
@@ -102,9 +93,9 @@ def ffmpeg_has_filter(name: str) -> bool:
                     errors="replace", timeout=10, creationflags=flags).stdout
                 found = any(line.split()[1:2] == [name] for line in listing.splitlines())
             except (OSError, subprocess.SubprocessError):
-                found = False
-        _filters[name] = found
-    return _filters[name]
+                return False
+        filters[name] = found
+    return filters[name]
 
 
 def _kill_probe(proc):
@@ -117,6 +108,15 @@ def _kill_probe(proc):
             proc.kill()
     except OSError:
         pass
+
+
+def local_input(path) -> list[str]:
+    """ffmpeg's `-i path`, allowed to open local files only.
+
+    `_probeable` keeps a URL off the command line, but a local file named
+    .mp3 can still hold an HLS or concat playlist whose lines are URLs, and
+    ffmpeg follows them. The whitelist is inherited by every nested input."""
+    return ["-protocol_whitelist", "file", "-i", str(path)]
 
 
 def _probeable(path) -> bool:
@@ -180,15 +180,15 @@ def measure_loudness(ffmpeg: str, path: Path,
     one, measured over the fragment that decoded, so it counts only when
     ffmpeg exits cleanly."""
     res = _ffmpeg_probe(
-        [ffmpeg, "-hide_banner", "-nostats", "-nostdin", "-i", str(path),
+        [ffmpeg, "-hide_banner", "-nostats", "-nostdin", *local_input(path),
          "-map", "a:0", "-af", "ebur128=peak=true", "-f", "null", "-"],
         path, "📊 Loudness probe failed", on_proc)
     if res is None or res[0] != 0:
         return None
-    lufs = _summary_value(_LUFS_RE, res[1] or "")
+    lufs = _summary_value(LUFS_RE, res[1] or "")
     if lufs is None:
         return None
-    return lufs, _summary_value(_TP_RE, res[1] or "")
+    return lufs, _summary_value(TP_RE, res[1] or "")
 
 
 def decode_pcm_mono(path: Path, sr: int = 22050, on_proc=None):
@@ -209,7 +209,7 @@ def decode_pcm_mono(path: Path, sr: int = 22050, on_proc=None):
     try:
         proc = subprocess.Popen(
             [ffmpeg, "-hide_banner", "-nostats", "-nostdin", "-v", "quiet",
-             "-i", str(path), "-map", "a:0", "-ac", "1", "-ar", str(sr),
+             *local_input(path), "-map", "a:0", "-ac", "1", "-ar", str(sr),
              "-f", "f32le", "-"],
             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             creationflags=flags)
@@ -255,7 +255,7 @@ def waveform_peaks(samples, bins: int) -> list[float]:
     return [round(float(v), 4) for v in peaks / top]
 
 
-_RMS_BLOCK = 256     # frames squared and averaged per step
+RMS_BLOCK = 256     # frames squared and averaged per step
 
 
 def _rms_envelope(y, frame_length: int = 2048, hop_length: int = 512):
@@ -279,9 +279,9 @@ def _rms_envelope(y, frame_length: int = 2048, hop_length: int = 512):
     # A few hundred frames at a time, in float64: the whole (frames x 2048)
     # float64 matrix was ~200 MB for a four-minute track.
     out = np.empty(n_frames, dtype=np.float32)
-    for start in range(0, n_frames, _RMS_BLOCK):
-        block = frames[start:start + _RMS_BLOCK].astype(np.float64)
-        out[start:start + _RMS_BLOCK] = np.sqrt(np.mean(block * block, axis=1))
+    for start in range(0, n_frames, RMS_BLOCK):
+        block = frames[start:start + RMS_BLOCK].astype(np.float64)
+        out[start:start + RMS_BLOCK] = np.sqrt(np.mean(block * block, axis=1))
     return out
 
 
@@ -291,16 +291,16 @@ def _rms_envelope(y, frame_length: int = 2048, hop_length: int = 512):
 # (Paso Doble stops!) out of the spans; only a span that reaches the end of the
 # file, within the slack of the container's length, may be shorter.
 _SILENCE_NOISE_DB = SILENCE_NOISE_DB
-_SILENCE_MIN_SECS = 2.0
-_SILENCE_END_SLACK = 0.25
-_SILENCE_START_RE = re.compile(r"silence_start:\s*(-?\d+(?:\.\d+)?)")
-_SILENCE_END_RE = re.compile(r"silence_end:\s*(-?\d+(?:\.\d+)?)")
-_FF_DURATION_RE = re.compile(r"Duration:\s*(\d+):(\d\d):(\d\d(?:\.\d+)?)")
+SILENCE_MIN_SECS = 2.0
+SILENCE_END_SLACK = 0.25
+SILENCE_START_RE = re.compile(r"silence_start:\s*(-?\d+(?:\.\d+)?)")
+SILENCE_END_RE = re.compile(r"silence_end:\s*(-?\d+(?:\.\d+)?)")
+FF_DURATION_RE = re.compile(r"Duration:\s*(\d+):(\d\d):(\d\d(?:\.\d+)?)")
 
 
 def ffmpeg_duration(stderr: str) -> float | None:
     """The stream length ffmpeg printed, in seconds, or None."""
-    m = _FF_DURATION_RE.search(stderr or "")
+    m = FF_DURATION_RE.search(stderr or "")
     if not m:
         return None
     h, mi, s = m.groups()
@@ -317,8 +317,8 @@ def parse_silences(stderr: str) -> list:
     # One pass in output order: an end closes the start before it. An end with
     # no start before it (ffmpeg can report one) pairs with nothing and must
     # not shift the spans after it.
-    found = sorted([(m.start(), float(m.group(1)), True) for m in _SILENCE_START_RE.finditer(text)]
-                   + [(m.start(), float(m.group(1)), False) for m in _SILENCE_END_RE.finditer(text)])
+    found = sorted([(m.start(), float(m.group(1)), True) for m in SILENCE_START_RE.finditer(text)]
+                   + [(m.start(), float(m.group(1)), False) for m in SILENCE_END_RE.finditer(text)])
     spans = []
     open_start = None
     for _pos, value, is_start in found:
@@ -339,8 +339,8 @@ def parse_title_silences(stderr: str) -> list:
     so what is short and does not run to the end is dropped here."""
     total = ffmpeg_duration(stderr)
     return [[s, e] for s, e in parse_silences(stderr)
-            if e - s >= _SILENCE_MIN_SECS
-            or (total is not None and e >= total - _SILENCE_END_SLACK)]
+            if e - s >= SILENCE_MIN_SECS
+            or (total is not None and e >= total - SILENCE_END_SLACK)]
 
 
 def detect_silences(ffmpeg: str, path: Path, on_proc=None) -> list | None:
@@ -348,7 +348,7 @@ def detect_silences(ffmpeg: str, path: Path, on_proc=None) -> list | None:
     as [[start, end], …] (empty list — no
     silence), or None on failure. Decode-only ffmpeg pass, read-only."""
     res = _ffmpeg_probe(
-        [ffmpeg, "-hide_banner", "-nostats", "-nostdin", "-i", str(path),
+        [ffmpeg, "-hide_banner", "-nostats", "-nostdin", *local_input(path),
          "-map", "a:0",
          "-af", f"silencedetect=noise={_SILENCE_NOISE_DB}dB:d={SILENCE_TAIL_MIN_SECS}",
          "-f", "null", "-"],
@@ -363,8 +363,8 @@ def detect_silences(ffmpeg: str, path: Path, on_proc=None) -> list | None:
 # title probe above sees: a Tusch opening with 300 ms of dead air sounds late.
 # Only the first seconds are read, and only a stretch from the very top counts.
 LEAD_PROBE_SECS = 10.0
-_LEAD_MIN_SECS = 0.05
-_LEAD_EDGE_SECS = 0.05   # the stretch must start this close to 0
+LEAD_MIN_SECS = 0.05
+LEAD_EDGE_SECS = 0.05   # the stretch must start this close to 0
 
 
 def parse_lead_silence(stderr: str) -> list:
@@ -374,7 +374,7 @@ def parse_lead_silence(stderr: str) -> list:
     total = ffmpeg_duration(stderr)
     window = min(LEAD_PROBE_SECS, total) if total is not None else LEAD_PROBE_SECS
     for start, end in parse_silences(stderr):
-        if start <= _LEAD_EDGE_SECS and end < window - 0.01:
+        if start <= LEAD_EDGE_SECS and end < window - 0.01:
             return [[start, end]]
         break
     return []
@@ -385,9 +385,9 @@ def detect_lead_silence(ffmpeg: str, path: Path, on_proc=None) -> list | None:
     Decode-only ffmpeg pass, read-only."""
     res = _ffmpeg_probe(
         [ffmpeg, "-hide_banner", "-nostats", "-nostdin",
-         "-t", f"{LEAD_PROBE_SECS:g}", "-i", str(path),
+         "-t", f"{LEAD_PROBE_SECS:g}", *local_input(path),
          "-map", "a:0",
-         "-af", f"silencedetect=noise={_SILENCE_NOISE_DB}dB:d={_LEAD_MIN_SECS}",
+         "-af", f"silencedetect=noise={_SILENCE_NOISE_DB}dB:d={LEAD_MIN_SECS}",
          "-f", "null", "-"],
         path, "🔇 Lead probe failed", on_proc)
     if res is None or res[0] != 0:
@@ -409,7 +409,7 @@ def parse_tail_silence(stderr: str) -> list:
     if not spans:
         return []
     start, end = spans[-1]
-    if start <= _LEAD_EDGE_SECS or end < window - 0.05:
+    if start <= LEAD_EDGE_SECS or end < window - 0.05:
         return []
     return [[round(total - window + start, 3), total]]
 
@@ -419,9 +419,9 @@ def detect_tail_silence(ffmpeg: str, path: Path, on_proc=None) -> list | None:
     Decode-only ffmpeg pass, read-only."""
     res = _ffmpeg_probe(
         [ffmpeg, "-hide_banner", "-nostats", "-nostdin",
-         "-sseof", f"-{LEAD_PROBE_SECS:g}", "-i", str(path),
+         "-sseof", f"-{LEAD_PROBE_SECS:g}", *local_input(path),
          "-map", "a:0",
-         "-af", f"silencedetect=noise={_SILENCE_NOISE_DB}dB:d={_LEAD_MIN_SECS}",
+         "-af", f"silencedetect=noise={_SILENCE_NOISE_DB}dB:d={LEAD_MIN_SECS}",
          "-f", "null", "-"],
         path, "🔇 Tail probe failed", on_proc)
     if res is None or res[0] != 0:
@@ -447,23 +447,23 @@ def detect_edge_silence(ffmpeg: str, path: Path, on_proc=None) -> list | None:
 # -4 / -8 dB until ~50 ms before the end and are quiet in the last 20 ms, so
 # the hall hears a cut that 20 ms missed. Of 80 random library tracks, 0 are
 # up at 20 ms and 1 (a genuine cut) at 100 ms.
-_HARD_END_TAIL_SECS = 0.1
-_HARD_END_DB = -30.0
-_MAX_VOLUME_RE = re.compile(r"max_volume:\s*(-?\d+(?:\.\d+)?) dB")
+HARD_END_TAIL_SECS = 0.1
+HARD_END_DB = -30.0
+MAX_VOLUME_RE = re.compile(r"max_volume:\s*(-?\d+(?:\.\d+)?) dB")
 
 
 def parse_hard_end(stderr: str) -> bool | None:
     """Whether ffmpeg volumedetect stderr shows the level still up, or None when
     the output holds no measure."""
-    m = _MAX_VOLUME_RE.search(stderr or "")
-    return float(m.group(1)) >= _HARD_END_DB if m else None
+    m = MAX_VOLUME_RE.search(stderr or "")
+    return float(m.group(1)) >= HARD_END_DB if m else None
 
 
 def detect_hard_end(ffmpeg: str, path: Path) -> bool | None:
     """Whether one file stops while its music is still up, or None on failure."""
     res = _ffmpeg_probe(
-        [ffmpeg, "-hide_banner", "-nostats", "-nostdin", "-sseof", f"-{_HARD_END_TAIL_SECS}",
-         "-i", str(path), "-map", "a:0", "-af", "volumedetect", "-f", "null", "-"],
+        [ffmpeg, "-hide_banner", "-nostats", "-nostdin", "-sseof", f"-{HARD_END_TAIL_SECS}",
+         *local_input(path), "-map", "a:0", "-af", "volumedetect", "-f", "null", "-"],
         path, "✂️ Hard end probe failed")
     if res is None or res[0] != 0:
         return None
@@ -477,14 +477,14 @@ def detect_hard_end(ffmpeg: str, path: Path) -> bool | None:
 # reach true silence (−inf), the median is −78 dB, and only ~3 % stay above
 # −50 dB — old medleys and anthem rips, exactly the ones that hiss in a quiet
 # hall. Nothing is filtered: the number only feeds the 🔇 Check-Music warning.
-_NOISE_FLOOR_RE = re.compile(r"Noise floor dB:\s*(-?\d+(?:\.\d+)?|-?inf)")
+NOISE_FLOOR_RE = re.compile(r"Noise floor dB:\s*(-?\d+(?:\.\d+)?|-?inf)")
 
 
 def parse_noise_floor(stderr: str) -> float | None:
     """Noise floor in dBFS from ffmpeg astats stderr, or None when the output
     holds none. '-inf' (the track reaches digital silence) comes back as
     -math.inf, which compares below every threshold — as it should."""
-    m = _NOISE_FLOOR_RE.search(stderr or "")
+    m = NOISE_FLOOR_RE.search(stderr or "")
     if not m:
         return None
     return float(m.group(1))
@@ -499,7 +499,7 @@ def measure_noise_floor(ffmpeg: str, path: Path) -> float | None:
     flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
     try:
         proc = subprocess.run(
-            [ffmpeg, "-hide_banner", "-nostats", "-nostdin", "-i", str(path),
+            [ffmpeg, "-hide_banner", "-nostats", "-nostdin", *local_input(path),
              "-map", "a:0", "-af", "astats=measure_perchannel=none",
              "-f", "null", "-"],
             capture_output=True, text=True, errors="replace",
@@ -527,12 +527,12 @@ class SilenceWorker(QThread):
         else under `path` itself. `probe` replaces detect_silences, for a
         cartwall pad's edges (detect_edge_silence)."""
         super().__init__(parent)
-        self._probe = probe
+        self.probe = probe
         self._path = Path(path)
         self._key = key if key is not None else str(self._path)
-        self._ffmpeg = ffmpeg
+        self.ffmpeg = ffmpeg
         self._cancel = False
-        self._proc = None
+        self.proc = None
 
     @property
     def path(self) -> Path:
@@ -546,15 +546,15 @@ class SilenceWorker(QThread):
         """Kill the ffmpeg pass. run() is a single blocking probe, so unlike
         the batch analyzers there is no per-item loop to check a flag in."""
         self._cancel = True
-        _kill_probe(self._proc)
+        _kill_probe(self.proc)
 
     def _adopt(self, proc):
-        self._proc = proc
+        self.proc = proc
         if self._cancel:      # cancelled before ffmpeg was even up
             _kill_probe(proc)
 
     def run(self):
-        spans = (self._probe or detect_silences)(self._ffmpeg, self._path, on_proc=self._adopt)
+        spans = (self.probe or detect_silences)(self.ffmpeg, self._path, on_proc=self._adopt)
         if self._cancel:
             return
         if spans is None:
@@ -574,13 +574,13 @@ class HardEndWorker(QThread):
         elsewhere), else under `path` itself."""
         super().__init__(parent)
         self._path = Path(path)
-        self._ffmpeg = ffmpeg
-        self._key = key if key is not None else str(self._path)
+        self.ffmpeg = ffmpeg
+        self.key = key if key is not None else str(self._path)
 
     def run(self):
-        hard = detect_hard_end(self._ffmpeg, self._path)
+        hard = detect_hard_end(self.ffmpeg, self._path)
         if hard is not None:
-            self.done.emit(self._key, hard)
+            self.done.emit(self.key, hard)
 
 
 class LoudnessWorker(QThread):
@@ -596,9 +596,9 @@ class LoudnessWorker(QThread):
         super().__init__(parent)
         self._path = Path(path)
         self._key = key if key is not None else str(self._path)
-        self._ffmpeg = ffmpeg
+        self.ffmpeg = ffmpeg
         self._cancel = False
-        self._proc = None
+        self.proc = None
 
     @property
     def path(self) -> Path:
@@ -611,15 +611,15 @@ class LoudnessWorker(QThread):
     def cancel(self):
         """Kill the ffmpeg pass — see SilenceWorker.cancel."""
         self._cancel = True
-        _kill_probe(self._proc)
+        _kill_probe(self.proc)
 
     def _adopt(self, proc):
-        self._proc = proc
+        self.proc = proc
         if self._cancel:
             _kill_probe(proc)
 
     def run(self):
-        res = measure_loudness(self._ffmpeg, self._path, on_proc=self._adopt)
+        res = measure_loudness(self.ffmpeg, self._path, on_proc=self._adopt)
         if self._cancel:
             return
         if res is None:
@@ -716,15 +716,15 @@ def detect_pd_highlights(path: Path, on_proc=None) -> list | None:
 # read (43.65 / 78.69 / 121.67 s at 60 bars a minute), and as the hand marks
 # on 7 edits put it: 43 ran late on 6 of them, though the tempo in the name
 # is exact. The half bar is the arrangement, the final dip trailing the hit.
-_PHRASING_3_RE = re.compile(
+PHRASING_3_RE = re.compile(
     r"espa[nñ]a[\W_]*ca[nñ][ií][\W_]*phrasing[\W_]+3\s*highlights", re.IGNORECASE)
 # "Spanish Gipsy Dance" is the same piece under its English title, and its
 # tournament edits follow the same phrasing — mostly without the tag. Only the
 # short edits differ, and their names say so.
-_SPANISH_GIPSY_RE = re.compile(r"spanish[\W_]+g[iy]psy", re.IGNORECASE)
-_SHORT_EDIT_RE = re.compile(r"short|2\s*highlights", re.IGNORECASE)
-_BARS_H1_TO_H2 = 35
-_BARS_H2_TO_H3 = 43.5
+SPANISH_GIPSY_RE = re.compile(r"spanish[\W_]+g[iy]psy", re.IGNORECASE)
+SHORT_EDIT_RE = re.compile(r"short|2\s*highlights", re.IGNORECASE)
+BARS_H1_TO_H2 = 35
+BARS_H2_TO_H3 = 43.5
 
 
 def fill_phrased_highlights(times: list, name: str, final_crash: bool) -> list:
@@ -744,7 +744,7 @@ def fill_phrased_highlights(times: list, name: str, final_crash: bool) -> list:
     (El Bailador, Vamos Amigos, …). On a track without the tag, a highlight
     landing on its phrasing position is what shows it does."""
     h1, h2, h3 = times
-    if not final_crash or _SHORT_EDIT_RE.search(name):
+    if not final_crash or SHORT_EDIT_RE.search(name):
         return times
     from planner.music.parsing import detect_bpm
     bpm = detect_bpm(name)
@@ -755,15 +755,15 @@ def fill_phrased_highlights(times: list, name: str, final_crash: bool) -> list:
     def near(t, pos):
         return t is not None and abs(t - pos) <= bar
 
-    p2 = h3 - _BARS_H2_TO_H3 * bar
-    p1 = p2 - _BARS_H1_TO_H2 * bar
+    p2 = h3 - BARS_H2_TO_H3 * bar
+    p1 = p2 - BARS_H1_TO_H2 * bar
     ok2 = near(h2, p2)
     if ok2:
-        p1 = h2 - _BARS_H1_TO_H2 * bar
+        p1 = h2 - BARS_H1_TO_H2 * bar
     ok1 = near(h1, p1)
     if ok1 and not ok2:
-        p2 = h1 + _BARS_H1_TO_H2 * bar
-    tagged = _PHRASING_3_RE.search(name) or _SPANISH_GIPSY_RE.search(name)
+        p2 = h1 + BARS_H1_TO_H2 * bar
+    tagged = PHRASING_3_RE.search(name) or SPANISH_GIPSY_RE.search(name)
     if not (tagged or ok1 or ok2):
         return times
     # A count that falls before the start of the file is no highlight (#13): the
@@ -786,15 +786,15 @@ class PdHighlightWorker(QThread):
         self.path = self._path
         self.key = key if key is not None else str(self._path)
         self._cancel = False
-        self._proc = None
+        self.proc = None
 
     def cancel(self):
         """Kill the ffmpeg decode — see SilenceWorker.cancel."""
         self._cancel = True
-        _kill_probe(self._proc)
+        _kill_probe(self.proc)
 
     def _adopt(self, proc):
-        self._proc = proc
+        self.proc = proc
         if self._cancel:
             _kill_probe(proc)
 

@@ -27,8 +27,8 @@ def measured_row(dance, measured, round_name=""):
 
 
 def deck(rows, player_list=False, hdr=None):
-    return SimpleNamespace(_row_meta=rows, _player_list=player_list,
-                           _row_round_hdr=hdr or {})
+    return SimpleNamespace(row_meta=rows, player_list=player_list,
+                           row_round_hdr=hdr or {})
 
 
 class RoundTakteTest(unittest.TestCase):
@@ -78,8 +78,17 @@ class TsoTargetTest(unittest.TestCase):
         self.assertEqual(tso_target([], "RB", 22, "mean", measured=True).target, 24)
         self.assertEqual(tso_target([], "RB", 28, "mean", measured=True).target, 26)
 
-    def test_a_labelled_title_still_moves_one_takt_at_most(self):
-        self.assertEqual(tso_target([], "RB", 22, "mean").target, 23)
+    def test_a_labelled_title_under_the_band_comes_to_half_a_takt_below_it(self):
+        """Marcel, 2026-12-03: the Bare Necessities (Qs 48) went to T49 in a
+        round danced at T51, still under the band 50-52. "if not in tso lower
+        bound we need to pithc more at least to 49.5 so it is rounded t50 ...
+        still 22 should go to at least 23.5"."""
+        bare = [48] + [50] * 10 + [51] * 4 + [52] * 4 + [54]
+        self.assertEqual(tso_target(bare, "QS", 48, "mean").target, 49.5)
+        self.assertEqual(tso_target([], "RB", 22, "mean").target, 23.5)
+
+    def test_a_labelled_title_in_the_band_still_moves_one_takt_at_most(self):
+        self.assertEqual(tso_target([52, 52], "QS", 50, "mean").target, 51)
 
     def test_a_title_below_the_band_comes_up_to_its_floor(self):
         self.assertEqual(tso_target([27], "SF", 27, "mean").target, 28)

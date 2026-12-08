@@ -97,13 +97,13 @@ GROUPS = (
     ("modern", "Modern looks"),
 )
 
-_SEGOE = ("Segoe UI Variable Text", "Segoe UI")
+SEGOE = ("Segoe UI Variable Text", "Segoe UI")
 # Bahnschrift is Windows' DIN: the lettering of mixing desks and meters.
-_DIN = ("Bahnschrift", "Segoe UI")
+DIN = ("Bahnschrift", "Segoe UI")
 # Qt on macOS already starts with the system font; listing it keeps a
 # preview rendered elsewhere honest about what it stands in for.
-_MAC = (".AppleSystemUIFont", "SF Pro Text", "Helvetica Neue")
-_GNOME = ("Adwaita Sans", "Cantarell", "Inter", "Noto Sans")
+MAC = (".AppleSystemUIFont", "SF Pro Text", "Helvetica Neue")
+GNOME = ("Adwaita Sans", "Cantarell", "Inter", "Noto Sans")
 
 _LOOKS = (
     # ── Platform ─────────────────────────────────────────────────────────────
@@ -118,7 +118,7 @@ _LOOKS = (
              accent="#005fb8", on_accent="#ffffff", accent_ink="#005fb8",
              selection="#d6e8f8", on_selection="#1b1b1b",
              header="#f9f9f9", tooltip="#f9f9f9", radius=4),
-         _SEGOE, "outline", focus="underline"),
+         SEGOE, "outline", focus="underline"),
     Look("win11_dark", "platform", "Windows 11 · Dark",
          "Fluent in dark: the Windows 11 dark greys with the light blue accent.",
          True, Tokens(
@@ -129,7 +129,7 @@ _LOOKS = (
              accent="#60cdff", on_accent="#000000", accent_ink="#60cdff",
              selection="#1f4a66", on_selection="#ffffff",
              header="#2b2b2b", tooltip="#2b2b2b", radius=4),
-         _SEGOE, "outline", focus="underline"),
+         SEGOE, "outline", focus="underline"),
     Look("macos_light", "platform", "macOS · Light",
          "Aqua as of Sonoma: 6 px corners, a solid blue selection with white "
          "text and an accent ring around the active field.",
@@ -141,7 +141,7 @@ _LOOKS = (
              accent="#007aff", on_accent="#ffffff", accent_ink="#0068da",
              selection="#0063e1", on_selection="#ffffff",
              header="#fafafa", tooltip="#fdfdfd", radius=6),
-         _MAC, "outline", tabs="segment"),
+         MAC, "outline", tabs="segment"),
     Look("macos_dark", "platform", "macOS · Dark",
          "Aqua in dark mode: charcoal panes, grey keys, the bright system blue.",
          True, Tokens(
@@ -152,7 +152,7 @@ _LOOKS = (
              accent="#0a84ff", on_accent="#ffffff", accent_ink="#3b9bff",
              selection="#0058d0", on_selection="#ffffff",
              header="#2a2a2a", tooltip="#323232", radius=6),
-         _MAC, "outline", tabs="segment"),
+         MAC, "outline", tabs="segment"),
     Look("gnome_light", "platform", "Linux GNOME · Light",
          "Adwaita: 6 px corners, flat grey buttons without a frame, the GNOME blue.",
          False, Tokens(
@@ -163,7 +163,7 @@ _LOOKS = (
              accent="#3584e4", on_accent="#ffffff", accent_ink="#1c71d8",
              selection="#d4e5fa", on_selection="#313134",
              header="#ebebed", tooltip="#ffffff", radius=6),
-         _GNOME, "flat"),
+         GNOME, "flat"),
     Look("gnome_dark", "platform", "Linux GNOME · Dark",
          "Adwaita dark: soft charcoal, flat buttons, the GNOME blue.",
          True, Tokens(
@@ -174,7 +174,7 @@ _LOOKS = (
              accent="#3584e4", on_accent="#ffffff", accent_ink="#78aeed",
              selection="#26405f", on_selection="#ffffff",
              header="#2e2e32", tooltip="#2e2e32", radius=6),
-         _GNOME, "flat"),
+         GNOME, "flat"),
     # ── Desk looks ───────────────────────────────────────────────────────────
     Look("console", "desk", "Console",
          "Graphite, keys lit from above like a mixing desk, a pressed key "
@@ -188,7 +188,7 @@ _LOOKS = (
              selection="#1b4f80", on_selection="#ffffff",
              header="#222427", tooltip="#2a2c30", radius=3,
              surface_top="#3a3d42", header_top="#303337"),
-         _DIN, "key", tabs="key"),
+         DIN, "key", tabs="key"),
     Look("carbon", "desk", "Carbon",
          "Jet black with metal gradients and orange as the light: harder and "
          "higher in contrast, like a hardware controller in a dark hall.",
@@ -201,7 +201,7 @@ _LOOKS = (
              selection="#5a3410", on_selection="#ffffff",
              header="#161616", tooltip="#1e1e1f", radius=2,
              surface_top="#3a3a3c", header_top="#2b2b2c"),
-         _DIN, "key", tabs="key"),
+         DIN, "key", tabs="key"),
     Look("neon", "desk", "Neon",
          "Flat night blue with cyan as the light: whatever is on gets a "
          "glowing rim instead of a fill. Rounder corners.",
@@ -213,7 +213,7 @@ _LOOKS = (
              accent="#00d9ff", on_accent="#001318", accent_ink="#3fe3ff",
              selection="#0f3d52", on_selection="#ffffff",
              header="#121624", tooltip="#161b29", radius=6),
-         _SEGOE, "glow"),
+         SEGOE, "glow"),
     Look("studio", "desk", "Studio",
          "The bright desk: brushed aluminium, keys lit from above, orange as "
          "the accent. For daylight and bright halls.",
@@ -226,7 +226,7 @@ _LOOKS = (
              selection="#ffdcb8", on_selection="#1d2024",
              header="#d6d9de", tooltip="#fdfdfe", radius=3,
              surface_top="#fdfdfe", header_top="#f3f4f6"),
-         _DIN, "key", tabs="key"),
+         DIN, "key", tabs="key"),
     # ── Modern, readability first ────────────────────────────────────────────
     Look("graphite", "modern", "Graphite",
          "Calm neutral dark: near-white text on graphite, soft filled buttons "
@@ -239,7 +239,7 @@ _LOOKS = (
              accent="#2f6fe0", on_accent="#ffffff", accent_ink="#6ea8fe",
              selection="#24456f", on_selection="#ffffff",
              header="#232428", tooltip="#2c2e33", radius=8),
-         _SEGOE, "tonal", tabs="pill"),
+         SEGOE, "tonal", tabs="pill"),
     Look("midnight", "modern", "Midnight",
          "Deep navy with a teal accent and pill-shaped buttons: modern and "
          "quiet, the text stays crisp against the dark blue.",
@@ -251,7 +251,7 @@ _LOOKS = (
              accent="#2dd4bf", on_accent="#04201c", accent_ink="#5eead4",
              selection="#134e4a", on_selection="#ffffff",
              header="#121c2c", tooltip="#1a2638", radius=12),
-         _SEGOE, "pill", tabs="pill"),
+         SEGOE, "pill", tabs="pill"),
     Look("aurora", "modern", "Aurora",
          "Dark with a violet accent: soft filled buttons, warm dark greys, "
          "light lavender for links and focus.",
@@ -263,7 +263,7 @@ _LOOKS = (
              accent="#7c4dff", on_accent="#ffffff", accent_ink="#c4b5fd",
              selection="#3d2f66", on_selection="#ffffff",
              header="#1d1a25", tooltip="#28232f", radius=8),
-         _SEGOE, "tonal", tabs="pill"),
+         SEGOE, "tonal", tabs="pill"),
     Look("paper", "modern", "Paper",
          "Clean and bright: white panes, nearly black text, soft grey buttons "
          "with round corners and a strong blue. Crisp in daylight.",
@@ -275,7 +275,7 @@ _LOOKS = (
              accent="#2457d6", on_accent="#ffffff", accent_ink="#1f4fc4",
              selection="#d8e4ff", on_selection="#111418",
              header="#eef0f3", tooltip="#ffffff", radius=8),
-         _SEGOE, "tonal", tabs="pill"),
+         SEGOE, "tonal", tabs="pill"),
     Look("contrast_dark", "modern", "High contrast · Dark",
          "Black and white with a yellow accent, 2 px frames and a yellow "
          "selection: readable from across the hall and in bright stage light.",
@@ -287,7 +287,7 @@ _LOOKS = (
              accent="#ffd60a", on_accent="#000000", accent_ink="#ffd60a",
              selection="#ffd60a", on_selection="#000000",
              header="#161616", tooltip="#000000", radius=4),
-         _SEGOE, "bold"),
+         SEGOE, "bold"),
     Look("contrast_light", "modern", "High contrast · Light",
          "Black on white with a deep blue accent and 2 px frames: the most "
          "readable light look, also on a weak projector or laptop screen.",
@@ -299,7 +299,7 @@ _LOOKS = (
              accent="#0037b3", on_accent="#ffffff", accent_ink="#0037b3",
              selection="#0037b3", on_selection="#ffffff",
              header="#ebebeb", tooltip="#ffffff", radius=4),
-         _SEGOE, "bold"),
+         SEGOE, "bold"),
 )
 
 LOOKS = {look.key: look for look in _LOOKS}
@@ -349,9 +349,9 @@ def shared_colors(look: Look) -> dict[str, str]:
         "C_DANCE_BG": mix(green, t.base, 0.16 if dark else 0.09),
         "C_DANCE_FG": green,
         "C_DEFAULT": t.text,
-        "_NumberHeader._BG": t.header,
-        "_NumberHeader._FG": t.text_dim,
-        "_NumberHeader._LINE": t.border,
+        "NumberHeader.BG": t.header,
+        "NumberHeader.FG": t.text_dim,
+        "NumberHeader.LINE": t.border,
     }
 
 

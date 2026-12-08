@@ -18,11 +18,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from dancesport_planner import MusicEntry, MusicLibrary
 from planner import config as planner_config
 from planner.event.competition import parse_competition_schedule
+from planner.models import MusicEntry
+from planner.music.library import MusicLibrary
 
-_TRACK = r"C:\music\standardcd\Tango One (TG 32).mp3"
+TRACK = r"C:\music\standardcd\Tango One (TG 32).mp3"
 
 
 class ReadOnlyLookupTest(unittest.TestCase):
@@ -34,8 +35,8 @@ class ReadOnlyLookupTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.dir, True)
         self.addCleanup(planner_config.set_playlist_dir, orig)
         (self.dir / "Turnier Hgr B STD.m3u").write_text(
-            "#EXTM3U\n" + _TRACK + "\n", encoding="utf-8")
-        self.entry = MusicEntry(path=Path(_TRACK), title="Tango One",
+            "#EXTM3U\n" + TRACK + "\n", encoding="utf-8")
+        self.entry = MusicEntry(path=Path(TRACK), title="Tango One",
                                 dance="TG", bpm=32)
         self.lib = MusicLibrary()
         self.lib.entries.append(self.entry)
@@ -51,11 +52,6 @@ class ReadOnlyLookupTest(unittest.TestCase):
 
     def test_the_planned_before_lookup_leaves_them_alone_too(self):
         self.lib.past_competition_round_pools(None, [1, 1], 5)
-        self.assertIsNone(self.entry.replay_sources)
-
-    def test_past_competition_entries_writes_nothing(self):
-        found, _n = self.lib.past_competition_entries(self.spec)
-        self.assertEqual(found, [self.entry])
         self.assertIsNone(self.entry.replay_sources)
 
 

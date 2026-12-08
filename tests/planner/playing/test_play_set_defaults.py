@@ -2,7 +2,14 @@
 own desk values of 2026-10-17, shipped as the defaults."""
 import unittest
 
-from planner.playing.play_sets import DANCE_SECS_KEY, dance_secs_of, play_set_of
+from planner.playing.play_sets import (
+    DANCE_SECS_KEY,
+    LEN_TYPED_MAX,
+    LEN_TYPED_MIN,
+    dance_secs_of,
+    gemuetlich_max_of,
+    play_set_of,
+)
 
 
 class SetDefaultsTest(unittest.TestCase):
@@ -43,6 +50,24 @@ class DanceSecsDefaultsTest(unittest.TestCase):
     def test_the_default_is_a_copy(self):
         dance_secs_of({})["LW"] = 1
         self.assertEqual(dance_secs_of({})["LW"], 90)
+
+
+class HandEditedValuesTest(unittest.TestCase):
+
+    def test_a_sets_length_is_pulled_into_the_typed_range(self):
+        """The set's own "secs" went through as stored: a negative or a
+        day-long length reached the player as it was."""
+        def secs(v):
+            return play_set_of({"party_set": {"secs": v}}, "party")["secs"]
+        self.assertEqual(secs(-30), 0)                  # 0 = full, as for a dance
+        self.assertEqual(secs(10 ** 6), LEN_TYPED_MAX)
+        self.assertEqual(secs(2), LEN_TYPED_MIN)
+        self.assertEqual(secs(105), 105)
+
+    def test_a_gemuetlich_top_too_big_for_a_float_is_no_limit(self):
+        """float() of a hand-edited 10**400 raised OverflowError out of the
+        tempo lookup."""
+        self.assertIsNone(gemuetlich_max_of({"gemuetlich_max": {"JI": 10 ** 400}}, "JI"))
 
 
 if __name__ == "__main__":

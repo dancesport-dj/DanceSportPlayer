@@ -23,7 +23,7 @@ from gui.dialogs.row_keys import RowKeys
 from planner import i18n
 
 REPLACE, ADD, SKIP = "replace", "add", "skip"
-_KEYS = {Qt.Key.Key_S: SKIP, Qt.Key.Key_R: REPLACE, Qt.Key.Key_E: ADD, Qt.Key.Key_B: ADD}
+KEYS = {Qt.Key.Key_S: SKIP, Qt.Key.Key_R: REPLACE, Qt.Key.Key_E: ADD, Qt.Key.Key_B: ADD}
 
 
 def _entry_name(entry) -> str:
@@ -42,9 +42,9 @@ class DropDuplicatesDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle(i18n.t("Already in this list"))
         self.setMinimumWidth(640)
-        self._pairs = pairs
-        self._keys = RowKeys(self, _KEYS)
-        self._combos: list[QComboBox] = []
+        self.pairs = pairs
+        self.keys = RowKeys(self, KEYS)
+        self.combos: list[QComboBox] = []
         outer = QVBoxLayout(self)
         head = QLabel(i18n.t("These dropped titles are in the list already. "
                              "What should happen to each?"))
@@ -67,8 +67,8 @@ class DropDuplicatesDialog(QDialog):
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         outer.addWidget(buttons)
-        if self._combos:
-            self._combos[0].setFocus()
+        if self.combos:
+            self.combos[0].setFocus()
 
     def _row(self, dropped, held, same_audio: bool) -> QFrame:
         box = QFrame()
@@ -90,10 +90,10 @@ class DropDuplicatesDialog(QDialog):
         combo.addItem("➕  " + i18n.t("Keep both"), ADD)
         combo.setFixedWidth(150)
         row.addWidget(combo, 0, Qt.AlignmentFlag.AlignVCenter)
-        self._keys.add(combo, box)
-        self._combos.append(combo)
+        self.keys.add(combo, box)
+        self.combos.append(combo)
         return box
 
     def choices(self) -> list[str]:
         """One of REPLACE / ADD / SKIP per pair, in the order given."""
-        return [c.currentData() for c in self._combos]
+        return [c.currentData() for c in self.combos]

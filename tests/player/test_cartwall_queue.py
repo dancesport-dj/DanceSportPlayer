@@ -26,18 +26,54 @@ from planner.playing import cartwall as pc
 from planner.playing.cartwall import CartPad, Page
 from player.audio import cart_voices
 from player.audio.between_dances import BetweenDances
+from player.widgets import cart_edit, cart_pages
+from player.widgets import cart_pad as cp
 from player.widgets import cartwall as gc
 from player.window.main_cartwall import CartwallMixin
 from tests.player.test_cartwall_voices import _factory, _pad, _VoiceCase
 from tests.qt_test_support import reap_widget
 
-_app = QApplication.instance() or QApplication(sys.argv)
+app = QApplication.instance() or QApplication(sys.argv)
 
 
 def _wall(*cells) -> list[Page]:
-    """One page, a pad per (row, col) named after its cell."""
-    return [Page(pads={cell: CartPad(path=f"{cell[0]}{cell[1]}.mp3")
+    """One page, a 🎶 pad per (row, col) named after its cell: only those
+    may be queued."""
+    return [Page(pads={cell: CartPad(path=f"{cell[0]}{cell[1]}.mp3", background=True)
                        for cell in cells}), pc.blank_page()]
+
+
+class OnlyBackgroundTest(unittest.TestCase):
+    """Marcel 2026-12-06: "only background tagged music can be put into a
+    queue so the play and stop functions correctly". A title starting
+    holds or stops a 🎶 pad; a jingle in the run would play on under it."""
+
+    # ===== Acceptance criteria =====
+
+    def test_a_pad_without_background_cannot_join_the_queue(self):
+        pages = _wall((0, 0))
+        pages[0].pads[(0, 0)].background = False
+        self.assertFalse(pc.toggle_queue(pages, 0, (0, 0)))
+        self.assertEqual(pages[0].pads[(0, 0)].queue, 0)
+        self.assertEqual(pc.queued(pages), [])
+
+    def test_a_queued_pad_that_lost_background_drops_out_of_the_run(self):
+        """An old wall, or 🎶 unticked later in the pad dialog."""
+        pages = _wall((0, 0), (0, 1))
+        pc.toggle_queue(pages, 0, (0, 0))
+        pc.toggle_queue(pages, 0, (0, 1))
+        pages[0].pads[(0, 0)].background = False
+        self.assertEqual([c for _p, c, _pad in pc.queued(pages)], [(0, 1)])
+        self.assertEqual(pc.queue_next(pages, 0)[:2], (0, (0, 1)))
+
+    # ===== Core behavior =====
+
+    def test_such_a_pad_can_still_be_taken_out(self):
+        pages = _wall((0, 0))
+        pad = pages[0].pads[(0, 0)]
+        pad.queue, pad.background = 1, False
+        self.assertFalse(pc.toggle_queue(pages, 0, (0, 0)))
+        self.assertEqual(pad.queue, 0)
 
 
 class ToggleTest(unittest.TestCase):
@@ -76,7 +112,7 @@ class ToggleTest(unittest.TestCase):
 
     def test_the_queue_spans_pages(self):
         pages = _wall((0, 0))
-        pages[1].pads[(0, 0)] = CartPad(path="p2.mp3")
+        pages[1].pads[(0, 0)] = CartPad(path="p2.mp3", background=True)
         pc.toggle_queue(pages, 1, (0, 0))
         pc.toggle_queue(pages, 0, (0, 0))
         self.assertEqual([(p, c) for p, c, _pad in pc.queued(pages)],
@@ -85,15 +121,12 @@ class ToggleTest(unittest.TestCase):
     def test_a_full_volume_bed_joins_at_the_bed_volume(self):
         # Marcel: "if i have 3 backgroudn items in list queue and add a 4 it
         # doent get the 50% value" - only a 🎶 pad still at 100 % is turned down.
-        pages = _wall((0, 0), (0, 1), (1, 0))
-        pages[0].pads[(0, 0)].background = True
-        pages[0].pads[(0, 1)].background = True
+        pages = _wall((0, 0), (0, 1))
         pages[0].pads[(0, 1)].volume = 0.8
-        for cell in ((0, 0), (0, 1), (1, 0)):
+        for cell in ((0, 0), (0, 1)):
             pc.toggle_queue(pages, 0, cell, bed_volume=0.5)
         self.assertEqual(pages[0].pads[(0, 0)].volume, 0.5)
         self.assertEqual(pages[0].pads[(0, 1)].volume, 0.8)   # set by hand
-        self.assertEqual(pages[0].pads[(1, 0)].volume, 1.0)   # not a bed
 
     def test_taking_a_bed_out_leaves_its_volume(self):
         pages = _wall((0, 0))
@@ -228,13 +261,13 @@ def _samples(*names) -> dict[str, str]:
 
 
 class _QueueWallCase(unittest.TestCase):
-    """A 2 × 2 wall with pads a, b, c on its first page."""
+    """A 2 × 2 wall with 🎶 pads a, b, c on its first page."""
 
     def setUp(self):
         self.files = _samples("a", "b", "c")
-        page = Page(pads={(0, 0): CartPad(path=self.files["a"]),
-                          (0, 1): CartPad(path=self.files["b"]),
-                          (1, 0): CartPad(path=self.files["c"])})
+        page = Page(pads={(0, 0): CartPad(path=self.files["a"], background=True),
+                          (0, 1): CartPad(path=self.files["b"], background=True),
+                          (1, 0): CartPad(path=self.files["c"], background=True)})
         self.w = gc.CartwallWidget()
         self.addCleanup(reap_widget, self.w)
         self.w.set_wall((2, 2), [page])
@@ -242,23 +275,38 @@ class _QueueWallCase(unittest.TestCase):
         self.w.changed.connect(lambda: self.saved.append(1))
 
     def button(self, key):
-        return self.w._buttons[key]
+        return self.w.buttons[key]
 
     def ctrl_click(self, key):
         QTest.mouseClick(self.button(key), Qt.MouseButton.LeftButton,
                          Qt.KeyboardModifier.ControlModifier)
 
     def badge(self, key):
-        lbl = self.button(key)._queue_lbl
+        lbl = self.button(key).queue_lbl
         if lbl.isHidden():
             return ""
         text = lbl.text()   # ▶ and ≡ are pictures: read them back as the glyph
         for glyph in "▶≡":
-            text = text.replace(gc.queue_mark_html(glyph), glyph)
+            text = text.replace(cp.queue_mark_html(glyph), glyph)
         return text
 
 
 class PadQueueClickTest(_QueueWallCase):
+
+    def test_only_a_background_pad_offers_the_queue_in_its_tooltip(self):
+        self.assertIn("into the ▶ queue", self.button((0, 0, 0)).toolTip())
+        pad = self.w.pad_at((0, 0, 0))
+        pad.background = False
+        self.button((0, 0, 0)).set_pad(pad)
+        self.assertNotIn("▶ queue", self.button((0, 0, 0)).toolTip())
+
+    def test_ctrl_click_on_a_jingle_says_why_and_queues_nothing(self):
+        self.w.pad_at((0, 0, 0)).background = False
+        with mock.patch.object(gc.QToolTip, "showText") as tip:
+            self.ctrl_click((0, 0, 0))
+        self.assertEqual(self.badge((0, 0, 0)), "")
+        self.assertEqual(self.saved, [])
+        self.assertIn("Only background pads", tip.call_args.args[1])
 
     def test_ctrl_click_queues_and_numbers_without_firing(self):
         fired = []
@@ -275,13 +323,13 @@ class PadQueueClickTest(_QueueWallCase):
         # Marcel: orange read too close to ✏'s amber — a queued pad must not
         # look like part of the edit, so it is blue, deeper than "running".
         self.ctrl_click((0, 0, 0))
-        accent = gc._QUEUE_ACCENT
+        accent = cp.QUEUE_ACCENT
         self.assertIn(f"2px solid {accent}", self.button((0, 0, 0)).styleSheet())
         r, g, b = (int(accent[i:i + 2], 16) for i in (1, 3, 5))
         self.assertGreater(b, max(r, g))
-        band = "#{:02x}{:02x}{:02x}".format(*gc._PLAYED_BAND[:3])
-        self.assertLess(gc._luma(accent), gc._luma(band))
-        self.assertLess(gc._luma(accent), gc._luma(gc._PLAY_BORDER))
+        band = "#{:02x}{:02x}{:02x}".format(*cp.PLAYED_BAND[:3])
+        self.assertLess(cp._luma(accent), cp._luma(band))
+        self.assertLess(cp._luma(accent), cp._luma(cp.PLAY_BORDER))
 
     def test_a_full_volume_bed_ctrl_clicked_in_gets_the_bed_volume(self):
         bed = self.w.pad_at((0, 0, 0))
@@ -312,10 +360,17 @@ class PadQueueClickTest(_QueueWallCase):
         self.assertEqual(pc.queued(self.w.pages()), [])
         self.assertEqual(self.saved, [])
 
-    def test_in_edit_mode_ctrl_click_still_selects_and_the_badge_hides(self):
+    def test_in_edit_mode_the_badge_stays(self):
+        """Marcel 2026-12-06: "if we are in edit mode of cartwall we need to
+        also see background badges/queue icons"."""
         self.ctrl_click((0, 0, 0))
-        self.w.set_edit(True)
-        self.assertEqual(self.badge((0, 0, 0)), "")
+        self.w._set_edit(True)
+        self.assertEqual(self.badge((0, 0, 0)), "≡ 1")
+        self.assertIn(f"2px solid {cp.QUEUE_ACCENT}", self.button((0, 0, 0)).styleSheet())
+
+    def test_in_edit_mode_ctrl_click_still_selects(self):
+        self.ctrl_click((0, 0, 0))
+        self.w._set_edit(True)
         self.ctrl_click((0, 0, 1))
         self.assertEqual(self.w.selection(), {(0, 0, 1)})
         self.assertEqual(self.w.pad_at((0, 0, 1)).queue, 0)
@@ -345,8 +400,8 @@ class OverriddenLoopTest(_QueueWallCase):
     def setUp(self):
         super().setUp()
         self.w.set_wall((2, 2), [Page(pads={
-            (0, 0): CartPad(path=self.files["a"], loop=True),
-            (0, 1): CartPad(path=self.files["b"])})])
+            (0, 0): CartPad(path=self.files["a"], loop=True, background=True),
+            (0, 1): CartPad(path=self.files["b"], background=True)})])
         self.ctrl_click((0, 0, 1))
 
     def title(self):
@@ -354,7 +409,7 @@ class OverriddenLoopTest(_QueueWallCase):
 
     def test_a_queued_loop_is_crossed_out_in_red(self):
         self.ctrl_click((0, 0, 0))
-        self.assertIn(gc.loop_overridden_html(), self.title())
+        self.assertIn(cp.loop_overridden_html(), self.title())
         self.assertIn("<img src='data:image/png;base64,", self.title())
         # One mark, not a 🔁 with a ✕ next to it.
         self.assertNotIn("🔁", self.title())
@@ -365,7 +420,7 @@ class OverriddenLoopTest(_QueueWallCase):
     def test_the_cross_lies_on_the_loop(self):
         """Red where the ✕'s strokes cross, at the 🔁's centre, and the 🔁
         itself drawn under it."""
-        img = gc.loop_overridden_image()
+        img = cp.loop_overridden_image()
         mid = img.pixelColor(img.width() // 2, img.height() // 2)
         self.assertGreater(mid.red(), 180)
         self.assertLess(mid.green(), 90)
@@ -381,20 +436,21 @@ class OverriddenLoopTest(_QueueWallCase):
         self.assertIn(" 🔁", self.title())
         self.assertNotIn("<img", self.title())
 
-    def test_in_edit_mode_the_loop_is_not_struck(self):
+    def test_in_edit_mode_the_loop_stays_struck(self):
+        """The queue badge shows in ✏ too, so does what the queue overrides."""
         self.ctrl_click((0, 0, 0))
-        self.w.set_edit(True)
-        self.assertNotIn("<img", self.title())
+        self.w._set_edit(True)
+        self.assertIn(cp.loop_overridden_html(), self.title())
 
     def test_the_run_counts_the_looping_pad_down(self):
         btn = self.button((0, 0, 0))
         btn.set_playing(True)
         btn.set_remaining(5000, 0.5)
-        self.assertEqual(btn._time.text(), "∞")
+        self.assertEqual(btn.time.text(), "∞")
         self.ctrl_click((0, 0, 0))
         self.w.set_queue_run((0, 0, 0), self.w.pad_at((0, 0, 0)).queue)
         btn.set_remaining(5000, 0.5)
-        self.assertEqual(btn._time.text(), gc.fmt_ms(5000))
+        self.assertEqual(btn.time.text(), cp.fmt_ms(5000))
 
 
 class LoneQueueTest(_QueueWallCase):
@@ -405,8 +461,8 @@ class LoneQueueTest(_QueueWallCase):
     def setUp(self):
         super().setUp()
         self.w.set_wall((2, 2), [Page(pads={
-            (0, 0): CartPad(path=self.files["a"], loop=True),
-            (0, 1): CartPad(path=self.files["b"])})])
+            (0, 0): CartPad(path=self.files["a"], loop=True, background=True),
+            (0, 1): CartPad(path=self.files["b"], background=True)})])
         self.btn = self.button((0, 0, 0))
 
     def title(self):
@@ -427,12 +483,12 @@ class LoneQueueTest(_QueueWallCase):
         self.btn.set_playing(True)
         self.w.set_queue_run((0, 0, 0), self.w.pad_at((0, 0, 0)).queue)
         self.btn.set_remaining(5000, 0.5)
-        self.assertEqual(self.btn._time.text(), "∞")
+        self.assertEqual(self.btn.time.text(), "∞")
 
     def test_a_second_pad_joining_brings_the_cross(self):
         self.ctrl_click((0, 0, 0))
         self.ctrl_click((0, 0, 1))
-        self.assertIn(gc.loop_overridden_html(), self.title())
+        self.assertIn(cp.loop_overridden_html(), self.title())
 
     def test_the_second_pad_leaving_takes_it_away(self):
         self.ctrl_click((0, 0, 0))
@@ -453,12 +509,15 @@ class PadEditQueueTest(_QueueWallCase):
                 self.previewVolume = self.previewFire = mock.Mock()
 
             def exec(self):
-                return gc.QDialog.DialogCode.Accepted
+                return cart_edit.QDialog.DialogCode.Accepted
 
             def pad(self):
-                return CartPad(path=pad.path, label="new")
+                return CartPad(path=pad.path, label="new", background=True)
 
-        with mock.patch.object(gc, "CartPadDialog", _Dlg):
+            def batch(self):
+                return {}
+
+        with mock.patch.object(cart_edit, "CartPadDialog", _Dlg):
             self.w._on_edit((0, 0, 1))
         self.assertEqual(self.w.pad_at((0, 0, 1)).label, "new")
         self.assertEqual(self.badge((0, 0, 1)), "≡ 1")
@@ -478,15 +537,19 @@ class _Desk(CartwallMixin):
     def __init__(self, wall):
         me: Any = self
         me._settings = {}
-        me._cartwall = wall
-        me._cart_voices = cart_voices.CartVoices(voices=4, factory=_factory)
-        me._cart_voices.set_level(1.0)
-        me._cart_voices.padStopped.connect(self._on_cart_pad_stopped)
-        me._cart_voices.padEnded.connect(self._on_cart_pad_ended)
+        me.cartwall = wall
+        me.cart_voices = cart_voices.CartVoices(voices=4, factory=_factory)
+        me.cart_voices.set_level(1.0)
+        me.cart_voices.padStopped.connect(self._on_cart_pad_stopped)
+        me.cart_voices.padEnded.connect(self._on_cart_pad_ended)
+        me.cart_voices.bedsBack.connect(self._on_beds_back)
         wall.padClicked.connect(self._on_pad_clicked)
         wall.stopAll.connect(self._on_cart_stop_all)
         status = _Status()
         me.statusBar = lambda: status
+
+    def _refresh_wake_lock(self):
+        """The ☀ hold lives in DesktopMixin, not on this wall."""
 
 
 class QueueRunTest(_QueueWallCase):
@@ -494,7 +557,7 @@ class QueueRunTest(_QueueWallCase):
     def setUp(self):
         super().setUp()
         self.desk: Any = _Desk(self.w)
-        self.v = self.desk._cart_voices
+        self.v = self.desk.cart_voices
         self.addCleanup(self.v.shutdown)
         for key in ((0, 0, 1), (0, 1, 0), (0, 0, 0)):   # b, c, a
             self.ctrl_click(key)
@@ -518,6 +581,21 @@ class QueueRunTest(_QueueWallCase):
         self.run_out((0, 0, 0))
         self.assertEqual(self.playing(), [(0, 0, 1)])   # wraps to b
         self.assertEqual(self.badge((0, 0, 1)), "▶ 1")
+
+    def test_a_second_queued_pad_tapped_fades_the_first_out(self):
+        # Marcel: "If one plays I can play another and both plays. Since it is
+        # a queue it should only play one. So the other must fade out".
+        self.tap((0, 0, 1))                      # b
+        self.tap((0, 1, 0))                      # c
+        self.assertFalse(self.v.is_playing((0, 0, 1)))   # fading out
+        self.assertTrue(self.v.is_playing((0, 1, 0)))
+        self.assertEqual(self.w.queue_run()[0], (0, 1, 0))
+
+    def test_a_pad_outside_the_queue_is_not_faded_by_a_queued_tap(self):
+        self.ctrl_click((0, 0, 0))               # a out of the queue
+        self.tap((0, 0, 0))
+        self.tap((0, 1, 0))                      # c, queued
+        self.assertTrue(self.v.is_playing((0, 0, 0)))
 
     def test_a_queued_pad_s_loop_is_not_heard_inside_the_run(self):
         self.w.pad_at((0, 0, 1)).loop = True
@@ -593,7 +671,7 @@ class HeldPadMarkTest(_QueueWallCase):
     remove the ()"."""
 
     def middle(self, key):
-        return self.button(key).held_in_middle()
+        return self.button(key)._held_in_middle()
 
     def test_a_queued_pad_shows_pause_and_its_number(self):
         self.ctrl_click((0, 0, 0))
@@ -603,7 +681,7 @@ class HeldPadMarkTest(_QueueWallCase):
         self.w.set_held((0, 0, 0), True)
         self.assertEqual(
             self.badge((0, 0, 0)),
-            f"{gc.held_html('#ffffff', gc._HELD_BADGE_PX, gc._HELD_BADGE_DROP)} 1")
+            f"{cp.held_html('#ffffff', cp.HELD_BADGE_PX, cp.HELD_BADGE_DROP)} 1")
         self.assertFalse(self.middle((0, 0, 0)),
                          "the badge says it, the middle stays the time")
         self.w.set_held((0, 0, 0), False)
@@ -616,20 +694,20 @@ class HeldPadMarkTest(_QueueWallCase):
         self.w.set_held((0, 0, 1), True)
         self.assertEqual(self.badge((0, 0, 1)), "")
         self.assertTrue(self.middle((0, 0, 1)))
-        mark = gc.held_html(button._fg, gc._HELD_TIME_PX, gc._HELD_TIME_DROP)
-        self.assertEqual(button._time.text(),
-                         f"{mark} <span style='color:{gc._HELD_TIME_GREY}'>"
+        mark = cp.held_html(button.fg, cp.HELD_TIME_PX, cp.HELD_TIME_DROP)
+        self.assertEqual(button.time.text(),
+                         f"{mark} <span style='color:{cp.HELD_TIME_GREY}'>"
                          "01:01</span>")
         self.w.set_held((0, 0, 1), False)
         self.assertFalse(self.middle((0, 0, 1)))
-        self.assertEqual(button._time.text(), "01:01")
+        self.assertEqual(button.time.text(), "01:01")
 
     def test_the_held_time_keeps_counting_down(self):
         button = self.button((0, 0, 1))
         self.w.set_playing((0, 0, 1), True)
         self.w.set_held((0, 0, 1), True)
         button.set_remaining(59_000, 0.6)
-        self.assertIn(">00:59<", button._time.text())
+        self.assertIn(">00:59<", button.time.text())
 
     def test_a_stopped_pad_drops_the_mark(self):
         self.w.set_playing((0, 0, 1), True)
@@ -644,14 +722,82 @@ class HeldPadMarkTest(_QueueWallCase):
         self.assertTrue(self.middle((0, 0, 1)))
 
     def test_the_mark_is_two_bars_no_wider_than_tall(self):
-        self.assertIn("width='6'", gc.held_html("#ffffff", 8))
+        self.assertIn("width='6'", cp.held_html("#ffffff", 8))
 
     def test_the_badge_mark_sits_as_low_as_the_play_mark(self):
         """Marcel: "pause icon in badge for queue still to high play icon and
         queue icon are lower positioned" — a clear margin above the bars
         moves the middle the badge aligns on down."""
-        self.assertIn(f"height='{gc._HELD_BADGE_PX + gc._HELD_BADGE_DROP}'",
-                      gc.held_html("#ffffff", gc._HELD_BADGE_PX, gc._HELD_BADGE_DROP))
+        self.assertIn(f"height='{cp.HELD_BADGE_PX + cp.HELD_BADGE_DROP}'",
+                      cp.held_html("#ffffff", cp.HELD_BADGE_PX, cp.HELD_BADGE_DROP))
+
+
+class RevealTest(unittest.TestCase):
+    """🎶 A background pad that starts by itself on a page not shown: the wall
+    turns there and the pad's frame blinks. Marcel: "If a background track is
+    triggered to play and not visible move the Cartwall to this page and make
+    it visible by a short blinking frame"."""
+
+    def setUp(self):
+        files = _samples("a", "b")
+        pages = [Page(pads={(0, 0): CartPad(path=files["a"])}),
+                 Page(pads={(1, 1): CartPad(path=files["b"], background=True)})]
+        self.w = gc.CartwallWidget()
+        self.addCleanup(reap_widget, self.w)
+        self.w.set_wall((2, 2), pages)
+
+    # ===== Acceptance criteria =====
+
+    def test_the_wall_turns_to_the_pad_s_page(self):
+        self.w.reveal((1, 1, 1))
+        self.assertEqual(self.w.current_page(), 1)
+
+    def test_a_bed_coming_back_after_a_title_turns_the_wall_too(self):
+        """Marcel 2026-12-06: "the auto switch … did only work on first try
+        after i switch the cartwall to another page it didnt worked anymore"."""
+        desk: Any = _Desk(self.w)
+        voices = desk.cart_voices
+        self.addCleanup(voices.shutdown)
+        voices.fire((1, 1, 1), self.w.pad_at((1, 1, 1)), tapped=False)
+        voices.set_music_playing(True)
+        for _ in range(500):
+            if not voices.bg_ramp.isActive():
+                break
+            voices._step_background()
+        voices.set_music_playing(False)
+        self.w.show_page(0)                      # the operator turned away
+        voices.bg_hold.timeout.emit()
+        self.assertEqual(self.w.current_page(), 1)
+
+    def test_the_pad_s_frame_blinks_and_stops(self):
+        self.w.reveal((1, 1, 1))
+        button = self.w.buttons[(1, 1, 1)]
+        self.assertTrue(button.flashing)
+        for _ in range(cart_pages.REVEAL_BLINKS * 2):
+            self.w.reveal_timer.timeout.emit()
+        self.assertFalse(button.flashing)
+        self.assertFalse(self.w.reveal_timer.isActive())
+
+    # ===== Core behavior =====
+
+    def test_a_pad_on_the_page_shown_neither_turns_nor_blinks(self):
+        self.w.reveal((0, 0, 0))
+        self.assertEqual(self.w.current_page(), 0)
+        self.assertFalse(self.w.buttons[(0, 0, 0)].flashing)
+
+    def test_turning_the_page_mid_blink_leaves_no_frame_behind(self):
+        """F68: the pad widgets are re-keyed on a page turn, so the blink lost
+        its button and the frame stayed lit on whatever the cell held next."""
+        self.w.reveal((1, 1, 1))
+        button = self.w.buttons[(1, 1, 1)]
+        self.w.show_page(0)
+        for _ in range(cart_pages.REVEAL_BLINKS * 2):
+            self.w.reveal_timer.timeout.emit()
+        self.assertFalse(button.flashing)
+
+    def test_the_flash_has_its_own_frame(self):
+        self.w.reveal((1, 1, 1))
+        self.assertIn(cp.FLASH_ACCENT, self.w.buttons[(1, 1, 1)].sheet)
 
 
 class PauseStartsTheQueueTest(_QueueWallCase):
@@ -663,7 +809,7 @@ class PauseStartsTheQueueTest(_QueueWallCase):
     def setUp(self):
         super().setUp()
         self.desk: Any = _Desk(self.w)
-        self.v = self.desk._cart_voices
+        self.v = self.desk.cart_voices
         self.addCleanup(self.v.shutdown)
         for key in ((0, 0, 1), (0, 1, 0), (0, 0, 0)):   # b, c, a
             self.ctrl_click(key)
@@ -671,6 +817,37 @@ class PauseStartsTheQueueTest(_QueueWallCase):
 
     def playing(self):
         return sorted(self.v.playing_keys())
+
+    def on_air(self, deck, wishlists):
+        from types import SimpleNamespace
+        self.desk._deckset = SimpleNamespace(wishlists=wishlists)
+        self.desk._engine_list = lambda: deck
+
+    def test_a_wishlist_title_starts_no_background_pad(self):
+        # Marcel: "Background starts playing from wishlist. But normally it
+        # should only be from normal playlists or party".
+        wish = object()
+        self.on_air(wish, [wish, object()])
+        self.desk._start_pause_pads()
+        self.assertEqual(self.playing(), [])
+        self.assertIsNone(self.w.queue_run())
+
+    def test_a_playlist_title_still_starts_them(self):
+        self.on_air(object(), [object()])
+        self.desk._start_pause_pads()
+        self.assertEqual(self.playing(), [(0, 0, 1)])
+
+    def test_a_pause_pad_starting_by_itself_is_revealed(self):
+        with mock.patch.object(self.w, "reveal") as reveal:
+            self.desk._start_pause_pads()
+        reveal.assert_called_once_with((0, 0, 1))
+
+    def test_a_selected_pause_pad_is_revealed_too(self):
+        self.drop_the_queue()
+        self.w._on_select((0, 1, 0), False)
+        with mock.patch.object(self.w, "reveal") as reveal:
+            self.desk._start_pause_pads()
+        reveal.assert_called_once_with((0, 1, 0))
 
     def test_it_starts_from_the_first_queued_pad(self):
         self.desk._start_pause_pads()
@@ -765,7 +942,7 @@ class EndlessPadHoldsThePauseTest(_QueueWallCase):
                           (1, 1): CartPad(path=self.files["d"], loop=True)})
         self.w.set_wall((2, 2), [page])
         self.desk: Any = _Desk(self.w)
-        self.v = self.desk._cart_voices
+        self.v = self.desk.cart_voices
         self.addCleanup(self.v.shutdown)
         self.desk._between = BetweenDances()
         self.desk._between.pending = (None, 0, Path("next.mp3"))   # type: ignore[assignment]
@@ -807,7 +984,7 @@ class BedOutsideTheQueueHoldsThePauseTest(_QueueWallCase):
                           (1, 1): CartPad(path=self.files["d"], background=True)})
         self.w.set_wall((2, 2), [page])
         self.desk: Any = _Desk(self.w)
-        self.v = self.desk._cart_voices
+        self.v = self.desk.cart_voices
         self.addCleanup(self.v.shutdown)
         self.desk._between = BetweenDances()
         self.desk._between.pending = (None, 0, Path("next.mp3"))   # type: ignore[assignment]

@@ -36,10 +36,18 @@ struct Handle {
 
 }  // namespace
 
+// NULL when it cannot make one: no exception may cross the C door.
 SS_EXPORT void *ss_create(int channels, float sample_rate) {
-    Handle *h = new Handle();
-    h->channels = channels;
-    h->stretch.presetDefault(channels, sample_rate);
+    if (channels < 1) return nullptr;
+    Handle *h = nullptr;
+    try {
+        h = new Handle();
+        h->channels = channels;
+        h->stretch.presetDefault(channels, sample_rate);
+    } catch (...) {
+        delete h;
+        return nullptr;
+    }
     return h;
 }
 

@@ -24,10 +24,10 @@ class _Resp:
     """The bare minimum of what urlopen hands back."""
 
     def __init__(self, payload):
-        self._raw = json.dumps(payload).encode("utf-8")
+        self.raw = json.dumps(payload).encode("utf-8")
 
     def read(self):
-        return self._raw
+        return self.raw
 
     def __enter__(self):
         return self
@@ -81,10 +81,10 @@ class EndpointTest(unittest.TestCase):
 
 class ChatTest(unittest.TestCase):
 
-    _REPLY = {"choices": [{"message": {"content": "hi"}}]}
+    REPLY = {"choices": [{"message": {"content": "hi"}}]}
 
     def test_posts_to_the_configured_host(self):
-        seen, fake = _capture(self._REPLY)
+        seen, fake = _capture(self.REPLY)
         with mock.patch("urllib.request.urlopen", fake):
             out = ai.openrouter_chat("k", "gpt-5.5", "sys", "usr",
                                              base_url=MAMMOUTH)
@@ -97,7 +97,7 @@ class ChatTest(unittest.TestCase):
         self.assertEqual(json.loads(req.data)["model"], "gpt-5.5")
 
     def test_openrouter_still_gets_its_headers(self):
-        seen, fake = _capture(self._REPLY)
+        seen, fake = _capture(self.REPLY)
         with mock.patch("urllib.request.urlopen", fake):
             ai.openrouter_chat("k", "m", "sys", "usr")
         self.assertEqual(seen["req"].full_url, ai.OPENROUTER_URL)
@@ -127,14 +127,14 @@ class ChatTest(unittest.TestCase):
         """L17: a host that fails after it has started answers 200 with the
         error in the body. It read as 'sent no answer', so a 502 packed that
         way was never asked again."""
-        from planner.generate import llm
+        from planner.generate import llm_backend
         for reply in ({"error": {"code": 502, "message": "Provider returned error"}},
                       {"choices": [{"error": {"code": 429, "message": "slow down"},
                                     "message": {"content": None},
                                     "finish_reason": "error"}]}):
             exc = self._fails(reply)
             self.assertRegex(str(exc), r"openrouter\.ai HTTP (502|429): ")
-            self.assertTrue(llm.is_transient(exc), str(exc))
+            self.assertTrue(llm_backend.is_transient(exc), str(exc))
 
     def test_an_empty_answer_says_so(self):
         """L17: content null came back as None and the planner then said 'no
@@ -149,10 +149,10 @@ class PlainHttpTest(unittest.TestCase):
     """The key rides in a header: over plain http anyone on the network reads
     it. An edited base URL with 'http://' must not take it there."""
 
-    _REPLY = {"choices": [{"message": {"content": "hi"}}], "data": []}
+    REPLY = {"choices": [{"message": {"content": "hi"}}], "data": []}
 
     def _sent(self, call):
-        seen, fake = _capture(self._REPLY)
+        seen, fake = _capture(self.REPLY)
         with mock.patch("urllib.request.urlopen", fake):
             with contextlib.suppress(RuntimeError):
                 call()
@@ -160,7 +160,7 @@ class PlainHttpTest(unittest.TestCase):
 
     def test_the_chat_refuses_plain_http(self):
         with self.assertRaises(RuntimeError) as ctx, mock.patch("urllib.request.urlopen",
-                        _capture(self._REPLY)[1]):
+                        _capture(self.REPLY)[1]):
             ai.openrouter_chat("k", "m", "s", "u",
                                base_url="http://api.mammouth.ai/v1")
         self.assertIn("https", str(ctx.exception))
@@ -196,10 +196,10 @@ class RedirectTest(unittest.TestCase):
     """R7: urllib copies a request's ordinary headers onto the redirect,
     whatever host it points to, so a 302 from the endpoint took the key along."""
 
-    _REPLY = {"choices": [{"message": {"content": "hi"}}], "data": []}
+    REPLY = {"choices": [{"message": {"content": "hi"}}], "data": []}
 
     def _redirected(self, call):
-        seen, fake = _capture(self._REPLY)
+        seen, fake = _capture(self.REPLY)
         with mock.patch("urllib.request.urlopen", fake):
             call()
         return urllib.request.HTTPRedirectHandler().redirect_request(
@@ -218,26 +218,26 @@ class RedirectTest(unittest.TestCase):
 
 class ModelListTest(unittest.TestCase):
 
-    _LIST = {"data": [
+    LIST = {"data": [
         {"id": "paid/one", "pricing": {"prompt": "0.5", "completion": "1"}},
         {"id": "free/one:free", "pricing": {"prompt": "0", "completion": "0"}},
         {"id": ""},
     ]}
 
     def test_openrouter_keeps_only_the_free_ones(self):
-        _seen, fake = _capture(self._LIST)
+        _seen, fake = _capture(self.LIST)
         with mock.patch("urllib.request.urlopen", fake):
             self.assertEqual(ai.openrouter_free_models(), ["free/one:free"])
 
     def test_another_host_prices_nothing_so_everything_is_offered(self):
-        _seen, fake = _capture(self._LIST)
+        _seen, fake = _capture(self.LIST)
         with mock.patch("urllib.request.urlopen", fake):
             got = ai.openrouter_free_models(base_url=MAMMOUTH)
         self.assertEqual(got, ["free/one:free", "paid/one"])
 
     def test_the_whole_list_holds_the_paid_ones_too(self):
         """9.1: a paid model could not be picked, the list ended at the free."""
-        _seen, fake = _capture(self._LIST)
+        _seen, fake = _capture(self.LIST)
         with mock.patch("urllib.request.urlopen", fake):
             self.assertEqual(ai.openrouter_models(),
                              ["free/one:free", "paid/one"])
@@ -250,46 +250,55 @@ class ModelListTest(unittest.TestCase):
 class ConfigTest(unittest.TestCase):
 
     def setUp(self):
-        self._store = mock.patch.object(ai, "OPENROUTER").start()
+        self.store = mock.patch.object(ai, "OPENROUTER").start()
         self.addCleanup(mock.patch.stopall)
 
     def test_an_old_config_gets_the_default_base(self):
-        self._store.read.return_value = {"api_key": "k", "model": "m"}
+        self.store.read.return_value = {"api_key": "k", "model": "m"}
         cfg = ai.load_openrouter_config()
         self.assertEqual(cfg["base_url"], ai.DEFAULT_API_BASE)
 
     def test_a_stored_base_wins(self):
-        self._store.read.return_value = {"api_key": "k", "model": "m",
+        self.store.read.return_value = {"api_key": "k", "model": "m",
                                          "base_url": MAMMOUTH}
         self.assertEqual(ai.load_openrouter_config()["base_url"], MAMMOUTH)
 
     def test_the_environment_can_name_the_host(self):
-        self._store.read.return_value = {"api_key": "k", "model": "m",
+        self.store.read.return_value = {"api_key": "k", "model": "m",
                                          "base_url": ""}
         with mock.patch.dict(os.environ, {"OPENROUTER_BASE_URL": MAMMOUTH}):
             self.assertEqual(ai.load_openrouter_config()["base_url"],
                              MAMMOUTH)
 
+    def test_the_environment_names_the_host_when_none_is_stored(self):
+        """Review 2026-11-29: the default was filled in before the fallback
+        looked, so without a stored base the variable was never read."""
+        for stored in ({"api_key": "k", "model": "m"}, None):
+            self.store.read.return_value = stored
+            with self.subTest(stored=stored), \
+                    mock.patch.dict(os.environ, {"OPENROUTER_BASE_URL": MAMMOUTH}):
+                self.assertEqual(ai.load_openrouter_config()["base_url"], MAMMOUTH)
+
     def test_saving_keeps_the_base(self):
         ai.save_openrouter_config("k", "m", MAMMOUTH)
-        self._store.write.assert_called_once_with(
+        self.store.write.assert_called_once_with(
             {"api_key": "k", "model": "m", "base_url": MAMMOUTH})
 
     def test_saving_without_one_falls_back(self):
         ai.save_openrouter_config("k", "m")
-        self.assertEqual(self._store.write.call_args[0][0]["base_url"],
+        self.assertEqual(self.store.write.call_args[0][0]["base_url"],
                          ai.DEFAULT_API_BASE)
 
     def test_the_order_is_saved(self):
-        self._store.read.return_value = {}
+        self.store.read.return_value = {}
         ai.save_openrouter_config("k", "m", MAMMOUTH, ask_first=True)
-        self.assertTrue(self._store.write.call_args[0][0]["ask_first"])
+        self.assertTrue(self.store.write.call_args[0][0]["ask_first"])
 
     def test_a_save_that_does_not_name_the_order_keeps_it(self):
         """The suggestion dialog saves key, model and host, nothing else."""
-        self._store.read.return_value = {"ask_first": True}
+        self.store.read.return_value = {"ask_first": True}
         ai.save_openrouter_config("k", "m", MAMMOUTH)
-        self.assertTrue(self._store.write.call_args[0][0]["ask_first"])
+        self.assertTrue(self.store.write.call_args[0][0]["ask_first"])
 
 
 class BackendOrderTest(unittest.TestCase):
@@ -440,7 +449,7 @@ class RetryTest(unittest.TestCase):
                                timeout=5, sleep=self.slept.append, **kw)
 
     def test_the_waits_are_ten_thirty_sixty(self):
-        self.assertEqual(self.L._RETRY_WAITS, (10, 30, 60))
+        self.assertEqual(self.L.RETRY_WAITS, (10, 30, 60))
 
     def test_an_overloaded_host_is_asked_again(self):
         cli = mock.Mock(side_effect=[RuntimeError("HTTP 529: overloaded"),
@@ -522,7 +531,7 @@ class DialogTest(unittest.TestCase):
 
     def test_the_stored_host_shows_up(self):
         dlg = self._dlg({"api_key": "k", "model": "gpt-5.5", "base_url": MAMMOUTH})
-        self.assertEqual(dlg._base_edit.currentText(), MAMMOUTH)
+        self.assertEqual(dlg.base_edit.currentText(), MAMMOUTH)
         self.assertEqual(dlg._base_url(), MAMMOUTH)
 
     def test_an_empty_base_falls_back_to_openrouter(self):
@@ -532,7 +541,7 @@ class DialogTest(unittest.TestCase):
     def test_asking_saves_the_host_along_with_key_and_model(self):
         from gui.dialogs import ai_dialogs as gui_ai_dialogs
         dlg = self._dlg({"api_key": "k", "model": "m", "base_url": ""})
-        dlg._base_edit.setCurrentText(MAMMOUTH)
+        dlg.base_edit.setCurrentText(MAMMOUTH)
         with mock.patch.object(gui_ai_dialogs, "save_openrouter_config") as save, \
              mock.patch.object(gui_ai_dialogs, "OpenRouterChatWorker") as worker:
             dlg._get()

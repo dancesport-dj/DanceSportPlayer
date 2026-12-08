@@ -23,16 +23,16 @@ from PySide6.QtWidgets import QApplication, QWidget
 from gui.decks.running_order import Row, RunningOrder
 from gui.table.playlist_table import PlaylistTable
 from planner.models import MusicEntry
-from shared.columns import _COL_PLAY
+from shared.columns import COL_PLAY
 from tests.qt_test_support import reap_widget
 
-_app = QApplication.instance() or QApplication([])
+app = QApplication.instance() or QApplication([])
 
-_MUSIC = Path(tempfile.mkdtemp(prefix="dp_play_marked_m_"))
+MUSIC = Path(tempfile.mkdtemp(prefix="dp_play_marked_m_"))
 
 
 def _meta(name: str, h_idx: int) -> Row:
-    path = _MUSIC / f"{name}.mp3"
+    path = MUSIC / f"{name}.mp3"
     path.write_bytes(b"x")
     return Row(entry=MusicEntry(path=path, title=name, dance="WW", bpm=29),
                dance="WW", h_idx=h_idx)
@@ -57,7 +57,7 @@ class _Win(QWidget):
 
 class PlayMarkedTitleTest(unittest.TestCase):
 
-    MARKED = _MUSIC / "second.mp3"
+    MARKED = MUSIC / "second.mp3"
 
     def setUp(self):
         self.win = _Win()
@@ -65,13 +65,13 @@ class PlayMarkedTitleTest(unittest.TestCase):
         t.setParent(self.win)
         t.resize(700, 300)
         t.setRowCount(2)
-        t._row_meta = RunningOrder([_meta("first", 0), _meta("second", 1)])
+        t.row_meta = RunningOrder([_meta("first", 0), _meta("second", 1)])
         self.played = []
-        t._play_cb = self.played.append
+        t.play_cb = self.played.append
         for row in range(2):
-            t._refill_row(row, t._row_meta[row])
+            t._refill_row(row, t.row_meta[row])
         t.set_play_highlight_enabled(True)
-        t._resume_marks = {str(self.MARKED): 65_000}
+        t.resume_marks = {str(self.MARKED): 65_000}
         self.cleared = self.win.cleared
         self.win.show()
         self.addCleanup(reap_widget, self.win)
@@ -81,10 +81,10 @@ class PlayMarkedTitleTest(unittest.TestCase):
         def ask_mark(title, ms, *running):
             self.asked.append((title, ms, *running))
             return self.answer
-        t._ask_resume_mark = ask_mark
+        t.ask_resume_mark = ask_mark
 
     def press_play(self, row):
-        self.t._on_row_button(row, _COL_PLAY)
+        self.t._on_row_button(row, COL_PLAY)
 
     def test_the_marked_title_asks_before_it_starts(self):
         self.press_play(1)
@@ -103,12 +103,12 @@ class PlayMarkedTitleTest(unittest.TestCase):
         self.press_play(1)
         self.assertEqual(self.played, [])
         self.assertEqual(self.cleared, [])
-        self.assertEqual(self.t._current_play_row, -1)
+        self.assertEqual(self.t.current_play_row, -1)
 
     def test_a_title_without_a_marker_asks_nothing(self):
         self.press_play(0)
         self.assertEqual(self.asked, [])
-        self.assertEqual(self.played, [_MUSIC / "first.mp3"])
+        self.assertEqual(self.played, [MUSIC / "first.mp3"])
 
     def test_it_says_when_another_title_is_playing(self):
         self.win.running = True
@@ -156,7 +156,7 @@ class MarkedQuestionWordingTest(unittest.TestCase):
             seen["text"] = box.text()
             box.buttons()[-1].click()
         QTimer.singleShot(0, go)
-        t._ask_resume_mark("second", 65_000, running)
+        t.ask_resume_mark("second", 65_000, running)
         return seen["text"]
 
     def test_nothing_playing_just_asks_where_it_starts(self):

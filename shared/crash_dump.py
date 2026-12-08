@@ -13,10 +13,10 @@ import struct
 import sys
 from pathlib import Path
 
-_EXCEPTION_STREAM = 6
-_MODULE_LIST_STREAM = 4
-_MODULE_SIZE = 108
-_ACCESS = {0: "read", 1: "write", 8: "execute"}
+EXCEPTION_STREAM = 6
+MODULE_LIST_STREAM = 4
+MODULE_SIZE = 108
+ACCESS = {0: "read", 1: "write", 8: "execute"}
 
 
 def _streams(data: bytes | mmap.mmap) -> dict[int, tuple[int, int]]:
@@ -36,21 +36,21 @@ def describe(data: bytes | mmap.mmap) -> str:
     """'access violation (read at 0xffff…) in Qt6Widgets.dll+0x3ee270', or
     just the exception code when the address lies in no listed module."""
     streams = _streams(data)
-    if _EXCEPTION_STREAM not in streams:
+    if EXCEPTION_STREAM not in streams:
         return "no exception record in the dump"
-    _size, rva = streams[_EXCEPTION_STREAM]
+    _size, rva = streams[EXCEPTION_STREAM]
     code, _flags, _record, addr, nparams = struct.unpack_from("<IIQQI", data, rva + 8)
     info = struct.unpack_from("<15Q", data, rva + 40)
     text = "exception %#010x at %#x" % (code, addr)
     if code == 0xC0000005:
-        kind = _ACCESS.get(info[0], "access") if nparams >= 2 else "access"
+        kind = ACCESS.get(info[0], "access") if nparams >= 2 else "access"
         text = "access violation (%s at %#x)" % (kind, info[1] if nparams >= 2 else 0)
-    if _MODULE_LIST_STREAM in streams:
-        _size, mrva = streams[_MODULE_LIST_STREAM]
+    if MODULE_LIST_STREAM in streams:
+        _size, mrva = streams[MODULE_LIST_STREAM]
         (count,) = struct.unpack_from("<I", data, mrva)
         for i in range(count):
             base, size, _chk, _ts, name_rva = struct.unpack_from(
-                "<QIIII", data, mrva + 4 + _MODULE_SIZE * i)
+                "<QIIII", data, mrva + 4 + MODULE_SIZE * i)
             if base <= addr < base + size:
                 name = _module_name(data, name_rva).replace("\\", "/").rsplit("/", 1)[-1]
                 return "%s in %s+%#x" % (text, name, addr - base)

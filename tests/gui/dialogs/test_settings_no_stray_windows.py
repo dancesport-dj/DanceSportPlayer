@@ -23,7 +23,7 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 from PySide6.QtCore import QEvent, QObject
 from PySide6.QtWidgets import QApplication, QWidget
 
-from gui.dialogs.settings_dialog import SettingsDialog
+from gui.dialogs.settings_dialog import SettingsCallbacks, SettingsDialog
 from tests.qt_test_support import reap_widget
 
 
@@ -51,7 +51,7 @@ class SettingsNoStrayWindowsTest(unittest.TestCase):
         spy = _WindowShows()
         self.app.installEventFilter(spy)
         try:
-            dlg = SettingsDialog({}, **callbacks)
+            dlg = SettingsDialog({}, callbacks=SettingsCallbacks(**callbacks))
         finally:
             self.app.removeEventFilter(spy)
         self.addCleanup(reap_widget, dlg)

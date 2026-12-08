@@ -39,22 +39,22 @@ def command_log_line(cmd: str, arg) -> str:
     text, so it is shown as its repr: no newline can start a fake line."""
     return f"📱 Remote: {cmd}" + ("" if arg is None else f" {arg!r}")
 
-_PUBLISH_MS = 500
-_LOG_LINES = 300
+PUBLISH_MS = 500
+LOG_LINES = 300
 
 # How the phone reaches the desk: on this PC's networks only, or through a
 # Cloudflare quick tunnel from anywhere.
 MODES = ("wifi", "tunnel")
 
 # What each server event reads like in the 📱 window's log.
-_EVENT_TEXT = {
+EVENT_TEXT = {
     "start": "▶ Server started on port %(detail)s",
     "stop": "■ Server stopped",
     "page": "%(ip)s opened the page",
     "login": "✔ %(ip)s logged in with the PIN",
     "wrong_pin": "✖ %(ip)s sent a wrong PIN",
     "locked": "⛔ %(ip)s locked out for %(detail)s s — too many wrong PINs",
-    "locked_all": "⛔ New phones paused for %(detail)s s — too many wrong PINs from the network",
+    "locked_all": "⛔ New phones refused until a new PIN — too many wrong PINs from the network",
     "refused": "⛔ %(ip)s refused — not on the local network",
     "cmd": "%(ip)s → %(detail)s",
     "failed": "⚠ Could not start: %(detail)s",
@@ -79,7 +79,7 @@ class RemoteHub(QObject):
 
     def __init__(self):
         super().__init__()
-        self.log: deque[str] = deque(maxlen=_LOG_LINES)
+        self.log: deque[str] = deque(maxlen=LOG_LINES)
         self.tunnel: tn.Tunnel | None = None
         self.public_url = ""
 
@@ -88,21 +88,21 @@ class RemoteMixin(MainWindowHost):
     """📱 The phone remote — off unless switched on."""
 
     def remote_hub(self) -> RemoteHub:
-        hub = getattr(self, "_remote_bridge", None)
+        hub = getattr(self, "remote_bridge", None)
         if hub is None:
             hub = RemoteHub()
             hub.command.connect(lambda cmd, arg: self._on_remote_command(cmd, arg))
             hub.remote_event.connect(self._on_remote_event)
             hub.tunnel_url.connect(lambda t, url: self._on_remote_tunnel_url(t, url))
             hub.tunnel_ended.connect(lambda t, code: self._on_remote_tunnel_ended(t, code))
-            self._remote_bridge = hub
+            self.remote_bridge = hub
         return hub
 
     def remote_log(self) -> list[str]:
         return list(self.remote_hub().log)
 
     def _on_remote_event(self, kind: str, ip: str, detail: str):
-        text = i18n.t(_EVENT_TEXT.get(kind, "%(ip)s %(detail)s")) % {
+        text = i18n.t(EVENT_TEXT.get(kind, "%(ip)s %(detail)s")) % {
             "ip": ip, "detail": detail}
         line = f"{time.strftime('%H:%M:%S')}  {text}"
         hub = self.remote_hub()
@@ -111,7 +111,7 @@ class RemoteMixin(MainWindowHost):
 
     def remote_status(self) -> dict:
         """What the 📱 window shows: running or not, where, with which PIN."""
-        srv = self._remote
+        srv = self.remote
         port = srv.port if srv is not None else int(
             self._settings.get("remote_port", rs.DEFAULT_PORT))
         hub = self.remote_hub()
@@ -138,7 +138,7 @@ class RemoteMixin(MainWindowHost):
     def set_remote_running(self, on: bool):
         """The 📱 window's Start / Stop — for this run of the app only: closing
         it stops the server, and the next launch starts without one."""
-        self._remote_wanted = bool(on)
+        self.remote_wanted = bool(on)
         self._apply_remote()
 
     def new_remote_pin(self):
@@ -146,16 +146,16 @@ class RemoteMixin(MainWindowHost):
         pin = rs.new_pin(self._remote_pin_digits())
         self._settings["remote_pin"] = pin
         save_settings(self._settings)
-        if self._remote is not None:
-            self._remote.set_pin(pin)
+        if self.remote is not None:
+            self.remote.set_pin(pin)
         self.remote_hub().changed.emit()
 
     def _apply_remote(self, restart: bool = False):
         """Start or stop the server to match the 📱 window's Start / Stop."""
-        want = bool(getattr(self, "_remote_wanted", False))
-        if self._remote is not None and (restart or not want):
+        want = bool(getattr(self, "remote_wanted", False))
+        if self.remote is not None and (restart or not want):
             self._stop_remote()
-        if want and self._remote is None:
+        if want and self.remote is None:
             self._start_remote()
         self._sync_remote_badge()
         self.remote_hub().changed.emit()
@@ -163,7 +163,7 @@ class RemoteMixin(MainWindowHost):
     def _sync_remote_badge(self):
         """📱 A green Remote pill at the right of the status bar while the
         server runs — on either side of the desk, so it is never forgotten."""
-        badge = getattr(self, "_remote_badge", None)
+        badge = getattr(self, "remote_badge", None)
         if badge is None:
             # "Remote", not "LIVE": the 🎛 controller badge sits next to it.
             badge = QPushButton(i18n.t("📱 Remote"))
@@ -174,11 +174,11 @@ class RemoteMixin(MainWindowHost):
                                 "margin:2px 4px;")
             badge.setCursor(Qt.CursorShape.PointingHandCursor)
             badge.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-            badge.clicked.connect(lambda: self.open_remote_window())
+            badge.clicked.connect(lambda: self._open_remote_window())
             # First of the permanent widgets: the ⛶ clock keeps the far right.
             self.statusBar().insertPermanentWidget(0, badge)
-            self._remote_badge = badge
-        badge.setVisible(self._remote is not None)
+            self.remote_badge = badge
+        badge.setVisible(self.remote is not None)
 
     def _remote_pin_digits(self) -> int:
         return rs.TUNNEL_PIN_DIGITS if self.remote_mode() == "tunnel" else rs.PIN_DIGITS
@@ -206,11 +206,11 @@ class RemoteMixin(MainWindowHost):
             self.statusBar().showMessage(
                 i18n.t("📱 The phone remote could not start: %s") % exc)
             return
-        self._remote = srv
-        self._remote_timer = QTimer(self)
-        self._remote_timer.setInterval(_PUBLISH_MS)
-        self._remote_timer.timeout.connect(self._publish_remote)
-        self._remote_timer.start()
+        self.remote = srv
+        self.remote_timer = QTimer(self)
+        self.remote_timer.setInterval(PUBLISH_MS)
+        self.remote_timer.timeout.connect(self._publish_remote)
+        self.remote_timer.start()
         self._publish_remote()
         if self.remote_mode() == "tunnel":
             self._start_remote_tunnel(srv.port)
@@ -221,16 +221,16 @@ class RemoteMixin(MainWindowHost):
             % (urls[0] if urls else f"port {srv.port}", pin))
 
     def _stop_remote(self):
-        if self._remote_timer is not None:
-            self._remote_timer.stop()
-            self._remote_timer.deleteLater()   # a child of the window
-            self._remote_timer = None
+        if self.remote_timer is not None:
+            self.remote_timer.stop()
+            self.remote_timer.deleteLater()   # a child of the window
+            self.remote_timer = None
         hub = self.remote_hub()
         t, hub.tunnel = hub.tunnel, None
         hub.public_url = ""
         if t is not None:
             t.stop()
-        srv, self._remote = self._remote, None
+        srv, self.remote = self.remote, None
         if srv is not None:
             srv.stop()
 
@@ -256,8 +256,8 @@ class RemoteMixin(MainWindowHost):
         hub = self.remote_hub()
         if t is hub.tunnel:
             hub.public_url = url
-            if self._remote is not None:
-                self._remote.set_tunnel(url)
+            if self.remote is not None:
+                self.remote.set_tunnel(url)
             self._on_remote_event("tunnel_up", "", url)
             hub.changed.emit()
 
@@ -267,18 +267,18 @@ class RemoteMixin(MainWindowHost):
         if t is hub.tunnel:
             hub.tunnel = None
             hub.public_url = ""
-            if self._remote is not None:
-                self._remote.set_tunnel("")
+            if self.remote is not None:
+                self.remote.set_tunnel("")
             self._on_remote_event("tunnel_down", "", str(code))
             hub.changed.emit()
 
     def start_remote_server(self, over=None):
         """⚙ Settings' 📱 Start Server: the server on, its window on top."""
-        if self._remote is None:
+        if self.remote is None:
             self.set_remote_running(True)
-        return self.open_remote_window(over)
+        return self._open_remote_window(over)
 
-    def open_remote_window(self, over=None):
+    def _open_remote_window(self, over=None):
         """📱 The server's window: Start / Stop, the QR code, the log.
 
         `over` is a modal dialog it is opened from (⚙ Settings): the window is
@@ -290,41 +290,41 @@ class RemoteMixin(MainWindowHost):
             dlg.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
             dlg.show()
             return dlg
-        dlg = getattr(self, "_remote_dlg", None)
+        dlg = getattr(self, "remote_dlg", None)
         if dlg is None:
             dlg = RemoteDialog(self, parent=self)
-            self._remote_dlg = dlg
+            self.remote_dlg = dlg
         dlg.show()
         dlg.raise_()
         dlg.activateWindow()
         return dlg
 
     def _publish_remote(self):
-        if self._remote is not None:
-            self._remote.publish(self._remote_state())
+        if self.remote is not None:
+            self.remote.publish(self._remote_state())
 
     def _remote_state(self) -> dict:
         """What the phone shows: the presenter's view of the desk, plus the
         pads of the cartwall page that is up."""
-        dance, title, times, upcoming, _last = self._presenter_state()
+        dance, title, times, upcoming, _last = self.presenter_state()
         played, left, ending, fraction = times
         pads, keys = [], []
-        wall = self._cartwall
+        wall = self.cartwall
         if wall is not None:
             page = wall.current_page()
             pages = wall.pages()
             if 0 <= page < len(pages):
                 for (row, col), pad in sorted(pages[page].pads.items()):
                     key = (page, row, col)
-                    voices = self._cart_voices
+                    voices = self.cart_voices
                     pads.append({"label": pad.label or pc.default_label(pad.path),
                                  "colour": pad.colour,
                                  "live": bool(voices is not None
                                               and voices.is_playing(key))})
                     keys.append(key)
-        self._remote_pad_keys = keys
-        panel = self._play_panel
-        advancing = bool(panel.auto_advance())
+        self.remote_pad_keys = keys
+        panel = self.play_panel
+        advancing = bool(self._playing_advance())
         return {"dance": dance, "title": title, "played": played, "left": left,
                 "ending": bool(ending), "fraction": float(fraction),
                 "next": [list(x) for x in upcoming],
@@ -337,50 +337,69 @@ class RemoteMixin(MainWindowHost):
                           if advancing and not panel.pause_available() else None),
                 "pads": pads}
 
+    def _remote_switch_advance(self):
+        """⏭/✋ from the phone switches the list that plays: the phone runs
+        the evening and cannot see which list the desk has selected. Shown
+        on the panel, it is the panel's click (✋ Manual takes the
+        announcement along); otherwise that list's own corner switch, and the
+        desk's panel stays on the list selected there."""
+        playing = self._engine_list()
+        if playing is None or playing is self._panel_list():
+            self.play_panel.advance_check.click()
+        else:
+            self._set_deck_advance(playing, not self._deck_advance(playing))
+
     def _on_remote_command(self, cmd: str, arg):
         """A button on the phone — the same action as on the desk."""
         log.info("%s", command_log_line(cmd, arg))
-        if cmd == "toggle":
-            self._presenter_play_pause()
-        elif cmd == "next":
-            self._on_player_next()
-        elif cmd == "prev":
-            self._preview_skip(-1)
-        elif cmd == "fade":
-            self._fade_out_now()
-        elif cmd == "hold":
-            self._fade_and_hold()
-        elif cmd == "announce":
+        run = self._remote_actions(arg).get(cmd)
+        if run is not None:
+            run()
+        self._publish_remote()
+
+    def _remote_actions(self, arg) -> dict:
+        """Every phone button by its command, ready to run with what it sent."""
+        return {
+            "toggle": self._presenter_play_pause,
+            "next": self._on_player_next,
+            "prev": lambda: self._preview_skip(-1),
+            "fade": self._fade_out_now,
+            "hold": self._fade_and_hold,
             # 🔈 The play panel's own switch: remembered, and its options
             # follow, exactly as when it is flipped on the desk.
-            self._play_panel.announce_check.click()
-        elif cmd == "advance":
-            # click(), as on the desk: ✋ Manual takes the announcement along.
-            self._play_panel.advance_check.click()
-        elif cmd == "xfade":
-            self._play_panel.xfade_check.click()
-        elif cmd == "jump":
-            if isinstance(arg, tuple):    # (index, title)
-                self._play_upcoming(*arg)
-        elif cmd == "seek":
-            if isinstance(arg, (int, float)):    # the server sends a float
-                self._seek_fraction(arg)
-        elif cmd == "volume":
-            if isinstance(arg, (int, float)):    # the server sends a float
-                self._set_base_volume(float(arg))
-        elif cmd == "stop_pads":
-            self._on_cart_stop_all()
-        elif cmd == "pad":
-            keys = self._remote_pad_keys
-            if self._cartwall is not None and isinstance(arg, int) and 0 <= arg < len(keys):
-                page, row, col = keys[arg]
-                pages = self._cartwall.pages()
-                # The index is from the last publish (up to a second old): a
-                # page flipped or a pad removed since must not fire another one.
-                if (page == self._cartwall.current_page() and 0 <= page < len(pages)
-                        and (row, col) in pages[page].pads):
-                    self._cartwall.play_pad(keys[arg])
-        self._publish_remote()
+            "announce": lambda: self.play_panel.announce_check.click(),
+            "advance": self._remote_switch_advance,
+            "xfade": lambda: self.play_panel.xfade_check.click(),
+            "jump": lambda: self._remote_jump(arg),
+            "seek": lambda: self._remote_seek(arg),
+            "volume": lambda: self._remote_volume(arg),
+            "stop_pads": self._on_cart_stop_all,
+            "pad": lambda: self._remote_pad(arg),
+        }
+
+    def _remote_jump(self, arg):
+        if isinstance(arg, tuple):    # (index, title)
+            self._play_upcoming(*arg)
+
+    def _remote_seek(self, arg):
+        if isinstance(arg, (int, float)):    # the server sends a float
+            self._seek_fraction(arg)
+
+    def _remote_volume(self, arg):
+        if isinstance(arg, (int, float)):    # the server sends a float
+            self._set_base_volume(float(arg))
+
+    def _remote_pad(self, arg):
+        keys = self.remote_pad_keys
+        if self.cartwall is None or not isinstance(arg, int) or not 0 <= arg < len(keys):
+            return
+        page, row, col = keys[arg]
+        pages = self.cartwall.pages()
+        # The index is from the last publish (up to a second old): a
+        # page flipped or a pad removed since must not fire another one.
+        if (page == self.cartwall.current_page() and 0 <= page < len(pages)
+                and (row, col) in pages[page].pads):
+            self.cartwall.play_pad(keys[arg])
 
     def _play_upcoming(self, index: int, title: str):
         """📱 A title tapped in the phone's "next" list, and confirmed there:
@@ -394,12 +413,12 @@ class RemoteMixin(MainWindowHost):
                      "title: %s", shown)
             return
         table, row, path = rows[index]
-        self._announcer.stop()   # it was about the title that was next
+        self.announcer.stop()   # it was about the title that was next
         if self._crossfade_jump(table, row, path):
             return
         # Nothing running to fade out — stopped, or the pause between dances:
         # as a click on its ▶.
-        table._on_play_click(row, path)
+        table.on_play_click(row, path)
         table.scroll_row_into_play_view(row)
 
 

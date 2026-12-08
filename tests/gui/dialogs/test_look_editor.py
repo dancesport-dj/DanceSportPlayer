@@ -23,6 +23,7 @@ from gui.dialogs import look_editor, settings_look
 from gui.dialogs.look_editor import LookEditor, LookPreview, contrast_warnings
 from gui.dialogs.settings_dialog import SettingsDialog
 from planner import i18n
+from shared import ask
 from shared.appearance import looks, theme, user_looks
 from tests.qt_test_support import reap_widget
 
@@ -34,14 +35,14 @@ class _Clean(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
 
     def setUp(self):
-        self._state = tempfile.mkdtemp(prefix="dp_look_editor_")
-        self._env = os.environ.get("DANCEPLAYLIST_STATE_DIR")
-        os.environ["DANCEPLAYLIST_STATE_DIR"] = self._state
+        self.state = tempfile.mkdtemp(prefix="dp_look_editor_")
+        self.env = os.environ.get("DANCEPLAYLIST_STATE_DIR")
+        os.environ["DANCEPLAYLIST_STATE_DIR"] = self.state
         user_looks.load_looks()
         self.addCleanup(self._restore)
 
     def _restore(self):
-        os.environ["DANCEPLAYLIST_STATE_DIR"] = self._env
+        os.environ["DANCEPLAYLIST_STATE_DIR"] = self.env
         user_looks.load_looks()
         theme.set_active("light")
 
@@ -86,7 +87,7 @@ class LookPreviewTest(_Clean):
         """A look's row padding must not push the last song under a scrollbar."""
         preview = self.keep(LookPreview())
         preview.set_look(looks.LOOKS["console"])
-        table = preview._table
+        table = preview.table
         rows = sum(table.rowHeight(r) for r in range(table.rowCount()))
         self.assertGreaterEqual(table.height(),
                                 table.horizontalHeader().sizeHint().height() + rows)
@@ -103,10 +104,10 @@ class LookEditorTest(_Clean):
 
     def test_no_name_no_save(self):
         ed = self.editor()
-        ed._name.setText("  ")
-        self.assertFalse(ed._save.isEnabled())
-        ed._name.setText("Gala")
-        self.assertTrue(ed._save.isEnabled())
+        ed.name.setText("  ")
+        self.assertFalse(ed.save.isEnabled())
+        ed.name.setText("Gala")
+        self.assertTrue(ed.save.isEnabled())
         self.assertEqual(ed.look().caption, "Gala")
 
     def test_a_picked_colour_is_kept_and_previewed(self):
@@ -115,8 +116,8 @@ class LookEditorTest(_Clean):
                                return_value=QColor("#123456")):
             ed._pick("accent")
         self.assertEqual(ed.look().tokens.accent, "#123456")
-        self.assertIn("#123456", ed._preview.styleSheet())
-        self.assertEqual(ed._swatches["accent"].text(), "#123456")
+        self.assertIn("#123456", ed.preview.styleSheet())
+        self.assertEqual(ed.swatches["accent"].text(), "#123456")
 
     def test_a_cancelled_picker_changes_nothing(self):
         ed = self.editor()
@@ -129,26 +130,26 @@ class LookEditorTest(_Clean):
     def test_the_fade_switches_a_gradient_on_and_off(self):
         ed = self.editor("paper")
         self.assertEqual(ed.look().tokens.surface_top, "")
-        ed._gradients["surface_top"].setChecked(True)
+        ed.gradients["surface_top"].setChecked(True)
         self.assertTrue(ed.look().tokens.surface_top.startswith("#"))
-        ed._gradients["surface_top"].setChecked(False)
+        ed.gradients["surface_top"].setChecked(False)
         self.assertEqual(ed.look().tokens.surface_top, "")
-        self.assertEqual(ed._swatches["surface_top"].text(), "off")
+        self.assertEqual(ed.swatches["surface_top"].text(), "off")
 
     def test_picking_a_gradient_colour_ticks_its_fade(self):
         ed = self.editor("paper")
         with mock.patch.object(look_editor.QColorDialog, "getColor",
                                return_value=QColor("#eeeeee")):
             ed._pick("header_top")
-        self.assertTrue(ed._gradients["header_top"].isChecked())
+        self.assertTrue(ed.gradients["header_top"].isChecked())
         self.assertEqual(ed.look().tokens.header_top, "#eeeeee")
 
     def test_shape_choices_reach_the_look(self):
         ed = self.editor()
-        ed._radius.setValue(12)
-        ed._buttons.setCurrentIndex(ed._buttons.findData("pill"))
-        ed._tabs.setCurrentIndex(ed._tabs.findData("segment"))
-        ed._focus.setCurrentIndex(ed._focus.findData("underline"))
+        ed.radius.setValue(12)
+        ed.buttons.setCurrentIndex(ed.buttons.findData("pill"))
+        ed.tabs.setCurrentIndex(ed.tabs.findData("segment"))
+        ed.focus.setCurrentIndex(ed.focus.findData("underline"))
         look = ed.look()
         self.assertEqual((look.tokens.radius, look.buttons, look.tabs, look.focus),
                          (12, "pill", "segment", "underline"))
@@ -165,8 +166,8 @@ class LookEditorTest(_Clean):
         with mock.patch.object(look_editor.QColorDialog, "getColor",
                                return_value=QColor("#fafafa")):
             ed._pick("text")
-        self.assertIn("Hard to read", ed._warnings.text())
-        self.assertTrue(ed._save.isEnabled())
+        self.assertIn("Hard to read", ed.warnings.text())
+        self.assertTrue(ed.save.isEnabled())
 
 
 class LookEditorGermanTest(_Clean):
@@ -184,14 +185,14 @@ class LookEditorGermanTest(_Clean):
         tabs = preview.findChild(look_editor.QTabBar)
         self.assertEqual([tabs.tabText(i) for i in range(tabs.count())],
                          ["Planung", "Wiedergabe"])
-        self.assertEqual(preview._table.item(2, 0).text(), "Gruppe 1")
-        self.assertIn("VORRUNDE", preview._table.item(0, 0).text())
+        self.assertEqual(preview.table.item(2, 0).text(), "Gruppe 1")
+        self.assertIn("VORRUNDE", preview.table.item(0, 0).text())
 
     def test_the_editor_speaks_german(self):
         ed = self.keep(LookEditor(user_looks.copy_of(looks.LOOKS["console"], "x")))
         self.assertIn("Familie: Pult-Looks", " ".join(
             label.text() for label in ed.findChildren(look_editor.QLabel)))
-        self.assertEqual(ed._buttons.itemText(0), "Umrandet")
+        self.assertEqual(ed.buttons.itemText(0), "Umrandet")
 
 
 # ── ⚙ Settings › Look ───────────────────────────────────────────────────────
@@ -224,35 +225,35 @@ class SettingsOwnLooksTest(_Clean):
         self.addCleanup(patch.stop)
 
     def keys(self, dlg):
-        lst = dlg._theme_list
+        lst = dlg.theme_list
         return [lst.item(i).data(Qt.ItemDataRole.UserRole) for i in range(lst.count())]
 
     def test_own_looks_are_listed_last_under_their_own_head(self):
         mine = self.made()
         dlg = self.dlg()
-        lst = dlg._theme_list
+        lst = dlg.theme_list
         self.assertEqual(lst.item(lst.count() - 2).text(), "Own looks")
         self.assertEqual(self.keys(dlg)[-1], mine.key)
         self.assertEqual(lst.item(lst.count() - 1).text().strip(), mine.caption)
 
     def test_a_built_in_look_cannot_be_edited_deleted_or_exported(self):
         dlg = self.dlg({"theme": "midnight"})
-        for button in (dlg._look_edit, dlg._look_delete, dlg._look_export):
+        for button in (dlg.look_edit, dlg.look_delete, dlg.look_export):
             self.assertFalse(button.isEnabled())
-        self.assertTrue(dlg._look_new.isEnabled())
-        self.assertTrue(dlg._look_import.isEnabled())
+        self.assertTrue(dlg.look_new.isEnabled())
+        self.assertTrue(dlg.look_import.isEnabled())
 
     def test_picking_an_own_look_shows_its_live_preview(self):
         mine = self.made()
         dlg = self.dlg({"theme": mine.key})
-        self.assertFalse(dlg._look_preview.isHidden())
-        self.assertTrue(dlg._theme_preview.isHidden())
-        self.assertIn(mine.tokens.window, dlg._look_preview.styleSheet())
-        self.assertTrue(dlg._look_edit.isEnabled())
-        self.assertIn("of your own", dlg._theme_blurb.text())
+        self.assertFalse(dlg.look_preview.isHidden())
+        self.assertTrue(dlg.theme_preview.isHidden())
+        self.assertIn(mine.tokens.window, dlg.look_preview.styleSheet())
+        self.assertTrue(dlg.look_edit.isEnabled())
+        self.assertIn("of your own", dlg.theme_blurb.text())
         dlg._select_theme("midnight")
-        self.assertTrue(dlg._look_preview.isHidden())
-        self.assertFalse(dlg._theme_preview.isHidden())
+        self.assertTrue(dlg.look_preview.isHidden())
+        self.assertFalse(dlg.theme_preview.isHidden())
 
     def test_new_copies_the_selected_look_and_picks_the_copy(self):
         self.editor(name="Gala")
@@ -284,7 +285,7 @@ class SettingsOwnLooksTest(_Clean):
         dlg = self.dlg({"theme": "console"})
         dlg._new_look()
         self.assertEqual(user_looks.mine(), [])
-        self.assertEqual(dlg.selected_theme(), "console")
+        self.assertEqual(dlg._selected_theme(), "console")
 
     def test_edit_saves_under_the_same_key(self):
         mine = self.made()
@@ -292,7 +293,7 @@ class SettingsOwnLooksTest(_Clean):
         dlg = self.dlg({"theme": mine.key})
         dlg._edit_look()
         self.assertEqual(looks.get(mine.key).caption, "Renamed")
-        self.assertEqual(dlg.selected_theme(), mine.key)
+        self.assertEqual(dlg._selected_theme(), mine.key)
 
     def test_a_look_name_is_asked_about_as_text_not_markup(self):
         """An imported look names itself; "<img src=...>" in that name must not
@@ -323,30 +324,30 @@ class SettingsOwnLooksTest(_Clean):
                                return_value=QMessageBox.StandardButton.Yes.value):
             dlg._delete_look()
         self.assertIsNone(looks.get(mine.key))
-        self.assertEqual(dlg.selected_theme(), "light")
+        self.assertEqual(dlg._selected_theme(), "light")
         self.assertNotIn(mine.key, self.keys(dlg))
 
     def test_export_then_import_through_the_buttons(self):
         mine = self.made(name="Gala")
         dlg = self.dlg({"theme": mine.key})
-        path = str(Path(self._state) / "gala.json")
-        with mock.patch.object(settings_look.QFileDialog, "getSaveFileName",
-                               return_value=(path, "")):
+        path = str(Path(self.state) / "gala.json")
+        with mock.patch.object(ask, "save_file",
+                               return_value=path):
             dlg._export_look()
-        with mock.patch.object(settings_look.QFileDialog, "getOpenFileName",
-                               return_value=(path, "")):
+        with mock.patch.object(ask, "open_file",
+                               return_value=path):
             dlg._import_look()
-        copy = looks.get(dlg.selected_theme())
+        copy = looks.get(dlg._selected_theme())
         self.assertEqual(copy.caption, "Gala (2)")
         self.assertEqual(copy.tokens, mine.tokens)
 
     def test_a_broken_file_is_refused_with_a_message(self):
-        path = Path(self._state) / "broken.json"
+        path = Path(self.state) / "broken.json"
         path.write_text("{", encoding="utf-8")
         dlg = self.dlg()
-        with mock.patch.object(settings_look.QFileDialog, "getOpenFileName",
-                               return_value=(str(path), "")), \
-                mock.patch.object(settings_look.QMessageBox, "warning") as warned:
+        with mock.patch.object(ask, "open_file",
+                               return_value=str(path)), \
+                mock.patch.object(ask, "warn") as warned:
             dlg._import_look()
         warned.assert_called_once()
         self.assertEqual(user_looks.mine(), [])
@@ -360,13 +361,13 @@ class SettingsOwnLooksTest(_Clean):
         """L4: the failed write was ignored — the look showed as imported and
         was gone after the next start."""
         mine = self.made(name="Gala")
-        path = Path(self._state) / "gala.json"
+        path = Path(self.state) / "gala.json"
         user_looks.export(mine, path)
         dlg = self.dlg()
         self._unwritable()
-        with mock.patch.object(settings_look.QFileDialog, "getOpenFileName",
-                               return_value=(str(path), "")), \
-                mock.patch.object(settings_look.QMessageBox, "warning") as warned:
+        with mock.patch.object(ask, "open_file",
+                               return_value=str(path)), \
+                mock.patch.object(ask, "warn") as warned:
             dlg._import_look()
         self.assertEqual(warned.call_args.args[1], "Look not saved")
         self.assertEqual([lk.caption for lk in user_looks.mine()], ["Gala"])
@@ -377,7 +378,7 @@ class SettingsOwnLooksTest(_Clean):
         self._unwritable()
         with mock.patch.object(settings_look.QMessageBox, "exec",
                                return_value=QMessageBox.StandardButton.Yes.value), \
-                mock.patch.object(settings_look.QMessageBox, "warning") as warned:
+                mock.patch.object(ask, "warn") as warned:
             dlg._delete_look()
         self.assertEqual(warned.call_args.args[1], "Look not saved")
 
@@ -390,7 +391,7 @@ class SettingsOwnLooksTest(_Clean):
         self._unwritable()
         with mock.patch.object(settings_look.QMessageBox, "exec",
                                return_value=QMessageBox.StandardButton.Yes.value), \
-                mock.patch.object(settings_look.QMessageBox, "warning"):
+                mock.patch.object(ask, "warn"):
             dlg._delete_look()
         self.assertEqual([lk.key for lk in user_looks.mine()], [mine.key])
         self.assertFalse(dlg.running_look_touched())
@@ -401,7 +402,7 @@ class SettingsOwnLooksTest(_Clean):
         self.editor(name="Renamed")
         dlg = self.dlg({"theme": mine.key})
         self._unwritable()
-        with mock.patch.object(settings_look.QMessageBox, "warning") as warned:
+        with mock.patch.object(ask, "warn") as warned:
             dlg._edit_look()
         self.assertEqual(warned.call_args.args[1], "Look not saved")
         self.assertEqual([lk.caption for lk in user_looks.mine()], ["Gala"])

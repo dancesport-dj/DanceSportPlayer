@@ -28,25 +28,27 @@ from gui.library_browser import LibraryBrowser
 from shared.widgets import FlowLayout
 from tests.qt_test_support import reap_widget
 
-_app = QApplication.instance() or QApplication(sys.argv)
+app = QApplication.instance() or QApplication(sys.argv)
 
-_COMBOS = ("_dance_combo", "_class_combo", "_cat_combo")
+COMBOS = ("dance_combo", "class_combo", "cat_combo")
 # Always on the line (Marcel: "most often i filter by dance, class and category").
-_FIRST = ("_filter_edit",) + _COMBOS + ("_unplanned_chk", "_class_only_chk")
+FIRST = ("filter_edit",) + COMBOS + ("unplanned_chk", "class_only_chk")
 # The less-used ones, behind MORE_BTN when the line has no room for them.
-_MORE = ("_vocal_combo", "_plays_combo", "_added_combo")
-_ALL = _FIRST + _MORE
+MORE = ("vocal_combo", "plays_combo", "added_combo", "lang_combo", "kid_combo")
+# 🧹 Clear filters: last on a wide line; on a narrow one behind the more
+# button too, else the row wraps again (Marcel 2026-12-02).
+ALL = FIRST + MORE + ("clear_btn",)
 # With room: the combos first, then the checkboxes (the original layout).
-_WIDE = ("_filter_edit",) + _COMBOS + _MORE + ("_unplanned_chk", "_class_only_chk",
-                                              "_more_btn")
+WIDE = ("filter_edit",) + COMBOS + MORE + ("unplanned_chk", "class_only_chk",
+                                              "more_btn", "clear_btn")
 # Without: the checkboxes stay on the line; the button comes last, also
 # after the filters it opened (Marcel).
-_NARROW = _FIRST + _MORE + ("_more_btn",)
+NARROW = FIRST + MORE + ("clear_btn", "more_btn")
 
 
 def _all_width(b) -> int:
     """What every filter asks for side by side, font-dependent, so measured."""
-    return sum(getattr(b, n).sizeHint().width() for n in _ALL) + 8 * len(_ALL)
+    return sum(getattr(b, n).sizeHint().width() for n in ALL) + 8 * len(ALL)
 
 
 class MoreFiltersTest(unittest.TestCase):
@@ -60,77 +62,87 @@ class MoreFiltersTest(unittest.TestCase):
 
     def _at(self, width: int):
         self.b.resize(width, 600)
-        _app.processEvents()
+        app.processEvents()
 
     def _more(self):
-        return [getattr(self.b, name) for name in _MORE]
+        return [getattr(self.b, name) for name in MORE]
 
     def _order(self) -> tuple:
         """The filters' names in the order the flow lays them out."""
-        names = {id(getattr(self.b, n)): n for n in _ALL + ("_more_btn",)}
-        flow = self.b._filter_flow
+        names = {id(getattr(self.b, n)): n for n in ALL + ("more_btn",)}
+        flow = self.b.filter_flow
         return tuple(names[id(flow.itemAt(i).widget())] for i in range(flow.count()))
 
     # ===== Acceptance criteria =====
     def test_a_pane_with_room_shows_every_filter_and_no_more_button(self):
         self._at(_all_width(self.b) + 40)
         self.assertTrue(all(w.isVisible() for w in self._more()))
-        self.assertFalse(self.b._more_btn.isVisible())
+        self.assertFalse(self.b.more_btn.isVisible())
 
     def test_a_pane_without_room_hides_the_less_used_behind_the_button(self):
         self._at(_all_width(self.b) - 120)
-        self.assertTrue(self.b._more_btn.isVisible())
+        self.assertTrue(self.b.more_btn.isVisible())
         self.assertFalse(any(w.isVisible() for w in self._more()))
-        self.b._more_btn.click()
+        self.b.more_btn.click()
         self.assertTrue(all(w.isVisible() for w in self._more()))
-        self.b._more_btn.click()
+        self.b.more_btn.click()
         self.assertFalse(any(w.isVisible() for w in self._more()))
+
+    def test_without_room_clear_filters_waits_behind_the_button_too(self):
+        """Marcel: "clear filters should be on small screen also under filters
+        otherwise we have 2 rows again"."""
+        self._at(_all_width(self.b) - 120)
+        self.assertFalse(self.b.clear_btn.isVisible())
+        self.b.more_btn.click()
+        self.assertTrue(self.b.clear_btn.isVisible())
+        self._at(_all_width(self.b) + 40)
+        self.assertTrue(self.b.clear_btn.isVisible())
 
     def test_category_stays_on_the_line_and_vocal_moves_behind(self):
         self._at(_all_width(self.b) - 120)
-        self.assertTrue(self.b._cat_combo.isVisible())
-        self.assertFalse(self.b._vocal_combo.isVisible())
+        self.assertTrue(self.b.cat_combo.isVisible())
+        self.assertFalse(self.b.vocal_combo.isVisible())
 
     def test_widening_the_pane_again_brings_them_back(self):
         self._at(_all_width(self.b) - 120)
         self._at(_all_width(self.b) + 40)
         self.assertTrue(all(w.isVisible() for w in self._more()))
-        self.assertFalse(self.b._more_btn.isVisible())
+        self.assertFalse(self.b.more_btn.isVisible())
 
     def test_with_room_the_combos_come_first_then_the_checkboxes(self):
         """Marcel: the original layout, buttons first, then the checkboxes,
         with category before vocal."""
         self._at(_all_width(self.b) + 40)
-        self.assertEqual(self._order(), _WIDE)
+        self.assertEqual(self._order(), WIDE)
 
     def test_without_room_the_checkboxes_stay_before_the_button(self):
         self._at(_all_width(self.b) - 120)
-        self.assertEqual(self._order(), _NARROW)
-        self.b._more_btn.click()
-        _app.processEvents()
-        btn, last = self.b._more_btn, self.b._added_combo
+        self.assertEqual(self._order(), NARROW)
+        self.b.more_btn.click()
+        app.processEvents()
+        btn, last = self.b.more_btn, self.b.added_combo
         self.assertTrue(btn.y() > last.y()
                         or (btn.y() == last.y() and btn.x() > last.x()))
         self._at(_all_width(self.b) + 40)
-        self.assertEqual(self._order(), _WIDE)
+        self.assertEqual(self._order(), WIDE)
 
     # ===== Core behavior =====
     def test_the_more_button_counts_the_filters_it_hides(self):
         """A hidden filter that is set must not silently empty the list."""
-        self.assertNotIn("(", self.b._more_btn.text())
-        self.b._vocal_combo.setCurrentIndex(self.b._vocal_combo.findData("vocal"))
-        self.b._added_combo.setCurrentIndex(self.b._added_combo.findData("30"))
-        self.assertIn("(2)", self.b._more_btn.text())
-        self.b._vocal_combo.setCurrentIndex(0)
-        self.b._added_combo.setCurrentIndex(0)
-        self.assertNotIn("(", self.b._more_btn.text())
+        self.assertNotIn("(", self.b.more_btn.text())
+        self.b.vocal_combo.setCurrentIndex(self.b.vocal_combo.findData("vocal"))
+        self.b.added_combo.setCurrentIndex(self.b.added_combo.findData("30"))
+        self.assertIn("(2)", self.b.more_btn.text())
+        self.b.vocal_combo.setCurrentIndex(0)
+        self.b.added_combo.setCurrentIndex(0)
+        self.assertNotIn("(", self.b.more_btn.text())
 
     def test_a_jump_from_outside_opens_the_row_it_set(self):
         """The gap dashboard sets Plays: the filter it set must show."""
         self._at(_all_width(self.b) - 120)
         self.b.focus_filter(dance="SA", plays="never")
-        _app.processEvents()
-        self.assertTrue(self.b._plays_combo.isVisible())
+        app.processEvents()
+        self.assertTrue(self.b.plays_combo.isVisible())
 
 
 class FilterRowTest(unittest.TestCase):
@@ -145,11 +157,11 @@ class FilterRowTest(unittest.TestCase):
     def _at(self, width: int):
         """Resize the pane and let the layout settle."""
         self.b.resize(width, 600)
-        _app.processEvents()
+        app.processEvents()
 
     def _row(self):
         """The controls on screen: which ones depends on the width."""
-        names = _ALL + ("_more_btn",)
+        names = ALL + ("more_btn",)
         return [w for w in (getattr(self.b, n) for n in names) if w.isVisible()]
 
     def _lines(self) -> int:
@@ -178,7 +190,7 @@ class FilterRowTest(unittest.TestCase):
         for width in (520, 700, 900, 1200, 1800):
             with self.subTest(pane=width):
                 self._at(width)
-                self.assertGreaterEqual(self.b._filter_edit.width(), floor)
+                self.assertGreaterEqual(self.b.filter_edit.width(), floor)
 
     def test_a_narrow_pane_breaks_the_row_up(self):
         """Half the width it would like: it wraps, it does not push back."""
@@ -196,7 +208,7 @@ class FilterRowTest(unittest.TestCase):
         its second line underneath the table instead of above it."""
         self._at(self._one_line_width() // 2)
         bottom = max(w.y() + w.height() for w in self._row())
-        self.assertGreaterEqual(self.b._table.parentWidget().y(), bottom)
+        self.assertGreaterEqual(self.b.table.parentWidget().y(), bottom)
 
     def test_nothing_is_pushed_past_the_pane_edge(self):
         for width in (520, 700, 900, 1200, 1800):
@@ -208,14 +220,14 @@ class FilterRowTest(unittest.TestCase):
     def test_no_filter_is_wider_than_the_others(self):
         """One long entry ('🎉 Party / background music …') used to set the
         width of its whole combo, and of the pane with it."""
-        widths = {getattr(self.b, name).width() for name in _COMBOS}
+        widths = {getattr(self.b, name).width() for name in COMBOS}
         self.assertEqual(len(widths), 1)
 
     def test_the_search_box_takes_whatever_the_filters_leave(self):
         """Capping the combos must not leave a gap where the box used to be."""
         wide = self._one_line_width() + 200
         self._at(wide)
-        edit = self.b._filter_edit
+        edit = self.b.filter_edit
         last = max(self._row(), key=lambda w: w.x() + w.width())
         self.assertGreater(edit.width(), edit.sizeHint().width())
         self.assertLessEqual(last.x() + last.width(), wide)
@@ -232,7 +244,7 @@ class FlowStretchTest(unittest.TestCase):
     def _lay(self, width: int):
         self.host.resize(width, 80)
         self.host.show()
-        _app.processEvents()
+        app.processEvents()
 
     def test_an_expanding_control_fills_the_rest_of_its_line(self):
         btn = QToolButton()

@@ -107,6 +107,8 @@ file that has it.
   it, or right-click any cell ▸ **📋 Copy**.
 - Right-click a row ▸ **🏷 Fill Custom from this tag** maps the Custom field
   to that frame, see below.
+  The form shows the value at once; the mapping takes effect on **Save**,
+  and **Cancel** forgets it.
 
 Everything is written into the file on **Save**. The file keeps its tag
 version, so an ID3v2.3 tag stays v2.3.

@@ -19,7 +19,7 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-import dancesport_gui
+from gui import app_start
 
 FAULT = ("Windows fatal exception: access violation\n\n"
          "Current thread 0x00004a1c (most recent call first):\n"
@@ -39,7 +39,7 @@ class PreviousCrashBoxTest(unittest.TestCase):
     def shown(self, prev_crash):
         boxes = []
         with mock.patch.object(QMessageBox, "exec", lambda box: boxes.append(box)):
-            dancesport_gui._show_previous_crash(None, prev_crash, "")
+            app_start.show_previous_crash(None, prev_crash, "")
         self.addCleanup(boxes[0].deleteLater)
         return boxes[0]
 

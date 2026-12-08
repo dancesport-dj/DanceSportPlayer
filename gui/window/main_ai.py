@@ -7,14 +7,15 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QDialog, QMessageBox
+from PySide6.QtWidgets import QDialog
 
 from gui.dialogs import AiPlaylistDialog, AiSuggestDialog, AiTranscriptDialog
 from gui.workers import AiPlaylistWorker
 from planner import i18n
 from planner.event import event_plan
-from planner.generate import llm
+from planner.generate import llm, llm_catalog, llm_reply
 from planner.generate.suggester import PlaylistSuggester
+from shared import ask
 from shared.stores import save_settings
 
 if TYPE_CHECKING:
@@ -36,16 +37,19 @@ class AiPlaylistMixin(MainWindowHost):
         off those rows — it can never name a track that isn't in the library. Competition mode reuses the left panel's style / class / dances
         / rounds; flat mode just asks for N tracks in playing order; wish mode hands
         it the titles the user named and lets it find them."""
-        if not self._library.lib or not self._library.lib.entries:
-            QMessageBox.information(
+        if not self.library.lib or not self.library.lib.entries:
+            ask.inform(
                 self, "AI playlist",
                 "The library is still loading — try again in a moment.")
             return
 
         dlg = AiPlaylistDialog(
             self._settings, self,
-            event_plan_kept=getattr(self, "_event_result", None) is not None)
+            event_plan_kept=getattr(self, "event_result", None) is not None)
         code = dlg.exec()
+        # A child of the window: without this every opening stays alive.
+        # values() below still reads it before control returns to the loop.
+        dlg.deleteLater()
         if code not in (QDialog.DialogCode.Accepted, AiPlaylistDialog.REOPEN_PLAN):
             return
         opts = dlg.values()
@@ -59,17 +63,17 @@ class AiPlaylistMixin(MainWindowHost):
             self._plan_event(opts)
             return
         if opts["mode"] == "competition":
-            style, age, cls, dances, rounds, use_timbre = self._cfg.get_config()
+            style, age, cls, dances, rounds, use_timbre = self.cfg.get_config()
             if not dances:
-                QMessageBox.warning(self, "No Dances",
-                                    "Please select at least one dance.")
+                ask.warn(self, "No Dances",
+                         "Please select at least one dance.")
                 return
             if not rounds:
-                QMessageBox.warning(self, "No Rounds",
-                                    "Enter a valid round pattern (e.g. 6-3-2-1).")
+                ask.warn(self, "No Rounds",
+                         "Enter a valid round pattern (e.g. 6-3-2-1).")
                 return
-            candidates = llm.competition_candidates(
-                self._library.lib.entries, style, cls, dances)
+            candidates = llm_catalog.competition_candidates(
+                self.library.lib.entries, style, cls, dances)
             task = llm.competition_task(style, age, cls, dances, rounds,
                                         opts["brief"],
                                         opts["mode_prompts"]["competition"])
@@ -77,20 +81,20 @@ class AiPlaylistMixin(MainWindowHost):
                        dances=dances, rounds=rounds, use_timbre=use_timbre)
         elif opts["mode"] == "wishes":
             if not opts["wishes"]:
-                QMessageBox.information(
+                ask.inform(
                     self, "AI playlist",
                     "The wish list is empty — write the titles you want, one\n"
                     "per line or a column per dance.")
                 return
             cls = None
-            candidates = llm.flat_candidates(self._library.lib.entries)
+            candidates = llm_catalog.flat_candidates(self.library.lib.entries)
             task = llm.wish_task(opts["wishes"], opts["brief"],
                                  opts["mode_prompts"]["wishes"])
             # A wish list is a flat list that the user, not the model, ordered.
             ctx = dict(mode="flat", label="\U0001f4dd Wish list")
         else:
             cls = None
-            candidates = llm.flat_candidates(self._library.lib.entries)
+            candidates = llm_catalog.flat_candidates(self.library.lib.entries)
             task = llm.flat_task(opts["count"], opts["brief"], opts["flat_kind"],
                                 opts["flat_prompt"])
             ctx = dict(mode="flat", count=opts["count"])
@@ -98,13 +102,13 @@ class AiPlaylistMixin(MainWindowHost):
         # What the open decks already hold. The model does not have to avoid it,
         # but it is told, so it can keep a second list off the same twenty songs.
         try:
-            used_paths, _fps = self._deck_dedup_index()
+            used_paths, _fps = self.deck_dedup_index()
         except Exception as exc:
             log.debug("🤖 Could not read the planned decks: %s", exc)
             used_paths = set()
 
         if not candidates:
-            QMessageBox.information(
+            ask.inform(
                 self, "AI playlist",
                 "No candidate tracks for those settings — check the dances, the\n"
                 "start class and that the library actually holds those tempos.")
@@ -119,38 +123,38 @@ class AiPlaylistMixin(MainWindowHost):
         # focus and a run takes minutes, so a click on another deck while the
         # model thinks must not send the answer into that deck's playlist.
         ctx["table"] = self._deckset.table
-        self._ai_ctx = ctx
+        self.ai_ctx = ctx
         # The exchange goes into a window of its own instead of behind a
         # spinner: two prompts, two replies and the query pass between them,
         # written down as they happen. It is not modal, so the button has to
         # be the thing that stops a second run starting on top of this one.
-        previous = getattr(self, "_ai_log", None)
+        previous = getattr(self, "ai_log", None)
         if previous:                      # the last run's transcript, read or not
             previous.deleteLater()
         # Deliberately parentless: an owned window gets no taskbar button on
         # Windows, so minimising it during a long run loses it for good. This
         # reference is what keeps it alive, and closeEvent takes it down.
-        self._ai_log = AiTranscriptDialog()
-        self._ai_log.add_step(
+        self.ai_log = AiTranscriptDialog()
+        self.ai_log.add_step(
             "note", "Pool",
             i18n.t("%d tracks are on the table, %d of them already in an open deck.")
             % (len(candidates), len(used_paths)) if used_paths
             else i18n.t("%d tracks are on the table.") % len(candidates))
-        self._ai_log.show()
-        self._cfg.ai_log_btn.setVisible(True)
-        self._cfg.ai_playlist_btn.setEnabled(False)
-        self._ai_worker = AiPlaylistWorker(
+        self.ai_log.show()
+        self.cfg.ai_log_btn.setVisible(True)
+        self.cfg.ai_playlist_btn.setEnabled(False)
+        self.ai_worker = AiPlaylistWorker(
             opts["rules"], task, candidates, opts["model"],
             opts["config_dir"], self,
-            dance_class=cls, used_paths=used_paths, lib=self._library.lib)
-        w = self._ai_worker
-        w.step.connect(self._ai_log.add_step)
+            dance_class=cls, used_paths=used_paths, lib=self.library.lib)
+        w = self.ai_worker
+        w.step.connect(self.ai_log.add_step)
         w.done.connect(self._on_ai_playlist_done)
         w.error.connect(self._on_ai_playlist_error)
         w.cancelled.connect(self._on_ai_playlist_cancelled)
-        self._ai_log.stopRequested.connect(w.cancel)
+        self.ai_log.stopRequested.connect(w.cancel)
         w.finished.connect(
-            lambda: self._cfg.ai_playlist_btn.setEnabled(True))
+            lambda: self.cfg.ai_playlist_btn.setEnabled(True))
         self.statusBar().showMessage("Asking the model for a playlist…")
         w.start()
 
@@ -188,7 +192,7 @@ class AiPlaylistMixin(MainWindowHost):
     def _show_ai_log(self):
         """💬 — put the kept conversation back on screen. Closing its window
         only hides it; nothing but the next run throws it away."""
-        log_dlg = getattr(self, "_ai_log", None)
+        log_dlg = getattr(self, "ai_log", None)
         if not log_dlg:
             return
         log_dlg.show()
@@ -198,15 +202,15 @@ class AiPlaylistMixin(MainWindowHost):
         log_dlg.activateWindow()
 
     def _on_ai_playlist_error(self, msg: str):
-        log_dlg = getattr(self, "_ai_log", None)
+        log_dlg = getattr(self, "ai_log", None)
         if log_dlg:
             log_dlg.add_step("note", "It failed", msg)
             log_dlg.finish("Failed — nothing was changed.")
-        QMessageBox.critical(self, "AI playlist failed", msg)
+        ask.error(self, "AI playlist failed", msg)
         self.statusBar().showMessage("AI playlist failed.")
 
     def _on_ai_playlist_cancelled(self):
-        log_dlg = getattr(self, "_ai_log", None)
+        log_dlg = getattr(self, "ai_log", None)
         if log_dlg:
             log_dlg.finish("Stopped — nothing was changed.")
         self.statusBar().showMessage("AI playlist stopped.")
@@ -224,18 +228,17 @@ class AiPlaylistMixin(MainWindowHost):
             self._reveal_deck(table)
 
     def _on_ai_playlist_done(self, picks, notes: str, backend: str):
-        ctx = getattr(self, "_ai_ctx", None) or {}
+        ctx = getattr(self, "ai_ctx", None) or {}
         candidates = ctx.get("candidates") or []
-        self._suggester = PlaylistSuggester(self._library.lib)
 
         if ctx.get("mode") == "competition":
             dances, rounds = ctx["dances"], ctx["rounds"]
-            grid = llm.assemble_grid(picks, candidates,
+            grid = llm_reply.assemble_grid(picks, candidates,
                                              dances, rounds)
             filled = sum(1 for heats in grid.values() for h in heats
                          for e in h if e is not None)
             if not filled:
-                QMessageBox.information(
+                ask.inform(
                     self, "AI playlist",
                     "The model answered, but none of its picks matched the\n"
                     "catalog. Try again — or lower the round count.")
@@ -243,26 +246,27 @@ class AiPlaylistMixin(MainWindowHost):
                 self.statusBar().showMessage("AI playlist: nothing usable.")
                 return
             self._back_to_ai_deck(ctx)
+            self.suggester = PlaylistSuggester(self.library.lib)
             self._stash_active_replay()
-            self._replay_label = None
-            self._replay_active = False
+            self.replay_label = None
+            self.replay_active = False
             self._clear_replay_sources()
             self._style = ctx["style"]
-            self._age = ctx["age"]
-            self._dance_class = ctx["dance_class"]
-            self._dances = dances
-            self._playlist = grid
-            self._mode = "Favorites"
-            self._ui_mode = "Favorites"
-            self._theme_entries = []
+            self.age = ctx["age"]
+            self.dance_class = ctx["dance_class"]
+            self.dances = dances
+            self.playlist = grid
+            self.mode = "Favorites"
+            self.ui_mode = "Favorites"
+            self.theme_entries = []
             self._deckset.table.load(
                 grid, dances, rounds, ctx["dance_class"],
                 play_cb=self._play_or_stop,
-                suggester=self._suggester,
+                suggester=self.suggester,
                 use_timbre=ctx["use_timbre"],
                 style=ctx["style"],
             )
-            self._set_deck_name(
+            self.set_deck_name(
                 self._deckset.table,
                 self._favorites_deck_name(ctx["age"], ctx["dance_class"],
                                           ctx["style"]))
@@ -275,12 +279,12 @@ class AiPlaylistMixin(MainWindowHost):
                 if not (1 <= n <= len(candidates)):
                     continue
                 e = candidates[n - 1]
-                if seen & llm.song_marks(e):
+                if seen & llm_reply.song_marks(e):
                     continue
-                seen |= llm.song_marks(e)
+                seen |= llm_reply.song_marks(e)
                 entries.append(e)
             if not entries:
-                QMessageBox.information(
+                ask.inform(
                     self, "AI playlist",
                     "The model answered, but none of its picks matched the "
                     "catalog.")
@@ -288,25 +292,11 @@ class AiPlaylistMixin(MainWindowHost):
                 self.statusBar().showMessage("AI playlist: nothing usable.")
                 return
             self._back_to_ai_deck(ctx)
-            label = ctx.get("label") or "🤖 AI playlist"
-            self._mode = "Theme"
-            self._ui_mode = "Theme"
-            self._playlist = None
-            self._theme_entries = entries
-            self._theme_label = label
-            self._set_deck_name(self._deckset.table, label)
-            self._deckset.table.load_theme(entries, label,
-                                   play_cb=self._play_or_stop,
-                                   suggester=self._suggester)
-            # A flat list is a running order, not a draw — so hand the deck over
-            # in ✋ free order: every row can be dragged anywhere, and a title
-            # dropped in is ADDED where it lands instead of replacing what was
-            # there. A theme grid would only allow a move within the same dance.
-            self._deckset.table.become_player_list()
-            self._refresh_mode_btn(self._deckset.table)
+            self.suggester = PlaylistSuggester(self.library.lib)
+            self._load_flat_list(entries, ctx.get("label") or "🤖 AI playlist")
             head = i18n.t("🤖 %d tracks by %s") % (len(entries), backend)
 
-        self._cfg.save_btn.setEnabled(True)
+        self.cfg.save_btn.setEnabled(True)
         # The transcript window is not modal and the deck view may be hiding
         # the very deck this just filled — bring the playlist forward, and the
         # main window with it, so a finished run is visibly finished.
@@ -316,29 +306,49 @@ class AiPlaylistMixin(MainWindowHost):
         self._show_hints([head] + ([notes] if notes else []))
         # The reasoning is the part that gets lost otherwise: everywhere else a
         # pick is just a number in a grid.
-        why = llm.pick_reasons(picks, candidates, notes)
-        if why and getattr(self, "_ai_log", None):
-            self._ai_log.add_step("received", "Why these tracks", why)
+        why = llm_reply.pick_reasons(picks, candidates, notes)
+        if why and getattr(self, "ai_log", None):
+            self.ai_log.add_step("received", "Why these tracks", why)
         self._finish_ai_log(head)
         self.statusBar().showMessage(head)
+
+    def _load_flat_list(self, entries: list, label: str):
+        """Load `entries` onto the active deck as one flat running order."""
+        self.mode = "Theme"
+        self.ui_mode = "Theme"
+        self.playlist = None
+        self.theme_entries = entries
+        self.theme_label = label
+        self.set_deck_name(self._deckset.table, label)
+        self._deckset.table.load_theme(entries, label,
+                               play_cb=self._play_or_stop,
+                               suggester=self.suggester)
+        # A flat list is a running order, not a draw — so hand the deck over
+        # in ✋ free order: every row can be dragged anywhere, and a title
+        # dropped in is ADDED where it lands instead of replacing what was
+        # there. A theme grid would only allow a move within the same dance.
+        self._deckset.table.become_player_list()
+        self._refresh_mode_btn(self._deckset.table)
 
     def _finish_ai_log(self, message: str):
         """Stop the transcript window's bar and say how the run ended. It stays
         open — reading back what was asked is the point of it."""
-        log_dlg = getattr(self, "_ai_log", None)
+        log_dlg = getattr(self, "ai_log", None)
         if log_dlg:
             log_dlg.finish(message)
 
     def _open_ai_dialog(self):
-        if not self._library.lib:
+        if not self.library.lib:
             return
         # Seed with the first selected dance (Favorites) or the chosen theme
-        dance = self._dances[0] if self._dances else None
+        dance = self.dances[0] if self.dances else None
         theme = None
-        if self._cfg.get_mode() == "Theme":
-            _, theme, _ = self._cfg.get_theme_config()
+        if self.cfg.get_mode() == "Theme":
+            _, theme, _ = self.cfg.get_theme_config()
             dance = None
-        AiSuggestDialog(
-            self._library.lib, self, play_cb=self._play_or_stop,
+        dlg = AiSuggestDialog(
+            self.library.lib, self, play_cb=self._play_or_stop,
             dance=dance, theme=theme,
-        ).exec()
+        )
+        dlg.exec()
+        dlg.deleteLater()     # a child of the window, holding the library

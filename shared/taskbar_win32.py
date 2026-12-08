@@ -17,40 +17,40 @@ from ctypes import wintypes
 if sys.platform != "win32":   # pragma: no cover - guarded by the caller
     raise ImportError("shared.taskbar_win32 is Windows-only")
 
-_ole32 = ctypes.windll.ole32
-_user32 = ctypes.windll.user32
-_gdi32 = ctypes.windll.gdi32
+ole32 = ctypes.windll.ole32
+user32 = ctypes.windll.user32
+gdi32 = ctypes.windll.gdi32
 
 # ITaskbarList3 vtable slots, counted from IUnknown down through the three
 # interface generations — the ONLY way to reach these methods without a type
 # library. The order is fixed by shobjidl_core.h and can never be reshuffled.
 # Only the thumb bar is used: the icon overlay and the progress fill were
 # deliberately dropped, so nothing here runs on the playback tick.
-_RELEASE = 2
-_HR_INIT = 3
-_THUMB_BAR_ADD = 15
-_THUMB_BAR_UPDATE = 16
-_SET_THUMBNAIL_TOOLTIP = 19
+RELEASE = 2
+HR_INIT = 3
+THUMB_BAR_ADD = 15
+THUMB_BAR_UPDATE = 16
+SET_THUMBNAIL_TOOLTIP = 19
 
 # THUMBBUTTONMASK / THUMBBUTTONFLAGS — we always send an icon and a tooltip.
-_THB_ICON = 0x2
-_THB_TOOLTIP = 0x4
-_THB_FLAGS = 0x8
-_THBF_ENABLED = 0x0
-_THBF_DISABLED = 0x1
+THB_ICON = 0x2
+THB_TOOLTIP = 0x4
+THB_FLAGS = 0x8
+THBF_ENABLED = 0x0
+THBF_DISABLED = 0x1
 
-_CLSCTX_INPROC_SERVER = 1
-_DIB_RGB_COLORS = 0
-_SM_CXSMICON = 49
+CLSCTX_INPROC_SERVER = 1
+DIB_RGB_COLORS = 0
+SM_CXSMICON = 49
 
 class GUID(ctypes.Structure):
     _fields_ = [("Data1", wintypes.DWORD), ("Data2", wintypes.WORD),
                 ("Data3", wintypes.WORD), ("Data4", ctypes.c_ubyte * 8)]
 
 
-_CLSID_TASKBAR_LIST = GUID(0x56FDF344, 0xFD6D, 0x11D0,
+CLSID_TASKBAR_LIST = GUID(0x56FDF344, 0xFD6D, 0x11D0,
                             (0x95, 0x8A, 0x00, 0x60, 0x97, 0xC9, 0xA0, 0x90))
-_IID_TASKBAR_LIST3 = GUID(0xEA1AFB91, 0x9E28, 0x4B86,
+IID_TASKBAR_LIST3 = GUID(0xEA1AFB91, 0x9E28, 0x4B86,
                            (0x90, 0xE9, 0x9E, 0x9F, 0x8A, 0x5E, 0xEF, 0xAF))
 
 
@@ -99,13 +99,13 @@ def method(ptr: int, slot: int, *argtypes):
 
 def small_icon_px() -> int:
     """The size the shell wants for both the thumb buttons and the overlay."""
-    return _user32.GetSystemMetrics(_SM_CXSMICON) or 16
+    return user32.GetSystemMetrics(SM_CXSMICON) or 16
 
 
 def button_created_message() -> int:
     """The message the shell posts once a window HAS a taskbar button — before
     it arrives, ThumbBarAddButtons has nothing to add the buttons to."""
-    return _user32.RegisterWindowMessageW("TaskbarButtonCreated")
+    return user32.RegisterWindowMessageW("TaskbarButtonCreated")
 
 
 def msg_fields(message) -> tuple[int, int, int] | None:
@@ -127,14 +127,14 @@ def create() -> int | None:
     drag-and-drop, and initialising it a second time would only have to be
     balanced by an uninitialise we have no good place to make."""
     ptr = ctypes.c_void_p()
-    hr = _ole32.CoCreateInstance(ctypes.byref(_CLSID_TASKBAR_LIST), None,
-                                 _CLSCTX_INPROC_SERVER,
-                                 ctypes.byref(_IID_TASKBAR_LIST3),
+    hr = ole32.CoCreateInstance(ctypes.byref(CLSID_TASKBAR_LIST), None,
+                                 CLSCTX_INPROC_SERVER,
+                                 ctypes.byref(IID_TASKBAR_LIST3),
                                  ctypes.byref(ptr))
     if hr < 0 or not ptr.value:
         return None
     try:
-        method(ptr.value, _HR_INIT)(ptr.value)
+        method(ptr.value, HR_INIT)(ptr.value)
     except OSError:   # pragma: no cover - shell refused
         release(ptr.value)
         return None
@@ -144,7 +144,7 @@ def create() -> int | None:
 def release(tb: int) -> None:
     proto = ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)
     vtbl = ctypes.cast(tb, ctypes.POINTER(ctypes.c_void_p))[0]
-    proto(ctypes.cast(vtbl, ctypes.POINTER(ctypes.c_void_p))[_RELEASE])(tb)
+    proto(ctypes.cast(vtbl, ctypes.POINTER(ctypes.c_void_p))[RELEASE])(tb)
 
 
 def hicon_from_argb(pixels: bytes, w: int, h: int) -> int | None:
@@ -161,12 +161,12 @@ def hicon_from_argb(pixels: bytes, w: int, h: int) -> int | None:
     info.bmiHeader.biBitCount = 32
     info.bmiHeader.biCompression = 0  # BI_RGB
     bits = ctypes.c_void_p()
-    _gdi32.CreateDIBSection.restype = ctypes.c_void_p
-    _user32.GetDC.restype = ctypes.c_void_p
-    dc = _user32.GetDC(None)
-    colour = _gdi32.CreateDIBSection(ctypes.c_void_p(dc), ctypes.byref(info),
-                                     _DIB_RGB_COLORS, ctypes.byref(bits), None, 0)
-    _user32.ReleaseDC(None, ctypes.c_void_p(dc))
+    gdi32.CreateDIBSection.restype = ctypes.c_void_p
+    user32.GetDC.restype = ctypes.c_void_p
+    dc = user32.GetDC(None)
+    colour = gdi32.CreateDIBSection(ctypes.c_void_p(dc), ctypes.byref(info),
+                                     DIB_RGB_COLORS, ctypes.byref(bits), None, 0)
+    user32.ReleaseDC(None, ctypes.c_void_p(dc))
     if not colour or not bits.value:
         return None
     ctypes.memmove(bits.value, pixels, min(len(pixels), w * h * 4))
@@ -176,30 +176,30 @@ def hicon_from_argb(pixels: bytes, w: int, h: int) -> int | None:
     # glyph: buttons that are really there, showing nothing at all.
     stride = ((w + 15) // 16) * 2      # 1 bpp scanlines are WORD-aligned
     blank = bytes(stride * h)
-    _gdi32.CreateBitmap.restype = ctypes.c_void_p
-    mask = _gdi32.CreateBitmap(w, h, 1, 1, blank)
+    gdi32.CreateBitmap.restype = ctypes.c_void_p
+    mask = gdi32.CreateBitmap(w, h, 1, 1, blank)
     ii = _ICONINFO(fIcon=True, xHotspot=0, yHotspot=0,
                    hbmMask=mask, hbmColor=colour)
-    _user32.CreateIconIndirect.restype = ctypes.c_void_p
-    icon = _user32.CreateIconIndirect(ctypes.byref(ii))
+    user32.CreateIconIndirect.restype = ctypes.c_void_p
+    icon = user32.CreateIconIndirect(ctypes.byref(ii))
     # CreateIconIndirect copies both bitmaps, so ours go back straight away.
-    _gdi32.DeleteObject(ctypes.c_void_p(colour))
-    _gdi32.DeleteObject(ctypes.c_void_p(mask))
+    gdi32.DeleteObject(ctypes.c_void_p(colour))
+    gdi32.DeleteObject(ctypes.c_void_p(mask))
     return icon or None
 
 
 def destroy_icon(icon: int) -> None:
-    _user32.DestroyIcon(ctypes.c_void_p(icon))
+    user32.DestroyIcon(ctypes.c_void_p(icon))
 
 
 def _thumb_array(buttons):
     arr = (_THUMBBUTTON * len(buttons))()
     for i, (ident, icon, tip, enabled) in enumerate(buttons):
-        arr[i].dwMask = _THB_ICON | _THB_TOOLTIP | _THB_FLAGS
+        arr[i].dwMask = THB_ICON | THB_TOOLTIP | THB_FLAGS
         arr[i].iId = ident
         arr[i].hIcon = icon
         arr[i].szTip = tip[:259]
-        arr[i].dwFlags = _THBF_ENABLED if enabled else _THBF_DISABLED
+        arr[i].dwFlags = THBF_ENABLED if enabled else THBF_DISABLED
     return arr
 
 
@@ -217,11 +217,11 @@ def _thumb_call(tb: int, slot: int, hwnd: int, buttons) -> int:
 def add_buttons(tb: int, hwnd: int, buttons) -> int:
     """Install the toolbar. Only ever succeeds ONCE per window — every later
     change has to go through update_buttons."""
-    return _thumb_call(tb, _THUMB_BAR_ADD, hwnd, buttons)
+    return _thumb_call(tb, THUMB_BAR_ADD, hwnd, buttons)
 
 
 def update_buttons(tb: int, hwnd: int, buttons) -> int:
-    return _thumb_call(tb, _THUMB_BAR_UPDATE, hwnd, buttons)
+    return _thumb_call(tb, THUMB_BAR_UPDATE, hwnd, buttons)
 
 
 def set_thumbnail_tooltip(tb: int, hwnd: int, text: str) -> int:
@@ -232,7 +232,7 @@ def set_thumbnail_tooltip(tb: int, hwnd: int, text: str) -> int:
     refused, unless the number is looked at."""
     vtbl = ctypes.cast(tb, ctypes.POINTER(ctypes.c_void_p))[0]
     fn = ctypes.cast(vtbl,
-                     ctypes.POINTER(ctypes.c_void_p))[_SET_THUMBNAIL_TOOLTIP]
+                     ctypes.POINTER(ctypes.c_void_p))[SET_THUMBNAIL_TOOLTIP]
     proto = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p,
                                ctypes.c_void_p, wintypes.LPCWSTR)
     return proto(fn)(tb, ctypes.c_void_p(hwnd), text or None)
@@ -241,20 +241,20 @@ def set_thumbnail_tooltip(tb: int, hwnd: int, text: str) -> int:
 # ── 📌 Relaunch properties: what a taskbar pin of the window starts ───────────
 # PKEY_AppUserModel_* (propkey.h), all under one format id. The relaunch keys
 # count only on a window that carries the ID key as well.
-_FMTID_APP_USER_MODEL = GUID(0x9F4C2855, 0x9F79, 0x4B39,
+FMTID_APP_USER_MODEL = GUID(0x9F4C2855, 0x9F79, 0x4B39,
                               (0xA8, 0xD0, 0xE1, 0xD4, 0x2D, 0xE1, 0xD5, 0xF3))
 PID_RELAUNCH_COMMAND = 2
 PID_RELAUNCH_ICON = 3
 PID_RELAUNCH_NAME = 4
 PID_ID = 5
 
-_IID_PROPERTY_STORE = GUID(0x886D8EEB, 0x8CF2, 0x4446,
+IID_PROPERTY_STORE = GUID(0x886D8EEB, 0x8CF2, 0x4446,
                             (0x8D, 0x02, 0xCD, 0xBA, 0x1D, 0xBD, 0xCF, 0x99))
 # IPropertyStore vtable slots, after IUnknown's three.
-_PS_GET_VALUE = 5
-_PS_SET_VALUE = 6
-_PS_COMMIT = 7
-_VT_LPWSTR = 31
+PS_GET_VALUE = 5
+PS_SET_VALUE = 6
+PS_COMMIT = 7
+VT_LPWSTR = 31
 
 
 class _PROPERTYKEY(ctypes.Structure):
@@ -271,7 +271,7 @@ class _PROPVARIANT(ctypes.Structure):
 def _window_store(hwnd: int) -> int | None:
     ptr = ctypes.c_void_p()
     hr = ctypes.windll.shell32.SHGetPropertyStoreForWindow(
-        ctypes.c_void_p(hwnd), ctypes.byref(_IID_PROPERTY_STORE), ctypes.byref(ptr))
+        ctypes.c_void_p(hwnd), ctypes.byref(IID_PROPERTY_STORE), ctypes.byref(ptr))
     return ptr.value if hr >= 0 and ptr.value else None
 
 
@@ -286,15 +286,15 @@ def set_relaunch_properties(hwnd: int, app_id: str, command: str, icon: str,
     store = _window_store(hwnd)
     if store is None:
         return False
-    set_value = method(store, _PS_SET_VALUE, ctypes.POINTER(_PROPERTYKEY),
+    set_value = method(store, PS_SET_VALUE, ctypes.POINTER(_PROPERTYKEY),
                         ctypes.POINTER(_PROPVARIANT))
     try:
         for pid, text in ((PID_RELAUNCH_COMMAND, command), (PID_RELAUNCH_ICON, icon),
                           (PID_RELAUNCH_NAME, name), (PID_ID, app_id)):
             buf = ctypes.create_unicode_buffer(text)   # SetValue copies it
-            value = _PROPVARIANT(vt=_VT_LPWSTR, pwszVal=ctypes.addressof(buf))
-            set_value(store, _PROPERTYKEY(_FMTID_APP_USER_MODEL, pid), value)
-        method(store, _PS_COMMIT)(store)
+            value = _PROPVARIANT(vt=VT_LPWSTR, pwszVal=ctypes.addressof(buf))
+            set_value(store, _PROPERTYKEY(FMTID_APP_USER_MODEL, pid), value)
+        method(store, PS_COMMIT)(store)
     except OSError:   # a failed HRESULT
         return False
     finally:
@@ -309,16 +309,16 @@ def window_property(hwnd: int, pid: int) -> str | None:
         return None
     value = _PROPVARIANT()
     try:
-        method(store, _PS_GET_VALUE, ctypes.POINTER(_PROPERTYKEY),
+        method(store, PS_GET_VALUE, ctypes.POINTER(_PROPERTYKEY),
                 ctypes.POINTER(_PROPVARIANT))(
-            store, _PROPERTYKEY(_FMTID_APP_USER_MODEL, pid), value)
-        if value.vt != _VT_LPWSTR:
+            store, _PROPERTYKEY(FMTID_APP_USER_MODEL, pid), value)
+        if value.vt != VT_LPWSTR:
             return None
         return ctypes.wstring_at(value.pwszVal)
     except OSError:
         return None
     finally:
-        _ole32.PropVariantClear(ctypes.byref(value))
+        ole32.PropVariantClear(ctypes.byref(value))
         release(store)
 
 

@@ -40,9 +40,9 @@ class FollowTest(unittest.TestCase):
 
     def setUp(self):
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()   # closeEvent blocks a plain close()
+        self.win.loading_dlg.accept()   # closeEvent blocks a plain close()
         self.addCleanup(reap_widget, self.win)
-        self.panel = self.win._play_panel
+        self.panel = self.win.play_panel
         self.b = self.win._deckset.tableB
         self.win._on_table_focused(self.b)   # first use: the 🏆 set
         self.assertEqual(self.win._list_vals(self.b)["secs"],
@@ -71,7 +71,7 @@ class FollowTest(unittest.TestCase):
                 pass
 
         with mock.patch("gui.window.main_global.SettingsDialog", Dlg), \
-                mock.patch("gui.window.main_global.save_settings"):
+                mock.patch("gui.window.main_global.save_settings_now"):
             self.win._open_settings()
 
     def test_a_deck_on_the_set_takes_its_new_length(self):
@@ -91,7 +91,7 @@ class FollowTest(unittest.TestCase):
         self.assertEqual(self.win._list_vals(a)["fade"], 4.0)
 
     def test_a_length_set_by_hand_stays(self):
-        self.win._list_vals(self.b)["secs"] = 75
+        self.win._list_vals(self.b).set("secs", 75)
         self._save_set("tournament", secs=120, fade=4.0)
         self.assertEqual(self.win._list_vals(self.b)["secs"], 75)
         self.assertEqual(self.win._list_vals(self.b)["fade"], 4.0)

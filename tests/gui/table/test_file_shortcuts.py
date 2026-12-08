@@ -38,7 +38,7 @@ class FileKeysTest(_Base):
         t.selectRow(self.row_of(t, "B"))
         with mock.patch.object(t, "_edit_tags_of") as tags:
             QTest.keyClick(t, Qt.Key.Key_T, CTRL)
-        edited = [t._row_meta[r].entry for r in tags.call_args.args[0]]
+        edited = [t.row_meta[r].entry for r in tags.call_args.args[0]]
         self.assertEqual({e.title for e in edited}, {"A", "B"})
 
     def test_ctrl_shift_c_copies_the_path(self):
@@ -76,14 +76,14 @@ class MenuShowsKeysTest(_Base):
         t = self.party("A", "B")
         row = self.row_of(t, "A")
         self.assertNotIn("↩  Reset time marker", self.texts(t, "A"))
-        t._resume_marks = {str(t._row_meta[row].entry.path): 61000}
+        t.resume_marks = {str(t.row_meta[row].entry.path): 61000}
         self.assertIn("↩  Reset time marker", self.texts(t, "A"))
         self.assertNotIn("↩  Reset time marker", self.texts(t, "B"))
 
     def test_picking_it_forgets_the_marker(self):
         t = self.party("A", "B")
-        entry = t._row_meta[self.row_of(t, "A")].entry
-        t._resume_marks = {str(entry.path): 61000}
+        entry = t.row_meta[self.row_of(t, "A")].entry
+        t.resume_marks = {str(entry.path): 61000}
         with mock.patch.object(type(t.host), "clear_resume") as clear:
             self.menu(t, self.row_of(t, "A"), pick="↩  Reset time marker")
         clear.assert_called_once_with(entry.path)

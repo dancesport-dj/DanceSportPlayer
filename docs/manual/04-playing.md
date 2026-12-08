@@ -88,6 +88,14 @@ Every deck has its own **✋ Manual / ⏭ Auto** switch in its bottom bar:
 Each list remembers its own answer. The party list can run by itself while the
 competition deck next to it is started by hand.
 
+The Playing panel always shows the values of the list you clicked last, and
+on the 🏆 tournament set the length of the row picked in it. While another
+list or a wishlist is playing, an orange line above the length says that these
+settings are not the ones of the list playing now. On the 🏆 tournament set you
+can also pick another row of the list playing, say a Rumba while the Cha-Cha
+plays: the panel then shows that row's settings, and the orange line says that
+they are for the picked title, not the one playing now.
+
 ### A title that won't play
 
 When a file is damaged or gone, the player does not leave the floor in
@@ -128,6 +136,8 @@ The app also watches the music drive while it runs:
   search folders.
 
 Messages that report an error or a refusal are red; the others are plain.
+While a red one is up, a plain message does not cover it; a newer error
+does.
 
 ## The player card
 
@@ -259,7 +269,7 @@ The tempo row under it:
 
 Once the analysis has measured it, silence at the start and end of a title
 is skipped. A title whose file breaks off in full sound is faded out over
-its last 2 s; ⚙ Settings ▸ 🔊 Sound & player sets that time, or switches it
+its last 3 s; ⚙ Settings ▸ 🔊 Sound & player sets that time, or switches it
 off.
 
 ### 🐂 Paso Doble
@@ -279,6 +289,9 @@ at a highlight, the musical break the couples dance to.
   click **🎯 Mark highlight now** exactly on the highlight while the title
   plays. **✖** asks before it forgets the learned marks of this title;
   **No** leaves them.
+- A stop the title is already past does not cut it. A mark set behind the
+  playhead, or a seek past the armed stop, lets the Paso Doble play to the
+  end.
 - **✏️ Edit highlights** pauses the music and suspends the stop, so you can
   scrub through the whole title and set its marks. Each mark reads to the
   tenth of a second, *0:44.3*, and the **− / +** beside it move that mark
@@ -343,6 +356,8 @@ With the switch off, a Paso Doble is an ordinary title.
   nothing plays. A 🎶 pad already going simply carries on. The 🎶 pads
   dip under the spoken call like the music does, and step back when the
   next title starts. To change the pause music, change the queue.
+  A ⭐ wishlist gets no pause music: its pauses stay silent, and the hint
+  says so while the panel shows a wishlist.
   While the pause music plays and the deck stands still, the card's volume
   and tempo faders and their − / + grey out: the pads follow the
   cartwall's fader and play at their own tempo. They come back with the
@@ -432,6 +447,9 @@ practice evening.
   title that would clip when raised is raised less, and one mastered
   over the ceiling comes down. A title measured by an older version is
   measured again in the background.
+  🎶 Background pads of the cartwall are levelled the same way, so the
+  pause music does not jump against the title before it; jingles keep
+  their own level.
 - **▶️ Double-click starts the title**: on, a double-click plays at once. Off,
   it only cues the title and ⏯ starts it. That is what a heat wants, and
   every play set starts that way.
@@ -452,8 +470,8 @@ brings back one button per set.
 
 - **🏆 Tournament set**: 1:45 play length, then a 3 s fade-out after it, no
   pause, no crossfade, no auto-advance, no announcement, equalized volume.
-  It also puts the 🐂 Paso Doble on the set's values: out of the box the
-  stop off and Start after 0 s. It is lit gold while the panel is on those
+  It also puts the 🐂 Paso Doble on the set's values: out of the box a
+  stop after the 2nd highlight and Start after 0 s. It is lit gold while the panel is on those
   values.
 - **🎉 Party set**: every title at full length with a 3 s fade-out within it,
   no 🔀 crossfade, auto-advance, no pause, no announcement and equalized
@@ -515,8 +533,9 @@ Its colours are set in
 [⚙ Settings ▸ 🎨 Look](06-settings.md#look).
 
 **☀ Keep the screen awake** stops the screensaver and the display timeout
-while music plays or the presenter is open, and for ten minutes after both
-have ended, so the screen stays on between titles.
+while music plays (a cartwall pad counts too, such as the 🎶 bed music in a
+break) or the presenter is open, and for ten minutes after both have ended,
+so the screen stays on between titles.
 
 ## 🎧 Pre-listening on headphones
 
@@ -533,6 +552,10 @@ a title while the hall hears the music. Pick that output in
 - **Ctrl+←/→** seeks the pre-listen by 30 s while it plays, from the panes
   and windows that pre-listen. On a deck row they still seek the music.
 - **▶** on a deck row still starts the music for the hall.
+- **🎧 Pre-listen** in the right-click menu of a playlist or wishlist row
+  plays that title there, to check it before the hall hears it, or a
+  request that is not in the library yet. Picked again, it stops
+  (**🎧 Stop pre-listening**).
 - A pre-listen output that is not plugged in plays on the system default
   instead. When that default is the music's own output, the pre-listen is
   refused, with a message: a preview on the PA is worse than none. A
@@ -571,6 +594,21 @@ a Mac or Linux, and where a driver says only "speakers", the output's name
 decides (headset, headphones, Kopfhörer, AirPods and the like). A Mac's
 built-in jack may feed a speaker as well, so it is asked about only with
 everything at 100 %.
+
+## 🔈 Music turned almost down
+
+A fader left low after a quiet request or a test is easy to miss until the
+hall hears nothing. When a title is about to start with the player's music
+fader under 25 %, the desk holds it and asks **🔈 The music is set to … %.
+Is that intended?** Nothing plays until you answer.
+
+- **50 %**, **75 %** and **100 %** set the fader to that level and play.
+- **Keep … %** plays at the level it was. **Enter** and **Esc** keep it.
+
+A kept level is not asked about again until the app closes; only a quieter
+one asks. Resuming from ⏸, a 🔀 crossfade and a ⭐ wishlist never ask: music
+at that level is heard already, and requests and background music are often
+meant to be quiet.
 
 ## 🎛 The cartwall
 
@@ -656,14 +694,16 @@ drum roll, the national anthem, a jingle for the award ceremony.
   there. The app looks at the first and the last 10 s of the file when the
   wall loads and when you save the pad, and finds gaps from about 0.05 s on.
 - A pad's face shows how it behaves: 🔁 endless repeat, ↓ pulls the music
-  or the other pads down, ⇓ pulls both, ♫ background, 🅂 stops the other pads, and its volume when it is below 100 %.
+  or the other pads down, ⇓ pulls both, ♫ background, 🅂 stops the other pads, and its volume when it is below 100 %. Its tooltip spells out each ticked option and what it does when the pad plays.
 - With **✏** on, a click selects a pad instead of firing it, and **Ctrl+click**
   or **Shift+click** adds more. A selected pad wears an amber outline. A
   right-click on a selected pad then works on
-  all of them: 🎨 colour, 🗑 clear, 📄 move to page, or **Settings…**, where only what you
-  change reaches the other pads, for example 🔈 ducking or 🅂 for six pads at
-  once. Label and shortcut key stay with each pad.
-- The page arrows, shown once there is a second page, switch pages, and so do **Ctrl + Alt + ← / →**. Double-click the page name to rename it. The
+  all of them: 🎨 colour, 🗑 clear, 📄 move to page, or **Settings…**. There, as in the tag
+  editor for several tracks, an option the pads disagree on starts half-ticked
+  and a colour or volume on **< keep >**. What you set reaches every pad, what
+  you leave alone stays each pad's own, for example 🔈 ducking or 🅂 for six
+  pads at once. Label and shortcut key stay with each pad.
+- The page arrows, shown once there is a second page, switch pages, and so do **Ctrl + Alt + ← / →**; **Ctrl + Alt + 1** to **4** jump straight to page 1 to 4. Double-click the page name to rename it. The
   size box sets the grid, for example 2 × 7. A smaller grid never loses a pad.
 - **🗂** exports or imports the wall, or packs all pads onto one page.
 - Drag the wall to the left or right of the window, below the decks, or out
@@ -734,6 +774,42 @@ The window's other tab holds the [desk keys](#-desk-keys), and one **OK**
 saves both tabs. A key you learn on one tab is flagged on the other at once,
 before anything is saved.
 
+## 📝 Notes
+
+![The notes sheet under the cartwall](img/notes.png)
+
+One sheet of your own notes, in a dock under the cartwall: the couples to
+announce, a request for later, what the organiser asked for. **📝** in the
+toolbar, left of ❔, or **Ctrl + Shift + N**, shows and hides it.
+
+- **Ctrl + Shift + N** opens the sheet with the keyboard in it. With the
+  sheet already open, it puts the keyboard there; from inside the sheet, it
+  closes it.
+- Every key typed into the sheet stays there: **Space** is a space and does
+  not start or pause the music, **Del**, **Ctrl + Z** and **Ctrl + Y** work on
+  the text, not on the decks. **Esc** hands the keyboard back to the list and
+  leaves the sheet open.
+- **B** and **I** above the sheet, or **Ctrl + B** and **Ctrl + I**, make the
+  text bold or italic. A paste comes in as plain text, unless it holds a
+  Markdown table.
+- A Markdown table shows as a table: a `| Dance | Couples |` line, then
+  `|---|---|`, then one line per row, pasted in or in the file. Its cells
+  take bold and italic, and the sheet saves it back as the same table.
+- **📥** next to **B** and **I** imports a Markdown or text file (`.md`,
+  `.txt`) at the cursor; dropping the file onto the sheet does the same.
+  Nothing on the sheet is replaced, and **Ctrl + Z** takes the import back.
+  **📤**, or **Ctrl + S** in the sheet, exports the sheet as a `.md` file.
+- **🗑** beside 📤 empties the whole sheet, with nothing selected. It asks
+  nothing first: **Ctrl + Z** brings the notes back.
+- The dock can be dragged to another edge of the window, or out of it as a
+  window of its own; **📌** at the right of its button row then puts it back
+  at the edge it was docked at. Its ✕ closes it; the app remembers whether
+  it was shown.
+- The sheet saves itself a moment after you stop typing, and at the quit. It
+  has a file of its own, `notepad.json`, written as Markdown: **Ctrl + Z** on a
+  deck never takes a line away, and any text editor can read the file. A
+  [venue pack](06-settings.md#venue-pack) carries it along.
+
 ## 📱 The phone remote
 
 The phone remote runs the desk from a phone's browser, on the same network
@@ -760,8 +836,8 @@ as the PC. There is no app to install. From the phone you can:
 
 ![The phone remote in a phone's browser](img/phone-remote.png)
 
-**To start it**, click **📱 Phone remote…** in the Playing panel, or
-**📱 Start Server** in ⚙ Settings ▸ ⚙ General. The remote's window opens:
+**To start it**, click **📱 Start Server** in ⚙ Settings ▸ ⚙ General.
+The remote's window opens:
 
 - **● Running / ○ Stopped** with **▶ Start / ■ Stop**;
 - **The phone reaches the desk:** **Wi-Fi only**, or **Wi-Fi and mobile data
@@ -787,10 +863,9 @@ click on it brings the window back. In ⚙ Settings the button then reads
 
 - Only phones on the local network get in, and only with the PIN. Wrong PINs
   lock a phone out for a while. After 30 wrong PINs from the whole network
-  within ten minutes the network is paused for new phones, but not shut: one
-  PIN every 10 seconds is still weighed, so your own new phone gets in
-  within seconds even while a stranger guesses. Phones already in keep
-  working. The remote window itself says that the PIN crosses the Wi-Fi
+  within ten minutes no new phone gets in, not even with the right PIN, until
+  you press **New PIN** in the remote window; a 4-digit PIN could not stand a
+  stranger guessing all evening. Phones already in keep working until then. The remote window itself says that the PIN crosses the Wi-Fi
   unencrypted.
 - The PIN travels unencrypted (plain HTTP). On your own network that is fine.
   On an open venue Wi-Fi anyone on it could read it, so start a
@@ -819,7 +894,9 @@ next to the phone remote. The window holds:
   floor;
 - the **inbox**: one row per title or wish, with how often it was asked for.
   **⭐ To wishlist** (or a double-click) puts a title on the first ⭐
-  wishlist; **✕ Dismiss** takes a row out;
+  wishlist; **✕ Dismiss** takes a row out.
+  The inbox holds up to 200 different requests. Past that a new one is
+  turned away, while those already in it still count up;
 - a **log** of what reached the server.
 
 While guests can ask, or while requests wait, the status bar carries a blue
@@ -854,15 +931,26 @@ macro keypad needs no driver for them.
 |---|---|
 | ⏯ Play / pause | **Ctrl + Shift + P** |
 | ⏭ Next title / ⏮ Previous title | **Ctrl + Shift + → / ←** |
+| ⇤ Back to the start (0:00) | **Ctrl + Shift + B** |
+| ⏪ / ⏩ Back / forward 10 s | **Ctrl + Shift + J / L** |
+| 🔁 Repeat this title on / off | **Ctrl + Shift + O** |
 | 🔉↓ Fade out now | **Ctrl + Shift + F** |
 | 🛑 Fade out and hold | **Ctrl + Shift + H** |
-| 🔉 Duck the music on / off | **Ctrl + Shift + D** |
+| ☕ Fade out, then the pause music | **Ctrl + Shift + U** |
+| 🔀 Crossfade into the next title now | **Ctrl + Shift + W** |
+| ⏱➕ Extend the pause | **Ctrl + Shift + V** |
+| ⏭/✋ Auto-advance / manual | **Ctrl + Shift + K** |
+| ⏱ Play length shorter / longer, 15 s a step | **Alt + PgDown / PgUp** |
+| 🔉 Duck, mute, back to full | **Ctrl + Shift + D** |
 | 🔈 Announce the next dance on / off | **Ctrl + Shift + A** |
 | 🔼 / 🔽 Music volume up / down, 5 % a step | **Ctrl + Shift + ↑ / ↓** |
 | 🔼 / 🔽 Cartwall volume up / down, 5 % a step | **Ctrl + Alt + ↑ / ↓** |
 | ◀ / ▶ Previous / next cartwall page | **Ctrl + Alt + ← / →** |
+| 📄 Cartwall page 1 … 4 | **Ctrl + Alt + 1 … 4** |
 | ⏫ / ⏬ Tempo up / down, 0.1 % a step | **Ctrl + Shift + PgUp / PgDown** |
 | 🎯 Tempo back to ±0 % | **Ctrl + Shift + Home** |
+| 📌 Pin the tempo on / off | **Ctrl + Shift + I** |
+| TSO Equalize the heat tempo on / off | **Ctrl + Shift + T** |
 | ⏹ Stop all pads | **Ctrl + Shift + X** |
 | ⏹ Stop all music at once, without a fade | **Shift + Esc** |
 | 🎯 Focus playlist 1–8 | **Alt + 1** … **Alt + 8** |
@@ -901,8 +989,14 @@ Set it up in ⚙ Settings ▸ ⚙ General ▸ 🎛 Controller ▸ **🎛 Set up�
 The actions it can take:
 
 - ⏯ Play / pause, ⏭ Next title, ⏮ Previous title;
-- 🔉↓ Fade out now, 🛑 Fade out and hold;
-- 🔉 Duck the music on / off, 🔈 Announce the next dance on / off;
+- ⇤ Back to the start (0:00), ⏪ Back 10 s, ⏩ Forward 10 s and
+  🔁 Repeat this title on / off, as on the player card;
+- 🔉↓ Fade out now, 🛑 Fade out and hold, 🔀 Crossfade into the next title now;
+- ☕ Fade out, then the pause music and ⏱➕ Extend the pause. They act
+  only while their button shows on the player card;
+- ⏭/✋ Auto-advance / manual and ⏱ Play length shorter / longer, the
+  switch and the − / + of the Playing panel;
+- 🔉 Duck, mute, back to full, 🔈 Announce the next dance on / off;
 - 🔊 Music volume, from a fader or a knob, and 🔼 / 🔽 Music volume up /
   down in 5 % steps, for buttons;
 - 🎛 Cartwall volume, from a fader or a knob, and 🔼 / 🔽 Cartwall volume
@@ -911,6 +1005,10 @@ The actions it can take:
   −16 % and +16 %. For buttons, ⏫ / ⏬ Tempo up / down in 0.1 % steps and
   🎯 Tempo back to ±0 %. The tempo changes once the knob stops, not at every
   step, so the music does not break up while you turn it;
+- 📌 Pin the tempo on / off and TSO Equalize the heat tempo on / off,
+  the two switches under the tempo fader. TSO does nothing on a
+  party list, where 🛋 takes its place, and the pin nothing while TSO
+  is on;
 - 🎯 Focus playlist 1–8 and 🎯 Focus wishlist 1–4: one button per list
   brings it on screen and makes it the active list. The view widens if that
   playlist is hidden, and more wishlists open if fewer are shown. The player

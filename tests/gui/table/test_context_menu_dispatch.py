@@ -43,16 +43,18 @@ TARGETS = [
     (r"🎵  Check music speed", "host.check_track_speed"),
     (r"🏷  Re-read MP3 tags", "host.rescan_entry_tags"),
     (r"🏷  Edit tags", "host.edit_entry_tags"),
+    (r"📝  Show lyrics", "host.show_lyrics"),
     (r"🔁  (Unmark|Mark for)", "_toggle_mark"),
     (r"🔁  Reset all replacement marks", "_reset_all_marks"),
     (r"📌  (Unpin|Pin)", "_toggle_pin"),
-    (r"🗑  Remove from wishlist", "_remove_rows"),
+    (r"🗑  Remove from wishlist", "remove_rows"),
+    (r"🎧  (Pre-listen|Stop pre-listening)", "host.prehear_row"),
     (r"↺  Swap with a .+ from the end of the list", "_swap_from_list_end"),
     (r"⇅  Swap these two titles", "_swap_selected"),
     (r"⬇  Move ", "_move_to_end"),
     (r"➕  Add a heat", "_add_dynamic_heat"),
     (r"➕  (Insert new round|Create new round)", "_insert_dynamic_round"),
-    (r"🗑  Remove (this title|\d+ selected titles)", "_confirm_delete"),
+    (r"🗑  Remove (this title|\d+ selected titles)", "confirm_delete"),
     (r"🗑  Remove this backup", "_remove_dynamic_backup"),
     (r"🗑  Remove this heat", "_remove_dynamic_heat"),
     (r"(⬆  Move backup up|🗑  Remove this empty slot)", "_remove_empty_dynamic_slot"),
@@ -66,10 +68,10 @@ TARGETS = [
     (r"📥  Import venue pack", "host.import_venue_pack"),
     (r"🧹  Remove tracks already in a playlist", "host.clean_wishlist_against_playlists"),
     (r"🧹  Remove titles the other", "host.clean_deck_against_others"),
-    (r"♊  Remove duplicate titles", "_remove_duplicate_titles"),
+    (r"♊  Remove duplicate titles", "remove_duplicate_titles"),
     (r"🔍  Find a title or genre in this list", "_search_title"),
     (r"↔  ", "host.expand_wishlist"),
-    (r"🧹  Empty this", "_clear_entire"),
+    (r"🧹  Empty this", "clear_entire"),
 ]
 TABLE_METHODS = sorted({t for _, t in TARGETS if "." not in t
                         and not t.endswith("Requested")})
@@ -106,8 +108,9 @@ class ContextMenuDispatchTest(unittest.TestCase):
         host.has_tournaments.return_value = True
         host.can_clean_decks.return_value = True
         host.wish_expand_caption.return_value = "↔  Expand this wishlist\tCtrl+Shift+E"
-        other = SimpleNamespace(_row_meta=SimpleNamespace(has_songs=lambda: True))
+        other = SimpleNamespace(row_meta=SimpleNamespace(has_songs=lambda: True))
         host.visible_deck_tables.return_value = [table, other]
+        host.prehearing.return_value = False
         return host
 
     def _table(self):
@@ -142,7 +145,7 @@ class ContextMenuDispatchTest(unittest.TestCase):
             side_effect=lambda *a, _n=name, **k: calls.append("module." + _n))
             for name in MODULE_FUNCS)
         # removeRow's caller goes on to drop the row meta and announce the change.
-        patches.append(mock.patch.object(t, "_notify_changed"))
+        patches.append(mock.patch.object(t, "notify_changed"))
         for sig in ("saveRequested", "saveToTournamentsRequested"):
             getattr(t, sig).connect(lambda *_a, _s=sig: calls.append(_s))
         with mock.patch("PySide6.QtWidgets.QApplication.clipboard"):
@@ -190,7 +193,7 @@ class ContextMenuDispatchTest(unittest.TestCase):
         t.load_warmup([_song("LW", i) for i in (1, 2, 3)], "🤸 Party", "both", "S",
                       False, lambda *a: None, None)
         sm = t.selectionModel()
-        for r in list(t._row_meta.song_rows())[:2]:
+        for r in list(t.row_meta.song_rows())[:2]:
             sm.select(t.model().index(r, 0), QItemSelectionModel.SelectionFlag.Select
                       | QItemSelectionModel.SelectionFlag.Rows)
         return t
@@ -200,7 +203,7 @@ class ContextMenuDispatchTest(unittest.TestCase):
         t = self._table()
         t.load_player_list([_song("LW", i) for i in (1, 2, 3)], "🏁 Order",
                            lambda *a: None, None)
-        t._marked_paths = {r"C:\music\tanzcds\LW1.mp3"}
+        t.marked_paths = {r"C:\music\tanzcds\LW1.mp3"}
         return t
 
     def _wishlist(self):
@@ -215,13 +218,13 @@ class ContextMenuDispatchTest(unittest.TestCase):
                ["LW", "TG"],
                [RoundConfig(name="Vorrunde", heats=2, tier="early")],
                "S", play_cb=None, suggester=None, use_timbre=False)
-        t._enter_dynamic([2])
-        t._suggester = SimpleNamespace(lib=object())   # "Find planned before" needs one
+        t.enter_dynamic([2])
+        t.suggester = SimpleNamespace(lib=object())   # "Find planned before" needs one
         return t
 
     @staticmethod
     def _first_song(t):
-        return list(t._row_meta.song_rows())[0]
+        return list(t.row_meta.song_rows())[0]
 
     def test_warmup_deck(self):
         picked = self._check_every_entry(self._warmup, self._first_song)
@@ -235,6 +238,55 @@ class ContextMenuDispatchTest(unittest.TestCase):
     def test_wishlist(self):
         picked = self._check_every_entry(self._wishlist, self._first_song)
         self.assertIn("🗑  Remove from wishlist	Del", picked)
+        self.assertIn("🎧  Pre-listen", picked)
+
+    def test_a_wishlist_title_is_pre_listened_by_its_row_and_file(self):
+        """Marcel 2026-12-06: "Currently I can't pre hear a wishlist title"."""
+        t = self._wishlist()
+        row = self._first_song(t)
+        entries, _ = self._open(t, row)
+        pick = [text for text, _on in entries].index("🎧  Pre-listen")
+        hosts = []
+        real = self._host
+
+        def keep(table):
+            hosts.append(real(table))
+            return hosts[-1]
+        with mock.patch.object(self, "_host", keep):
+            self._open(self._wishlist(), row, pick=pick)
+        hosts[0].prehear_row.assert_called_once_with(
+            row, Path(r"C:\music\tanzcds\LW1.mp3"))
+
+    def test_a_pre_listening_title_offers_the_stop(self):
+        real = self._host
+
+        def playing(table):
+            host = real(table)
+            host.prehearing.return_value = True
+            return host
+        with mock.patch.object(self, "_host", playing):
+            t = self._wishlist()
+            entries, _ = self._open(t, self._first_song(t))
+        self.assertIn(("🎧  Stop pre-listening", True), entries)
+
+    def test_a_wishlist_title_whose_file_is_gone_cannot_be_pre_listened(self):
+        real = self._host
+
+        def gone(table):
+            host = real(table)
+            host.file_there.return_value = False
+            return host
+        with mock.patch.object(self, "_host", gone):
+            t = self._wishlist()
+            entries, _ = self._open(t, self._first_song(t))
+        self.assertIn(("🎧  Pre-listen", False), entries)
+
+    def test_a_playlist_row_is_pre_listened_too(self):
+        """Marcel 2026-12-07: "add pre listen context menu item also to
+        normal playlists". ▶ on the deck stays the hall's music."""
+        t = self._running_order()
+        entries, _ = self._open(t, self._first_song(t))
+        self.assertIn(("🎧  Pre-listen", True), entries)
 
     def test_dynamic_deck_song(self):
         picked = self._check_every_entry(self._dynamic, self._first_song)
@@ -243,11 +295,11 @@ class ContextMenuDispatchTest(unittest.TestCase):
     def test_dynamic_deck_empty_slot(self):
         """An empty slot with a backup stacked beneath it."""
         def empty_slot(t):
-            r = next(r for r in range(len(t._row_meta))
-                     if t._row_meta[r] and t._row_meta[r].round_name
-                     and t._row_meta[r].entry is None)
-            m = t._row_meta[r]
-            t._dynamic_backups[(m.round_name, m.h_idx, m.d_idx)] = [_song("TG", 9)]
+            r = next(r for r in range(len(t.row_meta))
+                     if t.row_meta[r] and t.row_meta[r].round_name
+                     and t.row_meta[r].entry is None)
+            m = t.row_meta[r]
+            t.dynamic_backups[(m.round_name, m.h_idx, m.d_idx)] = [_song("TG", 9)]
             return r
         picked = self._check_every_entry(self._dynamic, empty_slot)
         self.assertIn("⬆  Move backup up into this empty slot", picked)

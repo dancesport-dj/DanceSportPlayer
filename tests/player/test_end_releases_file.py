@@ -40,9 +40,9 @@ class EndReleasesFileTest(unittest.TestCase):
 
     def end(self, w):
         from PySide6.QtMultimedia import QMediaPlayer
-        w._player = _SourcePlayer()
+        w.player = _SourcePlayer()
         w._on_media_status(QMediaPlayer.MediaStatus.EndOfMedia)
-        return w._player.sources
+        return w.player.sources
 
     def test_the_end_clears_the_source(self):
         self.assertEqual(self.end(self.Win()), [QUrl()])
@@ -60,14 +60,14 @@ class EndReleasesFileTest(unittest.TestCase):
         end any more), so a queued EndOfMedia of the old one must do nothing."""
         from PySide6.QtMultimedia import QMediaPlayer
         w = self.Win()
-        w._player = _SourcePlayer()
-        w._player.mediaStatus = lambda: QMediaPlayer.MediaStatus.LoadingMedia
+        w.player = _SourcePlayer()
+        w.player.mediaStatus = lambda: QMediaPlayer.MediaStatus.LoadingMedia
         w._on_media_status(QMediaPlayer.MediaStatus.EndOfMedia)
-        self.assertEqual(w._player.sources, [])
+        self.assertEqual(w.player.sources, [])
 
     def test_hand_marking_keeps_the_title_loaded(self):
         w = self.Win()
-        w._play_panel = _EditingPanel()
+        w.play_panel = _EditingPanel()
         self.assertEqual(self.end(w), [])
 
 

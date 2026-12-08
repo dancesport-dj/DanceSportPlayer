@@ -31,7 +31,7 @@ from planner.models import (
 )
 from tests.qt_test_support import reap_widget
 
-_COL_TITLE = 3
+COL_TITLE = 3
 
 
 def _entry(title, classes_ok=None):
@@ -39,8 +39,8 @@ def _entry(title, classes_ok=None):
                       dance="LW", bpm=29, classes_ok=classes_ok)
 
 
-_TAGGED = _entry("tagged", classes_ok=["B", "A", "S"])
-_UNTAGGED = _entry("untagged")
+TAGGED = _entry("tagged", classes_ok=["B", "A", "S"])
+UNTAGGED = _entry("untagged")
 
 
 class _ClassTagsInUse(unittest.TestCase):
@@ -50,7 +50,7 @@ class _ClassTagsInUse(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
 
     def setUp(self):
-        note_class_tag_use([_TAGGED])
+        note_class_tag_use([TAGGED])
         self.addCleanup(note_class_tag_use, ())
         self.addCleanup(set_no_class_exclusion, False)
 
@@ -65,34 +65,34 @@ class SettingsCheckboxTest(_ClassTagsInUse):
 
     def test_it_is_off_until_ticked(self):
         dlg = self._dialog({})
-        self.assertFalse(dlg._exclude_no_class_chk.isChecked())
+        self.assertFalse(dlg.exclude_no_class_chk.isChecked())
         self.assertFalse(dlg.values()["exclude_no_class"])
-        dlg._exclude_no_class_chk.setChecked(True)
+        dlg.exclude_no_class_chk.setChecked(True)
         self.assertTrue(dlg.values()["exclude_no_class"])
 
     def test_a_saved_choice_is_shown(self):
         dlg = self._dialog({"exclude_no_class": True})
-        self.assertTrue(dlg._exclude_no_class_chk.isChecked())
+        self.assertTrue(dlg.exclude_no_class_chk.isChecked())
 
     def test_it_sits_on_the_general_tab(self):
         dlg = self._dialog({})
         tabs = dlg.findChild(QTabWidget)
         captions = [tabs.tabText(i) for i in range(tabs.count())]
         page = tabs.widget(captions.index("⚙ General"))
-        self.assertTrue(page.isAncestorOf(dlg._exclude_no_class_chk))
+        self.assertTrue(page.isAncestorOf(dlg.exclude_no_class_chk))
 
 
 class _Dialog:
     """⚙ Settings with the operator ticking 🏷."""
 
     def __init__(self, settings, parent, **_kw):
-        self._given = dict(settings)
+        self.given = dict(settings)
 
     def exec(self):
         return QDialog.DialogCode.Accepted
 
     def values(self):
-        return {**self._given, "exclude_no_class": True}
+        return {**self.given, "exclude_no_class": True}
 
     def running_look_touched(self):
         return False
@@ -109,27 +109,27 @@ class WindowAppliesTest(_ClassTagsInUse):
         patch.start()
         self.addCleanup(patch.stop)
         win = gui.MainWindow()
-        win._loading_dlg.accept()
+        win.loading_dlg.accept()
         self.addCleanup(reap_widget, win)
         return win
 
     def test_the_window_starts_with_the_saved_choice(self):
         self._window({"app_mode": "both", "exclude_no_class": True})
-        self.assertTrue(is_non_turnier(_UNTAGGED))
+        self.assertTrue(is_non_turnier(UNTAGGED))
 
     def test_by_default_the_untagged_title_is_generated_from(self):
         self._window({"app_mode": "both"})
-        self.assertFalse(is_non_turnier(_UNTAGGED))
+        self.assertFalse(is_non_turnier(UNTAGGED))
 
     def test_saving_applies_it_at_once(self):
         win = self._window({"app_mode": "both"})
         for name, value in (("SettingsDialog", _Dialog),
-                            ("save_settings", lambda s, **_: None)):
+                            ("save_settings_now", lambda s, **_: None)):
             patch = mock.patch.object(main_global, name, value)
             patch.start()
             self.addCleanup(patch.stop)
         win._open_settings()
-        self.assertTrue(is_non_turnier(_UNTAGGED))
+        self.assertTrue(is_non_turnier(UNTAGGED))
 
 
 class TournamentFilterTest(_ClassTagsInUse):
@@ -141,11 +141,11 @@ class TournamentFilterTest(_ClassTagsInUse):
         self.addCleanup(reap_widget, self.pane)
 
     def _shown_as_tournament(self) -> set:
-        self.pane.set_entries([_TAGGED, _UNTAGGED])
-        combo = self.pane._cat_combo
+        self.pane.set_entries([TAGGED, UNTAGGED])
+        combo = self.pane.cat_combo
         combo.setCurrentIndex(combo.findData("turnier"))
-        t = self.pane._table
-        return {t.item(r, _COL_TITLE).text() for r in range(t.rowCount())}
+        t = self.pane.table
+        return {t.item(r, COL_TITLE).text() for r in range(t.rowCount())}
 
     def test_the_untagged_title_counts_as_tournament_music(self):
         self.assertEqual(self._shown_as_tournament(), {"tagged", "untagged"})

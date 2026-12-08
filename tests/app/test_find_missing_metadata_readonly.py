@@ -23,7 +23,7 @@ class ReadOnlyTest(unittest.TestCase):
     def run_tool(self):
         out = io.StringIO()
         with (mock.patch.object(sys, "argv", ["find_missing_metadata"]),
-              mock.patch.object(pdb, "_db", side_effect=AssertionError("read-write opener used")),
+              mock.patch.object(pdb, "db", side_effect=AssertionError("read-write opener used")),
               contextlib.redirect_stdout(out)):
             try:
                 tool.main()
@@ -37,7 +37,7 @@ class ReadOnlyTest(unittest.TestCase):
         self.assertFalse(self.db_file.exists())
 
     def test_an_existing_database_is_read_without_the_migrating_opener(self):
-        pdb._db()           # the app's own open builds the schema
+        pdb.db()           # the app's own open builds the schema
         code, _out = self.run_tool()
         self.assertEqual(code, 0)
 
@@ -51,7 +51,7 @@ class NoPathTest(unittest.TestCase):
         use_scratch_db(self, self.dir / "scratch.db")
 
     def test_a_track_with_no_file_row_is_reported_not_ignored(self):
-        conn = pdb._db()
+        conn = pdb.db()
         conn.execute("INSERT INTO scan_meta (ckey, title) VALUES ('fp1::lost song', 'Lost Song')")
         conn.commit()
         out = io.StringIO()

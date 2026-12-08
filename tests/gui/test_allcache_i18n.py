@@ -32,6 +32,7 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 from gui.window import main_allcache as mac
 from planner import i18n
 from planner.models import MusicEntry
+from tests.qt_test_support import route_boxes
 
 
 def _entry(name, dance="SA"):
@@ -78,6 +79,7 @@ class _Win:
     """MainWindow reduced to what the build-all messages are assembled from."""
 
     _do_build_all_caches = mac.AllCacheMixin._do_build_all_caches
+    _build_caches_over = mac.AllCacheMixin._build_caches_over
     _allcache_next = mac.AllCacheMixin._allcache_next
     _allcache_step_done = mac.AllCacheMixin._allcache_step_done
     _allcache_reason = staticmethod(mac.AllCacheMixin._allcache_reason)
@@ -85,20 +87,23 @@ class _Win:
 
     def __init__(self, pool=None, label="the favorites library",
                  steps=("audiofp", "librosa"), skipped=(), why=""):
-        self._pool = list(pool or [_entry("A"), _entry("B"), _entry("C")])
-        self._label = label
+        self.pool = list(pool or [_entry("A"), _entry("B"), _entry("C")])
+        self.label = label
         self._plan = (why, list(steps), list(skipped))
         self._busy = None
-        self._emb_store_cache = None
-        self._allcache = None
-        self._bar = _Bar()
+        self.emb_store_cache = None
+        self.allcache = None
+        self.bar = _Bar()
 
     # what the flow calls into, and this test is not about
     def _scoped_pool(self, scope, name):
-        return self._pool, self._label
+        return self.pool, self.label
 
     def _plan_allcache(self, pool):
         return self._plan
+
+    def _ask_lyrics_too(self, pool):
+        return False
 
     def _run_behind_busy(self, message, fn):
         return fn(lambda _c: None)
@@ -125,16 +130,14 @@ class _Win:
         self.ran = (model, name, pool)
 
     def statusBar(self):
-        return self._bar
+        return self.bar
 
 
 class _I18nCase(unittest.TestCase):
 
     def setUp(self):
         self.box = _Box()
-        real_box = mac.QMessageBox
-        mac.QMessageBox = self.box
-        self.addCleanup(setattr, mac, "QMessageBox", real_box)
+        route_boxes(self, self.box)
         real_cleanup = mac.planner.music.db_upkeep.cleanup_orphans
         mac.planner.music.db_upkeep.cleanup_orphans = lambda *a, **kw: None
         self.addCleanup(setattr, mac.planner.music.db_upkeep, "cleanup_orphans", real_cleanup)
@@ -229,13 +232,13 @@ class ClosingReportI18nTest(_I18nCase):
     def finish(self, language, notes=(), skips=()):
         i18n.set_active(language)
         win = _Win()
-        win._allcache = {"pool": [], "label": "the favorites library",
+        win.allcache = {"pool": [], "label": "the favorites library",
                          "steps": ["audiofp", "librosa"],
-                         "names": mac._ALLCACHE_NAMES, "models": {}, "i": 2,
+                         "names": mac.ALLCACHE_NAMES, "models": {}, "i": 2,
                          "notes": list(notes), "skips": list(skips),
                          "reports": {}}
         win._allcache_next()
-        return win._bar.msg, self.box.last()
+        return win.bar.msg, self.box.last()
 
     def test_english_is_unchanged(self):
         bar, text = self.finish("en")
@@ -266,9 +269,9 @@ class StepNoteI18nTest(_I18nCase):
     def note(self, language, rep, name="librosa", ok=7, errors=2):
         i18n.set_active(language)
         win = _Win()
-        win._allcache = {"notes": [], "reports": {name: rep}}
+        win.allcache = {"notes": [], "reports": {name: rep}}
         win._allcache_step_done(name, ok, errors)
-        return win._allcache
+        return win.allcache
 
     def test_english_is_unchanged(self):
         st = self.note("en", {"reasons": {"no decoder": 2}})
@@ -303,14 +306,14 @@ class CancelMessageI18nTest(_I18nCase):
         i18n.set_active("en")
         win = _Win()
         win._allcache_cancel("librosa", 12)
-        self.assertEqual(win._bar.msg, "Build all caches cancelled during "
+        self.assertEqual(win.bar.msg, "Build all caches cancelled during "
                                        "librosa — 12 done so far (cached).")
 
     def test_german(self):
         i18n.set_active("de")
         win = _Win()
         win._allcache_cancel("librosa", 12)
-        self.assertEqual(win._bar.msg, "Alle Caches aufbauen — abgebrochen bei "
+        self.assertEqual(win.bar.msg, "Alle Caches aufbauen — abgebrochen bei "
                                        "librosa, 12 bisher fertig "
                                        "(zwischengespeichert).")
 

@@ -17,9 +17,9 @@ class PartyListTierOneTest(ClickThrough):
     def party(self, op):
         """A competition training list: the window's own loader, with heats."""
         win = self.win
-        lib = [e for e in win._library.lib.entries if e.dance][:60] if hasattr(win._library.lib, "entries") else []
+        lib = [e for e in win.library.lib.entries if e.dance][:60] if hasattr(win.library.lib, "entries") else []
         self.assertTrue(lib, "no library entries")
-        win._warmup_opts = {"mode": "competition", "competition": {
+        win.warmup_opts = {"mode": "competition", "competition": {
             "style": "Latin", "dance_class": "S", "dances": ["CC", "SA"],
             "heats": 3, "rounds": 2, "final_heats": 1}}
         win._on_warmup_done(lib[:12])
@@ -50,7 +50,7 @@ class PartyListTierOneTest(ClickThrough):
             panel = self.party(op)
             wish = self.win._deckset.wishlists[0]
             held = [self.entry_at(r, panel) for r in self.song_rows(panel)]
-            outside = next(e for e in self.win._library.lib.entries
+            outside = next(e for e in self.win.library.lib.entries
                            if e.dance and e.path not in {h.path for h in held})
             wish.load_wishlist([held[0], held[1], outside], self.win._play_or_stop, None)
             self.assertEqual(self.win._clean_wishlist_against_playlists(wish), 2)

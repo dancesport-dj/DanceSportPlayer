@@ -14,7 +14,7 @@ import unittest
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 
-from shared.columns import _COL_TITLE, COL_REGEN
+from shared.columns import COL_REGEN, COL_TITLE
 
 # First: it points the app's state files at a temp folder before any app
 # module is imported.
@@ -31,7 +31,7 @@ class PlanningClickTest(ClickThrough):
     def test_the_rounds_field_sets_rounds_and_heats(self):
         with self.clicking():
             self.generate(rounds="2-1")
-            metas = [m for m in self.win._deckset.table._row_meta if m and m.round_name]
+            metas = [m for m in self.win._deckset.table.row_meta if m and m.round_name]
             rounds = list(dict.fromkeys(m.round_name for m in metas))
             self.assertEqual(len(rounds), 2, rounds)
             heats = {r: len({m.h_idx for m in metas if m.round_name == r}) for r in rounds}
@@ -39,11 +39,11 @@ class PlanningClickTest(ClickThrough):
 
     def test_an_unticked_dance_is_left_out(self):
         with self.clicking():
-            jive = self.win._cfg.dance_checks["JI"]
+            jive = self.win.cfg.dance_checks["JI"]
             self.tick(jive)
             self.assertFalse(jive.isChecked())
             self.generate(rounds="1")
-            dances = {m.dance for m in self.win._deckset.table._row_meta if m and m.dance}
+            dances = {m.dance for m in self.win._deckset.table.row_meta if m and m.dance}
             self.assertEqual(dances, {"SA", "CC", "RB", "PD"})
 
     def test_row_reroll_puts_another_title_of_the_same_dance(self):
@@ -62,7 +62,7 @@ class PlanningClickTest(ClickThrough):
             self.generate(rounds="1")
             row = self.song_rows()[1]
             before = self.entry_at(row)
-            self.click_cell(self.win._deckset.table, row, _COL_TITLE)
+            self.click_cell(self.win._deckset.table, row, COL_TITLE)
             self.key(Qt.Key.Key_R, Qt.KeyboardModifier.ControlModifier)
             QTest.qWait(20)
             self.assertIsNot(self.entry_at(row), before)
@@ -86,7 +86,7 @@ class PlanningClickTest(ClickThrough):
             self.generate(rounds="1")
             row = self.song_rows()[2]
             before = self.entry_at(row)
-            self.click_cell(self.win._deckset.table, row, _COL_TITLE)
+            self.click_cell(self.win._deckset.table, row, COL_TITLE)
             self.key(Qt.Key.Key_Delete)
             self.assertIsNone(self.entry_at(row), "Del left the title in its slot")
             self.assertEqual(len(self.song_rows()), 4)
@@ -101,13 +101,13 @@ class PlanningClickTest(ClickThrough):
             before = self.entry_at(row)
             op.pick("📌  Pin")
             self.right_click(op, table, row)
-            self.assertIn(str(before.path), table._pinned_paths)
+            self.assertIn(str(before.path), table.pinned_paths)
             self.click_cell(table, row, COL_REGEN)
             QTest.qWait(20)
             self.assertIs(self.entry_at(row), before)
             op.pick("📌  Unpin")
             self.right_click(op, table, row)
-            self.assertNotIn(str(before.path), table._pinned_paths)
+            self.assertNotIn(str(before.path), table.pinned_paths)
 
     def test_dance_header_reroll_keeps_the_other_dances(self):
         with self.clicking():
@@ -127,14 +127,14 @@ class PlanningClickTest(ClickThrough):
             self.generate(rounds="1")
             table = self.win._deckset.table
             self.click(self.button("Static deck"))
-            self.assertTrue(table._dynamic)
+            self.assertTrue(table.dynamic)
             row = self.song_rows()[0]
             path = str(self.entry_at(row).path)
-            self.click_cell(table, row, _COL_TITLE)
+            self.click_cell(table, row, COL_TITLE)
             self.key(Qt.Key.Key_M, Qt.KeyboardModifier.ControlModifier)
-            self.assertIn(path, table._marked_paths)
+            self.assertIn(path, table.marked_paths)
             self.key(Qt.Key.Key_M, Qt.KeyboardModifier.ControlModifier)
-            self.assertNotIn(path, table._marked_paths)
+            self.assertNotIn(path, table.marked_paths)
 
     def test_the_deck_mode_button_cycles_and_keeps_the_titles(self):
         with self.clicking():
@@ -148,12 +148,12 @@ class PlanningClickTest(ClickThrough):
                 seen.append(btn.text())
                 self.assertEqual(sorted(self.titles()), titles, printable(btn.text()))
                 if len(seen) == 2:
-                    self.assertTrue(table._dynamic, "second mode: dynamic")
+                    self.assertTrue(table.dynamic, "second mode: dynamic")
                 if len(seen) == 3:
                     self.assertTrue(table.plays_flat(), "third mode: free order")
             self.assertEqual(len(set(seen[:3])), 3, [printable(s) for s in seen])
             self.assertEqual(seen[3], seen[0])
-            self.assertFalse(table._dynamic or table.plays_flat())
+            self.assertFalse(table.dynamic or table.plays_flat())
 
     def test_ctrl_shift_del_empties_the_focused_deck(self):
         with self.clicking():
@@ -168,6 +168,44 @@ class PlanningClickTest(ClickThrough):
             self.clear_all()
             self.assertEqual([t.rowCount() for t in self.win._deckset.decks
                               if t.rowCount()], [])
+
+    def test_show_lyrics_on_a_deck_row_flags_it_and_ctrl_l_opens_it(self):
+        """Right-click a deck title ▸ 📝 Show lyrics… opens its transcript, and
+        🚫 there marks its 🧒 Kids cell "🚫 ✋". Ctrl+L opens it for the selected
+        title (Marcel 2026-12-02: "i also want the lyrics context menu from
+        library in normal playlist and waitlist menu")."""
+        from PySide6.QtWidgets import QPushButton
+
+        from shared.columns import COL_KIDS
+        table = self.win._deckset.table
+
+        def kids(row: int) -> str:
+            return table.item(row, COL_KIDS).text()
+
+        def flag_not_for_kids(dlg):
+            self.click(next(b for b in dlg.findChildren(QPushButton)
+                            if b.text() == "🚫  Not for kids"))
+            dlg.accept()
+        with self.clicking() as op:
+            self.generate(rounds="1")
+            first, second = self.song_rows()[:2]
+            for row in (first, second):
+                self.give_transcript(self.entry_at(row).path)
+            op.pick("📝  Show lyrics")
+            op.answer(self.titled(f"📝  Lyrics — {self.entry_at(first).path.stem}"),
+                      flag_not_for_kids)
+            self.right_click(op, table, first)
+            self.assertTrue(self.wait_until(lambda: not op.script), op.script)
+            self.assertTrue(self.wait_until(lambda: kids(first) == "🚫 ✋"),
+                            printable(kids(first)))
+            # Ctrl+L, the key the menu names.
+            seen = []
+            op.answer(self.titled("📝  Lyrics"),
+                      lambda dlg: (seen.append(dlg.windowTitle()), dlg.accept()))
+            self.click_cell(table, second, COL_TITLE)
+            self.key(Qt.Key.Key_L, Qt.KeyboardModifier.ControlModifier)
+            self.assertTrue(self.wait_until(lambda: not op.script), op.script)
+        self.assertEqual(seen, [f"📝  Lyrics — {self.entry_at(second).path.stem}"])
 
 
 if __name__ == "__main__":

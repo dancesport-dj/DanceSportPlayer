@@ -24,16 +24,16 @@ from PySide6.QtWidgets import QApplication, QWidget
 
 from gui.table.playlist_table import PlaylistTable
 from planner.models import MusicEntry
-from shared.columns import _COL_TITLE
+from shared.columns import COL_TITLE
 from tests.qt_test_support import reap_widget
 
 # Real files: a row whose file is not on disk is painted light red.
-_MUSIC = Path(tempfile.mkdtemp(prefix="dp_running_black_music_"))
-_GREY = QColor("#a8aeb8")
+MUSIC = Path(tempfile.mkdtemp(prefix="dp_running_black_music_"))
+GREY = QColor("#a8aeb8")
 
 
 def _e(n):
-    path = _MUSIC / f"CC{n}.mp3"
+    path = MUSIC / f"CC{n}.mp3"
     path.write_bytes(b"x")
     return MusicEntry(path=path, title=f"CC {n}", dance="CC", duration=150)
 
@@ -62,42 +62,42 @@ class RunningTitleStaysBlackTest(unittest.TestCase):
                                  suggester=None)
         self.table.set_play_highlight_enabled(True)
         self.running = self.entries[1]
-        self.table._current_play_row = 1
+        self.table.current_play_row = 1
         self.table.mark_path_played(str(self.running.path))   # 10 s in
 
     def greyed(self):
-        return {m.entry.title for r, m in self.table._row_meta.numbered()
-                if self.table.item(r, _COL_TITLE).foreground().color() == _GREY}
+        return {m.entry.title for r, m in self.table.row_meta.numbered()
+                if self.table.item(r, COL_TITLE).foreground().color() == GREY}
 
     def test_it_stays_black_once_marked_played(self):
         self.assertEqual(self.greyed(), set())
 
     def test_dragging_the_running_title_leaves_it_black(self):
         t = self.table
-        t._drag_src_rows = [1]
+        t.drag_src_rows = [1]
         self.assertTrue(t._reorder_flat(4))
-        self.assertEqual(t._row_meta[t._current_play_row].entry, self.running)
+        self.assertEqual(t.row_meta[t.current_play_row].entry, self.running)
         self.assertEqual(self.greyed(), set())
 
     def test_dragging_another_title_over_it_leaves_it_black(self):
         t = self.table
-        t._drag_src_rows = [3]
+        t.drag_src_rows = [3]
         self.assertTrue(t._reorder_flat(0))
-        self.assertEqual(t._current_play_row, 2)
+        self.assertEqual(t.current_play_row, 2)
         self.assertEqual(self.greyed(), set())
 
     def test_a_new_title_dropped_in_leaves_it_black(self):
         t = self.table
-        t._render_flat_entries([_e(9)] + list(self.entries))
-        self.assertEqual(t._current_play_row, 2)
+        t.render_flat_entries([_e(9)] + list(self.entries))
+        self.assertEqual(t.current_play_row, 2)
         self.assertEqual(self.greyed(), set())
 
     def test_a_title_played_before_goes_black_while_it_runs_again(self):
         t = self.table
         t.mark_path_played(str(self.entries[2].path))
         self.assertEqual(self.greyed(), {"CC 3"})
-        t._current_play_row = 2
-        t._update_play_row_hl()
+        t.current_play_row = 2
+        t.update_play_row_hl()
         self.assertEqual(self.greyed(), {"CC 2"})
 
     def test_the_end_of_the_title_greys_it(self):

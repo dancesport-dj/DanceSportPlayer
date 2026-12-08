@@ -1,7 +1,8 @@
 """⛶ Fullscreen (F11) for the planner and the player, with a clock.
 
 On the dance floor the desk is often the only screen in sight, so while the
-window fills it the status bar shows the date and time at its right end.
+window fills it the status bar shows the date and time at its right end —
+or only the time, or nothing, as ⚙ Settings → 🎨 Look says.
 A MainWindow mixin.
 """
 from typing import TYPE_CHECKING
@@ -11,6 +12,7 @@ from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import QLabel
 
 from planner import i18n
+from planner.settings_defaults import clock_mode
 
 if TYPE_CHECKING:
     from gui.window.hosts import MainWindowHost
@@ -33,18 +35,18 @@ def clock_text(when: QDateTime, time_only: bool = False) -> str:
 class FullscreenMixin(MainWindowHost):
 
     def _setup_fullscreen(self):
-        self._fullscreen_sc = QShortcut(QKeySequence("F11"), self)
-        self._fullscreen_sc.setAutoRepeat(False)
-        self._fullscreen_sc.activated.connect(
+        self.fullscreen_sc = QShortcut(QKeySequence("F11"), self)
+        self.fullscreen_sc.setAutoRepeat(False)
+        self.fullscreen_sc.activated.connect(
             lambda: self.set_fullscreen(not self.isFullScreen()))
         # Always the last permanent widget, so it is the rightmost one.
-        self._clock = QLabel()
-        self._clock.setStyleSheet("padding:0 8px;")
-        self._clock.hide()
-        self.statusBar().addPermanentWidget(self._clock)
-        self._clock_timer = QTimer(self)
-        self._clock_timer.setInterval(1000)
-        self._clock_timer.timeout.connect(self._tick_clock)
+        self.clock = QLabel()
+        self.clock.setStyleSheet("padding:0 8px;")
+        self.clock.hide()
+        self.statusBar().addPermanentWidget(self.clock)
+        self.clock_timer = QTimer(self)
+        self.clock_timer.setInterval(1000)
+        self.clock_timer.timeout.connect(self._tick_clock)
 
     def set_fullscreen(self, on: bool):
         # Toggling only the fullscreen bit brings a maximized window back
@@ -53,15 +55,17 @@ class FullscreenMixin(MainWindowHost):
         if on:
             state |= Qt.WindowState.WindowFullScreen
         self.setWindowState(state)
-        self._clock.setVisible(on)
         if on:
             self._tick_clock()
-            self._clock_timer.start()
+            self.clock_timer.start()
         else:
-            self._clock_timer.stop()
+            self.clock.hide()
+            self.clock_timer.stop()
 
     def _tick_clock(self):
         # Read every tick: a change in ⚙ Settings shows within a second.
-        self._clock.setText(clock_text(
-            QDateTime.currentDateTime(),
-            time_only=bool(self._settings.get("clock_time_only", False))))
+        mode = clock_mode(self._settings)
+        self.clock.setVisible(mode != "off")
+        if mode != "off":
+            self.clock.setText(clock_text(QDateTime.currentDateTime(),
+                                          time_only=mode == "time"))

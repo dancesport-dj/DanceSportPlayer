@@ -36,7 +36,7 @@ from PySide6.QtWidgets import (
 
 # The Qt methods _ClickWheel calls, known to the type checker only: at run
 # time it must stay a plain class listed before the Qt one.
-_SpinBase = QAbstractSpinBox if TYPE_CHECKING else object
+SpinBase = QAbstractSpinBox if TYPE_CHECKING else object
 
 
 def row_box(lyt) -> QWidget:
@@ -54,6 +54,20 @@ def row_box(lyt) -> QWidget:
     return w
 
 
+def move_to_layout(w: QWidget, lyt) -> None:
+    """Add `w` to `lyt`, out of the layout it stands in now.
+
+    A widget tells only its first layout item when its height changes. Added
+    to a second layout while the first item still lives, it gets an item
+    there that keeps the old height for good (Marcel 2026-12-07: the orange
+    note under the digits). removeWidget deletes the old item first."""
+    parent = w.parentWidget()
+    old = parent.layout() if parent is not None else None
+    if old is not None:
+        old.removeWidget(w)
+    lyt.addWidget(w)
+
+
 class Rows(QWidget):
     """A group of rows that stands as a column or lies down as a line.
 
@@ -65,34 +79,34 @@ class Rows(QWidget):
 
     def __init__(self, rows=(), parent=None):
         super().__init__(parent)
-        outer = self._outer = QVBoxLayout(self)
+        outer = self.outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
-        self._rows = []
-        self._wide = False
-        self._body = QWidget(self)
-        outer.addWidget(self._body)
+        self.rows = []
+        self.wide = False
+        self.body = QWidget(self)
+        outer.addWidget(self.body)
         self._build()
 
     def add(self, w: QWidget):
-        self._rows.append(w)
+        self.rows.append(w)
         self._build()
 
     def set_wide(self, on: bool):
         on = bool(on)
-        if on != self._wide:
-            self._wide = on
+        if on != self.wide:
+            self.wide = on
             self._build()
 
     def _build(self):
         body = QWidget(self)
-        lyt = QHBoxLayout(body) if self._wide else QVBoxLayout(body)
+        lyt = QHBoxLayout(body) if self.wide else QVBoxLayout(body)
         lyt.setContentsMargins(0, 0, 0, 0)
-        lyt.setSpacing(8 if self._wide else 6)
-        for w in self._rows:
-            lyt.addWidget(w)
-        old, self._body = self._body, body
-        self._outer.replaceWidget(old, body)
+        lyt.setSpacing(8 if self.wide else 6)
+        for w in self.rows:
+            move_to_layout(w, lyt)
+        old, self.body = self.body, body
+        self.outer.replaceWidget(old, body)
         # A widget built parentless starts hidden, and a group already on
         # screen has no show() left to come and reveal it.
         body.show()
@@ -112,22 +126,22 @@ class FlowLayout(QLayout):
 
     def __init__(self, parent=None, hspace=18, vspace=6):
         super().__init__(parent)
-        self._items = []
-        self._h = hspace
-        self._v = vspace
+        self.items = []
+        self.h = hspace
+        self.v = vspace
 
     # ── the plumbing QLayout requires ────────────────────────────────────
     def addItem(self, item):
-        self._items.append(item)
+        self.items.append(item)
 
     def count(self) -> int:
-        return len(self._items)
+        return len(self.items)
 
     def itemAt(self, i):
-        return self._items[i] if 0 <= i < len(self._items) else None
+        return self.items[i] if 0 <= i < len(self.items) else None
 
     def takeAt(self, i):
-        return self._items.pop(i) if 0 <= i < len(self._items) else None
+        return self.items.pop(i) if 0 <= i < len(self.items) else None
 
     def expandingDirections(self):
         return Qt.Orientation(0)
@@ -148,7 +162,7 @@ class FlowLayout(QLayout):
 
     def minimumSize(self) -> QSize:
         size = QSize()
-        for item in self._items:
+        for item in self.items:
             size = size.expandedTo(item.minimumSize())
         m = self.contentsMargins()
         return size + QSize(m.left() + m.right(), m.top() + m.bottom())
@@ -157,7 +171,7 @@ class FlowLayout(QLayout):
         m = self.contentsMargins()
         eff = rect.adjusted(m.left(), m.top(), -m.right(), -m.bottom())
         x, y, line = eff.x(), eff.y(), 0
-        for item in self._items:
+        for item in self.items:
             if item.isEmpty():          # a group the settings switched off
                 continue
             hint = item.sizeHint()
@@ -167,11 +181,11 @@ class FlowLayout(QLayout):
             wide = min(hint.width(), eff.width())
             if x + wide > eff.right() + 1 and line > 0:
                 x = eff.x()
-                y += line + self._v
+                y += line + self.v
                 line = 0
             if place:
                 item.setGeometry(QRect(QPoint(x, y), QSize(wide, hint.height())))
-            x += wide + self._h
+            x += wide + self.h
             line = max(line, hint.height())
         return y + line - rect.y() + m.bottom()
 
@@ -188,17 +202,17 @@ class Toggle(QAbstractButton):
     Same API as the tick box it replaces: isChecked / setChecked / toggled.
     """
 
-    _TRACK_W = 36
-    _TRACK_H = 20
-    _GAP = 8                        # pill to caption
-    _SLIDE_MS = 130
+    TRACK_W = 36
+    TRACK_H = 20
+    GAP = 8                        # pill to caption
+    SLIDE_MS = 130
 
-    _OFF_TRACK = QColor("#ccd1d8")
-    _ON_TRACK = QColor("#5f9e72")   # muted, not a traffic light
-    _RIM = QColor(0, 0, 0, 38)
-    _KNOB = QColor("#ffffff")
-    _KNOB_OFF_RIM = QColor(0, 0, 0, 46)
-    _DISABLED_TEXT = QColor("#a6abb2")
+    OFF_TRACK = QColor("#ccd1d8")
+    ON_TRACK = QColor("#5f9e72")   # muted, not a traffic light
+    RIM = QColor(0, 0, 0, 38)
+    KNOB = QColor("#ffffff")
+    KNOB_OFF_RIM = QColor(0, 0, 0, 46)
+    DISABLED_TEXT = QColor("#a6abb2")
 
     def __init__(self, text: str, parent=None):
         super().__init__(parent)
@@ -209,10 +223,10 @@ class Toggle(QAbstractButton):
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self._slide = 0.0           # 0 = knob left/off, 1 = knob right/on
-        self._ink = None            # caption colour; None = the palette's
-        self._anim = QPropertyAnimation(self, b"slide", self)
-        self._anim.setDuration(self._SLIDE_MS)
-        self._anim.setEasingCurve(QEasingCurve.Type.InOutCubic)
+        self.ink = None            # caption colour; None = the palette's
+        self.anim = QPropertyAnimation(self, b"slide", self)
+        self.anim.setDuration(self.SLIDE_MS)
+        self.anim.setEasingCurve(QEasingCurve.Type.InOutCubic)
         self.toggled.connect(self._slide_to)
 
     # ── the knob's position, animated ────────────────────────────────────────
@@ -230,12 +244,12 @@ class Toggle(QAbstractButton):
             # Stored settings are applied while the panel is still being built.
             # There is nothing to watch slide there, and a switch that animates
             # itself on the way onto the screen looks like someone flipped it.
-            self.settle()
+            self._settle()
             return
-        self._anim.stop()
-        self._anim.setStartValue(self._slide)
-        self._anim.setEndValue(1.0 if on else 0.0)
-        self._anim.start()
+        self.anim.stop()
+        self.anim.setStartValue(self._slide)
+        self.anim.setEndValue(1.0 if on else 0.0)
+        self.anim.start()
 
     def set_ink(self, color: QColor | None):
         """Paint the caption in this colour from now on.
@@ -243,68 +257,68 @@ class Toggle(QAbstractButton):
         The caption is painted, not styled, so a dark skin cannot reach it
         through a style sheet — and a palette set by hand is thrown away again
         the next time one is applied to an ancestor."""
-        self._ink = color
+        self.ink = color
         self.update()
 
     def set_scale(self, pct: int):
         """🔘 The pill at the button size from ⚙ Settings → Look."""
-        self._TRACK_W = round(type(self)._TRACK_W * pct / 100)
-        self._TRACK_H = round(type(self)._TRACK_H * pct / 100)
+        self.TRACK_W = round(type(self).TRACK_W * pct / 100)
+        self.TRACK_H = round(type(self).TRACK_H * pct / 100)
         self.updateGeometry()
         self.update()
 
-    def settle(self):
+    def _settle(self):
         """Put the knob where the state says, with no slide."""
-        self._anim.stop()
+        self.anim.stop()
         self.setSlide(1.0 if self.isChecked() else 0.0)
 
     # ── drawing ──────────────────────────────────────────────────────────────
     def sizeHint(self) -> QSize:
         fm = QFontMetrics(self.font())
-        return QSize(self.text_left() + fm.horizontalAdvance(self.text()) + 4,
-                     max(self._TRACK_H, fm.height()) + 8)
+        return QSize(self._text_left() + fm.horizontalAdvance(self.text()) + 4,
+                     max(self.TRACK_H, fm.height()) + 8)
 
     def minimumSizeHint(self) -> QSize:
         # The pill must never be squeezed away -- the caption elides instead.
         fm = QFontMetrics(self.font())
-        return QSize(self.text_left() + fm.averageCharWidth() * 6,
-                     max(self._TRACK_H, fm.height()) + 8)
+        return QSize(self._text_left() + fm.averageCharWidth() * 6,
+                     max(self.TRACK_H, fm.height()) + 8)
 
-    def text_left(self) -> int:
-        return self._TRACK_W + self._GAP
+    def _text_left(self) -> int:
+        return self.TRACK_W + self.GAP
 
     def word_left(self) -> int:
         """Where the caption's first word starts, past its leading icon."""
         text = self.text()
         lead = next((i for i, ch in enumerate(text) if ch.isalnum()), 0)
-        return self.text_left() + QFontMetrics(self.font()).horizontalAdvance(text[:lead])
+        return self._text_left() + QFontMetrics(self.font()).horizontalAdvance(text[:lead])
 
     def paintEvent(self, _event):
         pt = QPainter(self)
         pt.setRenderHint(QPainter.RenderHint.Antialiasing)
         live = self.isEnabled()
-        top = (self.height() - self._TRACK_H) / 2
+        top = (self.height() - self.TRACK_H) / 2
 
-        track_col = QColor(self._ON_TRACK if self.isChecked() else self._OFF_TRACK)
+        track_col = QColor(self.ON_TRACK if self.isChecked() else self.OFF_TRACK)
         if not live:
             track_col.setAlpha(105)
-        pt.setPen(QPen(self._RIM))
+        pt.setPen(QPen(self.RIM))
         pt.setBrush(track_col)
-        pt.drawRoundedRect(QRectF(0.5, top + 0.5, self._TRACK_W - 1,
-                                  self._TRACK_H - 1),
-                           (self._TRACK_H - 1) / 2, (self._TRACK_H - 1) / 2)
+        pt.drawRoundedRect(QRectF(0.5, top + 0.5, self.TRACK_W - 1,
+                                  self.TRACK_H - 1),
+                           (self.TRACK_H - 1) / 2, (self.TRACK_H - 1) / 2)
 
-        d = self._TRACK_H - 6
-        x = 3 + self._slide * (self._TRACK_W - d - 6)
-        pt.setPen(QPen(self._KNOB_OFF_RIM))
-        pt.setBrush(self._KNOB if live else QColor("#eef0f2"))
+        d = self.TRACK_H - 6
+        x = 3 + self._slide * (self.TRACK_W - d - 6)
+        pt.setPen(QPen(self.KNOB_OFF_RIM))
+        pt.setBrush(self.KNOB if live else QColor("#eef0f2"))
         pt.drawEllipse(QRectF(x, top + 3, d, d))
 
-        pt.setPen((self._ink or self.palette().windowText().color()) if live
-                  else self._DISABLED_TEXT)
-        room = max(0, self.width() - self.text_left())
+        pt.setPen((self.ink or self.palette().windowText().color()) if live
+                  else self.DISABLED_TEXT)
+        room = max(0, self.width() - self._text_left())
         fm = QFontMetrics(self.font())
-        pt.drawText(QRectF(self.text_left(), 0, room, self.height()),
+        pt.drawText(QRectF(self._text_left(), 0, room, self.height()),
                     Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
                     fm.elidedText(self.text(), Qt.TextElideMode.ElideRight, room))
 
@@ -320,7 +334,7 @@ class FitLabel(QLabel):
 
     def __init__(self, text: str = "", parent=None):
         super().__init__(text, parent)
-        self._base_pt = self.font().pointSizeF()
+        self.base_pt = self.font().pointSizeF()
         self._indent = 0
         self.setWordWrap(False)
         # Never ask the column for more width than it has: the text yields.
@@ -348,10 +362,10 @@ class FitLabel(QLabel):
         return QFontMetrics(m).horizontalAdvance(self.text())
 
     def _fit(self) -> None:
-        if self._base_pt <= 0 or self.width() <= 0:
+        if self.base_pt <= 0 or self.width() <= 0:
             return
         full = self.width()
-        pt = self._base_pt
+        pt = self.base_pt
         if self._need(pt) <= full - self._indent:
             indent, align = self._indent, Qt.AlignmentFlag.AlignLeft
         else:
@@ -369,7 +383,7 @@ class FitLabel(QLabel):
             self.setFont(f)
 
 
-class _ClickWheel(_SpinBase):
+class _ClickWheel(SpinBase):
     """A spin box that only takes the wheel once it has been clicked into.
 
     Qt steps a spin box on any wheel notch over it, focus or not, so a

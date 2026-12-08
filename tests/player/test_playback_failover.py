@@ -37,12 +37,12 @@ class _FailDesk(_Desk):
 
     def __init__(self, table, playing=True, **settings):
         super().__init__(table, **settings)
-        self._playing = playing
+        self.playing = playing
         self._playback = PlaybackState()
         self.resets = []
 
     def _is_playing_mode(self) -> bool:
-        return self._playing
+        return self.playing
 
     def _reset_playback_ui(self, message: str):
         self.resets.append(message)
@@ -59,11 +59,11 @@ class FailoverTest(_Fixture):
         desk = _FailDesk(self.table, playing=playing, **base)
         rows = self.song_rows()
         row = rows[row_index]
-        self.table._current_play_row = row
-        path = self.table._row_meta.at(row).entry.path
-        desk._player.setSource(QUrl.fromLocalFile(str(path)))
+        self.table.current_play_row = row
+        path = self.table.row_meta.at(row).entry.path
+        desk.player.setSource(QUrl.fromLocalFile(str(path)))
         self.started = []
-        self.table._on_play_click = lambda r, p: self.started.append((r, p))
+        self.table.on_play_click = lambda r, p: self.started.append((r, p))
         return desk, rows, path
 
     def break_play(self, desk):
@@ -75,7 +75,7 @@ class FailoverTest(_Fixture):
     def test_the_next_title_of_the_round_starts(self):
         desk, rows, broken = self.failing_desk(0)
         toast = self.break_play(desk)
-        nxt = self.table._row_meta.at(rows[1]).entry.path
+        nxt = self.table.row_meta.at(rows[1]).entry.path
         self.assertEqual(self.started, [(rows[1], nxt)])
         self.assertEqual(len(desk.resets), 1)
         self.assertIn(broken.stem, toast.call_args.args[1])
@@ -107,9 +107,139 @@ class FailoverTest(_Fixture):
         self.break_play(desk)
         desk._playback.path = broken
         desk._playback.ready_logged = True
-        desk._resume_seek_ms = None
+        desk.resume_seek_ms = None
         desk._on_media_status(QMediaPlayer.MediaStatus.LoadedMedia)
         self.assertNotIn(str(broken), desk._playback.failed)
+
+
+class _PauseDesk(_FailDesk):
+    """The real reset: it stops the play timer, and that is what clears the
+    pending advance."""
+
+    def __init__(self, table, **settings):
+        from PySide6.QtWidgets import QLabel
+
+        from player.audio.mix import OutputMix
+        super().__init__(table, **settings)
+        self._mix = OutputMix()
+        self.player.stop = lambda: None
+        self.now_playing = QLabel()
+        self.preview = None
+
+    def _reset_playback_ui(self, message: str):
+        from player.window.main_load import TrackLoadMixin
+        self.resets.append(message)
+        TrackLoadMixin._reset_playback_ui(self, message)
+
+    def _reset_aux_play_markers(self):
+        pass
+
+
+class PreloadFailureTest(_Fixture):
+    """The pause before the next dance opens its file ahead. A broken next
+    file fails right there — while the hall is in the pause and no row plays
+    any more — and the evening must still walk on to a title that plays."""
+
+    def three_dance_desk(self, round_break=False):
+        """LW, TG, WW in one round — or with `round_break` LW, TG and a
+        Finale of two more."""
+        from gui.table.playlist_table import PlaylistTable
+        from planner.models import RoundConfig
+        from tests.player.audio.test_repeat_list import _song
+        from tests.qt_test_support import reap_widget
+        self.table = PlaylistTable()
+        self.addCleanup(reap_widget, self.table)
+        if round_break:
+            self.table.load(
+                {"Vorrunde": [[_song("LW", 1), _song("TG", 1)]],
+                 "Finale": [[_song("LW", 2), _song("TG", 2)]]}, ["LW", "TG"],
+                [RoundConfig(name="Vorrunde", heats=1, tier="early"),
+                 RoundConfig(name="Finale", heats=1, tier="final")],
+                "S", play_cb=None, suggester=None, use_timbre=False)
+        else:
+            self.table.load(
+                {"Vorrunde": [[_song("LW", 1), _song("TG", 1), _song("WW", 1)]]},
+                ["LW", "TG", "WW"],
+                [RoundConfig(name="Vorrunde", heats=1, tier="early")],
+                "S", play_cb=None, suggester=None, use_timbre=False)
+        desk = _PauseDesk(self.table, auto_advance=True, pause_enabled=True,
+                          pause_secs=20)
+        self.addCleanup(reap_widget, desk)
+        rows = self.song_rows()
+        self.table.current_play_row = rows[0]
+        path = self.table.row_meta.at(rows[0]).entry.path
+        desk._playback.path = path
+        desk.player.setSource(QUrl.fromLocalFile(str(path)))
+        self.started = []
+        self.table.on_play_click = lambda r, p: self.started.append((r, p))
+        return desk, rows
+
+    def into_the_pause(self, desk, row):
+        """The title at `row` has ended: the pause is armed and the file
+        after it preloaded."""
+        self.table.current_play_row = row
+        desk._queue_auto_advance()
+        self.table.on_playback_stopped()           # as the title's end does
+
+    def break_preload(self, desk):
+        QApplication.processEvents()   # the old title's queued errors are gone
+        with mock.patch("player.window.main_load.show_toast"):
+            desk._on_player_error(None, "Could not decode the file")
+            QApplication.processEvents()
+
+    # ===== Acceptance criteria =====
+
+    def test_a_broken_next_file_skips_on_to_the_one_after(self):
+        desk, rows = self.three_dance_desk()
+        broken = self.table.row_meta.at(rows[1]).entry.path
+        self.into_the_pause(desk, rows[0])
+        self.assertEqual(desk._between.pending[1], rows[1])
+        self.assertEqual(Path(desk.player.source().toLocalFile()), broken)
+        self.break_preload(desk)
+        self.assertIn(str(broken), desk._playback.failed)
+        waltz = self.table.row_meta.at(rows[2]).entry.path
+        self.assertIsNotNone(desk._between.pending, "the pause ended in silence")
+        self.assertEqual(desk._between.pending[1:], (rows[2], waltz))
+        self.assertEqual(Path(desk.player.source().toLocalFile()), waltz)
+        self.assertEqual(desk.resets, [])
+
+    # ===== Core behavior =====
+
+    def test_an_error_still_queued_for_the_ended_title_skips_nothing(self):
+        desk, rows = self.three_dance_desk()
+        self.into_the_pause(desk, rows[0])
+        with mock.patch("player.window.main_load.show_toast"):
+            desk._on_player_error(None, "late error of the old title")
+        self.assertEqual(desk._between.pending[1], rows[1])
+        self.assertEqual(desk._playback.failed, {})
+
+    def test_a_second_error_of_the_broken_file_does_not_skip_the_next_one(self):
+        desk, rows = self.three_dance_desk()
+        waltz = self.table.row_meta.at(rows[2]).entry.path
+        self.into_the_pause(desk, rows[0])
+        QApplication.processEvents()
+        with mock.patch("player.window.main_load.show_toast"):
+            desk._on_player_error(None, "Could not decode the file")
+            desk._on_player_error(None, "Could not decode the file")   # still queued
+        self.assertEqual(desk._between.pending[1:], (rows[2], waltz))
+        self.assertNotIn(str(waltz), desk._playback.failed)
+
+    def test_a_broken_title_before_a_round_break_ends_the_pause(self):
+        desk, rows = self.three_dance_desk(round_break=True)
+        self.into_the_pause(desk, rows[0])          # TG 1 is next, Finale after it
+        self.assertEqual(desk._between.pending[1], rows[1])
+        self.break_preload(desk)
+        self.assertIsNone(desk._between.pending)
+        self.assertEqual(self.started, [])
+
+    def test_a_broken_last_title_of_the_round_ends_the_pause(self):
+        desk, rows = self.three_dance_desk()
+        broken = self.table.row_meta.at(rows[2]).entry.path
+        self.into_the_pause(desk, rows[1])
+        self.break_preload(desk)
+        self.assertIsNone(desk._between.pending)
+        self.assertIn(str(broken), desk._playback.failed)
+        self.assertEqual(self.started, [])
 
 
 class _LengthStub(_MediaStub):
@@ -139,18 +269,18 @@ class EndedBeforeItBeganTest(_Fixture):
         """A title `since_play` s into its load that the backend measures at
         `backend_ms` (the library says 180 s)."""
         desk, rows, path = self.failing_desk(row)
-        desk._player = _LengthStub(backend_ms)
-        entry = self.table._row_meta.at(rows[row]).entry
-        desk._library = SimpleNamespace(
+        desk.player = _LengthStub(backend_ms)
+        entry = self.table.row_meta.at(rows[row]).entry
+        desk.library = SimpleNamespace(
             cache=None, lib=SimpleNamespace(entry_for=lambda p: entry))
         desk._playback.path = path
-        desk._resume_seek_ms = None
+        desk.resume_seek_ms = None
         desk._playback.play_t0 = time.perf_counter() - since_play
         return desk, rows, path
 
     def end_at_once(self, backend_ms, row=0):
         desk, rows, path = self.stand(backend_ms, row=row)
-        with mock.patch("player.window.main_load.show_toast"),                 mock.patch("player.window.main_player.show_toast") as toast:
+        with mock.patch("player.window.main_load.show_toast"),                 mock.patch("player.window.main_title_end.show_toast") as toast:
             desk._on_media_status(QMediaPlayer.MediaStatus.EndOfMedia)
             self.settle(desk)
         return desk, rows, path, toast
@@ -171,7 +301,7 @@ class EndedBeforeItBeganTest(_Fixture):
 
     def test_the_next_title_of_the_round_starts_after_it(self):
         _desk, rows, _path, _toast = self.end_at_once(77_677_747)
-        nxt = self.table._row_meta.at(rows[1]).entry.path
+        nxt = self.table.row_meta.at(rows[1]).entry.path
         self.assertEqual(self.started, [(rows[1], nxt)])
 
     def test_the_toast_names_the_title_and_the_way_out(self):
@@ -185,9 +315,9 @@ class EndedBeforeItBeganTest(_Fixture):
         desk, _rows, path = self.stand(77_677_747)
         copy = path.with_name("repaired.mp3")
         desk._play_or_stop = mock.Mock()
-        with mock.patch("player.window.main_player.repaired_copy",
+        with mock.patch("player.window.main_title_end.repaired_copy",
                         return_value=copy), \
-                mock.patch("player.window.main_player.show_toast"):
+                mock.patch("player.window.main_title_end.show_toast"):
             desk._on_media_status(QMediaPlayer.MediaStatus.EndOfMedia)
             self.settle(desk)
         self.assertEqual(desk._playback.repaired[str(path)], copy)
@@ -199,8 +329,8 @@ class EndedBeforeItBeganTest(_Fixture):
         desk, _rows, path = self.stand(77_677_747)
         desk._playback.repaired[str(path)] = path.with_name("repaired.mp3")
         desk._play_or_stop = mock.Mock()
-        with mock.patch("player.window.main_player.repaired_copy") as repair, \
-                mock.patch("player.window.main_player.show_toast"), \
+        with mock.patch("player.window.main_title_end.repaired_copy") as repair, \
+                mock.patch("player.window.main_title_end.show_toast"), \
                 mock.patch("player.window.main_load.show_toast"):
             desk._on_media_status(QMediaPlayer.MediaStatus.EndOfMedia)
             QApplication.processEvents()
@@ -211,9 +341,9 @@ class EndedBeforeItBeganTest(_Fixture):
     def test_a_file_that_cannot_be_repaired_is_a_failure(self):
         desk, _rows, path = self.stand(77_677_747)
         desk._play_or_stop = mock.Mock()
-        with mock.patch("player.window.main_player.repaired_copy",
+        with mock.patch("player.window.main_title_end.repaired_copy",
                         return_value=None), \
-                mock.patch("player.window.main_player.show_toast"), \
+                mock.patch("player.window.main_title_end.show_toast"), \
                 mock.patch("player.window.main_load.show_toast"):
             desk._on_media_status(QMediaPlayer.MediaStatus.EndOfMedia)
             self.settle(desk)
@@ -231,8 +361,8 @@ class EndedBeforeItBeganTest(_Fixture):
         def repair(_src):
             threads.append(threading.current_thread())
             return path.with_name("repaired.mp3")
-        with mock.patch("player.window.main_player.repaired_copy", repair), \
-                mock.patch("player.window.main_player.show_toast"):
+        with mock.patch("player.window.main_title_end.repaired_copy", repair), \
+                mock.patch("player.window.main_title_end.show_toast"):
             desk._on_media_status(QMediaPlayer.MediaStatus.EndOfMedia)
             self.settle(desk)
         self.assertEqual(len(threads), 1)
@@ -242,9 +372,9 @@ class EndedBeforeItBeganTest(_Fixture):
     def test_a_copy_that_lands_after_another_title_started_is_kept_quiet(self):
         desk, _rows, path = self.stand(77_677_747)
         desk._play_or_stop = mock.Mock()
-        with mock.patch("player.window.main_player.repaired_copy",
+        with mock.patch("player.window.main_title_end.repaired_copy",
                         return_value=path.with_name("repaired.mp3")), \
-                mock.patch("player.window.main_player.show_toast"), \
+                mock.patch("player.window.main_title_end.show_toast"), \
                 mock.patch("player.window.main_load.show_toast"):
             desk._on_media_status(QMediaPlayer.MediaStatus.EndOfMedia)
             desk._playback.token += 1                 # ⏭ while it was copying
@@ -300,7 +430,7 @@ class EndedBeforeItBeganTest(_Fixture):
 
     def test_a_title_the_library_does_not_know_is_no_failure(self):
         desk, _rows, _path = self.stand(77_677_747)
-        desk._library = SimpleNamespace(
+        desk.library = SimpleNamespace(
             cache=None, lib=SimpleNamespace(entry_for=lambda p: None))
         self.assertFalse(desk._ended_before_it_began())
 
@@ -310,17 +440,17 @@ class FailedTitleIssueTest(unittest.TestCase):
 
     def check(self, failed):
         class Win(MusicCheckMixin):
-            _BEATS_PER_BAR = {"LW": 3, "TG": 2}
-            _TEMPO_RATIOS = (1.0, 2.0, 0.5)
-            _MIN_PLAY_SECS = 105
-            _MAX_PLAY_SECS = 240
+            BEATS_PER_BAR = {"LW": 3, "TG": 2}
+            TEMPO_RATIOS = (1.0, 2.0, 0.5)
+            MIN_PLAY_SECS = 105
+            MAX_PLAY_SECS = 240
             _NOISE_FLOOR_DB = -50.0
-            _library = SimpleNamespace(cache=None)
+            library = SimpleNamespace(cache=None)
             _settings = {}
 
         win = Win()
         win._playback = PlaybackState(failed=failed)
-        return win._track_issues(_song("LW", 1), probe_silence=False)
+        return win.track_issues(_song("LW", 1), probe_silence=False)
 
     def test_a_failed_title_carries_the_reason(self):
         path = str(_song("LW", 1).path)

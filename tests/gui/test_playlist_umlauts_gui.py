@@ -26,7 +26,7 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 
 from planner.playlist.playlist_text import PlaylistEncodingError
 
-_UNDECODABLE = b"\x81\x8d not text \x8f\x90\r\n"
+UNDECODABLE = b"\x81\x8d not text \x8f\x90\r\n"
 
 
 class _Base(unittest.TestCase):
@@ -49,7 +49,7 @@ class _Base(unittest.TestCase):
 
     def _undecodable(self) -> Path:
         p = self.dir / "bad.m3u"
-        p.write_bytes(_UNDECODABLE)
+        p.write_bytes(UNDECODABLE)
         return p
 
 
@@ -70,7 +70,7 @@ class DropTest(_Base):
     def test_an_undecodable_list_is_empty_and_says_so(self):
         p = self._undecodable()
         for read in self._readers():
-            with mock.patch("gui.common.show_toast") as toast, \
+            with mock.patch("gui.drop_widgets.show_toast") as toast, \
                  self.assertLogs("dancesport.gui", "WARNING"):
                 self.assertEqual(read(object(), p), [], read.__qualname__)
             self.assertIn("bad.m3u", toast.call_args.args[1])
@@ -99,20 +99,20 @@ class ReferenceCleanerTest(_Base):
     def test_the_tournament_lists_are_read_by_a_reader_that_fails_too(self):
         from gui.window.main_dupes import DuplicateCheckMixin
         fake = types.SimpleNamespace(
-            _library=types.SimpleNamespace(cache=None))
+            library=types.SimpleNamespace(cache=None))
         w = DuplicateCheckMixin._make_reference_clean_worker(fake, "ref.m3u", [])
         self.addCleanup(w.deleteLater)
         with self.assertRaises(PlaylistEncodingError):
-            w._parse_m3u(self._undecodable())
+            w.parse_m3u(self._undecodable())
 
 
 class PartyListTest(_Base):
 
     def _fake(self):
-        from dancesport_planner import MusicEntry
+        from planner.models import MusicEntry
         entry = MusicEntry(path=self.track, title="Küss mich", dance="TG")
         return types.SimpleNamespace(
-            _library=types.SimpleNamespace(
+            library=types.SimpleNamespace(
                 lib=types.SimpleNamespace(entries=[entry]), cache=None),
             _file_finder=lambda: None), entry
 
@@ -125,7 +125,7 @@ class PartyListTest(_Base):
     def test_an_undecodable_party_list_is_refused_with_a_message(self):
         from gui.window.main_generate import GenerateMixin
         fake, _entry = self._fake()
-        with mock.patch("gui.window.main_generate.QMessageBox") as box:
+        with mock.patch("shared.ask.QMessageBox") as box:
             got = GenerateMixin._entries_from_m3u_file(fake, self._undecodable())
         self.assertEqual(got, [])
         box.warning.assert_called_once()

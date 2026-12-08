@@ -11,12 +11,7 @@ from unittest import mock
 from planner.generate import suggester as sug_mod
 from planner.generate.suggester import PlaylistSuggester, is_used, mark_used
 from planner.music.library import MusicLibrary
-from planner.music.parsing import (
-    song_extra_keys,
-    song_title_keys,
-    song_use_and_extra_keys,
-    song_use_keys,
-)
+from planner.music.song_titles import song_extra_keys, song_title_keys, song_use_and_extra_keys, song_use_keys
 from planner.music.title_twins import title_twins
 
 
@@ -113,12 +108,12 @@ class SuggesterTwinsTest(unittest.TestCase):
         self.lib = _lib(self.a, self.b, _e("Moon River", "SF"))
 
     def test_the_twin_map_carries_title_twins_without_an_audio_cache(self):
-        twins = PlaylistSuggester(self.lib).twins()
+        twins = PlaylistSuggester(self.lib)._twins()
         self.assertEqual(twins[str(self.a.path)], frozenset({str(self.b.path)}))
 
     def test_a_used_song_rules_out_its_title_twin(self):
         used: set = set()
-        mark_used(used, self.a, PlaylistSuggester(self.lib).twins())
+        mark_used(used, self.a, PlaylistSuggester(self.lib)._twins())
         self.assertTrue(is_used(self.b, used))
         self.assertFalse(is_used(_e("Moon River", "SF"), used))
 
@@ -129,20 +124,20 @@ class SuggesterTwinsTest(unittest.TestCase):
         other = str(Path("C:/music/copy on usb.mp3"))
         with mock.patch.object(sug_mod, "twin_paths",
                                return_value={str(self.a.path): frozenset({other})}):
-            twins = PlaylistSuggester(self.lib).twins()
+            twins = PlaylistSuggester(self.lib)._twins()
         self.assertEqual(twins[str(self.a.path)], frozenset({str(self.b.path), other}))
 
     def test_the_merge_is_not_rebuilt_on_every_pick(self):
         sug = PlaylistSuggester(self.lib)
-        self.assertIs(sug.twins(), sug.twins())
+        self.assertIs(sug._twins(), sug._twins())
 
     def test_the_library_builds_the_title_twins_once_for_all_its_suggesters(self):
         """A suggester is made per action; the map belongs to the entries."""
         from planner.music import library as lib_mod
         with mock.patch.object(lib_mod, "build_title_twins", return_value={}) as build:
-            PlaylistSuggester(self.lib).twins()
-            PlaylistSuggester(self.lib).twins()
-            PlaylistSuggester(self.lib).twins()
+            PlaylistSuggester(self.lib)._twins()
+            PlaylistSuggester(self.lib)._twins()
+            PlaylistSuggester(self.lib)._twins()
         self.assertEqual(build.call_count, 1)
 
     def test_the_library_rebuilds_them_when_its_entries_change(self):
@@ -156,7 +151,7 @@ class SuggesterTwinsTest(unittest.TestCase):
         self.assertEqual(build.call_count, 3)
 
     def test_a_suggester_without_a_library_has_no_twins(self):
-        self.assertEqual(PlaylistSuggester(None).twins(), {})
+        self.assertEqual(PlaylistSuggester(None)._twins(), {})
 
 
 if __name__ == "__main__":

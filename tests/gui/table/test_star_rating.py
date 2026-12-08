@@ -19,20 +19,18 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 
 from PySide6.QtCore import Qt
 
-from dancesport_planner import (
-    MusicEntry,
-    MusicLibrary,
-    PlaylistSuggester,
-    RoundConfig,
-)
-from gui.library_browser import LIB_COL_RATING
+from gui.library_columns import LIB_COL_RATING
 from gui.table.star_rating import RATING_ROLE, clicked_rating, star_at, star_rects
+from gui.table.table_load import HeatGrid
+from planner.generate.suggester import PlaylistSuggester
+from planner.models import MusicEntry, RoundConfig
 from planner.music import tag_edits
-from shared.columns import _COL_RATING
+from planner.music.library import MusicLibrary
+from shared.columns import COL_RATING
 from tests.db_support import use_scratch_db
 from tests.qt_test_support import reap_widget, stub_window_startup
 
-_MUSIC = Path(tempfile.mkdtemp(prefix="dp_star_music_"))
+MUSIC = Path(tempfile.mkdtemp(prefix="dp_star_music_"))
 
 
 class _Cache:
@@ -57,7 +55,7 @@ class _Cache:
 
 
 def _entry(name: str, dance: str, **kw) -> MusicEntry:
-    path = _MUSIC / f"{name}.mp3"
+    path = MUSIC / f"{name}.mp3"
     path.touch()
     return MusicEntry(path=path, title=name, dance=dance, bpm=30, **kw)
 
@@ -99,15 +97,15 @@ class RatingClickTest(unittest.TestCase):
         use_scratch_db(self, db_dir / "scratch.db")
 
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()
+        self.win.loading_dlg.accept()
         self.addCleanup(reap_widget, self.win)
 
         self.cha = _entry("Cha One (CC 30)", "CC", rating=2)
         self.rum = _entry("Rum One (RB 25)", "RB")
         lib = MusicLibrary()
         lib.entries.extend([self.cha, self.rum])
-        self.win._library.lib = lib
-        self.win._library.cache = _Cache({str(self.cha.path): "fpCha",
+        self.win.library.lib = lib
+        self.win.library.cache = _Cache({str(self.cha.path): "fpCha",
                                   str(self.rum.path): "fpRum"})
         # Deck B holds the library's object; deck C an outside copy of the
         # same file, as a restored M3U would.
@@ -119,19 +117,19 @@ class RatingClickTest(unittest.TestCase):
         table.load({"Runde 1": [[entry, self.rum]]}, ["CC", "RB"],
                    [RoundConfig(name="Runde 1", heats=1, tier="final")], "S",
                    play_cb=self.win._play_or_stop,
-                   suggester=PlaylistSuggester(self.win._library.lib),
-                   use_timbre=False, style="Latin", dynamic=True, capacity=[1])
+                   suggester=PlaylistSuggester(self.win.library.lib),
+                   use_timbre=False, style="Latin", grid=HeatGrid(dynamic=True, capacity=[1]))
 
     def _stars(self, table, entry) -> int:
-        for r, m in table._row_meta.numbered():
+        for r, m in table.row_meta.numbered():
             if m.entry is entry:
-                return table.item(r, _COL_RATING).data(RATING_ROLE)
+                return table.item(r, COL_RATING).data(RATING_ROLE)
         self.fail(f"no row for {entry.title}")
 
     def _click(self, table, entry, stars):
-        for r, m in table._row_meta.numbered():
+        for r, m in table.row_meta.numbered():
             if m.entry is entry:
-                table._on_star_clicked(table.model().index(r, _COL_RATING), stars)
+                table._on_star_clicked(table.model().index(r, COL_RATING), stars)
                 return
         self.fail(f"no row for {entry.title}")
 
@@ -154,36 +152,36 @@ class RatingClickTest(unittest.TestCase):
     # ----- the 📚 library pane ------------------------------------------------
 
     def _lib_row(self, entry) -> int:
-        t = self.win._lib_browser._table
+        t = self.win.lib_browser.table
         for r in range(t.rowCount()):
             if str(t.item(r, 0).data(Qt.ItemDataRole.UserRole)) == str(entry.path):
                 return r
         self.fail(f"no library row for {entry.title}")
 
     def test_the_library_starts_with_the_rating_put_away(self):
-        self.assertIn(LIB_COL_RATING, self.win._lib_browser.hidden_columns())
+        self.assertIn(LIB_COL_RATING, self.win.lib_browser.hidden_columns())
 
     def test_the_library_shows_the_stars(self):
-        browser = self.win._lib_browser
-        browser.set_entries(self.win._library.lib.entries)
-        it = browser._table.item(self._lib_row(self.cha), LIB_COL_RATING)
+        browser = self.win.lib_browser
+        browser.set_entries(self.win.library.lib.entries)
+        it = browser.table.item(self._lib_row(self.cha), LIB_COL_RATING)
         self.assertEqual(it.data(RATING_ROLE), 2)
 
     def test_a_click_in_the_library_rates_the_track_everywhere(self):
-        browser = self.win._lib_browser
-        browser.set_entries(self.win._library.lib.entries)
+        browser = self.win.lib_browser
+        browser.set_entries(self.win.library.lib.entries)
         row = self._lib_row(self.cha)
-        browser._on_star_clicked(browser._table.model().index(row, LIB_COL_RATING), 3)
+        browser._on_star_clicked(browser.table.model().index(row, LIB_COL_RATING), 3)
         self.assertEqual(tag_edits.load("fpCha"), {"rating": 3})
         self.assertEqual(self._stars(self.win._deckset.tableC, self.copy), 3)
-        it = browser._table.item(self._lib_row(self.cha), LIB_COL_RATING)
+        it = browser.table.item(self._lib_row(self.cha), LIB_COL_RATING)
         self.assertEqual(it.data(RATING_ROLE), 3)
 
     def test_a_deck_click_reaches_the_library_row(self):
-        browser = self.win._lib_browser
-        browser.set_entries(self.win._library.lib.entries)
+        browser = self.win.lib_browser
+        browser.set_entries(self.win.library.lib.entries)
         self._click(self.win._deckset.tableB, self.cha, 5)
-        it = browser._table.item(self._lib_row(self.cha), LIB_COL_RATING)
+        it = browser.table.item(self._lib_row(self.cha), LIB_COL_RATING)
         self.assertEqual(it.data(RATING_ROLE), 5)
 
     # ----- two quick star clicks are not a double-click on the track ---------
@@ -192,20 +190,20 @@ class RatingClickTest(unittest.TestCase):
         """In playing mode a double-click puts the row on the speakers."""
         from PySide6.QtTest import QTest
         table = self.win._deckset.tableB
-        table.setColumnHidden(_COL_RATING, False)
+        table.setColumnHidden(COL_RATING, False)
         table.resize(900, 300)
         table.show()
         self.app.processEvents()
         seen = []
         table._on_row_double_clicked = lambda row, col: seen.append(col)
-        row = next(r for r, m in table._row_meta.numbered() if m.entry is self.cha)
-        pos = table.visualRect(table.model().index(row, _COL_RATING)).center()
+        row = next(r for r, m in table.row_meta.numbered() if m.entry is self.cha)
+        pos = table.visualRect(table.model().index(row, COL_RATING)).center()
         QTest.mouseDClick(table.viewport(), Qt.MouseButton.LeftButton, pos=pos)
         self.assertEqual(seen, [])
 
     def test_a_double_click_on_the_stars_does_not_open_the_library_file(self):
-        browser = self.win._lib_browser
-        browser.set_entries(self.win._library.lib.entries)
+        browser = self.win.lib_browser
+        browser.set_entries(self.win.library.lib.entries)
         opened = []
         browser._open_external = opened.append
         browser._on_double_click(self._lib_row(self.cha), LIB_COL_RATING)
@@ -217,14 +215,14 @@ class RatingClickTest(unittest.TestCase):
         """A TagEditDialog after Save (or ↺), without opening one."""
 
         def __init__(self, changes=None, reset=False):
-            self._changes = changes or {}
+            self.changes = changes or {}
             self.reset_requested = reset
 
         def write_app_to_mp3(self):
             return False   # these are DB edits
 
         def changes_for(self, entry):
-            return dict(self._changes)
+            return dict(self.changes)
 
         def raw_edits(self, entry=None):
             return None
@@ -257,10 +255,10 @@ class RatingClickTest(unittest.TestCase):
         self.assertEqual(self._stars(self.win._deckset.tableC, self.copy), 2)
 
     def test_the_library_pane_shows_an_edited_class(self):
-        browser = self.win._lib_browser
-        browser.set_entries(self.win._library.lib.entries)
+        browser = self.win.lib_browser
+        browser.set_entries(self.win.library.lib.entries)
         self.win._apply_tag_dialog([self.cha], self._Answer({"classes_ok": ["S"]}))
-        self.assertEqual(browser._table.item(self._lib_row(self.cha), 7).text(), "[S]")
+        self.assertEqual(browser.table.item(self._lib_row(self.cha), 7).text(), "[S]")
 
     def _lib_menu(self, row, choose):
         """Right-click library `row` and pick `choose`; the window's editor
@@ -270,8 +268,8 @@ class RatingClickTest(unittest.TestCase):
         from PySide6.QtCore import QPoint
         from PySide6.QtWidgets import QMenu
 
-        from gui import library_browser
-        browser = self.win._lib_browser
+        from gui import library_rows
+        browser = self.win.lib_browser
         handed = []
         self.win._edit_entry_tags = lambda entries, focus=None: handed.append(entries)
 
@@ -281,33 +279,33 @@ class RatingClickTest(unittest.TestCase):
 
         class _Event:
             def pos(self):
-                return QPoint(5, browser._table.rowViewportPosition(row) + 2)
+                return QPoint(5, browser.table.rowViewportPosition(row) + 2)
 
             def globalPos(self):
                 return QPoint(0, 0)
 
-        with mock.patch.object(library_browser, "QMenu", _Menu):
+        with mock.patch.object(library_rows, "QMenu", _Menu):
             browser._on_context_menu(_Event())
         return handed
 
     def test_the_library_menu_edits_the_row(self):
-        browser = self.win._lib_browser
-        browser.set_entries(self.win._library.lib.entries)
-        handed = self._lib_menu(self._lib_row(self.rum), "🏷  Edit tags…")
+        browser = self.win.lib_browser
+        browser.set_entries(self.win.library.lib.entries)
+        handed = self._lib_menu(self._lib_row(self.rum), "🏷  Edit tags…	Ctrl+T")
         self.assertEqual(handed, [[self.rum]])
 
     def test_the_library_menu_edits_the_selection(self):
-        browser = self.win._lib_browser
-        browser.set_entries(self.win._library.lib.entries)
-        t = browser._table
+        browser = self.win.lib_browser
+        browser.set_entries(self.win.library.lib.entries)
+        t = browser.table
         t.setSelectionMode(t.SelectionMode.MultiSelection)
         t.selectRow(self._lib_row(self.cha))
         t.selectRow(self._lib_row(self.rum))
-        handed = self._lib_menu(self._lib_row(self.rum), "🏷  Edit tags of 2 tracks…")
+        handed = self._lib_menu(self._lib_row(self.rum), "🏷  Edit tags of 2 tracks…	Ctrl+T")
         self.assertEqual(sorted(e.title for e in handed[0]), [self.cha.title, self.rum.title])
 
     def test_a_file_that_cannot_be_hashed_changes_nothing(self):
-        self.win._library.cache.fps.pop(str(self.cha.path))
+        self.win.library.cache.fps.pop(str(self.cha.path))
         self._click(self.win._deckset.tableB, self.cha, 5)
         self.assertEqual(self.cha.rating, 2)
         self.assertEqual(self._stars(self.win._deckset.tableB, self.cha), 2)

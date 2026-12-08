@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 
 from planner.playing import play_log
+from planner.playlist.planned import path_key
 from tests.db_support import use_scratch_db
 
 
@@ -37,6 +38,43 @@ class PlayLogTest(unittest.TestCase):
                          [(at(4, 19, 0), at(4, 19, 0), 1),
                           (at(3, 20, 0), at(4, 0, 40), 3)])
         self.assertEqual([p.title for p in play_log.plays(got[1])], ["a", "b", "c"])
+
+    def test_the_night_the_clocks_go_back_keeps_order_and_gaps(self):
+        # B21, Marcel 2026-12-04: store the time with its UTC offset. 02:50
+        # summer time is 00:50 UTC; 02:10 winter time, 20 min later, 01:10 UTC.
+        summer, winter = dt.timezone(dt.timedelta(hours=2)), dt.timezone(dt.timedelta(hours=1))
+        self.play(dt.datetime(2026, 10, 25, 2, 50, tzinfo=summer), "before", length=1800.0)
+        self.play(dt.datetime(2026, 10, 25, 2, 10, tzinfo=winter), "after", length=200.0)
+        plays = play_log.plays(play_log.evenings()[0])
+        self.assertEqual([p.title for p in plays], ["before", "after"])
+        self.assertEqual(play_log.durations(plays), [1200.0, 200.0])
+        out = self.dir / "dst.csv"
+        play_log.to_csv(plays, out)
+        rows = list(csv.reader(out.open(encoding="utf-8-sig"), delimiter=";"))[1:]
+        self.assertEqual([(r[1], r[7]) for r in rows], [("02:50:00", "20:00"),
+                                                         ("02:10:00", "3:20")])
+
+    def test_a_play_is_stored_with_its_utc_offset(self):
+        self.play(dt.datetime(2026, 10, 25, 2, 10, tzinfo=dt.timezone(dt.timedelta(hours=1))), "a")
+        self.play(at(3, 20, 0), "local")     # a time without one is the local time
+        from planner.music.db import db
+        stamps = [r[0] for r in db().execute("SELECT started_at FROM play_log ORDER BY id")]
+        self.assertEqual(stamps[0], "2026-10-25T02:10:00+01:00")
+        self.assertRegex(stamps[1], r"^2026-10-03T20:00:00[+-]\d\d:\d\d$")
+
+    def test_plays_logged_before_the_offset_still_count(self):
+        from planner.music.db import db
+        db().execute("INSERT INTO play_log (started_at, path, artist, title, dance, list_name,"
+                     " length) VALUES ('2026-10-03T20:00:00', 'C:/m/old.mp3', 'O', 'old',"
+                     " 'LW', 'Deck A', 180.0)")
+        self.play(at(3, 20, 3), "new")
+        (evening,) = play_log.evenings()
+        self.assertEqual((evening.start, evening.end, evening.count),
+                         (at(3, 20, 0), at(3, 20, 3), 2))
+        self.assertEqual([p.title for p in play_log.plays(evening)], ["old", "new"])
+        self.assertEqual(play_log.last_heard()[path_key(Path("C:/m/old.mp3"))], at(3, 20, 0))
+        play_log.delete(evening)
+        self.assertEqual(play_log.evenings(), [])
 
     def test_the_same_play_is_logged_once(self):
         self.play(at(3, 20, 0), "a")
@@ -133,6 +171,33 @@ class PlayLogTest(unittest.TestCase):
         self.play(at(3, 20, 3), "b")
         got = play_log.plays(play_log.evenings()[0])
         self.assertEqual([p.composer for p in got], ["Henry Mancini", ""])
+
+    def test_the_folder_of_the_list_is_kept_with_the_play(self):
+        play_log.record(at(3, 20, 0), Path(r"C:\music\a.mp3"), "A", "a", "LW", "Party",
+                        180.0, list_folder=r"D:\Events\31.10.2030 Autumn Ball Lakeside")
+        self.play(at(3, 20, 3), "b")
+        got = play_log.plays(play_log.evenings()[0])
+        self.assertEqual([p.list_folder for p in got],
+                         [r"D:\Events\31.10.2030 Autumn Ball Lakeside", ""])
+
+    def test_last_heard_is_the_latest_play_of_each_file(self):
+        self.play(at(3, 20, 0), "a")
+        self.play(at(10, 21, 0), "a")
+        self.play(at(10, 21, 3), "b")
+        got = play_log.last_heard()
+        self.assertEqual(got[path_key(Path(r"C:\music\a.mp3"))], at(10, 21, 0))
+        self.assertEqual(got[path_key(Path(r"C:\music\b.mp3"))], at(10, 21, 3))
+        self.assertNotIn(path_key(Path(r"C:\music\c.mp3")), got)
+
+    def test_last_heard_on_chosen_evenings_only(self):
+        self.play(at(3, 20, 0), "a")
+        self.play(at(3, 20, 3), "b")
+        self.play(at(10, 21, 0), "a")
+        self.play(at(10, 21, 3), "c")
+        first = play_log.evenings()[1]
+        got = play_log.last_heard([first])
+        self.assertEqual(got, {path_key(Path(r"C:\music\a.mp3")): at(3, 20, 0),
+                               path_key(Path(r"C:\music\b.mp3")): at(3, 20, 3)})
 
 
 class OldPlayLogTest(unittest.TestCase):

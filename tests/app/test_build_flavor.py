@@ -21,13 +21,13 @@ class BuildFlavorTest(unittest.TestCase):
     data: `_internal`, not next to the .exe."""
 
     def setUp(self):
-        self._base = config.INSTALL_DIR
-        self._tmp = Path(tempfile.mkdtemp(prefix="dp_flavor_"))
-        self._bundle = Path(tempfile.mkdtemp(prefix="dp_flavor_internal_"))
-        config.INSTALL_DIR = self._tmp
+        self.base = config.INSTALL_DIR
+        self.tmp = Path(tempfile.mkdtemp(prefix="dp_flavor_"))
+        self.bundle = Path(tempfile.mkdtemp(prefix="dp_flavor_internal_"))
+        config.INSTALL_DIR = self.tmp
 
     def tearDown(self):
-        config.INSTALL_DIR = self._base
+        config.INSTALL_DIR = self.base
         for attr in ("frozen", "_MEIPASS"):
             if hasattr(sys, attr):
                 delattr(sys, attr)
@@ -36,10 +36,10 @@ class BuildFlavorTest(unittest.TestCase):
         """Freeze the app, with a marker beside the .exe and/or in the bundle."""
         sys.frozen = True
         if marker is not None:
-            (self._tmp / "build_flavor.txt").write_text(marker, encoding="utf-8")
+            (self.tmp / "build_flavor.txt").write_text(marker, encoding="utf-8")
         if bundled is not None:
-            sys._MEIPASS = str(self._bundle)
-            (self._bundle / "build_flavor.txt").write_text(bundled, encoding="utf-8")
+            sys._MEIPASS = str(self.bundle)
+            (self.bundle / "build_flavor.txt").write_text(bundled, encoding="utf-8")
 
     def test_source_run_is_dev(self):
         self.assertEqual(config.build_flavor(), "dev")
@@ -343,17 +343,19 @@ class ManualPackTest(unittest.TestCase):
 
 
 def _pins(name):
-    """{package: version} of a requirements file's `pkg==version` lines."""
+    """{package: version} of a requirements file's `pkg==version` lines; a
+    platform marker after `;` is not part of the pin."""
     path = Path(config.__file__).resolve().parent.parent / name
     pins = {}
     for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.split(";", 1)[0]
         if "==" in line and not line.lstrip().startswith("#"):
             pkg, version = line.split("==")
             pins[pkg.strip().lower()] = version.strip()
     return pins
 
 
-_LOCK_LINE = re.compile(r"^([A-Za-z0-9._-]+)==([^\s;\\]+)")
+LOCK_LINE = re.compile(r"^([A-Za-z0-9._-]+)==([^\s;\\]+)")
 
 
 def _locked(name):
@@ -361,7 +363,7 @@ def _locked(name):
     path = Path(config.__file__).resolve().parent.parent / name
     pins = {}
     for line in path.read_text(encoding="utf-8").splitlines():
-        m = _LOCK_LINE.match(line)
+        m = LOCK_LINE.match(line)
         if m:
             pins[m.group(1).lower().replace("_", "-")] = m.group(2)
     return pins
@@ -532,7 +534,7 @@ class PlayerRequirementsTest(unittest.TestCase):
     without HID controllers."""
 
     # The planning half, which a player build leaves out on purpose.
-    PLANNER_ONLY = {"librosa"}
+    PLANNER_ONLY = {"librosa", "faster-whisper", "av"}  # 📝 av: faster-whisper's decoder
 
     def test_the_player_pins_every_runtime_package_but_the_planner_ones(self):
         player = _pins("requirements-player.txt")
@@ -670,6 +672,26 @@ class LicensePackTest(unittest.TestCase):
             with self.subTest(lib=name):
                 self.assertIn(f"third_party/{name}/", text)
 
+    def test_the_full_build_carries_pillows_licences(self):
+        # Only the FULL build keeps PIL (the others exclude it), and Pillow's
+        # wheel brings a dozen C libraries of its own (FreeType, libjpeg-turbo,
+        # zlib-ng, ...). Their texts are in its dist-info, which the bundle
+        # leaves out.
+        spec = self._read("dancesport.spec")
+        full = spec[spec.index("if FULL:\n    # torch's own third-party"):]
+        self.assertIn('"licenses/PILLOW-LICENSE.txt"', full.split("\n\n")[0])
+        text = self._read("licenses/PILLOW-LICENSE.txt")
+        try:
+            dist = importlib.metadata.distribution("pillow")
+        except importlib.metadata.PackageNotFoundError:
+            self.skipTest("Pillow is not installed")
+        self.assertIn(f"Pillow {dist.version}", text.splitlines()[0])
+        [licence] = [f for f in dist.files or () if Path(str(f)).name == "LICENSE"]
+        bundled = Path(str(dist.locate_file(licence))).read_text(encoding="utf-8")
+        for lib in re.findall(r"^===== (\S+) =====$", bundled, re.MULTILINE):
+            with self.subTest(lib=lib):
+                self.assertIn(f"===== {lib} =====", text)
+
 
 class DmgBackgroundTest(unittest.TestCase):
     """The drawn half of the .dmg window (tools/assets/dmg_background.py)."""
@@ -715,49 +737,49 @@ class DataDirTest(unittest.TestCase):
     """Everything the app writes goes next to it — unless it cannot."""
 
     def setUp(self):
-        self._tmp = Path(tempfile.mkdtemp(prefix="dp_datadir_"))
+        self.tmp = Path(tempfile.mkdtemp(prefix="dp_datadir_"))
 
     def test_a_writable_folder_is_writable(self):
-        self.assertTrue(config._is_writable(self._tmp))
+        self.assertTrue(config._is_writable(self.tmp))
 
     def test_a_folder_that_is_not_there_is_not_writable(self):
-        self.assertFalse(config._is_writable(self._tmp / "nope"))
+        self.assertFalse(config._is_writable(self.tmp / "nope"))
 
     def test_the_probe_leaves_nothing_behind(self):
-        config._is_writable(self._tmp)
-        self.assertEqual(list(self._tmp.iterdir()), [])
+        config._is_writable(self.tmp)
+        self.assertEqual(list(self.tmp.iterdir()), [])
 
     def test_a_writable_app_folder_stays_the_data_folder(self):
         """The portable-folder property: nothing moves, no migration."""
-        self.assertEqual(config._data_dir(self._tmp), self._tmp)
+        self.assertEqual(config._data_dir(self.tmp), self.tmp)
 
     def test_a_folder_inside_a_dot_app_is_never_the_data_folder(self):
         """A writable bundle is still a bundle: the next version replaces it whole."""
         inside = Path("/Applications/DancePlaylist.app/Contents/MacOS")
         self.assertTrue(config._in_app_bundle(inside))
-        user = self._tmp / "user"
+        user = self.tmp / "user"
         with mock.patch.object(config, "_is_writable", return_value=True), \
              mock.patch.object(config, "_user_data_dir", return_value=user):
             self.assertEqual(config._data_dir(inside), user)
 
     def test_an_ordinary_folder_is_not_a_bundle(self):
-        self.assertFalse(config._in_app_bundle(self._tmp))
+        self.assertFalse(config._in_app_bundle(self.tmp))
         self.assertFalse(config._in_app_bundle(
             Path("/Users/me/Contents/MacOS")))       # no .app above it
 
     def test_a_read_only_app_folder_falls_back_to_the_user_folder(self):
-        user = self._tmp / "user data"
+        user = self.tmp / "user data"
         with mock.patch.object(config, "_is_writable", return_value=False), \
              mock.patch.object(config, "_user_data_dir", return_value=user):
-            self.assertEqual(config._data_dir(self._tmp / "app"), user)
+            self.assertEqual(config._data_dir(self.tmp / "app"), user)
         self.assertTrue(user.is_dir())          # created, ready to be written to
 
     def test_an_unusable_fallback_keeps_the_app_folder(self):
         """Nothing works — fail exactly the way the app failed before, not worse."""
-        app = self._tmp / "app"
+        app = self.tmp / "app"
         with mock.patch.object(config, "_is_writable", return_value=False), \
              mock.patch.object(config, "_user_data_dir",
-                               return_value=self._tmp / "user"), \
+                               return_value=self.tmp / "user"), \
              mock.patch.object(Path, "mkdir", side_effect=OSError("read-only fs")):
             self.assertEqual(config._data_dir(app), app)
 
@@ -770,11 +792,11 @@ class DataDirTest(unittest.TestCase):
         }
         for platform, (env_key, tail) in cases.items():
             with self.subTest(platform=platform):
-                env = {env_key: str(self._tmp)}
+                env = {env_key: str(self.tmp)}
                 with mock.patch.object(sys, "platform", platform), \
                      mock.patch.dict(config.os.environ, env, clear=False), \
-                     mock.patch.object(Path, "home", return_value=self._tmp):
-                    self.assertEqual(config._user_data_dir(), self._tmp / tail)
+                     mock.patch.object(Path, "home", return_value=self.tmp):
+                    self.assertEqual(config._user_data_dir(), self.tmp / tail)
 
 
 class RenamedDataDirTest(unittest.TestCase):
@@ -785,15 +807,15 @@ class RenamedDataDirTest(unittest.TestCase):
     moves that folder over whole, so nothing is left behind or copied twice."""
 
     def setUp(self):
-        self._tmp = Path(tempfile.mkdtemp(prefix="dp_rename_"))
-        self.new = self._tmp / "DanceSport-Planner-Player"
-        self.old = self._tmp / "DancePlaylist"
-        self._bundle = Path("/Applications/DanceSport Planner & Player.app"
+        self.tmp = Path(tempfile.mkdtemp(prefix="dp_rename_"))
+        self.new = self.tmp / "DanceSport-Planner-Player"
+        self.old = self.tmp / "DancePlaylist"
+        self.bundle = Path("/Applications/DanceSport Planner & Player.app"
                             "/Contents/MacOS")
 
     def _data_dir(self):
         with mock.patch.object(config, "_user_data_dir", return_value=self.new):
-            return config._data_dir(self._bundle)
+            return config._data_dir(self.bundle)
 
     def test_the_old_folder_moves_to_the_new_name(self):
         self.old.mkdir()
@@ -824,7 +846,7 @@ class RenamedDataDirTest(unittest.TestCase):
     def test_a_writable_app_folder_is_not_touched_by_the_move(self):
         """The portable folder next to the .exe is not a user folder."""
         self.old.mkdir()
-        app = self._tmp / "app"
+        app = self.tmp / "app"
         app.mkdir()
         with mock.patch.object(config, "_user_data_dir", return_value=self.new):
             self.assertEqual(config._data_dir(app), app)
@@ -834,17 +856,17 @@ class RenamedDataDirTest(unittest.TestCase):
 class WriteJsonAtomicTest(unittest.TestCase):
 
     def setUp(self):
-        self._tmp = Path(tempfile.mkdtemp(prefix="dp_json_"))
+        self.tmp = Path(tempfile.mkdtemp(prefix="dp_json_"))
 
     def test_round_trip(self):
-        target = self._tmp / "out.json"
+        target = self.tmp / "out.json"
         config.write_json_atomic(target, {"a": 1, "täkte": [58, 59]})
         self.assertEqual(json.loads(target.read_text(encoding="utf-8")),
                          {"a": 1, "täkte": [58, 59]})
         self.assertFalse(target.with_suffix(".json.tmp").exists())
 
     def test_overwrites_existing(self):
-        target = self._tmp / "out.json"
+        target = self.tmp / "out.json"
         target.write_text('{"old": true}', encoding="utf-8")
         config.write_json_atomic(target, {"new": True})
         self.assertEqual(json.loads(target.read_text(encoding="utf-8")),
@@ -853,7 +875,7 @@ class WriteJsonAtomicTest(unittest.TestCase):
     def test_the_bytes_are_on_disk_before_the_file_is_swapped_in(self):
         """NTFS journals the rename, not the data: a power cut right after it
         left a settings file of zeros where the old one had been."""
-        target = self._tmp / "out.json"
+        target = self.tmp / "out.json"
         calls = []
         real_fsync, real_replace = config.os.fsync, config.os.replace
         with mock.patch.object(config.os, "fsync",
@@ -869,7 +891,7 @@ class WriteJsonAtomicTest(unittest.TestCase):
         """The autosave and a worker thread can save the same store at once;
         with one fixed .tmp name the second truncated the first one's half-
         written file and the first one's swap then found nothing to move."""
-        target = self._tmp / "out.json"
+        target = self.tmp / "out.json"
         real_replace = config.os.replace
         state = {"first": True}
 
@@ -882,19 +904,19 @@ class WriteJsonAtomicTest(unittest.TestCase):
             config.write_json_atomic(target, {"writer": "A"})
         self.assertEqual(json.loads(target.read_text(encoding="utf-8")),
                          {"writer": "A"})
-        self.assertEqual([p.name for p in self._tmp.iterdir()], ["out.json"])
+        self.assertEqual([p.name for p in self.tmp.iterdir()], ["out.json"])
 
     def test_a_write_that_fails_leaves_no_temp_file(self):
-        target = self._tmp / "out.json"
+        target = self.tmp / "out.json"
         with mock.patch.object(config.os, "replace", side_effect=OSError("locked")), self.assertRaises(OSError):
             config.write_json_atomic(target, {"a": 1})
-        self.assertEqual(list(self._tmp.iterdir()), [])
+        self.assertEqual(list(self.tmp.iterdir()), [])
 
     def test_a_target_locked_for_a_moment_is_written_anyway(self):
         """A virus scanner opens a file the moment it is written, and Windows
         refuses to replace it while it looks (WinError 32): the next save of the
         same file, a moment later, was lost."""
-        target = self._tmp / "out.json"
+        target = self.tmp / "out.json"
         real_replace = config.os.replace
         state = {"locked": 2}
 
@@ -911,12 +933,12 @@ class WriteJsonAtomicTest(unittest.TestCase):
         self.assertEqual(sleep.call_count, 2)
 
     def test_a_target_that_stays_locked_still_fails(self):
-        target = self._tmp / "out.json"
+        target = self.tmp / "out.json"
         with mock.patch.object(config.os, "replace",
                                side_effect=PermissionError(13, "locked")), \
              mock.patch.object(config.time, "sleep"), self.assertRaises(PermissionError):
             config.write_json_atomic(target, {"a": 1})
-        self.assertEqual(list(self._tmp.iterdir()), [])
+        self.assertEqual(list(self.tmp.iterdir()), [])
 
 
 if __name__ == "__main__":

@@ -41,16 +41,16 @@ class ResetPlayedTitlesTest(unittest.TestCase):
     def setUpClass(cls):
         from PySide6.QtCore import QSettings
 
-        cls._qs_dir = tempfile.mkdtemp(prefix="dp_reset_played_qs_")
+        cls.qs_dir = tempfile.mkdtemp(prefix="dp_reset_played_qs_")
         QSettings.setDefaultFormat(QSettings.Format.IniFormat)
         QSettings.setPath(QSettings.Format.IniFormat,
-                          QSettings.Scope.UserScope, cls._qs_dir)
+                          QSettings.Scope.UserScope, cls.qs_dir)
         cls.app = QApplication.instance() or QApplication([])
         cls.gui = stub_window_startup(cls, {"app_mode": "both"})
 
     def setUp(self):
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()   # closeEvent blocks a plain close()
+        self.win.loading_dlg.accept()   # closeEvent blocks a plain close()
         self.addCleanup(reap_widget, self.win)
         self.table, self.other = self.win._deckset.all_tables[:2]
         for t in (self.table, self.other):
@@ -67,18 +67,18 @@ class ResetPlayedTitlesTest(unittest.TestCase):
 
     def test_it_takes_the_grey_off_in_every_list(self):
         self.win._mark_path_played(SONG)
-        self.assertTrue(self.table._played_saved)
-        self.assertTrue(self.other._played_saved)
+        self.assertTrue(self.table.played_saved)
+        self.assertTrue(self.other.played_saved)
         self.action().trigger()
         for t in (self.table, self.other):
-            self.assertFalse(t._played_saved)
-            self.assertFalse(t._played_paths)
+            self.assertFalse(t.played_saved)
+            self.assertFalse(t.played_paths)
 
     def test_a_reset_title_greys_again_when_it_plays_again(self):
         self.win._mark_path_played(SONG)
         self.action().trigger()
         self.win._mark_path_played(SONG)
-        self.assertTrue(self.table._played_saved)
+        self.assertTrue(self.table.played_saved)
 
     def test_the_evening_on_disk_forgets_too(self):
         """The crash note offers its titles back on the next start."""
@@ -91,18 +91,18 @@ class ResetPlayedTitlesTest(unittest.TestCase):
         """Past its ten seconds it would never be marked again."""
         self.win._mark_path_played(SONG)
         self.win._playback.path = SONG
-        self.win._played_marked = True
+        self.win.played_marked = True
         with mock.patch.object(main_resume.EVENING, "write"):
             self.action().trigger()
-        self.assertEqual(self.table._played_paths, {str(SONG)})
+        self.assertEqual(self.table.played_paths, {str(SONG)})
 
     def test_a_title_on_air_not_counted_yet_is_forgotten(self):
         self.win._mark_path_played(SONG)
         self.win._playback.path = SONG
-        self.win._played_marked = False
+        self.win.played_marked = False
         with mock.patch.object(main_resume.EVENING, "write"):
             self.action().trigger()
-        self.assertFalse(self.table._played_paths)
+        self.assertFalse(self.table.played_paths)
 
     def test_the_counters_stay(self):
         self.win._mark_path_played(SONG)

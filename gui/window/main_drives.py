@@ -32,8 +32,8 @@ DRIVE_CHECK_MS = 10_000
 # Windows says when a volume comes or goes (a stick in or out, a letter
 # remapped): looked at this long after, once the drive has settled.
 DEVICE_SETTLE_MS = 1500
-_WM_DEVICECHANGE = 0x0219
-_DBT_VOLUME_EVENTS = (0x8000, 0x8004)   # DBT_DEVICEARRIVAL, DBT_DEVICEREMOVECOMPLETE
+WM_DEVICECHANGE = 0x0219
+DBT_VOLUME_EVENTS = (0x8000, 0x8004)   # DBT_DEVICEARRIVAL, DBT_DEVICEREMOVECOMPLETE
 
 
 class _DriveHub(QObject):
@@ -50,6 +50,9 @@ class _DriveHub(QObject):
         self.soon = QTimer(self)        # a look right after Windows' notice
         self.soon.setSingleShot(True)
         self.soon.setInterval(DEVICE_SETTLE_MS)
+        # Which titles were there when last looked (path → bool), for the
+        # row fills; each look replaces it (see _on_drives_looked).
+        self.files_seen: dict[str, bool] = {}
 
 
 class _DeviceFilter(QAbstractNativeEventFilter):
@@ -59,16 +62,16 @@ class _DeviceFilter(QAbstractNativeEventFilter):
 
     def __init__(self, on_change, fields):
         super().__init__()
-        self._on_change = on_change
+        self.on_change = on_change
         self._fields = fields      # (hwnd, message id, wParam) out of a MSG
 
     def nativeEventFilter(self, event_type, message):
         if event_type == b"windows_generic_MSG":
             got = self._fields(message)
-            if (got is not None and got[1] == _WM_DEVICECHANGE
-                    and got[2] in _DBT_VOLUME_EVENTS):
+            if (got is not None and got[1] == WM_DEVICECHANGE
+                    and got[2] in DBT_VOLUME_EVENTS):
                 with contextlib.suppress(RuntimeError):   # the window is gone
-                    self._on_change()
+                    self.on_change()
         return False, 0
 
 
@@ -93,8 +96,13 @@ def _probe_drives(hub, track_paths, pad_paths, settings):
 class DriveWatchMixin(MainWindowHost):
     """🔌 The periodic look at drives and files."""
 
+    def _create_drive_hub(self):
+        """The hub before the decks: their row fills read its `files_seen`.
+        The watch itself starts once the window stands (_init_drive_watch)."""
+        self.drive_hub = _DriveHub(self)
+
     def _init_drive_watch(self):
-        hub = self._drive_hub = _DriveHub(self)
+        hub = self.drive_hub
         hub.looked.connect(self._on_drives_looked)
         hub.timer.setInterval(DRIVE_CHECK_MS)
         hub.timer.timeout.connect(self._drive_tick)
@@ -110,7 +118,7 @@ class DriveWatchMixin(MainWindowHost):
             app.installNativeEventFilter(hub.device_filter)
 
     def _drive_watch_shutdown(self):
-        hub = getattr(self, "_drive_hub", None)
+        hub = getattr(self, "drive_hub", None)
         if hub is not None:
             hub.timer.stop()
             hub.soon.stop()
@@ -120,12 +128,12 @@ class DriveWatchMixin(MainWindowHost):
                 hub.device_filter = None
 
     def _drive_tick(self):
-        hub = self._drive_hub
+        hub = self.drive_hub
         if hub.probe is not None and hub.probe.is_alive():
             return      # the last look still hangs on a slow drive
         tracks = {m.path_str for table in self._deckset.all_tables
-                  for _r, m in table._row_meta.numbered() if m.path_str}
-        wall = getattr(self, "_cartwall", None)
+                  for _r, m in table.row_meta.numbered() if m.path_str}
+        wall = getattr(self, "cartwall", None)
         pads = ({pad.path for page in wall.pages() for pad in page.pads.values()}
                 if wall is not None else set())
         hub.probe = threading.Thread(target=_probe_drives, name="drive-probe",
@@ -134,7 +142,10 @@ class DriveWatchMixin(MainWindowHost):
         hub.probe.start()
 
     def _on_drives_looked(self, drives, checked, missing, found):
-        change = self._drive_hub.watch.step(drives, checked, missing, found)
+        # The look's answer replaces the memo whole, so a title no deck holds
+        # any more drops out, and the repaints below read it, not the disk.
+        self.drive_hub.files_seen = {p: p not in missing for p in checked}
+        change = self.drive_hub.watch.step(drives, checked, missing, found)
         if change is None:
             return
         for drive in sorted(change.gone_drives):
@@ -148,7 +159,7 @@ class DriveWatchMixin(MainWindowHost):
             return
         for table in self._deckset.all_tables:
             table.refresh_paths(changed)
-        wall = getattr(self, "_cartwall", None)
+        wall = getattr(self, "cartwall", None)
         if wall is not None:
             wall.refresh_missing()
         log.warning("🔌 Titles changed on disk\n"

@@ -25,7 +25,7 @@ from planner.music.library import MusicLibrary
 from planner.music.parsing import bpm_source, detect_bpm_tagged, takt_from_tag_bpm
 
 # One MPEG-1 Layer III frame header (128 kbit/s, 44.1 kHz): 417 bytes a frame.
-_FRAME = b"\xff\xfb\x90\x64" + b"\x00" * 413
+FRAME = b"\xff\xfb\x90\x64" + b"\x00" * 413
 
 
 class TaktFromTagBpmTest(unittest.TestCase):
@@ -37,6 +37,10 @@ class TaktFromTagBpmTest(unittest.TestCase):
         self.assertEqual(takt_from_tag_bpm(204, "QS"), 51)    # 4/4
         self.assertEqual(takt_from_tag_bpm(100, "SA"), 50)    # 2/4
         self.assertEqual(takt_from_tag_bpm(176.6, "WW"), 59)  # fractional tag
+
+    def test_half_a_takt_rounds_up(self):
+        # Marcel: half up, not to the even number — 85.5 / 3 = 28.5 is T29.
+        self.assertEqual(takt_from_tag_bpm(85.5, "LW"), 29)
 
     def test_a_tag_already_in_bars_per_minute_is_kept(self):
         self.assertEqual(takt_from_tag_bpm(29, "LW"), 29)
@@ -117,7 +121,10 @@ class _ScanCache:
     def get(self, path):
         return self.cached
 
-    def put(self, path, data):
+    def is_outdated(self, path):
+        return False
+
+    def put(self, path, data, raw=None):
         self.put_data = data
 
 
@@ -127,7 +134,7 @@ class ScanTest(unittest.TestCase):
         self.dir = Path(tempfile.mkdtemp(prefix="dp_tagbpm_"))
         self.addCleanup(shutil.rmtree, self.dir, ignore_errors=True)
         self.mp3 = self.dir / "Moon River.mp3"
-        self.mp3.write_bytes(_FRAME * 100)
+        self.mp3.write_bytes(FRAME * 100)
         tags = ID3()
         tags.add(TIT2(encoding=3, text="Moon River"))
         tags.add(TCON(encoding=3, text="LW"))

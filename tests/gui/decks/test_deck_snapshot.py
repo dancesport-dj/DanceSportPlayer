@@ -27,10 +27,10 @@ def p(name):
 
 
 def table(rows, **kw):
-    t = SimpleNamespace(_row_meta=rows, _marked_paths=set(), _pinned_paths=set(),
-                        _dynamic=False,
-                        _dynamic_dances=[], _dynamic_capacity=[],
-                        _use_timbre=True)
+    t = SimpleNamespace(row_meta=rows, marked_paths=set(), pinned_paths=set(),
+                        dynamic=False,
+                        dynamic_dances=[], dynamic_capacity=[],
+                        use_timbre=True)
     for k, v in kw.items():
         setattr(t, k, v)
     return t
@@ -46,6 +46,28 @@ def grid_rows():
 
 
 class GridTest(unittest.TestCase):
+
+    def test_a_dance_hidden_in_every_round_keeps_the_columns_in_place(self):
+        # Review B0: a static deck with WW removed from every round saved
+        # dances compacted (LW, SF, TG, QS) but the grid under the raw column
+        # numbers (0, 2, 3, 4) -> SF showed the waltzes, QS the foxtrots.
+        dances = ["LW", "WW", "SF", "TG", "QS"]
+        rows = [Row(entry(d), d, "Finale", 0, i) for i, d in enumerate(dances) if d != "WW"]
+        t = table(rows, loaded_dances=dances, round_skip_dances={"Finale": {"WW"}})
+        state = serialize_deck(t, META)
+        got = playlist_from_grid(state["rounds"], len(state["dances"]),
+                                 resolve=lambda path: Path(path).stem)
+        by_dance = dict(zip(state["dances"], got["Finale"][0], strict=True))
+        self.assertEqual({d: by_dance[d] for d in ("LW", "SF", "TG", "QS")},
+                         {"LW": "LW", "SF": "SF", "TG": "TG", "QS": "QS"})
+
+    def test_a_gapped_grid_already_saved_rebuilds_into_its_columns(self):
+        # A file or undo step written before the fix: four dances, the grid
+        # keyed 0, 2, 3, 4. The columns move up instead of QS being dropped.
+        rounds = [{"name": "Finale", "heats": 1,
+                   "grid": {"0": {"0": "lw", "2": "sf", "3": "tg", "4": "qs"}}}]
+        got = playlist_from_grid(rounds, 4, resolve=str)
+        self.assertEqual(got, {"Finale": [["lw", "sf", "tg", "qs"]]})
 
     def test_an_empty_deck_is_nothing_to_save(self):
         self.assertIsNone(serialize_deck(table([None]), META))
@@ -82,31 +104,31 @@ class GridTest(unittest.TestCase):
                 self.assertLessEqual(len(got), 100)
 
     def test_a_generated_deck_keeps_its_seed(self):
-        t = table(grid_rows(), _suggester=SimpleNamespace(seed=81723))
+        t = table(grid_rows(), suggester=SimpleNamespace(seed=81723))
         self.assertEqual(serialize_deck(t, META)["seed"], 81723)
         self.assertNotIn("seed", serialize_deck(table(grid_rows()), META))
 
     def test_a_dynamic_deck_keeps_its_empty_columns(self):
-        t = table(grid_rows(), _dynamic=True, _dynamic_dances=["SA", "CC", "RB"],
-                  _dynamic_capacity=[2, 2, 0])
+        t = table(grid_rows(), dynamic=True, dynamic_dances=["SA", "CC", "RB"],
+                  dynamic_capacity=[2, 2, 0])
         state = serialize_deck(t, META)
         self.assertEqual(state["dances"], ["SA", "CC", "RB"])
         self.assertEqual(state["dynamic_capacity"], [2, 2, 0])
 
     def test_backups_and_skipped_dances_ride_on_their_round(self):
         rows = grid_rows() + [Row(entry("b1"), "SA", "Vorrunde", 0, 0, backup=True)]
-        t = table(rows, _round_skip_dances={"Vorrunde": {"CC"}, "Gone": {"SA"}})
+        t = table(rows, round_skip_dances={"Vorrunde": {"CC"}, "Gone": {"SA"}})
         (r,) = serialize_deck(t, META)["rounds"]
         self.assertEqual(r["backups"], {"0/0": [p("b1")]})
         self.assertEqual(r["skip_dances"], ["CC"])
 
     def test_a_day_plan_round_carries_its_competition(self):
-        t = table(grid_rows(), _round_ctx={"Vorrunde": {"age": "Sen I"}})
+        t = table(grid_rows(), round_ctx={"Vorrunde": {"age": "Sen I"}})
         (r,) = serialize_deck(t, META)["rounds"]
         self.assertEqual(r["ctx"], {"age": "Sen I"})
 
     def test_only_marks_of_titles_still_on_the_deck_are_saved(self):
-        t = table(grid_rows(), _marked_paths={p("s2"), p("gone")})
+        t = table(grid_rows(), marked_paths={p("s2"), p("gone")})
         self.assertEqual(serialize_deck(t, META)["marked"], [p("s2")])
 
 
@@ -129,9 +151,9 @@ class PlayerListTest(unittest.TestCase):
 
     def test_a_running_order_saves_as_a_flagged_flat_list(self):
         rows = [Row(entry("a"), "LW", "R1"), Row(entry("b"), "TG", "R1")]
-        t = table(rows, _player_list=True, _warmup_label="Abend",
-                  _player_sections={p("a"): "R1", p("gone"): "R9"},
-                  _marked_paths={p("b")})
+        t = table(rows, player_list=True, warmup_label="Abend",
+                  player_sections={p("a"): "R1", p("gone"): "R9"},
+                  marked_paths={p("b")})
         state = serialize_deck(t, META)
         self.assertTrue(state["player_list"])
         self.assertEqual(state["theme_entries"], [p("a"), p("b")])
@@ -140,7 +162,7 @@ class PlayerListTest(unittest.TestCase):
         self.assertEqual(state["marked"], [p("b")])
 
     def test_an_empty_running_order_is_nothing_to_save(self):
-        self.assertIsNone(serialize_deck(table([None], _player_list=True), META))
+        self.assertIsNone(serialize_deck(table([None], player_list=True), META))
 
 
 if __name__ == "__main__":

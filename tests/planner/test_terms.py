@@ -21,8 +21,8 @@ class TermsTestBase(unittest.TestCase):
 
     def setUp(self):
         self.addCleanup(i18n.set_active, i18n.active_language())
-        self.addCleanup(setattr, terms, "_english_terms", terms._english_terms)
-        self.addCleanup(setattr, terms, "_german_kept", terms._german_kept)
+        self.addCleanup(setattr, terms, "english_terms", terms.english_terms)
+        self.addCleanup(setattr, terms, "german_kept", terms.german_kept)
 
     def english(self, german_terms=False):
         i18n.set_active("en")
@@ -84,7 +84,7 @@ class DanceNameTest(TermsTestBase):
 
     def test_nothing_is_translated_before_the_settings_are_applied(self):
         i18n.set_active("en")
-        terms._english_terms = False
+        terms.english_terms = False
         self.assertEqual(terms.dance_name("LW"), "Langsamer Walzer")
         self.assertEqual(terms.round_name("Vorrunde"), "Vorrunde")
 

@@ -17,7 +17,7 @@ class SpareDeckGateTest(unittest.TestCase):
         with mock.patch.object(main_xfade, "HAS_MULTIMEDIA", True),                 mock.patch.object(main_xfade, "GatedMediaPlayer") as gated,                 mock.patch.object(main_xfade, "QAudioOutput"),                 mock.patch.object(main_xfade, "QTimer"),                 mock.patch.object(main_xfade, "prime_disconnect_notify"):
             CrossfadeMixin._spare_deck(host)
         gated.assert_called_once()
-        self.assertIs(gated.return_value.gate, host._headset_play_gate)
+        self.assertIs(gated.return_value.gate, host._play_gate)
 
 
 if __name__ == "__main__":

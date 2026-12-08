@@ -32,7 +32,7 @@ class _FakeMidi:
         pass
 
 
-_NANO = {"kind": "midi", "device": "nanoKONTROL2", "profile": "", "bindings": {}}
+NANO = {"kind": "midi", "device": "nanoKONTROL2", "profile": "", "bindings": {}}
 
 
 class ControllerBadgeTest(unittest.TestCase):
@@ -40,7 +40,7 @@ class ControllerBadgeTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
-        cls.gui = stub_window_startup(cls, {"app_mode": "both", "controller": _NANO})
+        cls.gui = stub_window_startup(cls, {"app_mode": "both", "controller": NANO})
         for target, name, value in (
                 (main_controller.midi_input, "MidiInput", _FakeMidi),
                 (main_controller.midi_input, "list_inputs",
@@ -53,7 +53,7 @@ class ControllerBadgeTest(unittest.TestCase):
     def setUp(self):
         _FakeMidi.present = {"nanoKONTROL2"}
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()
+        self.win.loading_dlg.accept()
         self.addCleanup(reap_widget, self.win)
 
     def _badge(self):
@@ -72,13 +72,13 @@ class ControllerBadgeTest(unittest.TestCase):
         self.win._connect_controller()
         self.assertTrue(self._badge().isHidden())
         _FakeMidi.present = {"nanoKONTROL2"}
-        self.win._ctl_retry.timeout.emit()
+        self.win.ctl_retry.timeout.emit()
         self.win.controller_hub().probe.join(2.0)
         QApplication.processEvents()
         self.assertFalse(self._badge().isHidden())
 
     def test_no_controller_chosen_no_badge(self):
-        self.win.set_controller_config({**_NANO, "device": ""})
+        self.win.set_controller_config({**NANO, "device": ""})
         self.assertTrue(self._badge().isHidden())
 
     def test_a_click_opens_the_controller_window(self):
@@ -88,17 +88,17 @@ class ControllerBadgeTest(unittest.TestCase):
 
     def test_a_mapping_edit_keeps_the_open_device(self):
         """Learning several pads in a row must not close and reopen the port (#64)."""
-        device = self.win._ctl_input
+        device = self.win.ctl_input
         self.assertIsNotNone(device)
         with mock.patch.object(self.win, "_disconnect_controller") as off,                 mock.patch.object(self.win, "_connect_controller") as on:
-            self.win.set_controller_config({**_NANO, "bindings": {"c1": "play"}})
+            self.win.set_controller_config({**NANO, "bindings": {"c1": "play"}})
         off.assert_not_called()
         on.assert_not_called()
-        self.assertIs(self.win._ctl_input, device)
+        self.assertIs(self.win.ctl_input, device)
 
     def test_another_device_still_reconnects(self):
         with mock.patch.object(self.win, "_disconnect_controller") as off,                 mock.patch.object(self.win, "_connect_controller") as on:
-            self.win.set_controller_config({**_NANO, "device": ""})
+            self.win.set_controller_config({**NANO, "device": ""})
         off.assert_called_once()
         on.assert_called_once()
 

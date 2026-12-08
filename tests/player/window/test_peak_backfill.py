@@ -48,6 +48,8 @@ class _Worker:
         self.key = key if key is not None else str(path)
         self.done = _Signal()
         self.error = _Signal()
+        self.finished = _Signal()
+        self.deleteLater = lambda: None
         self.cancelled = False
         self.running = True
 
@@ -70,7 +72,7 @@ class _Cache:
     def get_lufs(self, _path):
         return self.lufs
 
-    def get_tp(self, _path):
+    def get_tp(self, _path, touch_disk=True):
         return self.tp
 
     def put_lufs(self, path, lufs, tp=None):
@@ -94,20 +96,20 @@ class _WindowCase(unittest.TestCase):
         from PySide6.QtCore import QSettings
         from PySide6.QtWidgets import QApplication
 
-        cls._settings_dir = tempfile.mkdtemp(prefix="dp_peak_backfill_qs_")
+        cls.settings_dir = tempfile.mkdtemp(prefix="dp_peak_backfill_qs_")
         QSettings.setDefaultFormat(QSettings.Format.IniFormat)
         QSettings.setPath(QSettings.Format.IniFormat,
-                          QSettings.Scope.UserScope, cls._settings_dir)
+                          QSettings.Scope.UserScope, cls.settings_dir)
         cls.app = QApplication.instance() or QApplication([])
 
         cls.gui = stub_window_startup(cls)
 
     def setUp(self):
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()   # closeEvent blocks a plain close()
+        self.win.loading_dlg.accept()   # closeEvent blocks a plain close()
         self.addCleanup(reap_widget, self.win)
         self.cache = _Cache()
-        self.win._library.cache = self.cache
+        self.win.library.cache = self.cache
         self.win._pv = lambda key: True if key == "loudness" else 0
         _Worker.started = []
         patches = [
@@ -125,7 +127,7 @@ class PeakBackfillTest(_WindowCase):
     def test_no_peak_is_measured_and_nobody_waits(self):
         self.assertFalse(self.win._await_loudness(self.path, True))
         self.assertEqual([w.path for w in _Worker.started], [self.path])
-        self.assertIsNone(self.win._lufs_pending)
+        self.assertIsNone(self.win.lufs_pending)
 
     def test_a_title_with_its_peak_is_left_alone(self):
         self.cache.tp = -1.0
@@ -164,7 +166,7 @@ class PeakBackfillTest(_WindowCase):
     def test_a_measurement_of_another_title_is_not_cancelled(self):
         """That one fills a title nobody measured, which matters more."""
         other = _Worker(r"C:\music\SB\New (SB 50).mp3", "ffmpeg")
-        self.win._lufs_worker = other
+        self.win.lufs_worker = other
         self.win._await_loudness(self.path, True)
         self.assertFalse(other.cancelled)
         self.assertEqual(_Worker.started, [])
@@ -172,7 +174,7 @@ class PeakBackfillTest(_WindowCase):
     def test_a_peak_skipped_for_a_busy_slot_runs_when_it_frees(self):
         """#12: the title was dropped for good if another measurement ran."""
         other = _Worker(r"C:\music\SB\New (SB 50).mp3", "ffmpeg")
-        self.win._lufs_worker = other
+        self.win.lufs_worker = other
         self.win._await_loudness(self.path, True)
         self.assertEqual(_Worker.started, [])
         self.win._on_track_lufs(str(other.path), -14.0, -1.0)
@@ -184,9 +186,9 @@ class PeakBackfillTest(_WindowCase):
         self.cache.lufs = None
         fresh = Path(r"C:\music\SB\New (SB 50).mp3")
         self.assertTrue(self.win._await_loudness(fresh, True))
-        self.win._lufs_pending = None   # or its timer fires into a torn-down window
+        self.win.lufs_pending = None   # or its timer fires into a torn-down window
         self.assertTrue(peak.cancelled)
-        self.assertEqual(self.win._lufs_worker.path, fresh)
+        self.assertEqual(self.win.lufs_worker.path, fresh)
 
     def test_a_single_measurement_says_so_in_the_status_bar_and_clears_it(self):
         self.win.statusBar().clearMessage()
@@ -227,7 +229,7 @@ class FoundElsewhereTest(_WindowCase):
     def test_a_first_measurement_reads_the_found_file(self):
         self.cache.lufs = None
         self.assertTrue(self.win._await_loudness(self.path, True))
-        self.win._lufs_pending = None   # or its timer fires into a torn-down window
+        self.win.lufs_pending = None   # or its timer fires into a torn-down window
         self.assertEqual([(w.path, w.key) for w in _Worker.started],
                          [(self.found, str(self.path))])
 
@@ -239,15 +241,15 @@ class FoundElsewhereTest(_WindowCase):
     def test_a_running_measurement_of_the_title_is_recognised(self):
         """The one-at-a-time guard compares the title, not the file read."""
         self.cache.lufs = None
-        self.win._lufs_worker = _Worker(self.found, "ffmpeg", key=str(self.path))
+        self.win.lufs_worker = _Worker(self.found, "ffmpeg", key=str(self.path))
         self.assertTrue(self.win._await_loudness(self.path, True))
-        self.win._lufs_pending = None
-        self.assertFalse(self.win._lufs_worker.cancelled)
+        self.win.lufs_pending = None
+        self.assertFalse(self.win.lufs_worker.cancelled)
         self.assertEqual(_Worker.started, [])
 
     def test_the_landed_measurement_does_not_hold_the_next_peak_back(self):
         """#12: the worker whose result just arrived is not counted as busy."""
-        self.win._lufs_worker = _Worker(self.found, "ffmpeg", key=str(self.path))
+        self.win.lufs_worker = _Worker(self.found, "ffmpeg", key=str(self.path))
         other = Path(r"C:\music\SB\New (SB 50).mp3")
         self.win._measure_peak(other, landed=str(self.path))
         self.assertEqual(len(_Worker.started), 1)

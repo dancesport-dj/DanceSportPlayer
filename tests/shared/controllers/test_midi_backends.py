@@ -72,15 +72,15 @@ class CoreMidiPacketTest(unittest.TestCase):
         """#56: both were trusted as read. No MIDIPacketList is larger than
         64 KB, so the walk ends there instead of reading on into whatever
         follows the buffer."""
-        size = 3 * midi_coremidi._LIST_MAX
+        size = 3 * midi_coremidi.LIST_MAX
         buf = ctypes.create_string_buffer(size)
         struct.pack_into("=I", buf, 0, 0xFFFFFFFF)
-        pkt = midi_coremidi._LIST_FIRST
-        while pkt + midi_coremidi._PACKET_DATA + 0xFFFF <= size:
+        pkt = midi_coremidi.LIST_FIRST
+        while pkt + midi_coremidi.PACKET_DATA + 0xFFFF <= size:
             struct.pack_into("=H", buf, pkt + 8, 0xFFFF)
-            pkt += midi_coremidi._PACKET_DATA + 0xFFFF
+            pkt += midi_coremidi.PACKET_DATA + 0xFFFF
         got = midi_coremidi.packet_list_bytes(ctypes.addressof(buf), False)
-        self.assertLessEqual(sum(len(p) for p in got), midi_coremidi._LIST_MAX)
+        self.assertLessEqual(sum(len(p) for p in got), midi_coremidi.LIST_MAX)
 
     def test_coremidi_is_absent_off_macos(self):
         if sys.platform == "darwin":
@@ -127,13 +127,13 @@ class AlsaCloseTest(unittest.TestCase):
 
     def _input(self, alive_after_join=False):
         inp = midi_alsa.MidiInput.__new__(midi_alsa.MidiInput)
-        inp._seq = seq = object()
-        inp._stop = threading.Event()
+        inp.seq = seq = object()
+        inp.stop = threading.Event()
         seen = []
 
         class _Reader:
             def join(self, _timeout):
-                seen.append(inp._seq)       # what the reader still reads from
+                seen.append(inp.seq)       # what the reader still reads from
 
             def is_alive(self):
                 return alive_after_join
@@ -150,7 +150,7 @@ class AlsaCloseTest(unittest.TestCase):
         inp.close()
         self.assertEqual(seen, [seq])
         lib.snd_seq_close.assert_called_once_with(seq)
-        self.assertIsNone(inp._seq)
+        self.assertIsNone(inp.seq)
         inp.close()                                 # twice is harmless
         lib.snd_seq_close.assert_called_once_with(seq)
 
@@ -158,7 +158,7 @@ class AlsaCloseTest(unittest.TestCase):
         inp, seq, _seen, lib = self._input(alive_after_join=True)
         inp.close()
         lib.snd_seq_close.assert_not_called()
-        self.assertIs(inp._seq, seq)
+        self.assertIs(inp.seq, seq)
 
 
 class _FakeWinmm:

@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 # The window builds every one of these while it starts up, and none of them is
 # None after that; only a test host that leaves one out sees the None. Typed
 # as built, so that no caller has to check for a widget the window always has.
-_UNBUILT = cast("Any", None)
+UNBUILT = cast("Any", None)
 
 
 class DeckGrid:
@@ -42,38 +42,38 @@ class DeckGrid:
     """
 
     def __init__(self) -> None:
-        self.deckB_box: QWidget = _UNBUILT
-        self.deckC_box: QWidget = _UNBUILT
-        self.deckD_box: QWidget = _UNBUILT
-        self.deckE_box: QWidget = _UNBUILT
-        self.deckF_box: QWidget = _UNBUILT
-        self.deckG_box: QWidget = _UNBUILT
-        self.deckH_box: QWidget = _UNBUILT
-        self.decks_col1: QSplitter = _UNBUILT
-        self.decks_col2: QSplitter = _UNBUILT
-        self.decks_col3: QSplitter = _UNBUILT
-        self.decks_col4: QSplitter = _UNBUILT
-        self.decks_split: QSplitter = _UNBUILT
-        self.decks_split2: QSplitter = _UNBUILT
+        self.deckB_box: QWidget = UNBUILT
+        self.deckC_box: QWidget = UNBUILT
+        self.deckD_box: QWidget = UNBUILT
+        self.deckE_box: QWidget = UNBUILT
+        self.deckF_box: QWidget = UNBUILT
+        self.deckG_box: QWidget = UNBUILT
+        self.deckH_box: QWidget = UNBUILT
+        self.decks_col1: QSplitter = UNBUILT
+        self.decks_col2: QSplitter = UNBUILT
+        self.decks_col3: QSplitter = UNBUILT
+        self.decks_col4: QSplitter = UNBUILT
+        self.decks_split: QSplitter = UNBUILT
+        self.decks_split2: QSplitter = UNBUILT
         self.day_boxes: list[QWidget] = []
-        self.day_col1: QSplitter = _UNBUILT
-        self.day_col2: QSplitter = _UNBUILT
-        self.day_col3: QSplitter = _UNBUILT
-        self.day_col4: QSplitter = _UNBUILT
-        self.day_split: QSplitter = _UNBUILT
-        self.day_split2: QSplitter = _UNBUILT
-        self.wish_box: QWidget = _UNBUILT
-        self.wish_box2: QWidget = _UNBUILT
-        self.wish_box3: QWidget = _UNBUILT
-        self.wish_box4: QWidget = _UNBUILT
-        self.wish_col1: QSplitter = _UNBUILT
-        self.wish_col2: QSplitter = _UNBUILT
-        self.wish_split: QSplitter = _UNBUILT
-        self.warmup_box: QWidget = _UNBUILT
-        self.deck_tabs: QTabWidget = _UNBUILT
-        self.day_tabs: QTabWidget = _UNBUILT
+        self.day_col1: QSplitter = UNBUILT
+        self.day_col2: QSplitter = UNBUILT
+        self.day_col3: QSplitter = UNBUILT
+        self.day_col4: QSplitter = UNBUILT
+        self.day_split: QSplitter = UNBUILT
+        self.day_split2: QSplitter = UNBUILT
+        self.wish_box: QWidget = UNBUILT
+        self.wish_box2: QWidget = UNBUILT
+        self.wish_box3: QWidget = UNBUILT
+        self.wish_box4: QWidget = UNBUILT
+        self.wish_col1: QSplitter = UNBUILT
+        self.wish_col2: QSplitter = UNBUILT
+        self.wish_split: QSplitter = UNBUILT
+        self.warmup_box: QWidget = UNBUILT
+        self.deck_tabs: QTabWidget = UNBUILT
+        self.day_tabs: QTabWidget = UNBUILT
         self.group_titles: list[str] = ["", ""]
-        self.right_split: QSplitter = _UNBUILT
+        self.right_split: QSplitter = UNBUILT
 
     # The pages are found by their widget: a page added in front, or a
     # reorder, must not point the window at the wrong one.

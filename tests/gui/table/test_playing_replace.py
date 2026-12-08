@@ -29,12 +29,12 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 from planner.models import MusicEntry, RoundConfig
 from tests.qt_test_support import reap_widget
 
-_app = QApplication.instance() or QApplication(sys.argv)
-_DIR = Path(tempfile.mkdtemp(prefix="dp_playing_replace_m_"))
+app = QApplication.instance() or QApplication(sys.argv)
+DIR = Path(tempfile.mkdtemp(prefix="dp_playing_replace_m_"))
 
 
 def _e(dance, n):
-    path = _DIR / f"{dance}{n}.mp3"
+    path = DIR / f"{dance}{n}.mp3"
     path.write_bytes(b"x")
     return MusicEntry(path=path, title=f"{dance} {n}", dance=dance, duration=150)
 
@@ -108,28 +108,30 @@ class PlayingReplaceTest(unittest.TestCase):
 
     @staticmethod
     def row_of(t, title):
-        return next(r for r, m in enumerate(t._row_meta)
+        return next(r for r, m in enumerate(t.row_meta)
                     if m and m.entry is not None and m.entry.title == title)
 
     def start(self, t, title):
         """`title` is on the floor: cursor and ■ on its row, the player wired."""
         row = self.row_of(t, title)
         self.calls = []
-        t._play_cb = self.calls.append
-        t._current_play_row = row
+        t.play_cb = self.calls.append
+        self.requested = []
+        t.playRequested.connect(self.requested.append)
+        t.current_play_row = row
         t.sync_play_glyph(True)
-        self.assertEqual(t.play_glyph(row), "■")
-        self.clicks = mock.patch.object(t, "_on_play_click").start()
+        self.assertEqual(t._play_glyph(row), "■")
+        self.clicks = mock.patch.object(t, "on_play_click").start()
         self.addCleanup(mock.patch.stopall)
         return row
 
     def assert_kept_playing(self, t, row, old_title):
-        _app.processEvents()
-        self.assertNotEqual(t._row_meta[row].entry.title, old_title)
+        app.processEvents()
+        self.assertNotEqual(t.row_meta[row].entry.title, old_title)
         self.assertEqual(self.calls, [], "the player was told to stop or switch")
         self.clicks.assert_not_called()
-        self.assertEqual(t._current_play_row, row)
-        self.assertEqual(t.play_glyph(row), "■")
+        self.assertEqual(t.current_play_row, row)
+        self.assertEqual(t._play_glyph(row), "■")
 
     def at_desk(self, t):
         """The big player is next to the grid: the row's button pauses."""
@@ -141,12 +143,15 @@ class PlayingReplaceTest(unittest.TestCase):
 
     def assert_switched(self, t, row, old_title):
         """A planning preview: the new pick sounds, the ■ is its own."""
-        _app.processEvents()
-        new = t._row_meta[row].entry
+        app.processEvents()
+        new = t.row_meta[row].entry
         self.assertNotEqual(new.title, old_title)
         self.assertEqual(self.calls, [new.path], "the new pick was not played")
-        self.assertEqual(t._current_play_row, row)
-        self.assertEqual(t.play_glyph(row), "■")
+        # As a ▶ click: the window learns which deck plays, so the mini player
+        # stays open under the row (Marcel: "the mini player ... vanished").
+        self.assertEqual(self.requested, [t])
+        self.assertEqual(t.current_play_row, row)
+        self.assertEqual(t._play_glyph(row), "■")
 
     def test_the_song_reroll_keeps_playing_at_the_desk(self):
         t = self.deck()
@@ -166,7 +171,7 @@ class PlayingReplaceTest(unittest.TestCase):
         t = self.deck()
         self.at_desk(t)
         row = self.start(t, "TG 2")
-        meta = t._row_meta[row]
+        meta = t.row_meta[row]
         t._regen_dance(meta.round_name, meta.d_idx, meta.dance)
         self.assert_kept_playing(t, row, "TG 2")
 
@@ -174,7 +179,7 @@ class PlayingReplaceTest(unittest.TestCase):
         t = self.deck()
         self.at_desk(t)
         row = self.start(t, "LW 3")
-        t._regen_round(t._row_meta[row].round_name)
+        t._regen_round(t.row_meta[row].round_name)
         self.assert_kept_playing(t, row, "LW 3")
 
     def test_the_song_reroll_plays_the_new_pick_in_a_preview(self):
@@ -192,14 +197,14 @@ class PlayingReplaceTest(unittest.TestCase):
     def test_the_dance_reroll_plays_the_new_pick_in_a_preview(self):
         t = self.deck()
         row = self.start(t, "TG 2")
-        meta = t._row_meta[row]
+        meta = t.row_meta[row]
         t._regen_dance(meta.round_name, meta.d_idx, meta.dance)
         self.assert_switched(t, row, "TG 2")
 
     def test_the_round_reroll_plays_the_new_pick_in_a_preview(self):
         t = self.deck()
         row = self.start(t, "LW 3")
-        t._regen_round(t._row_meta[row].round_name)
+        t._regen_round(t.row_meta[row].round_name)
         self.assert_switched(t, row, "LW 3")
 
     def test_a_cued_row_is_not_started_by_a_reroll_in_a_preview(self):
@@ -207,15 +212,56 @@ class PlayingReplaceTest(unittest.TestCase):
         row = self.start(t, "LW 1")
         with mock.patch.object(type(t), "_player_stopped", return_value=True):
             t._regen(row)
-            _app.processEvents()
+            app.processEvents()
         self.assertEqual(self.calls, [])
 
     def test_a_drop_onto_the_playing_row_keeps_playing(self):
         t = self.deck()
         row = self.start(t, "LW 1")
-        t._suggester.lib.next_entry = _e("LW", 9)
-        self.assertTrue(t._replace_row_with_path(row, _DIR / "LW9.mp3"))
+        t.suggester.lib.next_entry = _e("LW", 9)
+        self.assertTrue(t._replace_row_with_path(row, DIR / "LW9.mp3"))
         self.assert_kept_playing(t, row, "LW 1")
+
+    # ===== A swap on the party list (↺ / ⇅ Alt+S) =====
+
+    def party(self):
+        t = self.table()
+        t.load_warmup([_e("LW", 1), _e("TG", 2), _e("LW", 3)], "ETDS Party",
+                      style="", dance_class="S", relax=True, play_cb=None,
+                      suggester=_Suggester())
+        return t
+
+    def test_a_swap_plays_the_title_swapped_in_in_a_preview(self):
+        t = self.party()
+        row = self.start(t, "LW 1")
+        t._swap_song_rows(row, self.row_of(t, "LW 3"))
+        self.assert_switched(t, row, "LW 1")
+        self.assertEqual(t.row_meta[row].entry.title, "LW 3")
+
+    def test_a_swap_keeps_the_floor_playing_at_the_desk(self):
+        t = self.party()
+        self.at_desk(t)
+        self.start(t, "LW 1")
+        t._swap_song_rows(self.row_of(t, "LW 1"), self.row_of(t, "LW 3"))
+        app.processEvents()
+        self.assertEqual(self.calls, [])
+        self.assertEqual(t.current_play_row, self.row_of(t, "LW 1"))
+
+    def test_a_swap_of_two_other_rows_leaves_the_preview_alone(self):
+        t = self.party()
+        row = self.start(t, "TG 2")
+        t._swap_song_rows(self.row_of(t, "LW 1"), self.row_of(t, "LW 3"))
+        app.processEvents()
+        self.assertEqual(self.calls, [])
+        self.assertEqual(t.current_play_row, row)
+
+    def test_a_cued_title_is_not_started_by_a_swap_in_a_preview(self):
+        t = self.party()
+        self.start(t, "LW 1")
+        with mock.patch.object(type(t), "_player_stopped", return_value=True):
+            t._swap_song_rows(self.row_of(t, "LW 1"), self.row_of(t, "LW 3"))
+            app.processEvents()
+        self.assertEqual(self.calls, [])
 
 
 if __name__ == "__main__":

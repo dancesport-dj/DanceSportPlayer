@@ -37,10 +37,10 @@ from tests.qt_test_support import reap_widget, stub_window_startup
 
 class _Panel:
     def __init__(self, awake=True):
-        self._awake = awake
+        self.awake = awake
 
     def keep_awake(self):
-        return self._awake
+        return self.awake
 
 
 class WakeLockTest(unittest.TestCase):
@@ -63,8 +63,8 @@ class WakeLockTest(unittest.TestCase):
         self.addCleanup(setattr, wake_hold, "keep_display_awake", real)
 
         self.win = PlayerControlMixin.__new__(PlayerControlMixin)
-        self.win._play_panel = _Panel()
-        self.win._presenter = None
+        self.win.play_panel = _Panel()
+        self.win.presenter = None
         self.win._wake_hold = WakeHold()
         self.playing = False
         self.win._is_player_running = lambda: self.playing
@@ -78,7 +78,7 @@ class WakeLockTest(unittest.TestCase):
     def test_a_standing_presenter_screen_holds_it_without_music(self):
         """The beamer shows the running order between heats too — blanking it
         there is exactly as wrong as blanking it during one."""
-        self.win._presenter = object()
+        self.win.presenter = object()
         self.win._refresh_wake_lock()
         self.assertEqual(self.calls, [True])
 
@@ -127,7 +127,7 @@ class WakeLockTest(unittest.TestCase):
         self.assertFalse(self.win._wake_hold.release.isActive())
 
     def test_the_switch_off_means_off(self):
-        self.win._play_panel = _Panel(awake=False)
+        self.win.play_panel = _Panel(awake=False)
         self.playing = True
         self.win._refresh_wake_lock()
         self.assertEqual(self.calls, [])
@@ -135,7 +135,7 @@ class WakeLockTest(unittest.TestCase):
     def test_switching_it_off_mid_song_releases_the_hold(self):
         self.playing = True
         self.win._refresh_wake_lock()
-        self.win._play_panel._awake = False
+        self.win.play_panel.awake = False
         self.win._refresh_wake_lock()
         self.assertEqual(self.calls, [True, False])
 
@@ -144,7 +144,7 @@ class WakeLockTest(unittest.TestCase):
         self.win._refresh_wake_lock()
         self.playing = False
         self.win._refresh_wake_lock()
-        self.win._play_panel._awake = False
+        self.win.play_panel.awake = False
         self.win._refresh_wake_lock()
         self.assertEqual(self.calls, [True, False])
         self.assertFalse(self.win._wake_hold.held)
@@ -179,7 +179,7 @@ class WakeLockWindowTest(unittest.TestCase):
 
     def setUp(self):
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()
+        self.win.loading_dlg.accept()
         self.addCleanup(reap_widget, self.win)
         self.calls = []
         patcher = mock.patch.object(
@@ -232,8 +232,8 @@ class MacWakeLockTest(unittest.TestCase):
         real_popen = playback.subprocess.Popen
         playback.subprocess.Popen = fake_popen
         self.addCleanup(setattr, playback.subprocess, "Popen", real_popen)
-        self.addCleanup(setattr, playback, "_CAFFEINATE", None)
-        playback._CAFFEINATE = None
+        self.addCleanup(setattr, playback, "CAFFEINATE", None)
+        playback.CAFFEINATE = None
 
     def test_it_holds_the_display_and_the_machine(self):
         self.assertTrue(playback._awake_macos(True))
@@ -254,7 +254,7 @@ class MacWakeLockTest(unittest.TestCase):
         playback._awake_macos(True)
         playback._awake_macos(False)
         self.assertTrue(self.started[0].terminated)
-        self.assertIsNone(playback._CAFFEINATE)
+        self.assertIsNone(playback.CAFFEINATE)
 
     def test_a_second_arm_does_not_start_a_second_helper(self):
         playback._awake_macos(True)
@@ -336,8 +336,8 @@ class LinuxWakeLockTest(unittest.TestCase):
         real = sys.modules.get("PySide6.QtDBus")
         sys.modules["PySide6.QtDBus"] = bus
         self.addCleanup(sys.modules.__setitem__, "PySide6.QtDBus", real)
-        self.addCleanup(setattr, playback, "_INHIBITED", False)
-        playback._INHIBITED = False
+        self.addCleanup(setattr, playback, "INHIBITED", False)
+        playback.INHIBITED = False
 
     def test_it_asks_the_screensaver_service_to_hold_off(self):
         self.assertTrue(playback._awake_linux(True))

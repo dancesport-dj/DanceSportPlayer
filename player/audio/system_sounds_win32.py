@@ -19,44 +19,44 @@ if sys.platform != "win32":   # pragma: no cover - guarded by the caller
 
 from shared.taskbar_win32 import GUID, method, release
 
-_ole32 = ctypes.windll.ole32
+ole32 = ctypes.windll.ole32
 
 # Vtable slots, fixed by mmdeviceapi.h / audiopolicy.h / audioclient.h.
-_QUERY_INTERFACE = 0
-_ENUM_AUDIO_ENDPOINTS = 3      # IMMDeviceEnumerator
-_COLLECTION_COUNT = 3          # IMMDeviceCollection
-_COLLECTION_ITEM = 4
-_ACTIVATE = 3                  # IMMDevice
-_GET_ID = 5
-_GET_SESSION_ENUMERATOR = 5    # IAudioSessionManager2
-_SESSION_COUNT = 3             # IAudioSessionEnumerator
-_GET_SESSION = 4
-_IS_SYSTEM_SOUNDS = 15         # IAudioSessionControl2
-_SET_MUTE = 5                  # ISimpleAudioVolume
-_GET_MUTE = 6
+QUERY_INTERFACE = 0
+ENUM_AUDIO_ENDPOINTS = 3      # IMMDeviceEnumerator
+COLLECTION_COUNT = 3          # IMMDeviceCollection
+COLLECTION_ITEM = 4
+ACTIVATE = 3                  # IMMDevice
+GET_ID = 5
+GET_SESSION_ENUMERATOR = 5    # IAudioSessionManager2
+SESSION_COUNT = 3             # IAudioSessionEnumerator
+GET_SESSION = 4
+IS_SYSTEM_SOUNDS = 15         # IAudioSessionControl2
+SET_MUTE = 5                  # ISimpleAudioVolume
+GET_MUTE = 6
 
-_E_RENDER = 0
-_DEVICE_STATE_ACTIVE = 1
-_CLSCTX_ALL = 0x17
-_S_OK = 0
+E_RENDER = 0
+DEVICE_STATE_ACTIVE = 1
+CLSCTX_ALL = 0x17
+S_OK = 0
 
-_CLSID_MM_DEVICE_ENUMERATOR = GUID(0xBCDE0395, 0xE52F, 0x467C,
+CLSID_MM_DEVICE_ENUMERATOR = GUID(0xBCDE0395, 0xE52F, 0x467C,
                                     (0x8E, 0x3D, 0xC4, 0x57, 0x92, 0x91, 0x69, 0x2E))
-_IID_MM_DEVICE_ENUMERATOR = GUID(0xA95664D2, 0x9614, 0x4F35,
+IID_MM_DEVICE_ENUMERATOR = GUID(0xA95664D2, 0x9614, 0x4F35,
                                   (0xA7, 0x46, 0xDE, 0x8D, 0xB6, 0x36, 0x17, 0xE6))
-_IID_AUDIO_SESSION_MANAGER2 = GUID(0x77AA99A0, 0x1BD6, 0x484F,
+IID_AUDIO_SESSION_MANAGER2 = GUID(0x77AA99A0, 0x1BD6, 0x484F,
                                     (0x8B, 0xC7, 0x2C, 0x65, 0x4C, 0x9A, 0x9B, 0x6F))
-_IID_AUDIO_SESSION_CONTROL2 = GUID(0xBFB7FF88, 0x7239, 0x4FC9,
+IID_AUDIO_SESSION_CONTROL2 = GUID(0xBFB7FF88, 0x7239, 0x4FC9,
                                     (0x8F, 0xA2, 0x07, 0xC9, 0x50, 0xBE, 0x9C, 0x6D))
-_IID_SIMPLE_AUDIO_VOLUME = GUID(0x87CE5498, 0x68D6, 0x44E5,
+IID_SIMPLE_AUDIO_VOLUME = GUID(0x87CE5498, 0x68D6, 0x44E5,
                                  (0x92, 0x15, 0x6D, 0xA4, 0x7E, 0xF8, 0x83, 0xD8))
 
-_PTR = ctypes.POINTER(ctypes.c_void_p)
+PTR = ctypes.POINTER(ctypes.c_void_p)
 
 def _query(ptr: int, iid: GUID) -> int | None:
     out = ctypes.c_void_p()
     try:
-        method(ptr, _QUERY_INTERFACE, ctypes.c_void_p, _PTR)(
+        method(ptr, QUERY_INTERFACE, ctypes.c_void_p, PTR)(
             ptr, ctypes.byref(iid), ctypes.byref(out))
     except OSError:
         return None
@@ -66,14 +66,14 @@ def _query(ptr: int, iid: GUID) -> int | None:
 def _system_sounds_of(device: int) -> int | None:
     """The ISimpleAudioVolume of one device's System Sounds session."""
     mgr = ctypes.c_void_p()
-    method(device, _ACTIVATE, ctypes.c_void_p, ctypes.c_ulong, ctypes.c_void_p,
-            _PTR)(device, ctypes.byref(_IID_AUDIO_SESSION_MANAGER2),
-                  _CLSCTX_ALL, None, ctypes.byref(mgr))
+    method(device, ACTIVATE, ctypes.c_void_p, ctypes.c_ulong, ctypes.c_void_p,
+            PTR)(device, ctypes.byref(IID_AUDIO_SESSION_MANAGER2),
+                  CLSCTX_ALL, None, ctypes.byref(mgr))
     if not mgr.value:
         return None
     sessions = ctypes.c_void_p()
     try:
-        method(mgr.value, _GET_SESSION_ENUMERATOR, _PTR)(
+        method(mgr.value, GET_SESSION_ENUMERATOR, PTR)(
             mgr.value, ctypes.byref(sessions))
     finally:
         release(mgr.value)
@@ -82,18 +82,18 @@ def _system_sounds_of(device: int) -> int | None:
     found = None
     try:
         count = ctypes.c_int()
-        method(sessions.value, _SESSION_COUNT, ctypes.POINTER(ctypes.c_int))(
+        method(sessions.value, SESSION_COUNT, ctypes.POINTER(ctypes.c_int))(
             sessions.value, ctypes.byref(count))
         for i in range(count.value):
             ctl = ctypes.c_void_p()
-            method(sessions.value, _GET_SESSION, ctypes.c_int, _PTR)(
+            method(sessions.value, GET_SESSION, ctypes.c_int, PTR)(
                 sessions.value, i, ctypes.byref(ctl))
             if not ctl.value:
                 continue
-            ctl2 = _query(ctl.value, _IID_AUDIO_SESSION_CONTROL2)
+            ctl2 = _query(ctl.value, IID_AUDIO_SESSION_CONTROL2)
             try:
-                if ctl2 and method(ctl2, _IS_SYSTEM_SOUNDS)(ctl2) == _S_OK:
-                    found = _query(ctl.value, _IID_SIMPLE_AUDIO_VOLUME)
+                if ctl2 and method(ctl2, IS_SYSTEM_SOUNDS)(ctl2) == S_OK:
+                    found = _query(ctl.value, IID_SIMPLE_AUDIO_VOLUME)
             finally:
                 if ctl2:
                     release(ctl2)
@@ -108,12 +108,12 @@ def _system_sounds_of(device: int) -> int | None:
 def _device_id(device: int) -> str:
     """The endpoint id — stable across unplugging and plugging back in."""
     out = ctypes.c_wchar_p()
-    method(device, _GET_ID, ctypes.POINTER(ctypes.c_wchar_p))(
+    method(device, GET_ID, ctypes.POINTER(ctypes.c_wchar_p))(
         device, ctypes.byref(out))
     try:
         return out.value or ""
     finally:
-        _ole32.CoTaskMemFree(out)
+        ole32.CoTaskMemFree(out)
 
 
 def system_sound_volumes() -> list[tuple[str, int]]:
@@ -122,27 +122,27 @@ def system_sound_volumes() -> list[tuple[str, int]]:
     mid-evening and the app's music follows it. The caller releases every
     pointer it gets."""
     enum = ctypes.c_void_p()
-    hr = _ole32.CoCreateInstance(ctypes.byref(_CLSID_MM_DEVICE_ENUMERATOR), None,
-                                 _CLSCTX_ALL,
-                                 ctypes.byref(_IID_MM_DEVICE_ENUMERATOR),
+    hr = ole32.CoCreateInstance(ctypes.byref(CLSID_MM_DEVICE_ENUMERATOR), None,
+                                 CLSCTX_ALL,
+                                 ctypes.byref(IID_MM_DEVICE_ENUMERATOR),
                                  ctypes.byref(enum))
     if hr < 0 or not enum.value:
         return []
     volumes: list[tuple[str, int]] = []
     try:
         coll = ctypes.c_void_p()
-        method(enum.value, _ENUM_AUDIO_ENDPOINTS, ctypes.c_int, ctypes.c_ulong,
-                _PTR)(enum.value, _E_RENDER, _DEVICE_STATE_ACTIVE,
+        method(enum.value, ENUM_AUDIO_ENDPOINTS, ctypes.c_int, ctypes.c_ulong,
+                PTR)(enum.value, E_RENDER, DEVICE_STATE_ACTIVE,
                       ctypes.byref(coll))
         if not coll.value:
             return volumes
         try:
             count = ctypes.c_uint()
-            method(coll.value, _COLLECTION_COUNT, ctypes.POINTER(ctypes.c_uint))(
+            method(coll.value, COLLECTION_COUNT, ctypes.POINTER(ctypes.c_uint))(
                 coll.value, ctypes.byref(count))
             for i in range(count.value):
                 dev = ctypes.c_void_p()
-                method(coll.value, _COLLECTION_ITEM, ctypes.c_uint, _PTR)(
+                method(coll.value, COLLECTION_ITEM, ctypes.c_uint, PTR)(
                     coll.value, i, ctypes.byref(dev))
                 if not dev.value:
                     continue
@@ -165,9 +165,9 @@ def system_sound_volumes() -> list[tuple[str, int]]:
 
 def get_mute(vol: int) -> bool:
     muted = ctypes.c_int()
-    method(vol, _GET_MUTE, ctypes.POINTER(ctypes.c_int))(vol, ctypes.byref(muted))
+    method(vol, GET_MUTE, ctypes.POINTER(ctypes.c_int))(vol, ctypes.byref(muted))
     return bool(muted.value)
 
 
 def set_mute(vol: int, on: bool) -> None:
-    method(vol, _SET_MUTE, ctypes.c_int, ctypes.c_void_p)(vol, int(on), None)
+    method(vol, SET_MUTE, ctypes.c_int, ctypes.c_void_p)(vol, int(on), None)

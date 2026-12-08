@@ -35,7 +35,7 @@ class BuildEnvFailureTest(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
         self.win = gui.MainWindow()
-        self.win._loading_dlg.accept()
+        self.win.loading_dlg.accept()
         self.addCleanup(reap_widget, self.win)
 
         def broken(table):

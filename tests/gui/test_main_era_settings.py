@@ -9,6 +9,7 @@ defaults. Read by this branch it must keep each of them, come up with all
 three equalizer tabs off and the tempo on Qt's own, and survive a round
 through ⚙ Settings without losing a key main knew.
 """
+import copy
 import json
 import os
 import tempfile
@@ -21,7 +22,7 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 
 from PySide6.QtWidgets import QApplication
 
-from gui.dialogs import load_settings, tempo_engine_of
+from gui.dialogs import load_settings, migrate_column_settings, tempo_engine_of
 from gui.dialogs.settings_dialog import SettingsDialog
 from planner.playing import equalizer as eqs
 from shared.stores import SETTINGS, save_settings
@@ -30,8 +31,12 @@ MAIN_SETTINGS = json.loads(
     (Path(__file__).parent / "golden" / "main_era_settings.json").read_text("utf-8"))
 # The per-machine paths: blanked in the golden file, so the path fallback
 # (main's too) puts this machine's in, and lists them as offline.
-_PATHS = {k for k, v in MAIN_SETTINGS.items()
+PATHS = {k for k, v in MAIN_SETTINGS.items()
           if isinstance(v, str) and v.endswith("music") and ":" in v} | {"paths_offline"}
+# A column added since (🧒 Kids, columns_version 12) comes in hidden: the
+# migration's own change, not a key lost.
+MIGRATED = copy.deepcopy(MAIN_SETTINGS)
+migrate_column_settings(MIGRATED)
 
 
 class MainEraSettingsTest(unittest.TestCase):
@@ -48,8 +53,8 @@ class MainEraSettingsTest(unittest.TestCase):
     # ===== Acceptance criteria =====
 
     def test_every_key_main_knew_comes_back_as_main_wrote_it(self):
-        for key, value in MAIN_SETTINGS.items():
-            if key in _PATHS:
+        for key, value in MIGRATED.items():
+            if key in PATHS:
                 continue
             with self.subTest(key=key):
                 self.assertEqual(self.loaded.get(key), value)

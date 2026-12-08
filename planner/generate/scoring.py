@@ -75,13 +75,13 @@ def class_focused(entry) -> bool:
 # where it happened relative to the SELECTED start class. Other-class plays are
 # nearly ignored — a title played 30× in D and once in S must not outrank a real
 # S staple; class-unknown lists count by the song's OWN class mix (see below).
-_W_SAME_CLASS = 1.0
+W_SAME_CLASS = 1.0
 
 
-_W_UNKNOWN_CLASS = 0.5
+W_UNKNOWN_CLASS = 0.5
 
 
-_W_OTHER_CLASS = 0.1
+W_OTHER_CLASS = 0.1
 
 
 # Other-class plays can hint that a song works, but no amount of them may add up
@@ -92,10 +92,10 @@ OTHER_CLASS_CAP = 2.0
 
 # Plays from lists whose class couldn't be parsed are attributed by the song's own
 # classified mix (a 30×D/1×S title's unknown plays are ~3% S, not 50%). The mix is
-# smoothed with this many pseudo-plays at the neutral `_W_UNKNOWN_CLASS` share, so
+# smoothed with this many pseudo-plays at the neutral `W_UNKNOWN_CLASS` share, so
 # a song with NO classified plays keeps the old flat 0.5 weight instead of
 # snapping to 0 or 1 on a single observation.
-_UNKNOWN_PRIOR = 2.0
+UNKNOWN_PRIOR = 2.0
 
 
 # A title must appear in at least this many REAL (non-superseded) playlists to count
@@ -267,9 +267,9 @@ def effective_popularity(entry: MusicEntry, dance_class: str | None) -> float:
     """Popularity reweighted for the SELECTED start class.
 
     Same-class plays count fully; plays attributed to OTHER classes barely count
-    (`_W_OTHER_CLASS`, capped). Plays in lists whose class couldn't be detected are
+    (`W_OTHER_CLASS`, capped). Plays in lists whose class couldn't be detected are
     attributed by the song's OWN classified mix — smoothed toward the neutral
-    `_W_UNKNOWN_CLASS` share with `_UNKNOWN_PRIOR` pseudo-plays — so a title
+    `W_UNKNOWN_CLASS` share with `UNKNOWN_PRIOR` pseudo-plays — so a title
     played 30×D/1×S with 57 unclassified plays reads ≈6 for S (its unknowns are
     ~3% S), not ≈31 as under a flat 0.5-per-unknown weight. This is what
     proven-gating and ranking use."""
@@ -281,8 +281,8 @@ def effective_popularity(entry: MusicEntry, dance_class: str | None) -> float:
     attributed = sum(plays.values())
     other = attributed - same
     unknown = max(0, p - attributed)
-    same_share = ((same + _W_UNKNOWN_CLASS * _UNKNOWN_PRIOR)
-                  / (attributed + _UNKNOWN_PRIOR))
-    return (same * _W_SAME_CLASS
+    same_share = ((same + W_UNKNOWN_CLASS * UNKNOWN_PRIOR)
+                  / (attributed + UNKNOWN_PRIOR))
+    return (same * W_SAME_CLASS
             + unknown * same_share
-            + min(other * _W_OTHER_CLASS, OTHER_CLASS_CAP))
+            + min(other * W_OTHER_CLASS, OTHER_CLASS_CAP))

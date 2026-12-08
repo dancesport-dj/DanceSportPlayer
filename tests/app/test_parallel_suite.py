@@ -10,11 +10,13 @@ stay red. That is what is pinned down here, with the processes faked.
 import contextlib
 import io
 import os
-import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
+
+import psutil
 
 from tools.dev import parallel_suite as ps
 
@@ -116,13 +118,28 @@ class BatchTest(unittest.TestCase):
 class HangTest(unittest.TestCase):
     """A wedged child must not stall the suite forever (#79)."""
 
-    def test_a_hung_batch_is_cut_off_and_reported(self):
-        hang = subprocess.TimeoutExpired(["python"], ps.BATCH_TIMEOUT, output="partial output")
-        with mock.patch.object(ps.subprocess, "run", side_effect=hang) as run:
-            code, output = ps.run_batch(["tests.gui.test_a"])
-        self.assertEqual(run.call_args.kwargs["timeout"], ps.BATCH_TIMEOUT)
+    def test_a_hung_batch_is_cut_off_with_the_processes_it_started(self):
+        """Killing the child alone leaves a grandchild holding the output pipe,
+        and reading the pipe then waits for the grandchild after all."""
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        pid_file = root / "grandchild.pid"
+        (root / "test_wedged.py").write_text(
+            "import subprocess, sys, time, unittest\n"
+            "class Wedged(unittest.TestCase):\n"
+            "    def test_it(self):\n"
+            "        child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'],\n"
+            "                                 stdout=sys.stdout)\n"
+            f"        open({str(pid_file)!r}, 'w').write(str(child.pid))\n"
+            "        time.sleep(60)\n", encoding="utf-8")
+        start = time.monotonic()
+        with mock.patch.object(ps, "ROOT", root), mock.patch.object(ps, "BATCH_TIMEOUT", 5):
+            code, output = ps.run_batch(["test_wedged"])
         self.assertEqual(code, ps.HUNG)
-        self.assertIn("timed out", output)
+        self.assertIn("timed out after 5 s: test_wedged", output)
+        self.assertLess(time.monotonic() - start, 30)
+        grandchild = int(pid_file.read_text())
+        self.assertFalse(psutil.pid_exists(grandchild)
+                         and psutil.Process(grandchild).status() != psutil.STATUS_ZOMBIE)
 
     def test_a_hang_is_retried_once_and_passes(self):
         code, out, calls = run_with({"tests.player.test_b": [(ps.HUNG, "timed out"), GREEN]})

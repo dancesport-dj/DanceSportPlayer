@@ -34,8 +34,8 @@ class RetryTest(unittest.TestCase):
         old_hook = sys.excepthook
         sys.excepthook = lambda *a: errors.append(a[1])
         self.addCleanup(setattr, sys, "excepthook", old_hook)
-        with mock.patch.object(update_notice, "_WAIT_FOR_WINDOW_MS", 20):
-            notice.show_notice("9.9", "https://example.invalid")
+        with mock.patch.object(update_notice, "WAIT_FOR_WINDOW_MS", 20):
+            notice._show_notice("9.9", "https://example.invalid")
             window.deleteLater()
             QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
             self.pump(0.2)

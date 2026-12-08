@@ -23,17 +23,17 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QTableWidgetItem
 
-import gui.common as common
-import gui.library_browser as library_browser
+import gui.library_parts as library_parts
 import gui.table.table_dnd as dnd
+from gui import drop_widgets
 from gui.table.playlist_table import PlaylistTable
 from planner.models import MusicEntry
 from tests.qt_test_support import reap_widget
 
-_app = QApplication.instance() or QApplication(sys.argv)
+app = QApplication.instance() or QApplication(sys.argv)
 
-_MOVE = Qt.DropAction.MoveAction
-_TRACK = Path(r"C:\music\WW1.mp3")
+MOVE = Qt.DropAction.MoveAction
+TRACK = Path(r"C:\music\WW1.mp3")
 
 
 class DragOutOffersNoMoveTest(unittest.TestCase):
@@ -47,31 +47,31 @@ class DragOutOffersNoMoveTest(unittest.TestCase):
     def _check(self, module, widget):
         self.addCleanup(reap_widget, widget)
         actions = self._offered(module, widget)
-        self.assertFalse(actions & _MOVE, "the shell may move the MP3")
+        self.assertFalse(actions & MOVE, "the shell may move the MP3")
         self.assertTrue(actions & Qt.DropAction.CopyAction)
 
     def test_a_deck_or_wishlist_row(self):
         t = PlaylistTable()
-        t.load_wishlist([MusicEntry(path=_TRACK, title="WW 1", dance="WW", bpm=None)],
+        t.load_wishlist([MusicEntry(path=TRACK, title="WW 1", dance="WW", bpm=None)],
                         play_cb=lambda *a: None, suggester=None)
-        t.selectRow(next(r for r, m in t._row_meta.numbered() if m and m.entry))
+        t.selectRow(next(r for r, m in t.row_meta.numbered() if m and m.entry))
         self._check(dnd, t)
 
     def test_a_similar_tracks_or_ai_row(self):
-        t = common.DragTable([_TRACK])
+        t = drop_widgets.DragTable([TRACK])
         t.setColumnCount(1)
         t.setRowCount(1)
         t.setItem(0, 0, QTableWidgetItem("WW 1"))
         t.selectRow(0)
-        self._check(common, t)
+        self._check(drop_widgets, t)
 
     def test_a_library_row(self):
-        t = library_browser.LibTable(1, 1)
+        t = library_parts.LibTable(1, 1)
         it = QTableWidgetItem("WW 1")
-        it.setData(Qt.ItemDataRole.UserRole, str(_TRACK))
+        it.setData(Qt.ItemDataRole.UserRole, str(TRACK))
         t.setItem(0, 0, it)
         t.selectRow(0)
-        self._check(library_browser, t)
+        self._check(library_parts, t)
 
 
 if __name__ == "__main__":

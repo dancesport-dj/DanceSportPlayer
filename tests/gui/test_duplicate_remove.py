@@ -19,15 +19,16 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_dup_remove_"))
 
-from PySide6.QtWidgets import QApplication, QComboBox, QGroupBox, QLabel, QMessageBox
+from PySide6.QtWidgets import QApplication, QComboBox, QGroupBox, QLabel
 
 from gui.dialogs.duplicate_dialog import DuplicateResolveDialog
+from shared import ask
 from tests.gui.window.test_duplicate_check_scope import _Status, _waltz, _Win
 from tests.qt_test_support import reap_widget
 
 
 def _entries(table) -> list:
-    return [m.entry for _r, m in table._row_meta.numbered()]
+    return [m.entry for _r, m in table.row_meta.numbered()]
 
 
 class DuplicateRemoveTest(unittest.TestCase):
@@ -62,8 +63,8 @@ class DuplicateRemoveTest(unittest.TestCase):
         raise AssertionError(f"no action {text!r} in {[c.itemText(i) for c in dlg.findChildren(QComboBox) for i in range(c.count())]}")
 
     def _apply(self, dlg):
-        with mock.patch.object(QMessageBox, "warning", lambda *a: self.fail(a[2])), \
-                mock.patch.object(QMessageBox, "information", lambda *a: self.fail(a[2])):
+        with mock.patch.object(ask, "warn", lambda *a: self.fail(a[2])), \
+                mock.patch.object(ask, "inform", lambda *a: self.fail(a[2])):
             dlg._on_apply()
         self.win._apply_dup_resolutions(dlg.resolutions)
 
@@ -135,8 +136,8 @@ class SingleListDialogTest(DuplicateRemoveTest):
         dlg = DuplicateResolveDialog(report, self.win, pick_fn=lambda e: None,
                                      single_list=True)
         self.addCleanup(reap_widget, dlg)
-        self.assertFalse(dlg._tabs.tabBar().isVisibleTo(dlg))
-        self.assertEqual(dlg._tabs.count(), 1)
+        self.assertFalse(dlg.tabs.tabBar().isVisibleTo(dlg))
+        self.assertEqual(dlg.tabs.count(), 1)
         titles = [g.title() for g in dlg.findChildren(QGroupBox)]
         self.assertEqual([t for t in titles if t], [])
         texts = [lbl.text() for lbl in dlg.findChildren(QLabel)]

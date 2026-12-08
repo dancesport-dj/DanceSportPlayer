@@ -76,6 +76,45 @@ class ClickSliderTest(unittest.TestCase):
         self.assertGreater(self.jumps[0], 60000)
         self.assertEqual(s.value(), self.jumps[0])
 
+    def test_a_click_on_the_seek_bar_seeks_once(self):
+        """The press jumps and seeks; the release of that same press must not
+        seek a second time (each seek is a backend round trip, audible)."""
+        from PySide6.QtMultimedia import QMediaPlayer
+
+        from player.widgets.player import BigPlayerWidget
+        player = QMediaPlayer()
+        seeks = []
+        player.setPosition = seeks.append
+        card = BigPlayerWidget(player)
+        self.addCleanup(reap_widget, card)
+        s = card.slider
+        s.setRange(0, 100000)
+        s.resize(200, 24)
+        s.show()
+        self._press(s, QPoint(150, 12))
+        self.assertEqual(len(seeks), 1, seeks)
+
+    def test_a_drag_after_the_click_still_seeks_on_release(self):
+        from PySide6.QtMultimedia import QMediaPlayer
+
+        from player.widgets.player import BigPlayerWidget
+        player = QMediaPlayer()
+        seeks = []
+        player.setPosition = seeks.append
+        card = BigPlayerWidget(player)
+        self.addCleanup(reap_widget, card)
+        s = card.slider
+        s.setRange(0, 100000)
+        s.resize(200, 24)
+        s.show()
+        QTest.mousePress(s, Qt.MouseButton.LeftButton,
+                         Qt.KeyboardModifier.NoModifier, QPoint(100, 12))
+        QTest.mouseMove(s, QPoint(170, 12))
+        QTest.mouseRelease(s, Qt.MouseButton.LeftButton,
+                           Qt.KeyboardModifier.NoModifier, QPoint(170, 12))
+        self.assertEqual(len(seeks), 2, seeks)
+        self.assertGreater(seeks[1], seeks[0])
+
 
 if __name__ == "__main__":
     unittest.main()

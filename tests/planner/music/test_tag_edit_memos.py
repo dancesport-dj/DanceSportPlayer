@@ -4,6 +4,7 @@ until a rescan."""
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 
 from planner.models import MusicEntry
 from planner.music.library import MusicLibrary
@@ -50,6 +51,54 @@ class TagEditMemoTest(unittest.TestCase):
         self.lib.reset_tag_edits([self.entry], self.cache)
         self.assertEqual(self.lib.by_dance("RB"), [])
         self.assertEqual(self.lib.by_dance("CC"), [self.entry])
+
+
+class _CountingCache(_Cache):
+    def __init__(self, fps):
+        super().__init__(fps)
+        self.recorded_asked = 0
+
+    def recorded_fingerprint(self, path):
+        self.recorded_asked += 1
+        return super().recorded_fingerprint(path)
+
+
+class ManyTracksEditTest(unittest.TestCase):
+    """Rating 200 tracks of a 20k library looked up every library entry's
+    fingerprint once per edited track: four million lookups."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        use_scratch_db(self, root / "scratch.db")
+        self.lib = MusicLibrary()
+        self.lib.entries = [MusicEntry(path=root / f"Song {i}.mp3", title=f"Song {i}",
+                                       dance="CC", bpm=30) for i in range(40)]
+        fps = {str(e.path): f"fp-{i}" for i, e in enumerate(self.lib.entries)}
+        # an outside copy of the first track, the same content
+        self.copy = MusicEntry(path=root / "copy" / "Song 0.mp3", title="Song 0",
+                               dance="CC", bpm=30)
+        fps[str(self.copy.path)] = "fp-0"
+        self.lib.entries.append(self.copy)
+        self.cache: Any = _CountingCache(fps)
+
+    # ===== Acceptance criteria =====
+
+    def test_the_library_is_looked_up_once_not_once_per_edited_track(self):
+        edited = self.lib.entries[:10]
+        self.lib.edit_tags(edited, self.cache, {"genre": "Rumba"})
+        self.assertLessEqual(self.cache.recorded_asked, len(self.lib.entries))
+
+    # ===== Core behavior =====
+
+    def test_every_copy_of_an_edited_track_still_follows(self):
+        touched = self.lib.edit_tags([self.lib.entries[0]], self.cache,
+                                     {"genre": "Rumba"})
+        self.assertEqual(self.copy.dance, "RB")
+        self.assertEqual(sorted(touched),
+                         sorted([self.lib.entries[0].path, self.copy.path]))
+        self.assertEqual(self.lib.entries[1].dance, "CC")
 
 
 if __name__ == "__main__":

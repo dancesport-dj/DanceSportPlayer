@@ -15,10 +15,11 @@ from unittest import mock
 
 import certifi
 
+from shared import path_lookup
 from shared.remote import tunnel
 
 # What cloudflared prints on the way up, shortened from a real run.
-_FAKE = r'''
+FAKE = r'''
 import sys, time
 print("2026-10-17T10:00:00Z INF Requesting new quick Tunnel on trycloudflare.com...", flush=True)
 print("2026-10-17T10:00:01Z INF |  https://moon-river-tango-waltz.trycloudflare.com  |", flush=True)
@@ -37,7 +38,7 @@ class _Response(io.BytesIO):
 
 def _pinned(asset, data):
     """The release hash of `asset` set to that of `data`, the fake download."""
-    return mock.patch.dict(tunnel._SHA256, {asset: hashlib.sha256(data).hexdigest()})
+    return mock.patch.dict(tunnel.SHA256, {asset: hashlib.sha256(data).hexdigest()})
 
 
 class AssetTest(unittest.TestCase):
@@ -66,7 +67,7 @@ class FindTest(unittest.TestCase):
             self.addCleanup(shutil.rmtree, d, ignore_errors=True)
 
     def test_next_to_the_app_first_then_the_data_folder_then_the_path(self):
-        with mock.patch.object(tunnel.shutil, "which", return_value=r"C:\bin\cloudflared.exe"):
+        with mock.patch.object(path_lookup.shutil, "which", return_value=r"C:\bin\cloudflared.exe"):
             self.assertEqual(tunnel.find_cloudflared(self.dirs), Path(r"C:\bin\cloudflared.exe"))
             (self.dirs[1] / tunnel.binary_name()).write_bytes(b"x")
             self.assertEqual(tunnel.find_cloudflared(self.dirs),
@@ -76,15 +77,15 @@ class FindTest(unittest.TestCase):
                              self.dirs[0] / tunnel.binary_name())
 
     def test_nowhere_is_none(self):
-        with mock.patch.object(tunnel.shutil, "which", return_value=None), \
-                mock.patch.object(tunnel, "_INSTALL_CANDIDATES", ()):
+        with mock.patch.object(path_lookup.shutil, "which", return_value=None), \
+                mock.patch.object(tunnel, "INSTALL_CANDIDATES", ()):
             self.assertIsNone(tunnel.find_cloudflared(self.dirs))
 
     def test_a_copy_in_the_current_folder_is_not_taken_from_the_path(self):
         """Windows' lookup tries the current folder first; a cloudflared.exe
         planted there would otherwise open the tunnel."""
         planted = str(Path.cwd() / tunnel.binary_name())
-        with mock.patch.object(tunnel.shutil, "which", return_value=planted),                 mock.patch.object(tunnel, "_INSTALL_CANDIDATES", ()):
+        with mock.patch.object(path_lookup.shutil, "which", return_value=planted),                 mock.patch.object(tunnel, "INSTALL_CANDIDATES", ()):
             self.assertIsNone(tunnel.find_cloudflared(self.dirs))
 
     def test_an_installed_copy_off_the_path_is_found(self):
@@ -94,13 +95,13 @@ class FindTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, installed, ignore_errors=True)
         binary = installed / tunnel.binary_name()
         binary.write_bytes(b"x")
-        with mock.patch.object(tunnel.shutil, "which", return_value=None), \
-                mock.patch.object(tunnel, "_INSTALL_CANDIDATES",
+        with mock.patch.object(path_lookup.shutil, "which", return_value=None), \
+                mock.patch.object(tunnel, "INSTALL_CANDIDATES",
                                   (installed / "missing" / tunnel.binary_name(), binary)):
             self.assertEqual(tunnel.find_cloudflared(self.dirs), binary)
 
     def test_the_install_places_cover_each_system(self):
-        places = {p.as_posix() for p in tunnel._INSTALL_CANDIDATES}
+        places = {p.as_posix() for p in tunnel.INSTALL_CANDIDATES}
         self.assertIn("/opt/homebrew/bin/cloudflared", places)
         self.assertIn("/usr/local/bin/cloudflared", places)
         self.assertTrue(any(p.endswith("cloudflared/cloudflared.exe") for p in places))
@@ -163,6 +164,20 @@ class DownloadTest(unittest.TestCase):
             tunnel.download(self.dir, opener=opener)
         self.assertFalse((self.dir / tunnel.binary_name()).exists())
 
+    def test_a_download_broken_halfway_leaves_no_part_file(self):
+        """Review 2026-11-29: the .part of a dropped connection stayed in the
+        data folder."""
+        class _Dropping(_Response):
+            def read(self, size=-1):
+                if self.tell():
+                    raise OSError("connection reset")
+                return super().read(size)
+        with mock.patch.object(tunnel, "asset_name", return_value="cloudflared-windows-amd64.exe"):
+            with self.assertRaises(OSError):
+                tunnel.download(self.dir, opener=lambda url, timeout:
+                                _Dropping(b"MZ" + b"\0" * 200_000))
+        self.assertEqual(list(self.dir.iterdir()), [])
+
     def test_the_download_is_the_pinned_version(self):
         """"latest" would run whatever the release page holds today, checked
         against nothing."""
@@ -173,7 +188,7 @@ class DownloadTest(unittest.TestCase):
         for plat, machine in (("win32", "AMD64"), ("darwin", "arm64"), ("darwin", "x86_64"),
                               ("linux", "x86_64"), ("linux", "aarch64")):
             asset = tunnel.asset_name(plat, machine)
-            self.assertRegex(tunnel._SHA256.get(asset, ""), r"^[0-9a-f]{64}$", asset)
+            self.assertRegex(tunnel.SHA256.get(asset, ""), r"^[0-9a-f]{64}$", asset)
 
     def test_a_download_that_is_not_the_release_is_thrown_away(self):
         with mock.patch.object(tunnel, "asset_name", return_value="cloudflared-windows-amd64.exe"),                 _pinned("cloudflared-windows-amd64.exe", b"the real one"):
@@ -198,10 +213,10 @@ class UrlPatternTest(unittest.TestCase):
 
     def test_cloudflares_api_host_is_not_a_tunnel(self):
         line = "ERR Post https://api.trycloudflare.com/tunnel failed"
-        self.assertIsNone(tunnel._URL_RE.search(line))
+        self.assertIsNone(tunnel.URL_RE.search(line))
 
     def test_the_tunnel_name_still_matches(self):
-        found = tunnel._URL_RE.search("INF |  https://moon-river.trycloudflare.com  |")
+        found = tunnel.URL_RE.search("INF |  https://moon-river.trycloudflare.com  |")
         self.assertEqual(found.group(0), "https://moon-river.trycloudflare.com")
 
 
@@ -210,7 +225,7 @@ class TunnelTest(unittest.TestCase):
         self.dir = Path(tempfile.mkdtemp(prefix="dp_cf_run_"))
         self.addCleanup(shutil.rmtree, self.dir, ignore_errors=True)
         self.script = self.dir / "fake_cloudflared.py"
-        self.script.write_text(_FAKE, encoding="utf-8")
+        self.script.write_text(FAKE, encoding="utf-8")
 
     def _tunnel(self, *args, resolves=lambda host: True):
         got = {"url": threading.Event(), "exit": threading.Event()}
@@ -230,6 +245,47 @@ class TunnelTest(unittest.TestCase):
         t.argv = [sys.executable, str(self.script), *args]
         self.addCleanup(t.stop)
         return t, got
+
+    def test_stop_does_not_wait_for_cloudflared_to_end(self):
+        """Review 2026-11-29: stop() waited up to STOP_SECS on the GUI thread
+        (a SIGTERM'd cloudflared takes them all on macOS), then killed it.
+        The waiting and the kill now happen off the caller's thread."""
+        released, waited, killed = (threading.Event() for _ in range(3))
+
+        class _Slow:
+            def poll(self):
+                return None
+
+            def terminate(self):
+                pass
+
+            def wait(self, timeout=None):
+                if killed.is_set():
+                    return -9
+                released.wait(5)        # cloudflared taking its time
+                waited.set()
+                raise subprocess.TimeoutExpired("cloudflared", timeout)
+
+            def kill(self):
+                killed.set()
+        t = tunnel.Tunnel(Path("cloudflared"), 8766, None, None, None)
+        t.proc = _Slow()
+        t.stop()
+        self.assertFalse(waited.is_set())   # back before the wait was over
+        self.assertIsNone(t.proc)
+        released.set()
+        self.assertTrue(killed.wait(5))
+
+    def test_a_restart_forgets_the_last_address(self):
+        # Review 12-07 F80: url was only ever set once, so a Tunnel started
+        # again kept announcing the address of its first run.
+        t = tunnel.Tunnel(Path("cloudflared"), 8766, None, None, None)
+        t.url = "https://old-run.trycloudflare.com"
+        with (mock.patch.object(tunnel.subprocess, "Popen",
+                                return_value=mock.Mock(stdout=None)),
+              mock.patch.object(tunnel, "_tie_to_app")):   # no real process to tie
+            t.start()
+        self.assertEqual(t.url, "")
 
     def test_the_address_is_not_written_to_the_info_log(self):
         """The link is the guests' key; error reports carry INFO lines (#20)."""
@@ -272,7 +328,7 @@ class TunnelTest(unittest.TestCase):
             asked.append(host)
             return published.is_set()
         t, got = self._tunnel(resolves=resolves)
-        with mock.patch.object(tunnel, "_DNS_POLL_SECS", 0.05):
+        with mock.patch.object(tunnel, "DNS_POLL_SECS", 0.05):
             t.start()
             self.assertFalse(got["url"].wait(1))
             self.assertEqual(self.urls, [])
@@ -284,8 +340,8 @@ class TunnelTest(unittest.TestCase):
 
     def test_a_name_never_seen_is_handed_out_after_the_wait(self):
         t, got = self._tunnel(resolves=lambda host: False)
-        with mock.patch.object(tunnel, "_DNS_POLL_SECS", 0.05), \
-                mock.patch.object(tunnel, "_DNS_WAIT_SECS", 0.3):
+        with mock.patch.object(tunnel, "DNS_POLL_SECS", 0.05), \
+                mock.patch.object(tunnel, "DNS_WAIT_SECS", 0.3):
             t.start()
             self.assertTrue(got["url"].wait(10))
         self.assertEqual(len(self.urls), 1)
@@ -296,7 +352,7 @@ class TunnelTest(unittest.TestCase):
         gate = threading.Event()
         self.addCleanup(gate.set)
         began = time.monotonic()
-        with mock.patch.object(tunnel, "_DNS_ASK_SECS", 0.1),                 mock.patch.object(tunnel.socket, "gethostbyname",
+        with mock.patch.object(tunnel, "DNS_ASK_SECS", 0.1),                 mock.patch.object(tunnel.socket, "gethostbyname",
                                   side_effect=lambda name: gate.wait(5) and "1.1.1.1"):
             self.assertIsNone(tunnel.name_published("x.trycloudflare.com"))
         self.assertLess(time.monotonic() - began, 2)
@@ -308,8 +364,8 @@ class TunnelTest(unittest.TestCase):
 
     def test_no_address_from_a_tunnel_that_ended_while_waiting(self):
         t, got = self._tunnel("exit", resolves=lambda host: False)
-        with mock.patch.object(tunnel, "_DNS_POLL_SECS", 0.05), \
-                mock.patch.object(tunnel, "_DNS_WAIT_SECS", 0.3):
+        with mock.patch.object(tunnel, "DNS_POLL_SECS", 0.05), \
+                mock.patch.object(tunnel, "DNS_WAIT_SECS", 0.3):
             t.start()
             self.assertTrue(got["exit"].wait(10))
             self.assertFalse(got["url"].wait(1))
@@ -335,6 +391,40 @@ class TunnelTest(unittest.TestCase):
         t = tunnel.Tunnel(self.dir / "nothere.exe", 8766, on_url=print)
         with self.assertRaises(OSError):
             t.start()
+
+
+@unittest.skipUnless(sys.platform == "win32", "a Windows job object")
+class DiesWithTheAppTest(unittest.TestCase):
+    """REVIEW 2026-12-07: stop() runs on a clean quit only. A crash, or the app
+    ended from Task Manager, left cloudflared running and the guest page open
+    to the internet."""
+
+    def sleeper(self):
+        proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"],
+                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        self.addCleanup(proc.wait, 10)
+        self.addCleanup(proc.kill)
+        return proc
+
+    def test_a_process_in_the_job_ends_when_the_job_closes(self):
+        import ctypes
+        job = tunnel.kill_on_close_job()
+        proc = self.sleeper()
+        tunnel.assign_to_job(job, proc)
+        ctypes.windll.kernel32.CloseHandle(job)   # what the system does when the app dies
+        self.assertIsNotNone(proc.wait(10))
+
+    def test_the_tunnel_puts_cloudflared_into_the_apps_job(self):
+        import ctypes
+        t = tunnel.Tunnel(Path("cloudflared"), 8766, lambda url: None)
+        t.argv = [sys.executable, "-c", "import time; time.sleep(60)"]
+        self.addCleanup(t.stop)
+        t.start()
+        inside = ctypes.c_int(0)
+        ctypes.windll.kernel32.IsProcessInJob(
+            ctypes.c_void_p(int(t.proc._handle)), ctypes.c_void_p(tunnel.APP_JOB),
+            ctypes.byref(inside))
+        self.assertTrue(inside.value)
 
 
 class DnsTest(unittest.TestCase):
@@ -410,7 +500,7 @@ class DnsTest(unittest.TestCase):
                 return b"\x12\x34", ("6.6.6.6", 53)
         with mock.patch.object(tunnel.socket, "socket", return_value=Flood()), \
                 mock.patch.object(tunnel.socket, "gethostbyname", return_value="1.1.1.1"), \
-                mock.patch.object(tunnel, "_DNS_ASK_SECS", 0.05):
+                mock.patch.object(tunnel, "DNS_ASK_SECS", 0.05):
             self.assertIsNone(tunnel.name_published("moon.trycloudflare.com"))
 
     def test_nameservers_out_of_reach_tell_nothing(self):

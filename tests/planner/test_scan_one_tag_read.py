@@ -22,11 +22,11 @@ from mutagen.id3 import COMM, ID3, TALB, TCON, TDRC, TIT2, TPE1
 from planner.music.library import MusicLibrary
 
 # One MPEG-1 Layer III frame header (128 kbit/s, 44.1 kHz): 417 bytes a frame.
-_FRAME = b"\xff\xfb\x90\x64" + b"\x00" * 413
+FRAME = b"\xff\xfb\x90\x64" + b"\x00" * 413
 
 
 def _tagged_mp3(path: Path, seconds: int = 3) -> Path:
-    path.write_bytes(_FRAME * int(seconds * 44100 / 1152))
+    path.write_bytes(FRAME * int(seconds * 44100 / 1152))
     tags = ID3()
     tags.add(TIT2(encoding=3, text="Moon River"))
     tags.add(TPE1(encoding=3, text="Some Artist"))
@@ -45,7 +45,7 @@ class _Cache:
     def get(self, path):
         return None
 
-    def put(self, path, data):
+    def put(self, path, data, raw=None):
         self.put_data = data
 
 

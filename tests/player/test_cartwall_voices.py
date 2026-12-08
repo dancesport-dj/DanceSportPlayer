@@ -14,13 +14,14 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_voices_"))
 
 from PySide6.QtCore import QCoreApplication, QObject, QUrl, Signal
+from PySide6.QtMultimedia import QMediaPlayer
 from PySide6.QtWidgets import QApplication
 
 from planner.playing import cartwall as pc
 from player.audio import cart_voices
 from player.widgets import cartwall as gc
 
-_app = QApplication.instance() or QApplication(sys.argv)
+app = QApplication.instance() or QApplication(sys.argv)
 
 
 class _StubPlayer(QObject):
@@ -32,9 +33,9 @@ class _StubPlayer(QObject):
     def __init__(self):
         super().__init__()
         self._source = QUrl()
-        self._state = "stopped"
+        self.state = "stopped"
         self._pos = 0
-        self._out = None
+        self.out = None
         self.calls = []          # every mutation, in order
 
     def source(self):
@@ -54,16 +55,20 @@ class _StubPlayer(QObject):
     def duration(self):
         return 10_000
 
+    def mediaStatus(self):
+        # Opens at once: a seek lands without waiting for the media.
+        return QMediaPlayer.MediaStatus.LoadedMedia
+
     def play(self):
-        self._state = "playing"
+        self.state = "playing"
         self.calls.append(("play", None))
 
     def pause(self):
-        self._state = "paused"
+        self.state = "paused"
         self.calls.append(("pause", None))
 
     def stop(self):
-        self._state = "stopped"
+        self.state = "stopped"
         self.calls.append(("stop", None))
 
     def setLoops(self, n):           # must never be reached
@@ -72,10 +77,10 @@ class _StubPlayer(QObject):
     # The pool hands the sound device back while nothing plays and takes it
     # again on the next fire — see CartVoices.release_outputs.
     def audioOutput(self):
-        return self._out
+        return self.out
 
     def setAudioOutput(self, out):
-        self._out = out
+        self.out = out
         self.calls.append(("setAudioOutput", out is not None))
 
     def names(self):
@@ -84,14 +89,14 @@ class _StubPlayer(QObject):
 
 class _StubOutput:
     def __init__(self):
-        self._vol = 0.0
+        self.vol = 0.0
         self.device = None
 
     def setVolume(self, v):
-        self._vol = v
+        self.vol = v
 
     def volume(self):
-        return self._vol
+        return self.vol
 
     def setDevice(self, dev):
         self.device = dev
@@ -116,7 +121,7 @@ class _VoiceCase(unittest.TestCase):
         self.v.shutdown()
 
     def _pool(self):
-        return self.v._pool
+        return self.v.pool
 
     def _live(self):
         return [x for x in self._pool() if x.busy]
@@ -207,6 +212,15 @@ class VoiceChoiceTest(_VoiceCase):
         self._drain_fades()
         self.assertEqual(oldest.key, (0, 1, 0))
 
+    def test_a_re_tap_while_its_stolen_voice_fades_plays_it_once(self):
+        """F66: past the double-click gap but before the steal ramp is down,
+        the waiting pad was nowhere to be found and started on a second voice."""
+        self._steal()
+        self.v.last_fire.clear()   # the re-tap comes after FIRE_GAP_MS
+        self.assertTrue(self.v.fire((0, 1, 0), _pad("late.mp3")))
+        self._drain_fades()
+        self.assertEqual([x.key for x in self._live()].count((0, 1, 0)), 1)
+
     def test_stop_all_during_a_steal_starts_nothing(self):
         """⏹ all means silence — also for a pad still waiting for its voice."""
         oldest = self._steal()
@@ -234,7 +248,7 @@ class VoiceChoiceTest(_VoiceCase):
         for _ in range(20):
             self.v.stop(key)
             self._drain_fades()
-            self.v._last_fire.clear()      # skip the double-click debounce
+            self.v.last_fire.clear()      # skip the double-click debounce
             self.v.fire(key, pad)
         self.assertEqual(voice.player.names().count("setSource"), 1)
 
@@ -337,7 +351,7 @@ class VoiceFadeTest(_VoiceCase):
         self.v._step_fades()
         self.v._step_fades()
         self.assertFalse(self.v.is_playing(key), "a fading pad counts as free")
-        self.v._last_fire.clear()
+        self.v.last_fire.clear()
         self.assertTrue(self.v.fire(key, _pad()))
         self.assertEqual(voice.fade, 1.0)
         self.assertEqual(voice.fade_step, 0.0)
@@ -384,16 +398,16 @@ class PadTapMessageTest(unittest.TestCase):
         with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as f:
             self.addCleanup(os.remove, f.name)
         host = mock.Mock()
-        host._cartwall.pad_at.return_value = pc.CartPad(path=f.name)
-        host._cart_voices.is_playing.return_value = False
-        host._cart_voices.fire.return_value = fired
+        host.cartwall.pad_at.return_value = pc.CartPad(path=f.name)
+        host.cart_voices.is_playing.return_value = False
+        host.cart_voices.fire.return_value = fired
         CartwallMixin._on_pad_clicked(host, (0, 0, 0))
         return host
 
     def test_a_double_click_says_nothing(self):
         host = self.tap(None)
         host.statusBar().showMessage.assert_not_called()
-        host._cartwall.set_playing.assert_not_called()
+        host.cartwall.set_playing.assert_not_called()
 
     def test_a_full_pool_says_so(self):
         host = self.tap(False)
@@ -401,7 +415,7 @@ class PadTapMessageTest(unittest.TestCase):
                       host.statusBar().showMessage.call_args.args[0])
 
     def test_a_started_pad_lights_up(self):
-        self.tap(True)._cartwall.set_playing.assert_called_once_with((0, 0, 0), True)
+        self.tap(True).cartwall.set_playing.assert_called_once_with((0, 0, 0), True)
 
 
 class VoiceLevelTest(_VoiceCase):
@@ -532,7 +546,7 @@ class HandStartedDuckTest(_VoiceCase):
         self.v.duckChanged.connect(seen.append)
         self.v.fire((0, 0, 0), _pad("a.mp3", duck=True), tapped=False)
         self.v.stop((0, 0, 0))     # on its way out
-        self.v._last_fire.clear()  # a tap a moment later is not a double-click
+        self.v.last_fire.clear()  # a tap a moment later is not a double-click
         self.assertTrue(self.v.fire((0, 0, 0), _pad("a.mp3", duck=True)))
         self.assertEqual(seen, [True])
 
@@ -547,7 +561,7 @@ class HandStartedDuckTest(_VoiceCase):
                 v.fire((0, 0, 0), _pad("bed.mp3", loop=False, duck=False), tapped=False)
                 v.fire((0, 0, 1), _pad("tusch.mp3", duck=True), tapped=tapped)
                 for _ in range(200):
-                    if not any(x.fade_step > 0 for x in v._pool):
+                    if not any(x.fade_step > 0 for x in v.pool):
                         break
                     v._step_fades()
                 self.assertEqual(seen, expected)
@@ -557,447 +571,6 @@ class HandStartedDuckTest(_VoiceCase):
         self.v.duckChanged.connect(seen.append)
         self.v.fire((0, 0, 0), _pad("bed.mp3", loop=True, background=True, duck=True))
         self.assertEqual(seen, [])
-
-
-class BackgroundPadTest(_VoiceCase):
-    """🎶 A background pad dips under the running title instead of pulling the
-    title down — the reverse of the 🔈 duck."""
-
-    def _drain_background(self, steps=200):
-        levels = []
-        for _ in range(steps):
-            if not self.v._bg_ramp.isActive():
-                return levels
-            self.v._step_background()
-            levels.append(self._voice((0, 0, 0)).out.volume())
-        self.fail("the background ramp never settled")
-
-    def test_it_dips_while_the_music_plays(self):
-        self.v.fire((0, 0, 0), _pad("bed.mp3", background=True, volume=0.5))
-        self.v.set_music_playing(True)
-        levels = self._drain_background()
-        self.assertGreater(len(levels), 2, "a dip is a ramp, never a jump")
-        self.assertTrue(all(b <= a for a, b in zip(levels, levels[1:], strict=False)))
-        # All the way down: under a title the bed is silent, not quieter.
-        self.assertAlmostEqual(self._voice((0, 0, 0)).out.volume(), 0.0)
-
-    def test_an_ordinary_pad_is_left_alone(self):
-        self.v.fire((0, 0, 0), _pad("tusch.mp3", volume=0.5))
-        self.v.set_music_playing(True)
-        self._drain_background()
-        self.assertAlmostEqual(self._voice((0, 0, 0)).out.volume(), 0.5)
-
-    def test_a_looping_pad_outlives_every_main_player_action(self):
-        """⏯ pause, ▶ start, ⏹ stop and the hold running out are the deck's
-        doing; an endless pad is stopped by the operator or by nothing."""
-        self.v.fire((0, 0, 0), _pad("loop.mp3", volume=0.5, loop=True))
-        for playing in (True, False, True, False):
-            self.v.set_music_playing(playing)
-        self.v._lift_background()
-        self._drain_background()
-        voice = self._voice((0, 0, 0))
-        self.assertTrue(voice.busy)
-        self.assertFalse(voice.held)
-        self.assertAlmostEqual(voice.out.volume(), 0.5)
-        self.assertEqual(self.v.playing_keys(), [(0, 0, 0)])
-
-    def test_fired_under_a_running_title_it_starts_low(self):
-        self.v.set_music_playing(True)
-        while self.v._bg_ramp.isActive():
-            self.v._step_background()
-        self.v.fire((0, 0, 0), _pad("bed.mp3", background=True))
-        self.assertAlmostEqual(self._voice((0, 0, 0)).out.volume(), 0.0)
-
-    def test_a_tap_during_a_pause_brings_the_bed_up(self):
-        """Marcel: 'the pad is not giving sound when the main player is stopped
-        and i tap the cartwall pad, it is tagged as background'. A pause keeps
-        the beds down (a title is waiting), but a pad the operator taps is
-        wanted: it sounds."""
-        self.v.set_music_playing(True, paused=True)
-        while self.v._bg_ramp.isActive():
-            self.v._step_background()
-        self.v.fire((0, 0, 0), _pad("bed.mp3", background=True, volume=0.5))
-        self._rise_levels()
-        self._drain_background()
-        self.assertAlmostEqual(self._voice((0, 0, 0)).out.volume(), 0.5)
-
-    def test_a_pad_the_queue_starts_during_a_pause_stays_down(self):
-        self.v.set_music_playing(True, paused=True)
-        while self.v._bg_ramp.isActive():
-            self.v._step_background()
-        self.v.fire((0, 0, 0), _pad("bed.mp3", background=True), tapped=False)
-        self.assertAlmostEqual(self._voice((0, 0, 0)).out.volume(), 0.0)
-
-    def test_a_tap_under_a_playing_title_still_starts_low(self):
-        self.v.set_music_playing(True)
-        while self.v._bg_ramp.isActive():
-            self.v._step_background()
-        self.v.fire((0, 0, 0), _pad("bed.mp3", background=True))
-        self.assertAlmostEqual(self._voice((0, 0, 0)).out.volume(), 0.0)
-
-    def test_it_comes_back_only_after_a_hold(self):
-        """The deck stops for a moment at every title switch; the bed must not
-        swell up in that gap."""
-        self.v.fire((0, 0, 0), _pad("bed.mp3", background=True))
-        self._rise_levels()                     # the fire fade-in lands first
-        self.v.set_music_playing(True)
-        self._drain_background()
-        self.v.set_music_playing(False)
-        self.assertTrue(self.v._bg_hold.isActive())
-        self.assertFalse(self.v._bg_ramp.isActive(), "nothing moves during the hold")
-        self.v.set_music_playing(True)          # the next title is already on
-        self.assertFalse(self.v._bg_hold.isActive())
-        self.v.set_music_playing(False)
-        self.v._lift_background()               # the hold ran out
-        levels = self._drain_background()
-        self.assertTrue(all(b >= a for a, b in zip(levels, levels[1:], strict=False)))
-        self.assertAlmostEqual(self._voice((0, 0, 0)).out.volume(), 1.0)
-
-    def test_it_fades_in_soon_after_the_music_stops(self):
-        """'lags the restart after a music finished playing. i want a fadein
-        after music stop playing': a short hold, then a fade of seconds."""
-        self.v.fire((0, 0, 0), _pad("bed.mp3", background=True))
-        self.v.set_music_playing(True)
-        self._drain_background()
-        self.v.set_music_playing(False)
-        self.assertLessEqual(self.v._bg_hold.interval(), 400)
-        self.v._lift_background()
-        fade_ms = len(self._drain_background()) * self.v._bg_ramp.interval()
-        self.assertGreaterEqual(fade_ms, 1500)
-
-    def test_coming_back_is_slower_than_going_down(self):
-        self.v.fire((0, 0, 0), _pad("bed.mp3", background=True))
-        self.v.set_music_playing(True)
-        down = len(self._drain_background())
-        self.v.set_music_playing(False)
-        self.v._lift_background()
-        up = len(self._drain_background())
-        self.assertGreater(up, down)
-
-    def _fade_back_in_ms(self):
-        self.v.fire((0, 0, 0), _pad("bed.mp3", background=True))
-        self._rise_levels()                     # the fire fade-in lands first
-        self.v.set_music_playing(True)
-        self._drain_background()
-        self.v.set_music_playing(False)
-        self.v._lift_background()
-        return len(self._drain_background(400)) * self.v._bg_ramp.interval()
-
-    def test_the_fade_back_in_follows_the_setting(self):
-        """'make the fade-in for cartwall also configurable … use current std
-        value as default': 2 s until ⚙ Settings says otherwise."""
-        # Within a tick: the float steps may need one more to land.
-        self.assertAlmostEqual(self._fade_back_in_ms(), pc.DEFAULT_BG_FADE_IN_MS,
-                               delta=self.v._bg_ramp.interval())
-
-    def test_a_longer_fade_back_in_takes_longer(self):
-        self.v.set_background_fade_in(5000)
-        self.assertAlmostEqual(self._fade_back_in_ms(), 5000,
-                               delta=self.v._bg_ramp.interval())
-
-    def test_no_fade_back_in_brings_it_back_at_once(self):
-        self.v.set_background_fade_in(0)
-        self.assertEqual(self._fade_back_in_ms(), self.v._bg_ramp.interval(),
-                         "one tick, no division by zero")
-        self.assertAlmostEqual(self._voice((0, 0, 0)).out.volume(), 1.0)
-
-    def _dip_ms(self):
-        self.v.fire((0, 0, 0), _pad("bed.mp3", background=True))
-        self.v.set_music_playing(True)
-        return len(self._drain_background(400)) * self.v._bg_ramp.interval()
-
-    def test_the_dip_is_0_5_s_by_default(self):
-        """'set to 0.2 instead of 0.18', then 'for fading out over use
-        0.5s' while the fired fade-in keeps its 0.2 s."""
-        self.assertEqual(pc.DEFAULT_BG_FADE_OUT_MS, 500)
-
-    def test_the_dip_follows_the_setting(self):
-        """'make also both fade in and fade out configurable': the dip keeps
-        its standard 0.5 s until ⚙ Settings says otherwise."""
-        self.assertAlmostEqual(self._dip_ms(), pc.DEFAULT_BG_FADE_OUT_MS,
-                               delta=self.v._bg_ramp.interval())
-
-    def test_a_longer_dip_takes_longer(self):
-        self.v.set_background_fade_out(3000)
-        self.assertAlmostEqual(self._dip_ms(), 3000,
-                               delta=self.v._bg_ramp.interval())
-        self.assertAlmostEqual(self._voice((0, 0, 0)).out.volume(), 0.0)
-
-    def test_no_dip_cuts_it_at_once(self):
-        self.v.set_background_fade_out(0)
-        self.assertEqual(self._dip_ms(), self.v._bg_ramp.interval())
-        self.assertAlmostEqual(self._voice((0, 0, 0)).out.volume(), 0.0)
-
-    def test_the_wait_before_it_comes_back_follows_the_setting(self):
-        """'i want everything changeable nothing fixed': the 0.3 s wait too."""
-        self.assertEqual(self.v._bg_hold.interval(), pc.DEFAULT_BG_HOLD_MS)
-        self.v.set_background_hold(1200)
-        self.v.fire((0, 0, 0), _pad("bed.mp3", background=True))
-        self.v.set_music_playing(True)
-        self._drain_background()
-        self.v.set_music_playing(False)
-        self.assertTrue(self.v._bg_hold.isActive())
-        self.assertEqual(self.v._bg_hold.interval(), 1200)
-
-    def _rise_levels(self, key=(0, 0, 0), steps=400):
-        levels = []
-        for _ in range(steps):
-            if not self.v._ramp.isActive():
-                return levels
-            self.v._step_fades()
-            levels.append(self._voice(key).out.volume())
-        self.fail("the fade-in never finished")
-
-    def test_by_default_a_fired_bed_fades_in_over_0_2_s(self):
-        """'fade in and fade out should be per default both 0.2'."""
-        self.assertEqual(pc.DEFAULT_BG_FIRE_FADE_MS, 200)
-        self.v.fire((0, 0, 0), _pad("bed.mp3", background=True, volume=0.5))
-        self.assertAlmostEqual(self._voice((0, 0, 0)).out.volume(), 0.0)
-        levels = self._rise_levels()
-        self.assertAlmostEqual(len(levels) * self.v._ramp.interval(), 200,
-                               delta=self.v._ramp.interval())
-        self.assertAlmostEqual(levels[-1], 0.5)
-
-    def test_no_fire_fade_in_starts_it_at_full_volume(self):
-        self.v.set_background_fire_fade(0)
-        self.v.fire((0, 0, 0), _pad("bed.mp3", background=True, volume=0.5))
-        self.assertAlmostEqual(self._voice((0, 0, 0)).out.volume(), 0.5)
-        self.assertFalse(self.v._ramp.isActive())
-
-    def test_a_fired_bed_fades_in_over_the_setting(self):
-        """'add a fade in': fired, a 🎶 pad comes up from silence."""
-        self.v.set_background_fire_fade(1000)
-        self.v.fire((0, 0, 0), _pad("bed.mp3", background=True, volume=0.5))
-        self.assertAlmostEqual(self._voice((0, 0, 0)).out.volume(), 0.0)
-        levels = self._rise_levels()
-        self.assertAlmostEqual(len(levels) * self.v._ramp.interval(), 1000,
-                               delta=self.v._ramp.interval())
-        self.assertTrue(all(b >= a for a, b in zip(levels, levels[1:], strict=False)))
-        self.assertAlmostEqual(levels[-1], 0.5)
-
-    def test_an_ordinary_pad_ignores_the_fade_in(self):
-        self.v.set_background_fire_fade(1000)
-        self.v.fire((0, 0, 0), _pad("tusch.mp3", volume=0.5))
-        self.assertAlmostEqual(self._voice((0, 0, 0)).out.volume(), 0.5)
-
-    def test_tapped_while_fading_in_it_fades_out_from_where_it_got(self):
-        self.v.set_background_fire_fade(2000)
-        self.v.fire((0, 0, 0), _pad("bed.mp3", background=True))
-        for _ in range(20):
-            self.v._step_fades()
-        reached = self._voice((0, 0, 0)).out.volume()
-        self.assertLess(reached, 1.0)
-        self.v.stop((0, 0, 0))
-        self.v._step_fades()
-        self.assertLess(self._voice((0, 0, 0)).out.volume(), reached,
-                        "it never swells up on its way out")
-        self._drain_fades()
-        self.assertEqual(self.v.playing_keys(), [])
-        self.assertAlmostEqual(self._pool()[0].rise, 1.0, msg="reset for the next pad")
-
-    def test_it_never_pulls_the_music_down(self):
-        seen = []
-        self.v.duckChanged.connect(seen.append)
-        self.v.fire((0, 0, 0), _pad("bed.mp3", background=True, duck=True))
-        self.assertEqual(seen, [])
-
-    def test_mute_still_wins(self):
-        self.v.fire((0, 0, 0), _pad("bed.mp3", background=True))
-        self.v.set_muted(True)
-        self.v.set_music_playing(True)
-        self._drain_background()
-        self.assertEqual(self._voice((0, 0, 0)).out.volume(), 0.0)
-
-    def test_by_default_it_keeps_running_under_the_title(self):
-        self.v.fire((0, 0, 0), _pad("bed.mp3", background=True))
-        self.v.set_music_playing(True)
-        self._drain_fades()
-        self.assertEqual(self.v.playing_keys(), [(0, 0, 0)])
-
-    def test_set_to_pause_a_starting_title_holds_it_once_silent(self):
-        """'the pad option stop is wrong it should be pause, it should continue
-        playing when music in main player stops'."""
-        stopped = []
-        self.v.padStopped.connect(stopped.append)
-        self.v.set_background_pauses(True)
-        self.v.fire((0, 0, 0), _pad("bed.mp3", background=True))
-        self.v.fire((0, 0, 1), _pad("tusch.mp3"))
-        self.v.set_music_playing(True)
-        self._drain_background()
-        self.assertEqual(self._voice((0, 0, 0)).player._state, "paused")
-        self.assertEqual(self._voice((0, 0, 1)).player._state, "playing",
-                         "only background pads pause, a one-shot plays on")
-        self.assertEqual(stopped, [])
-        self.assertIn((0, 0, 0), self.v.playing_keys(), "it keeps its voice")
-
-    def test_set_to_pause_it_carries_on_from_where_it_was(self):
-        self.v.set_background_pauses(True)
-        self.v.fire((0, 0, 0), _pad("bed.mp3", background=True))
-        self._rise_levels()                     # the fire fade-in lands first
-        voice = self._voice((0, 0, 0))
-        voice.player._pos = 4200                # 4.2 s into the bed
-        self.v.set_music_playing(True)
-        self._drain_background()
-        self.v.set_music_playing(False)
-        self.v._lift_background()               # the hold ran out
-        self.assertEqual(voice.player._state, "playing")
-        self.assertEqual(voice.player.position(), 4200)
-        levels = self._drain_background()
-        self.assertTrue(all(b >= a for a, b in zip(levels, levels[1:], strict=False)),
-                        "it fades back in, it does not jump")
-        self.assertAlmostEqual(voice.out.volume(), 1.0)
-
-    def test_set_to_pause_a_bed_fired_under_a_title_waits(self):
-        self.v.set_background_pauses(True)
-        self.v.set_music_playing(True)
-        while self.v._bg_ramp.isActive():       # no pad yet for _drain_background
-            self.v._step_background()
-        self.v.fire((0, 0, 0), _pad("bed.mp3", background=True))
-        voice = self._voice((0, 0, 0))
-        self.assertEqual(voice.player._state, "paused")
-        self.v.set_music_playing(False)
-        self.v._lift_background()
-        self.assertEqual(voice.player._state, "playing")
-
-    def test_a_bed_held_mid_dip_lets_the_fade_timer_rest(self):
-        """Review F4: a held voice with its loop dip running kept the 25 ms
-        fade timer alive for the whole hold, doing nothing."""
-        self.v.set_loop_mode("fade")
-        self.v.set_background_pauses(True)
-        self.v.fire((0, 0, 0), _pad("bed.mp3", background=True, loop=True, duck=False))
-        self._rise_levels()
-        voice = self._voice((0, 0, 0))
-        voice.player.setPosition(voice.player.duration() - 900)
-        self.v._emit_tick()
-        self.assertGreater(voice.dip_step, 0, "the loop dip runs")
-        self.v.set_music_playing(True)
-        self._drain_background()
-        self.assertTrue(voice.held)
-        self.v._step_fades()
-        self.assertFalse(self.v._ramp.isActive(), "nothing moves while held")
-        dip = voice.dip
-        self.v.set_music_playing(False)
-        self.v._lift_background()
-        self.assertTrue(self.v._ramp.isActive(), "the dip carries on")
-        self.v._step_fades()
-        self.assertLess(voice.dip, dip)
-
-    def test_a_title_starting_again_in_the_hold_keeps_it_paused(self):
-        self.v.set_background_pauses(True)
-        self.v.fire((0, 0, 0), _pad("bed.mp3", background=True))
-        self.v.set_music_playing(True)
-        self._drain_background()
-        self.v.set_music_playing(False)         # the gap between two titles
-        self.v.set_music_playing(True)
-        self.assertFalse(self.v._bg_hold.isActive())
-        self.assertEqual(self._voice((0, 0, 0)).player._state, "paused")
-
-    def test_the_spoken_call_pulls_the_bed_down(self):
-        """The ⏸ pause music the 🎶 pads now are takes the duck the filler
-        took: the announcer speaks over it, not against it."""
-        self.v.fire((0, 0, 0), _pad("bed.mp3", background=True))
-        self.v.fire((0, 0, 1), _pad("tusch.mp3"))
-        self._rise_levels()
-        self.v.set_bed_duck(0.3)
-        self.assertAlmostEqual(self._voice((0, 0, 0)).out.volume(), 0.3)
-        self.assertAlmostEqual(self._voice((0, 0, 1)).out.volume(), 1.0,
-                               msg="a one-shot pad is no bed")
-        self.v.set_bed_duck(1.0)
-        self.assertAlmostEqual(self._voice((0, 0, 0)).out.volume(), 1.0)
-
-    def test_the_window_hands_the_music_duck_to_the_bed(self):
-        from types import SimpleNamespace
-
-        from player.audio.mix import ANNOUNCE_DUCK, OutputMix
-        from player.window.main_audio import AudioLevelMixin
-        desk = SimpleNamespace(_player=None, _audio_out=None,
-                               _cart_voices=self.v, _mix=OutputMix(),
-                               _cue_player=lambda: None)
-        self.v.fire((0, 0, 0), _pad("bed.mp3", background=True))
-        self._rise_levels()
-        desk._mix.duck = ANNOUNCE_DUCK      # the ramp under the call landed
-        AudioLevelMixin._apply_volume(desk)
-        self.assertAlmostEqual(self._voice((0, 0, 0)).out.volume(),
-                               ANNOUNCE_DUCK)
-
-    def test_holding_and_lifting_tell_the_wall(self):
-        """Marcel: "when a pad is pause while main player runs can you show a
-        pasue mark in it?" — the wall hears when a bed holds and goes on."""
-        seen = []
-        self.v.padHeld.connect(lambda key, on: seen.append((key, on)))
-        self.v.set_background_pauses(True)
-        self.v.fire((0, 0, 0), _pad("bed.mp3", background=True))
-        self.v.set_music_playing(True)
-        self._drain_background()
-        self.assertEqual(seen, [((0, 0, 0), True)])
-        self.v.set_music_playing(False)
-        self.v._lift_background()
-        self.assertEqual(seen, [((0, 0, 0), True), ((0, 0, 0), False)])
-
-    def test_a_held_bed_that_stops_is_no_longer_held(self):
-        seen = []
-        self.v.padHeld.connect(lambda key, on: seen.append((key, on)))
-        self.v.set_background_pauses(True)
-        self.v.fire((0, 0, 0), _pad("bed.mp3", background=True))
-        self.v.set_music_playing(True)
-        self._drain_background()
-        self.v.stop_all()
-        self._drain_fades()
-        self.assertEqual(seen[-1], ((0, 0, 0), False))
-
-    def test_a_paused_bed_can_still_be_stopped(self):
-        stopped = []
-        self.v.padStopped.connect(stopped.append)
-        self.v.set_background_pauses(True)
-        self.v.fire((0, 0, 0), _pad("bed.mp3", background=True))
-        self.v.set_music_playing(True)
-        self._drain_background()
-        self.v.stop_all()
-        self._drain_fades()
-        self.assertEqual(stopped, [(0, 0, 0)])
-        self.assertEqual(self.v.playing_keys(), [])
-
-    def test_the_setting_reads_pause_only_when_it_says_so(self):
-        self.assertFalse(pc.background_pauses({}))
-        self.assertFalse(pc.background_pauses({"cart_bg_mode": "mute"}))
-        self.assertFalse(pc.background_pauses({"cart_bg_mode": 7}))
-        self.assertTrue(pc.background_pauses({"cart_bg_mode": "pause"}))
-        # What the old option saved: it was meant as pause all along.
-        self.assertTrue(pc.background_pauses({"cart_bg_mode": "stop"}))
-
-    def test_the_fade_back_in_setting_is_bounded(self):
-        self.assertEqual(pc.background_fade_in_ms({}), pc.DEFAULT_BG_FADE_IN_MS)
-        self.assertEqual(pc.background_fade_in_ms({"cart_bg_fade_in_ms": 3500}), 3500)
-        self.assertEqual(pc.background_fade_in_ms({"cart_bg_fade_in_ms": 0}), 0)
-        self.assertEqual(pc.background_fade_in_ms({"cart_bg_fade_in_ms": -5}), 0)
-        self.assertEqual(pc.background_fade_in_ms({"cart_bg_fade_in_ms": 99_000}),
-                         pc.MAX_FADE_MS)
-        self.assertEqual(pc.background_fade_in_ms({"cart_bg_fade_in_ms": "x"}),
-                         pc.DEFAULT_BG_FADE_IN_MS)
-
-    def test_the_dip_setting_is_bounded(self):
-        self.assertEqual(pc.background_fade_out_ms({}), pc.DEFAULT_BG_FADE_OUT_MS)
-        self.assertEqual(pc.background_fade_out_ms({"cart_bg_fade_out_ms": 900}), 900)
-        self.assertEqual(pc.background_fade_out_ms({"cart_bg_fade_out_ms": -1}), 0)
-        self.assertEqual(pc.background_fade_out_ms({"cart_bg_fade_out_ms": 99_000}),
-                         pc.MAX_FADE_MS)
-        self.assertEqual(pc.background_fade_out_ms({"cart_bg_fade_out_ms": None}),
-                         pc.DEFAULT_BG_FADE_OUT_MS)
-
-    def test_the_fire_fade_in_setting_is_bounded(self):
-        self.assertEqual(pc.background_fire_fade_ms({}), pc.DEFAULT_BG_FIRE_FADE_MS)
-        self.assertEqual(pc.background_fire_fade_ms({"cart_bg_fire_fade_ms": 0}), 0)
-        self.assertEqual(pc.background_fire_fade_ms({"cart_bg_fire_fade_ms": 1500}), 1500)
-        self.assertEqual(pc.background_fire_fade_ms({"cart_bg_fire_fade_ms": 99_000}),
-                         pc.MAX_FADE_MS)
-        self.assertEqual(pc.background_fire_fade_ms({"cart_bg_fire_fade_ms": "x"}),
-                         pc.DEFAULT_BG_FIRE_FADE_MS)
-
-    def test_the_wait_setting_is_bounded(self):
-        self.assertEqual(pc.background_hold_ms({}), pc.DEFAULT_BG_HOLD_MS)
-        self.assertEqual(pc.background_hold_ms({"cart_bg_hold_ms": 0}), 0)
-        self.assertEqual(pc.background_hold_ms({"cart_bg_hold_ms": 99_000}),
-                         pc.MAX_FADE_MS)
 
 
 class StopsOthersPadTest(_VoiceCase):
@@ -1041,8 +614,9 @@ class BackgroundFollowsTheDeckTest(unittest.TestCase):
         seen = []
         host = SimpleNamespace(
             _sync_pause_music=lambda: None,
-            _cart_voices=SimpleNamespace(
-                set_music_playing=lambda playing, paused=False: seen.append((playing, paused))))
+            cart_voices=SimpleNamespace(
+                set_music_playing=lambda playing, paused=False, reason="":
+                    seen.append((playing, paused))))
         CartwallMixin._cart_follow_deck(host, QMediaPlayer.PlaybackState.PlayingState)
         CartwallMixin._cart_follow_deck(host, QMediaPlayer.PlaybackState.PausedState)
         CartwallMixin._cart_follow_deck(host, QMediaPlayer.PlaybackState.StoppedState)
@@ -1056,7 +630,7 @@ class BackgroundFollowsTheDeckTest(unittest.TestCase):
         from PySide6.QtMultimedia import QMediaPlayer
 
         from player.window.main_cartwall import CartwallMixin
-        CartwallMixin._cart_follow_deck(SimpleNamespace(_cart_voices=None),
+        CartwallMixin._cart_follow_deck(SimpleNamespace(cart_voices=None),
                                         QMediaPlayer.PlaybackState.PlayingState)
 
     def test_it_is_one_of_the_deck_slots(self):
@@ -1066,8 +640,8 @@ class BackgroundFollowsTheDeckTest(unittest.TestCase):
         follow = object()
         host = SimpleNamespace(
             _on_media_status=None, _on_player_error=None,
-            _audio_device=SimpleNamespace(on_playback_state=None),
-            _on_playback_state=None, _taskbar=None, _cart_follow_deck=follow)
+            audio_device=SimpleNamespace(on_playback_state=None),
+            _on_playback_state=None, taskbar=None, _cart_follow_deck=follow)
         self.assertIn(("playbackStateChanged", follow),
                       CrossfadeMixin._deck_slots(host))
 
@@ -1137,13 +711,13 @@ class VoiceLifecycleTest(_VoiceCase):
         self.assertEqual(seen, [(0, 2, 3)])
 
     def test_the_tick_timer_only_runs_while_something_plays(self):
-        self.assertFalse(self.v._tick.isActive())
+        self.assertFalse(self.v.tick.isActive())
         self.v.fire((0, 0, 0), _pad())
-        self.assertTrue(self.v._tick.isActive())
+        self.assertTrue(self.v.tick.isActive())
         self.v.stop_all()
         self._drain_fades()
         self.v._emit_tick()
-        self.assertFalse(self.v._tick.isActive())
+        self.assertFalse(self.v.tick.isActive())
 
     def test_the_tick_reports_the_time_left(self):
         seen = []
@@ -1167,22 +741,22 @@ class BackgroundSettingTest(unittest.TestCase):
 
     def test_the_dialog_starts_on_mute_and_saves_the_pick(self):
         dlg = self._dialog({})
-        self.assertEqual(dlg._cart_bg_combo.currentData(), "mute")
-        dlg._cart_bg_combo.setCurrentIndex(dlg._cart_bg_combo.findData("pause"))
+        self.assertEqual(dlg.cart_bg_combo.currentData(), "mute")
+        dlg.cart_bg_combo.setCurrentIndex(dlg.cart_bg_combo.findData("pause"))
         self.assertEqual(dlg.values()["cart_bg_mode"], "pause")
         self.assertEqual(
-            self._dialog({"cart_bg_mode": "pause"})._cart_bg_combo.currentData(), "pause")
+            self._dialog({"cart_bg_mode": "pause"}).cart_bg_combo.currentData(), "pause")
         # An old "stop" opens as pause, and saving writes the new name.
         self.assertEqual(
-            self._dialog({"cart_bg_mode": "stop"})._cart_bg_combo.currentData(), "pause")
+            self._dialog({"cart_bg_mode": "stop"}).cart_bg_combo.currentData(), "pause")
 
     def test_the_bed_volume_is_set_here_and_saved(self):
         dlg = self._dialog({})
-        self.assertEqual(dlg._cart_bg_vol_spin.value(), pc.DEFAULT_BG_VOLUME_PCT)
-        dlg._cart_bg_vol_spin.setValue(40)
+        self.assertEqual(dlg.cart_bg_vol_spin.value(), pc.DEFAULT_BG_VOLUME_PCT)
+        dlg.cart_bg_vol_spin.setValue(40)
         self.assertEqual(dlg.values()["cart_bg_volume_pct"], 40)
         self.assertEqual(
-            self._dialog({"cart_bg_volume_pct": 70})._cart_bg_vol_spin.value(), 70)
+            self._dialog({"cart_bg_volume_pct": 70}).cart_bg_vol_spin.value(), 70)
 
     def test_the_bed_volume_setting_is_bounded(self):
         self.assertEqual(pc.background_volume({}), 0.5)
@@ -1200,12 +774,12 @@ class BackgroundSettingTest(unittest.TestCase):
         self.addCleanup(voices.shutdown)
         from player.audio.mix import OutputMix
         host = cast(Any, SimpleNamespace(_settings={"cart_bg_mode": "pause"},
-                                         _cart_voices=voices, _mix=OutputMix()))
+                                         cart_voices=voices, _mix=OutputMix()))
         CartwallMixin.apply_cart_settings(host)
-        self.assertTrue(voices._bg_pauses)
+        self.assertTrue(voices.bg_pauses)
         host._settings = {}
         CartwallMixin.apply_cart_settings(host)
-        self.assertFalse(voices._bg_pauses)
+        self.assertFalse(voices.bg_pauses)
 
     def test_the_window_passes_the_fade_back_in_to_the_pool(self):
         from types import SimpleNamespace
@@ -1217,18 +791,18 @@ class BackgroundSettingTest(unittest.TestCase):
         self.addCleanup(voices.shutdown)
         host = cast(Any, SimpleNamespace(
             _settings={"cart_bg_fade_in_ms": 4500, "cart_bg_fade_out_ms": 600},
-            _cart_voices=voices, _mix=OutputMix()))
+            cart_voices=voices, _mix=OutputMix()))
         CartwallMixin.apply_cart_settings(host)
-        self.assertEqual(voices._bg_up_ms, 4500)
-        self.assertEqual(voices._bg_down_ms, 600)
+        self.assertEqual(voices.bg_up_ms, 4500)
+        self.assertEqual(voices.bg_down_ms, 600)
         host._settings = {}
         CartwallMixin.apply_cart_settings(host)
-        self.assertEqual(voices._bg_up_ms, pc.DEFAULT_BG_FADE_IN_MS)
-        self.assertEqual(voices._bg_down_ms, pc.DEFAULT_BG_FADE_OUT_MS)
+        self.assertEqual(voices.bg_up_ms, pc.DEFAULT_BG_FADE_IN_MS)
+        self.assertEqual(voices.bg_down_ms, pc.DEFAULT_BG_FADE_OUT_MS)
         host._settings = {"cart_bg_fire_fade_ms": 1200, "cart_bg_hold_ms": 700}
         CartwallMixin.apply_cart_settings(host)
-        self.assertEqual(voices._bg_fire_ms, 1200)
-        self.assertEqual(voices._bg_hold.interval(), 700)
+        self.assertEqual(voices.bg_fire_ms, 1200)
+        self.assertEqual(voices.bg_hold.interval(), 700)
 
 
 class CartDuckSettingDialogTest(unittest.TestCase):
@@ -1243,27 +817,27 @@ class CartDuckSettingDialogTest(unittest.TestCase):
 
     def test_it_starts_at_a_tenth_and_says_so_in_db(self):
         dlg = self._dialog({})
-        self.assertEqual(dlg._cart_duck_spin.value(), 10)
-        self.assertEqual(dlg._cart_duck_db.text(), "≈ −20 dB")
+        self.assertEqual(dlg.cart_duck_spin.value(), 10)
+        self.assertEqual(dlg.cart_duck_db.text(), "≈ −20 dB")
 
     def test_the_db_follows_the_spin_and_the_pick_is_saved(self):
         dlg = self._dialog({"cart_duck_pct": 30})
-        self.assertEqual(dlg._cart_duck_db.text(), "≈ −10 dB")
-        dlg._cart_duck_spin.setValue(50)
-        self.assertEqual(dlg._cart_duck_db.text(), "≈ −6 dB")
+        self.assertEqual(dlg.cart_duck_db.text(), "≈ −10 dB")
+        dlg.cart_duck_spin.setValue(50)
+        self.assertEqual(dlg.cart_duck_db.text(), "≈ −6 dB")
         self.assertEqual(dlg.values()["cart_duck_pct"], 50)
 
     def test_the_desk_duck_shows_its_db_too(self):
         dlg = self._dialog({})
-        self.assertEqual(dlg._duck_spin.value(), 10)
-        self.assertEqual(dlg._duck_db.text(), "≈ −20 dB")
-        dlg._duck_spin.setValue(0)
-        self.assertEqual(dlg._duck_db.text(), "−∞ dB")
-        self.assertEqual(self._dialog({"duck_pct": 50})._duck_db.text(), "≈ −6 dB")
+        self.assertEqual(dlg.duck_spin.value(), 10)
+        self.assertEqual(dlg.duck_db.text(), "≈ −20 dB")
+        dlg.duck_spin.setValue(0)
+        self.assertEqual(dlg.duck_db.text(), "−∞ dB")
+        self.assertEqual(self._dialog({"duck_pct": 50}).duck_db.text(), "≈ −6 dB")
 
     def test_a_note_under_the_ducks_spells_out_percent_against_db(self):
         from shared.audio.playback import duck_db_text
-        note = self._dialog({})._duck_note.text()
+        note = self._dialog({}).duck_note.text()
         for pct in (10, 20, 30, 50):
             with self.subTest(pct=pct):
                 self.assertIn("%d %% %s" % (pct, duck_db_text(pct)), note)

@@ -36,6 +36,7 @@ import contextlib
 import importlib
 import logging
 from collections.abc import Iterator
+from typing import cast
 
 log = logging.getLogger("dancesport.i18n")
 
@@ -61,13 +62,13 @@ LANGUAGES = (
      "international English names; track names and anything read from your "
      "files stay as they are."),
 )
-_LANGUAGE_CODES = tuple(code for code, _caption, _blurb in LANGUAGES)
+LANGUAGE_CODES = tuple(code for code, _caption, _blurb in LANGUAGES)
 
 _active_language = DEFAULT_LANGUAGE
 _catalog: dict[str, str] = {}
 _verbatim = False
 # Catalogs of languages other than the active one, loaded on first use.
-_other_catalogs: dict[str, dict[str, str]] = {}
+other_catalogs: dict[str, dict[str, str]] = {}
 
 
 # ── The catalog ──────────────────────────────────────────────────────────────
@@ -111,7 +112,7 @@ def system_language() -> str:
         return DEFAULT_LANGUAGE
     for tag in tags:
         code = tag.replace("_", "-").split("-")[0].lower()
-        if code in _LANGUAGE_CODES:
+        if code in LANGUAGE_CODES:
             return code
     return DEFAULT_LANGUAGE
 
@@ -127,12 +128,12 @@ def language_of(settings: dict) -> str:
     want = str((settings or {}).get("language") or "").strip().lower()
     if not want:
         return system_language()
-    return want if want in _LANGUAGE_CODES else DEFAULT_LANGUAGE
+    return want if want in LANGUAGE_CODES else DEFAULT_LANGUAGE
 
 
 def set_active(lang: str = DEFAULT_LANGUAGE) -> None:  # slop-mop noqa: ambiguity-mine - the settings hook each settings-driven module has
     global _active_language, _catalog
-    _active_language = lang if lang in _LANGUAGE_CODES else DEFAULT_LANGUAGE
+    _active_language = lang if lang in LANGUAGE_CODES else DEFAULT_LANGUAGE
     _catalog = _load_catalog(_active_language)
 
 
@@ -157,9 +158,9 @@ def translate[T](text: T, lang: str) -> T:
         return t(text)
     if not isinstance(text, str):
         return text
-    if lang not in _other_catalogs:
-        _other_catalogs[lang] = _load_catalog(lang)
-    return _other_catalogs[lang].get(text, text)
+    if lang not in other_catalogs:
+        other_catalogs[lang] = _load_catalog(lang)
+    return cast(T, other_catalogs[lang].get(text, text))
 
 
 def t[T](text: T) -> T:
@@ -169,7 +170,7 @@ def t[T](text: T) -> T:
     exactly as it went in."""
     if _verbatim or not _catalog or not isinstance(text, str):
         return text
-    return _catalog.get(text, text)
+    return cast(T, _catalog.get(text, text))
 
 
 @contextlib.contextmanager
@@ -198,14 +199,14 @@ def verbatim() -> Iterator[None]:
 # Constructors whose first string argument is the text the user reads. Patched
 # per concrete class: `cls.__init__` is a shiboken slot, so a patch on a base
 # class is not what a subclass constructor actually calls.
-_CTOR_CLASSES = ("QLabel", "QPushButton", "QCheckBox", "QRadioButton",
+CTOR_CLASSES = ("QLabel", "QPushButton", "QCheckBox", "QRadioButton",
                  "QGroupBox", "QToolButton", "QMenu", "QCommandLinkButton")
 
 # (class, method, where to start looking, how many strings to translate).
 # Positions are a starting point rather than an index, so one entry covers
 # `addAction("Stop")` and `addAction(icon, "Stop")` alike — and so `addItem`
 # translates the caption without touching a string passed as its data role.
-_PATCHED_METHODS = (
+PATCHED_METHODS = (
     ("QWidget", "setWindowTitle", 0, 1),
     ("QWidget", "setToolTip", 0, 1),
     ("QWidget", "setStatusTip", 0, 1),
@@ -241,12 +242,12 @@ _PATCHED_METHODS = (
 # break the comparison while the screen looked perfectly German. They need
 # `addItem(caption, data)` pairs before they can be translated at all — which
 # is how the mode combo was moved over; `addItem` above then does the rest.
-_PATCHED_LIST_METHODS = (
+PATCHED_LIST_METHODS = (
     ("QTableWidget", "setHorizontalHeaderLabels", 0),
 )
 
 # QAction lives in QtGui, not QtWidgets, and carries most of the menu text.
-_PATCHED_GUI_METHODS = (
+PATCHED_GUI_METHODS = (
     ("QAction", "setText", 0, 1),
     ("QAction", "setToolTip", 0, 1),
 )
@@ -254,7 +255,7 @@ _PATCHED_GUI_METHODS = (
 # The static message boxes are the single largest block of chrome in the app —
 # ~170 calls — and both the window title and the body are literals:
 # `QMessageBox.information(parent, title, text)`.
-_PATCHED_STATICS = (
+PATCHED_STATICS = (
     ("QMessageBox", "information", 1, 2),
     ("QMessageBox", "question", 1, 2),
     ("QMessageBox", "warning", 1, 2),
@@ -264,8 +265,8 @@ _PATCHED_STATICS = (
     ("QInputDialog", "getItem", 1, 2),
 )
 
-_hook_installed = False
-_originals: list[tuple] = []  # (owner, attribute, what was there before)
+hook_installed = False
+originals: list[tuple] = []  # (owner, attribute, what was there before)
 
 
 def _translated_args(args: tuple, start: int, count: int) -> tuple:
@@ -296,7 +297,7 @@ def _translated_list_arg(args: tuple, pos: int) -> tuple:
 
 def _patch_ctor(cls) -> None:
     original = cls.__init__
-    _originals.append((cls, "__init__", original))
+    originals.append((cls, "__init__", original))
 
     def wrapper(self, *args, **kw):
         original(self, *_translated_args(args, 0, 1), **kw)
@@ -306,7 +307,7 @@ def _patch_ctor(cls) -> None:
 
 def _patch_method(cls, name: str, start: int, count: int) -> None:
     original = getattr(cls, name)
-    _originals.append((cls, name, original))
+    originals.append((cls, name, original))
 
     def wrapper(self, *args, **kw):
         return original(self, *_translated_args(args, start, count), **kw)
@@ -316,7 +317,7 @@ def _patch_method(cls, name: str, start: int, count: int) -> None:
 
 def _patch_list_method(cls, name: str, pos: int) -> None:
     original = getattr(cls, name)
-    _originals.append((cls, name, original))
+    originals.append((cls, name, original))
 
     def wrapper(self, *args, **kw):
         return original(self, *_translated_list_arg(args, pos), **kw)
@@ -326,7 +327,7 @@ def _patch_list_method(cls, name: str, pos: int) -> None:
 
 def _translate_static(cls, name: str, start: int, count: int) -> None:
     original = getattr(cls, name)
-    _originals.append((cls, name, staticmethod(original)))
+    originals.append((cls, name, staticmethod(original)))
 
     def wrapper(*args, **kw):
         return original(*_translated_args(args, start, count), **kw)
@@ -341,11 +342,11 @@ def _restore_text_hook() -> None:
     it, so nothing in production calls this. The suite is the opposite case:
     2900-odd tests share one process, and a hook left installed would translate
     the chrome that every later test asserts on."""
-    global _hook_installed
-    for owner, name, original in reversed(_originals):
+    global hook_installed
+    for owner, name, original in reversed(originals):
         setattr(owner, name, original)
-    _originals.clear()
-    _hook_installed = False
+    originals.clear()
+    hook_installed = False
 
 
 def install_text_hook() -> None:
@@ -354,24 +355,24 @@ def install_text_hook() -> None:
     A no-op in English, so the default app is untouched — the same promise
     shared/appearance/theme.py makes for light mode. Has to run before the first widget is
     built: a label already carrying its English text is not revisited."""
-    global _hook_installed
-    if _hook_installed or not is_translated():
+    global hook_installed
+    if hook_installed or not is_translated():
         return
     from PySide6 import QtGui, QtWidgets
 
-    for name in _CTOR_CLASSES:
+    for name in CTOR_CLASSES:
         _patch_ctor(getattr(QtWidgets, name))
     _patch_ctor(QtGui.QAction)
-    for module, table in ((QtWidgets, _PATCHED_METHODS),
-                          (QtGui, _PATCHED_GUI_METHODS)):
+    for module, table in ((QtWidgets, PATCHED_METHODS),
+                          (QtGui, PATCHED_GUI_METHODS)):
         for cls_name, method, start, count in table:
             _patch_method(getattr(module, cls_name), method, start, count)
-    for cls_name, method, pos in _PATCHED_LIST_METHODS:
+    for cls_name, method, pos in PATCHED_LIST_METHODS:
         _patch_list_method(getattr(QtWidgets, cls_name), method, pos)
-    for cls_name, method, start, count in _PATCHED_STATICS:
+    for cls_name, method, start, count in PATCHED_STATICS:
         _translate_static(getattr(QtWidgets, cls_name), method, start, count)
 
-    _hook_installed = True
+    hook_installed = True
     log.debug("🌐 Text hook installed (language=%s)", _active_language)
 
 

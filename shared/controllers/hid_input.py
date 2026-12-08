@@ -26,8 +26,9 @@ except ImportError:   # pragma: no cover - hidapi not installed
 # Reloop, Korg, Allen & Heath, Behringer.
 DJ_VENDORS = frozenset({0x17CC, 0x2B73, 0x08E4, 0x15E4, 0x06F8, 0x200C,
                         0x0944, 0x22F0, 0x1397})
-_READ_SIZE = 256
-_READ_TIMEOUT_MS = 200
+READ_SIZE = 256
+READ_TIMEOUT_MS = 200
+CLOSE_JOIN_SECS = 1.0   # how long close() waits for the reader to finish its read
 
 def _hid_id(vendor: int, product: int) -> str:
     return f"{vendor:04x}:{product:04x}"
@@ -90,28 +91,43 @@ class HidInput:
         if path is None:
             raise OSError(f"HID device not found: {ident}")
         self.name = ident
-        self._dev = hid.device()
+        self.dev = hid.device()
         try:
-            self._dev.open_path(path)
+            self.dev.open_path(path)
         except OSError as exc:
             raise OSError(f"could not open HID device {ident} — another "
                           f"program may hold it ({exc})") from exc
-        self._on_report = on_report
-        self._stop = threading.Event()
+        self.on_report = on_report
+        self.stop = threading.Event()
+        # The handle must not be freed under a read still running natively:
+        # whichever of close() and the ending reader comes last closes it.
+        self.lock = threading.Lock()
+        self.reader_ended = False
+        self.close_owed = False
         self._thread = threading.Thread(target=self._run, name="hid-input",
                                         daemon=True)
         self._thread.start()
 
     def _run(self):
-        while not self._stop.is_set():
+        try:
+            self._read_reports()
+        finally:
+            with self.lock:
+                self.reader_ended = True
+                close_now = self.close_owed
+            if close_now:
+                self._close_device()
+
+    def _read_reports(self):
+        while not self.stop.is_set():
             try:
-                data = self._dev.read(_READ_SIZE, _READ_TIMEOUT_MS)
+                data = self.dev.read(READ_SIZE, READ_TIMEOUT_MS)
             except (OSError, ValueError):
                 log.warning("🎛 HID device %s stopped answering", self.name)
                 break
             if data:
                 try:
-                    self._on_report(bytes(data))
+                    self.on_report(bytes(data))
                 except Exception:
                     log.exception("🎛 HID report handler failed")
 
@@ -122,8 +138,15 @@ class HidInput:
         return self._thread.is_alive()
 
     def close(self) -> None:
-        self._stop.set()
+        self.stop.set()
         if self._thread.is_alive():
-            self._thread.join(timeout=1.0)
+            self._thread.join(timeout=CLOSE_JOIN_SECS)
+        with self.lock:
+            if not self.reader_ended:
+                self.close_owed = True   # still in dev.read(): it closes on its way out
+                return
+        self._close_device()
+
+    def _close_device(self) -> None:
         with contextlib.suppress(OSError):
-            self._dev.close()
+            self.dev.close()

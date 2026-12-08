@@ -30,7 +30,7 @@ from planner.models import MusicEntry, RoundConfig
 from planner.music.library import MusicLibrary
 from tests.qt_test_support import reap_widget, stub_window_startup
 
-_TRACK = r"C:\music\standardcd\Tango One (TG 32).mp3"
+TRACK = r"C:\music\standardcd\Tango One (TG 32).mp3"
 
 
 class _Win(QWidget):
@@ -63,7 +63,7 @@ class PlannedBeforeTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.dir, True)
         self.addCleanup(planner_config.set_playlist_dir, orig)
         (self.dir / "Turnier Hgr S STD.m3u").write_text(
-            "#EXTM3U\n" + _TRACK + "\n", encoding="utf-8")
+            "#EXTM3U\n" + TRACK + "\n", encoding="utf-8")
 
         orig_dlg = table_menu.SimilarTracksDialog
         table_menu.SimilarTracksDialog = _FakeDialog
@@ -71,7 +71,7 @@ class PlannedBeforeTest(unittest.TestCase):
         _FakeDialog.shown = []
 
     def test_the_lookup_shows_copies_and_keeps_the_shared_entry(self):
-        entry = MusicEntry(path=Path(_TRACK), title="Tango One", dance="TG", bpm=32)
+        entry = MusicEntry(path=Path(TRACK), title="Tango One", dance="TG", bpm=32)
         entry.replay_sources = ["Hgr B / this deck's own competition"]
         lib = MusicLibrary()
         lib.entries.append(entry)
@@ -103,10 +103,10 @@ class GenerateLabelsTest(unittest.TestCase):
     def setUpClass(cls):
         from PySide6.QtCore import QSettings
 
-        cls._settings_dir = tempfile.mkdtemp(prefix="dp_planned_qs_")
+        cls.settings_dir = tempfile.mkdtemp(prefix="dp_planned_qs_")
         QSettings.setDefaultFormat(QSettings.Format.IniFormat)
         QSettings.setPath(QSettings.Format.IniFormat,
-                          QSettings.Scope.UserScope, cls._settings_dir)
+                          QSettings.Scope.UserScope, cls.settings_dir)
         cls.app = QApplication.instance() or QApplication([])
 
         cls.gui = stub_window_startup(cls)
@@ -118,22 +118,22 @@ class GenerateLabelsTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.dir, True)
         self.addCleanup(planner_config.set_playlist_dir, orig)
         (self.dir / "Turnier Hgr B STD.m3u").write_text(
-            "#EXTM3U\n" + _TRACK + "\n", encoding="utf-8")
+            "#EXTM3U\n" + TRACK + "\n", encoding="utf-8")
 
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()   # closeEvent blocks a plain close()
+        self.win.loading_dlg.accept()   # closeEvent blocks a plain close()
         self.addCleanup(reap_widget, self.win)
 
     def test_generate_labels_its_tracks_with_the_competition_lists(self):
         from planner.event.competition import parse_competition_schedule
         from planner.models import rounds_from_pattern
 
-        entry = MusicEntry(path=Path(_TRACK), title="Tango One", dance="TG", bpm=32)
+        entry = MusicEntry(path=Path(TRACK), title="Tango One", dance="TG", bpm=32)
         lib = MusicLibrary()
         lib.entries.append(entry)
-        self.win._library.lib = lib
+        self.win.library.lib = lib
         spec = parse_competition_schedule("HGR B STD 1")[0]
-        self.win._cfg.get_replay_config = lambda: (spec, rounds_from_pattern("1"),
+        self.win.cfg.get_replay_config = lambda: (spec, rounds_from_pattern("1"),
                                                    False)
 
         self.win._generate_replay()

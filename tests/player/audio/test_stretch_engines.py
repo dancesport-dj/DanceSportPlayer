@@ -14,7 +14,7 @@ class StretchEnginesTest(unittest.TestCase):
 
     def tearDown(self):
         stretch_engines.set_engine(stretch_engines.DEFAULT)
-        stretch_engines._broken.clear()
+        stretch_engines.broken.clear()
 
     # ===== Acceptance criteria =====
 

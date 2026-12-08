@@ -29,13 +29,13 @@ class SavingClickTest(ClickThrough):
             self.generate(rounds="2-1")
             titles = self.titles()
             known = set(self.saved_files())
-            self.click(self.win._cfg.save_btn)
+            self.click(self.win.cfg.save_btn)
             [saved] = [p for p in self.saved_files() if p not in known]
             self.clear_all()
             self.assertEqual(self.titles(), [])
             with mock.patch.object(QFileDialog, "getOpenFileNames",
                                    lambda *_a, **_kw: ([str(saved)], "")):
-                self.click(self.win._cfg.import_btn)
+                self.click(self.win.cfg.import_btn)
             self.assertTrue(self.wait_until(lambda: self.titles() == titles),
                             f"saved {printable(titles)}\nimported {printable(self.titles())}")
 
@@ -52,10 +52,13 @@ class SavingClickTest(ClickThrough):
                 self.assertIn(t, text)
 
     def test_save_all_writes_one_file_per_filled_deck(self):
-        with self.clicking():
+        with self.clicking() as op:
             self.generate(rounds="1")
             known = set(self.saved_files())
-            self.click(self.button("Export every non-empty playlist deck"))
+            op.answer(self.titled("💾 Save all playlists"),
+                      lambda dlg: self.click(dlg.ok))
+            self.click(self.button("Export the playlist decks, the party list"))
+            self.assertTrue(self.wait_until(lambda: not op.script), op.script)
             new = [p for p in self.saved_files() if p not in known]
             filled = [t for t in self.win._deckset.decks if t.rowCount()]
             self.assertEqual(len(new), len(filled), new)

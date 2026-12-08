@@ -55,8 +55,8 @@ class StrategyComboI18nTest(unittest.TestCase):
         panel = ConfigPanel()
         self.addCleanup(panel.deleteLater)
         panel.rounds_edit.setText("3")
-        panel._parse_rounds()
-        combos = list(panel._strategy_combos.values())
+        panel.parse_rounds()
+        combos = list(panel.strategy_combos.values())
         self.assertTrue(combos, "no strategy combo was built")
         return combos[0]
 

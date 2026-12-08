@@ -66,10 +66,10 @@ class ViewPickMenuTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls._settings_dir = tempfile.mkdtemp(prefix="dp_viewpick_qs_")
+        cls.settings_dir = tempfile.mkdtemp(prefix="dp_viewpick_qs_")
         QSettings.setDefaultFormat(QSettings.Format.IniFormat)
         QSettings.setPath(QSettings.Format.IniFormat,
-                          QSettings.Scope.UserScope, cls._settings_dir)
+                          QSettings.Scope.UserScope, cls.settings_dir)
         cls.app = QApplication.instance() or QApplication([])
         from tests.qt_test_support import stub_window_startup
         cls.gui = stub_window_startup(cls)
@@ -77,7 +77,7 @@ class ViewPickMenuTest(unittest.TestCase):
     def setUp(self):
         from tests.qt_test_support import reap_widget
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()
+        self.win.loading_dlg.accept()
         self.addCleanup(reap_widget, self.win)
 
     def _click(self, btn, pick=None) -> _MenuSpy:
@@ -92,54 +92,54 @@ class ViewPickMenuTest(unittest.TestCase):
 
     def test_the_captions_show_that_a_list_opens(self):
         # The ▾ is the one visible cue that a click no longer just steps.
-        for btn in (self.win._dual_btn, self.win._dual_wish_btn, self.win._compact_btn):
+        for btn in (self.win.dual_btn, self.win.dual_wish_btn, self.win.compact_btn):
             self.assertTrue(btn.text().endswith("  ▾"), btn.text())
         self._deck_view(2)
         self.win._set_wish_state(3)
         self.win._set_compact_state(3)
-        self.assertEqual(self.win._dual_btn.text(), "2 playlists  ▾")
-        self.assertEqual(self.win._dual_wish_btn.text(), "3 wishlists  ▾")
-        self.assertEqual(self.win._compact_btn.text(), "🔢  Numbers  ▾")
+        self.assertEqual(self.win.dual_btn.text(), "2 playlists  ▾")
+        self.assertEqual(self.win.dual_wish_btn.text(), "3 wishlists  ▾")
+        self.assertEqual(self.win.compact_btn.text(), "🔢  Numbers  ▾")
 
     # ── ⧉ playlists ──────────────────────────────────────────────────────────
 
     def test_the_playlist_button_lists_every_view_with_the_current_ticked(self):
         self._deck_view(2)
-        spy = self._click(self.win._dual_btn)
+        spy = self._click(self.win.dual_btn)
         self.assertEqual(spy.entries, [
             ("1 playlist", False), ("2 playlists", True), ("4 playlists", False),
             ("8 playlists", False), "-", ("No playlist", False)])
 
     def test_one_pick_lands_on_that_view(self):
         self._deck_view(2)
-        self._click(self.win._dual_btn, pick="No playlist")
+        self._click(self.win.dual_btn, pick="No playlist")
         self.assertEqual(self.win._deckset.deck_count, 0)
 
     def test_a_dismissed_menu_changes_nothing(self):
         self._deck_view(4)
-        self._click(self.win._dual_btn)
+        self._click(self.win.dual_btn)
         self.assertEqual(self.win._deckset.deck_count, 4)
 
     def test_a_player_build_offers_no_eight(self):
         self._deck_view(1)
         with mock.patch.object(type(self.win), "_max_decks", lambda _self: 4):
-            spy = self._click(self.win._dual_btn)
+            spy = self._click(self.win.dual_btn)
         self.assertNotIn(("8 playlists", False), spy.entries)
         self.assertEqual(len(spy.entries), 5)
 
     def test_the_wheel_steps_the_playlist_ring(self):
         self._deck_view(2)
-        _wheel(self.win._dual_btn, up=True)
+        _wheel(self.win.dual_btn, up=True)
         self.assertEqual(self.win._deckset.deck_count, 4)
-        _wheel(self.win._dual_btn, up=False)
-        _wheel(self.win._dual_btn, up=False)
+        _wheel(self.win.dual_btn, up=False)
+        _wheel(self.win.dual_btn, up=False)
         self.assertEqual(self.win._deckset.deck_count, 1)
 
     # ── ⭐ wishlists ─────────────────────────────────────────────────────────
 
     def test_the_wishlist_button_lists_every_state_with_the_current_ticked(self):
         self.win._set_wish_state(1)
-        spy = self._click(self.win._dual_wish_btn)
+        spy = self._click(self.win.dual_wish_btn)
         self.assertEqual(spy.entries, [
             ("No wishlist", False), "-", ("1 wishlist", True),
             ("2 wishlists", False), ("3 wishlists", False),
@@ -147,52 +147,52 @@ class ViewPickMenuTest(unittest.TestCase):
 
     def test_picking_the_grid_stacks_four(self):
         self.win._set_wish_state(1)
-        self._click(self.win._dual_wish_btn, pick="4 wishlists (2×2)")
-        self.assertEqual((self.win._wish_state, self.win._wish_grid), (4, True))
+        self._click(self.win.dual_wish_btn, pick="4 wishlists (2×2)")
+        self.assertEqual((self.win.wish_state, self.win.wish_grid), (4, True))
 
     def test_the_grid_is_ticked_and_plain_four_is_not(self):
         self.win._set_wish_state(4, grid=True)
-        spy = self._click(self.win._dual_wish_btn)
+        spy = self._click(self.win.dual_wish_btn)
         self.assertIn(("4 wishlists", False), spy.entries)
         self.assertIn(("4 wishlists (2×2)", True), spy.entries)
 
     def test_the_wheel_steps_the_wishlist_ring(self):
         self.win._set_wish_state(3)
-        _wheel(self.win._dual_wish_btn, up=True)
-        self.assertEqual((self.win._wish_state, self.win._wish_grid), (4, False))
-        _wheel(self.win._dual_wish_btn, up=False)
-        self.assertEqual(self.win._wish_state, 3)
+        _wheel(self.win.dual_wish_btn, up=True)
+        self.assertEqual((self.win.wish_state, self.win.wish_grid), (4, False))
+        _wheel(self.win.dual_wish_btn, up=False)
+        self.assertEqual(self.win.wish_state, 3)
 
     # ── 🗜 header view ───────────────────────────────────────────────────────
 
     def test_the_header_button_lists_the_four_views(self):
         self.win._set_compact_state(2)
-        spy = self._click(self.win._compact_btn)
+        spy = self._click(self.win.compact_btn)
         self.assertEqual(spy.entries, [
             ("Full headers", False), ("🗜  Compact", False),
             ("🚫  No groups", True), ("🔢  Numbers", False)])
 
     def test_picking_a_header_view_applies_it(self):
         self.win._set_compact_state(0)
-        self._click(self.win._compact_btn, pick="🔢  Numbers")
-        self.assertEqual(self.win._compact_state, 3)
-        self.assertTrue(self.win._compact_btn.isChecked())
+        self._click(self.win.compact_btn, pick="🔢  Numbers")
+        self.assertEqual(self.win.compact_state, 3)
+        self.assertTrue(self.win.compact_btn.isChecked())
 
     def test_a_dismissed_menu_leaves_the_button_pressed_as_it_was(self):
         # 🗜 is checkable: the click itself toggles it before the menu opens.
         for state in (0, 1):
             self.win._set_compact_state(state)
-            self._click(self.win._compact_btn)
-            self.assertEqual(self.win._compact_state, state)
-            self.assertEqual(self.win._compact_btn.isChecked(), state > 0)
+            self._click(self.win.compact_btn)
+            self.assertEqual(self.win.compact_state, state)
+            self.assertEqual(self.win.compact_btn.isChecked(), state > 0)
 
     def test_the_wheel_steps_the_header_views_both_ways(self):
         self.win._set_compact_state(0)
-        _wheel(self.win._compact_btn, up=True)
-        self.assertEqual(self.win._compact_state, 1)
-        _wheel(self.win._compact_btn, up=False)
-        _wheel(self.win._compact_btn, up=False)
-        self.assertEqual(self.win._compact_state, 3)
+        _wheel(self.win.compact_btn, up=True)
+        self.assertEqual(self.win.compact_state, 1)
+        _wheel(self.win.compact_btn, up=False)
+        _wheel(self.win.compact_btn, up=False)
+        self.assertEqual(self.win.compact_state, 3)
 
 
 if __name__ == "__main__":

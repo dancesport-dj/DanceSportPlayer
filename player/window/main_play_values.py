@@ -15,10 +15,15 @@ from PySide6.QtMultimedia import QMediaPlayer
 from PySide6.QtWidgets import QMessageBox
 
 from planner import i18n
+from planner.dances import Dance
 from planner.playing.play_sets import (
     DANCE_SECS_KEY,
+    OFF_PANEL_KEYS,
     ROUND_DANCE_SECS_KEY,
+    ROUND_PD_OWN_KEY,
     XFADE_DEFAULT_SECS,
+    PlaySet,
+    PlayValues,
     dance_secs_of,
     dblclick_ask_of,
     gemuetlich_of,
@@ -31,6 +36,7 @@ from planner.playing.play_sets import (
     tso_of,
 )
 from planner.terms import dance_name, round_name, rules_name
+from shared import ask
 from shared.stores import save_settings
 from shared.widgets import show_toast
 
@@ -46,21 +52,11 @@ log = logging.getLogger("dancesport.gui.player")
 # each title plays to its own end and nothing starts by itself — the next one
 # is picked by hand. No voice and no TSO pitch either: these are songs, not a
 # heat. A double-click only cues, as in every preset.
-_WISHLIST_VALS = {"secs": 0, "fade": 3.0, "fade_inside": True,
+WISHLIST_VALS = {"secs": 0, "fade": 3.0, "fade_inside": True,
                   "advance": False, "pause_off": True,
                   "loudness": True, "announce": False, "dblclick": False,
                   "dblclick_ask": True, "xfade": XFADE_DEFAULT_SECS, "xfade_on": False,
                   "xfade_curve": "equal", "tso": False}
-
-# 🐂 A list's own Paso Doble pick per kind of round, turned on the panel over
-# the round's pick in ⚙ Settings: round kind → highlight.
-ROUND_PD_OWN_KEY = "pd_round_n"
-
-# A list's values the panel has no control for: 🎚 the TSO pitch sits on the
-# player card, ❓ the double-click ask only in ⚙ Settings → 🎛 Playsets, and
-# 🐂 the list's own round picks, which the spin shows only over their round.
-OFF_PANEL_KEYS = ("tso", "gemuetlich", "dblclick_ask", ROUND_PD_OWN_KEY,
-                  "celebrate")
 
 
 class PlayValuesMixin(MainWindowHost):
@@ -69,7 +65,7 @@ class PlayValuesMixin(MainWindowHost):
     def _panel_list(self):
         """The list whose values the play panel shows and edits. None on a desk
         with no lists, where the panel's own values are the only ones."""
-        return getattr(self, "_panel_table", None)
+        return getattr(self, "panel_table", None)
 
     def _card_tso(self) -> bool:
         """The TSO pitch as the player card has it — it is not on the panel."""
@@ -92,43 +88,44 @@ class PlayValuesMixin(MainWindowHost):
             return
         vals = self._list_vals(table)
         card.show_gemuetlich(table is self._deckset.warmup_table)
-        if bool(vals["gemuetlich"]) != card.gemuetlich_mode():
-            card.set_gemuetlich_mode(bool(vals["gemuetlich"]))   # sends no signal
+        if vals["gemuetlich"] != card.gemuetlich_mode():
+            card.set_gemuetlich_mode(vals["gemuetlich"])   # sends no signal
 
-    def _list_vals(self, table) -> dict:
+    def _list_vals(self, table) -> PlayValues:
         """The play values ONE list runs with: `play_set()`'s keys plus
         `OFF_PANEL_KEYS`.
 
         A list is given them the first time anything asks, and never again
         behind the operator's back: the set of its kind — 🎉 party for the 🤸
-        list, 🏆 tournament for every deck, the fixed `_WISHLIST_VALS` for a ⭐
+        list, 🏆 tournament for every deck, the fixed `WISHLIST_VALS` for a ⭐
         wishlist — or, for the list the panel was already standing on
         (start-up, a desk no list was ever bound to), what the panel shows.
         After that only a hand changes them: the panel while it shows this
         list, the ⏭/✋ in the list's corner, or 🎉/🏆."""
-        if table._play_vals is None:
+        if table.play_vals is None:
             panel_list = self._panel_list()
             settings = getattr(self, "_settings", {})
             kind = ("party" if table is self._deckset.warmup_table
                     else "tournament")
             if panel_list is None or table is panel_list:
-                vals = self._play_panel.play_set()
+                vals = self.play_panel.play_set()
                 vals["tso"] = self._card_tso()
                 vals["gemuetlich"] = self._card_gem()
                 vals["dblclick_ask"] = dblclick_ask_of(settings, kind)
             elif any(table is t for t in self._deckset.wishlists):
-                vals = dict(_WISHLIST_VALS)
+                vals = dict(WISHLIST_VALS)
             else:
                 vals = play_set_of(settings, kind)
+                # 🎉 The party set's pause length is the panel's own, global
+                # setting, not a list value: binding the list must not move it.
+                vals.pop("pause_secs", None)
                 vals["tso"] = tso_of(settings, kind)
                 vals["gemuetlich"] = gemuetlich_of(settings, kind)
                 vals["dblclick_ask"] = dblclick_ask_of(settings, kind)
-            table._play_vals = vals
-        # 🥇 None = the hand has not touched the switch: the 🏆 set's finals
-        # follow ⚙ Settings, every other list celebrates nowhere.
-        table._play_vals.setdefault("celebrate", None)
-        table._play_vals.setdefault("gemuetlich", False)
-        return table._play_vals
+            table.play_vals = PlayValues(vals)
+        elif not isinstance(table.play_vals, PlayValues):
+            table.play_vals = PlayValues(table.play_vals)   # handed in as a plain dict
+        return table.play_vals
 
     def _engine_list(self):
         """The list playback runs on: the one playing, else the one on the
@@ -140,7 +137,7 @@ class PlayValuesMixin(MainWindowHost):
         """One play value as playback has to obey it right now."""
         t = self._engine_list()
         if t is None:
-            return self._play_panel.play_set()[key]
+            return self.play_panel.play_set()[key]
         return self._list_vals(t)[key]
 
     def _play_limit_secs(self) -> int:
@@ -180,7 +177,7 @@ class PlayValuesMixin(MainWindowHost):
         otherwise be cut at the Waltz's 1:30."""
         if table is not None and table is self._deckset.warmup_table:
             return False
-        vals = (self._play_panel.play_set() if table is None
+        vals = (self.play_panel.play_set() if table is None
                 else self._list_vals(table))
         return vals.get("secs") == play_set_of(self._settings, "tournament")["secs"]
 
@@ -197,7 +194,7 @@ class PlayValuesMixin(MainWindowHost):
         pick while the list plays the 🏆 set's length, like the per-round
         lengths — a final in full, a Vorrunde after the 2nd — else the
         panel's highlight stop."""
-        p = self._play_panel
+        p = self.play_panel
         playing, row = self._playing_row()
         n = self._round_pd(self._engine_list(),
                            playing.round_at(row) if playing is not None else "")
@@ -237,7 +234,7 @@ class PlayValuesMixin(MainWindowHost):
             own.pop(kind, None)
         else:
             own[kind] = int(n)
-        vals[ROUND_PD_OWN_KEY] = own
+        vals.set(ROUND_PD_OWN_KEY, own)
         self._autosave_playlist()
 
     def _dance_secs(self, table, dance: str, round_name: str = "") -> int | None:
@@ -255,16 +252,42 @@ class PlayValuesMixin(MainWindowHost):
 
     def _slot_in_focus(self, table) -> tuple[str, str]:
         """(dance, round) the panel's length is about: the title playing from
-        the list on the panel, else the row picked in it — what ▶ starts next."""
+        the list on the panel, else the row picked in it — what ▶ starts next.
+        On a list on the 🏆 set, another row picked beside the title playing
+        decides too: there every dance has its own settings."""
         playing, row = self._playing_row()
-        if self._playback.path is not None and (playing is table or table is None):
+        if (self._playback.path is not None and (playing is table or table is None)
+                and not self._other_title_picked(table)):
             return (self._playback.dance,
                     playing.round_at(row) if playing is not None else "")
         if table is None:
             return "", ""
         row = table.currentRow()
-        meta = table._row_meta.at(row)
+        meta = table.row_meta.at(row)
         return (meta.dance, table.round_at(row)) if meta is not None else ("", "")
+
+    def _other_title_picked(self, table) -> bool:
+        """Is a row other than the title playing picked on `table`, the list
+        playing, while it stands on the 🏆 set (Marcel 2026-12-07: "it is
+        playing f.e. a chacha and i select a rumba")? Only where its settings
+        differ: another Cha-Cha has the same ones ("if we select a chacha it
+        has same setting for all titles in this playlist")."""
+        playing, row = self._playing_row()
+        if table is None or playing is not table or self._playback.path is None:
+            return False
+        picked = table.currentRow()
+        meta = table.row_meta.at(picked)
+        if picked in (-1, row) or meta is None or not self._on_tournament_length(table):
+            return False
+        return (self._slot_settings(table, meta.dance, table.round_at(picked))
+                != self._slot_settings(table, self._playback.dance, table.round_at(row)))
+
+    def _slot_settings(self, table, dance: str, rnd: str) -> tuple:
+        """What the panel shows for `dance` in round `rnd` on `table`: the
+        dance, its own length there, and a Paso Doble's pick for the round."""
+        own = self._dance_secs(table, dance, rnd)
+        pd_pick = self._round_pd(table, rnd) if dance == Dance.PD else None
+        return dance, own, pd_pick
 
     def _sync_dance_len(self) -> None:
         """Show on the panel which length is valid right now: the dance's own
@@ -278,22 +301,37 @@ class PlayValuesMixin(MainWindowHost):
             name = f"{name}, {round_name(rnd)}"
         # 🥇 Only about the title playing: what comes after its cut.
         playing, _row = self._playing_row()
+        other_title = self._other_title_picked(table)
         plays_on = (self._playback.path is not None
                     and (playing is table or table is None)
-                    and self._celebration_due())
-        self._play_panel.set_dance_len(
+                    and not other_title and self._celebration_due())
+        self.play_panel.set_dance_len(
             dance if own is not None else "", name, own, plays_on)
+        self.play_panel.set_not_playing_note(self._not_playing_note(table, other_title))
         self._sync_round_pd(table, dance, rnd)
+
+    def _not_playing_note(self, table, other_title: bool) -> str:
+        """The orange note over the length: why the panel's values are not
+        the ones playing now, or "" where they are."""
+        playing, _row = self._playing_row()
+        # A library audition plays with no ▶ row: no list is playing then.
+        if self._playback.path is None or playing is None or table is None:
+            return ""
+        if playing is not table:
+            return i18n.t("These settings are not the ones of the list playing now")
+        if other_title:
+            return i18n.t("These settings are for the picked title, not the one playing now")
+        return ""
 
     def _sync_round_pd(self, table, dance: str, rnd: str) -> None:
         """🐂 Show on the panel the round's own Paso Doble pick, where it is
         the one `_pd_highlight` stops on — a final in full, a Vorrunde after
         the 2nd — else the panel's own number again."""
-        n = self._round_pd(table, rnd) if dance == "PD" else None
+        n = self._round_pd(table, rnd) if dance == Dance.PD else None
         if n is None:
-            self._play_panel.set_round_pd_n(None)
+            self.play_panel.set_round_pd_n(None)
             return
-        self._play_panel.set_round_pd_n(n, round_name(rnd))
+        self.play_panel.set_round_pd_n(n, round_name(rnd))
 
     def _on_dance_len_changed(self, dance: str, secs: int) -> None:
         """−/+ or a typed length on the panel while it shows a dance's own
@@ -325,7 +363,7 @@ class PlayValuesMixin(MainWindowHost):
     def _engine_pause_secs(self) -> int:
         """The between-titles pause for the playing list: the panel's seconds
         (they are global), 0 where this list has the pause switched off."""
-        return 0 if self._pv("pause_off") else self._play_panel.pause_setting_secs()
+        return 0 if self._pv("pause_off") else self.play_panel.pause_setting_secs()
 
     def _engine_pause_available(self) -> bool:
         """Whether a pause can happen at all — only a list that walks on has
@@ -339,7 +377,7 @@ class PlayValuesMixin(MainWindowHost):
         in `round_name` while the deck stands on it."""
         if table is not None:
             own = self._dance_secs(table, dance, round_name)
-            return own if own is not None else int(self._list_vals(table)["secs"])
+            return own if own is not None else self._list_vals(table)["secs"]
         return self._play_limit_secs()
 
     def _bind_panel(self, table) -> None:
@@ -348,17 +386,21 @@ class PlayValuesMixin(MainWindowHost):
         if table is None or table is self._panel_list():
             return
         vals = self._list_vals(table)
-        self._panel_table = table
-        self._binding_panel = True
+        # No list before is the same list bound afresh (a restore, a settings
+        # save): the panel keeps the ✋ memory it holds.
+        if self._panel_list() is not None:
+            self.play_panel.switch_manual_memory(self._panel_list(), table)
+        self.panel_table = table
+        self.binding_panel = True
         try:
-            changed = self._play_panel.apply_play_set(
-                **{k: v for k, v in vals.items() if k not in OFF_PANEL_KEYS})
+            changed = self.play_panel.apply_play_set(PlaySet(
+                **{k: v for k, v in vals.items() if k not in OFF_PANEL_KEYS}))
         finally:
-            self._binding_panel = False
+            self.binding_panel = False
         # The TSO toggle sits on the player card, which serves the list that
         # is playing — it follows the click only while nothing plays.
         if self._playing_row()[0] is None:
-            if bool(vals["tso"]) != self._card_tso():
+            if vals["tso"] != self._card_tso():
                 changed.append(rules_name(
                     i18n.t("TSO tempo equalize → on") if vals["tso"]
                     else i18n.t("TSO tempo equalize → off"), short=True))
@@ -367,6 +409,8 @@ class PlayValuesMixin(MainWindowHost):
         self._refresh_set_lights()
         self._sync_dance_len()
         self._sync_celebrate_btn()
+        self.play_panel.set_pause_music_hint(
+            wishlist=any(table is wish for wish in self._deckset.wishlists))
         # Other values on the panel get the toast 🎉/🏆 get. Not while the
         # window is not up: start-up binds the panel too, and nobody clicked.
         if changed and self.isVisible():
@@ -392,19 +436,19 @@ class PlayValuesMixin(MainWindowHost):
         card = getattr(self, "_big_player", None)
         if card is None or bool(want) == card.tso_mode():
             return
-        self._tso_list = table
+        self.tso_list = table
         try:
             card.set_tso_mode(bool(want))
         finally:
-            self._tso_list = None
+            self.tso_list = None
 
     def _store_panel_into_list(self) -> None:
         """The panel moved (by hand or by 🎉/🏆): write it into its list."""
         t = self._panel_list()
-        if t is None or getattr(self, "_binding_panel", False):
+        if t is None or getattr(self, "binding_panel", False):
             return
         vals = self._list_vals(t)
-        new = self._play_panel.play_set()
+        new = self.play_panel.play_set()
         if any(vals.get(k) != v for k, v in new.items()):
             vals.update(new)
             self._autosave_playlist()
@@ -412,8 +456,8 @@ class PlayValuesMixin(MainWindowHost):
     def _deck_advance(self, table) -> bool:
         """⏭ Auto / ✋ Manual as it stands for ONE list."""
         if table is None:
-            return self._play_panel.auto_advance()
-        return bool(self._list_vals(table)["advance"])
+            return self.play_panel.auto_advance()
+        return self._list_vals(table)["advance"]
 
     def _playing_advance(self) -> bool:
         """…for the list the evening is on right now (see `_engine_list`)."""
@@ -422,9 +466,9 @@ class PlayValuesMixin(MainWindowHost):
     def _set_deck_advance(self, table, on: bool):
         """⏭/✋ in a list's corner was clicked: it is that list's own value, so
         the panel follows only when it is showing this very list."""
-        self._list_vals(table)["advance"] = bool(on)
+        self._list_vals(table).set("advance", on)
         if table is self._panel_list():
-            self._play_panel.advance_check.setChecked(bool(on))
+            self.play_panel.advance_check.setChecked(bool(on))
         table.refresh_advance_toggle()
         self._autosave_playlist()
         if on:
@@ -433,10 +477,10 @@ class PlayValuesMixin(MainWindowHost):
     def _wire_advance_switch(self):
         """Repaint the corner switch when the panel's ⏭ moves — it is the same
         value whenever the panel shows that list."""
-        self._play_panel.advance_check.toggled.connect(
+        self.play_panel.advance_check.toggled.connect(
             lambda _: self._refresh_advance_toggles())
         # `clicked`, not `toggled`: a play set arriving is nobody's decision.
-        self._play_panel.advance_check.clicked.connect(
+        self.play_panel.advance_check.clicked.connect(
             lambda on: on and self._offer_loop_off(self._panel_list()))
 
     def _on_loop_mode(self, on: bool):
@@ -464,7 +508,7 @@ class PlayValuesMixin(MainWindowHost):
     def _past_the_fade(self) -> bool:
         """Whether the title playing is at or past where the play length's
         fade-out begins."""
-        player = self._player
+        player = self.player
         if (self._playback.path is None or player is None
                 or player.playbackState() == QMediaPlayer.PlaybackState.StoppedState):
             return False
@@ -497,14 +541,11 @@ class PlayValuesMixin(MainWindowHost):
         ends, so nothing would advance: ask whether the repeat should go."""
         if not self._looping() or table is not self._engine_list():
             return
-        answer = QMessageBox.question(
-            self, i18n.t("Endless repeat is on"),
+        answer = ask.confirm(self, i18n.t("Endless repeat is on"),
             i18n.t("🔁 This title starts again every time it ends, so the list\n"
                    "will not move on to the next one.\n\n"
-                   "Switch endless repeat off?"),
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.Yes)
-        if answer == QMessageBox.StandardButton.Yes and self._big_player is not None:
+                   "Switch endless repeat off?"))
+        if answer and self._big_player is not None:
             self._big_player.set_loop_mode(False)
 
     def _refresh_advance_toggles(self):
@@ -529,7 +570,7 @@ class PlayValuesMixin(MainWindowHost):
         t = self._panel_list()
         was = self._list_vals(t)["tso"] if t is not None else self._card_tso()
         if t is not None:
-            self._list_vals(t)["tso"] = bool(want)
+            self._list_vals(t).set("tso", want)
         if t is None or t is self._engine_list():
             if self._big_player is None:
                 return []
@@ -546,7 +587,7 @@ class PlayValuesMixin(MainWindowHost):
         t = self._panel_list()
         if t is None:
             return
-        self._list_vals(t)["gemuetlich"] = bool(want)
+        self._list_vals(t).set("gemuetlich", want)
         if t is self._engine_list():
             self._sync_card_gem(t)
 
@@ -559,7 +600,7 @@ class PlayValuesMixin(MainWindowHost):
         vals = self._list_vals(t)
         if vals.get("dblclick_ask", True) == want:
             return []
-        vals["dblclick_ask"] = want
+        vals.set("dblclick_ask", want)
         return [i18n.t("double-click → asks before it stops a title") if want
                 else i18n.t("double-click → stops a title without asking")]
 
@@ -573,9 +614,9 @@ class PlayValuesMixin(MainWindowHost):
         dropped: list[str] = []
         if table is not None and self._list_vals(table).pop(ROUND_PD_OWN_KEY, None):
             dropped = [i18n.t("🐂 Paso Doble → each round's own pick")]
-        return dropped + (self._play_panel.set_pd_highlight_stop(pd["pd_stop"])
-                          + self._play_panel.set_pd_highlight_n(pd["pd_n"])
-                          + self._play_panel.set_pd_start_delay(pd["pd_delay"]))
+        return dropped + (self.play_panel.set_pd_highlight_stop(pd["pd_stop"])
+                          + self.play_panel.set_pd_highlight_n(pd["pd_n"])
+                          + self.play_panel.set_pd_start_delay(pd["pd_delay"]))
 
     def _on_play_set(self, which: str) -> bool:
         """Is the panel standing on the 🎉 party / 🏆 tournament set right now?
@@ -583,18 +624,20 @@ class PlayValuesMixin(MainWindowHost):
         The TSO pitch is not part of the answer: its toggle sits on the player
         card, so neither `play_set()` nor `play_set_of` carries it."""
         want = play_set_of(self._settings, which)
-        # 🏃 Only the training set carries a pause length of its own.
+        # 🎉 🏃 The party and the training set carry a pause length of their own,
+        # which counts only while the set has its pause on.
         pause = want.pop("pause_secs", None)
-        if pause is not None and self._play_panel.pause_setting_secs() != pause:
+        if (pause is not None and not want["pause_off"]
+                and self.play_panel.pause_setting_secs() != pause):
             return False
-        if pause is not None:
+        if which == "training":
             # 🏃 The training set also owns its Paso Doble values: a party
             # panel with the pause ticked by hand to the same seconds is not it.
-            p, pd = self._play_panel, pd_of(self._settings, which)
+            p, pd = self.play_panel, pd_of(self._settings, which)
             if ((p.pd_highlight_stop(), p.pd_highlight_n(), p.pd_start_delay())
                     != (pd["pd_stop"], pd["pd_n"], pd["pd_delay"])):
                 return False
-        return same_play_values(self._play_panel.play_set(), want)
+        return same_play_values(self.play_panel.play_set(), want)
 
     def _refresh_set_lights(self) -> None:
         """Light the button of the set the panel is standing ON — every time a
@@ -608,16 +651,16 @@ class PlayValuesMixin(MainWindowHost):
         """
         party = self._on_play_set("party")
         training = not party and self._on_play_set("training")
-        self._play_panel.set_party_on(party)
-        self._play_panel.set_training_on(training)
+        self.play_panel.set_party_on(party)
+        self.play_panel.set_training_on(training)
         if not party and not training:
-            self._play_panel.set_tournament_on(self._on_play_set("tournament"))
+            self.play_panel.set_tournament_on(self._on_play_set("tournament"))
 
     def _put_set_on(self, which: str) -> list[str]:
         """Put the list on the panel on the 🎉 party / 🏆 tournament set —
         panel values, TSO pitch, ❓ ask and 🐂 Paso Doble — and report it."""
-        changed = self._play_panel.apply_play_set(
-            **play_set_of(self._settings, which))
+        changed = self.play_panel.apply_play_set(PlaySet(
+            **play_set_of(self._settings, which)))
         changed += self._set_party_tso(tso_of(self._settings, which))
         self._set_list_gem(gemuetlich_of(self._settings, which))
         changed += self._set_list_ask(dblclick_ask_of(self._settings, which))
@@ -637,7 +680,7 @@ class PlayValuesMixin(MainWindowHost):
                         dblclick_ask=dblclick_ask_of(settings, which))
 
         warmup = self._deckset.warmup_table
-        p = self._play_panel
+        p = self.play_panel
         # 🏃 Asked before anything moves: was the panel standing on the OLD
         # training set, its pause and its Paso Doble start included?
         old_training = play_set_of(old, "training")
@@ -649,7 +692,7 @@ class PlayValuesMixin(MainWindowHost):
             and (p.pd_highlight_stop(), p.pd_highlight_n(), p.pd_start_delay())
             == (pd_old["pd_stop"], pd_old["pd_n"], pd_old["pd_delay"]))
         for t in self._deckset.all_tables:
-            if t._play_vals is None or any(t is w for w in self._deckset.wishlists):
+            if t.play_vals is None or any(t is w for w in self._deckset.wishlists):
                 continue
             which = "party" if t is warmup else "tournament"
             # 🏃 Only the list the panel shows can be lit "training": the pause
@@ -658,9 +701,10 @@ class PlayValuesMixin(MainWindowHost):
             if panel_training and t is self._panel_list():
                 which = "training"
             before, after = whole(old, which), whole(new, which)
+            vals = self._list_vals(t)
             for k, v in before.items():
-                if t._play_vals.get(k) == v:
-                    t._play_vals[k] = after[k]
+                if vals.get(k) == v:
+                    vals.set(k, after[k])
             t.refresh_advance_toggle()
         which = "party" if self._panel_list() is warmup else "tournament"
         before, after = pd_of(old, which), pd_of(new, which)
@@ -672,12 +716,12 @@ class PlayValuesMixin(MainWindowHost):
             p.set_pd_start_delay(after["pd_delay"])
         panel_list = self._panel_list()
         if panel_list is not None:
-            self._panel_table = None
+            self.panel_table = None
             self._bind_panel(panel_list)
         if panel_training:
             # Not `_put_set_on`: its Paso Doble step also drops the list's own
             # round picks, which a plain settings save must leave alone.
-            p.apply_play_set(**play_set_of(self._settings, "training"))
+            p.apply_play_set(PlaySet(**play_set_of(self._settings, "training")))
             self._set_party_tso(tso_of(self._settings, "training"))
             self._set_list_ask(dblclick_ask_of(self._settings, "training"))
             pd = pd_of(self._settings, "training")
@@ -695,18 +739,18 @@ class PlayValuesMixin(MainWindowHost):
         memory: a snapshot that outlived the evening is how secs 15 with
         announcements once came back onto the panel at every round's start."""
         t = self._panel_list()
-        p = self._play_panel
+        p = self.play_panel
         before = dict(p.play_set(), pd_stop=p.pd_highlight_stop(),
                       pd_n=p.pd_highlight_n(), pd_delay=p.pd_start_delay(),
                       pause_secs=p.pause_setting_secs())
         if t is None:
             before["tso"] = self._card_tso()
-            p._before_set = before
+            p.before_set = before
             return
         vals = self._list_vals(t)
-        before.update(tso=vals["tso"], gemuetlich=vals.get("gemuetlich", False),
+        before.update(tso=vals["tso"], gemuetlich=vals["gemuetlich"],
                       dblclick_ask=vals.get("dblclick_ask", True))
-        t._before_set = before
+        t.before_set = before
 
     def _leave_set(self, which: str) -> None:
         """The lit 🎉 / 🏆 was clicked: switch that set off by putting the list
@@ -714,8 +758,8 @@ class PlayValuesMixin(MainWindowHost):
         (the list started out on the set) the set stays on — applied again,
         so the pitch, ❓ and 🐂 beside it are where it wants them."""
         t = self._panel_list()
-        owner = t if t is not None else self._play_panel
-        before = getattr(owner, "_before_set", None)
+        owner = t if t is not None else self.play_panel
+        before = getattr(owner, "before_set", None)
         if before is None:
             changed = self._put_set_on(which)
             head = {"party": i18n.t("🎉  Party set stays on — no earlier values to go back to"),
@@ -725,10 +769,10 @@ class PlayValuesMixin(MainWindowHost):
             lines = [i18n.t("change a value by hand, or press the other set")]
             self._report_set(head, lines + changed)
             return
-        owner._before_set = None
-        p = self._play_panel
-        changed = p.apply_play_set(**{k: before[k] for k in p.play_set()},
-                                   pause_secs=before.get("pause_secs"))
+        owner.before_set = None
+        p = self.play_panel
+        changed = p.apply_play_set(PlaySet(**{k: before[k] for k in p.play_set()},
+                                           pause_secs=before.get("pause_secs")))
         changed += self._set_party_tso(before["tso"])
         if "gemuetlich" in before:
             self._set_list_gem(before["gemuetlich"])
@@ -764,11 +808,7 @@ class PlayValuesMixin(MainWindowHost):
         if not on:
             self._leave_set("party")
             return
-        if not self._on_play_set("party"):
-            self._remember_before_set()
-        changed = self._put_set_on("party")
-        self._report_set(i18n.t("🎉  Party set applied"),
-                         changed or [i18n.t("nothing to change")])
+        self._press_set("party", i18n.t("🎉  Party set applied"))
 
     def _set_training_mode(self, on: bool) -> None:
         """🏃 clicked: put the list on the panel on the training settings (a
@@ -778,11 +818,7 @@ class PlayValuesMixin(MainWindowHost):
         if not on:
             self._leave_set("training")
             return
-        if not self._on_play_set("training"):
-            self._remember_before_set()
-        changed = self._put_set_on("training")
-        self._report_set(i18n.t("🏃  Training set applied"),
-                         changed or [i18n.t("nothing to change")])
+        self._press_set("training", i18n.t("🏃  Training set applied"))
 
     def _apply_tournament_set(self):
         """🏆 button: put the list on the panel on the competition values and
@@ -798,16 +834,23 @@ class PlayValuesMixin(MainWindowHost):
         if self._on_play_set("tournament"):
             self._leave_set("tournament")
             return
-        self._remember_before_set()
-        changed = self._put_set_on("tournament")
-        self._report_set(i18n.t("🏆  Tournament set applied"),
-                         changed or [i18n.t("nothing to change")])
+        self._press_set("tournament", i18n.t("🏆  Tournament set applied"))
+
+    def _press_set(self, which: str, head: str) -> None:
+        """A set button switched on by hand: keep what the list had for the
+        way back (unless it already stands on this set), put the set on and
+        report it under `head`."""
+        if not self._on_play_set(which):
+            self._remember_before_set()
+        changed = self._put_set_on(which)
+        self._report_set(head, changed or [i18n.t("nothing to change")])
 
     def _on_list_play(self, table) -> None:
         """A title started from `table`: playback now runs on that list's own
         values. Nothing is applied TO the list — it keeps what it was given —
         but the player card serves the list that plays, so its TSO toggle and
-        its ⏸♪ button take this list's answers."""
+        its ⏸♪ button take this list's answers. The panel stays on the list
+        selected: Marcel wants it to show what the selected list has."""
         if table is None:
             return
         vals = self._list_vals(table)
@@ -817,5 +860,5 @@ class PlayValuesMixin(MainWindowHost):
         self._sync_card_gem(table)
         if self._big_player is not None:
             self._big_player.set_pause_available(
-                bool(vals["advance"] and not vals["pause_off"]))
+                vals["advance"] and not vals["pause_off"])
         self._sync_dance_len()

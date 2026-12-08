@@ -50,14 +50,14 @@ class _MediaStub:
     """A QMediaPlayer as much as the advance path touches one."""
 
     def __init__(self):
-        self._src = None
+        self.src = None
         self.played = 0
 
     def setSource(self, url):
-        self._src = url
+        self.src = url
 
     def source(self):
-        return self._src
+        return self.src
 
     def playbackState(self):
         return QMediaPlayer.PlaybackState.StoppedState
@@ -95,23 +95,23 @@ class _Desk(PlayerControlMixin, QWidget):
         QWidget.__init__(self)
         base = {"auto_advance": True, "pause_enabled": False, "pause_secs": 0}
         base.update(settings)
-        self._play_panel = PlayModePanel(base)
+        self.play_panel = PlayModePanel(base)
         self._deckset = DeckSet()
         self._deckset.all_tables = [table]
         self._big_player = None
-        self._player = _MediaStub()
-        self._library = SimpleNamespace(cache=None)  # → _await_loudness has nothing to measure
+        self.player = _MediaStub()
+        self.library = SimpleNamespace(cache=None)  # → _await_loudness has nothing to measure
         self._between = BetweenDances()
-        self._resume = ResumeMarks()   # ↩ the advance clears a title's marker
+        self.resume = ResumeMarks()   # ↩ the advance clears a title's marker
         self._playback = PlaybackState()
         self._between.pending = None
         self._between.round_start = None
         self._between.advance_at = 0.0
         self._between.announced = False
         self._fade_now = FadeNow()
-        self._announcer = None
+        self.announcer = None
         self._fade_timer = _TimerStub()
-        self._ramp_timer = _TimerStub()
+        self.ramp_timer = _TimerStub()
         self._settings = {}
         self.countdowns = []
 
@@ -154,7 +154,7 @@ class _Fixture(unittest.TestCase):
         return desk
 
     def song_rows(self) -> list[int]:
-        return [r for r, m in enumerate(self.table._row_meta)
+        return [r for r, m in enumerate(self.table.row_meta)
                 if m and m.entry is not None]
 
 
@@ -204,14 +204,14 @@ class RepeatEngineTest(_Fixture):
 
     def test_the_list_ends_when_the_switch_is_off(self):
         desk = self.deck(repeat_list=False)
-        self.table._current_play_row = self.song_rows()[-1]
+        self.table.current_play_row = self.song_rows()[-1]
         desk._queue_auto_advance()
         self.assertIsNone(desk._between.pending)
 
     def test_the_last_title_arms_the_first_one_again(self):
         desk = self.deck(repeat_list=True)
         rows = self.song_rows()
-        self.table._current_play_row = rows[-1]
+        self.table.current_play_row = rows[-1]
         desk._queue_auto_advance()
         self.assertIsNotNone(desk._between.pending)
         _t, nrow, _p = desk._between.pending
@@ -221,7 +221,7 @@ class RepeatEngineTest(_Fixture):
         """The first title sits in another round than the last one, so the
         round-change test would otherwise stop the evening with a 🏁."""
         desk = self.deck(repeat_list=True)
-        self.table._current_play_row = self.song_rows()[-1]
+        self.table.current_play_row = self.song_rows()[-1]
         desk._queue_auto_advance()
         self.assertIsNotNone(desk._between.pending)
         self.assertIsNone(desk._between.round_start)
@@ -233,7 +233,7 @@ class RepeatEngineTest(_Fixture):
         next one. Repeat only speaks at the very end."""
         desk = self.deck(repeat_list=True)
         rows = self.song_rows()
-        self.table._current_play_row = rows[1]   # last song of the Vorrunde
+        self.table.current_play_row = rows[1]   # last song of the Vorrunde
         desk._queue_auto_advance()
         self.assertIsNone(desk._between.pending)
         self.assertIsNotNone(desk._between.round_start)

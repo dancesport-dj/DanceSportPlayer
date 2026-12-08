@@ -47,19 +47,19 @@ class TitleMarqueeTest(unittest.TestCase):
         card = self._card(wide=True, width=1400)
         card.set_now(self._title_between(card))
         self.app.processEvents()
-        self.assertTrue(card._marquee.isActive())
+        self.assertTrue(card.marquee.isActive())
 
     def test_a_narrower_card_starts_it_and_a_wider_one_stops_it(self):
         card = self._card(width=900)
         card.set_now("002 LW When winter comes T28")
         self.app.processEvents()
-        self.assertFalse(card._marquee.isActive())
+        self.assertFalse(card.marquee.isActive())
         card.resize(140, card.height())
         self.app.processEvents()
-        self.assertTrue(card._marquee.isActive())
+        self.assertTrue(card.marquee.isActive())
         card.resize(900, card.height())
         self.app.processEvents()
-        self.assertFalse(card._marquee.isActive())
+        self.assertFalse(card.marquee.isActive())
         self.assertEqual(card._title.text(), "002 LW When winter comes T28")
 
     def test_the_cover_coming_in_takes_width_from_the_title(self):
@@ -74,10 +74,10 @@ class TitleMarqueeTest(unittest.TestCase):
             title += " x"
         card.set_now(title)
         self.app.processEvents()
-        self.assertFalse(card._marquee.isActive())
+        self.assertFalse(card.marquee.isActive())
         card.set_artwork_enabled(True)
         self.app.processEvents()
-        self.assertTrue(card._marquee.isActive())
+        self.assertTrue(card.marquee.isActive())
 
 
 class SubtitleMarqueeTest(unittest.TestCase):
@@ -91,9 +91,9 @@ class SubtitleMarqueeTest(unittest.TestCase):
     _card = TitleMarqueeTest._card
 
     def _too_wide_sub(self, card):
-        fm = card._sub.fontMetrics()
+        fm = card.sub.fontMetrics()
         sub = "LW · T29"
-        while fm.horizontalAdvance(sub + " · 🥁 87 bpm") <= card._sub.width() + 10:
+        while fm.horizontalAdvance(sub + " · 🥁 87 bpm") <= card.sub.width() + 10:
             sub += " · Langsamer Walzer"
         return sub + " · 🥁 87 bpm"
 
@@ -101,11 +101,11 @@ class SubtitleMarqueeTest(unittest.TestCase):
         card = self._card(width=420)
         card.set_now("002 LW When winter comes", self._too_wide_sub(card))
         self.app.processEvents()
-        self.assertTrue(card._marquee.isActive())
+        self.assertTrue(card.marquee.isActive())
         shown = set()
-        for _ in range(len(card._full_sub) + 8):
+        for _ in range(len(card.full_sub) + 8):
             card._marquee_step()
-            shown.add(card._sub.text())
+            shown.add(card.sub.text())
         self.assertTrue(any("87 bpm" in s for s in shown),
                         "the bpm walks into view")
 
@@ -113,69 +113,69 @@ class SubtitleMarqueeTest(unittest.TestCase):
         card = self._card(width=420)
         card.set_now("LW", self._too_wide_sub(card))
         self.app.processEvents()
-        self.assertTrue(card._marquee.isActive())
+        self.assertTrue(card.marquee.isActive())
         self.assertEqual(card._title.text(), "LW", "the title stands")
 
     def test_a_subtitle_that_fits_stands_still(self):
         card = self._card(width=900)
         card.set_now("LW", "LW · T29 · 🥁 87 bpm")
         self.app.processEvents()
-        self.assertFalse(card._marquee.isActive())
-        self.assertEqual(card._sub.text(), "LW · T29 · 🥁 87 bpm")
+        self.assertFalse(card.marquee.isActive())
+        self.assertEqual(card.sub.text(), "LW · T29 · 🥁 87 bpm")
 
-    _HEAD = "LW  ·  T29  ·  "
-    _SUB = _HEAD + "🥁 87 bpm"
+    HEAD = "LW  ·  T29  ·  "
+    SUB = HEAD + "🥁 87 bpm"
 
     def _bpm_squeezed(self, card):
         """The real subtitle in a label with room for the head and a few
         characters of the bpm."""
-        card.set_now("LW", self._SUB)
+        card.set_now("LW", self.SUB)
         self.app.processEvents()
-        fm = card._sub.fontMetrics()
-        card._sub.resize(fm.horizontalAdvance(self._HEAD + "🥁 ") + 40, card._sub.height())
+        fm = card.sub.fontMetrics()
+        card.sub.resize(fm.horizontalAdvance(self.HEAD + "🥁 ") + 40, card.sub.height())
         return card
 
     def test_only_the_bpm_walks_and_the_head_stands(self):
         """🥁 Marcel: "dont let whole subtilte walk only bmp value if
         necessary"."""
         card = self._bpm_squeezed(self._card(width=900))
-        self.assertTrue(card._marquee.isActive())
+        self.assertTrue(card.marquee.isActive())
         shown = []
-        for _ in range(len(self._SUB) + 8):
+        for _ in range(len(self.SUB) + 8):
             card._marquee_step()
-            shown.append(card._sub.text())
+            shown.append(card.sub.text())
         for s in shown:
-            self.assertTrue(s.startswith(self._HEAD), s)
+            self.assertTrue(s.startswith(self.HEAD), s)
         self.assertGreater(len(set(shown)), 1, "the bpm part walks")
         self.assertTrue(any("87" in s for s in shown), "the bpm walks into view")
-        fm = card._sub.fontMetrics()
+        fm = card.sub.fontMetrics()
         for s in shown:
-            self.assertLessEqual(fm.horizontalAdvance(s), card._sub.width(), s)
+            self.assertLessEqual(fm.horizontalAdvance(s), card.sub.width(), s)
 
     def test_the_drum_and_the_loop_dot_do_not_walk(self):
         """🥁 Marcel: "you should not walk the dot icon with it" — only the
         value walks: the 🥁 stands with the head, and the loop has no •."""
         card = self._bpm_squeezed(self._card(width=900))
         shown = []
-        for _ in range(len(self._SUB) + 8):
+        for _ in range(len(self.SUB) + 8):
             card._marquee_step()
-            shown.append(card._sub.text())
+            shown.append(card.sub.text())
         for s in shown:
-            self.assertTrue(s.startswith(self._HEAD + "🥁 "), s)
+            self.assertTrue(s.startswith(self.HEAD + "🥁 "), s)
             self.assertNotIn("•", s)
             self.assertEqual(s.count("🥁"), 1, s)
 
     def test_a_head_too_wide_for_any_bpm_walks_the_whole_line(self):
         card = self._card(width=900)
-        card.set_now("LW", self._SUB)
+        card.set_now("LW", self.SUB)
         self.app.processEvents()
-        fm = card._sub.fontMetrics()
-        card._sub.resize(fm.horizontalAdvance(self._HEAD) - 10, card._sub.height())
-        self.assertTrue(card._marquee.isActive())
+        fm = card.sub.fontMetrics()
+        card.sub.resize(fm.horizontalAdvance(self.HEAD) - 10, card.sub.height())
+        self.assertTrue(card.marquee.isActive())
         shown = set()
-        for _ in range(len(self._SUB) + 8):
+        for _ in range(len(self.SUB) + 8):
             card._marquee_step()
-            shown.add(card._sub.text())
+            shown.add(card.sub.text())
         self.assertTrue(any(not s.startswith("LW") for s in shown),
                         "no room for the bpm: the whole line walks")
 
@@ -183,8 +183,8 @@ class SubtitleMarqueeTest(unittest.TestCase):
         card = self._card(width=900)
         card.set_now("LW", "LW · T29 · 🥁 87 bpm")
         self.app.processEvents()
-        card._sub.resize(30, card._sub.height())
-        self.assertTrue(card._marquee.isActive())
+        card.sub.resize(30, card.sub.height())
+        self.assertTrue(card.marquee.isActive())
 
 
 if __name__ == "__main__":

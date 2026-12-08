@@ -28,16 +28,17 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 
-from dancesport_planner import MusicEntry, MusicLibrary
-from gui.window.main_decks import dance_counts_line
+from gui.window.main_deck_box import dance_counts_line
 from planner import i18n
+from planner.models import MusicEntry
+from planner.music.library import MusicLibrary
 from tests.qt_test_support import reap_widget, stub_window_startup
 
-_MUSIC = Path(tempfile.mkdtemp(prefix="dp_badgebar_music_"))
+MUSIC = Path(tempfile.mkdtemp(prefix="dp_badgebar_music_"))
 
 
 def _entry(name, dance=None, duration=180):
-    path = _MUSIC / f"{name}.mp3"
+    path = MUSIC / f"{name}.mp3"
     path.touch()
     return MusicEntry(path=path, title=name, dance=dance, duration=duration)
 
@@ -65,9 +66,9 @@ class _Desk(unittest.TestCase):
         i18n.set_active(language)
         i18n.install_text_hook()    # a no-op until a language is picked
         win = self.gui.MainWindow()
-        win._loading_dlg.accept()
+        win.loading_dlg.accept()
         self.addCleanup(reap_widget, win)
-        win._library.lib = MusicLibrary()
+        win.library.lib = MusicLibrary()
         table = win._deckset.tableB
         table.load_player_list(songs, "Party", play_cb=None)
         win._settings["totals_by_dance"] = False

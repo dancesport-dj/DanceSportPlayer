@@ -160,17 +160,17 @@ class MovedTest(unittest.TestCase):
 
     def test_an_untouched_session_moved_nothing(self):
         env = SessionEnv({"deck_a": _deck({0: A, 1: B})})
-        self.assertEqual(env.moved_from(env), [])
+        self.assertEqual(env._moved_from(env), [])
 
     def test_a_track_is_named_once_even_if_it_moved_in_two_ways(self):
         before = SessionEnv({"deck_a": _deck({0: A}), "wishlist": [B, A]})
         after = SessionEnv({"deck_a": _deck({1: A}), "wishlist": [A, B]})
-        self.assertEqual(after.moved_from(before).count(A), 1)
+        self.assertEqual(after._moved_from(before).count(A), 1)
 
     def test_a_day_deck_move_is_seen(self):
         before = SessionEnv({"day_e": _deck({0: A, 1: B})})
         after = SessionEnv({"day_e": _deck({0: B, 1: A})})
-        self.assertEqual(sorted(after.moved_from(before)), sorted([A, B]))
+        self.assertEqual(sorted(after._moved_from(before)), sorted([A, B]))
 
 
 class WordingTest(unittest.TestCase):

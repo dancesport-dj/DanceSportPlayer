@@ -21,7 +21,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QLabel, QPushButton, QTabWidget
 
 from gui.table.row_buttons import BUTTON_ROLE
-from shared.columns import _COL_PLAY
+from shared.columns import COL_PLAY
 
 # First: it points the app's state files at a temp folder before any app
 # module is imported.
@@ -39,7 +39,7 @@ class FixPathsClickTest(ClickThrough):
         self.generate(rounds="1")
         titles = self.titles()
         known = set(self.saved_files())
-        self.click(self.win._cfg.save_btn)
+        self.click(self.win.cfg.save_btn)
         [saved] = [p for p in self.saved_files() if p not in known]
         self.clear_all()
         music = self.settings["library_dir"]
@@ -58,7 +58,7 @@ class FixPathsClickTest(ClickThrough):
 
     def on_disk(self) -> list[bool]:
         return [Path(m.entry.path).is_file()
-                for m in self.win._deckset.table._row_meta if m and m.entry]
+                for m in self.win._deckset.table.row_meta if m and m.entry]
 
     def test_an_import_from_another_drive_finds_the_music_here(self):
         report = []
@@ -91,7 +91,7 @@ class FixPathsClickTest(ClickThrough):
             self.reference(self.settings["library_dir"])
             op.pick("🧭  Fix paths")
             op.answer(self.titled("🧭  Fix paths"), read_and_close)
-            self.click(self.win._check_btn)
+            self.click(self.win.check_btn)
             self.assertTrue(self.wait_until(lambda: not op.script), op.script)
             self.assertTrue(all(self.on_disk()), self.on_disk())
             self.assertEqual(sorted(self.titles()), sorted(titles))
@@ -100,13 +100,13 @@ class FixPathsClickTest(ClickThrough):
 
     def paths(self) -> list[str]:
         return [str(m.entry.path)
-                for m in self.win._deckset.table._row_meta if m and m.entry]
+                for m in self.win._deckset.table.row_meta if m and m.entry]
 
     def fix_window(self, op, act):
         """🧭 Fix paths, handled by `act(dlg)` while it is open."""
         op.pick("🧭  Fix paths")
         op.answer(self.titled("🧭  Fix paths"), act)
-        self.click(self.win._check_btn)
+        self.click(self.win.check_btn)
         self.assertTrue(self.wait_until(lambda: not op.script), op.script)
 
     @staticmethod
@@ -146,7 +146,7 @@ class FixPathsClickTest(ClickThrough):
             self.key(Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier)
             self.assertTrue(self.wait_until(lambda: not set(fixed) & set(self.paths())),
                             printable(self.paths()))
-            self.assertIn("Moved", repr(self.win._undo_timeline.current))
+            self.assertIn("Moved", repr(self.win.undo_timeline.current))
             self.key(Qt.Key.Key_Y, Qt.KeyboardModifier.ControlModifier)
             self.assertTrue(self.wait_until(lambda: self.paths() == fixed),
                             printable(self.paths()))
@@ -210,7 +210,7 @@ class FixPathsClickTest(ClickThrough):
             QTest.mouseClick(bar, Qt.MouseButton.LeftButton, pos=bar.tabRect(1).center())
             mime = QMimeData()
             mime.setUrls([QUrl.fromLocalFile(str(m3u))])
-            tabs.currentWidget()._zone.dropEvent(DropFrom(QPointF(20, 20), mime, None))
+            tabs.currentWidget().zone.dropEvent(DropFrom(QPointF(20, 20), mime, None))
             QTest.qWait(5)
             fix = self.fix_button(dlg)
             seen["before"] = (self.texts(dlg), fix.text(), fix.isEnabled())
@@ -245,32 +245,32 @@ class FixPathsClickTest(ClickThrough):
             table = self.win._deckset.table
             row = self.song_rows()[1]
             path = self.vanish(row)
-            cued = table._current_play_row      # the first title, cued by generate
-            self.click_cell(table, row, _COL_PLAY)
+            cued = table.current_play_row      # the first title, cued by generate
+            self.click_cell(table, row, COL_PLAY)
 
             def glyph():
-                return table.item(row, _COL_PLAY).data(BUTTON_ROLE)
+                return table.item(row, COL_PLAY).data(BUTTON_ROLE)
             self.assertTrue(self.wait_until(lambda: glyph() == "❗"),
                             f"the ▶ reads {printable(glyph())!r}")
             # Refused at the press (dc72a673): the player never gets the path.
             self.assertNotIn(str(path), self.win._playback.failed)
-            self.assertEqual(table._current_play_row, cued, "a dead title looks playing")
+            self.assertEqual(table.current_play_row, cued, "a dead title looks playing")
 
     def test_playing_mode_plays_on_past_a_click_on_a_title_gone_from_disk(self):
         with self.clicking():
             self.generate(rounds="1")
-            self.click(self.win._mode_play_btn)
+            self.click(self.win.mode_play_btn)
             table = self.win._deckset.table
             first, gone, *_ = self.song_rows()
             self.play_row(first)
             self.vanish(gone)
-            self.click_cell(table, gone, _COL_PLAY)
+            self.click_cell(table, gone, COL_PLAY)
 
             def glyph():
-                return table.item(gone, _COL_PLAY).data(BUTTON_ROLE)
+                return table.item(gone, COL_PLAY).data(BUTTON_ROLE)
             self.assertTrue(self.wait_until(lambda: glyph() == "❗"),
                             f"the ▶ reads {printable(glyph())!r}")
-            self.assertEqual(table._current_play_row, first,
+            self.assertEqual(table.current_play_row, first,
                              "the running title stopped for a file that is gone")
 
     def test_a_window_gone_mid_start_takes_its_watchdog_along(self):
@@ -279,10 +279,10 @@ class FixPathsClickTest(ClickThrough):
         # bumped it — must take it along, not raise on its dead player.
         with self.clicking():
             self.generate(rounds="1")
-            self.click(self.win._mode_play_btn)
+            self.click(self.win.mode_play_btn)
             self.play_row(self.song_rows()[0])
             self.assertTrue(self.wait_until(
-                lambda: self.win._player.playbackState().name == "PlayingState"))
+                lambda: self.win.player.playbackState().name == "PlayingState"))
         caught = []
         with mock.patch.object(sys, "excepthook", lambda *a: caught.append(a[1])):
             reap_widget(self.win)

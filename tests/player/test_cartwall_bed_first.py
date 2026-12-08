@@ -24,7 +24,7 @@ from tests.player.audio.test_pitch_gap import _entry
 from tests.player.test_cartwall_voices import _pad, _VoiceCase
 from tests.qt_test_support import reap_widget
 
-_STOPPED = QMediaPlayer.PlaybackState.StoppedState
+STOPPED = QMediaPlayer.PlaybackState.StoppedState
 
 
 class SettingTest(unittest.TestCase):
@@ -57,13 +57,13 @@ class DownInTest(_VoiceCase):
     def test_a_bed_halfway_down_takes_the_rest(self):
         self._bed()
         self.v.set_background_fade_out(1000)
-        self.v._bg = 0.5
+        self.v.bg = 0.5
         self.assertEqual(self.v.background_down_in_ms(), 500)
 
     def test_a_bed_already_down_is_no_wait(self):
         self._bed()
         self.v.set_music_playing(True)
-        while self.v._bg_ramp.isActive():
+        while self.v.bg_ramp.isActive():
             self.v._step_background()
         self.assertEqual(self.v.background_down_in_ms(), 0)
 
@@ -86,7 +86,7 @@ class _Voices:
     def background_down_in_ms(self):
         return self.ms
 
-    def set_music_playing(self, playing, paused=False):
+    def set_music_playing(self, playing, paused=False, reason=""):
         self.told.append(playing)
 
 
@@ -95,16 +95,16 @@ class FollowTest(unittest.TestCase):
     def test_the_wait_counts_as_music(self):
         """A stray Stopped while the bed dips must not bring it back up."""
         d: Any = CartwallMixin.__new__(CartwallMixin)
-        d._cart_voices = _Voices()
-        d._player = None
+        d.cart_voices = _Voices()
+        d.player = None
         d._settings = {}
-        d._pd_hold = None
+        d.pd_hold = None
         d._playback = PlaybackState(bed_wait=4)
-        d._cart_follow_deck(_STOPPED)
-        self.assertEqual(d._cart_voices.told, [True])
+        d._cart_follow_deck(STOPPED)
+        self.assertEqual(d.cart_voices.told, [True])
         d._playback.bed_wait = None
-        d._cart_follow_deck(_STOPPED)
-        self.assertEqual(d._cart_voices.told, [True, False])
+        d._cart_follow_deck(STOPPED)
+        self.assertEqual(d.cart_voices.told, [True, False])
 
 
 class _BedDesk(_LoadDesk):
@@ -113,7 +113,7 @@ class _BedDesk(_LoadDesk):
     def __init__(self, table, ms, settings=None):
         super().__init__(table, settings=settings)
         self.wall = _Voices(ms)
-        self._cart_voices = cast(Any, self.wall)
+        self.cart_voices = cast(Any, self.wall)
         self.followed = []
         self.called = []
 
@@ -143,15 +143,15 @@ class LoadWaitsForTheBedTest(unittest.TestCase):
         self.table.load_warmup(
             [_entry("QS", 1, 50), _entry("QS", 2, 52)],
             "🤸 Eintanzen", "both", "S", False, lambda *a: None, None)
-        self.rows = [r for r, m in enumerate(self.table._row_meta)
+        self.rows = [r for r, m in enumerate(self.table.row_meta)
                      if m and m.entry is not None]
         desk = _BedDesk(self.table, ms, settings)
         self.addCleanup(reap_widget, desk)
         return desk
 
     def _start(self, desk, i=0):
-        self.table._current_play_row = self.rows[i]
-        path = self.table._row_meta[self.rows[i]].entry.path
+        self.table.current_play_row = self.rows[i]
+        path = self.table.row_meta[self.rows[i]].entry.path
         desk._load_track(path)
         return path
 
@@ -226,8 +226,8 @@ class LoadWaitsForTheCallTest(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
 
     def _start(self, desk, i=0):
-        self.table._current_play_row = self.rows[i]
-        path = self.table._row_meta[self.rows[i]].entry.path
+        self.table.current_play_row = self.rows[i]
+        path = self.table.row_meta[self.rows[i]].entry.path
         desk._load_track(path)
         return path
 
@@ -237,7 +237,7 @@ class LoadWaitsForTheCallTest(unittest.TestCase):
         self.table.load_warmup(
             [_entry("QS", 1, 50), _entry("QS", 2, 52)],
             "🤸 Eintanzen", "both", "S", False, lambda *a: None, None)
-        self.rows = [r for r, m in enumerate(self.table._row_meta)
+        self.rows = [r for r, m in enumerate(self.table.row_meta)
                      if m and m.entry is not None]
         desk = _CallDesk(self.table, ms, settings)
         self.addCleanup(reap_widget, desk)

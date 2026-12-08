@@ -10,6 +10,7 @@ import math
 import random
 import secrets
 from collections import Counter, defaultdict
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -34,11 +35,8 @@ from planner.generate.scoring import (  # auto-resolved
     prefer_late_rounds,
     resolve_strategy,
 )
-from planner.generate.warmup import (  # auto-resolved
-    class_warmup_pool,
-    entry_in_style,
-    others_dance_of,
-)
+from planner.generate.training import class_warmup_pool
+from planner.generate.warmup import entry_in_style
 from planner.models import (  # auto-resolved
     ALLOW_REPEAT,
     BELOW_TEMPO_EXT,
@@ -52,23 +50,20 @@ from planner.models import (  # auto-resolved
     Strategy,
     is_non_turnier,
 )
+from planner.music.analysis import AudioFeatures
 from planner.music.chroma_twins import twin_paths
-from planner.music.db import (  # auto-resolved
-    AudioFeatures,
-)
 from planner.music.library import (  # auto-resolved
     ANCHOR_DEFAULT,
     MusicLibrary,
 )
-from planner.music.parsing import (  # auto-resolved
-    bpm_fit,
-    song_use_keys,
-)
+from planner.music.others_dance import others_dance_of
+from planner.music.parsing import bpm_fit
 from planner.music.similarity import (  # auto-resolved
     STRONG_TIMBRE,
     timbre_measured,
     timbre_similarity,
 )
+from planner.music.song_titles import song_use_keys
 from planner.terms import dance_name
 from planner.themes import (  # auto-resolved
     all_themes,
@@ -76,6 +71,31 @@ from planner.themes import (  # auto-resolved
 )
 
 log = logging.getLogger("dancesport.suggester")
+
+
+@dataclass(frozen=True)
+class PoolQuery:
+    """What one slot draws from: the dance in its class and round, the pool
+    strategy already resolved (`resolve_strategy`), the style folder, and the
+    round's history when 'past competitions' hands one in."""
+    dance: str
+    dance_class: str
+    tier: RoundTier | str
+    strategy: Strategy
+    style: str | None = None
+    candidates: list[MusicEntry] | None = None
+
+
+@dataclass(frozen=True)
+class PickScale:
+    """What scoring one pool song needs besides the song: the query, its tempo
+    window, the pool's top popularity (log scale) and the timbre similarities."""
+    query: PoolQuery
+    lo: int
+    hi: int
+    top_pop: float
+    sims: dict[str, float]
+    anchored: bool
 
 
 class _SoftUses(set):
@@ -90,7 +110,7 @@ class _SoftUses(set):
         self.order.append(path)
 
 
-_TITLE_MARK = "title:"
+TITLE_MARK = "title:"
 
 
 @functools.lru_cache(maxsize=1 << 16)
@@ -98,7 +118,7 @@ def _title_marks(name: str) -> tuple[str, ...]:
     """The no-repeat marks of a file name. A generation asks `is_used` for
     every candidate of every round, and the keys depend on the name alone,
     so each name is parsed once instead of on every ask."""
-    return tuple(_TITLE_MARK + k for k in song_use_keys(name))
+    return tuple(TITLE_MARK + k for k in song_use_keys(name))
 
 
 def mark_used(used: set, entry: MusicEntry, twins=None) -> None:
@@ -130,6 +150,48 @@ def _next_cycle(bpm_ok: list[MusicEntry], soft_used) -> list[MusicEntry]:
     return pool or [e for e in bpm_ok if str(e.path) != order[-1]] or bpm_ok
 
 
+def _timbre_shortlist(pool: list[MusicEntry], sims: dict[str, float]) -> list[MusicEntry]:
+    """The ↺ shortlist: the 10 closest tracks, but every track tied with the
+    10th's similarity is kept too (no arbitrary boundary cut when several sound
+    equally close), and any strong match (similarity ≥ 0.80) is included even if
+    it ranks below 10, so a deep pool of near-identical tracks isn't truncated
+    to 10. `sims` holds the measured songs only."""
+    def sim_of(e: MusicEntry) -> float:
+        return sims.get(str(e.path), float("-inf"))
+
+    by_timbre = sorted(pool, key=sim_of, reverse=True)
+    n = max(1, min(10, len(by_timbre)))
+    cutoff = sim_of(by_timbre[n - 1])              # similarity of the 10th
+    threshold = min(cutoff, STRONG_TIMBRE)        # ≥ top-10 floor, and ≥ 0.80
+    return [e for e in by_timbre
+            if str(e.path) in sims and sim_of(e) >= threshold] or by_timbre[:n]
+
+
+def _pop_weight(e: MusicEntry, query: PoolQuery) -> float:
+    """How strongly playlist-proven-ness tilts the ↺ pick, by strategy (timbre,
+    the sim² term, always stays the dominant factor — this only breaks ties
+    among similar-sounding matches):
+      all    → no bias at all (egalitarian; playlists ignored)
+      fresh  → strongly favour never-played tracks
+      mixed  → gentle proven lean (≤ 2.2×), so a fresh track keeps a real chance
+      proven / top_proven → favour your most-played tracks
+    Previously this was always (popularity+1), so 'all' wasn't neutral and 'mixed'
+    buried fresh tracks under heavily-played ones (a pop-6 track outweighed a fresh
+    one 6:1 even when both sounded equally close)."""
+    strat = query.strategy
+    # Proven-ness is CLASS-WEIGHTED (effective_popularity) so a ↺ in an
+    # S round leans on real S history; 'fresh' keeps the GLOBAL count
+    # (fresh = never played anywhere, regardless of class).
+    ep = effective_popularity(e, query.dance_class)
+    if strat == Strategy.ALL:
+        return 1.0
+    if strat in FRESH_STRATEGIES:
+        return 2.0 if matches_fresh(e, strat) else 0.4
+    if strat == Strategy.MIXED:
+        return 1.0 + min(ep, 3) * 0.4
+    return ep + 1.0
+
+
 class PlaylistSuggester:
     def __init__(self, library: MusicLibrary | None, seed: int | None = None):
         # None for a deck restored before the library scan is done, or loaded
@@ -140,16 +202,16 @@ class PlaylistSuggester:
         # exactly from its seed, and the interpreter's global `random` stays out.
         self.seed = secrets.randbits(32) if seed is None else seed
         self.rng = random.Random(self.seed)
-        self._anchors: dict[str, AudioFeatures | None] = {}
+        self.anchors: dict[str, AudioFeatures | None] = {}
         # Each pick's timbre similarity to its round's anchor, for display — kept
         # here per (round, path), not on the library entry every deck shares.
-        self._sims: dict[tuple[str | None, str], float | None] = {}
-        self._twin_map: dict[str, frozenset[str]] = {}
-        self._twins_at = -1
-        self._merged: dict[str, frozenset[str]] = {}
-        self._merged_from: tuple | None = None
+        self.sims: dict[tuple[str | None, str], float | None] = {}
+        self.twin_map: dict[str, frozenset[str]] = {}
+        self.twins_at = -1
+        self.merged: dict[str, frozenset[str]] = {}
+        self.merged_from: tuple | None = None
 
-    def twins(self) -> dict[str, frozenset[str]]:
+    def _twins(self) -> dict[str, frozenset[str]]:
         """{path: other paths that are the same song}: the files holding the same
         recording (stored Chromaprints) plus the files filed under another name for
         it (`title_twins`: "Title - Artist" against "NN - Title - DANCE"). The merge
@@ -162,13 +224,13 @@ class PlaylistSuggester:
             return chroma
         # The maps themselves, not ids: the library keeps its map for as long as it
         # is current, and a rebuilt one is another object.
-        if (self._merged_from is None or self._merged_from[0] is not titles
-                or self._merged_from[1] != self._twins_at):
+        if (self.merged_from is None or self.merged_from[0] is not titles
+                or self.merged_from[1] != self.twins_at):
             merged = dict(titles)
             for path, others in chroma.items():
                 merged[path] = merged.get(path, frozenset()) | others
-            self._merged, self._merged_from = merged, (titles, self._twins_at)
-        return self._merged
+            self.merged, self.merged_from = merged, (titles, self.twins_at)
+        return self.merged
 
     def _chroma_twins(self) -> dict[str, frozenset[str]]:
         """{path: other paths holding the same recording}, from the stored
@@ -180,23 +242,25 @@ class PlaylistSuggester:
         try:
             count = getattr(cache, "chroma_count", None)
             size = count() if count is not None else len(cache.chroma_keys())
-            if self._twins_at != size:
-                self._twin_map = twin_paths(cache, [e.path for e in self.lib.entries])
-                self._twins_at = size
+            if self.twins_at != size:
+                self.twin_map = twin_paths(cache, [e.path for e in self.lib.entries])
+                self.twins_at = size
         except Exception as exc:
             log.warning("🎼 Chroma twins unavailable: %s", exc)
             return {}
-        return self._twin_map
+        return self.twin_map
 
-    def expand_used(self, paths) -> set:
+    def _expand_used(self, paths, twins: dict[str, frozenset[str]] | None = None) -> set:
         """A no-repeat set from the paths already planned elsewhere: each path,
         its title and every file that is the same recording. A title mark in
-        `paths` (a re-roll passes the set it built) is kept as it is."""
+        `paths` (a re-roll passes the set it built) is kept as it is. `twins`:
+        the map a whole generation works with, else `_twins()` now."""
         used: set = set()
-        twins = self.twins()
+        if twins is None:
+            twins = self._twins()
         for p in paths or ():
             used.add(str(p))
-            if str(p).startswith(_TITLE_MARK):
+            if str(p).startswith(TITLE_MARK):
                 continue
             used.update(twins.get(str(p), ()))
             used.update(_title_marks(Path(str(p)).name))
@@ -224,7 +288,10 @@ class PlaylistSuggester:
         # `exclude` seeds the no-repeat set with paths already used elsewhere
         # (the day planner's cross-competition pool). ALLOW_REPEAT dances (PD)
         # are exempt automatically — their pools never consult `used`.
-        used: set = self.expand_used(exclude)   # strict no-repeat (non-ALLOW_REPEAT dances)
+        # One twin map for the whole generation: asking per pick counted the
+        # Chromaprints in the database each time.
+        twins = self._twins()
+        used: set = self._expand_used(exclude, twins)   # strict no-repeat (non-ALLOW_REPEAT dances)
         pd_used: set = _SoftUses()   # soft no-repeat for PD – prefer variety, allow reuse
         result: Playlist = {}
 
@@ -235,7 +302,7 @@ class PlaylistSuggester:
                           if round_pools and ri < len(round_pools) else None)
             result[rc.name] = self._suggest_round(
                 rc, dances, dance_class, used, pd_used,
-                use_timbre=use_timbre, style=style, candidates=candidates,
+                use_timbre=use_timbre, style=style, candidates=candidates, twins=twins,
             )
 
         return result
@@ -250,6 +317,8 @@ class PlaylistSuggester:
         use_timbre: bool = True,
         style: str | None = None,
         candidates: list[MusicEntry] | None = None,
+        *,
+        twins: dict[str, frozenset[str]],
     ) -> list[list[MusicEntry | None]]:
         """Build one round's heats, mutating `used`/`pd_used` so the rest of the
         playlist (or other untouched rounds, when re-rolling a single round) stays
@@ -260,14 +329,10 @@ class PlaylistSuggester:
             heat: list[MusicEntry | None] = []
             for dance in dances:
                 soft = pd_used if dance in ALLOW_REPEAT else None
-                entry, sim = self._pick(dance, dance_class,
-                                   rc.tier, used,
-                                   anchor if use_timbre else None,
-                                   soft,
-                                   prefer_fresh=rc.prefer_fresh,
-                                   strategy=rc.strategy,
-                                   style=style,
-                                   candidates=candidates)
+                query = PoolQuery(dance, dance_class, rc.tier,
+                                  resolve_strategy(rc.tier, rc.prefer_fresh, rc.strategy),
+                                  style, candidates)
+                entry, sim = self._pick(query, used, anchor if use_timbre else None, soft)
                 if entry:
                     self.set_similarity(entry, rc.name, sim)
                     if anchor is None and entry.features and use_timbre:
@@ -275,10 +340,10 @@ class PlaylistSuggester:
                     if dance in ALLOW_REPEAT:
                         pd_used.add(str(entry.path))
                     else:
-                        mark_used(used, entry, self.twins())
+                        mark_used(used, entry, twins)
                 heat.append(entry)
             heats_data.append(heat)
-        self._anchors[rc.name] = anchor
+        self.anchors[rc.name] = anchor
         return heats_data
 
     def regenerate_round(
@@ -300,30 +365,26 @@ class PlaylistSuggester:
         library inside `_get_pool`."""
         # The caller's set holds paths and titles; a cut copy or a title twin of
         # a song planned in another round is as planned as the song.
+        twins = self._twins()
         return self._suggest_round(
-            rc, dances, dance_class, used | self.expand_used(used),
+            rc, dances, dance_class, used | self._expand_used(used, twins),
             _SoftUses(pd_used or ()),
-            use_timbre=use_timbre, style=style, candidates=candidates,
+            use_timbre=use_timbre, style=style, candidates=candidates, twins=twins,
         )
 
-    def _get_pool(self, dance: str, dance_class: str,
-                  tier: RoundTier, used: set,
-                  soft_used: set | None = None,
-                  prefer_fresh: bool = False,
-                  strategy: Strategy | str | None = None,
-                  style: str | None = None,
-                  candidates: list[MusicEntry] | None = None) -> list[MusicEntry]:
-        """Return a candidate pool for this dance + tier, honouring `strategy`.
+    def _get_pool(self, query: PoolQuery, used: set,
+                  soft_used: set | None = None) -> list[MusicEntry]:
+        """Return a candidate pool for the query's dance + tier, honouring its strategy.
 
-        Strategy decides which songs the round may draw from (see STRATEGIES);
-        when not given it derives from the tier / legacy prefer_fresh flag via
-        `_resolve_strategy`. `style` (Standard/Latin/Others) restricts the pool
+        Strategy decides which songs the round may draw from (see STRATEGIES).
+        `style` (Standard/Latin/Others) restricts the pool
         to the matching library folder so cross-style folders never leak in.
         `candidates`, when given ('past competitions' per-round pool), replaces the
         whole-library base — falling back to the full library for a dance that the
         round's history never used, so the slot is not forced blank.
         """
-        strat = resolve_strategy(tier, prefer_fresh, strategy)
+        dance, dance_class, tier, strat = query.dance, query.dance_class, query.tier, query.strategy
+        style, candidates = query.style, query.candidates
         lo, hi = TEMPO_RANGES.get(dance, {}).get(dance_class, (20, 70))
 
         all_songs, bpm_ok = self._dance_songs(dance, style, candidates, lo, hi)
@@ -409,16 +470,18 @@ class PlaylistSuggester:
         """The dance's songs in the style (all_songs), and those in tempo (bpm_ok)."""
         if style == 'Others':
             # Social dances: classify by folder/name, no tournament-tempo filter.
+            # The cheap folder check first: it throws the Standard/Latin titles
+            # out before the name is classified.
             base = candidates if candidates is not None else self._library().entries
             all_songs = [e for e in base
                          if not e.is_xmas and not is_non_turnier(e)
-                         and others_dance_of(e) == dance
-                         and entry_in_style(e, 'Others')]
+                         and entry_in_style(e, 'Others')
+                         and others_dance_of(e) == dance]
             if not all_songs and candidates is not None:
                 all_songs = [e for e in self._library().entries
                              if not e.is_xmas and not is_non_turnier(e)
-                             and others_dance_of(e) == dance
-                             and entry_in_style(e, 'Others')]
+                             and entry_in_style(e, 'Others')
+                             and others_dance_of(e) == dance]
             bpm_ok = all_songs
         else:
             if candidates is not None:
@@ -436,26 +499,15 @@ class PlaylistSuggester:
 
     def _pick(
         self,
-        dance: str,
-        dance_class: str,
-        tier: RoundTier,
+        query: PoolQuery,
         used: set,
         anchor: AudioFeatures | None,
         soft_used: set | None = None,
-        prefer_fresh: bool = False,
-        strategy: Strategy | str | None = None,
-        style: str | None = None,
-        candidates: list[MusicEntry] | None = None,
-        timbre_first: bool = False,
     ) -> tuple[MusicEntry | None, float | None]:
-        """Pick one song, with its timbre similarity to `anchor` (None when
-        there is no anchor or the song has no audio features)."""
-        lo, hi = TEMPO_RANGES.get(dance, {}).get(dance_class, (20, 70))
-
-        strat = resolve_strategy(tier, prefer_fresh, strategy)
-        # Pass the RESOLVED strategy down so _get_pool doesn't re-derive it.
-        pool = self._get_pool(dance, dance_class, tier, used, soft_used,
-                              prefer_fresh, strat, style, candidates)
+        """Pick one song by its composite score (generation, whole round), with
+        its timbre similarity to `anchor` (None when there is no anchor or the
+        song has no audio features)."""
+        pool = self._get_pool(query, used, soft_used)
         if not pool:
             return None, None
 
@@ -466,107 +518,86 @@ class PlaylistSuggester:
         # Popularity on the pool's own 0..1 scale, logarithmic so the 20th play
         # adds less than the 2nd. A raw play count next to the 0..1 timbre and
         # tempo terms let one extra play outweigh the best possible sound match.
-        top_pop = math.log1p(max((effective_popularity(e, dance_class) for e in pool),
+        top_pop = math.log1p(max((effective_popularity(e, query.dance_class) for e in pool),
                                  default=0.0))
+        lo, hi = TEMPO_RANGES.get(query.dance, {}).get(query.dance_class, (20, 70))
+        scale = PickScale(query, lo, hi, top_pop, sims, anchored=bool(anchor))
 
-        def score(e: MusicEntry) -> float:
-            # 'all' = no proven/fresh preference → popularity must not bias the pick.
-            # Popularity is CLASS-WEIGHTED (see effective_popularity): plays in the
-            # selected start class count fully, other-class plays barely — so a
-            # D-class warhorse can't outrank the genuine S staples in an S round.
-            pop = (math.log1p(effective_popularity(e, dance_class)) / top_pop
-                   if top_pop else 0.0)
-            s = pop * (0 if strat == Strategy.ALL else W_POPULARITY)
-            s += bpm_fit(e.bpm, lo, hi) * W_BPM_FIT
-            if e.bpm is not None and e.bpm < lo:
-                s -= PENALTY_BELOW_TEMPO
-            if anchor and e.features:
-                s += sims.get(str(e.path), 0.5) * W_TIMBRE
-            if strat in FRESH_STRATEGIES and matches_fresh(e, strat):
-                s += BONUS_FRESH
-            if strat == Strategy.PROVEN and e.popularity >= PROVEN_MIN_POP:
-                s += BONUS_PROVEN
-            if e.classes_ok:
-                if dance_class in e.classes_ok:
-                    s += BONUS_CLASS_OK
-                    # A B/A/S event prefers the music tagged for that level over
-                    # the titles that also carry D and C — unless this one has
-                    # been played in this class before, which was a decision.
-                    if class_dilutes(e, dance_class):
-                        s -= PENALTY_CLASS_DILUTED
-                else:
-                    s -= PENALTY_CLASS_MISMATCH
-            s += self.rng.random() * RANDOM_TIEBREAK   # spread comes from weighting
-            return s
-
-        # ── Replace / ↺ mode: TIMBRE is the first criterion, popularity orders within ──
-        # The pool is already gated by strategy (e.g. proven-only) + BPM + class. Build a
-        # closest-sounding shortlist, then pick PROBABILISTICALLY among it so the better
-        # match comes up most of the time but a weaker one still surfaces now and then.
-        #
-        # Shortlist = the 10 closest tracks, but:
-        #   • every track tied with the 10th's similarity is kept too (no arbitrary
-        #     boundary cut when several sound equally close), and
-        #   • any strong match (similarity ≥ 0.80) is included even if it ranks below 10,
-        #     so a deep pool of near-identical tracks isn't truncated to 10.
-        # Weight = (popularity + 1) × similarity²: among equally-played tracks the closer
-        # match wins more often, yet a lower one keeps a real chance (not deterministic).
-        if timbre_first and anchor:
-            # A song without audio features has no similarity: it ranks below
-            # every measured one instead of passing for an average match. The
-            # metric gives it a neutral 0.5, so it leaves `sims` first.
-            sims = {str(e.path): sims[str(e.path)] for e in pool
-                    if timbre_measured(e)}
-
-            def sim_of(e: MusicEntry) -> float:
-                return sims.get(str(e.path), float("-inf"))
-
-            by_timbre = sorted(pool, key=sim_of, reverse=True)
-            n = max(1, min(10, len(by_timbre)))
-            cutoff = sim_of(by_timbre[n - 1])              # similarity of the 10th
-            threshold = min(cutoff, STRONG_TIMBRE)        # ≥ top-10 floor, and ≥ 0.80
-            shortlist = [e for e in by_timbre
-                         if str(e.path) in sims and sim_of(e) >= threshold] \
-                or by_timbre[:n]
-
-            # How strongly playlist-proven-ness tilts the ↺ pick depends on the strategy
-            # (timbre, the sim² term, always stays the dominant factor — this only breaks
-            # ties among similar-sounding matches):
-            #   all    → no bias at all (egalitarian; playlists ignored)
-            #   fresh  → strongly favour never-played tracks
-            #   mixed  → gentle proven lean (≤ 2.2×), so a fresh track keeps a real chance
-            #   proven / top_proven → favour your most-played tracks
-            # Previously this was always (popularity+1), so 'all' wasn't neutral and 'mixed'
-            # buried fresh tracks under heavily-played ones (a pop-6 track outweighed a fresh
-            # one 6:1 even when both sounded equally close).
-            def _pop_weight(e: MusicEntry) -> float:
-                # Proven-ness is CLASS-WEIGHTED (effective_popularity) so a ↺ in an
-                # S round leans on real S history; 'fresh' keeps the GLOBAL count
-                # (fresh = never played anywhere, regardless of class).
-                ep = effective_popularity(e, dance_class)
-                if strat == Strategy.ALL:
-                    return 1.0
-                if strat in FRESH_STRATEGIES:
-                    return 2.0 if matches_fresh(e, strat) else 0.4
-                if strat == Strategy.MIXED:
-                    return 1.0 + min(ep, 3) * 0.4
-                return ep + 1.0
-
-            # +0.01 floor so a near-zero similarity (cosine ≈ -1) still yields a positive
-            # weight — random.choices() raises if every weight sums to zero.
-            weights = [_pop_weight(e) * (sims.get(str(e.path), 0.0) ** 2 + 0.01)
-                       for e in shortlist]
-            chosen = self.rng.choices(shortlist, weights=weights, k=1)[0]
-            return chosen, sims.get(str(chosen.path))
-
-        # ── Generation / whole-round: composite score, weighted pick ──
         # Better score → higher chance, but not deterministic; weight = how far each
         # candidate sits above the weakest of the shortlist (+ a floor so it keeps a chance).
-        scored = sorted(((score(e), e) for e in pool), key=lambda x: x[0], reverse=True)
+        scored = sorted(((self._score(e, scale), e) for e in pool),
+                        key=lambda x: x[0], reverse=True)
         top = scored[:max(1, min(10, len(scored)))]
         base = top[-1][0]
         weights = [(s - base) + 0.1 for s, _ in top]
         chosen = self.rng.choices([e for _, e in top], weights=weights, k=1)[0]
+        return chosen, sims.get(str(chosen.path))
+
+    def _score(self, e: MusicEntry, scale: PickScale) -> float:
+        """The composite score of one pool song: popularity, tempo fit, sound,
+        the strategy's bonus and the class tag, plus a random tie-break."""
+        dance_class, strat = scale.query.dance_class, scale.query.strategy
+        # 'all' = no proven/fresh preference → popularity must not bias the pick.
+        # Popularity is CLASS-WEIGHTED (see effective_popularity): plays in the
+        # selected start class count fully, other-class plays barely — so a
+        # D-class warhorse can't outrank the genuine S staples in an S round.
+        pop = (math.log1p(effective_popularity(e, dance_class)) / scale.top_pop
+               if scale.top_pop else 0.0)
+        s = pop * (0 if strat == Strategy.ALL else W_POPULARITY)
+        s += bpm_fit(e.bpm, scale.lo, scale.hi) * W_BPM_FIT
+        if e.bpm is not None and e.bpm < scale.lo:
+            s -= PENALTY_BELOW_TEMPO
+        if scale.anchored and e.features:
+            s += scale.sims.get(str(e.path), 0.5) * W_TIMBRE
+        if strat in FRESH_STRATEGIES and matches_fresh(e, strat):
+            s += BONUS_FRESH
+        if strat == Strategy.PROVEN and e.popularity >= PROVEN_MIN_POP:
+            s += BONUS_PROVEN
+        if e.classes_ok:
+            if dance_class in e.classes_ok:
+                s += BONUS_CLASS_OK
+                # A B/A/S event prefers the music tagged for that level over
+                # the titles that also carry D and C — unless this one has
+                # been played in this class before, which was a decision.
+                if class_dilutes(e, dance_class):
+                    s -= PENALTY_CLASS_DILUTED
+            else:
+                s -= PENALTY_CLASS_MISMATCH
+        s += self.rng.random() * RANDOM_TIEBREAK   # spread comes from weighting
+        return s
+
+    def _pick_closest(
+        self,
+        query: PoolQuery,
+        used: set,
+        anchor: AudioFeatures | None,
+        soft_used: set | None = None,
+    ) -> tuple[MusicEntry | None, float | None]:
+        """↺ Replace: TIMBRE is the first criterion, popularity orders within.
+        Without an anchor there is no sound to match: the pick goes by score.
+
+        The pool is already gated by strategy (e.g. proven-only) + BPM + class.
+        Build a closest-sounding shortlist (`_timbre_shortlist`), then pick
+        PROBABILISTICALLY among it so the better match comes up most of the time
+        but a weaker one still surfaces now and then. Weight = popularity weight ×
+        similarity²: among equally-played tracks the closer match wins more often,
+        yet a lower one keeps a real chance (not deterministic)."""
+        if not anchor:
+            return self._pick(query, used, anchor, soft_used)
+        pool = self._get_pool(query, used, soft_used)
+        if not pool:
+            return None, None
+        # A song without audio features has no similarity: it ranks below
+        # every measured one instead of passing for an average match. The
+        # metric gives it a neutral 0.5, so it leaves `sims` first.
+        sims = timbre_similarity(anchor, pool)
+        sims = {str(e.path): sims[str(e.path)] for e in pool if timbre_measured(e)}
+        shortlist = _timbre_shortlist(pool, sims)
+        # +0.01 floor so a near-zero similarity (cosine ≈ -1) still yields a positive
+        # weight — random.choices() raises if every weight sums to zero.
+        weights = [_pop_weight(e, query) * (sims.get(str(e.path), 0.0) ** 2 + 0.01)
+                   for e in shortlist]
+        chosen = self.rng.choices(shortlist, weights=weights, k=1)[0]
         return chosen, sims.get(str(chosen.path))
 
     def regenerate(
@@ -575,6 +606,7 @@ class PlaylistSuggester:
         dance_class: str,
         tier: RoundTier,
         exclude: set,
+        *,
         prefer_fresh: bool = False,
         round_name: str | None = None,
         use_timbre: bool = True,
@@ -587,7 +619,7 @@ class PlaylistSuggester:
         # re-rolling the anchor song ITSELF, the GUI passes the next song's features so
         # the replacement matches the rest of the round instead of the song being removed.
         if anchor is ANCHOR_DEFAULT:
-            anchor = self._anchors.get(round_name) if round_name else None
+            anchor = self.anchors.get(round_name) if round_name else None
         if not use_timbre:
             anchor = None
         # PD's pool never consults `used`, only the soft set — so hand it the
@@ -595,11 +627,10 @@ class PlaylistSuggester:
         # and still repeats one when the library has no other.
         soft = exclude if dance in ALLOW_REPEAT else None
         # A cut or re-encoded copy of a planned song is as planned as the song.
-        exclude = exclude | self.expand_used(exclude)
-        chosen, sim = self._pick(dance, dance_class, tier, exclude, anchor=anchor,
-                                 soft_used=soft,
-                                 prefer_fresh=prefer_fresh, strategy=strategy,
-                                 style=style, candidates=candidates, timbre_first=True)
+        exclude = exclude | self._expand_used(exclude)
+        query = PoolQuery(dance, dance_class, tier,
+                          resolve_strategy(tier, prefer_fresh, strategy), style, candidates)
+        chosen, sim = self._pick_closest(query, exclude, anchor=anchor, soft_used=soft)
         if chosen is not None:
             self.set_similarity(chosen, round_name, sim)
         return chosen
@@ -607,12 +638,12 @@ class PlaylistSuggester:
     def similarity(self, entry: MusicEntry, round_name: str | None) -> float | None:
         """The timbre similarity shown for `entry` in `round_name` (≈ / hover-%),
         as last picked or placed there; None when nothing was measured."""
-        return self._sims.get((round_name, str(entry.path)))
+        return self.sims.get((round_name, str(entry.path)))
 
     def set_similarity(self, entry: MusicEntry, round_name: str | None,
                        score: float | None) -> None:
         """Record the similarity of a song picked or placed in `round_name`."""
-        self._sims[(round_name, str(entry.path))] = score
+        self.sims[(round_name, str(entry.path))] = score
 
     def anchor_similarity(self, entry: MusicEntry,
                           round_name: str | None,
@@ -625,7 +656,7 @@ class PlaylistSuggester:
         `regenerate` when the anchor song itself is the one being replaced). Returns
         None when there is no anchor or the track has no audio features."""
         if anchor is ANCHOR_DEFAULT:
-            anchor = self._anchors.get(round_name) if round_name else None
+            anchor = self.anchors.get(round_name) if round_name else None
         if anchor is None or entry.features is None:
             return None
         return timbre_similarity(anchor, [entry]).get(str(entry.path))
@@ -639,7 +670,7 @@ class PlaylistSuggester:
         `anchor_entry` (the track being replaced) with a popularity + jitter tie-break.
         `style` may be None / unknown (ETDS party) — then every style is tried."""
         dance_class = dance_class or "S"
-        exclude = set(exclude) | self.expand_used(exclude)
+        exclude = set(exclude) | self._expand_used(exclude)
         styles = [style] if style in ("Standard", "Latin", "Others") \
             else ["Standard", "Latin", "Others"]
         pool: list[MusicEntry] = []
@@ -726,43 +757,48 @@ def generate_hints(
     rounds: list[RoundConfig],
 ) -> list[str]:
     """Return human-readable warnings/tips about library coverage and a playlist."""
+    # Added, not the larger: the semi and the final draw from one pool that
+    # keeps no title twice (the shared `used` set).
+    final_need = sum(rc.heats for rc in rounds
+                     if rc.tier in (RoundTier.SEMI, RoundTier.FINAL))
     hints: list[str] = []
-
-    # Proven-pool depth vs what semi/final rounds demand
-    final_need = max((rc.heats for rc in rounds
-                      if rc.tier in (RoundTier.SEMI, RoundTier.FINAL)), default=0)
     for d in dances:
         songs = [e for e in lib.by_dance(d)
                  if not e.is_xmas and not is_non_turnier(e)]
-        proven = [e for e in songs if e.popularity > 0]
-        if d not in ALLOW_REPEAT and final_need and len(proven) < final_need:
-            hints.append(
-                i18n.t("⚠ %s: only %d proven song(s) — finals need %d; expect fresh fill-ins.")
-                % (dance_name(d, d), len(proven), final_need)
-            )
-        lo, hi = TEMPO_RANGES.get(d, {}).get(dance_class, (20, 70))
-        center = (lo + hi) / 2
-        if songs and not any(e.bpm is not None and abs(e.bpm - center) <= 0.5 for e in songs):
-            hints.append(
-                i18n.t("♪ %s: no track near the ideal %s bpm.")
-                % (dance_name(d, d), f"{center:.0f}")
-            )
+        hints += [_proven_hint(d, songs, final_need), _tempo_hint(d, songs, dance_class)]
+    hints.append(_freshness_hint(playlist))
+    return [h for h in hints if h]
 
-    # Freshness of the generated playlist
-    if playlist:
-        total = fresh = 0
-        for heats in playlist.values():
-            for heat in heats:
-                for e in heat:
-                    if e is not None:
-                        total += 1
-                        if e.popularity == 0:
-                            fresh += 1
-        if total:
-            hints.append(i18n.t("✦ %d/%d songs are fresh (%d%% new).")
-                         % (fresh, total, 100 * fresh // total))
 
-    return hints
+def _proven_hint(d: str, songs: list[MusicEntry], final_need: int) -> str:
+    """Proven-pool depth vs what the semi/final rounds demand, or ""."""
+    proven = [e for e in songs if e.popularity >= PROVEN_MIN_POP]
+    if d in ALLOW_REPEAT or not final_need or len(proven) >= final_need:
+        return ""
+    return (i18n.t("⚠ %s: only %d proven song(s) — finals need %d; expect fresh fill-ins.")
+            % (dance_name(d, d), len(proven), final_need))
+
+
+def _tempo_hint(d: str, songs: list[MusicEntry], dance_class: str) -> str:
+    """A warning when no track of the dance sits near its ideal tempo, or ""."""
+    lo, hi = TEMPO_RANGES.get(d, {}).get(dance_class, (20, 70))
+    center = (lo + hi) / 2
+    if not songs or any(e.bpm is not None and abs(e.bpm - center) <= 0.5 for e in songs):
+        return ""
+    return i18n.t("♪ %s: no track near the ideal %s bpm.") % (dance_name(d, d), f"{center:.0f}")
+
+
+def _freshness_hint(playlist: Playlist | None) -> str:
+    """How many of the generated playlist's songs are fresh, or ""."""
+    placed = [e for heats in (playlist or {}).values() for heat in heats
+              for e in heat if e is not None]
+    if not placed:
+        return ""
+    # Barely played, the line the pools draw; the "new title" age is left
+    # out, as the hint always counted by plays only.
+    fresh = sum(1 for e in placed if matches_fresh(e, Strategy.RARELY))
+    return (i18n.t("✦ %d/%d songs are fresh (%d%% new).")
+            % (fresh, len(placed), 100 * fresh // len(placed)))
 
 
 def source_gap_hint(playlist: Playlist | None, dances: list[str],

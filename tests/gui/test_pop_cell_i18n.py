@@ -30,7 +30,7 @@ from PySide6.QtWidgets import QApplication, QWidget
 
 from planner import i18n
 from planner.models import MusicEntry, RoundConfig
-from shared.columns import _COL_POP
+from shared.columns import COL_POP
 from tests.qt_test_support import reap_widget
 
 FRESH = MusicEntry(path=Path(r"C:\music\tanzcds\LW1.mp3"),
@@ -72,8 +72,8 @@ class DeckPopCellTest(_Pop):
                dances=["LW"], rounds=[RoundConfig(name="Vorrunde", heats=2,
                                                   tier="early")],
                dance_class="S", play_cb=lambda *a: None, suggester=None)
-        return [t.item(r, _COL_POP).text()
-                for r in sorted(t._row_meta.song_rows())]
+        return [t.item(r, COL_POP).text()
+                for r in sorted(t.row_meta.song_rows())]
 
     def test_english_is_unchanged(self):
         self.assertEqual(self.cells("en"), ["✦new", "★3"])
@@ -96,7 +96,7 @@ class SimilarDialogPopCellTest(_Pop):
                             title="source", dance="LW")   # never lists itself
         dlg = SimilarTracksDialog(source, [(0.9, FRESH), (0.8, PLAYED)])
         self.addCleanup(reap_widget, dlg)
-        table = dlg._table
+        table = dlg.table
         return [table.item(r, 6).text() for r in range(table.rowCount())]
 
     def test_english_is_unchanged(self):

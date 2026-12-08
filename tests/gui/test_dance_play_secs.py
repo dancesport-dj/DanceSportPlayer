@@ -74,19 +74,19 @@ class _WindowCase(unittest.TestCase):
 
     def setUp(self):
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()   # closeEvent blocks a plain close()
+        self.win.loading_dlg.accept()   # closeEvent blocks a plain close()
         self.addCleanup(reap_widget, self.win)
         self.win._settings[DANCE_SECS_KEY] = {"WW": 90}
-        self.panel = self.win._play_panel
+        self.panel = self.win.play_panel
         self.b = self.win._deckset.tableB
         self.win._on_table_focused(self.b)   # first use: the 🏆 set
 
     def play(self, table, dance):
         """A `dance` title of `table` is on the deck."""
         self.win._on_deck_play(table)
-        if not len(table._row_meta):
-            table._row_meta.append(Row(dance=dance))
-        table._current_play_row = 0
+        if not len(table.row_meta):
+            table.row_meta.append(Row(dance=dance))
+        table.current_play_row = 0
         self.win._playback.path = Path("C:/music/title.mp3")
         self.win._playback.dance = dance
         self.win._sync_dance_len()
@@ -105,7 +105,7 @@ class PlaybackTest(_WindowCase):
                          play_set_of(self.win._settings, "tournament")["secs"])
 
     def test_a_list_nudged_off_the_set_has_one_length_for_all(self):
-        self.win._list_vals(self.b)["secs"] = 115
+        self.win._list_vals(self.b).set("secs", 115)
         self.play(self.b, "WW")
         self.assertEqual(self.win._play_limit_secs(), 115)
 
@@ -120,8 +120,8 @@ class PlaybackTest(_WindowCase):
         self.assertEqual(self.panel.len_lbl.text(), "1:30")
 
     def test_the_short_track_flag_measures_against_the_dance(self):
-        self.assertEqual(self.b._short_secs_cb("WW"), 90)
-        self.assertEqual(self.b._short_secs_cb("LW"), 105)
+        self.assertEqual(self.b.short_secs_cb("WW"), 90)
+        self.assertEqual(self.b.short_secs_cb("LW"), 105)
 
 
 class PartyListTest(_WindowCase):
@@ -147,7 +147,7 @@ class PartyListTest(_WindowCase):
 
     def test_the_sets_length_on_the_party_list_is_one_length_for_every_dance(self):
         tournament_secs = play_set_of(self.win._settings, "tournament")["secs"]
-        self.win._list_vals(self.party)["secs"] = tournament_secs
+        self.win._list_vals(self.party).set("secs", tournament_secs)
         self.play(self.party, "WW")
         self.assertEqual(self.win._play_limit_secs(), tournament_secs)
 
@@ -180,8 +180,8 @@ class PanelTest(_WindowCase):
 
     def test_the_row_picked_in_the_list_decides_before_anything_plays(self):
         self.b.setRowCount(2)
-        self.b._row_meta.append(Row(dance="LW"))
-        self.b._row_meta.append(Row(dance="WW"))
+        self.b.row_meta.append(Row(dance="LW"))
+        self.b.row_meta.append(Row(dance="WW"))
         self.b.setCurrentCell(1, 0)
         self.assertEqual(self.panel.len_lbl.text(), "1:30")
         self.b.setCurrentCell(0, 0)
@@ -201,7 +201,7 @@ class PanelTest(_WindowCase):
         """#92: a typed 5 s went UP to 15 s on "shorter"; a typed 149 s became
         164 s on "longer" instead of reaching full."""
         panel = self.panel
-        panel._dance_len = None
+        panel.dance_len = None
         for start, direction, want in ((5, -1, 5), (10, -1, 5), (15, -1, 5),
                                        (20, -1, 5), (149, +1, 0), (150, +1, 0),
                                        (135, +1, 150)):
@@ -224,14 +224,14 @@ class PanelTest(_WindowCase):
     def test_a_typed_length_lands_on_the_dance(self):
         self.play(self.b, "WW")
         self.panel._on_len_typed()
-        self.panel._len_edit.setText("1:35")
+        self.panel.len_edit.setText("1:35")
         self.panel._commit_len_typed()
         self.assertEqual(self.win._settings[DANCE_SECS_KEY]["WW"], 95)
         self.assertEqual(self.panel.len_lbl.text(), "1:35")
         self.assertEqual(self.win._play_limit_secs(), 95)
 
     def test_off_the_set_the_panel_edits_the_lists_length_again(self):
-        self.win._list_vals(self.b)["secs"] = 115
+        self.win._list_vals(self.b).set("secs", 115)
         self.win._on_table_focused(self.win._deckset.tableA)
         self.win._on_table_focused(self.b)
         self.play(self.b, "WW")
@@ -239,6 +239,233 @@ class PanelTest(_WindowCase):
         self.panel._step_len(+1)
         self.assertEqual(self.win._settings[DANCE_SECS_KEY]["WW"], 90)
         self.assertEqual(self.win._list_vals(self.b)["secs"], 130)
+
+
+class OtherListTest(_WindowCase):
+    """Marcel: the panel on a list that is not playing shows that list's
+    picked row, and says in orange that it is not what plays now."""
+
+    def pick(self, table, *dances):
+        """`table` holds rows of `dances`, and the panel is on it."""
+        table.setRowCount(len(dances))
+        for dance in dances:
+            table.row_meta.append(Row(dance=dance))
+        self.win._on_table_focused(table)
+
+    # ===== Acceptance criteria =====
+    def test_the_picked_row_of_another_list_decides_while_one_plays(self):
+        self.play(self.b, "LW")
+        a = self.win._deckset.tableA
+        self.pick(a, "LW", "WW")
+        a.setCurrentCell(1, 0)
+        self.assertEqual(self.panel.len_lbl.text(), "1:30")
+        a.setCurrentCell(0, 0)
+        self.assertEqual(self.panel.len_lbl.text(), "1:45")
+
+    def test_another_list_while_one_plays_says_so_in_orange(self):
+        self.play(self.b, "WW")
+        self.pick(self.win._deckset.tableA, "LW")
+        self.assertFalse(self.panel.not_playing_lbl.isHidden())
+        self.assertIn("#b8860b", self.panel.not_playing_lbl.styleSheet())
+
+    def test_the_wishlist_while_a_list_plays_says_so_too(self):
+        self.play(self.b, "WW")
+        self.pick(self.win._deckset.wishlist, "LW")
+        self.assertFalse(self.panel.not_playing_lbl.isHidden())
+
+    def test_the_note_has_its_two_lines_the_moment_it_shows(self):
+        """Marcel 2026-12-06: "when i switch it takes the ui a moment before
+        the text is displays correctly in 2 lines with button below". A
+        word-wrapped label is laid out at one line first and grows a layout
+        pass later; a reserved height then padded a wide panel and crowded a
+        narrow one ("title overlay or has too much padding"). The note breaks
+        its own line, so its first size is its real one, at any width."""
+        self.play(self.b, "WW")
+        self.pick(self.win._deckset.tableA, "LW")
+        label = self.panel.not_playing_lbl
+        self.assertFalse(label.wordWrap())
+        self.assertEqual(label.text().count("\n"), 1)
+        self.assertEqual(label.minimumHeight(), 0)
+        self.assertGreaterEqual(label.sizeHint().height(),
+                                2 * label.fontMetrics().height())
+
+    def test_the_note_clears_the_digits_on_the_click_itself(self):
+        """Marcel 2026-12-07, a screenshot after clicking another list: the
+        note's second line under "1:32", with "Cha-Cha — its own length"
+        below. The panel only grew at the scroll area's next layout round, so
+        the first frame squeezed the note to one line."""
+        self.win.resize(1400, 900)
+        self.win.play_scroll.setFixedWidth(300)
+        self.win.show()
+        self.win.mode_play_btn.click()
+        self.app.processEvents()
+        self.play(self.b, "LW")
+        self.app.processEvents()
+        a = self.win._deckset.tableA
+        self.pick(a, "WW")
+        a.setCurrentCell(0, 0)   # no event round after the click
+        note, digits = self.panel.not_playing_lbl, self.panel.len_lbl
+        self.assertFalse(self.panel.len_dance_lbl.isHidden())
+        self.assertGreaterEqual(note.height(), note.sizeHint().height())
+        note_bottom = note.mapTo(self.panel, note.rect().bottomLeft()).y()
+        self.assertLess(note_bottom, digits.mapTo(self.panel, digits.rect().topLeft()).y())
+
+    def test_the_note_stays_clear_when_both_dances_have_their_own_length(self):
+        """Marcel 2026-12-07, after the fix above: "i still get on playlis2
+        the problem" — on Cha-Cha, not on Langsamer Walzer. Both have their
+        own length in his set: the dance line came back with the click on the
+        row, and the boxes above it kept the height from before, for good."""
+        self.win._settings[DANCE_SECS_KEY] = {"LW": 90, "CC": 92}
+        self.win.resize(1400, 900)
+        self.win.play_scroll.setFixedWidth(260)
+        self.win.show()
+        self.win.mode_play_btn.click()
+        self.app.processEvents()
+        self.play(self.b, "LW")
+        self.app.processEvents()
+        a = self.win._deckset.tableA
+        self.pick(a, "CC")
+        a.setCurrentCell(0, 0)
+        self.assert_the_note_clears_the_digits()   # on the click itself
+        for _ in range(3):
+            self.app.processEvents()
+        self.assert_the_note_clears_the_digits()   # and for good
+
+    def test_the_note_gets_its_room_after_the_playing_lists_own_dance_line(self):
+        """Marcel 2026-12-07, a third screenshot: still under the digits on
+        list 2, after list 1 — playing, with its own dance line — had been
+        on the panel. The panel's first layout items were never deleted, so
+        the length box's item in the body kept that height for good."""
+        self.win._settings[DANCE_SECS_KEY] = {"LW": 90, "CC": 92}
+        self.win.resize(1400, 900)
+        self.win.play_scroll.setFixedWidth(400)
+        self.win.show()
+        self.win.mode_play_btn.click()
+        self.app.processEvents()
+        a = self.win._deckset.tableA
+        self.pick(a, "LW")
+        a.setCurrentCell(0, 0)
+        self.play(a, "LW")   # the panel on the list playing: digits + dance line
+        for _ in range(5):
+            self.app.processEvents()
+        self.pick(self.b, "CC")
+        self.b.setCurrentCell(0, 0)
+        for _ in range(5):
+            self.app.processEvents()
+        self.assert_the_note_clears_the_digits()
+        self.assertGreaterEqual(self.panel.len_lbl.height(), self.panel.len_minus.height())
+
+    def assert_the_note_clears_the_digits(self):
+        note, digits = self.panel.not_playing_lbl, self.panel.len_lbl
+        self.assertGreaterEqual(note.height(), note.sizeHint().height())
+        note_bottom = note.mapTo(self.panel, note.rect().bottomLeft()).y()
+        self.assertLess(note_bottom, digits.mapTo(self.panel, digits.rect().topLeft()).y())
+
+    # ===== Core behavior =====
+    def test_back_on_the_list_playing_the_note_goes(self):
+        self.play(self.b, "WW")
+        self.pick(self.win._deckset.tableA, "LW")
+        self.win._on_table_focused(self.b)
+        self.assertTrue(self.panel.not_playing_lbl.isHidden())
+
+    def test_when_the_music_stops_the_note_goes(self):
+        self.play(self.b, "WW")
+        self.pick(self.win._deckset.tableA, "LW")
+        self.b.current_play_row = -1
+        self.win._playback.path = None
+        self.win._sync_dance_len()
+        self.assertTrue(self.panel.not_playing_lbl.isHidden())
+
+    def test_with_nothing_playing_there_is_no_note(self):
+        self.pick(self.win._deckset.tableA, "LW")
+        self.assertTrue(self.panel.not_playing_lbl.isHidden())
+
+    def test_a_library_audition_is_no_list_playing(self):
+        # A pre-listen from the library loads a file with no ▶ row anywhere.
+        self.pick(self.win._deckset.tableA, "LW")
+        self.win._playback.path = Path("C:/music/title.mp3")
+        self.win._sync_dance_len()
+        self.assertTrue(self.panel.not_playing_lbl.isHidden())
+
+
+class OtherTitleTest(_WindowCase):
+    """Marcel 2026-12-07: "if i am in a tournament playlist and it is playing
+    f.e. a chacha and i select a rumba i would also like to see the settings
+    applied for this rumba with a hint that currently another title is
+    playing". Elsewhere a list's settings are the same for all its titles."""
+
+    def setUp(self):
+        super().setUp()
+        self.win._settings[DANCE_SECS_KEY] = {"CC": 92, "RB": 97}
+        self.b.setRowCount(2)
+        self.b.row_meta.append(Row(dance="CC"))
+        self.b.row_meta.append(Row(dance="RB"))
+        self.play(self.b, "CC")   # row 0 plays
+        self.b.setCurrentCell(0, 0)
+
+    def note(self) -> str:
+        label = self.panel.not_playing_lbl
+        return "" if label.isHidden() else label.text().replace("\n", " ")
+
+    # ===== Acceptance criteria =====
+    def test_a_rumba_picked_while_the_cha_cha_plays_shows_the_rumbas_length(self):
+        self.b.setCurrentCell(1, 0)
+        self.assertEqual(self.panel.len_lbl.text(), "1:37")
+        self.assertIn(dance_name("RB", "RB"), self.panel.len_dance_lbl.text())
+
+    def test_it_says_that_another_title_is_playing(self):
+        self.b.setCurrentCell(1, 0)
+        self.assertEqual(self.note(),
+                         "These settings are for the picked title, not the one playing now")
+
+    # ===== Core behavior =====
+    def test_on_the_title_playing_it_shows_that_ones_and_no_note(self):
+        self.b.setCurrentCell(1, 0)
+        self.b.setCurrentCell(0, 0)
+        self.assertEqual(self.panel.len_lbl.text(), "1:32")
+        self.assertEqual(self.note(), "")
+
+    def test_plus_moves_the_picked_dances_time(self):
+        self.b.setCurrentCell(1, 0)
+        self.panel._step_len(+1)
+        self.assertEqual(self.win._settings[DANCE_SECS_KEY]["RB"], 97 + 15)
+        self.assertEqual(self.win._settings[DANCE_SECS_KEY]["CC"], 92)
+        self.assertEqual(self.win._play_limit_secs(), 92, "the Cha-Cha keeps its cut")
+
+    def test_another_cha_cha_picked_has_the_same_settings_and_no_note(self):
+        """Marcel 2026-12-07: "it also comes for same dance genre, but if we
+        select a chacha it has same setting for all titles in this playlist"."""
+        self.b.setRowCount(3)
+        self.b.row_meta.append(Row(dance="CC"))
+        self.b.setCurrentCell(2, 0)
+        self.assertEqual(self.panel.len_lbl.text(), "1:32")
+        self.assertEqual(self.note(), "")
+
+    def test_a_list_off_the_set_keeps_the_title_playing_on_the_panel(self):
+        """Off the 🏆 set every title of a list has the same settings."""
+        self.win._list_vals(self.b).set("secs", 120)
+        self.b.setCurrentCell(1, 0)
+        self.assertEqual(self.note(), "")
+
+
+class WishlistPauseNoteTest(_WindowCase):
+    """⭐ A wishlist never gets the 🎶 pause music (`_wishlist_on_air`); the
+    grey line under the pause says so while the panel shows one."""
+
+    # ===== Acceptance criteria =====
+    def test_a_focused_wishlist_says_its_pause_plays_no_music(self):
+        """Marcel 2026-12-07: "if we have focus on a whishlist and pause is
+        on than the grey text for the pause music is wrong. for whishlists
+        it is deactivated so it should say so"."""
+        self.win._on_table_focused(self.win._deckset.wishlist)
+        self.assertIn("wishlist", self.panel.pause_hint_lbl.text())
+
+    # ===== Core behavior =====
+    def test_back_on_a_playlist_the_queue_line_returns(self):
+        self.win._on_table_focused(self.win._deckset.wishlist)
+        self.win._on_table_focused(self.b)
+        self.assertIn("▶", self.panel.pause_hint_lbl.text())
+        self.assertNotIn("wishlist", self.panel.pause_hint_lbl.text())
 
 
 class SettingsGridTest(unittest.TestCase):
@@ -255,7 +482,7 @@ class SettingsGridTest(unittest.TestCase):
         return dlg
 
     def combo(self, dlg, dance):
-        return dlg._dance_len_combos[dance][0]
+        return dlg.dance_len_combos[dance][0]
 
     def test_untouched_the_shipped_lengths_are_written(self):
         self.assertEqual(self.dialog({}).values()[DANCE_SECS_KEY],
@@ -304,7 +531,7 @@ class PasoDobleLengthTest(unittest.TestCase):
     combo = SettingsGridTest.combo
 
     def pd(self, dlg):
-        return dlg._set_widgets["tournament"]["pd"]
+        return dlg.set_widgets["tournament"]["pd"]
 
     def test_full_or_one_of_two_highlights(self):
         """Marcel: "full, after highlight 1 and 2, 3 = full"."""
@@ -336,9 +563,10 @@ class PasoDobleLengthTest(unittest.TestCase):
         self.assertEqual(dlg.values()["tournament_set"]["pd_stop"], False)
 
     def test_it_opens_on_the_sets_highlight_stop(self):
-        self.assertEqual(self.combo(self.dialog({}), "PD").currentIndex(), 0)
-        dlg = self.dialog({"tournament_set": {"pd_stop": True, "pd_n": 2}})
-        self.assertEqual(self.combo(dlg, "PD").currentIndex(), 2)
+        # A fresh install stops after the 2nd, like a stored stop does.
+        self.assertEqual(self.combo(self.dialog({}), "PD").currentIndex(), 2)
+        dlg = self.dialog({"tournament_set": {"pd_stop": False, "pd_n": 2}})
+        self.assertEqual(self.combo(dlg, "PD").currentIndex(), 0)
 
     def test_it_follows_the_checkbox_and_the_number(self):
         dlg = self.dialog({})
@@ -354,7 +582,7 @@ class PasoDobleLengthTest(unittest.TestCase):
         self.combo(dlg, "PD").setCurrentIndex(2)
         party = dlg.values()["party_set"]
         self.assertEqual((party["pd_stop"], party["pd_n"]), (True, 2))
-        dlg._set_widgets["party"]["pd"][0].setChecked(False)
+        dlg.set_widgets["party"]["pd"][0].setChecked(False)
         self.assertEqual(self.combo(dlg, "PD").currentIndex(), 2)
 
     def test_its_text_is_translated(self):

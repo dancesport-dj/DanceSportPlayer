@@ -15,6 +15,12 @@ shared/, which holds what both sides use and imports neither. An import under
 `if TYPE_CHECKING:` never runs, so it does not count; that is how player still
 names PlaylistTable in its annotations. planner/ is the no-Qt core and imports
 none of the three.
+
+No-Qt means at import time: importing any planner module loads no PySide6.
+planner/i18n imports Qt inside the functions that only run under a
+QApplication, and those stay allowed. Nothing shipped imports the launcher,
+the command-line launcher dancesport_planner.py,
+tools/ or tests/: the dependencies point inwards, never back out to them.
 """
 
 import ast
@@ -56,6 +62,40 @@ def importsOf(path: Path, roots: tuple[str, ...]) -> list[str]:
     return found
 
 
+def moduleLevelImportsOf(path: Path, roots: tuple[str, ...]) -> list[str]:
+    """Like `importsOf`, but only the imports that run when the module is
+    imported: those inside a function body wait until it is called."""
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    skip = typeCheckingOnly(tree)
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+            for stmt in ast.iter_child_nodes(node):
+                skip.update(id(n) for n in ast.walk(stmt))
+    found = []
+    for node in ast.walk(tree):
+        if id(node) in skip:
+            continue
+        if isinstance(node, ast.Import):
+            names = [a.name for a in node.names]
+        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            names = [node.module]
+        else:
+            continue
+        found += [f"{n} (line {node.lineno})" for n in names if n.split(".")[0] in roots]
+    return found
+
+
+SHIPPED = ("gui", "player", "planner", "shared", "speech")
+SHIPPED_ROOT_FILES = ("dancesport_gui.py", "dancesport_planner.py")
+
+
+def shippedFiles() -> list[Path]:
+    files = [REPO / name for name in SHIPPED_ROOT_FILES]
+    for pkg in SHIPPED:
+        files += sorted((REPO / pkg).rglob("*.py"))
+    return files
+
+
 def violations(pkg: str, roots: tuple[str, ...]) -> dict[str, list[str]]:
     out = {}
     for f in sorted((REPO / pkg).rglob("*.py")):
@@ -79,6 +119,22 @@ class LayeringTest(unittest.TestCase):
     def test_planner_imports_no_widget_package(self):
         self.assertEqual(violations("planner", ("gui", "player", "shared")), {})
 
+    def test_planner_loads_no_qt_at_import_time(self):
+        found = {}
+        for f in sorted((REPO / "planner").rglob("*.py")):
+            hits = moduleLevelImportsOf(f, ("PySide6", "shiboken6"))
+            if hits:
+                found[str(f.relative_to(REPO))] = hits
+        self.assertEqual(found, {})
+
+    def test_nothing_shipped_imports_the_launcher_the_facade_tools_or_tests(self):
+        found = {}
+        for f in shippedFiles():
+            hits = importsOf(f, ("tools", "tests", "dancesport_gui", "dancesport_planner"))
+            if hits:
+                found[str(f.relative_to(REPO))] = hits
+        self.assertEqual(found, {})
+
 
 class ImportsOfTest(unittest.TestCase):
 
@@ -98,6 +154,21 @@ def f():
 """, encoding="utf-8")
             self.assertEqual(importsOf(f, ("gui",)),
                              ["gui.common (line 8)", "gui.dialogs (line 10)"])
+
+    def test_an_import_inside_a_function_does_not_run_at_import_time(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "m.py"
+            f.write_text("""import PySide6.QtCore
+class C:
+    from PySide6 import QtGui
+    def m(self):
+        from PySide6 import QtWidgets
+def f():
+    import PySide6
+g = lambda: __import__("PySide6")
+""", encoding="utf-8")
+            self.assertEqual(moduleLevelImportsOf(f, ("PySide6",)),
+                             ["PySide6.QtCore (line 1)", "PySide6 (line 3)"])
 
 
 if __name__ == "__main__":

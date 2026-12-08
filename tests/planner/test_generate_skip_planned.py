@@ -34,22 +34,22 @@ class _Win:
     """The MainWindow reduced to what `_skip_planned` reads."""
 
     def __init__(self, skip, planned_elsewhere=(), planned_here=()):
-        self._cfg = SimpleNamespace(skip_planned=lambda: skip)
-        self._library = SimpleNamespace(cache=None)
+        self.cfg = SimpleNamespace(skip_planned=lambda: skip)
+        self.library = SimpleNamespace(cache=None)
         self._target = self._table(planned_here)
         self._deckset = SimpleNamespace(table=self._target)
-        self._other = self._table(planned_elsewhere)
+        self.other = self._table(planned_elsewhere)
 
     @staticmethod
     def _table(entries):
         meta = SimpleNamespace(entries=lambda: list(entries))
-        return SimpleNamespace(_row_meta=meta)
+        return SimpleNamespace(row_meta=meta)
 
-    def _planned_source_tables(self):
-        return [self._target, self._other]
+    def planned_source_tables(self):
+        return [self._target, self.other]
 
     _skip_planned = gen.GenerateMixin._skip_planned
-    _deck_dedup_index = DuplicateCheckMixin._deck_dedup_index
+    deck_dedup_index = DuplicateCheckMixin.deck_dedup_index
 
 
 def _lib(*names):

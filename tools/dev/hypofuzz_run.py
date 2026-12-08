@@ -28,6 +28,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from tools.dev.process_tree import SIGTERM, kill_tree
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -62,10 +64,7 @@ def fuzz_env(temp: str) -> dict[str, str]:
 
 def stop(proc: subprocess.Popen) -> None:
     """The fuzzer and every worker it started."""
-    if sys.platform == "win32":
-        subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
-    else:
-        os.killpg(proc.pid, 15)
+    kill_tree(proc, SIGTERM)
     proc.wait()
 
 

@@ -44,8 +44,9 @@ class PlanTest(unittest.TestCase):
         self.assertIsNotNone(cs.plan([("gui/decks/deck.py", cs.BIG_LINES - 1)])[0])
 
     def test_shared_plumbing_runs_everything(self):
+        # conftest.py: the root one sets up every test (review 12-07 F17).
         for path in ("tests/qt_test_support.py", "requirements.txt", "requirements-full.txt",
-                     "pyproject.toml", ".githooks/pre-commit"):
+                     "pyproject.toml", ".githooks/pre-commit", "conftest.py"):
             with self.subTest(path=path):
                 self.assertIsNone(cs.plan([(path, 1)])[0])
 

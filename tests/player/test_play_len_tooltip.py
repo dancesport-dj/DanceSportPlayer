@@ -59,7 +59,7 @@ class PlayLengthTooltipTest(unittest.TestCase):
         self.assert_normal_tips()
 
     def test_the_strip_explains_at_tooltip_size(self):
-        self.panel._wide = True
+        self.panel.wide = True
         self.panel._apply_skin()
         self.assert_normal_tips()
 

@@ -11,6 +11,7 @@ The settings and the rule live here, without players or widgets, so the
 ⚙ Settings dialog and the player read one set of defaults.
 """
 from planner.playing.play_sets import round_kind
+from planner.settings_defaults import setting
 
 CELEBRATE_MODES = ("off", "last", "all")
 CELEBRATE_PCT = 50   # 🥇 how loud it comes back, % of the music's level
@@ -24,7 +25,7 @@ CELEBRATE_MAX_SECS = 10.0
 
 def celebrate_mode(settings: dict) -> str:
     """🥇 "off", "last" (the final's last dance) or "all" (its every dance)."""
-    mode = settings.get("celebrate_mode", "off")
+    mode = setting(settings, "celebrate_mode")
     return mode if mode in CELEBRATE_MODES else "off"
 
 

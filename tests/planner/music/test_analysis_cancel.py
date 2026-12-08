@@ -12,9 +12,9 @@ import numpy as np
 from planner.models import MusicEntry
 from planner.music import analysis
 from planner.music.analysis import AnalysisCancelled, analyze_file
-from planner.music.db import AudioCache
+from planner.music.audio_cache import AudioCache
 
-_AUDIO = (np.ones(11025 * 5, dtype=np.float32), 11025)
+AUDIO = (np.ones(11025 * 5, dtype=np.float32), 11025)
 
 
 def _run(cancel_after: int | None):
@@ -30,7 +30,7 @@ def _run(cancel_after: int | None):
     stages = {n: mock.MagicMock(return_value=np.ones((20, 9), dtype=np.float32))
               for n in names}
     onset = mock.MagicMock(return_value=np.ones(9, dtype=np.float32))
-    with mock.patch.object(analysis, "load_audio", return_value=_AUDIO), \
+    with mock.patch.object(analysis, "load_audio", return_value=AUDIO), \
             mock.patch.object(analysis.librosa, "get_duration", return_value=5.0), \
             mock.patch.object(analysis.librosa.feature, "mfcc", stages["mfcc"]), \
             mock.patch.object(analysis.librosa.feature, "delta", stages["delta"]), \
@@ -111,6 +111,18 @@ class LoopTest(unittest.TestCase):
         self.assertEqual(sorted(cache.store), ["a.mp3"])
         self.assertGreaterEqual(cache.saved, 1)
         self.assertIsNone(entries[1].features)
+
+    def test_the_check_before_the_first_title_is_reported(self):
+        """Marcel 2026-12-06: the build-all librosa step said nothing while
+        it looked up which of the titles were still to analyse."""
+        entries = [MusicEntry(path=Path(f"X:/t{i:03d}.mp3"), title="t", dance="LW")
+                   for i in range(120)]
+        cache, events = _Cache(), []
+        cache.analyze_entries(
+            entries, scan_cb=lambda done, of: events.append((done, of)),
+            progress_cb=lambda done, *rest: events.append(("title", done)))
+        self.assertEqual(events[:4], [(0, 120), (50, 120), (100, 120), (120, 120)])
+        self.assertEqual(events[4], ("title", 1))
 
 
 if __name__ == "__main__":

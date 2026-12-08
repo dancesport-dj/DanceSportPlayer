@@ -17,7 +17,7 @@ from pathlib import Path
 
 from planner.models import MusicEntry
 from planner.music.analysis import release_free_heap
-from planner.music.db import AudioCache
+from planner.music.audio_cache import AudioCache
 
 
 class _StubCache:
@@ -37,7 +37,7 @@ class _StubCache:
     def __init__(self, fail: set = frozenset()):
         self.analyzed = []          # paths, in the order the loop asked for them
         self.checkpoints = []       # how many files were done at each checkpoint
-        self._store = {}
+        self.store = {}
         self._fail = fail
 
     def fingerprint(self, path):
@@ -50,10 +50,10 @@ class _StubCache:
         return f"feat-{path.name}"
 
     def put(self, path, feat):
-        self._store[str(path)] = feat
+        self.store[str(path)] = feat
 
     def get(self, path):
-        return self._store.get(str(path))
+        return self.store.get(str(path))
 
     def save(self):
         self.checkpoints.append(len(self.analyzed))

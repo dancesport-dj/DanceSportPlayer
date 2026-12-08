@@ -21,14 +21,14 @@ from pathlib import Path
 log = logging.getLogger(__name__)
 
 # Layer 3 only, indexed by the header's bitrate / sample-rate field.
-_BITRATES_V1 = (0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320)
-_BITRATES_V2 = (0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160)
-_RATES = {3: (44100, 48000, 32000), 2: (22050, 24000, 16000), 0: (11025, 12000, 8000)}
-_SCAN_BYTES = 65536   # how far behind the tag the first frame is looked for
+BITRATES_V1 = (0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320)
+BITRATES_V2 = (0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160)
+RATES = {3: (44100, 48000, 32000), 2: (22050, 24000, 16000), 0: (11025, 12000, 8000)}
+SCAN_BYTES = 65536   # how far behind the tag the first frame is looked for
 # 🧹 A copy unused this long goes at the start (a title that needs it again is
 # repaired again); a .part this old was left by a crash, not being written.
 KEEP_DAYS = 7
-_PART_STALE_S = 3600
+PART_STALE_S = 3600
 
 
 def tag_size(data: bytes) -> int:
@@ -51,10 +51,10 @@ def frame_at(data: bytes, i: int):
         return None
     mono = (data[i + 3] >> 6) == 3
     if version == 3:
-        size = 144 * _BITRATES_V1[br] * 1000 // _RATES[3][sr] + pad
+        size = 144 * BITRATES_V1[br] * 1000 // RATES[3][sr] + pad
         side = 17 if mono else 32
     else:
-        size = 72 * _BITRATES_V2[br] * 1000 // _RATES[version][sr] + pad
+        size = 72 * BITRATES_V2[br] * 1000 // RATES[version][sr] + pad
         side = 9 if mono else 17
     return size, 4 + side
 
@@ -62,7 +62,7 @@ def frame_at(data: bytes, i: int):
 def first_frame(data: bytes, start: int):
     """Offset of the first frame at or after `start` that a second frame
     follows, None if there is none."""
-    for i in range(start, min(len(data) - 4, start + _SCAN_BYTES)):
+    for i in range(start, min(len(data) - 4, start + SCAN_BYTES)):
         frame = frame_at(data, i)
         if frame is not None and frame_at(data, i + frame[0]) is not None:
             return i
@@ -107,7 +107,7 @@ def prune_copies(now: float | None = None) -> int:
     except OSError:
         return 0          # no folder yet: nothing was ever repaired
     for p in entries:
-        limit = {".mp3": KEEP_DAYS * 86400, ".part": _PART_STALE_S}.get(p.suffix)
+        limit = {".mp3": KEEP_DAYS * 86400, ".part": PART_STALE_S}.get(p.suffix)
         try:
             if limit is not None and now - p.stat().st_mtime > limit:
                 p.unlink()
@@ -133,7 +133,8 @@ def _copy_path(path: Path) -> Path:
     file gets a new one."""
     st = path.stat()
     key = hashlib.sha1(f"{path}|{st.st_size}|{st.st_mtime_ns}".encode("utf-8",
-                       "surrogatepass")).hexdigest()[:16]
+                       "surrogatepass"),
+                       usedforsecurity=False).hexdigest()[:16]
     return copies_dir() / f"{key}.mp3"
 
 
@@ -167,6 +168,10 @@ def repaired_copy(path: Path) -> Path | None:
         if frame is None:
             return None
         size, marker = frame
+        if marker + 4 > size:
+            # The lowest MPEG-2 bitrates: the marker would grow the frame and
+            # put every frame behind it off by those bytes.
+            return None
         info = bytearray(size)
         info[:4] = data[start:start + 4]
         info[1] |= 1                       # no CRC: the marker sits where it is counted

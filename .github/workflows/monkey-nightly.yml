@@ -74,7 +74,9 @@ jobs:
           DANCEPLAYLIST_MONKEY_VISITS: monkey-visits.json
         run: |
           echo "seed $DANCEPLAYLIST_MONKEY_SEED"
-          python -m unittest tests.gui.test_monkey -v
+          # faulthandler: a crash after "OK" (Git Bash says 127 for Qt's
+          # abort, 0xC0000409) dumps every thread's stack instead of nothing.
+          python -X faulthandler -m unittest tests.gui.test_monkey -v
 
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: success() && !inputs.seed

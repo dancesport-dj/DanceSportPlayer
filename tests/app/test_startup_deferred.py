@@ -37,32 +37,32 @@ from planner import i18n
 
 class _Bar:
     def __init__(self, log):
-        self._log = log
+        self.log = log
 
     def showMessage(self, msg):
-        self._log.append(f"status: {msg}")
+        self.log.append(f"status: {msg}")
 
 
 class _Splash:
     def __init__(self, log):
-        self._log = log
+        self.log = log
 
     def set_status(self, msg):
-        self._log.append(f"splash: {msg}")
+        self.log.append(f"splash: {msg}")
 
     def accept(self):
-        self._log.append("splash closed")
+        self.log.append("splash closed")
 
 
 class _Entries:
     """The library browser and the 🏆 tree, which only get told the list."""
 
     def __init__(self, log, name):
-        self._log = log
-        self._name = name
+        self.log = log
+        self.name = name
 
     def set_entries(self, entries):
-        self._log.append(f"{self._name}: {len(entries)} entries")
+        self.log.append(f"{self.name}: {len(entries)} entries")
 
 
 class _Lib:
@@ -81,19 +81,19 @@ class _LoadBar:
     it waits on."""
 
     def __init__(self, log):
-        self._log = log
+        self.log = log
         self.running = False
 
     def start(self, _root):
         self.running = True
-        self._log.append("scan progress shown")
+        self.log.append("scan progress shown")
 
     def finish(self):
         self.running = False
-        self._log.append("scan progress hidden")
+        self.log.append("scan progress hidden")
 
     def go(self):
-        self._log.append("scan started")
+        self.log.append("scan started")
 
 
 class _Win:
@@ -108,16 +108,18 @@ class _Win:
         self.log = []
         self._deckset = DeckSet()
         self._deckset.all_tables = []
-        self._loading_dlg = _Splash(self.log)
-        self._lib_browser = _Entries(self.log, "browser")
-        self._tourney_tree = _Entries(self.log, "tree")
-        self._bar = _Bar(self.log)
-        self._suggester = None
+        self.loading_dlg = _Splash(self.log)
+        self.lib_browser = _Entries(self.log, "browser")
+        self.tourney_tree = _Entries(self.log, "tree")
+        self.bar = _Bar(self.log)
+        self.suggester = None
         bar = _LoadBar(self.log)
-        self._library = SimpleNamespace(lib=None, cache=None, load_bar=bar, loader=bar)
+        # The background repository load has its own test.
+        self.library = SimpleNamespace(lib=None, cache=None, load_bar=bar, loader=bar,
+                                       preload=lambda: None)
 
     def statusBar(self):
-        return self._bar
+        return self.bar
 
     def _offer_crash_resume(self):
         pass   # the crash resume has its own test
@@ -125,11 +127,11 @@ class _Win:
     def show(self):
         self.log.append("WINDOW SHOWN")
 
-    def _preload_global_lib(self):
-        pass   # the background repository load has its own test
-
     def _schedule_background_analysis(self):
         pass   # the background analysis has its own test
+
+    def _schedule_lyrics_rederive(self):
+        pass   # the lyrics re-derive has its own test
 
     def _restore_playlist(self):
         self.log.append("restore")
@@ -222,8 +224,8 @@ class DeferredStartupTest(_StartupCase):
         open window offers to do reads self._lib."""
         self.win._on_cache_ready("the cache")
         self.win._on_library_loaded(_Lib(), "the cache")
-        self.assertEqual(len(self.win._library.lib.entries), 3)
-        self.assertEqual(self.win._library.cache, "the cache")
+        self.assertEqual(len(self.win.library.lib.entries), 3)
+        self.assertEqual(self.win.library.cache, "the cache")
         self._settle()
 
 

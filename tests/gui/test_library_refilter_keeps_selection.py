@@ -35,20 +35,20 @@ class RefilterKeepsTest(unittest.TestCase):
         self.app.processEvents()
 
     def selected(self):
-        return {str(self.lb._row_path(i.row()))
-                for i in self.lb._table.selectionModel().selectedRows()}
+        return {str(self.lb.row_path(i.row()))
+                for i in self.lb.table.selectionModel().selectedRows()}
 
     def test_the_selected_row_survives_a_narrower_filter(self):
-        row = next(r for r in range(3) if "track 2" in self.lb._table.item(r, 3).text())
-        self.lb._table.selectRow(row)
-        self.lb._filter_edit.setText("track")      # still matches all three
+        row = next(r for r in range(3) if "track 2" in self.lb.table.item(r, 3).text())
+        self.lb.table.selectRow(row)
+        self.lb.filter_edit.setText("track")      # still matches all three
         self.lb._refilter()
         self.app.processEvents()
         self.assertEqual(self.selected(), {str(_e(2).path)})
 
     def test_a_row_filtered_out_is_simply_gone(self):
-        self.lb._table.selectRow(0)
-        self.lb._filter_edit.setText("zzz")
+        self.lb.table.selectRow(0)
+        self.lb.filter_edit.setText("zzz")
         self.lb._refilter()
         self.app.processEvents()
         self.assertEqual(self.selected(), set())

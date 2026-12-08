@@ -23,21 +23,24 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_export_party_gui_"))
 
-from dancesport_planner import MusicEntry, MusicLibrary
+from planner.models import MusicEntry
+from planner.music.library import MusicLibrary
+from shared import ask
+from tests.gui.save_all_support import EverythingToThePlaylistFolder
 from tests.qt_test_support import reap_widget, stub_window_startup
 
-_TMP = Path(tempfile.mkdtemp(prefix="dp_export_party_gui_files_"))
+TMP = Path(tempfile.mkdtemp(prefix="dp_export_party_gui_files_"))
 
 # One evening: Standard, Latin, a social title, Standard, Latin.
-_PARTY = (["LW", "TG", "QS"] + ["SA", "CC", "RB"] + ["DISCOFOX"]
+PARTY = (["LW", "TG", "QS"] + ["SA", "CC", "RB"] + ["DISCOFOX"]
           + ["LW", "SF", "QS"] + ["CC", "RB", "JI"])
 
 
 def _entry(dance: str, i: int) -> MusicEntry:
     if dance == "DISCOFOX":
-        return MusicEntry(path=_TMP / f"df{i}.mp3", title=f"Social {i}",
+        return MusicEntry(path=TMP / f"df{i}.mp3", title=f"Social {i}",
                           dance=None, other_genre="Discofox", duration=180)
-    return MusicEntry(path=_TMP / f"{dance}{i}.mp3", title=f"{dance} {i}",
+    return MusicEntry(path=TMP / f"{dance}{i}.mp3", title=f"{dance} {i}",
                       dance=dance, duration=180)
 
 
@@ -57,11 +60,11 @@ class PartyPanelExportTest(unittest.TestCase):
 
     def setUp(self):
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()
+        self.win.loading_dlg.accept()
         self.addCleanup(reap_widget, self.win)
-        self.entries = [_entry(d, i) for i, d in enumerate(_PARTY)]
-        self.win._library.lib = MusicLibrary()
-        self.win._library.lib.entries = list(self.entries)
+        self.entries = [_entry(d, i) for i, d in enumerate(PARTY)]
+        self.win.library.lib = MusicLibrary()
+        self.win.library.lib.entries = list(self.entries)
         self.table = self.win._deckset.warmup_table
         self.table.load_warmup(self.entries, "Party", style="",
                                dance_class="S", relax=True, play_cb=None,
@@ -69,12 +72,12 @@ class PartyPanelExportTest(unittest.TestCase):
 
     def save_as(self, name: str) -> Path:
         from gui.window import main_export
-        out = _TMP / name
-        with mock.patch.object(main_export.QFileDialog, "getSaveFileName",
-                               return_value=(str(out), "")), \
+        out = TMP / name
+        with mock.patch.object(ask, "save_file",
+                               return_value=str(out)), \
                 mock.patch.object(main_export, "save_settings"), \
-                mock.patch.object(main_export.QMessageBox, "warning"), \
-                mock.patch.object(main_export.QMessageBox, "information"):
+                mock.patch.object(ask, "warn"), \
+                mock.patch.object(ask, "inform"):
             self.win._on_table_save_requested(self.table)
         return out
 
@@ -82,14 +85,15 @@ class PartyPanelExportTest(unittest.TestCase):
         """💾 Save all: (the written .m3u files, the summary box's text).
         `click` goes through the toolbar button instead of the method."""
         from gui.window import main_export
-        out_dir = _TMP / "all"
+        out_dir = TMP / "all"
         for old in out_dir.rglob("*.m3u"):
             old.unlink()
         box = mock.MagicMock()
         box.clickedButton.return_value = None
         with mock.patch.object(main_export, "OUTPUT_DIR", out_dir), \
                 mock.patch("planner.playlist.m3u.OUTPUT_DIR", out_dir), \
-                mock.patch.object(main_export, "QMessageBox", return_value=box):
+                mock.patch.object(main_export, "QMessageBox", return_value=box), \
+                mock.patch.object(main_export, "SaveAllDialog", EverythingToThePlaylistFolder):
             if click:
                 self._save_all_button().click()
             else:
@@ -101,7 +105,7 @@ class PartyPanelExportTest(unittest.TestCase):
     def _save_all_button(self):
         from PySide6.QtWidgets import QPushButton
         return next(b for b in self.win.findChildren(QPushButton)
-                    if b.toolTip().startswith("Export every non-empty playlist"))
+                    if b.toolTip().startswith("Export the playlist decks, the party list"))
 
     def _lines(self, m3u: Path) -> list[str]:
         return m3u.read_text(encoding="utf-8").splitlines()
@@ -120,34 +124,34 @@ class PartyPanelExportTest(unittest.TestCase):
         from PySide6.QtWidgets import QMessageBox
 
         from gui.window import main_export
-        target = main_export.with_m3u_suffix(_TMP / typed)
+        target = main_export.with_m3u_suffix(TMP / typed)
         target.write_text("KEEP", encoding="utf-8")
-        with mock.patch.object(main_export.QFileDialog, "getSaveFileName",
-                               return_value=(str(_TMP / typed), "")),                 mock.patch.object(main_export, "save_settings"),                 mock.patch.object(main_export.QMessageBox, "warning"),                 mock.patch.object(main_export.QMessageBox, "information"),                 mock.patch.object(main_export.QMessageBox, "question",
+        with mock.patch.object(ask, "save_file",
+                               return_value=str(TMP / typed)),                 mock.patch.object(main_export, "save_settings"),                 mock.patch.object(ask, "warn"),                 mock.patch.object(ask, "inform"),                 mock.patch.object(main_export.QMessageBox, "question",
                                   return_value=getattr(
-                                      QMessageBox.StandardButton, answer)) as ask:
+                                      QMessageBox.StandardButton, answer)) as asked:
             self.win._on_table_save_requested(self.table)
-        return target, ask
+        return target, asked
 
     def test_a_name_the_suffix_turns_into_an_existing_file_asks_first(self):
         """The native dialog looked for "Playlist v1.2", found nothing and asked
         nothing — and the .m3u next to it was replaced."""
-        target, ask = self._save_as_typed("Playlist v1.2", "No")
-        ask.assert_called_once()
-        self.assertIn(target.name, ask.call_args.args[2])
+        target, asked = self._save_as_typed("Playlist v1.2", "No")
+        asked.assert_called_once()
+        self.assertIn(target.name, asked.call_args.args[2])
         self.assertEqual(target.read_text(encoding="utf-8"), "KEEP")
 
     def test_answering_yes_replaces_it(self):
-        target, ask = self._save_as_typed("Playlist v1.3", "Yes")
-        ask.assert_called_once()
+        target, asked = self._save_as_typed("Playlist v1.3", "Yes")
+        asked.assert_called_once()
         self.assertNotEqual(target.read_text(encoding="utf-8-sig"), "KEEP")
 
     def test_a_name_already_ending_in_m3u_is_left_to_the_dialog(self):
         """The native dialog has asked about that exact file already."""
         from gui.window import main_export
         suffix = main_export.m3u_suffix()
-        _, ask = self._save_as_typed(f"Playlist v1.4{suffix}", "No")
-        ask.assert_not_called()
+        _, asked = self._save_as_typed(f"Playlist v1.4{suffix}", "No")
+        asked.assert_not_called()
 
     def test_the_panel_writes_its_rounds(self):
         out = self.save_as("party.m3u")

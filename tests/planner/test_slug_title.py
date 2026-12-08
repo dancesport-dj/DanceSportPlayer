@@ -10,7 +10,7 @@ never named by a person, and a spaced tag title is the better label.
 """
 import unittest
 
-from planner.music.parsing import title_for
+from planner.music.song_titles import title_for
 
 
 class SlugTitleTest(unittest.TestCase):

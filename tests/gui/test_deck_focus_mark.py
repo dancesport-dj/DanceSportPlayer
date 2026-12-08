@@ -29,10 +29,10 @@ class DeckFocusMarkTest(unittest.TestCase):
     def setUpClass(cls):
         from PySide6.QtCore import QSettings
 
-        cls._qs_dir = tempfile.mkdtemp(prefix="dp_focus_mark_qs_")
+        cls.qs_dir = tempfile.mkdtemp(prefix="dp_focus_mark_qs_")
         QSettings.setDefaultFormat(QSettings.Format.IniFormat)
         QSettings.setPath(QSettings.Format.IniFormat,
-                          QSettings.Scope.UserScope, cls._qs_dir)
+                          QSettings.Scope.UserScope, cls.qs_dir)
         cls.app = QApplication.instance() or QApplication([])
         cls.gui = stub_window_startup(cls, {"app_mode": "both"})
 
@@ -44,7 +44,7 @@ class DeckFocusMarkTest(unittest.TestCase):
         theme.set_active(key, accent)
         self.addCleanup(theme.set_active, "light", theme.ACCENT_DEFAULT)
         win = self.gui.MainWindow()
-        win._loading_dlg.accept()   # closeEvent blocks a plain close()
+        win.loading_dlg.accept()   # closeEvent blocks a plain close()
         self.addCleanup(reap_widget, win)
         win._on_table_focused(win._deckset.tableA)
         return win
@@ -53,7 +53,7 @@ class DeckFocusMarkTest(unittest.TestCase):
         for key in ("light", "dark", "midnight"):
             with self.subTest(theme=key):
                 win = self.window(key)
-                win._set_deck_name(win._deckset.tableA, "Finale")
+                win.set_deck_name(win._deckset.tableA, "Finale")
                 self.assertIn("●", win.deck(win._deckset.tableA).header.text())
 
     def test_a_header_refresh_keeps_the_dot(self):

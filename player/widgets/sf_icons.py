@@ -4,12 +4,12 @@ whatever size the presenter screen scales it to.
 
 Everything is built on one shared geometry so a row of them reads as a set:
 
-* the same optical box (`_BOX`) for every glyph, so nothing sits higher, wider
+* the same optical box (`BOX`) for every glyph, so nothing sits higher, wider
   or further left than its neighbour;
-* the same corner radius (`_R`), applied by stroking the filled path with a
+* the same corner radius (`R`), applied by stroking the filled path with a
   round-join pen — Apple's transport glyphs have soft tips, and hard points are
   what make a hand-drawn set look hand-drawn;
-* the same stroke weight (`_W`) for the outlined ones.
+* the same stroke weight (`W`) for the outlined ones.
 
 Coordinates are fractions of the icon size, so a glyph is identical at 16 px
 and at 200 px.
@@ -28,9 +28,9 @@ from PySide6.QtGui import (
 # The box every glyph is drawn into: symmetric side margins, and a height that
 # leaves the same air above and below. Transport arrows fill it; the round
 # glyphs use the full square, as SF's ".circle" variants do.
-_BOX = (0.085, 0.205, 0.915, 0.795)   # left, top, right, bottom
-_R = 0.052       # corner radius — the tips of every arrow
-_W = 0.085       # stroke weight of the outlined glyphs
+BOX = (0.085, 0.205, 0.915, 0.795)   # left, top, right, bottom
+R = 0.052       # corner radius — the tips of every arrow
+W = 0.085       # stroke weight of the outlined glyphs
 
 
 def _canvas(px: int):
@@ -42,7 +42,7 @@ def _canvas(px: int):
     return pm, p
 
 
-def _soft(p: QPainter, path: QPainterPath, color: str, px: int, r: float = _R):
+def _soft(p: QPainter, path: QPainterPath, color: str, px: int, r: float = R):
     """Fill a path AND stroke it with a round-join pen of the same colour: the
     outline grows the shape by r and rounds every corner in one pass, which is
     how the tips of these arrows get their radius."""
@@ -56,7 +56,7 @@ def _soft(p: QPainter, path: QPainterPath, color: str, px: int, r: float = _R):
 
 
 def _triangle(px: int, x0: float, x1: float, top: float, bot: float,
-              r: float = _R) -> QPainterPath:
+              r: float = R) -> QPainterPath:
     """A triangle pointing from the flat edge at x0 towards the tip at x1,
     already pulled in by r so that _soft() grows it back to exactly [x0, x1].
 
@@ -74,7 +74,7 @@ def _triangle(px: int, x0: float, x1: float, top: float, bot: float,
 
 
 def _bar(px: int, x: float, w: float, top: float, bot: float,
-         r: float = _R) -> QPainterPath:
+         r: float = R) -> QPainterPath:
     """A rounded upright bar — the ⏭ end-stop and the ⏸ strokes."""
     path = QPainterPath()
     path.addRoundedRect(QRectF(x * px, top * px, w * px, (bot - top) * px),
@@ -83,10 +83,10 @@ def _bar(px: int, x: float, w: float, top: float, bot: float,
 
 
 def _pair(px: int, color: str, x0: float, x1: float, back: bool = False):
-    """The two chevrons of ⏪ / ⏩, centred in _BOX with a hairline between
+    """The two chevrons of ⏪ / ⏩, centred in BOX with a hairline between
     them — a set of transport buttons only looks machined if forward and
     backward are exact mirrors."""
-    left, top, right, bot = _BOX
+    left, top, right, bot = BOX
     mid = (left + right) / 2
     gap = 0.012
     pm, p = _canvas(px)
@@ -102,18 +102,18 @@ def _pair(px: int, color: str, x0: float, x1: float, back: bool = False):
 
 def backward(px: int, color: str) -> QPixmap:
     """'backward.fill' — the previous title."""
-    return _pair(px, color, _BOX[0], _BOX[2], back=True)
+    return _pair(px, color, BOX[0], BOX[2], back=True)
 
 
 def forward(px: int, color: str) -> QPixmap:
     """'forward.fill' — the next title."""
-    return _pair(px, color, _BOX[0], _BOX[2])
+    return _pair(px, color, BOX[0], BOX[2])
 
 
 def forward_end(px: int, color: str) -> QPixmap:
     """'forward.end.fill' — the ⏭ of the up-next header: two chevrons run into
     the end-stop, so they get the room the bar takes."""
-    left, top, right, bot = _BOX
+    left, top, right, bot = BOX
     bar_w = 0.105
     stop = right - bar_w
     mid = (left + stop) / 2
@@ -141,7 +141,7 @@ def _knockout(p: QPainter, px: int, color: str):
 
 # The round glyphs are painted this many times too large and scaled back down:
 # their rim IS the shape, and plain antialiasing at button size facets it.
-_SS = 4
+SS = 4
 
 
 def _shrink(pm: QPixmap, px: int) -> QPixmap:
@@ -163,7 +163,7 @@ def play_circle(px: int, color: str) -> QPixmap:
     The triangle is nudged right of the true centre: its mass sits at a third
     of its width, so a geometrically centred play arrow always looks like it
     has slipped to the left."""
-    big = px * _SS
+    big = px * SS
     pm, p = _canvas(big)
     _knockout(p, big, color)
     _soft(p, _triangle(big, 0.355, 0.735, 0.275, 0.725, 0.045), color, big, 0.045)
@@ -173,7 +173,7 @@ def play_circle(px: int, color: str) -> QPixmap:
 
 def pause_circle(px: int, color: str) -> QPixmap:
     """'pause.circle.fill' — the same button while something is playing."""
-    big = px * _SS
+    big = px * SS
     pm, p = _canvas(big)
     _knockout(p, big, color)
     for x in (0.355, 0.545):
@@ -189,10 +189,10 @@ def pause(px: int, color: str) -> QPixmap:
     break is a state of the screen, and a disc down there would read as a
     button the hall could press. Same box, same soft corners as the row of
     icons in the foot, so it belongs to the same set."""
-    top, bot = _BOX[1], _BOX[3]
+    top, bot = BOX[1], BOX[3]
     w = 0.26
     gap = 0.23
-    x0 = (1.0 - (2 * w + gap)) / 2   # centred in the square, not in _BOX
+    x0 = (1.0 - (2 * w + gap)) / 2   # centred in the square, not in BOX
     pm, p = _canvas(px)
     for x in (x0, x0 + w + gap):
         _soft(p, _bar(px, x, w, top, bot, 0.06), color, px, 0.0)
@@ -206,7 +206,7 @@ def play(px: int, color: str) -> QPixmap:
     Not the '.circle.fill' the big transport wears: up there it stands between
     the bare chevrons of ⏮ and ⏭, and a disc among them would read as the odd
     one out. Nudged right of centre for the same reason play_circle is."""
-    top, bot = _BOX[1], _BOX[3]
+    top, bot = BOX[1], BOX[3]
     pm, p = _canvas(px)
     _soft(p, _triangle(px, 0.275, 0.775, top, bot), color, px)
     p.end()
@@ -267,7 +267,7 @@ def sliders(px: int, color: str) -> QPixmap:
     kw, kh = 0.135, 0.235       # knob size
     for y, knob in ((0.235, 0.66), (0.5, 0.335), (0.765, 0.60)):
         pen = QPen(col)
-        pen.setWidthF(_W * px)
+        pen.setWidthF(W * px)
         pen.setCapStyle(Qt.PenCapStyle.RoundCap)
         p.setPen(pen)
         p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source)
@@ -304,7 +304,7 @@ def _speaker_body(p: QPainter, px: int, color: str):
 def _waves(p: QPainter, px: int, color: str, arcs):
     """`arcs` of (radius, span) drawn as the sound coming off the cone."""
     pen = QPen(QColor(color))
-    pen.setWidthF(_W * px)
+    pen.setWidthF(W * px)
     pen.setCapStyle(Qt.PenCapStyle.RoundCap)
     p.setPen(pen)
     p.setBrush(Qt.BrushStyle.NoBrush)
@@ -337,7 +337,7 @@ def speaker_mute(px: int, color: str) -> QPixmap:
     pm, p = _canvas(px)
     _speaker_body(p, px, color)
     pen = QPen(QColor(color))
-    pen.setWidthF(_W * px)
+    pen.setWidthF(W * px)
     pen.setCapStyle(Qt.PenCapStyle.RoundCap)
     p.setPen(pen)
     p.drawLine(QPointF(0.58 * px, 0.36 * px), QPointF(0.86 * px, 0.64 * px))
@@ -350,7 +350,7 @@ def xmark_circle(px: int, color: str) -> QPixmap:
     """'xmark.circle' — closes the screen, like the iPad app's dismiss."""
     pm, p = _canvas(px)
     pen = QPen(QColor(color))
-    pen.setWidthF(_W * px)
+    pen.setWidthF(W * px)
     pen.setCapStyle(Qt.PenCapStyle.RoundCap)
     p.setPen(pen)
     p.setBrush(Qt.BrushStyle.NoBrush)

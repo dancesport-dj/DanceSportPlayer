@@ -6,6 +6,8 @@ builds share, the pools it hands them and the MERT / Chroma runs.
 import importlib.util
 import logging
 
+from shared import ask
+
 HAS_MULTIMEDIA = importlib.util.find_spec("PySide6.QtMultimedia") is not None
 
 from collections.abc import Callable
@@ -15,13 +17,11 @@ from PySide6.QtWidgets import (
     QMessageBox,
 )
 
+from gui.analysis_workers import AudioAnalyzer, EmbeddingIndexWorker
 from gui.common import (
     BusyDialog,
+    busy_slot_taken,
     fmt_duration,
-)
-from gui.workers import (  # auto-resolved
-    AudioAnalyzer,
-    EmbeddingIndexWorker,
 )
 from planner import i18n
 
@@ -38,56 +38,59 @@ class EmbeddingIndexMixin(MainWindowHost):
 
     def _embedding_store(self):
         """Lazily-created EmbeddingStore for read-only coverage queries."""
-        if getattr(self, "_emb_store_cache", None) is None and self._library.cache is not None:
+        if getattr(self, "emb_store_cache", None) is None and self.library.cache is not None:
             try:
                 from planner.music import embeddings as ae
-                self._emb_store_cache = ae.EmbeddingStore(self._library.cache)
-            except Exception:
-                self._emb_store_cache = None
-        return getattr(self, "_emb_store_cache", None)
+                self.emb_store_cache = ae.EmbeddingStore(self.library.cache)
+            except Exception as exc:
+                log.warning("🧠 Embedding store not opened: %s", exc)
+                self.emb_store_cache = None
+        return getattr(self, "emb_store_cache", None)
 
     def _run_librosa_analysis(self, entries, scope_label: str):
         """Analyze any entries missing librosa features (read-only) with progress."""
-        cache = self._library.cache
+        cache = self.library.cache
         if cache is None:
-            QMessageBox.information(self, "Audio index", "Audio cache not ready yet — try again shortly.")
+            ask.inform(self, "Audio index", "Audio cache not ready yet — try again shortly.")
             return
         to_do = [e for e in entries if e.features is None]
         if not to_do:
-            QMessageBox.information(
+            ask.inform(
                 self, "Audio index",
                 i18n.t("All %s files in %s are already analyzed.")
                 % (f"{len(entries):,}", scope_label))
             return
-        why = self._librosa_unavailable(to_do)
+        # The probe decodes up to three files: seconds the first time, longer
+        # on a sleeping drive, so not on the GUI thread.
+        why = self._run_behind_busy(i18n.t("🔬  Checking that audio can be decoded…"),
+                                    lambda _say: self._librosa_unavailable(to_do))
         if why:
-            QMessageBox.warning(self, "Audio analysis unavailable", why)
+            ask.warn(self, "Audio analysis unavailable", why)
             return
         eta_min = max(1, int(len(to_do) * 0.8 / 60))
-        ans = QMessageBox.question(
-            self, "Build audio index",
+        ans = ask.confirm(self, "Build audio index",
             i18n.t("%s of %s files in %s need analysis (~%s min).\n\n"
                    "Analysis only reads your files — never modifies them. "
                    "Results are cached.\n\nRun now?")
-            % (f"{len(to_do):,}", f"{len(entries):,}", scope_label, eta_min),
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-        )
-        if ans != QMessageBox.StandardButton.Yes:
+            % (f"{len(to_do):,}", f"{len(entries):,}", scope_label, eta_min))
+        if not ans:
             return
-        self._index_scope_label = scope_label
+        if busy_slot_taken(self):
+            return
+        self.index_scope_label = scope_label
         self.statusBar().showMessage(
             i18n.t("Audio index: analyzing %s files…") % len(to_do))
         self._busy = BusyDialog(
             self, i18n.t("Building audio index (%s)…") % scope_label, cancelable=True)
         self._stop_background_analysis()
-        self._index_analyzer = AudioAnalyzer(cache, entries, self)
-        self._busy.cancel_requested.connect(self._index_analyzer.cancel)
+        self.index_analyzer = AudioAnalyzer(cache, entries, self)
+        self._busy.cancel_requested.connect(self.index_analyzer.cancel)
         self._busy.show_after(300)
-        self._index_analyzer.progress.connect(self._on_index_progress)
-        self._index_analyzer.done.connect(self._on_index_done)
-        self._index_analyzer.cancelled.connect(self._on_index_cancelled)
-        self._index_analyzer.error.connect(self._on_index_error)
-        self._index_analyzer.start()
+        self.index_analyzer.progress.connect(self._on_index_progress)
+        self.index_analyzer.done.connect(self._on_index_done)
+        self.index_analyzer.cancelled.connect(self._on_index_cancelled)
+        self.index_analyzer.error.connect(self._on_index_error)
+        self.index_analyzer.start()
 
     def _on_index_progress(self, done: int, total: int, errors: int, name: str, eta: float):
         if self._busy:
@@ -101,12 +104,12 @@ class EmbeddingIndexMixin(MainWindowHost):
         if self._busy:
             self._busy.finish()
         self._refresh_library_status()
-        scope_label = getattr(self, "_index_scope_label",
+        scope_label = getattr(self, "index_scope_label",
                               i18n.t("the whole repository"))
         self.statusBar().showMessage(
             i18n.t("Audio index built — %s files analyzed") % ok
             + ((i18n.t(", %s errors") % errors) if errors else ""))
-        QMessageBox.information(
+        ask.inform(
             self, "Audio index ready",
             i18n.t("Analyzed %s files in %s") % (ok, scope_label)
             + ((i18n.t(" (%s errors)") % errors) if errors else "")
@@ -126,7 +129,7 @@ class EmbeddingIndexMixin(MainWindowHost):
         if self._busy:
             self._busy.finish()
         self._refresh_library_status()
-        QMessageBox.critical(self, "Audio index", msg)
+        ask.error(self, "Audio index", msg)
 
     # ── Index scope chooser (shared by the librosa + embedding builds) ──────────
     def _ask_index_scope(self, title: str) -> str | None:
@@ -165,7 +168,7 @@ class EmbeddingIndexMixin(MainWindowHost):
         lazy load from the warm cache and runs `on_ready` once it finishes, then
         returns False so the caller defers.
         """
-        if scope in ("global", "both") and not (self._library.global_lib and self._library.global_lib.entries):
+        if scope in ("global", "both") and not (self.library.global_lib and self.library.global_lib.entries):
             self._ensure_global_lib(then_build=on_ready)
             return False
         return True
@@ -176,16 +179,16 @@ class EmbeddingIndexMixin(MainWindowHost):
         Returns (entries, label); (None, "") with a message shown when the
         requested library isn't loaded yet.
         """
-        glob = self._library.global_lib if (self._library.global_lib and self._library.global_lib.entries) else None
-        comp = self._library.lib if (self._library.lib and self._library.lib.entries) else None
+        glob = self.library.global_lib if (self.library.global_lib and self.library.global_lib.entries) else None
+        comp = self.library.lib if (self.library.lib and self.library.lib.entries) else None
         if scope in ("global", "both") and glob is None:
-            QMessageBox.information(
+            ask.inform(
                 self, name,
                 "The whole-repository library isn't loaded yet. Drop a file (or build "
                 "the librosa index over the repository) once to load it, then retry.")
             return None, ""
         if scope in ("local", "both") and comp is None:
-            QMessageBox.information(self, name, "Favorites library isn't loaded yet.")
+            ask.inform(self, name, "Favorites library isn't loaded yet.")
             return None, ""
         glob_entries = list(glob.entries) if glob is not None else []
         comp_entries = list(comp.entries) if comp is not None else []
@@ -224,11 +227,11 @@ class EmbeddingIndexMixin(MainWindowHost):
         available = {ae.MODEL_CHROMA: ae.chroma_available}.get(
             model, ae.mert_available)()
         if not available:
-            QMessageBox.information(self, i18n.t("%s not installed") % name,
-                                    ae.install_hint(model))
+            ask.inform(self, i18n.t("%s not installed") % name,
+                       ae.install_hint(model))
             return
-        if self._library.cache is None:
-            QMessageBox.information(self, name, "Audio cache not ready yet — try again shortly.")
+        if self.library.cache is None:
+            ask.inform(self, name, "Audio cache not ready yet — try again shortly.")
             return
         # Let the user choose which library this index should cover.
         scope = self._ask_index_scope(f"Build {name} index")
@@ -246,7 +249,7 @@ class EmbeddingIndexMixin(MainWindowHost):
         from planner.music import embeddings as ae
         name = self._embed_model_name(model)
         pool, scope_label = self._embedding_pool(scope, name)
-        cache = self._library.cache       # checked before the scope was asked
+        cache = self.library.cache       # checked before the scope was asked
         if pool is None or cache is None:
             return
         is_chroma = model == ae.MODEL_CHROMA
@@ -254,39 +257,39 @@ class EmbeddingIndexMixin(MainWindowHost):
                "then cached)." if is_chroma else
                "Loads a neural model and embeds each track once (slow the first time, "
                "then cached).")
-        ans = QMessageBox.question(
-            self, i18n.t("Build %s index") % name,
+        ans = ask.confirm(self, i18n.t("Build %s index") % name,
             i18n.t("Build the %s index over %s tracks from %s?")
             % (name, f"{len(pool):,}", scope_label) + "\n\n"
             + i18n.t(how) + " " + i18n.t("Reuses anything already computed.") + "\n\n"
-            + i18n.t("Read-only — your audio files are never modified."),
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
-        if ans != QMessageBox.StandardButton.Yes:
+            + i18n.t("Read-only — your audio files are never modified."))
+        if not ans:
+            return
+        if busy_slot_taken(self):
             return
         store = ae.EmbeddingStore(cache)
         self.statusBar().showMessage(i18n.t("Building %s index…") % name)
         self._busy = BusyDialog(self, i18n.t("Building %s embedding index…") % name,
                                 cancelable=True)
-        self._emb_idx_worker = EmbeddingIndexWorker(store, model, pool, self)
-        self._emb_idx_worker.progress.connect(
+        self.emb_idx_worker = EmbeddingIndexWorker(store, model, pool, self)
+        self.emb_idx_worker.progress.connect(
             lambda d, t, n, eta: self._busy and self._busy.set_progress(d, t, "🧠 " + n, eta))
-        self._emb_idx_worker.done.connect(
+        self.emb_idx_worker.done.connect(
             lambda computed, errors, first_error: self._on_embedding_index_done(
                 name, computed, errors, first_error))
-        self._emb_idx_worker.cancelled.connect(
+        self.emb_idx_worker.cancelled.connect(
             lambda done: self._on_embedding_index_cancelled(name, done))
-        self._emb_idx_worker.error.connect(self._on_embedding_index_error)
-        self._busy.cancel_requested.connect(self._emb_idx_worker.cancel)
+        self.emb_idx_worker.error.connect(self._on_embedding_index_error)
+        self._busy.cancel_requested.connect(self.emb_idx_worker.cancel)
         self._busy.show_after(300)
-        self._emb_idx_worker.start()
+        self.emb_idx_worker.start()
 
     def _on_embedding_index_done(self, name: str, computed: int, errors: int, first_error: str):
         if self._busy:
             self._busy.finish()
-        self._emb_store_cache = None        # drop stale mirror so labels reflect new vectors
+        self.emb_store_cache = None        # drop stale mirror so labels reflect new vectors
         self._refresh_library_status()
         if computed == 0 and errors > 0:
-            QMessageBox.critical(
+            ask.error(
                 self, i18n.t("%s indexing failed") % name,
                 i18n.t("All %d file(s) failed to embed.\n\nFirst error:\n%s\n\n"
                        "See the console log for the full traceback.")
@@ -297,7 +300,7 @@ class EmbeddingIndexMixin(MainWindowHost):
             i18n.t("%s index built — %d embedded, %d failed.") % (name, computed, errors)
             if errors else
             i18n.t("%s index built — %d embedded.") % (name, computed))
-        QMessageBox.information(
+        ask.inform(
             self, i18n.t("%s index ready") % name,
             (i18n.t("Embedded %d track(s) (%d failed — see log).") % (computed, errors)
              if errors else i18n.t("Embedded %d track(s).") % computed)
@@ -308,7 +311,7 @@ class EmbeddingIndexMixin(MainWindowHost):
         if self._busy:
             self._busy.finish()
         # Partial progress IS cached — refresh the coverage labels to reflect it.
-        self._emb_store_cache = None
+        self.emb_store_cache = None
         self._refresh_library_status()
         self.statusBar().showMessage(
             i18n.t("%s indexing cancelled — %d embedded so far (cached).") % (name, done))
@@ -316,4 +319,4 @@ class EmbeddingIndexMixin(MainWindowHost):
     def _on_embedding_index_error(self, msg: str):
         if self._busy:
             self._busy.finish()
-        QMessageBox.critical(self, "Embedding index error", msg)
+        ask.error(self, "Embedding index error", msg)

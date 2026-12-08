@@ -10,16 +10,17 @@ is also reported by the clock.
 import shutil
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
 
-import planner.music.db as pdb
 import planner.music.library as library
-from planner.music.library import MusicLibrary, ScanCancelled
+from planner.music import audio_cache
+from planner.music.library import MusicLibrary, ScanCancelled, ScanHooks
 from tests.db_support import use_scratch_db
 
-_FILES = 12
+FILES = 12
 
 
 class ScanSlowFilesTest(unittest.TestCase):
@@ -29,13 +30,13 @@ class ScanSlowFilesTest(unittest.TestCase):
         use_scratch_db(self, self.dir / "scratch.db")
         self.root = self.dir / "music" / "standardcd"
         self.root.mkdir(parents=True)
-        for i in range(_FILES):
+        for i in range(FILES):
             (self.root / f"Waltz {i:02d} LW 29.mp3").write_bytes(bytes([i]) * 64)
 
     def scan(self, **kw):
         lib = MusicLibrary()
-        lib.scan(pdb.AudioCache(), music_dir=self.root.parent,
-                 learn=False, interactive=False, **kw)
+        lib.scan(audio_cache.AudioCache(), music_dir=self.root.parent,
+                 learn=False, interactive=False, hooks=ScanHooks(**kw))
         return lib
 
     def test_cancel_is_asked_before_every_file(self):
@@ -51,30 +52,36 @@ class ScanSlowFilesTest(unittest.TestCase):
 
     def test_progress_is_also_reported_by_the_clock(self):
         reports = []
-        with mock.patch.object(library, "_PROGRESS_SECS", 0.0, create=True):
+        with mock.patch.object(library, "PROGRESS_SECS", 0.0, create=True):
             self.scan(progress_cb=lambda *a: reports.append(a[0]) if a[0] else None)
-        self.assertEqual(reports, list(range(1, _FILES + 1)))
+        self.assertEqual(reports, list(range(1, FILES + 1)))
 
     def test_a_hanging_file_is_set_aside_and_read_at_the_end(self):
         # One file whose read waits (an evicted iCloud file) must not hold up the
         # rest: the others are scanned, the slow one comes last.
         release = threading.Event()
         slow = "Waltz 03 LW 29.mp3"
-        real = library._read_new_file
+        real = library.read_new_file
+        real_late = library.ReadAhead.late
 
         def read(path, *args):
             if path.name == slow:
                 release.wait(10)
             return real(path, *args)
 
-        timer = threading.Timer(1.0, release.set)   # frees it only after the others
-        self.addCleanup(timer.cancel)
+        def late(self_, path, should_quit):
+            # Freed once the scan has set it aside and is done with the others:
+            # a timer raced the scan's own start under load.
+            release.set()
+            return real_late(self_, path, should_quit)
+
         self.addCleanup(release.set)
-        timer.start()
-        with mock.patch.object(library, "_STALL_SECS", 0.2),                 mock.patch.object(library, "_read_new_file", read):
+        with mock.patch.object(library, "STALL_SECS", 0.2), \
+                mock.patch.object(library, "read_new_file", read), \
+                mock.patch.object(library.ReadAhead, "late", late):
             lib = self.scan()
         names = [e.path.name for e in lib.entries]
-        self.assertEqual(len(names), _FILES)
+        self.assertEqual(len(names), FILES)
         self.assertEqual(names[-1], slow)
 
     def test_the_wait_for_a_set_aside_file_holds_no_write_lock(self):
@@ -83,8 +90,8 @@ class ScanSlowFilesTest(unittest.TestCase):
         # tag edits) waited out its busy timeout and failed.
         import sqlite3
         slow = "Waltz 03 LW 29.mp3"
-        real_read = library._read_new_file
-        real_late = library._ReadAhead.late
+        real_read = library.read_new_file
+        real_late = library.ReadAhead.late
         waiting = threading.Event()
         other_writer = []
 
@@ -106,17 +113,56 @@ class ScanSlowFilesTest(unittest.TestCase):
                     conn.close()
             return real_read(path, *args)
 
-        with mock.patch.object(library, "_STALL_SECS", 0.2), \
-                mock.patch.object(library, "_read_new_file", read), \
-                mock.patch.object(library._ReadAhead, "late", late):
+        with mock.patch.object(library, "STALL_SECS", 0.2), \
+                mock.patch.object(library, "read_new_file", read), \
+                mock.patch.object(library.ReadAhead, "late", late):
             lib = self.scan()
         self.assertEqual(other_writer, ["wrote"])
-        self.assertEqual(len(lib.entries), _FILES)
+        self.assertEqual(len(lib.entries), FILES)
+
+    def test_waiting_for_a_slow_read_holds_no_write_lock(self):
+        # A read that is slow but not yet stuck (under STALL_SECS) was waited
+        # for in `take` inside the scan's open BEGIN IMMEDIATE, so a writer on
+        # another connection (the play log, a tag edit) could time out with
+        # "database is locked" for as long as the read took.
+        import sqlite3
+        slow = "Waltz 03 LW 29.mp3"
+        real_read = library.read_new_file
+        real_take = library.ReadAhead.take
+        waiting = threading.Event()
+        other_writer = []
+
+        def take(self_, path):
+            if path.name == slow:
+                waiting.set()
+            return real_take(self_, path)
+
+        def read(path, *args):
+            if path.name == slow:
+                waiting.wait(10)
+                time.sleep(0.1)   # the scan thread is now inside take()
+                conn = sqlite3.connect(self.dir / "scratch.db", timeout=0.2)
+                try:
+                    conn.execute("BEGIN IMMEDIATE")
+                    conn.rollback()
+                    other_writer.append("wrote")
+                except sqlite3.OperationalError as exc:
+                    other_writer.append(str(exc))
+                finally:
+                    conn.close()
+            return real_read(path, *args)
+
+        with mock.patch.object(library, "STALL_SECS", 5.0), \
+                mock.patch.object(library, "read_new_file", read), \
+                mock.patch.object(library.ReadAhead, "take", take):
+            lib = self.scan()
+        self.assertEqual(other_writer, ["wrote"])
+        self.assertEqual(len(lib.entries), FILES)
 
     def test_the_late_read_can_still_be_cancelled(self):
         release = threading.Event()
         self.addCleanup(release.set)
-        real = library._read_new_file
+        real = library.read_new_file
 
         def read(path, *args):
             if path.name == "Waltz 03 LW 29.mp3":
@@ -129,7 +175,7 @@ class ScanSlowFilesTest(unittest.TestCase):
             return cancel["on"]
 
         threading.Timer(0.6, lambda: cancel.update(on=True)).start()
-        with mock.patch.object(library, "_STALL_SECS", 0.2),                 mock.patch.object(library, "_read_new_file", read),                 self.assertRaises(ScanCancelled):
+        with mock.patch.object(library, "STALL_SECS", 0.2),                 mock.patch.object(library, "read_new_file", read),                 self.assertRaises(ScanCancelled):
             self.scan(should_cancel=should_cancel)
 
 

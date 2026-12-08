@@ -13,15 +13,15 @@ from PySide6.QtCore import QPoint
 
 from tests.qt_test_support import qapp, reap_widget
 
-_STATE = ("Langsamer Walzer", "Fascination", ("01:12", "− 01:48", False, 0.4),
+STATE = ("Langsamer Walzer", "Fascination", ("01:12", "− 01:48", False, 0.4),
           [("Tango", "Jealousy"), ("Rumba", "Besame Mucho"), ("Jive", "Hound Dog")],
           ("Cha Cha Cha", "Sway"))
-_LINK = "https://moon-river-tango-waltz.trycloudflare.com/#e=ABC234"
+LINK = "https://moon-river-tango-waltz.trycloudflare.com/#e=ABC234"
 
 
 def _modules():
     from player.dialogs.remote_dialog import qr_pixmap
-    pix = qr_pixmap(_LINK, 1)
+    pix = qr_pixmap(LINK, 1)
     if pix is None:
         raise unittest.SkipTest("segno is not installed")
     return pix
@@ -31,7 +31,7 @@ class GuestQrTest(unittest.TestCase):
     def _presenter(self, w=1280, h=720):
         from player.presenter.presenter import PresenterWindow
         qapp()
-        win = PresenterWindow(lambda: _STATE)
+        win = PresenterWindow(lambda: STATE)
         self.addCleanup(reap_widget, win)
         win.resize(w, h)
         win.show()

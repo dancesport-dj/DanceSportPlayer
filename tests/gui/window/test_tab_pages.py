@@ -20,7 +20,7 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 
 from PySide6.QtWidgets import QWidget
 
-from dancesport_planner import MusicLibrary
+from planner.music.library import MusicLibrary
 from tests.qt_test_support import reap_widget, stub_window_startup
 
 
@@ -39,19 +39,19 @@ class TabPagesTest(unittest.TestCase):
 
     def setUp(self):
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()
+        self.win.loading_dlg.accept()
         self.addCleanup(reap_widget, self.win)
-        self.win._library.lib = MusicLibrary()
+        self.win.library.lib = MusicLibrary()
         self.win._deckset.deck_count = 8
         self.win._apply_deck_view()
-        grid = self.win._grid
+        grid = self.win.grid
         self.tabs, self.day = grid.deck_tabs, grid.day_tabs
         self.tabs.insertTab(0, QWidget(), "extra")
         self.day.insertTab(0, QWidget(), "extra")
-        self.win._left_stack.insertWidget(0, QWidget())
+        self.win.left_stack.insertWidget(0, QWidget())
 
     def test_each_deck_names_the_page_it_sits_on(self):
-        ds, grid = self.win._deckset, self.win._grid
+        ds, grid = self.win._deckset, self.win.grid
         self.assertEqual(self.win._deck_tab_index(ds.tableA),
                          self.tabs.indexOf(grid.decks_split))
         self.assertEqual(self.win._deck_tab_index(ds.tableE),
@@ -68,8 +68,8 @@ class TabPagesTest(unittest.TestCase):
         self.assertEqual(self.tabs.tabText(0), "extra")
 
     def test_a_new_day_opens_and_fronts_the_day_tab(self):
-        from gui.window import main_decks
-        with mock.patch.object(main_decks.QInputDialog, "getText",
+        from gui.window import main_deck_tabs
+        with mock.patch.object(main_deck_tabs.QInputDialog, "getText",
                                return_value=("Cup", True)), \
                 mock.patch.object(self.win, "_autosave_playlist"):
             self.win._new_day_tab()
@@ -80,17 +80,17 @@ class TabPagesTest(unittest.TestCase):
         self.win._deckset.deck_count = 4
         self.win._apply_deck_view()
         self.assertTrue(self.tabs.isTabVisible(
-            self.tabs.indexOf(self.win._grid.decks_split)))
+            self.tabs.indexOf(self.win.grid.decks_split)))
         self.assertFalse(self.tabs.isTabVisible(
-            self.tabs.indexOf(self.win._grid.decks_split2)))
+            self.tabs.indexOf(self.win.grid.decks_split2)))
         self.assertFalse(self.tabs.isTabVisible(self.tabs.indexOf(self.day)))
 
     def test_playing_mode_is_the_playing_page(self):
         self.win._set_play_mode(True)
-        self.assertIs(self.win._left_stack.currentWidget(), self.win._play_scroll)
+        self.assertIs(self.win.left_stack.currentWidget(), self.win.play_scroll)
         self.assertTrue(self.win._is_playing_mode())
         self.win._set_play_mode(False)
-        self.assertIs(self.win._left_stack.currentWidget(), self.win._cfg_scroll)
+        self.assertIs(self.win.left_stack.currentWidget(), self.win.cfg_scroll)
         self.assertFalse(self.win._is_playing_mode())
 
 

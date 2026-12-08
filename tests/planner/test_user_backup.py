@@ -21,7 +21,7 @@ class UserBackupTest(unittest.TestCase):
         self.dir = Path(tempfile.mkdtemp(prefix="dp_user_backup_"))
         self.addCleanup(shutil.rmtree, self.dir, ignore_errors=True)
         use_scratch_db(self, self.dir / "scratch.db")
-        self.conn = pdb._db()
+        self.conn = pdb.db()
         self.backups = self.dir / "backups"
 
     def fill(self):
@@ -92,12 +92,38 @@ class UserBackupTest(unittest.TestCase):
         kept = sorted(p.name for p in self.backups.glob("user-data-*.db"))
         self.assertEqual(kept, [f"user-data-2026-10-{d:02d}.db" for d in range(4, 11)])
 
+    def test_a_copy_taken_before_a_reset_stays_out_of_the_rotation(self):
+        """Review B1: the copy before a reset or merge has its own name, so
+        neither the quit's refresh nor the rotation of the dated ones touches
+        it, and it keeps none of them from their seven places."""
+        self.fill()
+        before = upkeep.backup_before("reset", now=dt.datetime(2026, 10, 1, 20, 5, 9))
+        self.assertEqual(before, self.backups / "user-data-before-reset-2026-10-01-200509.db")
+        for day in range(1, 11):
+            upkeep.backup_user_data(today=dt.date(2026, 10, day))
+        dated = sorted(p.name for p in self.backups.glob("user-data-2*.db"))
+        self.assertEqual(dated, [f"user-data-2026-10-{d:02d}.db" for d in range(4, 11)])
+        self.assertTrue(before.exists())
+
+    def test_the_newest_five_copies_before_each_action_are_kept(self):
+        """Marcel 2026-12-04: the copies before a reset or merge piled up for
+        good. Each action keeps its newest five; one action never pushes out
+        the copies of the other."""
+        self.fill()
+        merge = upkeep.backup_before("merge", now=dt.datetime(2026, 10, 1, 9, 0, 0))
+        for minute in range(7):
+            upkeep.backup_before("reset", now=dt.datetime(2026, 10, 2, 20, minute, 0))
+        resets = sorted(p.name for p in self.backups.glob("user-data-before-reset-*.db"))
+        self.assertEqual(resets, [f"user-data-before-reset-2026-10-02-20{m:02d}00.db"
+                                  for m in range(2, 7)])
+        self.assertTrue(merge.exists())
+
     def test_first_start_of_the_day_backs_up(self):
         self.fill()
-        pdb._DB_LOCAL.conn.close()
-        pdb._DB_LOCAL = threading.local()
-        pdb._DB_INITIALIZED = False
-        pdb._db()
+        pdb.DB_LOCAL.conn.close()
+        pdb.DB_LOCAL = threading.local()
+        pdb.DB_INITIALIZED = False
+        pdb.db()
         self.assertEqual(len(list(self.backups.glob("user-data-*.db"))), 1)
 
     def test_restore_merges_and_follows_the_audio(self):
@@ -109,7 +135,7 @@ class UserBackupTest(unittest.TestCase):
         # A re-tagged copy of fp2 on this PC: same audio, new content key.
         c.execute("INSERT INTO audio_fps (fp, afp) VALUES ('fp2b', 'a2')")
         c.execute("INSERT INTO tag_edits (fp, rating) VALUES ('other', 3)")
-        self.assertEqual(upkeep.restore_user_data(out), (1, 1, 0))
+        self.assertEqual(upkeep.restore_user_data(out), (1, 1, 0, 0, 0))
         rows = dict(c.execute("SELECT fp, rating FROM tag_edits").fetchall())
         self.assertEqual(rows, {"fp1": 5, "other": 3})
         pd = {fp: (json.loads(t), m) for fp, t, m in
@@ -125,21 +151,48 @@ class UserBackupTest(unittest.TestCase):
         self.assertEqual(len(self.tables(out)["play_log"]), 1)
         play_log.record(when.replace(hour=21), "C:/m/b.mp3", "B", "b", "TG", "Deck A", 180.0)
         # Already here: counted as nothing new, and not doubled.
-        self.assertEqual(upkeep.restore_user_data(out), (0, 0, 0))
+        self.assertEqual(upkeep.restore_user_data(out), (0, 0, 0, 0, 0))
         titles = [p.title for e in play_log.evenings() for p in play_log.plays(e)]
         self.assertEqual(titles, ["a", "b"])
-        pdb._db().execute("DELETE FROM play_log WHERE title = 'a'")
-        self.assertEqual(upkeep.restore_user_data(out), (0, 0, 1))
+        pdb.db().execute("DELETE FROM play_log WHERE title = 'a'")
+        self.assertEqual(upkeep.restore_user_data(out), (0, 0, 1, 0, 0))
 
     def test_the_composer_goes_into_the_backup_and_back(self):
         from planner.playing import play_log
         play_log.record(dt.datetime(2026, 10, 3, 20, 0), "C:/m/a.mp3", "A", "a", "LW",
                         "Deck A", 180.0, composer="Gade")
         out = upkeep.backup_user_data(today=dt.date(2026, 10, 9))
-        pdb._db().execute("DELETE FROM play_log")
-        self.assertEqual(upkeep.restore_user_data(out), (0, 0, 1))
+        pdb.db().execute("DELETE FROM play_log")
+        self.assertEqual(upkeep.restore_user_data(out), (0, 0, 1, 0, 0))
         got = [p.composer for e in play_log.evenings() for p in play_log.plays(e)]
         self.assertEqual(got, ["Gade"])
+
+    def test_the_list_folder_goes_into_the_backup_and_back(self):
+        """Review 12-07 F45: restore named the columns and left this one out."""
+        from planner.playing import play_log
+        play_log.record(dt.datetime(2026, 10, 3, 20, 0), "C:/m/a.mp3", "A", "a", "LW",
+                        "Deck A", 180.0, list_folder="D:/Turniere/Hamburg")
+        out = upkeep.backup_user_data(today=dt.date(2026, 10, 9))
+        pdb.db().execute("DELETE FROM play_log")
+        self.assertEqual(upkeep.restore_user_data(out), (0, 0, 1, 0, 0))
+        got = [p.list_folder for e in play_log.evenings() for p in play_log.plays(e)]
+        self.assertEqual(got, ["D:/Turniere/Hamburg"])
+
+    def test_a_backup_on_a_network_share_is_read(self):
+        """Review 12-07 F53: as_uri() made file://srv/share/..., which SQLite
+        reads as a host name, so the backup was 'no user data backup'."""
+        self.fill()
+        out = upkeep.backup_user_data(today=dt.date(2026, 10, 9))
+        unc = Path("\\\\localhost\\" + out.drive[0] + "$" + str(out)[2:])
+        if not unc.exists():
+            self.skipTest("no admin share on this machine")
+        self.assertEqual(upkeep.restore_user_data(unc)[0], 1)
+
+    def test_a_share_path_becomes_a_uri_without_a_host(self):
+        self.assertEqual(upkeep.read_only_uri(Path("\\\\srv\\share\\m.db")),
+                         "file:////srv/share/m.db?mode=ro")
+        self.assertEqual(upkeep.read_only_uri(Path("C:\\m\\a b.db")),
+                         "file:///C:/m/a%20b.db?mode=ro")
 
     def test_restore_reads_a_backup_from_before_the_composer(self):
         from planner.playing import play_log
@@ -149,8 +202,8 @@ class UserBackupTest(unittest.TestCase):
         with contextlib.closing(sqlite3.connect(out)) as c:
             c.execute("ALTER TABLE play_log DROP COLUMN composer")
             c.commit()
-        pdb._db().execute("DELETE FROM play_log")
-        self.assertEqual(upkeep.restore_user_data(out), (0, 0, 1))
+        pdb.db().execute("DELETE FROM play_log")
+        self.assertEqual(upkeep.restore_user_data(out), (0, 0, 1, 0, 0))
 
     def test_restore_reads_a_backup_from_before_the_play_log(self):
         self.fill()
@@ -158,7 +211,62 @@ class UserBackupTest(unittest.TestCase):
         with contextlib.closing(sqlite3.connect(out)) as c:
             c.execute("DROP TABLE play_log")
             c.commit()
-        self.assertEqual(upkeep.restore_user_data(out), (1, 1, 0))
+        self.assertEqual(upkeep.restore_user_data(out), (1, 1, 0, 0, 0))
+
+    def test_kid_flags_go_into_the_backup_and_back_and_follow_the_audio(self):
+        """Marcel 2026-12-01: kid flags belong in the daily backup, so a merge
+        that replaces them can be undone."""
+        from planner.lyrics import store
+        c = self.conn
+        store.set_kid_override("fp4", True)
+        store.set_kid_override("fp5", False)
+        c.execute("INSERT INTO audio_fps (fp, afp) VALUES ('fp4', 'a4')")
+        out = upkeep.backup_user_data(today=dt.date(2026, 10, 9))
+        self.assertIsNotNone(out)   # kid flags alone are worth a backup
+        got = self.tables(out)
+        self.assertEqual(got["lyrics_override"], [("fp4", 1), ("fp5", 0)])
+        self.assertEqual(got["audio_fps"], [("fp4", "a4")])
+        c.execute("DELETE FROM lyrics_override")
+        c.execute("INSERT INTO audio_fps (fp, afp) VALUES ('fp4b', 'a4')")
+        self.assertEqual(upkeep.restore_user_data(out), (0, 0, 0, 2, 0))
+        self.assertEqual(store.kid_overrides(), {"fp4": True, "fp4b": True, "fp5": False})
+
+    def test_restore_reads_a_backup_from_before_the_kid_flags(self):
+        self.fill()
+        out = upkeep.backup_user_data(today=dt.date(2026, 10, 9))
+        with contextlib.closing(sqlite3.connect(out)) as c:
+            c.execute("DROP TABLE IF EXISTS lyrics_override")
+            c.commit()
+        self.assertEqual(upkeep.restore_user_data(out), (1, 1, 0, 0, 0))
+
+    def test_excluded_titles_go_into_the_backup_and_back_and_follow_the_audio(self):
+        """A title left out of lyrics runs by hand is the operator's decision,
+        like a kid flag (REVIEW 2026-12-07): the backup keeps it. Restored, it
+        never hides a transcript that has worked since."""
+        c = self.conn
+        c.executemany("INSERT INTO lyrics (fp, status) VALUES (?, ?)",
+                      [("fp6", "excluded"), ("fp7", "failed")])
+        c.execute("INSERT INTO audio_fps (fp, afp) VALUES ('fp6', 'a6')")
+        out = upkeep.backup_user_data(today=dt.date(2026, 10, 9))
+        self.assertIsNotNone(out)   # an exclusion alone is worth a backup
+        got = self.tables(out)
+        self.assertEqual(got["lyrics_excluded"], [("fp6",)])
+        self.assertEqual(got["audio_fps"], [("fp6", "a6")])
+        c.execute("DELETE FROM lyrics")
+        c.executemany("INSERT INTO lyrics (fp, status) VALUES (?, ?)",
+                      [("fp6b", "failed"), ("fp6c", "ok")])
+        c.executemany("INSERT INTO audio_fps (fp, afp) VALUES (?, 'a6')", [("fp6b",), ("fp6c",)])
+        self.assertEqual(upkeep.restore_user_data(out).excluded, 1)
+        self.assertEqual(dict(c.execute("SELECT fp, status FROM lyrics")),
+                         {"fp6": "excluded", "fp6b": "excluded", "fp6c": "ok"})
+
+    def test_restore_reads_a_backup_from_before_the_exclusions(self):
+        self.fill()
+        out = upkeep.backup_user_data(today=dt.date(2026, 10, 9))
+        with contextlib.closing(sqlite3.connect(out)) as c:
+            c.execute("DROP TABLE IF EXISTS lyrics_excluded")
+            c.commit()
+        self.assertEqual(upkeep.restore_user_data(out), (1, 1, 0, 0, 0))
 
     def test_restore_refuses_a_file_that_is_no_backup(self):
         bad = self.dir / "bad.db"
@@ -207,6 +315,39 @@ class BackupFolderTest(unittest.TestCase):
         self.fill()
         out = upkeep.backup_user_data(today=dt.date(2026, 10, 9))
         self.assertEqual(out, self.backups / "user-data-2026-10-09.db")
+
+
+class ExportDatabaseTest(unittest.TestCase):
+    """📤 The whole database as one file, for 🔀 Merge on another PC. Marcel
+    2026-12-01: "i miss an export dataabse function under settings"."""
+
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp(prefix="dp_export_db_"))
+        self.addCleanup(shutil.rmtree, self.dir, ignore_errors=True)
+        use_scratch_db(self, self.dir / "scratch.db")
+        conn = pdb.db()
+        conn.execute("INSERT INTO tag_edits (fp, rating) VALUES ('fp1', 5)")
+        conn.execute("INSERT INTO loudness (fp, lufs) VALUES ('fp1', -18.0)")
+
+    # ===== Acceptance criteria =====
+    def test_the_export_holds_the_analysis_and_the_user_data(self):
+        out = self.dir / "export" / "copy.db"
+        upkeep.export_database(out)
+        with contextlib.closing(sqlite3.connect(out)) as c:
+            self.assertEqual(c.execute("SELECT lufs FROM loudness").fetchall(), [(-18.0,)])
+            self.assertEqual(c.execute("SELECT rating FROM tag_edits").fetchall(), [(5,)])
+
+    # ===== Core behavior =====
+    def test_an_older_export_is_replaced_and_no_part_file_is_left(self):
+        out = self.dir / "copy.db"
+        out.write_bytes(b"old")
+        upkeep.export_database(out)
+        self.assertNotEqual(out.read_bytes()[:3], b"old")
+        self.assertEqual(list(self.dir.glob("*.part")), [])
+
+    def test_the_database_itself_is_refused_as_the_target(self):
+        with self.assertRaises(ValueError):
+            upkeep.export_database(self.dir / "scratch.db")
 
 
 if __name__ == "__main__":

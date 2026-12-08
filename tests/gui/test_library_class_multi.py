@@ -29,9 +29,9 @@ from gui.library_browser import LibraryBrowser
 from planner.models import MusicEntry
 from tests.qt_test_support import reap_widget
 
-_app = QApplication.instance() or QApplication(sys.argv)
+app = QApplication.instance() or QApplication(sys.argv)
 
-_COL_TITLE = 3
+COL_TITLE = 3
 
 
 def _entry(title, classes_ok=None):
@@ -39,11 +39,11 @@ def _entry(title, classes_ok=None):
                       dance="LW", bpm=29, classes_ok=classes_ok)
 
 
-_D_ONLY = _entry("d only", ["D"])
-_C_ONLY = _entry("c only", ["C"])
-_S_ONLY = _entry("s only", ["S"])
-_UNTAGGED = _entry("untagged")
-_SOCIAL = MusicEntry(path=Path(r"C:\music\social\salsa.mp3"), title="salsa",
+D_ONLY = _entry("d only", ["D"])
+C_ONLY = _entry("c only", ["C"])
+S_ONLY = _entry("s only", ["S"])
+UNTAGGED = _entry("untagged")
+SOCIAL = MusicEntry(path=Path(r"C:\music\social\salsa.mp3"), title="salsa",
                      dance=None, bpm=50)
 
 
@@ -52,12 +52,12 @@ class ClassMultiSelectTest(unittest.TestCase):
     def setUp(self):
         self.pane = LibraryBrowser()
         self.addCleanup(reap_widget, self.pane)
-        self.pane.set_entries([_D_ONLY, _C_ONLY, _S_ONLY, _UNTAGGED, _SOCIAL])
-        self.combo = self.pane._class_combo
+        self.pane.set_entries([D_ONLY, C_ONLY, S_ONLY, UNTAGGED, SOCIAL])
+        self.combo = self.pane.class_combo
 
     def _shown(self) -> set:
-        t = self.pane._table
-        return {t.item(r, _COL_TITLE).text() for r in range(t.rowCount())}
+        t = self.pane.table
+        return {t.item(r, COL_TITLE).text() for r in range(t.rowCount())}
 
     def _click_item(self, data):
         """Release the mouse on an entry of the open list, as a click does."""

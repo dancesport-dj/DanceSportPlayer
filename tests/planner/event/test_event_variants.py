@@ -23,13 +23,14 @@ import time
 import unittest
 from pathlib import Path
 
-from dancesport_planner import MusicEntry, MusicLibrary
 from planner import config as planner_config
-from planner.event import event_plan
+from planner.event import event_plan, event_slots
 from planner.event.competition import parse_competition_schedule
+from planner.models import MusicEntry
+from planner.music.library import MusicLibrary
 
-_STD = ("LW", "TG", "WW", "SF", "QS")
-_BPM = {"LW": 29, "TG": 32, "WW": 59, "SF": 29, "QS": 50}
+STD = ("LW", "TG", "WW", "SF", "QS")
+BPM = {"LW": 29, "TG": 32, "WW": 59, "SF": 29, "QS": 50}
 
 
 class EventFixture:
@@ -46,8 +47,8 @@ class EventFixture:
 
     def entry(self, title, dance, *, s_plays=0, months_ago=0):
         e = MusicEntry(
-            path=Path(rf"C:\music\standardcd\{title} ({dance} {_BPM[dance]}).mp3"),
-            title=title, dance=dance, bpm=_BPM[dance],
+            path=Path(rf"C:\music\standardcd\{title} ({dance} {BPM[dance]}).mp3"),
+            title=title, dance=dance, bpm=BPM[dance],
             added=time.time() - months_ago * 30.44 * 86400)
         if s_plays:
             e.class_plays = {"S": s_plays}
@@ -68,8 +69,8 @@ class EventFixture:
     def event_list(self, rel, tag):
         """A 2-1 list: two preliminary heats per dance, then the final."""
         vr = [self.entry(f"{tag} VR{h} {d}", d, s_plays=3)
-              for d in _STD for h in (1, 2)]
-        er = [self.entry(f"{tag} ER {d}", d, s_plays=3) for d in _STD]
+              for d in STD for h in (1, 2)]
+        er = [self.entry(f"{tag} ER {d}", d, s_plays=3) for d in STD]
         self.write(rel, vr + er)
         return vr, er
 
@@ -356,19 +357,19 @@ class EventVariantTest(EventFixture, unittest.TestCase):
         self.event_list("DanceConvention 2025/HGR_S_STD.m3u", "DC")
         comps = self.plan("HGR S STD 2-1", "like_last_year")
         vr1, vr2, final = (0, 0, 0, 0), (0, 0, 1, 0), (0, 1, 0, 0)
-        a, b = event_plan.slot_pick(comps, vr1), event_plan.slot_pick(comps, final)
-        self.assertEqual(event_plan.swap_conflict(comps, vr1, final), "")
-        event_plan.swap_slots(comps, vr1, final)
-        self.assertIs(event_plan.slot_pick(comps, vr1), b)
-        self.assertIs(event_plan.slot_pick(comps, final), a)
+        a, b = event_slots.slot_pick(comps, vr1), event_slots.slot_pick(comps, final)
+        self.assertEqual(event_slots.swap_conflict(comps, vr1, final), "")
+        event_slots.swap_slots(comps, vr1, final)
+        self.assertIs(event_slots.slot_pick(comps, vr1), b)
+        self.assertIs(event_slots.slot_pick(comps, final), a)
         paso = event_plan.Pick(MusicEntry(
             path=Path(r"C:\music\lateincd\Paso (PD 61).mp3"), title="Paso",
             dance="PD", bpm=61), "library", "")
-        event_plan.put_slot(comps, vr2, paso)
-        event_plan.put_slot(comps, final, paso)
-        self.assertEqual(event_plan.swap_conflict(comps, vr1, final),
+        event_slots.put_slot(comps, vr2, paso)
+        event_slots.put_slot(comps, final, paso)
+        self.assertEqual(event_slots.swap_conflict(comps, vr1, final),
                          "already plays in that round")
-        self.assertIs(event_plan.slot_pick(comps, vr1), b)      # nothing moved
+        self.assertIs(event_slots.slot_pick(comps, vr1), b)      # nothing moved
 
     def test_a_remix_points_to_its_song(self):
         """Marcel: a remix keeps its own plays — but the list says whose
@@ -394,7 +395,7 @@ class EventVariantTest(EventFixture, unittest.TestCase):
         spec, = parse_competition_schedule("HGR S STD 2-1")
         c = self.cands()
         comps = event_plan.plan_variant([c], "variety")
-        alts = event_plan.slot_alternatives(c, comps, (0, 1, 0, 0))
+        alts = event_slots.slot_alternatives(c, comps, (0, 1, 0, 0))
         self.assertIn("rare", alts)
 
     def test_no_new_share_no_new_titles(self):
@@ -503,13 +504,13 @@ class EventVariantTest(EventFixture, unittest.TestCase):
         # Moved elsewhere, the title no longer answers to that first heat.
         comps = [comp]
         a, b = (0, 0, 1, 0), (0, 0, 0, 0)
-        event_plan.swap_slots(comps, a, b)
-        self.assertEqual(event_plan.slot_pick(comps, b).like_heat, "")
-        event_plan.put_slot(comps, a, event_plan.slot_pick(comps, b))
-        self.assertEqual(event_plan.slot_pick(comps, a).like_heat, "")
+        event_slots.swap_slots(comps, a, b)
+        self.assertEqual(event_slots.slot_pick(comps, b).like_heat, "")
+        event_slots.put_slot(comps, a, event_slots.slot_pick(comps, b))
+        self.assertEqual(event_slots.slot_pick(comps, a).like_heat, "")
         comp.grid[comp.rounds[0].name][1][0] = heat2[0]
-        event_plan.put_slot(comps, a, heat2[0])
-        self.assertEqual(event_plan.slot_pick(comps, a).like_heat, "")
+        event_slots.put_slot(comps, a, heat2[0])
+        self.assertEqual(event_slots.slot_pick(comps, a).like_heat, "")
 
     def test_the_events_own_titles_stay_as_played(self):
         """Last year's heats are last year's: no reordering by sound."""
@@ -559,7 +560,7 @@ class EventVariantTest(EventFixture, unittest.TestCase):
         er = self.with_new_titles()
         old = self.entry("Willow LW", "LW", months_ago=70)
         recent = self.entry("Recent LW", "LW", months_ago=17)
-        older = self.entry("Older LW", "LW", months_ago=19)
+        older = self.entry("Older LW", "LW", months_ago=25)
         unknown = self.entry("Unknown LW", "LW")
         unknown.added = None
         for e in (old, recent, older, unknown):
@@ -573,6 +574,23 @@ class EventVariantTest(EventFixture, unittest.TestCase):
         for e in (old, older, unknown):
             self.assertNotIn(e, new)
         self.assertIn(old, [p.entry for p in cands.library["LW"]])
+
+    def test_new_follows_the_library_wide_rule(self):
+        """Review B17, Marcel: scoring.is_new_title everywhere — the older of
+        first seen and file creation decides, two years at most."""
+        er = self.with_new_titles()
+        nineteen = self.entry("Nineteen LW", "LW", months_ago=19)
+        recopied = self.entry("Recopied LW", "LW", months_ago=1)
+        recopied.created = time.time() - 60 * 30.44 * 86400
+        for e in (nineteen, recopied):
+            self.sounds_like[e.title] = (e, er[0], 0.99)
+        spec, = parse_competition_schedule("HGR S STD 2-1")
+        cands = event_plan.gather_candidates(
+            self.lib, spec, event_plan.past_editions("danceconvention", root=self.root),
+            similar=self.similar)
+        new = [p.entry for p in cands.new["LW"]]
+        self.assertIn(nineteen, new)
+        self.assertNotIn(recopied, new)
 
     def test_every_fresh_title_is_new_the_most_alike_first(self):
         """Few fresh titles reach 80 %: the new tier takes them all, sorted by
@@ -623,7 +641,7 @@ class EventVariantTest(EventFixture, unittest.TestCase):
         """Jug A runs first that day, HGR S ranks first: HGR S gets the most
         played waltz. The competitions stay in the day's order."""
         top = [self.entry(f"Plays {n} {d}", d, s_plays=n)
-               for d in _STD for n in range(3, 9)]
+               for d in STD for n in range(3, 9)]
         jug, hgr = self.plan("Jug A STD 2-1\nHGR S STD 2-1", "variety")
         self.assertEqual((jug.spec.label, hgr.spec.label), ("Jug A STD", "HGR S STD"))
         self.assertIs(hgr.grid["Finale"][0][0].entry, top[5])

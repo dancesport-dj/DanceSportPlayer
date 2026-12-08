@@ -14,7 +14,7 @@ from pathlib import Path
 from hypothesis import example, given
 from hypothesis import strategies as st
 
-from planner.playlist import m3u
+from planner.playlist import m3u_import
 from planner.playlist.playlist_text import PlaylistEncodingError, read_playlist_text
 from tests.fuzz_support import fuzz, texts
 
@@ -30,12 +30,12 @@ encodings = st.sampled_from(["utf-8", "utf-8-sig", "cp1252", "latin-1", "utf-16"
 
 class M3uFuzzTest(unittest.TestCase):
     def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self._tmp.cleanup)
-        self.path = Path(self._tmp.name) / "Liste.m3u"
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.path = Path(self.tmp.name) / "Liste.m3u"
 
     def _read(self):
-        tracks = m3u.read_m3u_tracks(self.path)
+        tracks = m3u_import.read_m3u_tracks(self.path)
         for path, title in tracks:
             self.assertIsInstance(path, Path)
             self.assertIsInstance(title, str)

@@ -135,7 +135,7 @@ class WindowPausesTheFadeTest(unittest.TestCase):
                 self._deckset = mock.Mock(all_tables=())
                 self._playback = mock.Mock(path=None, dance="", fade_in_secs=0.0,
                                            fade_in_from=None)
-                self._level_owed = False
+                self.level_owed = False
                 self._refresh_loudness_gain = lambda: None
                 self._fade_timer = mock.Mock(isActive=lambda: True)
         return Win(), QMediaPlayer.PlaybackState

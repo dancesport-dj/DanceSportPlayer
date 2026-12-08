@@ -35,7 +35,7 @@ ENGINES = (QT, "signalsmith", "rubberband")
 FALLBACK = "numpy"
 
 _chosen = DEFAULT
-_broken: set[str] = set()
+broken: set[str] = set()
 
 
 def set_engine(name: str) -> None:
@@ -61,7 +61,7 @@ def taps_music() -> bool:
 def current() -> str:
     """The engine a new tapped stream gets: the chosen one if it is there,
     else Signalsmith (also Qt's own), else numpy."""
-    if (_chosen == "rubberband" and "rubberband" not in _broken
+    if (_chosen == "rubberband" and "rubberband" not in broken
             and stretch_ffmpeg.available()):
         return "rubberband"
     if stretch_signalsmith.available():
@@ -71,7 +71,7 @@ def current() -> str:
 
 def note_broken(engine: str) -> None:
     """A stream's engine stopped working: not chosen again this session."""
-    _broken.add(engine)
+    broken.add(engine)
 
 
 def make(sample_rate: int, engine: str | None = None):

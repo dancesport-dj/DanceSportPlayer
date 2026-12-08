@@ -25,6 +25,10 @@ from PySide6.QtWidgets import QApplication, QDialog, QPushButton
 from planner import i18n
 from planner.playing import cartwall as pc
 from planner.playing import controller as pctl
+from planner.playing import equalizer as eqs
+from player.widgets.eq_card import EqCardController
+from player.widgets.player_parts import SKIP_MS
+from shared.audio.playback import eq_available
 from shared.controllers import hid_input, midi_input
 from shared.stores import save_settings
 from shared.widgets import show_toast
@@ -36,9 +40,9 @@ else:
 
 log = logging.getLogger("dancesport.gui.controller")
 
-_RETRY_MS = 3000
+RETRY_MS = 3000
 # The desk keys that repeat while held: a level or tempo step is a glide.
-_GLIDING = ("vol_up", "vol_down", "cart_vol_up", "cart_vol_down",
+GLIDING = ("vol_up", "vol_down", "cart_vol_up", "cart_vol_down",
             "tempo_up", "tempo_down")
 
 
@@ -90,25 +94,24 @@ class ControllerMixin(MainWindowHost):
     """🎛 A hardware controller — none unless one is chosen."""
 
     def _init_controller(self):
-        self._ctl_hub = ControllerHub()
-        self._ctl_hub.control.connect(self._on_controller_control)
-        self._ctl_hub.found.connect(self._on_controller_found)
-        self._ctl_hub.opened.connect(self._on_controller_opened)
-        self._ctl_input = None
-        self._ctl_error = ""
-        self._ctl_last_report = {}
-        self._ctl_listener = None
+        self.ctl_hub = ControllerHub()
+        self.ctl_hub.control.connect(self._on_controller_control)
+        self.ctl_hub.found.connect(self._on_controller_found)
+        self.ctl_hub.opened.connect(self._on_controller_opened)
+        self.ctl_input = None
+        self.ctl_error = ""
+        self.ctl_listener = None
         cfg = self.controller_config()
-        self._ctl_map = pctl.ControllerMap(cfg["bindings"])
+        self.ctl_map = pctl.ControllerMap(cfg["bindings"])
         # Ticks while a device is chosen: retries it while it is missing,
         # watches for an unplug while it is connected.
-        self._ctl_retry = QTimer(self)
-        self._ctl_retry.setInterval(_RETRY_MS)
-        self._ctl_retry.timeout.connect(self._controller_tick)
+        self.ctl_retry = QTimer(self)
+        self.ctl_retry.setInterval(RETRY_MS)
+        self.ctl_retry.timeout.connect(self._controller_tick)
         self._connect_controller()
 
     def controller_hub(self) -> ControllerHub:
-        return self._ctl_hub
+        return self.ctl_hub
 
     def controller_config(self) -> dict:
         """The saved choice: {"kind", "device", "profile", "bindings"}."""
@@ -127,8 +130,8 @@ class ControllerMixin(MainWindowHost):
         old = self.controller_config()
         self._settings["controller"] = cfg
         save_settings(self._settings)
-        self._ctl_map = pctl.ControllerMap(cfg["bindings"])
-        if (self._ctl_input is not None
+        self.ctl_map = pctl.ControllerMap(cfg["bindings"])
+        if (self.ctl_input is not None
                 and (old["kind"], old["device"]) == (cfg["kind"], cfg["device"])):
             return   # a mapping edit: the open device stays open (#64)
         self._disconnect_controller()
@@ -136,9 +139,9 @@ class ControllerMixin(MainWindowHost):
 
     def controller_status(self) -> tuple[bool, str]:
         """(connected, what to show) for the 🎛 window."""
-        if self._ctl_input is not None:
+        if self.ctl_input is not None:
             return True, self.controller_config()["device"]
-        return False, self._ctl_error
+        return False, self.ctl_error
 
     def open_controller_window(self, over=None):
         """🎛 The controller's window: device, profile, learn.
@@ -151,10 +154,10 @@ class ControllerMixin(MainWindowHost):
             dlg.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
             dlg.show()
             return dlg
-        dlg = getattr(self, "_controller_dlg", None)
+        dlg = getattr(self, "controller_dlg", None)
         if dlg is None:
             dlg = ControllerDialog(self, parent=self)
-            self._controller_dlg = dlg
+            self.controller_dlg = dlg
         dlg.show()
         dlg.raise_()
         dlg.activateWindow()
@@ -164,7 +167,7 @@ class ControllerMixin(MainWindowHost):
         """🎛 A green pill at the right of the status bar while the
         controller is connected — like the 📱 Remote one, so the desk sees the
         nanoKONTROL2 is there to be used. A click opens its window."""
-        hub = self._ctl_hub
+        hub = self.ctl_hub
         if hub.badge is None:
             badge = QPushButton()
             badge.setToolTip("The hardware controller is connected — "
@@ -186,20 +189,19 @@ class ControllerMixin(MainWindowHost):
     def set_controller_listener(self, listener):
         """Learn: every reading goes to `listener(control, value)` instead of
         the desk while one is set. None hands them back to the desk."""
-        self._ctl_listener = listener
+        self.ctl_listener = listener
 
     def _connect_controller(self):
         cfg = self.controller_config()
         if not cfg["device"]:
-            self._ctl_retry.stop()
+            self.ctl_retry.stop()
             return
-        if self._ctl_input is not None:
+        if self.ctl_input is not None:
             return
-        hub = self._ctl_hub
+        hub = self.ctl_hub
         try:
             if cfg["kind"] == "hid":
-                self._ctl_last_report = {}
-                dev = hid_input.HidInput(cfg["device"], self._on_hid_report)
+                dev = hid_input.HidInput(cfg["device"], self._hid_report_handler())
             else:
                 dev = midi_input.MidiInput(
                     cfg["device"],
@@ -210,33 +212,33 @@ class ControllerMixin(MainWindowHost):
         self._controller_adopt(dev)
 
     def _controller_failed(self, device: str, why: str):
-        if self._ctl_error != why:
+        if self.ctl_error != why:
             log.info("🎛 Controller not connected\n"
                      "device: %s\n"
                      "reason: %s", device, why)
-        self._ctl_error = why
-        if not self._ctl_retry.isActive():
-            self._ctl_retry.start()
-        self._ctl_hub.changed.emit()
+        self.ctl_error = why
+        if not self.ctl_retry.isActive():
+            self.ctl_retry.start()
+        self.ctl_hub.changed.emit()
 
     def _controller_adopt(self, dev):
         cfg = self.controller_config()
-        self._ctl_input = dev
-        self._ctl_error = ""
-        self._ctl_retry.start()
+        self.ctl_input = dev
+        self.ctl_error = ""
+        self.ctl_retry.start()
         log.info("🎛 Controller connected\n"
                  "device: %s\n"
                  "profile: %s\n"
                  "bindings: %d", cfg["device"], cfg["profile"] or "-",
                  len(cfg["bindings"]))
-        self._ctl_hub.changed.emit()
+        self.ctl_hub.changed.emit()
 
     def _on_controller_opened(self, device: str, dev, why: str):
         """A HID device the probe thread opened on its re-plug (dev None:
         it is in the list but would not open, `why`)."""
         cfg = self.controller_config()
-        if (device != cfg["device"] or not self._ctl_retry.isActive()
-                or self._ctl_input is not None):
+        if (device != cfg["device"] or not self.ctl_retry.isActive()
+                or self.ctl_input is not None):
             if dev is not None:     # another device chosen meanwhile, or shut down
                 dev.close()
             return
@@ -251,21 +253,20 @@ class ControllerMixin(MainWindowHost):
         it is let go, a missing one is opened once it is back. The list is
         read on a thread of its own, which also opens a HID device that is
         back; the GUI thread opens only a MIDI one, and closes."""
-        hub = self._ctl_hub
+        hub = self.ctl_hub
         if hub.probe is not None and hub.probe.is_alive():
             return
         cfg = self.controller_config()
-        if cfg["kind"] == "hid" and self._ctl_input is not None:
+        if cfg["kind"] == "hid" and self.ctl_input is not None:
             # Its reader ends on the read error an unplug brings: free to ask.
             # (Only a HidInput has `alive`; the kind says this is one.)
-            self._on_controller_found(cfg["device"], getattr(self._ctl_input, "alive", True))
+            self._on_controller_found(cfg["device"], getattr(self.ctl_input, "alive", True))
             return
         on_report = None
         if cfg["kind"] == "hid":
-            # Missing: the probe opens it once it is back, so the reader
-            # starts from a clean slate.
-            self._ctl_last_report = {}
-            on_report = self._on_hid_report
+            # Missing: the probe opens it once it is back, with a reader
+            # that starts from a clean slate.
+            on_report = self._hid_report_handler()
         hub.probe = threading.Thread(target=_look_for, name="controller-probe",
                                      args=(hub, cfg["kind"], cfg["device"], on_report),
                                      daemon=True)
@@ -273,31 +274,31 @@ class ControllerMixin(MainWindowHost):
 
     def _on_controller_found(self, device: str, found: bool):
         cfg = self.controller_config()
-        if device != cfg["device"] or not self._ctl_retry.isActive():
+        if device != cfg["device"] or not self.ctl_retry.isActive():
             return      # another device chosen meanwhile, or shut down
         if found:
             self._connect_controller()
             return
-        if self._ctl_input is not None:
+        if self.ctl_input is not None:
             log.info("🎛 Controller unplugged\n"
                      "device: %s", device)
             self._disconnect_controller()
-            self._ctl_retry.start()
-        if not self._ctl_error:     # keep the reason the last open gave
-            self._ctl_error = f"Controller not found: {device}"
-            self._ctl_hub.changed.emit()
+            self.ctl_retry.start()
+        if not self.ctl_error:     # keep the reason the last open gave
+            self.ctl_error = f"Controller not found: {device}"
+            self.ctl_hub.changed.emit()
 
     def _disconnect_controller(self):
-        dev, self._ctl_input = self._ctl_input, None
+        dev, self.ctl_input = self.ctl_input, None
         if dev is not None:
             dev.close()
             log.info("🎛 Controller disconnected\n"
                      "device: %s", dev.name)
-        self._ctl_retry.stop()
-        self._ctl_hub.changed.emit()
+        self.ctl_retry.stop()
+        self.ctl_hub.changed.emit()
 
     def _controller_shutdown(self):
-        self._ctl_listener = None
+        self.ctl_listener = None
         self._disconnect_controller()
 
     @staticmethod
@@ -307,69 +308,110 @@ class ControllerMixin(MainWindowHost):
         if hit is not None:
             hub.control.emit(*hit)
 
-    def _on_hid_report(self, report: bytes):
-        """The HID reader's thread: diff against the last report of that id."""
-        if not report:
-            return
-        prev = self._ctl_last_report.get(report[0])
-        self._ctl_last_report[report[0]] = report
-        if prev is None:            # the first report is the resting state
-            return
-        for control, value in pctl.hid_controls(prev, report):
-            self._ctl_hub.control.emit(control, value)
+    def _hid_report_handler(self):
+        """The `on_report` of one HID open, run on its reader's thread: diffs
+        each report against the last one of that id. The last reports are
+        this open's own: a map shared by every open took a report the old
+        reader still delivered as the new device's resting state, and the GUI
+        thread swapped it under a reader mid-report."""
+        last: dict[int, bytes] = {}
+        hub = self.ctl_hub
+
+        def on_report(report: bytes):
+            if not report:
+                return
+            prev = last.get(report[0])
+            last[report[0]] = report
+            if prev is None:        # the first report is the resting state
+                return
+            for control, value in pctl.hid_controls(prev, report):
+                hub.control.emit(control, value)
+        return on_report
 
     def _on_controller_control(self, control: str, value: float):
-        if self._ctl_listener is not None:
-            self._ctl_listener(control, value)
+        if self.ctl_listener is not None:
+            self.ctl_listener(control, value)
             return
-        for action, val in self._ctl_map.feed(control, value):
+        for action, val in self.ctl_map.feed(control, value):
             log.info("🎛 Controller: %s\n"
                      "control: %s", action, control)
             self._run_controller_action(action, val)
 
     def _run_controller_action(self, action: str, value: float):
         """One bound action — the phone remote's switch wherever it has one."""
-        if action == "volume":
-            self._set_base_volume(value)
-        elif action in ("vol_up", "vol_down"):
-            step = pctl.VOLUME_STEP if action == "vol_up" else -pctl.VOLUME_STEP
-            self._set_base_volume(self._mix.base + step)
-        elif action == "cart_volume":
-            self._set_cart_volume(value)
-        elif action in ("cart_vol_up", "cart_vol_down"):
-            step = pctl.VOLUME_STEP if action == "cart_vol_up" else -pctl.VOLUME_STEP
-            self._set_cart_volume(self._mix.cart + step)
-        elif action in ("cart_page_prev", "cart_page_next"):
-            if self._cartwall is not None:
-                self._cartwall.step_page(1 if action == "cart_page_next" else -1)
-        elif action.startswith("tempo"):
-            player = self._big_player
-            if player is None:
-                return
-            if action == "tempo":
-                player.set_tempo_from_knob(pctl.knob_offset(value))
-            elif action == "tempo_reset":
-                player.reset_tempo()
-            else:
-                player.step_tempo(action == "tempo_up")
-        elif action == "duck":
-            self._set_desk_duck(self._mix.desk == 1.0)
-        elif action == "stop_all":
-            self._stop_all_sound()
-        elif action == "gemuetlich":
-            if self._big_player is not None:
-                self._big_player.toggle_gemuetlich()
-        elif action.startswith("pad:"):
-            self._fire_controller_pad(int(action[4:]) - 1)
-        elif action.startswith(("deck:", "wish:")):
+        run = self._controller_actions(value).get(action)
+        if run is None:
+            run = self._controller_family_action(action, value)
+        run()
+
+    def _controller_actions(self, value: float) -> dict:
+        """The actions bound by their whole name, ready to run with the
+        control's value."""
+        step = pctl.VOLUME_STEP
+        return {
+            "volume": lambda: self._set_base_volume(value),
+            "vol_up": lambda: self._set_base_volume(self._mix.base + step),
+            "vol_down": lambda: self._set_base_volume(self._mix.base - step),
+            "cart_volume": lambda: self._set_cart_volume(value),
+            "cart_vol_up": lambda: self._set_cart_volume(self._mix.cart + step),
+            "cart_vol_down": lambda: self._set_cart_volume(self._mix.cart - step),
+            "cart_page_prev": lambda: self._step_cart_page(-1),
+            "cart_page_next": lambda: self._step_cart_page(1),
+            "seek_start": lambda: self._on_big_player(lambda p: p.seek_to_start()),
+            "seek_back": lambda: self._on_big_player(lambda p: p.skip(-SKIP_MS)),
+            "seek_fwd": lambda: self._on_big_player(lambda p: p.skip(SKIP_MS)),
+            "loop": lambda: self._on_big_player(lambda p: p.toggle_loop()),
+            "to_pause": lambda: self._on_big_player(lambda p: p.jump_to_pause()),
+            "extend_pause": lambda: self._on_big_player(lambda p: p.extend_pause()),
+            "tempo": lambda: self._on_big_player(
+                lambda p: p.set_tempo_from_knob(pctl.knob_offset(value))),
+            "tempo_reset": lambda: self._on_big_player(lambda p: p.reset_tempo()),
+            "tempo_up": lambda: self._on_big_player(lambda p: p.step_tempo(True)),
+            "tempo_down": lambda: self._on_big_player(lambda p: p.step_tempo(False)),
+            "tempo_pin": lambda: self._on_big_player(lambda p: p.toggle_tempo_pin()),
+            "tso": lambda: self._on_big_player(lambda p: p.toggle_tso()),
+            "gemuetlich": lambda: self._on_big_player(lambda p: p.toggle_gemuetlich()),
+            # The panel's − / +: the length is saved and the running title's
+            # limit moves, as for a click.
+            "len_down": lambda: self.play_panel.len_minus.click(),
+            "len_up": lambda: self.play_panel.len_plus.click(),
+            # Full → duck → mute → full, like the card's button.
+            "duck": lambda: self._cycle_desk_duck(),
+            "xfade_now": lambda: self._crossfade_now(),
+            "stop_all": lambda: self._stop_all_sound(),
+            "lib": lambda: self._focus_library(),
+            **{band: (lambda n=n: self._eq_from_knob(n, value))
+               for band, n in pctl.EQ_BANDS.items()},
+        }
+
+    def _controller_family_action(self, action: str, value: float):
+        """The actions bound by a family name with a number or a direction
+        after it; anything else is a phone button."""
+        if action.startswith(("cart_browse", "cart_pick")):
+            return lambda: self._cart_pick_action(action, value)
+        if action.startswith("pad:"):
+            return lambda: self._fire_controller_pad(int(action[4:]) - 1)
+        if action.startswith("cart_page:"):
+            return lambda: self._show_cart_page(int(action[10:]) - 1)
+        if action.startswith(("deck:", "wish:")):
             kind, n = action.split(":")
-            self._focus_list(kind, int(n))
-        elif action == "lib":
-            self._focus_library()
-        elif action.startswith(("browse", "pick_")):
-            self._browse_action(action, value)
-        else:
-            self._on_remote_command(action, None)
+            return lambda: self._focus_list(kind, int(n))
+        if action.startswith(("browse", "pick_")):
+            return lambda: self._browse_action(action, value)
+        return lambda: self._on_remote_command(action, None)
+
+    def _step_cart_page(self, step: int):
+        if self.cartwall is not None:
+            self.cartwall.step_page(step)
+
+    def _show_cart_page(self, index: int):
+        if self.cartwall is not None:
+            self.cartwall.show_page(index)
+
+    def _on_big_player(self, do):
+        """`do(player)` when the big player is open; nothing otherwise."""
+        if self._big_player is not None:
+            do(self._big_player)
 
     # ── ⌨ Desk keys ──────────────────────────────────────────────────────────
 
@@ -381,28 +423,28 @@ class ControllerMixin(MainWindowHost):
         Auto-repeat OFF, which QShortcut has ON by default: held a moment too
         long, a key repeats at the system rate and every repeat of ⏭ throws
         another title away. Only the volume and tempo steps are meant to glide."""
-        self._desk_keys = {}
+        self.desk_keys = {}
         for action in pctl.KEY_ACTIONS:
             sc = QShortcut(self)
-            sc.setAutoRepeat(action in _GLIDING)
+            sc.setAutoRepeat(action in GLIDING)
             if action == "stop_all":
                 # The emergency key works from the floating 🎛 wall and the
                 # presenter too, as the pad keys do: the wrong pad has
                 # just been fired there.
                 sc.setContext(Qt.ShortcutContext.ApplicationShortcut)
             sc.activated.connect(partial(self._on_desk_key, action))
-            self._desk_keys[action] = sc
+            self.desk_keys[action] = sc
         self._apply_desk_keys()
 
     def _apply_desk_keys(self):
         for action, keys in pctl.desk_keys(self._settings.get("desk_keys")).items():
-            self._desk_keys[action].setKeys([QKeySequence(k) for k in keys])
+            self.desk_keys[action].setKeys([QKeySequence(k) for k in keys])
         if self._big_player is not None:   # 🛋 its tooltip names the key it has now
             self._big_player.set_gemuetlich_key(" / ".join(
                 pctl.key_text(k) for k in
                 pctl.desk_keys(self._settings.get("desk_keys"))["gemuetlich"]))
 
-    def set_desk_keys(self, keys: dict):
+    def _set_desk_keys(self, keys: dict):
         """Save new desk keys (only those off the defaults) and put them on."""
         keys = pctl.desk_keys(keys)
         self._settings["desk_keys"] = {
@@ -416,12 +458,12 @@ class ControllerMixin(MainWindowHost):
         """⌨ The Keys window — desk keys and the 🎛 wall's in one — modal over
         ⚙ Settings, the F1 sheet or the wall. `tab` 1 opens on the wall's."""
         from player.dialogs.desk_keys_dialog import KeysDialog
-        wall = self._cartwall
+        wall = self.cartwall
         dlg = KeysDialog(pctl.desk_keys(self._settings.get("desk_keys")),
                          (wall.grid(), wall.pages(), wall.slot_keys()),
                          parent=over if over is not None else self, tab=tab)
         if dlg.exec() == QDialog.DialogCode.Accepted:
-            self.set_desk_keys(dlg.desk_keys())
+            self._set_desk_keys(dlg.desk_keys())
             wall.apply_keys(dlg.pad_keys(), dlg.slot_keys())
         dlg.deleteLater()
 
@@ -432,7 +474,7 @@ class ControllerMixin(MainWindowHost):
     def _fire_controller_pad(self, slot: int):
         """Pad n is the n-th cell of the cartwall page on screen, row by row —
         the same place Ctrl+n fires, so a hole on the page stays a hole."""
-        wall = self._cartwall
+        wall = self.cartwall
         if wall is None:
             return
         cells = list(pc.cells_in_order(wall.grid()))
@@ -442,6 +484,41 @@ class ControllerMixin(MainWindowHost):
             return
         if cells[slot] in pages[page].pads:
             wall.play_pad((page, *cells[slot]))
+
+    def _eq_from_knob(self, band: int, value: float):
+        """🎚 A knob on one gain of the music's EQ: heard at once, saved once
+        the knob rests, the open 🎚 card following it. Only while the EQ is
+        on: switching it on may ask about the tempo (shared.audio.eq_question),
+        and a question is no thing to pop up under a knob mid-heat."""
+        ctl = self.findChild(EqCardController)
+        if ctl is None:
+            return
+        cfg = eqs.eq_of(self._settings, "music")
+        if not (eq_available() and eqs.tapped(cfg)):
+            show_toast(self, i18n.t("🎚  The music EQ is off: switch it on in "
+                                    "the 🎚 card first."), 3000, error=True)
+            return
+        gain = pctl.eq_gain(value)
+        if cfg["bands"][band]["gain"] == gain:
+            return
+        cfg = eqs.with_gain(cfg, band, gain)
+        ctl.apply({"equalizer": eqs.with_eq(self._settings, "music", cfg)["equalizer"]})
+        if ctl.card is not None and ctl.card.isVisible():
+            ctl.card.panels["music"].set_cfg(cfg)
+
+    def _cart_pick_action(self, action: str, value: float):
+        """🔄 The cartwall cursor: the endless knob or ◀ ▶ move it from pad
+        to pad, the push plays the pad under it."""
+        wall = self.cartwall
+        if wall is None:
+            return
+        if action == "cart_pick":
+            wall.play_pick()
+            return
+        steps = (pctl.encoder_steps(value) if action == "cart_browse"
+                 else -1 if action == "cart_browse_prev" else 1)
+        if steps:
+            wall.move_pick(steps)
 
     # ── 🔄 Browsing a list ───────────────────────────────────────────────────
 
@@ -468,9 +545,9 @@ class ControllerMixin(MainWindowHost):
         """The list holding the keyboard (a deck, a wishlist, the 📚 library),
         else the active one, which takes the keyboard now."""
         w = self.focusWidget()
-        if w is self._lib_browser._table or w in self._deckset.all_tables:
+        if w is self.lib_browser.table or w in self._deckset.all_tables:
             return w
-        t = self._focused_table
+        t = self.focused_table
         t.setFocus(Qt.FocusReason.ShortcutFocusReason)
         return t
 
@@ -482,14 +559,14 @@ class ControllerMixin(MainWindowHost):
     def _pick_to(self, source, wish: bool):
         """The title selected in `source` dropped at the end of the active
         playlist, or of the wishlist focused last (the first if none was)."""
-        if source is self._lib_browser._table:
-            path = self._lib_browser._row_path(source.currentRow())
+        if source is self.lib_browser.table:
+            path = self.lib_browser.row_path(source.currentRow())
         else:
-            _row, path = source._selected_song_row()
+            _row, path = source.selected_song_row()
         if path is None:
             return
         if wish:
-            last = self._focused_table
+            last = self.focused_table
             target = last if last in self._deckset.wishlists else self._deckset.wishlists[0]
             self._show_wishlist(target)
         else:

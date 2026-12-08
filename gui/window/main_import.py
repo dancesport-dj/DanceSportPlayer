@@ -5,10 +5,9 @@ Extracted from dancesport_gui.py (controller split) as a MainWindow mixin.
 import logging
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEventLoop, Qt
 from PySide6.QtWidgets import (
     QApplication,
-    QFileDialog,
     QMessageBox,
 )
 
@@ -18,6 +17,7 @@ from gui.common import (
 from gui.table.playlist_table import (  # auto-resolved
     PlaylistTable,
 )
+from gui.table.table_load import HeatGrid
 from gui.window.main_dupes import DuplicateCheckMixin
 from gui.window.main_music import MusicCheckMixin
 from gui.window.main_paths import PathFixMixin
@@ -26,7 +26,8 @@ from planner import i18n
 from planner.config import OUTPUT_DIR
 from planner.generate.suggester import PlaylistSuggester, generate_hints
 from planner.music.parsing import detect_playlist_meta
-from planner.playlist.m3u import import_playlist_m3u
+from planner.playlist.m3u_import import import_playlist_m3u
+from shared import ask
 from shared.stores import save_settings  # auto-resolved
 from shared.widgets import (
     show_toast,
@@ -93,11 +94,11 @@ class ImportMixin(DuplicateCheckMixin, MusicCheckMixin, PathFixMixin, PrintMixin
         (same detection as the 📂 Import M3U button, which targets the focused deck)."""
         if self._library_still_loading():
             return
-        if not self._library.lib:
-            QMessageBox.information(self, "Import M3U",
+        if not self.library.lib:
+            ask.inform(self, "Import M3U",
                                    "Load the music library first.")
             return
-        self._set_active_table(table)        # make the dropped-on deck the import target
+        self.set_active_table(table)        # make the dropped-on deck the import target
         self._import_playlist_path(str(path))
 
     def _load_tournament_m3u(self, m3u_path: str, table=None):
@@ -108,16 +109,16 @@ class ImportMixin(DuplicateCheckMixin, MusicCheckMixin, PathFixMixin, PrintMixin
         `table` names the deck instead (the tree's "Load into…")."""
         bring_forward = table is None
         if table is None:
-            table = getattr(self, "_focused_table", None) or self._deckset.table
-            if table in self._deckset.wishlists or getattr(table, "_warmup", False):
+            table = getattr(self, "focused_table", None) or self._deckset.table
+            if table in self._deckset.wishlists or getattr(table, "warmup", False):
                 table = self._deckset.table   # a playlist file belongs on a deck
-        if not table._confirm_m3u_replaces(Path(m3u_path)):
+        if not table.confirm_m3u_replaces(Path(m3u_path)):
             return
         if table.plays_flat():
             self._load_player_list_from_m3u(table, m3u_path)
         else:
             self._import_dropped_playlist(table, m3u_path)
-        if bring_forward and table._row_meta.song_rows():
+        if bring_forward and table.row_meta.song_rows():
             # A party list alone on screen, or the "No playlist" view, would
             # otherwise swallow the load: it looks like the double-click did nothing.
             self._reveal_deck(table)
@@ -131,9 +132,9 @@ class ImportMixin(DuplicateCheckMixin, MusicCheckMixin, PathFixMixin, PrintMixin
         look like nothing happened. Same questions as a drop on that list."""
         if self._library_still_loading():
             return
-        if not self._library.lib:
-            QMessageBox.information(self, "Import M3U",
-                                    "Load the music library first.")
+        if not self.library.lib:
+            ask.inform(self, "Import M3U",
+                       "Load the music library first.")
             return
         log.info("🏆 Load into…\n"
                  "file: %s\n"
@@ -148,20 +149,20 @@ class ImportMixin(DuplicateCheckMixin, MusicCheckMixin, PathFixMixin, PrintMixin
             wl = self._deckset.wishlists[n - 1]
             self._show_wishlist(wl)
             self._on_table_focused(wl)   # Save, Space and the panel follow it
-            added = wl._insert_drop_files([Path(m3u_path)], wl.rowCount())
+            added = wl.insert_drop_files([Path(m3u_path)], wl.rowCount())
             self._update_wish_counts()
             show_toast(self, i18n.t("📂  Added %d track(s) from %d file(s)") % (added, 1)
                        if added else
                        "📂  Nothing new — all tracks already in the wishlist")
         else:
             table = self._deckset.warmup_table
-            if table._confirm_m3u_replaces(Path(m3u_path)):
+            if table.confirm_m3u_replaces(Path(m3u_path)):
                 self._load_warmup_from_m3u(table, m3u_path)
 
     def _import_playlist(self):
         """📂 Import M3U button: load an .m3u into the focused table — a deck gets
         the full rounds/heats detection, a focused wishlist appends the tracks flat."""
-        table = getattr(self, "_focused_table", None) or self._deckset.table
+        table = getattr(self, "focused_table", None) or self._deckset.table
         self._import_m3u_into(table)
 
     def _import_m3u_into(self, table: PlaylistTable):
@@ -171,13 +172,13 @@ class ImportMixin(DuplicateCheckMixin, MusicCheckMixin, PathFixMixin, PrintMixin
         when the file came from this app, otherwise heuristically); a final round
         with extra backup variants rides along as stacked backups.
         Wishlists: every track is appended flat (duplicates skipped)."""
-        if not self._library.lib:
-            QMessageBox.information(self, "Import M3U",
-                                    "Load the music library first.")
+        if not self.library.lib:
+            ask.inform(self, "Import M3U",
+                       "Load the music library first.")
             return
         start = self._settings.get("import_dir") or str(
             OUTPUT_DIR if OUTPUT_DIR.exists() else Path.home())
-        paths, _ = QFileDialog.getOpenFileNames(
+        paths = ask.open_files(
             self, "Import M3U", start, "Playlists (*.m3u *.m3u8);;All files (*.*)")
         if not paths:
             return
@@ -187,9 +188,9 @@ class ImportMixin(DuplicateCheckMixin, MusicCheckMixin, PathFixMixin, PrintMixin
         # once the user says so; No imports the first file alone, as below.
         if len(paths) > 1 and table in self._deckset.decks[:self._max_decks()]:
             ans = self._ask_import_alongside(table, paths)
-            if ans == QMessageBox.StandardButton.Cancel:
+            if ans is None:
                 return
-            if ans == QMessageBox.StandardButton.Yes:
+            if ans:
                 self._import_m3u_alongside(table, paths)
                 return
             paths = paths[:1]
@@ -199,15 +200,15 @@ class ImportMixin(DuplicateCheckMixin, MusicCheckMixin, PathFixMixin, PrintMixin
         # Every import below REPLACES the list: ask first when it holds tracks,
         # as a dropped file does.
         if table.plays_flat():
-            if not table._confirm_m3u_replaces(Path(paths[0])):
+            if not table.confirm_m3u_replaces(Path(paths[0])):
                 return
             self._load_player_list_from_m3u(table, paths[0])
             return
 
         # The Eintanzen panel takes a single .m3u as a flat warm-up list (not a
         # round/heat import, and never into a deck).
-        if getattr(table, "_warmup", False):
-            if not table._confirm_m3u_replaces(Path(paths[0])):
+        if getattr(table, "warmup", False):
+            if not table.confirm_m3u_replaces(Path(paths[0])):
                 return
             self._load_warmup_from_m3u(table, paths[0])
             return
@@ -220,7 +221,7 @@ class ImportMixin(DuplicateCheckMixin, MusicCheckMixin, PathFixMixin, PrintMixin
         path = paths[0]
         if table in self._deckset.wishlists:
             # A focused wishlist appends every picked file flat (duplicates skipped).
-            added = table._insert_drop_files([Path(p) for p in paths], table.rowCount())
+            added = table.insert_drop_files([Path(p) for p in paths], table.rowCount())
             self._update_wish_counts()
             if added:
                 show_toast(self, i18n.t("📂  Added %d track(s) from %d file(s)")
@@ -228,9 +229,9 @@ class ImportMixin(DuplicateCheckMixin, MusicCheckMixin, PathFixMixin, PrintMixin
             else:
                 show_toast(self, "📂  Nothing new — all tracks already in the wishlist")
             return
-        if not table._confirm_m3u_replaces(Path(path)):
+        if not table.confirm_m3u_replaces(Path(path)):
             return
-        self._set_active_table(table)   # deck import always targets the clicked deck
+        self.set_active_table(table)   # deck import always targets the clicked deck
         self._import_playlist_path(path)
 
     def _import_m3u_multi(self, paths: list[str]):
@@ -242,7 +243,7 @@ class ImportMixin(DuplicateCheckMixin, MusicCheckMixin, PathFixMixin, PrintMixin
         decks = self._deckset.decks[:self._max_decks()]
         free = [t for t in decks if self._serialize_playlist_state(t) is None]
         if not free:
-            QMessageBox.warning(
+            ask.warn(
                 self, "Import M3U",
                 i18n.t("All %d playlists already hold tracks — there's no free slot to import "
                        "into.\n\nClear a playlist first, or pick a single file to overwrite the "
@@ -250,14 +251,11 @@ class ImportMixin(DuplicateCheckMixin, MusicCheckMixin, PathFixMixin, PrintMixin
             return
 
         if len(paths) > len(free):
-            ret = QMessageBox.question(
-                self, "Not enough free playlists",
+            ret = ask.confirm(self, "Not enough free playlists",
                 i18n.t("You picked %d files but only %d playlist slot(s) are free.\n\n"
                        "Import the first %d into the free slots and skip the rest?")
-                % (len(paths), len(free), len(free)),
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                QMessageBox.StandardButton.No)
-            if ret != QMessageBox.StandardButton.Yes:
+                % (len(paths), len(free), len(free)), default=False)
+            if not ret:
                 return
             paths = paths[:len(free)]
 
@@ -270,17 +268,14 @@ class ImportMixin(DuplicateCheckMixin, MusicCheckMixin, PathFixMixin, PrintMixin
         and the playlists after it, No imports the first one alone."""
         here = table.host.deck_name() or i18n.t("this playlist")
         first = Path(paths[0]).name
-        return QMessageBox.question(
+        return ask.decide(
             self, "Import M3U",
             i18n.t("You picked %d playlist files.\n\n"
                    "Yes: %s goes into %s and the others into the playlists after it, "
                    "one each. A playlist that holds tracks asks before it is replaced; "
                    "kept, it passes its file on to the next one.\n\n"
                    "No: only %s is imported, into %s.")
-            % (len(paths), first, here, first, here),
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
-            | QMessageBox.StandardButton.Cancel,
-            QMessageBox.StandardButton.Yes)
+            % (len(paths), first, here, first, here))
 
     def _import_m3u_alongside(self, table: PlaylistTable, paths: list[str]):
         """The first file into `table`, the others into the playlists after it,
@@ -294,17 +289,17 @@ class ImportMixin(DuplicateCheckMixin, MusicCheckMixin, PathFixMixin, PrintMixin
         while left and slot < len(decks):
             deck = decks[slot]
             slot += 1
-            if deck._confirm_m3u_replaces(Path(left[0])):
+            if deck.confirm_m3u_replaces(Path(left[0])):
                 plan.append((left.pop(0), deck))
         if left:
-            QMessageBox.information(
+            ask.inform(
                 self, "Import M3U",
                 i18n.t("No playlist left for %d file(s), not imported:\n\n%s")
                 % (len(left), "\n".join(Path(p).name for p in left)))
         if not plan:
             return
         self._import_into_decks(plan)
-        self._set_active_table(table)
+        self.set_active_table(table)
         show_toast(self, i18n.t("📂  Imported %d playlist file(s)") % len(plan))
 
     def _import_into_decks(self, plan: list[tuple[str, PlaylistTable]]):
@@ -318,18 +313,21 @@ class ImportMixin(DuplicateCheckMixin, MusicCheckMixin, PathFixMixin, PrintMixin
             self._deckset.deck_count = want
             self._apply_deck_view()
 
-        self._pending_import_reports = []
-        for path, deck in plan:
-            if deck.plays_flat():
-                # A player-only install's deck: the file is its running order.
-                self._load_player_list_from_m3u(deck, path)
-                continue
-            self._set_active_table(deck)
-            self._import_playlist_path(path, report=False)
-
-        self._autosave_playlist()
-        self._show_import_remap_report(self._pending_import_reports)
-        self._pending_import_reports = []
+        self.pending_import_reports = []
+        try:
+            for path, deck in plan:
+                if deck.plays_flat():
+                    # A player-only install's deck: the file is its running order.
+                    self._load_player_list_from_m3u(deck, path)
+                    continue
+                self.set_active_table(deck)
+                self._import_playlist_path(path, report=False)
+        finally:
+            # One file that raises still leaves the decks before it filled:
+            # they are saved and their report shown before the error goes on.
+            self._autosave_playlist()
+            self._show_import_remap_report(self.pending_import_reports)
+            self.pending_import_reports = []
 
     def _show_import_remap_report(self, reports: list):
         """🧭 The one dialog for what an import had to re-root, or could not find.
@@ -383,8 +381,8 @@ class ImportMixin(DuplicateCheckMixin, MusicCheckMixin, PathFixMixin, PrintMixin
         if notes:
             toast += "\n" + "\n".join("• " + n for n in notes)
         # The load() above already ran the live Check-Music marks (via
-        # _notify_changed) — tell the user how many rows came up red.
-        n_issues = len(self._deckset.table._issue_paths)
+        # notify_changed) — tell the user how many rows came up red.
+        n_issues = len(self._deckset.table.issue_paths)
         if n_issues:
             toast += "\n" + i18n.t("⚠ %d row(s) marked red — play-length / takt "
                                    "issues (hover a red title for details)") % n_issues
@@ -392,26 +390,26 @@ class ImportMixin(DuplicateCheckMixin, MusicCheckMixin, PathFixMixin, PrintMixin
 
     def _adopt_import(self, style, age, cls, dances, playlist, heat_str):
         """Make the imported list the window's playlist and show it in the combos."""
-        self._replay_label = None
-        self._replay_active = False
+        self.replay_label = None
+        self.replay_active = False
         self._clear_replay_sources()
-        self._mode = "Favorites"
-        self._ui_mode = "Favorites"
-        self._theme_entries = []
+        self.mode = "Favorites"
+        self.ui_mode = "Favorites"
+        self.theme_entries = []
         self._style = style
-        self._age = age
-        self._dance_class = cls
-        self._dances = dances
-        self._playlist = playlist
-        self._suggester = PlaylistSuggester(self._library.lib)
+        self.age = age
+        self.dance_class = cls
+        self.dances = dances
+        self.playlist = playlist
+        self.suggester = PlaylistSuggester(self.library.lib)
 
         # Push the recovered settings into the visible combos + heat-count field so the
         # controls reflect what was imported (mode back to Favorites for editing).
-        self._cfg.apply_config(mode="Favorites", style=style, age=age, cls=cls,
+        self.cfg.apply_config(mode="Favorites", style=style, age=age, cls=cls,
                                dances=dances)
         if heat_str:
-            self._cfg.rounds_edit.setText(heat_str)
-            self._cfg._parse_rounds()
+            self.cfg.rounds_edit.setText(heat_str)
+            self.cfg.parse_rounds()
 
     def _recover_import_meta(self, path, cls, style):
         """Age, class and style for an imported list, from its file name."""
@@ -419,7 +417,7 @@ class ImportMixin(DuplicateCheckMixin, MusicCheckMixin, PathFixMixin, PrintMixin
         # combos match the imported playlist. Filename wins for age + class (not in the
         # tracks); for style the dance-derived value wins, name only fills a blank.
         meta = detect_playlist_meta(Path(path).stem)
-        age = meta.get("age") or self._age or "Hauptgruppe"
+        age = meta.get("age") or self.age or "Hauptgruppe"
         cls = meta.get("cls") or cls
         style = style or meta.get("style") or "Standard"
         return age, cls, style
@@ -431,11 +429,11 @@ class ImportMixin(DuplicateCheckMixin, MusicCheckMixin, PathFixMixin, PrintMixin
         (see `_import_m3u_multi`), instead of a dialog per file."""
         if self._library_still_loading():
             return
-        if not self._library.lib:
+        if not self.library.lib:
             return
         self._stash_active_replay()   # preserve any worked competition grid first
         self.statusBar().showMessage(i18n.t("Importing %s …") % Path(path).name)
-        QApplication.processEvents()
+        QApplication.processEvents(QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents)
 
         # Progress dialog (appears only if the import takes longer than a moment, so quick
         # lists don't flash a dialog). The import runs on the main thread, so tick → repaint.
@@ -444,19 +442,19 @@ class ImportMixin(DuplicateCheckMixin, MusicCheckMixin, PathFixMixin, PrintMixin
 
         def _prog(done: int, total: int, name: str = ""):
             dlg.set_progress(done, total, name)
-            QApplication.processEvents()
+            QApplication.processEvents(QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents)
 
         # A list carried over from another machine names the library at ITS drive
         # (and on a Mac `F:\…` cannot exist at all) — the same look playback takes
         # resolves those lines, and the report below says what moved.
         try:
-            res = import_playlist_m3u(path, self._library.lib, self._library.cache,
+            res = import_playlist_m3u(path, self.library.lib, self.library.cache,
                                       progress_cb=_prog,
                                       remapper=self._file_finder())
         except Exception as exc:
             dlg.finish()
             self.statusBar().showMessage(i18n.t("Import failed: %s") % exc)
-            QMessageBox.critical(self, "Import Error", str(exc))
+            ask.error(self, "Import Error", str(exc))
             return
         dlg.finish()
 
@@ -464,7 +462,7 @@ class ImportMixin(DuplicateCheckMixin, MusicCheckMixin, PathFixMixin, PrintMixin
         playlist = res["playlist"]
         rounds = res["rounds"]
         if not dances or not playlist:
-            QMessageBox.warning(
+            ask.warn(
                 self, "Nothing imported",
                 "Couldn't detect any danceable tracks in that playlist.")
             self.statusBar().showMessage("Import: no tracks detected")
@@ -476,7 +474,7 @@ class ImportMixin(DuplicateCheckMixin, MusicCheckMixin, PathFixMixin, PrintMixin
         # No ballroom dance among the tracks (a social-dance list): no style of their own.
         style = None if not ballroom & set(dances) else (
             "Latin" if sum(d in latin for d in dances) >= len(dances) / 2 else "Standard")
-        use_timbre = self._cfg.timbre_check.isChecked()
+        use_timbre = self.cfg.timbre_check.isChecked()
 
         age, cls, style = self._recover_import_meta(path, cls, style)
         # Heat counts (e.g. "6-3-2-1") taken straight from the imported round structure.
@@ -493,27 +491,29 @@ class ImportMixin(DuplicateCheckMixin, MusicCheckMixin, PathFixMixin, PrintMixin
         self._deckset.table.load(
             playlist, dances, rounds, cls,
             play_cb=self._play_or_stop,
-            suggester=self._suggester,
+            suggester=self.suggester,
             use_timbre=use_timbre,
             style=style,
-            dynamic=True,
-            capacity=capacity,
-            backups=import_backups,
+            grid=HeatGrid(True, capacity, import_backups),
         )
         self._refresh_mode_btn(self._deckset.table)                 # sync the 🔒/🔓 glyph to dynamic
-        self._set_deck_name(self._deckset.table, Path(path).stem)   # name the deck after the file
         # Remember the file: a playlist with its own picture beside it shows
-        # that on the player card instead of the tracks' own covers.
-        self._deckset.table._m3u_path = Path(path)
-        self._cfg.save_btn.setEnabled(True)
+        # that on the player card instead of the tracks' own covers. Before the
+        # name: naming autosaves, and that ↶ step must carry the file too.
+        self._deckset.table.m3u_path = Path(path)
+        self.set_deck_name(self._deckset.table, Path(path).stem)   # name the deck after the file
+        self.cfg.save_btn.setEnabled(True)
 
         try:
-            self._show_hints(generate_hints(self._library.lib, playlist, dances, cls, rounds))
-        except Exception:
+            self._show_hints(generate_hints(self.library.lib, playlist, dances, cls, rounds))
+        except Exception as exc:
+            log.warning("💡 No hints for the imported playlist\n"
+                        "path: %s\n"
+                        "error: %s", path, exc)
             self._show_hints([])
 
         self._report_import(res, rounds, dances, import_backups)
-        self._deckset.table._remove_duplicate_titles(on_load=True)
+        self._deckset.table.remove_duplicate_titles(on_load=True)
 
         # Last, with the deck already on screen behind it: what the paths did.
         self._queue_remap_report(res, path, report)
@@ -525,4 +525,4 @@ class ImportMixin(DuplicateCheckMixin, MusicCheckMixin, PathFixMixin, PrintMixin
             if report:
                 self._show_import_remap_report([rep])
             else:
-                self._pending_import_reports.append(rep)
+                self.pending_import_reports.append(rep)

@@ -26,7 +26,7 @@ from PySide6.QtWidgets import QApplication, QWidget
 
 from gui.table.playlist_table import PlaylistTable
 from planner.models import MusicEntry
-from shared.columns import _COL_DANCE
+from shared.columns import COL_DANCE
 from tests.qt_test_support import reap_widget
 
 
@@ -67,11 +67,11 @@ class PartySocialDanceTest(unittest.TestCase):
 
     def dances(self) -> dict:
         """{title -> what the Dance column says}."""
-        return {m.entry.title: self.table.item(r, _COL_DANCE).text()
-                for r, m in self.table._row_meta.numbered()}
+        return {m.entry.title: self.table.item(r, COL_DANCE).text()
+                for r, m in self.table.row_meta.numbered()}
 
     def row_of(self, title: str) -> int:
-        return next(r for r, m in self.table._row_meta.numbered()
+        return next(r for r, m in self.table.row_meta.numbered()
                     if m.entry.title == title)
 
     def test_the_fixture_names_the_social_dances(self):
@@ -79,7 +79,7 @@ class PartySocialDanceTest(unittest.TestCase):
         self.assertEqual(self.dances()["Salsa 1"], "Salsa")
 
     def test_a_social_track_dragged_up_keeps_its_dance(self):
-        self.table._drag_src_rows = [self.row_of("Salsa 1")]
+        self.table.drag_src_rows = [self.row_of("Salsa 1")]
         self.assertTrue(self.table._reorder_warmup(0))
         self.app.processEvents()
         self.assertEqual(self.dances()["Salsa 1"], "Salsa")
@@ -87,14 +87,14 @@ class PartySocialDanceTest(unittest.TestCase):
     def test_the_social_rows_a_drag_shifts_past_keep_theirs(self):
         """Every row from the drop point down takes a new track — so the two
         social rows are re-filled even though neither was the one dragged."""
-        self.table._drag_src_rows = [self.row_of("LW 1")]
+        self.table.drag_src_rows = [self.row_of("LW 1")]
         self.assertTrue(self.table._reorder_warmup(self.table.rowCount()))
         self.app.processEvents()
         self.assertEqual(self.dances()["Discofox 1"], "Discofox")
         self.assertEqual(self.dances()["Salsa 1"], "Salsa")
 
     def test_a_ctrl_swap_keeps_it_too(self):
-        self.table._drag_src_rows = [self.row_of("Discofox 1")]
+        self.table.drag_src_rows = [self.row_of("Discofox 1")]
         self.assertTrue(self.table._swap_reorder(self.row_of("LW 1")))
         self.app.processEvents()
         self.assertEqual(self.dances()["Discofox 1"], "Discofox")
@@ -102,7 +102,7 @@ class PartySocialDanceTest(unittest.TestCase):
 
     def test_short_dance_names_still_read_short_after_a_drag(self):
         self.table.set_short_dances(True)
-        self.table._drag_src_rows = [self.row_of("Salsa 1")]
+        self.table.drag_src_rows = [self.row_of("Salsa 1")]
         self.assertTrue(self.table._reorder_warmup(0))
         self.app.processEvents()
         self.assertEqual(self.dances()["Salsa 1"], "SL")

@@ -46,7 +46,7 @@ class FoldSlimStripTest(unittest.TestCase):
 
     def setUp(self):
         win = self.win = self.gui.MainWindow()
-        win._loading_dlg.accept()   # closeEvent blocks a plain close()
+        win.loading_dlg.accept()   # closeEvent blocks a plain close()
         self.addCleanup(reap_widget, win)
         win.resize(1400, 1000)
         win.show()
@@ -110,7 +110,7 @@ class FoldSlimStripTest(unittest.TestCase):
     def test_focus_keeps_a_sideways_strip_slim(self):
         ds = self.win._deckset
         self.fold(ds.tableA, ds.tableC)
-        self.win._set_active_table(ds.tableB)
+        self.win.set_active_table(ds.tableB)
         self.check_slim(ds.tableA)
 
     def test_full_width_tab_rows_keep_their_padding(self):

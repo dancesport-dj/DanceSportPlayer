@@ -32,6 +32,12 @@ If the app does not start and says it *could not load the Qt platform plugin
 
 Settings and playlists are kept in the `DanceSport-Player` folder, or in
 `~/.local/share/DanceSport-Planner-Player` where that folder is read-only.
+With *Check for new versions* on, a newer release can be installed from its
+notice: *Download and install* fetches the tar.gz for your machine, checks it,
+and once the app has closed puts the new program files into this folder and
+starts it again. Your settings and playlists in the folder stay. That needs a
+folder you may write to; for one under `/opt`, unpack the new download by hand.
+
 *Keep the screen awake* needs a desktop with a screensaver service: GNOME, KDE,
 Xfce, Cinnamon and MATE have one.
 
@@ -70,5 +76,12 @@ Startet die App nicht und meldet, sie *could not load the Qt platform plugin
 
 Einstellungen und Playlisten liegen im Ordner `DanceSport-Player`, oder in
 `~/.local/share/DanceSport-Planner-Player`, wenn der Ordner schreibgeschützt ist.
+Ist *Nach neuen Versionen suchen* an, lässt sich ein neueres Release aus
+seiner Meldung installieren: *Herunterladen und installieren* holt das tar.gz
+für deinen Rechner, prüft es, legt nach dem Schließen der App die neuen
+Programmdateien in diesen Ordner und startet sie wieder. Deine Einstellungen und
+Playlisten im Ordner bleiben. Dafür musst du in den Ordner schreiben dürfen; liegt
+er unter `/opt`, entpacke den neuen Download von Hand.
+
 *Bildschirm wach halten* braucht einen Desktop mit Bildschirmschoner-Dienst:
 GNOME, KDE, Xfce, Cinnamon und MATE haben einen.

@@ -25,11 +25,12 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QWidget
 
 from gui.decks.deck_set import DeckSet
-from gui.table.playlist_table import SCROLL_MS, PlaylistTable
+from gui.table.playlist_table import PlaylistTable
+from gui.table.table_play_start import SCROLL_MS
 from planner.models import MusicEntry
 from player.audio.playback_state import PlaybackState
 from player.window.main_player import PlayerControlMixin
-from shared.columns import _COL_TITLE
+from shared.columns import COL_TITLE
 from tests.qt_test_support import reap_widget
 
 
@@ -83,20 +84,20 @@ class FreeOrderScrollTest(_ScrollTest):
         running order, and the rest of the list stays under the eye."""
         t = self.deck()
         before = t.verticalScrollBar().value()
-        t._clear_slots_at({self.middle_row(t)}, select_after=True)
+        t.clear_slots_at({self.middle_row(t)}, select_after=True)
         self.assertEqual(t.verticalScrollBar().value(), before)
 
     def test_a_re_render_keeps_the_view(self):
         t = self.deck()
         before = t.verticalScrollBar().value()
-        t._reload_warmup()
+        t.reload_warmup()
         self.assertEqual(t.verticalScrollBar().value(), before)
 
     def test_a_shorter_list_scrolls_no_further_than_its_end(self):
         """Emptying most of the list cannot leave the bar past the new end."""
         t = self.deck()
-        keep = t._row_meta.entries()[:3]
-        t._reload_warmup(keep)
+        keep = t.row_meta.entries()[:3]
+        t.reload_warmup(keep)
         bar = t.verticalScrollBar()
         self.assertLessEqual(bar.value(), bar.maximum())
 
@@ -105,7 +106,7 @@ class _Desk(PlayerControlMixin):
     """The player desk down to the cue decision; `_play_or_stop` only records."""
 
     def __init__(self, playing: Path, tables):
-        self._player = object()          # only tested for truthiness
+        self.player = object()          # only tested for truthiness
         self._playback = PlaybackState()
         self._playback.path = playing
         self._deckset = DeckSet()
@@ -125,13 +126,13 @@ class LoadedTitleDraggedOutTest(_ScrollTest):
         t = self.scrolled_table(
             lambda tbl, entries: tbl.load_player_list(entries, "Abend", play_cb=None))
         row = self.middle_row(t)
-        desk = _Desk(t._row_meta[row].entry.path, tables=(t,))
-        t._play_cb = desk._play_or_stop
-        t._current_play_row = row
+        desk = _Desk(t.row_meta[row].entry.path, tables=(t,))
+        t.play_cb = desk._play_or_stop
+        t.current_play_row = row
         t.loaded.connect(desk._cue_first_track)
         before = t.verticalScrollBar().value()
 
-        t._clear_slots_at({row}, select_after=True)
+        t.clear_slots_at({row}, select_after=True)
         QTest.qWait(SCROLL_MS + 200)     # let a glide to the cued row finish
 
         self.assertEqual(desk._playback.path, t.first_track_path())   # it was cued
@@ -148,7 +149,7 @@ class LoadedTitleDraggedOutTest(_ScrollTest):
         desk._cue_first_track(t)
         QTest.qWait(SCROLL_MS + 200)
 
-        self.assertEqual(t.currentRow(), t._current_play_row)
+        self.assertEqual(t.currentRow(), t.current_play_row)
         self.assertEqual(t.verticalScrollBar().value(), before)
 
 
@@ -159,7 +160,7 @@ class WishlistScrollTest(_ScrollTest):
             lambda tbl, entries: tbl.load_wishlist(entries, play_cb=None,
                                                    suggester=None))
         before = t.verticalScrollBar().value()
-        t._on_header_section_double_clicked(_COL_TITLE)
+        t._on_header_section_double_clicked(COL_TITLE)
         self.assertEqual(t.verticalScrollBar().value(), before)
 
 

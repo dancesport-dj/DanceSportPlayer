@@ -23,10 +23,10 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 from planner import config as planner_config
 from planner.models import MusicEntry
 from planner.music import playlist_index
-from planner.playlist import m3u
+from planner.playlist import m3u, m3u_bundle
 from planner.playlist.playlist_text import playlist_files
 
-_BOM = b"\xef\xbb\xbf"
+BOM = b"\xef\xbb\xbf"
 
 
 class _Base(unittest.TestCase):
@@ -51,25 +51,25 @@ class ExportFormatTest(_Base):
         out = self.export("utf-8")
         self.assertEqual(out.suffix, ".m3u")
         raw = out.read_bytes()
-        self.assertFalse(raw.startswith(_BOM))
+        self.assertFalse(raw.startswith(BOM))
         self.assertIn("Küss mich".encode(), raw)
 
     def test_utf8_with_a_bom(self):
         out = self.export("utf-8-sig")
         self.assertEqual(out.suffix, ".m3u")
-        self.assertTrue(out.read_bytes().startswith(_BOM + b"#EXTM3U"))
+        self.assertTrue(out.read_bytes().startswith(BOM + b"#EXTM3U"))
 
     def test_m3u8_names_the_encoding_in_the_extension(self):
         out = self.export("m3u8")
         self.assertEqual(out.suffix, ".m3u8")
-        self.assertFalse(out.read_bytes().startswith(_BOM))
+        self.assertFalse(out.read_bytes().startswith(BOM))
 
     def test_a_grid_export_follows_the_setting_too(self):
         m3u.set_m3u_format("utf-8-sig")
         playlist = {"Finale": [[self.entries[0]]]}
         out = Path(m3u.export_m3u(playlist, ["TG"], "Grid", timestamp=False,
                                   out_path=self.dir / "Grid.m3u"))
-        self.assertTrue(out.read_bytes().startswith(_BOM))
+        self.assertTrue(out.read_bytes().startswith(BOM))
 
     def test_an_unknown_setting_falls_back_to_the_default(self):
         m3u.set_m3u_format("utf-32")
@@ -88,10 +88,10 @@ class BundleReadsItsOwnFileTest(_Base):
         folder = self.dir / "bundle"
         folder.mkdir()
         out = self.export("utf-8-sig", out_path=folder / "Liste.m3u")
-        copied, missing = m3u.numbered_folder_m3u(out)
+        copied, missing = m3u_bundle.numbered_folder_m3u(out)
         self.assertEqual((len(copied), missing), (1, 0))
         raw = out.read_bytes()
-        self.assertTrue(raw.startswith(_BOM + b"#EXTM3U"))
+        self.assertTrue(raw.startswith(BOM + b"#EXTM3U"))
         self.assertIn(b"0_0_1 - ", raw)
 
 

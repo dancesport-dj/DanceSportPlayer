@@ -22,7 +22,7 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 
 from PySide6.QtWidgets import QApplication
 
-from gui.workers import AudioAnalyzer, EmbeddingIndexWorker, LibraryPass, LoudnessAnalyzer, PdHighlightAnalyzer
+from gui.analysis_workers import AudioAnalyzer, EmbeddingIndexWorker, LibraryPass, LoudnessAnalyzer, PdHighlightAnalyzer
 from planner.music import embeddings as ae
 
 
@@ -107,7 +107,7 @@ class AnalysisLogTest(unittest.TestCase):
     def test_the_librosa_analysis_logs_too(self):
         class _Lib:
             def analyze_entries(self, entries, progress_cb, should_cancel,
-                                force, on_error):
+                                force, on_error, scan_cb):
                 for i in range(1, 5):
                     progress_cb(i, 4, 0, _P(f"t{i}.mp3"), 3.0)
                 return 4, 0, False
@@ -137,7 +137,7 @@ class AnalysisLogTest(unittest.TestCase):
         self.assertEqual(done, [])
 
     def test_the_embedding_index_logs_the_download_and_the_titles(self):
-        def build(entries, model, store, progress_cb, should_cancel, download_cb):
+        def build(entries, model, store, progress_cb, should_cancel, download_cb, scan_cb):
             for done in (0, 100_000_000, 380_000_000):
                 download_cb(done, 380_000_000)
             for i in (1, 10, 20):

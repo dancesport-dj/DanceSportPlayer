@@ -35,23 +35,23 @@ class ToPauseButtonTest(unittest.TestCase):
     def test_it_shows_while_a_pause_can_follow(self):
         c = self.card()
         c.set_pause_available(True)
-        self.assertFalse(c._topause_btn.isHidden())
+        self.assertFalse(c.topause_btn.isHidden())
 
     def test_it_is_gone_while_the_pause_is_off(self):
         c = self.card()
         c.set_pause_available(False)
-        self.assertTrue(c._topause_btn.isHidden())
+        self.assertTrue(c.topause_btn.isHidden())
         # A new title on the card must not bring it back.
         c.set_now("TG 1", "TG")
-        self.assertTrue(c._topause_btn.isHidden())
+        self.assertTrue(c.topause_btn.isHidden())
         # …and the fade-out next to it stays.
-        self.assertFalse(c._fade_btn.isHidden())
+        self.assertFalse(c.fade_btn.isHidden())
 
     def test_it_comes_back_with_the_pause(self):
         c = self.card()
         c.set_pause_available(False)
         c.set_pause_available(True)
-        self.assertFalse(c._topause_btn.isHidden())
+        self.assertFalse(c.topause_btn.isHidden())
 
 
 if __name__ == "__main__":

@@ -14,7 +14,6 @@ from PySide6.QtWidgets import (
     QColorDialog,
     QComboBox,
     QDialog,
-    QFileDialog,
     QGraphicsEffect,
     QGraphicsOpacityEffect,
     QGridLayout,
@@ -32,15 +31,17 @@ from gui.dialogs import THEME_CHOICES, ThemePreview
 from gui.dialogs.look_editor import LookEditor, LookPreview
 from gui.screen_mode import SCREEN_MODE_CHOICES, screen_mode_of
 from planner import i18n
+from planner.settings_defaults import clock_mode, setting
+from shared import ask
 from shared.appearance import looks, theme, user_looks
 from shared.appearance.presenter_theme import DEFAULT_KEY, theme_choices
 from shared.widgets import hsep
 
 # Typed as the dialog it is mixed into, so `self` passes as a parent widget.
 if TYPE_CHECKING:
-    _DialogHost = QDialog
+    DialogHost = QDialog
 else:
-    _DialogHost = object
+    DialogHost = object
 
 
 def add_reset_footer(layout, button) -> None:
@@ -51,14 +52,14 @@ def add_reset_footer(layout, button) -> None:
     layout.addWidget(button, 0, Qt.AlignmentFlag.AlignRight)
 
 
-class LookTabMixin(_DialogHost):
+class LookTabMixin(DialogHost):
     """The 🎨 Look tab of SettingsDialog."""
 
     # ── 🎨 Look ───────────────────────────────────────────────────────────────
-    _OWN_BLURB = ("A look of your own, kept on this computer. ✎ Edit changes it, "
+    OWN_BLURB = ("A look of your own, kept on this computer. ✎ Edit changes it, "
                   "Export passes it on.")
     # What ＋ New copies when Light or Dark is selected: the look nearest to it.
-    _NEW_FROM_CLASSIC = {"light": "paper", "dark": "graphite"}
+    NEW_FROM_CLASSIC = {"light": "paper", "dark": "graphite"}
 
     def _setup_look_tab(self, settings, tabs):
         """🎨 Look: the theme list, its preview and the accent colour."""
@@ -77,49 +78,49 @@ class LookTabMixin(_DialogHost):
         llyt.addWidget(QLabel(
             "<b>🎚 Accent colour</b> — the blue the buttons, sliders and the "
             "▶ player panel are built around:"))
-        self._accent = theme.accent_of(settings)
+        self.accent = theme.accent_of(settings)
         accent_row = QHBoxLayout()
-        self._accent_btn = QPushButton("  Pick a colour…")
-        self._accent_btn.setToolTip(
+        self.accent_btn = QPushButton("  Pick a colour…")
+        self.accent_btn.setToolTip(
             "Only the accent's own family of tints follows this colour.\n"
             "A red warning, a green proven mark and the popularity amber mean\n"
             "something, so they keep their hue.")
-        self._accent_btn.clicked.connect(self._pick_accent)
-        accent_row.addWidget(self._accent_btn, stretch=1)
-        self._accent_reset = QPushButton("↺  Default blue")
-        self._accent_reset.clicked.connect(
+        self.accent_btn.clicked.connect(self._pick_accent)
+        accent_row.addWidget(self.accent_btn, stretch=1)
+        self.accent_reset = QPushButton("↺  Default blue")
+        self.accent_reset.clicked.connect(
             lambda: self._set_accent(theme.ACCENT_DEFAULT))
-        accent_row.addWidget(self._accent_reset)
+        accent_row.addWidget(self.accent_reset)
         llyt.addLayout(accent_row)
-        self._accent_note = QLabel(
+        self.accent_note = QLabel(
             "A look brings its own accent colour — this one is for Light and Dark.")
-        self._accent_note.setStyleSheet("color:#666; font-size:11px;")
-        llyt.addWidget(self._accent_note)
-        self._set_accent(self._accent)
-        self._theme_list.currentItemChanged.connect(self._on_theme_picked)
+        self.accent_note.setStyleSheet("color:#666; font-size:11px;")
+        llyt.addWidget(self.accent_note)
+        self._set_accent(self.accent)
+        self.theme_list.currentItemChanged.connect(self._on_theme_picked)
         self._select_theme(theme.theme_of(settings))
 
         llyt.addWidget(hsep())
 
         llyt.addWidget(QLabel(
             "<b>🌐 Language</b> — menus, buttons and dialogs:"))
-        self._language_combo = QComboBox()
+        self.language_combo = QComboBox()
         for code, caption, blurb in i18n.LANGUAGES:
-            self._language_combo.addItem(caption, code)
+            self.language_combo.addItem(caption, code)
             # The caption reaches German through the patched addItem; the
             # blurb rides setItemData, which stays unpatched on purpose, so
             # it asks for itself.
-            self._language_combo.setItemData(
-                self._language_combo.count() - 1, i18n.t(blurb),
+            self.language_combo.setItemData(
+                self.language_combo.count() - 1, i18n.t(blurb),
                 Qt.ItemDataRole.ToolTipRole)
-        self._language_combo.setCurrentIndex(
-            max(0, self._language_combo.findData(i18n.language_of(settings))))
-        llyt.addWidget(self._language_combo)
+        self.language_combo.setCurrentIndex(
+            max(0, self.language_combo.findData(i18n.language_of(settings))))
+        llyt.addWidget(self.language_combo)
 
-        self._german_terms_chk = QCheckBox(
+        self.german_terms_chk = QCheckBox(
             "Keep the German dance and round names on a screen in another language "
             "(Langsamer Walzer, Vorrunde, Standardrunde 1, Eintanzen …)")
-        self._german_terms_chk.setToolTip(
+        self.german_terms_chk.setToolTip(
             "On: the presenter screen and the recorded announcements are "
             "German too, a 🤸 practice list is called Eintanzen, also in "
             "its saved file, and the tempo rules are named TSO (off: WDSF "
@@ -127,39 +128,39 @@ class LookTabMixin(_DialogHost):
             "Off: Slow Waltz, Round 1, Standard round 1, Practice … — the "
             "playlists and exports keep the German dance and round names "
             "either way.")
-        self._german_terms_chk.setChecked(bool(settings.get("german_dance_terms")))
-        llyt.addWidget(self._german_terms_chk)
+        self.german_terms_chk.setChecked(bool(settings.get("german_dance_terms")))
+        llyt.addWidget(self.german_terms_chk)
 
         # 🔠 Bigger for a desk read from a step back, or a touch screen.
         size_row = QHBoxLayout()
         size_row.addWidget(QLabel("🔠  Text size:"))
-        self._font_scale_combo = QComboBox()
-        self._font_scale_combo.setToolTip(
+        self.font_scale_combo = QComboBox()
+        self.font_scale_combo.setToolTip(
             "Every text in the app, menus and tables included.\n"
             "Above 115 % the buttons grow with it.\n"
             "Read when the app starts, like the theme.")
         for pct in theme.FONT_SCALES:
-            self._font_scale_combo.addItem(f"{pct} %", pct)
-        self._font_scale_combo.setCurrentIndex(max(0, self._font_scale_combo.findData(
+            self.font_scale_combo.addItem(f"{pct} %", pct)
+        self.font_scale_combo.setCurrentIndex(max(0, self.font_scale_combo.findData(
             theme.font_scale_of(settings))))
-        size_row.addWidget(self._font_scale_combo)
+        size_row.addWidget(self.font_scale_combo)
         size_row.addStretch(1)
         llyt.addLayout(size_row)
 
         # 📐 The shape for a small laptop screen.
         screen_row = QHBoxLayout()
         screen_row.addWidget(QLabel("📐  Screen:"))
-        self._screen_mode_combo = QComboBox()
-        self._screen_mode_combo.setToolTip(
+        self.screen_mode_combo = QComboBox()
+        self.screen_mode_combo.setToolTip(
             "Compact: the hints fold to one line, an empty wishlist starts\n"
             "folded and the rows sit tighter — for a 13″ laptop.\n"
             "Auto: Compact when the screen is less than 800 px high.\n"
             "Read when the app starts, like the theme.")
         for key, label in SCREEN_MODE_CHOICES:
-            self._screen_mode_combo.addItem(label, key)
-        self._screen_mode_combo.setCurrentIndex(max(0, self._screen_mode_combo.findData(
+            self.screen_mode_combo.addItem(label, key)
+        self.screen_mode_combo.setCurrentIndex(max(0, self.screen_mode_combo.findData(
             screen_mode_of(settings))))
-        screen_row.addWidget(self._screen_mode_combo)
+        screen_row.addWidget(self.screen_mode_combo)
         screen_row.addStretch(1)
         llyt.addLayout(screen_row)
 
@@ -171,29 +172,36 @@ class LookTabMixin(_DialogHost):
         llyt.addWidget(look_note)
 
         llyt.addWidget(hsep())
-        self._clock_time_only_chk = QCheckBox(
-            "⛶  Fullscreen clock: only the time (20:45:12), no date")
-        self._clock_time_only_chk.setChecked(
-            bool(settings.get("clock_time_only", False)))
-        llyt.addWidget(self._clock_time_only_chk)
+        clock_row = QHBoxLayout()
+        clock_row.addWidget(QLabel("⛶  Fullscreen clock:"))
+        self.fullscreen_clock_combo = QComboBox()
+        for key, label in (("date", "Date and time (Sat, 10.10.2026 20:45:12)"),
+                           ("time", "Only the time (20:45:12)"),
+                           ("off", "Off")):
+            self.fullscreen_clock_combo.addItem(label, key)
+        self.fullscreen_clock_combo.setCurrentIndex(
+            self.fullscreen_clock_combo.findData(clock_mode(settings)))
+        clock_row.addWidget(self.fullscreen_clock_combo)
+        clock_row.addStretch(1)
+        llyt.addLayout(clock_row)
 
         # 🖥 …and the palette the presenter screen wears: a hall wants the
         # black screen, a wedding the creme one — set once per venue.
         llyt.addWidget(hsep())
         llyt.addWidget(QLabel(
             "<b>🖥 Presenter screen</b> — the colours it wears:"))
-        self._presenter_theme_combo = QComboBox()
-        self._presenter_theme_combo.setToolTip(
+        self.presenter_theme_combo = QComboBox()
+        self.presenter_theme_combo.setToolTip(
             "The colours of the presenter screen. 'Default' is the black hall\n"
             "display; 'Light' is creme paper with warm brown type and rose\n"
             "gold for the next dance — made for a lit room, where black on a\n"
             "beamer is just a grey rectangle. Applies straight away.")
         for key, label in theme_choices():
-            self._presenter_theme_combo.addItem(label, key)
-        want = str(settings.get("presenter_theme", DEFAULT_KEY))
-        self._presenter_theme_combo.setCurrentIndex(
-            max(0, self._presenter_theme_combo.findData(want)))
-        llyt.addWidget(self._presenter_theme_combo)
+            self.presenter_theme_combo.addItem(label, key)
+        want = str(setting(settings, "presenter_theme"))
+        self.presenter_theme_combo.setCurrentIndex(
+            max(0, self.presenter_theme_combo.findData(want)))
+        llyt.addWidget(self.presenter_theme_combo)
 
         tabs.addTab(look_tab, "🎨 Look")
 
@@ -204,49 +212,49 @@ class LookTabMixin(_DialogHost):
         # stands apart from the looks, and every entry is visible at once.
         # QListWidgetItem is not among the hooked setters, so each caption asks
         # for its translation itself.
-        self._theme_list = QListWidget()
-        self._theme_list.setMinimumWidth(230)
-        self._theme_blurbs: dict[str, str] = {}
+        self.theme_list = QListWidget()
+        self.theme_list.setMinimumWidth(230)
+        self.theme_blurbs: dict[str, str] = {}
         # Keys of looks of your own made, changed or deleted while this is
         # open: when the running look is among them, saving offers a restart.
-        self._looks_touched: set[str] = set()
+        self.looks_touched: set[str] = set()
         self._fill_theme_list()
         list_col = QVBoxLayout()
-        list_col.addWidget(self._theme_list, stretch=1)
+        list_col.addWidget(self.theme_list, stretch=1)
         own_row = QGridLayout()
-        self._look_new = QPushButton("＋  New look…")
-        self._look_new.setToolTip(
+        self.look_new = QPushButton("＋  New look…")
+        self.look_new.setToolTip(
             "A look of your own, starting as a copy of the selected one.")
-        self._look_new.clicked.connect(self._new_look)
-        self._look_edit = QPushButton("✎  Edit…")
-        self._look_edit.clicked.connect(self._edit_look)
-        self._look_delete = QPushButton("🗑  Delete")
-        self._look_delete.clicked.connect(self._delete_look)
-        self._look_import = QPushButton("Import…")
-        self._look_import.setToolTip("Add a look someone exported.")
-        self._look_import.clicked.connect(self._import_look)
-        self._look_export = QPushButton("Export…")
-        self._look_export.setToolTip("Save the selected look of your own as a "
+        self.look_new.clicked.connect(self._new_look)
+        self.look_edit = QPushButton("✎  Edit…")
+        self.look_edit.clicked.connect(self._edit_look)
+        self.look_delete = QPushButton("🗑  Delete")
+        self.look_delete.clicked.connect(self._delete_look)
+        self.look_import = QPushButton("Import…")
+        self.look_import.setToolTip("Add a look someone exported.")
+        self.look_import.clicked.connect(self._import_look)
+        self.look_export = QPushButton("Export…")
+        self.look_export.setToolTip("Save the selected look of your own as a "
                                      "file, to pass it on.")
-        self._look_export.clicked.connect(self._export_look)
-        own_row.addWidget(self._look_new, 0, 0, 1, 2)
-        own_row.addWidget(self._look_edit, 1, 0)
-        own_row.addWidget(self._look_delete, 1, 1)
-        own_row.addWidget(self._look_import, 2, 0)
-        own_row.addWidget(self._look_export, 2, 1)
+        self.look_export.clicked.connect(self._export_look)
+        own_row.addWidget(self.look_new, 0, 0, 1, 2)
+        own_row.addWidget(self.look_edit, 1, 0)
+        own_row.addWidget(self.look_delete, 1, 1)
+        own_row.addWidget(self.look_import, 2, 0)
+        own_row.addWidget(self.look_export, 2, 1)
         list_col.addLayout(own_row)
         pick_row.addLayout(list_col)
         preview_col = QVBoxLayout()
-        self._theme_preview = ThemePreview()
-        preview_col.addWidget(self._theme_preview)
+        self.theme_preview = ThemePreview()
+        preview_col.addWidget(self.theme_preview)
         # A look of your own has no picture of the main window: these controls,
         # dressed in it, stand in.
-        self._look_preview = LookPreview()
-        self._look_preview.hide()
-        preview_col.addWidget(self._look_preview)
-        self._theme_blurb = QLabel()
-        self._theme_blurb.setWordWrap(True)
-        preview_col.addWidget(self._theme_blurb)
+        self.look_preview = LookPreview()
+        self.look_preview.hide()
+        preview_col.addWidget(self.look_preview)
+        self.theme_blurb = QLabel()
+        self.theme_blurb.setWordWrap(True)
+        preview_col.addWidget(self.theme_blurb)
         preview_col.addStretch()
         pick_row.addLayout(preview_col, stretch=1)
         return pick_row
@@ -254,16 +262,16 @@ class LookTabMixin(_DialogHost):
     def _fill_theme_list(self) -> None:
         """The sections: the classic pair, the built-in groups, your own looks.
         Own captions are names you gave, so they are shown as they are."""
-        self._theme_list.blockSignals(True)
-        self._theme_list.clear()
-        self._theme_blurbs.clear()
+        self.theme_list.blockSignals(True)
+        self.theme_list.clear()
+        self.theme_blurbs.clear()
         sections = [("Standard", [(k, i18n.t(c), i18n.t(b))
                                   for k, c, b in THEME_CHOICES])]
         for group, label in looks.GROUPS:
             sections.append((label, [(look.key, i18n.t(look.caption), i18n.t(look.blurb))
                                      for look in looks.LOOKS.values()
                                      if look.group == group]))
-        sections.append(("Own looks", [(look.key, look.caption, i18n.t(self._OWN_BLURB))
+        sections.append(("Own looks", [(look.key, look.caption, i18n.t(self.OWN_BLURB))
                                        for look in user_looks.mine()]))
         for label, entries in sections:
             head = QListWidgetItem(i18n.t(label))
@@ -271,26 +279,26 @@ class LookTabMixin(_DialogHost):
             font = head.font()
             font.setBold(True)
             head.setFont(font)
-            self._theme_list.addItem(head)
+            self.theme_list.addItem(head)
             for key, caption, blurb in entries:
                 item = QListWidgetItem("   " + caption)
                 item.setData(Qt.ItemDataRole.UserRole, key)
-                self._theme_list.addItem(item)
-                self._theme_blurbs[key] = blurb
+                self.theme_list.addItem(item)
+                self.theme_blurbs[key] = blurb
         if not user_looks.mine():
             empty = QListWidgetItem("   " + i18n.t("none yet — ＋ New look…"))
             empty.setFlags(Qt.ItemFlag.NoItemFlags)
-            self._theme_list.addItem(empty)
-        self._theme_list.blockSignals(False)
+            self.theme_list.addItem(empty)
+        self.theme_list.blockSignals(False)
 
     def _selected_own(self) -> looks.Look | None:
-        look = looks.get(self.selected_theme())
+        look = looks.get(self._selected_theme())
         return look if look is not None and look.group == user_looks.GROUP else None
 
     def running_look_touched(self) -> bool:
         """Whether the look the app runs in was changed or deleted here — saved
         at once, so the app has to restart to show it even with the same pick."""
-        return theme.active_theme() in self._looks_touched
+        return theme.active_theme() in self.looks_touched
 
     def _relist(self, select: str) -> None:
         self._fill_theme_list()
@@ -298,8 +306,8 @@ class LookTabMixin(_DialogHost):
         self._on_theme_picked()
 
     def _new_look(self) -> None:
-        key = self.selected_theme()
-        source = looks.get(self._NEW_FROM_CLASSIC.get(key, key))
+        key = self._selected_theme()
+        source = looks.get(self.NEW_FROM_CLASSIC.get(key, key))
         if source is None:
             return
         own = source.group == user_looks.GROUP
@@ -319,12 +327,12 @@ class LookTabMixin(_DialogHost):
         if not user_looks.put(look):
             self._not_saved()
             return
-        self._looks_touched.add(look.key)
+        self.looks_touched.add(look.key)
         self._relist(look.key)
 
     def _not_saved(self) -> None:
-        QMessageBox.warning(self, "Look not saved",
-                            "The looks file could not be written. "
+        ask.warn(self, "Look not saved",
+                 "The looks file could not be written. "
                             "The log names the reason.")
 
     def _delete_look(self) -> None:
@@ -345,12 +353,12 @@ class LookTabMixin(_DialogHost):
         if not user_looks.remove(look.key):
             self._not_saved()
             return
-        self._looks_touched.add(look.key)
+        self.looks_touched.add(look.key)
         self._relist("light")
 
     def _import_look(self) -> None:
         # QFileDialog is not one of the patched statics: its texts ask here.
-        path, _filter = QFileDialog.getOpenFileName(
+        path = ask.open_file(
             self, i18n.t("Import a look"), "", i18n.t("Looks (*.json)"))
         if not path:
             return
@@ -360,9 +368,9 @@ class LookTabMixin(_DialogHost):
             self._not_saved()
             return
         except (ValueError, OSError) as exc:
-            QMessageBox.warning(self, "Look not imported",
-                                i18n.t("This file holds no look the app can use:\n%s")
-                                % exc)
+            ask.warn(self, "Look not imported",
+                     i18n.t("This file holds no look the app can use:\n%s")
+                     % exc)
             return
         self._relist(look.key)
 
@@ -371,62 +379,62 @@ class LookTabMixin(_DialogHost):
         if look is None:
             return
         name = (user_looks.slug(look.caption) or "look") + ".json"
-        path, _filter = QFileDialog.getSaveFileName(
+        path = ask.save_file(
             self, i18n.t("Export the look"), name, i18n.t("Looks (*.json)"))
         if not path:
             return
         try:
             user_looks.export(look, Path(path))
         except OSError as exc:
-            QMessageBox.warning(self, "Look not exported",
-                                i18n.t("The file could not be written:\n%s") % exc)
+            ask.warn(self, "Look not exported",
+                     i18n.t("The file could not be written:\n%s") % exc)
 
     def presenter_theme(self) -> str:
         """The key of the palette picked for the presenter screen."""
-        return str(self._presenter_theme_combo.currentData() or DEFAULT_KEY)
+        return str(self.presenter_theme_combo.currentData() or DEFAULT_KEY)
 
-    def selected_theme(self) -> str:
-        item = self._theme_list.currentItem()
+    def _selected_theme(self) -> str:
+        item = self.theme_list.currentItem()
         key = item.data(Qt.ItemDataRole.UserRole) if item is not None else None
         return key or "light"
 
     def _select_theme(self, key: str) -> None:
-        for row in range(self._theme_list.count()):
-            item = self._theme_list.item(row)
+        for row in range(self.theme_list.count()):
+            item = self.theme_list.item(row)
             if item.data(Qt.ItemDataRole.UserRole) == key:
-                self._theme_list.setCurrentItem(item)
+                self.theme_list.setCurrentItem(item)
                 return
 
     def _on_theme_picked(self, _item=None, _previous=None):
-        key = self.selected_theme()
+        key = self._selected_theme()
         mine = self._selected_own()
         if mine is None:
-            self._theme_preview.show_theme(key)
+            self.theme_preview.show_theme(key)
         else:
-            self._look_preview.set_look(mine)
-        self._theme_preview.setVisible(mine is None)
-        self._look_preview.setVisible(mine is not None)
-        for button in (self._look_edit, self._look_delete, self._look_export):
+            self.look_preview.set_look(mine)
+        self.theme_preview.setVisible(mine is None)
+        self.look_preview.setVisible(mine is not None)
+        for button in (self.look_edit, self.look_delete, self.look_export):
             button.setEnabled(mine is not None)
-        self._theme_blurb.setText(self._theme_blurbs.get(key, ""))
+        self.theme_blurb.setText(self.theme_blurbs.get(key, ""))
         # A look's accent is part of its design; the picker is for the classic pair.
         own = looks.get(key) is None
-        self._accent_btn.setEnabled(own)
-        self._accent_reset.setEnabled(own)
-        self._accent_note.setVisible(not own)
+        self.accent_btn.setEnabled(own)
+        self.accent_reset.setEnabled(own)
+        self.accent_note.setVisible(not own)
         # The swatch is painted in the picked colour on purpose, so it shows no
         # disabled state of its own; fade it instead.
-        fade = None if own else QGraphicsOpacityEffect(self._accent_btn)
+        fade = None if own else QGraphicsOpacityEffect(self.accent_btn)
         if fade is not None:
             fade.setOpacity(0.35)
         # None drops the effect; the stubs only take an effect.
-        self._accent_btn.setGraphicsEffect(cast(QGraphicsEffect, fade))
+        self.accent_btn.setGraphicsEffect(cast(QGraphicsEffect, fade))
 
     def _pick_accent(self):
         # Not one of the patched statics — only QMessageBox and QInputDialog
         # are — so the picker's own title is translated here.
         chosen = QColorDialog.getColor(
-            QColor(self._accent), self, i18n.t("Accent colour"))
+            QColor(self.accent), self, i18n.t("Accent colour"))
         if chosen.isValid():
             self._set_accent(chosen.name())
 
@@ -436,13 +444,13 @@ class LookTabMixin(_DialogHost):
         The swatch is the only preview there is — the app itself only picks the
         accent up on the next start — so the button has to show the colour
         honestly, with text that stays readable on whatever was picked."""
-        self._accent = theme.rgb_to_hex(theme.hex_to_rgb(color))
-        on_dark = theme.contrast_ratio(self._accent, "#ffffff") >= 3.0
+        self.accent = theme.rgb_to_hex(theme.hex_to_rgb(color))
+        on_dark = theme.contrast_ratio(self.accent, "#ffffff") >= 3.0
         ink = "#ffffff" if on_dark else "#141414"
         # Not via the themed setStyleSheet hook: this swatch must be exactly the
         # colour that was picked, not that colour shaded for the active theme.
         theme.set_stylesheet_unthemed(
-            self._accent_btn,
-            f"background:{self._accent}; color:{ink};"
+            self.accent_btn,
+            f"background:{self.accent}; color:{ink};"
             f" border:1px solid #888; padding:6px; font-weight:bold;")
-        self._accent_btn.setText(i18n.t("  %s  —  pick a colour…") % self._accent)
+        self.accent_btn.setText(i18n.t("  %s  —  pick a colour…") % self.accent)

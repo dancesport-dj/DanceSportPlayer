@@ -29,7 +29,7 @@ from gui.window import main_libpane
 from planner.models import MusicEntry
 from tests.qt_test_support import reap_widget
 
-_app = QApplication.instance() or QApplication([])
+app = QApplication.instance() or QApplication([])
 
 
 def _e(n):
@@ -56,7 +56,7 @@ class _Base(unittest.TestCase):
 
     @staticmethod
     def drag(t, by):
-        grip = t._nb_grip
+        grip = t.nb_grip
         _send(grip, QEvent.Type.MouseButtonPress, 100)
         _send(grip, QEvent.Type.MouseMove, 100 + by)
         _send(grip, QEvent.Type.MouseButtonRelease, 100 + by, Qt.MouseButton.NoButton)
@@ -67,7 +67,7 @@ class _Base(unittest.TestCase):
 
     @staticmethod
     def text_width(t, text):
-        return t._nb_label.fontMetrics().horizontalAdvance(text)
+        return t.nb_label.fontMetrics().horizontalAdvance(text)
 
 
 class AutomaticWidthTest(_Base):
@@ -89,7 +89,7 @@ class AutomaticWidthTest(_Base):
         t = self.numbered(3)
         before = self.gutter(t)
         t.load_wishlist([_e(n) for n in range(1200)], mock.Mock(), None)
-        _app.processEvents()
+        app.processEvents()
         self.assertGreater(self.gutter(t), before)
 
 
@@ -99,17 +99,17 @@ class HandleTest(_Base):
         t = self.numbered()
         t.show()
         self.addCleanup(t.hide)
-        _app.processEvents()
+        app.processEvents()
         edge = t.frameWidth() + self.gutter(t) - 2
-        self.assertIs(t.childAt(edge, 60), t._nb_grip)
-        self.assertIs(t.childAt(edge, 5), t._nb_grip)
-        self.assertEqual(t._nb_grip.cursor().shape(), Qt.CursorShape.SplitHCursor)
+        self.assertIs(t.childAt(edge, 60), t.nb_grip)
+        self.assertIs(t.childAt(edge, 5), t.nb_grip)
+        self.assertEqual(t.nb_grip.cursor().shape(), Qt.CursorShape.SplitHCursor)
 
     def test_no_numbers_no_handle(self):
         t = self.numbered()
-        self.assertTrue(t._nb_grip.isVisibleTo(t))
+        self.assertTrue(t.nb_grip.isVisibleTo(t))
         t.set_numbered(False)
-        self.assertFalse(t._nb_grip.isVisibleTo(t))
+        self.assertFalse(t.nb_grip.isVisibleTo(t))
 
     def test_dragging_makes_it_wider_or_narrower(self):
         t = self.numbered()
@@ -122,7 +122,7 @@ class HandleTest(_Base):
     def test_the_label_goes_along(self):
         t = self.numbered()
         self.drag(t, 30)
-        self.assertEqual(t._nb_label.width(), self.gutter(t))
+        self.assertEqual(t.nb_label.width(), self.gutter(t))
 
     def test_it_stays_within_reach(self):
         t = self.numbered()
@@ -136,22 +136,22 @@ class HandleTest(_Base):
         self.drag(t, 40)
         chosen = self.gutter(t)
         t.load_wishlist([_e(n) for n in range(1200)], mock.Mock(), None)
-        _app.processEvents()
+        app.processEvents()
         self.assertEqual(self.gutter(t), chosen)
 
     def test_a_double_click_hands_it_back_to_the_counter(self):
         t = self.numbered()
         start = self.gutter(t)
         self.drag(t, 40)
-        _send(t._nb_grip, QEvent.Type.MouseButtonDblClick, 100)
+        _send(t.nb_grip, QEvent.Type.MouseButtonDblClick, 100)
         self.assertEqual(self.gutter(t), start)
 
     def test_a_grabbed_column_keeps_the_mouse_offset(self):
         """No jump on the press: the width moves by what the mouse moved."""
         t = self.numbered()
         start = self.gutter(t)
-        _send(t._nb_grip, QEvent.Type.MouseButtonPress, 700)
-        _send(t._nb_grip, QEvent.Type.MouseMove, 700)
+        _send(t.nb_grip, QEvent.Type.MouseButtonPress, 700)
+        _send(t.nb_grip, QEvent.Type.MouseMove, 700)
         self.assertEqual(self.gutter(t), start)
 
 
@@ -165,7 +165,7 @@ class SavedWidthTest(_Base):
         t = self.numbered()
         seen = mock.Mock()
         t.set_widths_callback(seen)
-        grip = t._nb_grip
+        grip = t.nb_grip
         _send(grip, QEvent.Type.MouseButtonPress, 100)
         _send(grip, QEvent.Type.MouseMove, 130)
         seen.assert_not_called()
@@ -178,7 +178,7 @@ class SavedWidthTest(_Base):
         self.drag(t, 30)
         seen = mock.Mock()
         t.set_widths_callback(seen)
-        _send(t._nb_grip, QEvent.Type.MouseButtonDblClick, 100)
+        _send(t.nb_grip, QEvent.Type.MouseButtonDblClick, 100)
         self.assertTrue(all(c >= 0 for c in seen.call_args.args[1]))
 
     def test_it_survives_the_settings_file(self):
@@ -199,7 +199,7 @@ class SavedWidthTest(_Base):
             self.drag(a, 30)
             changed._on_column_widths_changed(win, "playlist", a.column_widths())
             self.assertEqual(self.gutter(b), start + 30)
-            _send(a._nb_grip, QEvent.Type.MouseButtonDblClick, 100)
+            _send(a.nb_grip, QEvent.Type.MouseButtonDblClick, 100)
             changed._on_column_widths_changed(win, "playlist", a.column_widths())
             self.assertEqual(self.gutter(b), start)
 

@@ -34,5 +34,17 @@ class TlsContextTest(unittest.TestCase):
             self.assertIsNone(tls.tls_context())
 
 
+class OsCertificatesTest(unittest.TestCase):
+    """requests checks with certifi alone, not with tls_context(): a virus
+    scanner's https check made Google Translate fail with
+    CERTIFICATE_VERIFY_FAILED until the system store was in."""
+
+    def test_truststore_is_injected(self):
+        truststore = mock.Mock()
+        with mock.patch.dict(sys.modules, {"truststore": truststore}):
+            tls.use_os_certificates()
+        truststore.inject_into_ssl.assert_called_once()
+
+
 if __name__ == "__main__":
     unittest.main()

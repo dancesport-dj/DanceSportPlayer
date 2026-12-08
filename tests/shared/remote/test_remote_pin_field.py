@@ -35,7 +35,7 @@ def _render(js: str, width: int = 390):
     return json.loads(out["r"]) if out.get("r") else None
 
 
-_FILL = """(() => {
+FILL = """(() => {
   const i = document.getElementById("pin");
   document.getElementById("login").classList.remove("hidden");
   i.value = "%s";
@@ -50,7 +50,7 @@ class PinFieldTest(unittest.TestCase):
         """📱 Marcel: "make sure phone remote pin box is wide enough for pin
         with 8 letters"."""
         pin = "8" * rs.TUNNEL_PIN_DIGITS
-        r = _render(_FILL % pin)
+        r = _render(FILL % pin)
         self.assertIsNotNone(r, "the page did not render")
         scroll_w, client_w, right, page_w = r
         self.assertLessEqual(scroll_w, client_w,
@@ -58,7 +58,7 @@ class PinFieldTest(unittest.TestCase):
         self.assertLessEqual(right, page_w, "the field stays on a phone screen")
 
     def test_a_small_phone_keeps_the_field_on_screen(self):
-        r = _render(_FILL % ("8" * rs.TUNNEL_PIN_DIGITS), width=320)
+        r = _render(FILL % ("8" * rs.TUNNEL_PIN_DIGITS), width=320)
         self.assertIsNotNone(r, "the page did not render")
         scroll_w, client_w, right, page_w = r
         self.assertLessEqual(scroll_w, client_w)

@@ -28,7 +28,7 @@ The **⚙ General** tab.
 | **🎛 Controller** | **🎛 Set up…** opens the window for a USB MIDI or HID controller. See [chapter 4](04-playing.md#-a-hardware-controller). **⌨ Keys…** puts the same actions on keys and holds the cartwall's keys too, see [chapter 4](04-playing.md#-desk-keys). |
 | **🐞 Send error reports** | Only in builds that can send them. When the app hits an error, it sends the technical details to the developer: the error, the last log lines, the system and the app version. Never your music or playlists. Off by default. |
 | **🐞 Bugs & ideas** | Not a setting: ❔ ▸ ℹ About links to a new GitHub issue for a bug or a feature you would like, and gives a mail address for those without a GitHub account. |
-| **🔔 Check for new versions** | Once per start, ask GitHub (api.github.com) whether a newer release is out, and announce it once with a link to its download page. The request carries nothing about you or your music; GitHub sees the IP address it comes from. Nothing is downloaded or installed. Off by default; the first start asks. Applies from the next start. |
+| **🔔 Check for new versions** | Once per start, ask GitHub (api.github.com) whether a newer release is out, and announce it once with a link to its download page. The request carries nothing about you or your music; GitHub sees the IP address it comes from. Nothing is downloaded or installed unless you ask: on a Windows player installed with its setup, a Linux player in a folder you may write to, or a Mac player (Apple silicon) in an Applications folder you may write to, the notice also offers **Download and install**. The download comes from the release on github.com and is checked against the SHA-256 GitHub lists for it; after your OK the app closes as it does on ✕, the new version is put in place, and it starts. On a Mac, macOS asks again for access to your music folders, as after any new version; if it blocks the start, System Settings opens at Privacy & Security, where **Open Anyway** lets it start. Off by default; the first start asks. Applies from the next start. ❔ ▸ ℹ About ▸ **🔔 Check for updates** asks right away, also with this setting off. |
 
 ## Paths
 
@@ -113,9 +113,10 @@ The **🎨 Look** tab.
 
 Theme, accent colour and language take effect after a restart.
 
-- **⛶ Fullscreen clock: only the time (20:45:12), no date**: the clock in the
-  status bar while the window is in [fullscreen](01-getting-started.md#-fullscreen).
-  It changes within a second of saving.
+- **⛶ Fullscreen clock**: the clock in the status bar while the window is in
+  [fullscreen](01-getting-started.md#-fullscreen): **Date and time** (the
+  default), **Only the time** (20:45:12) or **Off**, for no clock at all. It
+  changes within a second of saving.
 - **🖥 Presenter screen**: the colours of the
   [presenter](04-playing.md#-presenter). *Default* is the black hall display.
   *Light* is cream paper with warm brown type, for a lit room. An open
@@ -130,6 +131,7 @@ The **🔊 Sound & player** tab.
 | **🔊 Audio backend** | The engine every title is played through. On Windows: *FFmpeg* (the default) or *Windows Media Foundation*. Only change it when a title won't play or a tempo change leaves a gap. Takes effect after a restart. |
 | **🔇 Release the sound card between titles** | An onboard sound card puts a hiss on the PA while an app holds it open. This hands the device back after a few seconds of silence. The price is a soft click when the next title starts, so switch it on only if you hear the hiss. |
 | **🔕 Mute system sounds while the evening runs** | No error ding or notification chime over the speakers. The system sounds come back when you close the app. |
+| **📊 Equalize volume to** | The loudness 🔊 Equalize volume brings every title to: −14 LUFS (the streaming level, the default), −12, −10 or −9 LUFS. Most dance tracks are louder than −14 and are turned down to it. If the evening is too quiet with the amplifier at its top, pick a louder target: the loud titles are turned down less. A quiet title is never lifted past −1 dB under full scale. Takes effect from the next title. |
 | **🎧 Preview player** | A mini player (seek, skip, volume) floats over the deck when you click a ▶ in a row. |
 | **🖼 Show artwork** | A cover next to the title on the player card. It uses the playlist's own image (`#EXTIMG`), a cover file in the folder, or the art in the MP3. |
 | **〰 Show waveform** | The title's [waveform](04-playing.md#-the-waveform) on the player card in place of the seek bar. |
@@ -180,7 +182,7 @@ click on **▸ Advanced: duck and fade times** opens it.
 | **🌅 Fade each title in over** | Off by default. The main player starts every title at silence and brings it up over 0.5 to 10 s of music. A title that a 🔀 crossfade brings in keeps its own ramp. Couples start on the first downbeat, so leave it off for a competition. |
 | **↩ Fade in at a time marker over** | 2 s by default. A title picked up at its ↩ time marker comes up over 0.5 to 10 s of music instead of starting at full level. *off* leaves it to 🌅 above. A Paso Doble always starts abruptly at its marker, whatever 🌅 says: the couples stand and go on the beat. |
 | **🔉↓ Fade by hand over** | How long 🔉↓ Fade out now, 🛑 Fade out and hold, a ⏹ stop at a time and the fade before quitting take, up to 10 s. Out of the box *as the list's fade-out*. The fade at the end of the play length always keeps the list's own fade-out time. |
-| **✂️ Fade a title that ends abruptly over** | 2 s by default, 0.5 to 5 s, or *off*. A title whose file stops in full sound, cut off with no decay, is taken down over this long, so the hall hears a fade instead of a cut. A title that ends on its own decay, like a gong, is left alone. |
+| **✂️ Fade a title that ends abruptly over** | 3 s by default, 0.5 to 5 s, or *off*. A title whose file stops in full sound, cut off with no decay, is taken down over this long, so the hall hears a fade instead of a cut. A title that ends on its own decay, like a gong, is left alone. |
 | **🔇 Fade the duck and mute buttons over** | 0.3 s by default, up to 2 s; 0 switches at once. How long the player's 🔊 duck and mute steps and the cartwall's 🔊 take to go down and to come back. |
 | **⏩ Start each title this far in** | Off by default. The main player skips the first 1 to 30 s of every title, and those seconds don't count against the play length. A title picked up at its ↩ mark starts there instead, and a silent intro is still skipped on top. |
 
@@ -302,10 +304,14 @@ The player needs three of them:
 - **🔇 Probe silences**: for skipping silence at the start and end.
 
 **📤 Export / 📥 Import manual PD marks** carries the highlights you marked by
-hand to another PC. Run from the full app, the tab lists more analyses; the
-player build shows only these.
+hand to another PC. **📝 Analyze lyrics…** transcribes the lyrics of every
+title with Whisper, about 40 s a title; transcribed titles are skipped, and a
+cancelled run keeps what it has. The first run asks before it downloads the
+Whisper model (about 465 MB). It feeds **📝 Show lyrics…** (Ctrl+L) on a
+deck's title. Run from the full app, the tab lists more analyses; the player
+build shows only these.
 
-The hand-set PD marks, the tag edits made in the app and the log of
+The hand-set PD marks, the kid flags, the tag edits made in the app and the log of
 [played titles](04-playing.md#-played-titles) are the only data no analysis
 can find again, so the app backs them up by itself: on the first
 start of each day it writes a small file to the `backups` folder next to its
@@ -315,8 +321,32 @@ so they live off this PC; each PC writes into a subfolder named after it.
 **♻ Restore user data backup…** merges one
 of them back in; it takes effect after a restart.
 
+**🔀 Merge another database…** brings in what another PC has, a Mac for
+example. It first shows that database: its size and, per table, the columns
+and rows. Then you tick what comes in: the analysis (loudness, silences, PD
+highlights and the other measurements), PD highlights and kid flags set by
+hand, tag edits, and the play log. A part the other database has nothing of
+cannot be ticked. Titles are matched by the music itself, not by their path,
+so the music may sit in other folders there.
+
+What this PC measured itself is kept. Where both databases hold a different
+value of your own, a PD mark or kid flag set by hand or an edited tag, the app
+asks, like Windows does when a copied file already exists: take the other
+database's value or keep this PC's, and tick **Do this for the next …** to
+answer all the rest of that kind at once. **Cancel** stops the merge and
+writes nothing. Before it replaces anything, the app writes a user data
+backup. Merged plays keep the other PC's file paths. The app shows the new
+rows after a restart, which it offers.
+
+**📤 Export database…** writes the whole database to one file, by default
+`dancesport-<PC name>-<date>.db` in your home folder: put it in Dropbox or on
+a stick, and 🔀 Merge another database… on the other PC reads it. The app keeps running while it
+is written.
+
 **🧱 Build ALL caches…** runs every analysis in turn, for a library you
-choose. It can be cancelled.
+choose. It can be cancelled. The bar names the step it is on ("step 2 of
+6: loudness"), and before each step it counts through the tracks while it
+checks what is already built.
 
 **🧹 Clean up database…** removes cached rows for files that no longer exist
 and compacts the database. It refuses to run when the music drive looks
@@ -328,6 +358,12 @@ files** (the next library scan reads them again, minutes), **🎚 Audio
 analysis** (⚗ Analysis builds it again, hours) and **✋ My own data** (tag
 edits, hand-set PD marks, the 📜 play log). Your own data is backed up first
 whatever you pick, so **♻ Restore user data backup…** brings it back.
+
+The copy taken before a reset, or before a merge replaces anything, is a
+file of its own: `user-data-before-reset-<time>.db` or
+`user-data-before-merge-<time>.db` in the backup folder. A quit on the same
+day does not overwrite it, and the seven-day rotation leaves it alone; the
+newest five of each kind are kept.
 
 ## Play sets
 
@@ -405,9 +441,9 @@ choice. Both count, whichever one is on screen.
   rounds, such as a party list, only uses the per-dance lengths.
 
 Every set also carries the 🐂 Paso Doble: **stop after highlight** (and which
-one) and **Start after**, in half seconds. Out of the box the tournament set has the stop
-off, since the detection is not reliable enough to cut a competition Paso
-Doble, and Start after at 0 s. The party set stops after the 2nd highlight
+one) and **Start after**, in half seconds. Out of the box the tournament set stops
+after the 2nd highlight, unless a round has its own pick (a final in full,
+for example), and Start after is at 0 s. The party set stops after the 2nd highlight
 and waits 1 s, so the couples can take their position; the training set
 does the same and waits 2 s.
 
@@ -440,15 +476,16 @@ German screen, these read TSO instead of WDSF CR.
 ## Venue pack
 
 The **📦 Venue pack** takes the whole desk to another PC in one file: the
-settings, every deck and wishlist, and the 🎛 cartwall with its pads and
-keys. If you want, the music they use goes in too.
+settings, every deck and wishlist, the 🎛 cartwall with its pads and keys,
+and the 📝 notes. If you want, the music they use goes in too. An empty
+notes sheet stays at home, so it cannot wipe the notes on the other PC.
 
 - **📦 Export venue pack…** writes the file. A progress window shows how far
   it is and can cancel it. The suggested name is `venue-<date>.dpvenue`, or
   `venue-<date>-with-music.dpvenue` when the music goes in.
 - **📥 Import venue pack…** on the other PC loads it. It first asks what the
-  pack should replace on this PC: **⚙ Settings**, **🎼 Decks and playlists**
-  and **🎛 Cartwall — pads and keys**, all ticked. It takes over what you
+  pack should replace on this PC: **⚙ Settings**, **🎼 Decks and playlists**,
+  **🎛 Cartwall — pads and keys** and **📝 Notes**, all ticked. It takes over what you
   keep ticked at the next start; what it replaces is kept in
   a `before-venue-import` folder next to them. Music in the pack is unpacked
   into a folder you pick, and every deck and pad is pointed at it.

@@ -30,7 +30,7 @@ from PySide6.QtWidgets import QApplication, QMenu
 from planner import i18n
 from planner.playing import cartwall as pc
 from player.dialogs import cart_pad_dialog as cpd
-from player.widgets import cartwall as gc
+from player.widgets import cart_pad as cp
 from tests.qt_test_support import reap_widget
 
 
@@ -60,12 +60,12 @@ class _PadMenu(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
 
     def setUp(self):
-        self._real_menu = gc.QMenu
-        gc.QMenu = _OpenedMenu
+        self.real_menu = cp.QMenu
+        cp.QMenu = _OpenedMenu
         _OpenedMenu.built = []
 
     def tearDown(self):
-        gc.QMenu = self._real_menu
+        cp.QMenu = self.real_menu
         _OpenedMenu.built = []
         i18n._restore_text_hook()
         i18n.set_active(i18n.DEFAULT_LANGUAGE)
@@ -74,10 +74,10 @@ class _PadMenu(unittest.TestCase):
         """The captions and submenu titles the right-click puts on screen."""
         i18n.set_active(language)
         i18n.install_text_hook()    # a no-op until a language is picked
-        pad = gc.CartPadButton((0, 0, 0))
+        pad = cp.CartPadButton((0, 0, 0))
         self.addCleanup(reap_widget, pad)
-        pad._editable = True
-        pad._sel_count = selected
+        pad.editable = True
+        pad.sel_count = selected
         if filled:
             pad.set_pad(pc.CartPad(path="fanfare.mp3"))
 
@@ -150,8 +150,8 @@ class PadColourI18nTest(_PadMenu):
         dlg = cpd.CartPadDialog(pc.CartPad(path="a.mp3", colour="#b23b3b"),
                                slot_key="1")
         self.addCleanup(reap_widget, dlg)
-        self.assertEqual(dlg._colour.currentData(), "#b23b3b")
-        self.assertNotIn("Red", dlg._colour.currentText())
+        self.assertEqual(dlg.colour.currentData(), "#b23b3b")
+        self.assertNotIn("Red", dlg.colour.currentText())
 
 
 if __name__ == "__main__":

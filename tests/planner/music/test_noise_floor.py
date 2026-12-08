@@ -15,7 +15,7 @@ from unittest import mock
 
 from shared.audio.audio_probes import parse_noise_floor  # does NOT import gui.dialogs
 
-_ASTATS = (
+ASTATS = (
     "[Parsed_astats_0 @ 0000] Overall\n"
     "[Parsed_astats_0 @ 0000] Peak level dB: 0.360039\n"
     "[Parsed_astats_0 @ 0000] RMS level dB: -17.064172\n"
@@ -27,16 +27,16 @@ _ASTATS = (
 class ParseNoiseFloorTest(unittest.TestCase):
 
     def test_value(self):
-        self.assertAlmostEqual(parse_noise_floor(_ASTATS.format("-69.575105")),
+        self.assertAlmostEqual(parse_noise_floor(ASTATS.format("-69.575105")),
                                -69.575105)
 
     def test_digital_silence_is_minus_inf(self):
         """A track that reaches true silence has no floor at all — −inf sorts
         below every threshold, which is exactly right: it is not hissy."""
-        self.assertEqual(parse_noise_floor(_ASTATS.format("-inf")), -math.inf)
+        self.assertEqual(parse_noise_floor(ASTATS.format("-inf")), -math.inf)
 
     def test_a_hissy_floor_survives_the_regex(self):
-        self.assertAlmostEqual(parse_noise_floor(_ASTATS.format("-35.5")), -35.5)
+        self.assertAlmostEqual(parse_noise_floor(ASTATS.format("-35.5")), -35.5)
 
     def test_nothing_measured(self):
         self.assertIsNone(parse_noise_floor(""))
@@ -50,7 +50,7 @@ class NoiseCacheTest(unittest.TestCase):
     def setUpClass(cls):
         os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                               tempfile.mkdtemp(prefix="dp_noise_"))
-        from planner.music.db import AudioCache
+        from planner.music.audio_cache import AudioCache
         cls.cache = AudioCache()
         cls.file = Path(tempfile.mkdtemp(prefix="dp_noise_f_")) / "hiss.mp3"
         cls.file.write_bytes(b"not really audio, but it hashes")
@@ -83,6 +83,8 @@ class ProbeWiringTest(unittest.TestCase):
                               tempfile.mkdtemp(prefix="dp_noise_"))
         from gui.window.main_import import ImportMixin
         cls.ImportMixin = ImportMixin
+        from gui.window.drop_probes import DropProbes
+        cls.DropProbes = DropProbes
 
     def win(self, *, on: bool, cached=None):
         calls = []
@@ -100,7 +102,7 @@ class ProbeWiringTest(unittest.TestCase):
         class Win(self.ImportMixin):
             _NOISE_FLOOR_DB = -50.0
             _settings = {}
-            _library = SimpleNamespace(cache=_Cache())
+            library = SimpleNamespace(cache=_Cache(), drop_probes=self.DropProbes())
             _check_noise = on
 
         return Win(), calls

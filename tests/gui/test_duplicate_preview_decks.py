@@ -27,10 +27,10 @@ from gui.dialogs.duplicate_dialog import DuplicateResolveDialog
 from gui.window.main_decks import DeckLayoutMixin
 from tests.qt_test_support import reap_widget
 
-_app = QApplication.instance() or QApplication(sys.argv)
+app = QApplication.instance() or QApplication(sys.argv)
 
-_PREVIEW = r"C:\music\tanzcds\standardcd\alpha (LW 29).mp3"
-_DECK_TITLE = Path(r"C:\music\tanzcds\standardcd\deck (LW 29).mp3")
+PREVIEW = r"C:\music\tanzcds\standardcd\alpha (LW 29).mp3"
+DECK_TITLE = Path(r"C:\music\tanzcds\standardcd\deck (LW 29).mp3")
 
 
 class _Main(QWidget):
@@ -48,7 +48,7 @@ class _Main(QWidget):
             lambda: self.events.append("deck ▶"))
         self._deckset = DeckSet()
         self._deckset.all_tables = [self.deck]
-        self._lib_browser = mock.Mock()
+        self.lib_browser = mock.Mock()
         self.now = None
 
     def _play_or_stop(self, path):
@@ -71,19 +71,19 @@ class DuplicatePreviewDecksTest(unittest.TestCase):
                                           pick_fn=lambda e: None,
                                           play_cb=self.main._play_or_stop)
         self.addCleanup(reap_widget, self.dlg)
-        self.btn = self.dlg._make_play_btn(_PREVIEW)
+        self.btn = self.dlg._make_play_btn(PREVIEW)
 
     def _preview(self):
-        self.dlg._toggle_play(_PREVIEW, self.btn)
+        self.dlg._toggle_play(PREVIEW, self.btn)
 
     def _deck_starts_a_title(self):
-        self.main.now = _DECK_TITLE
+        self.main.now = DECK_TITLE
         self.main.events.clear()
 
     def test_a_preview_gives_the_deck_its_play_button_back(self):
         self._preview()
-        self.assertEqual(self.main.events, ["deck ▶", Path(_PREVIEW)])
-        self.main._lib_browser.on_playback_stopped.assert_called()
+        self.assertEqual(self.main.events, ["deck ▶", Path(PREVIEW)])
+        self.main.lib_browser.on_playback_stopped.assert_called()
 
     def test_stopping_the_preview_leaves_the_decks_alone(self):
         self._preview()

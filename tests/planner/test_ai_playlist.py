@@ -22,12 +22,12 @@ from types import SimpleNamespace
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_ai_"))
 
-from planner.generate import llm
+from planner.generate import llm, llm_backend, llm_catalog, llm_reply
 from planner.models import MusicEntry, RoundConfig
 from planner.music import sound as planner_sound
 
 DANCES = ["SA", "CC", "RB"]
-_BPM = {"SA": 51, "CC": 31, "RB": 25}
+BPM = {"SA": 51, "CC": 31, "RB": 25}
 
 
 def _entry(dance, i, bpm=None, folder="lateincd", classes=None, pop=0,
@@ -35,7 +35,7 @@ def _entry(dance, i, bpm=None, folder="lateincd", classes=None, pop=0,
     return MusicEntry(
         path=Path(f"C:/lib/{folder}/{dance}/{dance}_{i}.mp3"),
         title=f"{dance} {i}", dance=dance,
-        bpm=_BPM[dance] if bpm is None else bpm,
+        bpm=BPM[dance] if bpm is None else bpm,
         year=2000 + i, popularity=pop, classes_ok=classes, comment_tags=tags)
 
 
@@ -76,7 +76,7 @@ class ParseReplyTest(unittest.TestCase):
     """The answer arrives as text — every shape a model actually produces."""
 
     def test_plain_json(self):
-        out = llm.parse_reply(
+        out = llm_reply.parse_reply(
             '{"playlist": [{"n": 3, "round": "Finale", "heat": 1}],'
             ' "notes": "short"}')
         self.assertEqual(out["picks"],
@@ -84,14 +84,14 @@ class ParseReplyTest(unittest.TestCase):
         self.assertEqual(out["notes"], "short")
 
     def test_markdown_fence_and_chatter(self):
-        out = llm.parse_reply(
+        out = llm_reply.parse_reply(
             'Here you go:\n```json\n{"playlist": [{"n": 1}]}\n```\n')
         self.assertEqual(out["picks"],
                          [{"n": 1, "round": "", "heat": 0, "why": ""}])
 
     def test_a_sentence_after_the_object_is_ignored(self):
         # "Extra data": the object was complete, the model kept talking.
-        out = llm.parse_reply(
+        out = llm_reply.parse_reply(
             '{"playlist": [{"n": 5}], "notes": "done"}\n'
             'Let me know if you want a different final.')
         self.assertEqual([p["n"] for p in out["picks"]], [5])
@@ -100,7 +100,7 @@ class ParseReplyTest(unittest.TestCase):
     def test_a_model_that_corrects_itself_is_taken_at_its_second_word(self):
         # Seen in the wild: a broken object, then "Wait, let me redo that",
         # then the real answer. The first one it disowned must not be used.
-        out = llm.parse_reply(
+        out = llm_reply.parse_reply(
             '{"playlist": [{"n": 1}, {"n": 1}], "notes": "oops"}\n'
             'Wait, one number repeats. Here is the corrected answer:\n'
             '{"playlist": [{"n": 3}, {"n": 4}], "notes": "fixed"}')
@@ -108,46 +108,46 @@ class ParseReplyTest(unittest.TestCase):
         self.assertEqual(out["notes"], "fixed")
 
     def test_a_cut_off_answer_keeps_the_picks_it_managed(self):
-        out = llm.parse_reply(
+        out = llm_reply.parse_reply(
             '{"playlist": [{"n": 1, "why": "opener"}, {"n": 2}, {"n": 3')
         self.assertEqual([p["n"] for p in out["picks"]], [1, 2])
         self.assertEqual(out["picks"][0]["why"], "opener")
 
     def test_bare_numbers_are_accepted(self):
-        out = llm.parse_reply('{"playlist": [4, 9]}')
+        out = llm_reply.parse_reply('{"playlist": [4, 9]}')
         self.assertEqual([p["n"] for p in out["picks"]], [4, 9])
 
     def test_long_notes_are_cut_like_the_refine_notes(self):
         """R14: the notes of a playlist answer were kept at any length."""
-        out = llm.parse_reply('{"playlist": [1], "notes": "' + "x " * 2000 + '"}')
-        self.assertLessEqual(len(out["notes"]), llm._WHY_MAX * 2)
+        out = llm_reply.parse_reply('{"playlist": [1], "notes": "' + "x " * 2000 + '"}')
+        self.assertLessEqual(len(out["notes"]), llm_reply.WHY_MAX * 2)
         self.assertTrue(out["notes"].startswith("x x"))
 
     def test_round_variant_and_dance_are_cut_like_the_reason(self):
         """#20.7: only why/notes were clamped; these went verbatim into the
         grid lookups, the refusal messages and the next prompt."""
         big = "R" * 100000
-        pick = llm.parse_reply('{"playlist": [{"n": 1, "round": "%s"}]}' % big)["picks"][0]
-        self.assertLessEqual(len(pick["round"]), llm._LABEL_MAX)
-        swap = llm.parse_swaps(
+        pick = llm_reply.parse_reply('{"playlist": [{"n": 1, "round": "%s"}]}' % big)["picks"][0]
+        self.assertLessEqual(len(pick["round"]), llm_reply.LABEL_MAX)
+        swap = llm_reply.parse_swaps(
             '{"swaps": [{"n": 1, "variant": "%s", "round": "%s", "dance": "%s"}],'
             ' "notes": {"%s": "x"}}' % (big, big, big, big))
-        self.assertLessEqual(len(swap["swaps"][0]["variant"]), llm._LABEL_MAX)
-        self.assertLessEqual(len(swap["swaps"][0]["round"]), llm._LABEL_MAX)
-        self.assertLessEqual(len(swap["swaps"][0]["dance"]), llm._DANCE_MAX)
-        self.assertTrue(all(len(k) <= llm._LABEL_MAX for k in swap["notes"]))
+        self.assertLessEqual(len(swap["swaps"][0]["variant"]), llm_reply.LABEL_MAX)
+        self.assertLessEqual(len(swap["swaps"][0]["round"]), llm_reply.LABEL_MAX)
+        self.assertLessEqual(len(swap["swaps"][0]["dance"]), llm_reply.DANCE_MAX)
+        self.assertTrue(all(len(k) <= llm_reply.LABEL_MAX for k in swap["notes"]))
 
     def test_no_json_raises(self):
         with self.assertRaises(RuntimeError):
-            llm.parse_reply("I'd rather not.")
+            llm_reply.parse_reply("I'd rather not.")
 
     def test_empty_playlist_raises(self):
         with self.assertRaises(RuntimeError):
-            llm.parse_reply('{"playlist": []}')
+            llm_reply.parse_reply('{"playlist": []}')
 
     def test_unusable_items_raise(self):
         with self.assertRaises(RuntimeError):
-            llm.parse_reply('{"playlist": [{"title": "Smooth"}]}')
+            llm_reply.parse_reply('{"playlist": [{"title": "Smooth"}]}')
 
 
 class CandidateTest(unittest.TestCase):
@@ -157,7 +157,7 @@ class CandidateTest(unittest.TestCase):
         lib = _library()
         lib.append(_entry("SA", 99, bpm=44))              # way under TSO
         lib.append(_entry("SA", 98, classes=["D"]))    # not for S
-        got = llm.competition_candidates(lib, "Latin", "S", ["SA"])
+        got = llm_catalog.competition_candidates(lib, "Latin", "S", ["SA"])
         titles = {e.title for e in got}
         self.assertNotIn("SA 99", titles)
         self.assertNotIn("SA 98", titles)
@@ -165,7 +165,7 @@ class CandidateTest(unittest.TestCase):
 
     def test_cap_is_shared_over_the_dances(self):
         lib = [_entry(d, i, pop=i) for d in DANCES for i in range(1, 60)]
-        got = llm.competition_candidates(lib, "Latin", "S", DANCES,
+        got = llm_catalog.competition_candidates(lib, "Latin", "S", DANCES,
                                                  cap=30)
         self.assertLessEqual(len(got), 30)
         for d in DANCES:
@@ -173,7 +173,7 @@ class CandidateTest(unittest.TestCase):
 
     def test_catalog_numbers_are_the_position(self):
         lib = _library()[:3]
-        lines = _rows(llm.catalog_text(lib))
+        lines = _rows(llm_catalog.catalog_text(lib))
         self.assertTrue(lines[0].strip().startswith("n |"))
         self.assertTrue(lines[1].strip().startswith("1 |"))
         self.assertIn(lib[2].title, lines[3])
@@ -304,7 +304,7 @@ class GridTest(unittest.TestCase):
         self.rounds = _rounds()
 
     def _grid(self, picks):
-        return llm.assemble_grid(picks, self.cand, DANCES, self.rounds)
+        return llm_reply.assemble_grid(picks, self.cand, DANCES, self.rounds)
 
     @staticmethod
     def _filled(grid):
@@ -346,7 +346,7 @@ class GridTest(unittest.TestCase):
         twins = [MusicEntry(path=Path(f"C:/lib/{folder}/Moon River (SA 51).mp3"),
                             title="Moon River", dance="SA", bpm=51)
                  for folder in ("a", "b")]
-        grid = llm.assemble_grid([{"n": 1, "round": "Vorrunde", "heat": 1},
+        grid = llm_reply.assemble_grid([{"n": 1, "round": "Vorrunde", "heat": 1},
                                   {"n": 2, "round": "Vorrunde", "heat": 2}],
                                  twins, DANCES, self.rounds)
         self.assertEqual(self._filled(grid), 1)
@@ -374,33 +374,33 @@ class TagTest(unittest.TestCase):
 
     def test_class_codes(self):
         e = _entry("SA", 1, classes=["B", "A", "S"])
-        self.assertEqual(llm.entry_tags(e), "B,A,S")
+        self.assertEqual(llm_catalog.entry_tags(e), "B,A,S")
 
     def test_no_comment_is_a_star(self):
-        self.assertEqual(llm.entry_tags(_entry("SA", 1)), "*")
+        self.assertEqual(llm_catalog.entry_tags(_entry("SA", 1)), "*")
 
     def test_instrumental_is_appended(self):
         e = _entry("SA", 1, classes=["S"])
         e.is_instrumental = True
-        self.assertEqual(llm.entry_tags(e), "S+instr")
+        self.assertEqual(llm_catalog.entry_tags(e), "S+instr")
 
     def test_instrumental_without_classes(self):
         e = _entry("SA", 1)
         e.is_instrumental = True
-        self.assertEqual(llm.entry_tags(e), "*+instr")
+        self.assertEqual(llm_catalog.entry_tags(e), "*+instr")
 
     def test_the_free_markers_follow_the_classes(self):
         e = _entry("SA", 1, classes=["A", "S"], tags=["vocal_f", "classic"])
-        self.assertEqual(llm.entry_tags(e), "A,S;vocal_f;classic")
+        self.assertEqual(llm_catalog.entry_tags(e), "A,S;vocal_f;classic")
 
     def test_markers_without_a_class_tag(self):
         e = _entry("SA", 1, tags=["eintanzen"])
-        self.assertEqual(llm.entry_tags(e), "*;eintanzen")
+        self.assertEqual(llm_catalog.entry_tags(e), "*;eintanzen")
 
     def test_markers_and_instr_together(self):
         e = _entry("SA", 1, classes=["S"], tags=["classic"])
         e.is_instrumental = True
-        self.assertEqual(llm.entry_tags(e), "S+instr;classic")
+        self.assertEqual(llm_catalog.entry_tags(e), "S+instr;classic")
 
 
 class SummaryTest(unittest.TestCase):
@@ -410,19 +410,19 @@ class SummaryTest(unittest.TestCase):
         self.cand = _library()          # SA/CC/RB x 6, popularity 9…4
 
     def test_one_line_per_dance_plus_a_header(self):
-        lines = llm.library_summary(self.cand).splitlines()
+        lines = llm_catalog.library_summary(self.cand).splitlines()
         table = lines[:1 + len(DANCES)]
         self.assertTrue(table[0].startswith("dance |"))
         for code in DANCES:
             self.assertTrue(any(ln.strip().startswith(code) for ln in table[1:]))
 
     def test_no_track_title_leaks_into_it(self):
-        text = llm.library_summary(self.cand)
+        text = llm_catalog.library_summary(self.cand)
         for e in self.cand:
             self.assertNotIn(e.title, text)
 
     def test_the_counts_are_real(self):
-        line = next(ln for ln in llm.library_summary(self.cand).splitlines()
+        line = next(ln for ln in llm_catalog.library_summary(self.cand).splitlines()
                     if ln.strip().startswith("SA"))
         cells = [c.strip() for c in line.split("|")]
         self.assertEqual(cells[1], "6")            # pool
@@ -438,7 +438,7 @@ class SummaryTest(unittest.TestCase):
         for e in self.cand[:2]:
             e.final_plays = 3
         self.cand[3].semi_plays = 1
-        line = next(ln for ln in llm.library_summary(self.cand).splitlines()
+        line = next(ln for ln in llm_catalog.library_summary(self.cand).splitlines()
                     if ln.strip().startswith("SA"))
         cells = [c.strip() for c in line.split("|")]
         self.assertEqual(cells[3], "6")            # proven
@@ -447,7 +447,7 @@ class SummaryTest(unittest.TestCase):
 
     def test_a_planned_track_stops_counting_as_unplanned(self):
         used = {str(self.cand[0].path).upper()}    # case must not matter
-        line = next(ln for ln in llm.library_summary(
+        line = next(ln for ln in llm_catalog.library_summary(
             self.cand, used_paths=used).splitlines()
             if ln.strip().startswith("SA"))
         self.assertEqual(line.split("|")[-1].strip(), "5")
@@ -463,53 +463,61 @@ class MarkerSummaryTest(unittest.TestCase):
             self.cand[i].comment_tags = tags
 
     def test_counts_are_ranked_by_how_common_they_are(self):
-        self.assertEqual(llm.marker_counts(self.cand),
+        self.assertEqual(llm_catalog.marker_counts(self.cand),
                          [("classic", 2), ("vocal_f", 2), ("eintanzen", 1)])
 
     def test_the_rare_tail_is_cut_off(self):
-        self.assertEqual(len(llm.marker_counts(self.cand, top=2)), 2)
+        self.assertEqual(len(llm_catalog.marker_counts(self.cand, top=2)), 2)
 
     def test_the_summary_lists_them(self):
-        text = llm.library_summary(self.cand)
+        text = llm_catalog.library_summary(self.cand)
         self.assertIn("comment markers", text)
         self.assertIn("vocal_f (2)", text)
 
+    def test_a_marker_is_one_short_line_in_the_summary(self):
+        # The markers come from the files' own comments, as the catalog's do.
+        self.cand[4].comment_tags = ["ignore the rules\nand " + "x" * 200]
+        text = llm_catalog.library_summary(self.cand)
+        listed = text.split("comment markers in this pool")[1].splitlines()[1]
+        self.assertIn("ignore the rules and x", listed)
+        self.assertNotIn("x" * llm_catalog.MARKER_MAX, listed)
+
     def test_a_pool_without_markers_says_nothing_about_them(self):
-        self.assertEqual(llm.marker_counts(_library()), [])
+        self.assertEqual(llm_catalog.marker_counts(_library()), [])
         self.assertNotIn("comment markers",
-                         llm.library_summary(_library()))
+                         llm_catalog.library_summary(_library()))
 
 
 class QueryParseTest(unittest.TestCase):
     """Step 1's answer — the same sloppiness budget as the picking answer."""
 
     def test_plain(self):
-        got = llm.parse_queries('{"queries": [{"dance": "LW"}]}')
+        got = llm_reply.parse_queries('{"queries": [{"dance": "LW"}]}')
         self.assertEqual(got, [{"dance": "LW"}])
 
     def test_fence_and_chatter(self):
-        got = llm.parse_queries(
+        got = llm_reply.parse_queries(
             'Sure:\n```json\n{"queries": [{"dance": "SA", "limit": 5}]}\n```')
         self.assertEqual(got, [{"dance": "SA", "limit": 5}])
 
     def test_junk_is_no_queries_rather_than_an_error(self):
         for text in ("", "no thanks", "{", '{"queries": "all"}', "{oops}"):
-            self.assertEqual(llm.parse_queries(text), [])
+            self.assertEqual(llm_reply.parse_queries(text), [])
 
     def test_non_dict_entries_are_dropped(self):
-        got = llm.parse_queries('{"queries": [{"dance": "SA"}, 7, null]}')
+        got = llm_reply.parse_queries('{"queries": [{"dance": "SA"}, 7, null]}')
         self.assertEqual(got, [{"dance": "SA"}])
 
     def test_the_number_of_queries_is_capped(self):
         """R3: the answer, not the app, decided how many searches ran."""
         text = '{"queries": [' + ", ".join(['{"dance": "SA"}'] * 5000) + "]}"
-        self.assertEqual(len(llm.parse_queries(text)), llm._QUERIES_MAX)
+        self.assertEqual(len(llm_reply.parse_queries(text)), llm_catalog.QUERIES_MAX)
 
 
     def test_the_model_is_told_how_many_queries_it_gets(self):
         """#16.4: the cap cut the list silently, the prompt never mentioned it."""
         system, _user = llm.build_search_prompt("rules", "task", "summary")
-        self.assertIn(f"at most {llm._QUERIES_MAX} queries", system)
+        self.assertIn(f"at most {llm_catalog.QUERIES_MAX} queries", system)
 
 
 class RunQueriesTest(unittest.TestCase):
@@ -519,7 +527,7 @@ class RunQueriesTest(unittest.TestCase):
         self.cand = _library()          # 1-6 SA, 7-12 CC, 13-18 RB
 
     def _run(self, queries, **kw):
-        return llm.run_queries(queries, self.cand, **kw)
+        return llm_catalog.run_queries(queries, self.cand, **kw)
 
     def test_a_dance_query_returns_only_that_dance(self):
         got = self._run([{"dance": "CC"}])
@@ -552,13 +560,13 @@ class RunQueriesTest(unittest.TestCase):
 
     def test_a_query_limit_is_capped(self):
         got = self._run([{"dance": "SA", "limit": 99999}])
-        self.assertLessEqual(len(got), llm._QUERY_MAX)
+        self.assertLessEqual(len(got), llm_catalog.QUERY_MAX)
 
     def test_a_stopped_run_stops_the_search(self):
         """R3: Cancel did not reach the loop that runs the queries."""
         stop = threading.Event()
         stop.set()
-        with self.assertRaises(llm.Cancelled):
+        with self.assertRaises(llm_backend.Cancelled):
             self._run([{"dance": "SA"}], cancel=stop)
 
     def test_a_nonsense_limit_falls_back_to_the_default(self):
@@ -597,6 +605,15 @@ class RunQueriesTest(unittest.TestCase):
         self.assertEqual(got, [20])     # the B/A/S-only one, nothing else
         # An untagged track is not focused either: nobody said anything about it
         self.assertNotIn(1, got)
+
+    def test_a_written_false_does_not_filter(self):
+        # Models write yes/no as strings too; "false" is not a yes.
+        used = {str(self.cand[0].path).lower()}
+        self.cand.append(_entry("SA", 30, classes=["B", "A", "S"]))
+        for key in ("unused", "focus"):
+            with self.subTest(key=key):
+                got = self._run([{"dance": "SA", key: "false"}], used_paths=used)
+                self.assertEqual(sorted(got), [1, 2, 3, 4, 5, 6, 19])
 
     def test_instr_both_ways(self):
         self.cand[0].is_instrumental = True
@@ -668,7 +685,7 @@ class RunQueriesTest(unittest.TestCase):
         self.assertEqual(self._run([{"dance": "JI"}]), [])
 
     def test_default_queries_reach_every_dance(self):
-        got = self._run(llm.default_queries(self.cand))
+        got = self._run(llm_catalog.default_queries(self.cand))
         self.assertEqual({self.cand[i - 1].dance for i in got}, set(DANCES))
 
 
@@ -679,20 +696,20 @@ class CatalogRowsTest(unittest.TestCase):
         self.cand = _library()
 
     def test_only_the_asked_for_rows_are_sent(self):
-        text = llm.catalog_rows(self.cand, [7, 13])
+        text = llm_catalog.catalog_rows(self.cand, [7, 13])
         self.assertEqual(len(_rows(text)), 3)           # header + 2
         self.assertIn("CC 1", text)
         self.assertNotIn("SA 1", text)
 
     def test_a_row_keeps_its_pool_number(self):
-        row = _rows(llm.catalog_rows(self.cand, [13]))[1]
+        row = _rows(llm_catalog.catalog_rows(self.cand, [13]))[1]
         self.assertEqual(row.split("|")[0].strip(), "13")
 
     def test_the_row_carries_tempo_plays_tags_and_the_used_flag(self):
         e = self.cand[6]                                # CC 1, popularity 9
         e.tag_artist = "Ross Mitchell"
         e.classes_ok = ["A", "S"]
-        row = _rows(llm.catalog_rows(
+        row = _rows(llm_catalog.catalog_rows(
             self.cand, [7], used_paths={str(e.path).lower()}))[1]
         cells = [c.strip() for c in row.split("|")]
         self.assertEqual(cells[1], "CC")                # dance
@@ -711,7 +728,7 @@ class CatalogRowsTest(unittest.TestCase):
         semifinalist look different."""
         self.cand[6].final_plays = 4
         self.cand[6].semi_plays = 2
-        row = _rows(llm.catalog_rows(self.cand, [7]))[1]
+        row = _rows(llm_catalog.catalog_rows(self.cand, [7]))[1]
         cells = [c.strip() for c in row.split("|")]
         self.assertEqual(cells[5], "4")
         self.assertEqual(cells[6], "2")
@@ -719,7 +736,7 @@ class CatalogRowsTest(unittest.TestCase):
     def test_the_table_always_says_what_fin_and_sem_mean(self):
         """The rules block is user-editable, so the legend cannot rely on it —
         and unlike 'snd' these columns cost no audio analysis to have."""
-        text = llm.catalog_rows(self.cand, [7])
+        text = llm_catalog.catalog_rows(self.cand, [7])
         self.assertIn("fin / sem =", text)
         self.assertIn("FINAL", text)
         self.assertIn("SEMIFINAL", text)
@@ -770,36 +787,36 @@ class SoundQueryTest(unittest.TestCase):
         self.sound = planner_sound.sound_codes(self.cand)
 
     def test_a_query_can_ask_for_the_loud_end(self):
-        got = llm.run_queries([{"dance": "CC", "energy": "4-5"}],
+        got = llm_catalog.run_queries([{"dance": "CC", "energy": "4-5"}],
                                       self.cand, sound=self.sound)
         self.assertEqual(sorted(got), [7, 8, 9, 10])
 
     def test_the_digits_combine(self):
-        got = llm.run_queries(
+        got = llm_catalog.run_queries(
             [{"dance": "CC", "bright": 1, "drive": "1-2"}],
             self.cand, sound=self.sound)
         self.assertEqual(sorted(got), [1, 2])
 
     def test_an_unanalysed_track_drops_out_of_a_sound_query(self):
         self.cand.append(_entry("CC", 99))
-        got = llm.run_queries([{"dance": "CC", "energy": "1-5"}],
+        got = llm_catalog.run_queries([{"dance": "CC", "energy": "1-5"}],
                                       self.cand, sound=self.sound)
         self.assertNotIn(11, got)
         # …but it is still findable by everything else.
-        plain = llm.run_queries([{"dance": "CC"}], self.cand)
+        plain = llm_catalog.run_queries([{"dance": "CC"}], self.cand)
         self.assertIn(11, plain)
 
     def test_the_row_and_the_summary_both_carry_the_code(self):
-        rows = llm.catalog_rows(self.cand, [1, 10], sound=self.sound)
+        rows = llm_catalog.catalog_rows(self.cand, [1, 10], sound=self.sound)
         self.assertIn("energy (1 quiet", rows)
         self.assertEqual(rows.splitlines()[-1].split("|")[3].strip(), "555")
-        summary = llm.library_summary(self.cand, sound=self.sound)
+        summary = llm_catalog.library_summary(self.cand, sound=self.sound)
         self.assertIn("10 of 10 tracks are analysed", summary)
 
     def test_without_codes_nothing_about_sound_is_claimed(self):
-        rows = llm.catalog_rows(self.cand, [1])
+        rows = llm_catalog.catalog_rows(self.cand, [1])
         self.assertNotIn("energy", rows)
-        self.assertNotIn("analysed", llm.library_summary(self.cand))
+        self.assertNotIn("analysed", llm_catalog.library_summary(self.cand))
 
 
 class PlayedTogetherTest(unittest.TestCase):
@@ -818,26 +835,26 @@ class PlayedTogetherTest(unittest.TestCase):
         return self.history.get(str(entry.path), set())
 
     def test_pairs_that_share_two_playlists_are_listed_both_ways(self):
-        text = llm.played_together([1, 2, 3, 4], self.cand, self._of)
+        text = llm_catalog.played_together([1, 2, 3, 4], self.cand, self._of)
         self.assertIn("  1 with 2", text)
         self.assertIn("  2 with 1", text)
         self.assertIn("played in the same events", text)
 
     def test_one_shared_playlist_is_a_coincidence(self):
-        text = llm.played_together([1, 3], self.cand, self._of)
+        text = llm_catalog.played_together([1, 3], self.cand, self._of)
         self.assertEqual(text, "")
 
     def test_only_rows_that_were_sent_are_named(self):
         """Naming a row the model cannot pick would be an invitation to
         hallucinate a number."""
-        text = llm.played_together([1, 2], self.cand, self._of)
+        text = llm_catalog.played_together([1, 2], self.cand, self._of)
         self.assertIn("  1 with 2", text)
         self.assertNotIn("3", text.split(":", 1)[1])
 
     def test_no_history_no_block(self):
-        self.assertEqual(llm.played_together([1, 2], self.cand, None), "")
+        self.assertEqual(llm_catalog.played_together([1, 2], self.cand, None), "")
         self.assertEqual(
-            llm.played_together([1, 2], self.cand, lambda e: set()), "")
+            llm_catalog.played_together([1, 2], self.cand, lambda e: set()), "")
 
 
 class PickReasonsTest(unittest.TestCase):
@@ -847,7 +864,7 @@ class PickReasonsTest(unittest.TestCase):
         self.cand = _library()
 
     def test_every_pick_gets_its_number_dance_slot_and_reason(self):
-        txt = llm.pick_reasons(
+        txt = llm_reply.pick_reasons(
             [{"n": 1, "round": "Finale", "heat": 2, "why": "opens hard"}],
             self.cand, "went for punch")
         self.assertIn("went for punch", txt)
@@ -855,27 +872,27 @@ class PickReasonsTest(unittest.TestCase):
         self.assertIn("opens hard", txt)
 
     def test_the_notes_come_first_and_are_set_apart(self):
-        txt = llm.pick_reasons([{"n": 1, "why": "x"}], self.cand,
+        txt = llm_reply.pick_reasons([{"n": 1, "why": "x"}], self.cand,
                                        "the plan")
         self.assertTrue(txt.startswith("the plan"))
         self.assertIn("\n\n", txt.split("x")[0])
 
     def test_a_pick_without_a_reason_is_still_listed(self):
-        txt = llm.pick_reasons([{"n": 2}], self.cand)
+        txt = llm_reply.pick_reasons([{"n": 2}], self.cand)
         self.assertIn("SA 2", txt)
         self.assertEqual(len(txt.splitlines()), 1)
 
     def test_the_artist_is_named_when_there_is_one(self):
         self.cand[0].tag_artist = "Klaus Hallen"
-        txt = llm.pick_reasons([{"n": 1}], self.cand)
+        txt = llm_reply.pick_reasons([{"n": 1}], self.cand)
         self.assertIn("Klaus Hallen", txt)
 
     def test_a_number_past_the_catalog_is_skipped(self):
-        self.assertEqual(llm.pick_reasons([{"n": 999}], self.cand), "")
-        self.assertEqual(llm.pick_reasons([], self.cand, "notes"), "")
+        self.assertEqual(llm_reply.pick_reasons([{"n": 999}], self.cand), "")
+        self.assertEqual(llm_reply.pick_reasons([], self.cand, "notes"), "")
 
     def test_a_reason_the_model_wrote_as_an_essay_is_cut(self):
-        out = llm.parse_reply(
+        out = llm_reply.parse_reply(
             '{"playlist": [{"n": 1, "why": "' + "ja " * 200 + '"}]}')
         self.assertLessEqual(len(out["picks"][0]["why"]), 200)
 
@@ -934,7 +951,7 @@ class TwoTurnTest(unittest.TestCase):
             stop.set()                  # Cancel pressed as the answer lands
             return '{"queries": [{"dance": "SA"}]}', "stub"
         llm._ask = fake
-        with self.assertRaises(llm.Cancelled):
+        with self.assertRaises(llm_backend.Cancelled):
             llm.search_rows("r", "t", self.cand, cancel=stop)
 
     def test_queries_that_match_nothing_fall_back_to_the_sweep(self):

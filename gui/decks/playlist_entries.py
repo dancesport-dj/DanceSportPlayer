@@ -11,7 +11,7 @@ from pathlib import Path
 from PySide6.QtCore import QUrl
 
 from planner.music.paths import is_foreign_network
-from planner.playlist.m3u import playlist_line_path
+from planner.playlist.playlist_text import playlist_line_path
 
 
 def playlist_paths(lines: list[str], base: Path | None = None) -> list[Path]:

@@ -22,7 +22,7 @@ from player.widgets import player_parts
 from player.widgets.player_parts import fmt_ms, set_time_format
 from tests.qt_test_support import reap_widget, stub_window_startup
 
-_HOUR_4 = 64 * 60 * 1000
+HOUR_4 = 64 * 60 * 1000
 
 
 class FormatTest(unittest.TestCase):
@@ -31,8 +31,8 @@ class FormatTest(unittest.TestCase):
         set_time_format(None)
 
     def test_hours_by_default(self):
-        self.assertEqual(fmt_ms(_HOUR_4), "1:04:00")
-        self.assertEqual(fmt_ms(_HOUR_4 + 7_500), "1:04:07")
+        self.assertEqual(fmt_ms(HOUR_4), "1:04:00")
+        self.assertEqual(fmt_ms(HOUR_4 + 7_500), "1:04:07")
 
     def test_under_an_hour_stays_as_it_was(self):
         self.assertEqual(fmt_ms(59 * 60_000 + 59_000), "59:59")
@@ -40,11 +40,11 @@ class FormatTest(unittest.TestCase):
 
     def test_minutes_past_59_when_picked(self):
         set_time_format("minutes")
-        self.assertEqual(fmt_ms(_HOUR_4), "64:00")
+        self.assertEqual(fmt_ms(HOUR_4), "64:00")
 
     def test_an_unknown_value_falls_back_to_hours(self):
         set_time_format("weird")
-        self.assertEqual(fmt_ms(_HOUR_4), "1:04:00")
+        self.assertEqual(fmt_ms(HOUR_4), "1:04:00")
 
 
 class SettingsTest(unittest.TestCase):
@@ -64,9 +64,9 @@ class SettingsTest(unittest.TestCase):
 
     def test_a_stored_choice_is_shown_and_saved(self):
         dlg = self._dlg({"time_format": "minutes"})
-        self.assertEqual(dlg._time_format_combo.currentData(), "minutes")
-        dlg._time_format_combo.setCurrentIndex(
-            dlg._time_format_combo.findData("hours"))
+        self.assertEqual(dlg.time_format_combo.currentData(), "minutes")
+        dlg.time_format_combo.setCurrentIndex(
+            dlg.time_format_combo.findData("hours"))
         self.assertEqual(dlg.values()["time_format"], "hours")
 
 
@@ -85,12 +85,12 @@ class WindowTest(unittest.TestCase):
 
     def setUp(self):
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()   # closeEvent blocks a plain close()
+        self.win.loading_dlg.accept()   # closeEvent blocks a plain close()
         self.addCleanup(reap_widget, self.win)
         self.addCleanup(set_time_format, None)
 
     def test_the_window_starts_as_the_setting_says(self):
-        self.assertEqual(player_parts._time_format, "minutes")
+        self.assertEqual(player_parts.time_format, "minutes")
 
     def test_a_saved_change_applies_at_once(self):
         from PySide6.QtWidgets import QDialog
@@ -113,9 +113,9 @@ class WindowTest(unittest.TestCase):
                 pass
 
         with mock.patch("gui.window.main_global.SettingsDialog", Dlg), \
-                mock.patch("gui.window.main_global.save_settings"):
+                mock.patch("gui.window.main_global.save_settings_now"):
             self.win._open_settings()
-        self.assertEqual(player_parts._time_format, "hours")
+        self.assertEqual(player_parts.time_format, "hours")
 
 
 if __name__ == "__main__":

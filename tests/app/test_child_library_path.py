@@ -15,13 +15,13 @@ import unittest
 
 from planner.config import restore_system_library_path
 
-_BUNDLE = "/opt/DanceSport-Player/_internal"
+BUNDLE = "/opt/DanceSport-Player/_internal"
 
 
 class ChildLibraryPathTest(unittest.TestCase):
 
     def test_the_original_path_comes_back(self):
-        env = {"LD_LIBRARY_PATH": _BUNDLE + ":/usr/local/lib",
+        env = {"LD_LIBRARY_PATH": BUNDLE + ":/usr/local/lib",
                "LD_LIBRARY_PATH_ORIG": "/usr/local/lib"}
         restore_system_library_path(env, frozen=True, platform="linux")
         self.assertEqual(env["LD_LIBRARY_PATH"], "/usr/local/lib")
@@ -29,7 +29,7 @@ class ChildLibraryPathTest(unittest.TestCase):
     def test_without_an_original_the_variable_goes(self):
         """The bootloader keeps an _ORIG only when there was a value to keep:
         none means the variable holds nothing but the bundle."""
-        env = {"LD_LIBRARY_PATH": _BUNDLE}
+        env = {"LD_LIBRARY_PATH": BUNDLE}
         restore_system_library_path(env, frozen=True, platform="linux")
         self.assertNotIn("LD_LIBRARY_PATH", env)
 
@@ -40,9 +40,9 @@ class ChildLibraryPathTest(unittest.TestCase):
 
     def test_other_systems_are_left_alone(self):
         for platform in ("win32", "darwin"):
-            env = {"LD_LIBRARY_PATH": _BUNDLE}
+            env = {"LD_LIBRARY_PATH": BUNDLE}
             restore_system_library_path(env, frozen=True, platform=platform)
-            self.assertEqual(env, {"LD_LIBRARY_PATH": _BUNDLE})
+            self.assertEqual(env, {"LD_LIBRARY_PATH": BUNDLE})
 
     def test_the_launcher_does_it_before_anything_runs(self):
         """At import of the launcher, so no child can start before it."""

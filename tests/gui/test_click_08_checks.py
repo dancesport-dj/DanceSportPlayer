@@ -24,7 +24,7 @@ from PySide6.QtWidgets import QApplication, QFileDialog, QLabel, QMessageBox, QT
 from gui import common
 from gui.table.playlist_table import PlaylistTable
 from planner.music.analysis import AudioFeatures
-from shared.columns import _COL_TITLE
+from shared.columns import COL_TITLE
 
 # First: it points the app's state files at a temp folder before any app
 # module is imported.
@@ -50,7 +50,7 @@ class ChecksClickTest(ClickThrough):
             op.pick("🔎  Find similar tracks")
             self.right_click(op, self.win._deckset.table, row)
             [dlg] = [w for w in self._roots() if isinstance(w, SimilarTracksDialog)]
-            found = [e for e in dlg._row_entries if e is not None]
+            found = [e for e in dlg.row_entries if e is not None]
             self.assertTrue(found, "no similar titles listed")
             self.assertEqual({e.dance for e in found}, {dance})
             dlg.close()
@@ -75,18 +75,18 @@ class ChecksClickTest(ClickThrough):
             self.generate(rounds="1")
             row = self.song_rows()[0]
             source = self.entry_at(row)
-            same = {e.path: e for e in self.win._library.lib.by_dance(source.dance)}
+            same = {e.path: e for e in self.win.library.lib.by_dance(source.dance)}
             kl_twin, vec_twin = [e for p, e in sorted(same.items()) if p != source.path]
             v = np.linspace(-3.0, 4.0, 84, dtype=np.float32)
             same[source.path].features = source.features = feats(v, 1500.0, 0.0)
             kl_twin.features = feats(-v, 3000.0, 0.0)
             vec_twin.features = feats(v, 1500.0, 5.0)
             dlg = self.similar_window(op, row)
-            combo = dlg._method_combo
+            combo = dlg.method_combo
             self.assertEqual(combo.currentData(), "combined")
 
             def listed():
-                return [e.path for e in dlg._row_entries if e is not None]
+                return [e.path for e in dlg.row_entries if e is not None]
             combo.setCurrentIndex(combo.findData("gaussian_kl"))
             self.assertEqual(listed(), [kl_twin.path])
             combo.setCurrentIndex(combo.findData("librosa"))
@@ -98,23 +98,23 @@ class ChecksClickTest(ClickThrough):
             self.analysed()
             self.generate(rounds="1")
             dlg = self.similar_window(op, self.song_rows()[0])
-            t = dlg._table
-            r = max((i for i, e in enumerate(dlg._row_entries) if e is not None),
-                    key=lambda i: dlg._row_entries[i].duration)
-            path = dlg._paths[r]
-            self.assertGreaterEqual(dlg._row_entries[r].duration, 35)
+            t = dlg.table
+            r = max((i for i, e in enumerate(dlg.row_entries) if e is not None),
+                    key=lambda i: dlg.row_entries[i].duration)
+            path = dlg.paths[r]
+            self.assertGreaterEqual(dlg.row_entries[r].duration, 35)
             self.click_cell(t, r, 3)
             self.key(Qt.Key.Key_Space, widget=t)
-            pb, player = self.win._playback, self.win._player
+            pb, player = self.win._playback, self.win.player
             self.assertTrue(self.wait_until(
                 lambda: pb.path == Path(path) and player.duration() > 0),
                 "Space did not play the match")
-            self.assertEqual(dlg._cur_row, r)
+            self.assertEqual(dlg.cur_row, r)
             self.key(Qt.Key.Key_Right, Qt.KeyboardModifier.ControlModifier, widget=t)
             self.assertTrue(self.wait_until(lambda: player.position() > 25000),
                             f"Ctrl+→ left the player at {player.position()} ms")
             self.key(Qt.Key.Key_Space, widget=t)
-            self.assertEqual(dlg._cur_row, -1)
+            self.assertEqual(dlg.cur_row, -1)
             self.assertTrue(self.wait_until(lambda: pb.path is None),
                             "Space again did not stop it")
             # Only when ⚙ Settings say so: off out of the box (fa78a6a).
@@ -138,10 +138,10 @@ class ChecksClickTest(ClickThrough):
             row = self.song_rows()[0]
             before = self.entry_at(row)
             dlg = self.similar_window(op, row)
-            last = len(dlg._row_entries) - 1
+            last = len(dlg.row_entries) - 1
             self.assertGreater(last, 0, "one match only: any row would pass")
-            match = dlg._row_entries[last]
-            self.drag(dlg._table, last, self.win._deckset.table, row)
+            match = dlg.row_entries[last]
+            self.drag(dlg.table, last, self.win._deckset.table, row)
             self.assertTrue(self.wait_until(
                 lambda: self.entry_at(row).path == match.path),
                 "the dropped match did not take the slot")
@@ -155,13 +155,13 @@ class ChecksClickTest(ClickThrough):
             self.generate(rounds="1")
             before = {r: self.entry_at(r) for r in self.song_rows()}
             op.pick("🎵  Check music")
-            self.click(self.win._check_btn)
-            report = self.win._bpm_dlg
+            self.click(self.win.check_btn)
+            report = self.win.bpm_dlg
             self.assertTrue(report.isVisible())
 
             def use_first(dlg):
-                self.click_cell(dlg._table, 0, 0)
-                self.click(dlg._pick_btn)
+                self.click_cell(dlg.table, 0, 0)
+                self.click(dlg.pick_btn)
             op.answer(lambda w: isinstance(w, SimilarTracksDialog), use_first)
             self.click(self.button("Replace via the similar-tracks picker", report))
             changed = {r: self.entry_at(r) for r, e in before.items()
@@ -179,19 +179,19 @@ class ChecksClickTest(ClickThrough):
                 self.generate(rounds="1")
                 before = {r: self.entry_at(r) for r in self.song_rows()}
                 op.pick("🎵  Check music")
-                self.click(self.win._check_btn)
-                report = self.win._bpm_dlg
+                self.click(self.win.check_btn)
+                report = self.win.bpm_dlg
                 picked = []
 
                 def use_last(dlg):
-                    last = len(dlg._row_entries) - 1
-                    picked.append(dlg._row_entries[last])
+                    last = len(dlg.row_entries) - 1
+                    picked.append(dlg.row_entries[last])
                     if how == "enter":
-                        self.click_cell(dlg._table, last, 3)
-                        self.key(Qt.Key.Key_Return, widget=dlg._table)
+                        self.click_cell(dlg.table, last, 3)
+                        self.key(Qt.Key.Key_Return, widget=dlg.table)
                     else:
-                        self.click_cell(dlg._table, last, 3)
-                        self.click_cell(dlg._table, last, 3, double=True)
+                        self.click_cell(dlg.table, last, 3)
+                        self.click_cell(dlg.table, last, 3, double=True)
                 op.answer(lambda w: isinstance(w, SimilarTracksDialog), use_last)
                 self.click(self.button("Replace via the similar-tracks picker", report))
                 changed = [self.entry_at(r) for r, e in before.items()
@@ -202,8 +202,8 @@ class ChecksClickTest(ClickThrough):
     def check_music(self, op):
         """🎵 Check Music: the report and its table of suspects."""
         op.pick("🎵  Check music")
-        self.click(self.win._check_btn)
-        report = self.win._bpm_dlg
+        self.click(self.win.check_btn)
+        report = self.win.bpm_dlg
         self.assertTrue(report.isVisible())
         [suspects] = report.findChildren(QTableWidget)
         return report, suspects
@@ -213,7 +213,7 @@ class ChecksClickTest(ClickThrough):
         # ▶ marker reset was never set, and the next deck ▶ hit an AttributeError.
         with self.clicking():
             self.win._show_music_report([], 3, 0)
-            report = self.win._bpm_dlg
+            report = self.win.bpm_dlg
             self.assertTrue(report.isVisible())
             self.win._reset_aux_play_markers()
             report.close()
@@ -236,16 +236,16 @@ class ChecksClickTest(ClickThrough):
             self.assertTrue(self.wait_until(
                 lambda: win._playback.path is not None
                 and win._playback.path.stem.startswith(title)
-                and win._player.position() > 0, 3000), "▶ did not play the title")
+                and win.player.position() > 0, 3000), "▶ did not play the title")
             self.assertEqual(play.text(), "■")
-            before = win._player.position()
+            before = win.player.position()
             QTest.keyClick(report, Qt.Key.Key_Right, Qt.KeyboardModifier.ControlModifier)
             self.assertTrue(self.wait_until(
-                lambda: win._player.position() >= before + 25000, 2000),
-                f"Ctrl+→ did not seek 30 s: {before} → {win._player.position()}")
+                lambda: win.player.position() >= before + 25000, 2000),
+                f"Ctrl+→ did not seek 30 s: {before} → {win.player.position()}")
             QTest.keyClick(report, Qt.Key.Key_Left, Qt.KeyboardModifier.ControlModifier)
             self.assertTrue(self.wait_until(
-                lambda: win._player.position() < before + 25000, 2000), "Ctrl+← did not seek back")
+                lambda: win.player.position() < before + 25000, 2000), "Ctrl+← did not seek back")
             self.click(play)
             self.assertEqual(play.text(), "▶")
             self.assertTrue(self.wait_until(lambda: win._playback.path is None),
@@ -271,14 +271,14 @@ class ChecksClickTest(ClickThrough):
             self.analysed()
             self.generate(rounds="2-1")
             table = self.win._deckset.table
-            rows = len(table._row_meta)
+            rows = len(table.row_meta)
             report, suspects = self.check_music(op)
             title = suspects.item(0, 3).text()
             held = [r for r in self.song_rows() if self.entry_at(r).title == title]
             self.assertTrue(held)
             self.click(self.button("Remove from the playlist(s)", report))
             self.assertNotIn(title, self.titles())
-            self.assertEqual(len(table._row_meta), rows, "the slot did not stay")
+            self.assertEqual(len(table.row_meta), rows, "the slot did not stay")
             self.assertTrue(suspects.item(0, 3).font().strikeOut())
             self.assertFalse(suspects.cellWidget(0, 7).isEnabled())
             report.close()
@@ -296,17 +296,17 @@ class ChecksClickTest(ClickThrough):
             table = self.win._deckset.table
             # Not the heat's first dance: the jump has to find the dance too.
             gone = next(r for r in self.song_rows()
-                        if table._row_meta[r].h_idx == 1 and table._row_meta[r].d_idx == 2)
-            slot = (table._row_meta[gone].round_name, table._row_meta[gone].h_idx,
-                    table._row_meta[gone].d_idx)
+                        if table.row_meta[r].h_idx == 1 and table.row_meta[r].d_idx == 2)
+            slot = (table.row_meta[gone].round_name, table.row_meta[gone].h_idx,
+                    table.row_meta[gone].d_idx)
             table.selectRow(gone)
             self.key(Qt.Key.Key_Delete)
-            self.assertIsNone(table._row_meta[gone].entry)
+            self.assertIsNone(table.row_meta[gone].entry)
             report, suspects = self.check_music(op)
 
             row = suspects.rowCount() - 1
             title = suspects.item(row, 3).text()
-            table.setCurrentCell(0, _COL_TITLE)
+            table.setCurrentCell(0, COL_TITLE)
             # A real double-click: the view takes it only after a press there.
             self.click_cell(suspects, row, 3)
             self.click_cell(suspects, row, 3, double=True)
@@ -315,9 +315,9 @@ class ChecksClickTest(ClickThrough):
             [box] = [lbl for lbl in report.findChildren(QLabel)
                      if "Round structure" in lbl.text()]
             self.assertIn("missing in heat", box.text())
-            table.setCurrentCell(0, _COL_TITLE)
+            table.setCurrentCell(0, COL_TITLE)
             self.click_link(box, "0")
-            m = table._row_meta[table.currentRow()]
+            m = table.row_meta[table.currentRow()]
             self.assertEqual((m.round_name, m.h_idx, m.d_idx), slot)
             self.assertIsNone(m.entry)
             report.close()
@@ -351,14 +351,14 @@ class ChecksClickTest(ClickThrough):
             seen = []
 
             def look(dlg):
-                seen.append(dlg is self.win._dup_dlg and dlg.isVisible())
+                seen.append(dlg is self.win.dup_dlg and dlg.isVisible())
                 dlg.reject()
             op.answer(lambda w: isinstance(w, DuplicateResolveDialog), look)
             op.pick("🔁  Check duplicates")
-            self.click(self.win._check_btn)
+            self.click(self.win.check_btn)
             self.assertTrue(self.wait_until(lambda: seen), "the report never opened")
             self.assertEqual(seen, [True])
-            self.assertTrue(self.wait_until(lambda: self.win._dup_dlg is None))
+            self.assertTrue(self.wait_until(lambda: self.win.dup_dlg is None))
 
     def _open_duplicates(self, op, act):
         """🔁 Check duplicates, its window handed to `act`; returns the window."""
@@ -370,7 +370,7 @@ class ChecksClickTest(ClickThrough):
             act(dlg)
         op.answer(lambda w: isinstance(w, DuplicateResolveDialog), take)
         op.pick("🔁  Check duplicates")
-        self.click(self.win._check_btn)
+        self.click(self.win.check_btn)
         self.assertTrue(self.wait_until(lambda: seen), "the report never opened")
         return seen[0]
 
@@ -389,16 +389,16 @@ class ChecksClickTest(ClickThrough):
         removed = []
 
         def remove_one(dlg):
-            st = next(s for s in dlg._occ_state if s["kind"] == "single")
+            st = next(s for s in dlg.occ_state if s["kind"] == "single")
             removed.append(st["occ"]["entry"].title)
             st["combo"].setCurrentIndex(2)            # 🗑 Remove
             st["combo"].activated.emit(2)
-            self.click(dlg._action_btn)               # ✅ Apply
+            self.click(dlg.action_btn)               # ✅ Apply
         with self.clicking() as op:
             self.generate()              # 6-3-2-1 on three titles a dance repeats
             before = self.titles()
             self._open_duplicates(op, remove_one)
-            self.assertTrue(self.wait_until(lambda: self.win._dup_dlg is None))
+            self.assertTrue(self.wait_until(lambda: self.win.dup_dlg is None))
         [title] = removed
         # A deck empties the heat slot: one copy fewer, the others stay.
         self.assertEqual(len(self.titles()), len(before) - 1)
@@ -411,18 +411,18 @@ class ChecksClickTest(ClickThrough):
                  self._m3u("Turnier B.m3u", only_b, shared))
         with self.clicking() as op:
             dlg = self._open_duplicates(
-                op, lambda d: d._tabs.setCurrentWidget(d._drop_tab_w))
+                op, lambda d: d.tabs.setCurrentWidget(d.drop_tab_w))
             # This tab leaves the decks usable beside the window.
             self.assertEqual(dlg.windowModality(), Qt.WindowModality.NonModal)
-            self._drop(dlg._drop_zone, *lists)
+            self._drop(dlg.drop_zone, *lists)
             text = " | ".join(lbl.text() for lbl in
-                              dlg._drop_results.widget().findChildren(QLabel))
+                              dlg.drop_results.widget().findChildren(QLabel))
             self.assertIn("Shared between playlists", text, printable(text))
             self.assertIn(shared.name, text)
             self.assertNotIn(only_a.name, text)
             self.assertNotIn(only_b.name, text)
-            self.click(dlg._action_btn)               # OK
-            self.assertTrue(self.wait_until(lambda: self.win._dup_dlg is None))
+            self.click(dlg.action_btn)               # OK
+            self.assertTrue(self.wait_until(lambda: self.win.dup_dlg is None))
 
     def test_reference_base_exports_what_the_tournament_did_not_use(self):
         latin = sorted(Path(self.settings["library_dir"], "LateinCD").glob("*.mp3"))
@@ -433,17 +433,17 @@ class ChecksClickTest(ClickThrough):
         out = self.out / "Referenz_cleaned.m3u"
         with self.clicking() as op:
             dlg = self._open_duplicates(
-                op, lambda d: d._tabs.setCurrentWidget(d._ref_tab_w))
-            self._drop(dlg._ref_zone, reference)
-            self._drop(dlg._ref_tour_zone, tournament)
-            self.assertTrue(dlg._ref_compare_btn.isEnabled())
-            self.click(dlg._ref_compare_btn)
-            self.assertTrue(self.wait_until(lambda: dlg._ref_result is not None, 10000),
+                op, lambda d: d.tabs.setCurrentWidget(d.ref_tab_w))
+            self._drop(dlg.ref_zone, reference)
+            self._drop(dlg.ref_tour_zone, tournament)
+            self.assertTrue(dlg.ref_compare_btn.isEnabled())
+            self.click(dlg.ref_compare_btn)
+            self.assertTrue(self.wait_until(lambda: dlg.ref_result is not None, 10000),
                             "the comparison never finished")
-            self.assertEqual(dlg._action_btn.text(), "🧹  Export unused")
+            self.assertEqual(dlg.action_btn.text(), "🧹  Export unused")
             with mock.patch.object(QFileDialog, "getSaveFileName",
                                    lambda *_a, **_kw: (str(out), "")):
-                self.click(dlg._action_btn)
+                self.click(dlg.action_btn)
             dlg.close()
         written = out.read_text(encoding="utf-8")
         self.assertNotIn(used.name, written)
@@ -535,7 +535,7 @@ class ChecksClickTest(ClickThrough):
         with self.clicking() as op:
             self.generate(rounds="1")
             table = self.win._deckset.table
-            cls = table._dance_class
+            cls = table.dance_class
             # A final of the same class, from another year: its last five
             # titles are the final, one per dance.
             final = [next(f for f in latin if f"({d} " in f.name and f != past_cc)
@@ -553,9 +553,9 @@ class ChecksClickTest(ClickThrough):
             self.assertIsNotNone(dlg, "no 📜 Planned before window")
             self.addCleanup(lambda: shiboken6.isValid(dlg) and dlg.close())
             self.assertIn("Cha", dlg.windowTitle())
-            self.assertEqual([Path(x).name for x in dlg._paths], [past_cc.name])
-            self.assertEqual(dlg._table.horizontalHeaderItem(1).text(), "Class")
-            self.assertEqual(dlg._table.item(0, 1).text(), cls)
+            self.assertEqual([Path(x).name for x in dlg.paths], [past_cc.name])
+            self.assertEqual(dlg.table.horizontalHeaderItem(1).text(), "Class")
+            self.assertEqual(dlg.table.item(0, 1).text(), cls)
 
 
 if __name__ == "__main__":

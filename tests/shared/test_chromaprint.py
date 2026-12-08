@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from shared import path_lookup
 from shared.audio import chromaprint as cp
 
 OUT = "DURATION=215\nFINGERPRINT=-1,0,4294967295,7\n"
@@ -11,10 +12,10 @@ OUT = "DURATION=215\nFINGERPRINT=-1,0,4294967295,7\n"
 
 class FakeProc:
     def __init__(self, out=OUT, code=0):
-        self._out, self.returncode = out, code
+        self.out, self.returncode = out, code
 
     def communicate(self, timeout=None):
-        return self._out, ""
+        return self.out, ""
 
     def poll(self):
         return self.returncode
@@ -109,35 +110,35 @@ class FindTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             exe = Path(d) / "fpcalc.exe"
             exe.write_bytes(b"")
-            with mock.patch.object(cp, "_BUNDLED_FPCALC", (exe,)):
+            with mock.patch.object(cp, "BUNDLED_FPCALC", (exe,)):
                 self.assertEqual(cp.find_fpcalc(), str(exe))
-            with mock.patch.object(cp, "_BUNDLED_FPCALC", ()), \
-                    mock.patch.object(cp, "_FPCALC_CANDIDATES", ()), \
-                    mock.patch.object(cp.shutil, "which", return_value=str(Path.cwd() / "fpcalc.exe")):
+            with mock.patch.object(cp, "BUNDLED_FPCALC", ()), \
+                    mock.patch.object(cp, "FPCALC_CANDIDATES", ()), \
+                    mock.patch.object(path_lookup.shutil, "which", return_value=str(Path.cwd() / "fpcalc.exe")):
                 self.assertIsNone(cp.find_fpcalc())
 
     def test_fpcalc_on_path_is_used(self):
         with tempfile.TemporaryDirectory() as d:
             exe = Path(d) / "fpcalc.exe"
             exe.write_bytes(b"")
-            with mock.patch.object(cp, "_BUNDLED_FPCALC", ()), \
-                    mock.patch.object(cp, "_FPCALC_CANDIDATES", ()), \
-                    mock.patch.object(cp.shutil, "which", return_value=str(exe)):
+            with mock.patch.object(cp, "BUNDLED_FPCALC", ()), \
+                    mock.patch.object(cp, "FPCALC_CANDIDATES", ()), \
+                    mock.patch.object(path_lookup.shutil, "which", return_value=str(exe)):
                 self.assertEqual(cp.find_fpcalc(), str(exe))
 
     def test_a_package_manager_prefix_is_the_last_resort(self):
         with tempfile.TemporaryDirectory() as d:
             exe = Path(d) / "fpcalc"
             exe.write_bytes(b"")
-            with mock.patch.object(cp, "_BUNDLED_FPCALC", ()), \
-                    mock.patch.object(cp, "_FPCALC_CANDIDATES", (exe,)), \
-                    mock.patch.object(cp.shutil, "which", return_value=None):
+            with mock.patch.object(cp, "BUNDLED_FPCALC", ()), \
+                    mock.patch.object(cp, "FPCALC_CANDIDATES", (exe,)), \
+                    mock.patch.object(path_lookup.shutil, "which", return_value=None):
                 self.assertEqual(cp.find_fpcalc(), str(exe))
 
     def test_none_when_nowhere(self):
-        with mock.patch.object(cp, "_BUNDLED_FPCALC", ()), \
-                mock.patch.object(cp, "_FPCALC_CANDIDATES", ()), \
-                mock.patch.object(cp.shutil, "which", return_value=None):
+        with mock.patch.object(cp, "BUNDLED_FPCALC", ()), \
+                mock.patch.object(cp, "FPCALC_CANDIDATES", ()), \
+                mock.patch.object(path_lookup.shutil, "which", return_value=None):
             self.assertIsNone(cp.find_fpcalc())
 
 

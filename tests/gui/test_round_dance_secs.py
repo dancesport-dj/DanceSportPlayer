@@ -142,19 +142,19 @@ class _WindowCase(unittest.TestCase):
 
     def setUp(self):
         self.win = self.gui.MainWindow()
-        self.win._loading_dlg.accept()   # closeEvent blocks a plain close()
+        self.win.loading_dlg.accept()   # closeEvent blocks a plain close()
         self.addCleanup(reap_widget, self.win)
         self.win._settings[DANCE_SECS_KEY] = {"WW": 90}
         self.win._settings[ROUND_DANCE_SECS_KEY] = {"final": {"WW": 120}}
-        self.panel = self.win._play_panel
+        self.panel = self.win.play_panel
         self.b = self.win._deckset.tableB
         self.win._on_table_focused(self.b)   # first use: the 🏆 set
 
     def play(self, dance, round_name):
         """A `dance` title of the `round_name` round is on the deck."""
         self.win._on_deck_play(self.b)
-        self.b._row_meta.append(Row(dance=dance, round_name=round_name))
-        self.b._current_play_row = len(self.b._row_meta) - 1
+        self.b.row_meta.append(Row(dance=dance, round_name=round_name))
+        self.b.current_play_row = len(self.b.row_meta) - 1
         self.win._playback.path = Path("C:/music/title.mp3")
         self.win._playback.dance = dance
         self.win._sync_dance_len()
@@ -172,12 +172,12 @@ class PlaybackTest(_WindowCase):
         self.assertEqual(self.win._play_limit_secs(), 90)
 
     def test_a_list_nudged_off_the_set_has_one_length_for_all(self):
-        self.win._list_vals(self.b)["secs"] = 115
+        self.win._list_vals(self.b).set("secs", 115)
         self.play("WW", "Finale")
         self.assertEqual(self.win._play_limit_secs(), 115)
 
     def test_the_short_track_flag_measures_against_the_round(self):
-        cb = self.b._short_secs_cb
+        cb = self.b.short_secs_cb
         assert cb is not None
         self.assertEqual(cb("WW", "Finale"), 120)
         self.assertEqual(cb("WW", "Vorrunde"), 90)
@@ -211,7 +211,7 @@ class PasoDobleRoundTest(_WindowCase):
         self.assertEqual(self.win._pd_highlight(), (True, 1))
 
     def test_a_list_nudged_off_the_set_follows_the_panel(self):
-        self.win._list_vals(self.b)["secs"] = 115
+        self.win._list_vals(self.b).set("secs", 115)
         self.play("PD", "Vorrunde")
         self.assertEqual(self.win._pd_highlight(), (False, 1))
 
@@ -219,12 +219,12 @@ class PasoDobleRoundTest(_WindowCase):
         from unittest import mock
         self.play("PD", "Vorrunde")
         path = self.win._playback.path
-        self.win._pd_highlights[str(path)] = [30.0, 60.0, 90.0]
+        self.win.pd_highlights[str(path)] = [30.0, 60.0, 90.0]
         with mock.patch("player.window.main_pd.pd_stop_at",
                         return_value=60.0) as at:
             self.win._arm_pd_stop(path)
         self.assertEqual(at.call_args.args[1], 2)
-        self.assertEqual(self.win._pd_stop_at, 60.0)
+        self.assertEqual(self.win.pd_stop_at, 60.0)
 
 
 class PanelTest(_WindowCase):
@@ -254,8 +254,8 @@ class PanelTest(_WindowCase):
 
     def test_the_row_picked_in_the_list_decides_before_anything_plays(self):
         self.b.setRowCount(2)
-        self.b._row_meta.append(Row(dance="WW", round_name="Vorrunde"))
-        self.b._row_meta.append(Row(dance="WW", round_name="Finale"))
+        self.b.row_meta.append(Row(dance="WW", round_name="Vorrunde"))
+        self.b.row_meta.append(Row(dance="WW", round_name="Finale"))
         self.b.setCurrentCell(1, 0)
         self.assertEqual(self.panel.len_lbl.text(), "2:00")
         self.b.setCurrentCell(0, 0)
@@ -297,7 +297,7 @@ class RunningOrderRoundTest(unittest.TestCase):
         t.load_player_list(songs, "🏁 Order", lambda *a: None, None,
                            sections={str(songs[0].path): "Vorrunde",
                                      str(songs[2].path): "Finale"})
-        rounds = [t.round_at(row) for row, _m in t._row_meta.numbered()]
+        rounds = [t.round_at(row) for row, _m in t.row_meta.numbered()]
         self.assertEqual(rounds, ["Vorrunde", "Vorrunde", "Finale"])
 
     def order(self, n: int, short_cb=None):
@@ -309,7 +309,7 @@ class RunningOrderRoundTest(unittest.TestCase):
                             dance="WW", duration=180) for i in range(n)]
         t = PlaylistTable()
         t.setParent(win)
-        t._short_secs_cb = short_cb
+        t.short_secs_cb = short_cb
         sections = {str(songs[0].path): "Vorrunde", str(songs[n - 1].path): "Finale"}
         return t, songs, sections
 
@@ -317,13 +317,13 @@ class RunningOrderRoundTest(unittest.TestCase):
         """How often a load of `n` rows works the strips out from the order."""
         t, songs, sections = self.order(n, short_cb=lambda dance, rnd: 0)
         calls = [0]
-        real = t._player_section_labels
+        real = t.player_section_labels
 
         def counted(entries):
             calls[0] += 1
             return real(entries)
 
-        t._player_section_labels = counted
+        t.player_section_labels = counted
         t.load_player_list(songs, "🏁 Order", lambda *a: None, None,
                            sections=sections)
         return calls[0]
@@ -339,7 +339,7 @@ class RunningOrderRoundTest(unittest.TestCase):
         t, songs, sections = self.order(3)
         t.load_player_list(songs, "🏁 Order", lambda *a: None, None,
                            sections=sections)
-        rows = t._row_meta.numbered()
+        rows = t.row_meta.numbered()
         self.assertEqual([t.round_at(r) for r, _m in rows],
                          ["Vorrunde", "Vorrunde", "Finale"])
         (_r1, m1), (_r2, m2) = rows[1], rows[2]
@@ -351,8 +351,8 @@ class RunningOrderRoundTest(unittest.TestCase):
         from gui.table.playlist_table import PlaylistTable
         t = PlaylistTable()
         self.addCleanup(reap_widget, t)
-        t._row_meta.append(None)
-        t._row_meta.append(Row(dance="WW", round_name="Semifinale"))
+        t.row_meta.append(None)
+        t.row_meta.append(Row(dance="WW", round_name="Semifinale"))
         self.assertEqual(t.round_at(1), "Semifinale")
         self.assertEqual(t.round_at(0), "")
         self.assertEqual(t.round_at(9), "")
@@ -372,7 +372,7 @@ class SettingsGridTest(unittest.TestCase):
         return dlg
 
     def combo(self, dlg, kind, dance):
-        return dlg._round_len_combos[(kind, dance)][0]
+        return dlg.round_len_combos[(kind, dance)][0]
 
     def test_untouched_nothing_is_overridden(self):
         self.assertEqual(self.dialog({}).values()[ROUND_DANCE_SECS_KEY], {})
@@ -390,7 +390,7 @@ class SettingsGridTest(unittest.TestCase):
         show full, after highlight 1 and 2, 3 = full … so i can configure
         highlight3 = full for finals and 2 vor vorrunde". Never a time."""
         dlg = self.dialog({ROUND_DANCE_SECS_KEY: {"final": {"PD": 90}}})
-        combo = dlg._round_pd_combos["final"]
+        combo = dlg.round_pd_combos["final"]
         self.assertTrue(combo.isEnabled())
         self.assertEqual([combo.itemText(i) for i in range(combo.count())],
                          ["— the dance's length", "full",
@@ -402,14 +402,14 @@ class SettingsGridTest(unittest.TestCase):
 
     def test_a_rounds_paso_doble_pick_is_saved_and_comes_back(self):
         dlg = self.dialog({ROUND_PD_KEY: {"final": 0}})
-        self.assertEqual(dlg._round_pd_combos["final"].currentText(), "full")
-        first = dlg._round_pd_combos["first"]
+        self.assertEqual(dlg.round_pd_combos["final"].currentText(), "full")
+        first = dlg.round_pd_combos["first"]
         first.setCurrentIndex(first.findText("after highlight 2"))
         self.assertEqual(dlg.values()[ROUND_PD_KEY], {"final": 0, "first": 2})
 
     def test_a_rounds_paso_doble_pick_leaves_the_sets_stop_alone(self):
-        dlg = self.dialog({})
-        first = dlg._round_pd_combos["first"]
+        dlg = self.dialog({"tournament_set": {"pd_stop": False}})
+        first = dlg.round_pd_combos["first"]
         first.setCurrentIndex(first.findText("after highlight 2"))
         self.assertFalse(dlg.values()["tournament_set"]["pd_stop"])
 
@@ -433,44 +433,44 @@ class SettingsGridTest(unittest.TestCase):
         The round picker shows only for per round: "show the selctor with
         vorrunde only wehen per round is selected"."""
         dlg = self.dialog({})
-        scope, which = dlg._len_scope_combo, dlg._len_round_combo
+        scope, which = dlg.len_scope_combo, dlg.len_round_combo
         self.assertEqual(scope.currentData(), "dance")
         self.assertTrue(which.isHidden())
-        self.assertTrue(dlg._round_len_lbl.isHidden())
-        page = dlg._len_stack.currentWidget()
-        self.assertTrue(page.isAncestorOf(dlg._dance_len_combos["WW"][0]))
+        self.assertTrue(dlg.round_len_lbl.isHidden())
+        page = dlg.len_stack.currentWidget()
+        self.assertTrue(page.isAncestorOf(dlg.dance_len_combos["WW"][0]))
 
         scope.setCurrentIndex(scope.findData("round"))
         which.setCurrentIndex(which.findData("final"))
         self.assertFalse(which.isHidden())
-        self.assertFalse(dlg._round_len_lbl.isHidden())
-        self.assertTrue(dlg._dance_len_lbl.isHidden())
-        page = dlg._len_stack.currentWidget()
+        self.assertFalse(dlg.round_len_lbl.isHidden())
+        self.assertTrue(dlg.dance_len_lbl.isHidden())
+        page = dlg.len_stack.currentWidget()
         self.assertTrue(page.isAncestorOf(self.combo(dlg, "final", "WW")))
         self.assertFalse(page.isAncestorOf(self.combo(dlg, "semi", "WW")))
-        self.assertFalse(page.isAncestorOf(dlg._dance_len_combos["WW"][0]))
+        self.assertFalse(page.isAncestorOf(dlg.dance_len_combos["WW"][0]))
         scope.setCurrentIndex(scope.findData("dance"))
         self.assertTrue(which.isHidden())
 
     def test_every_round_lists_the_dances_of_the_per_dance_list(self):
         dlg = self.dialog({})
-        which = dlg._len_round_combo
+        which = dlg.len_round_combo
         self.assertEqual([which.itemData(i) for i in range(which.count())],
                          list(ROUND_KINDS))
         for kind in ROUND_KINDS:
             with self.subTest(kind=kind):
                 # The Paso Doble's is a highlight pick, kept apart.
-                self.assertIn(kind, dlg._round_pd_combos)
-                self.assertEqual({d for k, d in dlg._round_len_combos if k == kind}
-                                 | {"PD"}, set(dlg._dance_len_combos))
+                self.assertIn(kind, dlg.round_pd_combos)
+                self.assertEqual({d for k, d in dlg.round_len_combos if k == kind}
+                                 | {"PD"}, set(dlg.dance_len_combos))
 
     def test_a_length_set_in_a_hidden_round_is_still_saved(self):
         """The selector only shows a list: a round not on screen keeps its
         lengths, and the per-dance ones stay the standard."""
         dlg = self.dialog({ROUND_DANCE_SECS_KEY: {"final": {"WW": 120}}})
-        scope = dlg._len_scope_combo
+        scope = dlg.len_scope_combo
         scope.setCurrentIndex(scope.findData("round"))
-        dlg._len_round_combo.setCurrentIndex(dlg._len_round_combo.findData("first"))
+        dlg.len_round_combo.setCurrentIndex(dlg.len_round_combo.findData("first"))
         scope.setCurrentIndex(scope.findData("dance"))
         self.assertEqual(dlg.values()[ROUND_DANCE_SECS_KEY], {"final": {"WW": 120}})
 
@@ -480,11 +480,11 @@ class SettingsGridTest(unittest.TestCase):
         from planner.i18n.lang_de import CATALOG
         dlg = self.dialog({})
         combo = self.combo(dlg, "final", "WW")
-        scope = dlg._len_scope_combo
-        for text in (dlg._round_len_lbl.text(), combo.itemText(0),
-                     combo.toolTip(), dlg._len_scope_lbl.text(),
+        scope = dlg.len_scope_combo
+        for text in (dlg.round_len_lbl.text(), combo.itemText(0),
+                     combo.toolTip(), dlg.len_scope_lbl.text(),
                      scope.itemText(0), scope.itemText(1), scope.toolTip(),
-                     dlg._len_round_combo.toolTip()):
+                     dlg.len_round_combo.toolTip()):
             with self.subTest(text=text[:20]):
                 self.assertIn(text, CATALOG)
 

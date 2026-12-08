@@ -24,17 +24,18 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 from PySide6.QtWidgets import QApplication, QWidget
 
 from gui.table.playlist_table import PlaylistTable
+from gui.table.table_load import HeatGrid
 from planner.generate.suggester import PlaylistSuggester
 from planner.models import MusicEntry, RoundConfig
 from planner.music.library import MusicLibrary
-from tests.qt_test_support import reap_widget
+from tests.qt_test_support import reap_widget, route_boxes
 
-_MUSIC = Path(tempfile.mkdtemp(prefix="dp_rerollbackup_music_")) / "StandardCD"
-_MUSIC.mkdir()
+MUSIC = Path(tempfile.mkdtemp(prefix="dp_rerollbackup_music_")) / "StandardCD"
+MUSIC.mkdir()
 
 
 def _waltz(name: str) -> MusicEntry:
-    path = _MUSIC / f"{name} (LW 29).mp3"
+    path = MUSIC / f"{name} (LW 29).mp3"
     path.write_bytes(b"ID3")
     return MusicEntry(path=path, title=name, dance="LW", bpm=29, popularity=3)
 
@@ -60,35 +61,32 @@ class RerollBackupRowTest(unittest.TestCase):
         self.t = PlaylistTable()
         self.t.setParent(win)
         self.addCleanup(reap_widget, win)
-        box = mock.patch("gui.table.table_regen.QMessageBox")
-        box.start()
-        self.addCleanup(box.stop)
+        route_boxes(self, mock.MagicMock())
         self.t.load({"Endrunde": [[self.slot]]}, ["LW"],
                     [RoundConfig(name="Endrunde", heats=1, tier="final")],
                     "A", play_cb=None, suggester=PlaylistSuggester(lib),
-                    use_timbre=False, style="Standard", dynamic=True, capacity=[6],
-                    backups={("Endrunde", 0, 0): [self.spare]})
+                    use_timbre=False, style="Standard", grid=HeatGrid(dynamic=True, capacity=[6], backups={("Endrunde", 0, 0): [self.spare]}))
 
     def rows(self):
-        primary = next(r for r, m in enumerate(self.t._row_meta)
+        primary = next(r for r, m in enumerate(self.t.row_meta)
                        if m and m.entry and not m.backup)
-        backup = next(r for r, m in enumerate(self.t._row_meta)
+        backup = next(r for r, m in enumerate(self.t.row_meta)
                       if m and m.backup)
         return primary, backup
 
     def assert_plan_matches_rows(self):
         primary, backup = self.rows()
-        self.assertIs(self.t._playlist["Endrunde"][0][0],
-                      self.t._row_meta[primary].entry)
-        self.assertEqual(self.t._dynamic_backups[("Endrunde", 0, 0)],
-                         [self.t._row_meta[backup].entry])
+        self.assertIs(self.t.playlist["Endrunde"][0][0],
+                      self.t.row_meta[primary].entry)
+        self.assertEqual(self.t.dynamic_backups[("Endrunde", 0, 0)],
+                         [self.t.row_meta[backup].entry])
 
     def test_reroll_of_a_backup_keeps_the_slot(self):
         _, backup = self.rows()
         self.t._regen(backup)
         QApplication.processEvents()
-        self.assertIs(self.t._playlist["Endrunde"][0][0], self.slot)
-        new = self.t._dynamic_backups[("Endrunde", 0, 0)]
+        self.assertIs(self.t.playlist["Endrunde"][0][0], self.slot)
+        new = self.t.dynamic_backups[("Endrunde", 0, 0)]
         self.assertEqual(len(new), 1)
         self.assertIsNot(new[0], self.spare)
         self.assert_plan_matches_rows()
@@ -106,12 +104,12 @@ class RerollBackupRowTest(unittest.TestCase):
     def test_a_drop_on_a_backup_replaces_the_backup(self):
         """G10: the same copied coordinates on the drop path — a file dropped
         on a backup row of a static deck replaced the primary title."""
-        self.t._dynamic = False
+        self.t.dynamic = False
         _, backup = self.rows()
         self.assertTrue(self.t._replace_row_with_path(backup, self.others[0].path))
         QApplication.processEvents()
-        self.assertIs(self.t._playlist["Endrunde"][0][0], self.slot)
-        self.assertEqual(self.t._dynamic_backups[("Endrunde", 0, 0)],
+        self.assertIs(self.t.playlist["Endrunde"][0][0], self.slot)
+        self.assertEqual(self.t.dynamic_backups[("Endrunde", 0, 0)],
                          [self.others[0]])
         self.assert_plan_matches_rows()
 

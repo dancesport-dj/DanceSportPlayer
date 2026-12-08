@@ -40,8 +40,22 @@ class ErrorToastTest(unittest.TestCase):
 
     def test_an_ordinary_one_after_it_is_not(self):
         show_toast(self.win, "Couldn't", error=True)
+        getattr(self.win, "_toast_timer").timeout.emit()   # the red one is read
         show_toast(self.win, "Saved")
         self.assertNotIn(ERROR_TOAST_BG, self.css())
+
+    def test_an_ordinary_one_does_not_cover_an_error_still_up(self):
+        """A "Saved" landing a moment after "Couldn't" wiped the error off
+        the screen before anyone had read it."""
+        show_toast(self.win, "Couldn't", error=True)
+        show_toast(self.win, "Saved")
+        self.assertEqual(getattr(self.win, "_toast_lbl").text(), "Couldn't")
+        self.assertIn(ERROR_TOAST_BG, self.css())
+
+    def test_a_newer_error_still_replaces_an_error(self):
+        show_toast(self.win, "Couldn't", error=True)
+        show_toast(self.win, "Drive gone", error=True)
+        self.assertEqual(getattr(self.win, "_toast_lbl").text(), "Drive gone")
 
 
 if __name__ == "__main__":

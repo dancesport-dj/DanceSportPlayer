@@ -32,7 +32,7 @@ from player.audio.playback_state import PlaybackState
 from player.window.main_load import TrackLoadMixin
 from tests.qt_test_support import reap_widget
 
-_app = QApplication.instance() or QApplication(sys.argv)
+app = QApplication.instance() or QApplication(sys.argv)
 
 
 @unittest.skipUnless(sys.platform == "win32", "drive letters are Windows'")

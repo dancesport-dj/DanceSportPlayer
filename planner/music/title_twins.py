@@ -27,7 +27,7 @@ from collections import defaultdict
 from functools import lru_cache
 from pathlib import Path
 
-from planner.music.parsing import song_use_and_extra_keys
+from planner.music.song_titles import song_use_and_extra_keys
 
 log = logging.getLogger("dancesport.title_twins")
 

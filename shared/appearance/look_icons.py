@@ -33,7 +33,7 @@ INK, ACCENT, DANGER, GOLD, OK, WARN = "ink", "accent", "danger", "gold", "ok", "
 
 # Per tone: (on a light look, on a dark look). Each holds 3:1 against the
 # grounds of its side (tests/shared/appearance/test_look_icons.py).
-_SEMANTIC = {
+SEMANTIC = {
     DANGER: ("#c62828", "#ff7b72"),
     GOLD: ("#a87400", "#f2c94c"),
     OK: ("#2e7d32", "#5fd38d"),
@@ -90,7 +90,7 @@ GLYPHS = {
     "⚠": ("warning", WARN), "❗": ("issue", DANGER), "💥": ("crash", DANGER),
 }
 
-_VARIATION = "️"     # the emoji-presentation selector some glyphs carry
+VARIATION = "️"     # the emoji-presentation selector some glyphs carry
 
 
 def split(text) -> tuple[str, str, str, str] | None:
@@ -100,7 +100,7 @@ def split(text) -> tuple[str, str, str, str] | None:
         return None
     name, tone = GLYPHS[text[0]]
     rest = text[1:]
-    if rest.startswith(_VARIATION):
+    if rest.startswith(VARIATION):
         rest = rest[1:]
     return text[0], name, tone, rest.lstrip(" ")
 
@@ -121,7 +121,7 @@ def color(tone: str) -> str:
         return t.text
     if tone == ACCENT:
         return t.accent_ink
-    return _SEMANTIC[tone][1 if look.dark else 0]
+    return SEMANTIC[tone][1 if look.dark else 0]
 
 
 @lru_cache(maxsize=512)
@@ -160,12 +160,12 @@ def label_html(name: str, tone: str, rest: str) -> str:
 
 
 # Rich text whose first visible character is a known glyph: "<b>🎨 Theme</b>…"
-_RICH_LEAD = re.compile(r"^((?:\s*<[^>]+>)*\s*)(\S)️? *")
+RICH_LEAD = re.compile(r"^((?:\s*<[^>]+>)*\s*)(\S)️? *")
 
 
 def rich_html(text: str) -> str | None:
     """`text` with its leading glyph swapped for the icon, or None."""
-    m = _RICH_LEAD.match(text)
+    m = RICH_LEAD.match(text)
     if m is None or m.group(2) not in GLYPHS:
         return None
     name, tone = GLYPHS[m.group(2)]
@@ -174,13 +174,13 @@ def rich_html(text: str) -> str | None:
 
 # ── Wiring it into Qt ────────────────────────────────────────────────────────
 
-_installed = False
-_originals: list = []      # (owner, name, original) — for the test suite
+installed = False
+originals: list = []      # (owner, name, original) — for the test suite
 
 
 def _patch(cls, name: str, make) -> None:
     original = getattr(cls, name)
-    _originals.append((cls, name, original))
+    originals.append((cls, name, original))
     setattr(cls, name, make(original))
 
 
@@ -433,8 +433,8 @@ def _hook_group_boxes(W):
 def install() -> None:
     """Hook the chrome's text setters — only while a 🎨 look is active, so the
     classic themes are untouched. Before the first widget, and before i18n."""
-    global _installed
-    if _installed or theme.active_look() is None:
+    global installed
+    if installed or theme.active_look() is None:
         return
     from PySide6 import QtGui
     from PySide6 import QtWidgets as W
@@ -454,16 +454,16 @@ def install() -> None:
     # Window titles lose theirs already, under every theme
     # (gui.common.install_plain_title_hook).
 
-    _installed = True
+    installed = True
     log.debug("🎨 Look icons installed (look=%s)", _look().key)
 
 
 def _restore() -> None:
     """Take every patch back off. **For the test suite only.**"""
-    global _installed
-    for owner, name, original in reversed(_originals):
+    global installed
+    for owner, name, original in reversed(originals):
         setattr(owner, name, original)
-    _originals.clear()
+    originals.clear()
     _look_icon.cache_clear()
     img_tag.cache_clear()
-    _installed = False
+    installed = False

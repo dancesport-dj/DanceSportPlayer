@@ -24,7 +24,7 @@ from PySide6.QtWidgets import QApplication, QWidget
 
 from gui.table.playlist_table import PlaylistTable
 from planner.models import MusicEntry, RoundConfig
-from shared.columns import _COL_ARTIST, _COL_DANCE, _COL_TITLE, COL_HEAT
+from shared.columns import COL_ARTIST, COL_DANCE, COL_HEAT, COL_TITLE
 from tests.qt_test_support import reap_widget
 
 
@@ -62,7 +62,7 @@ class _SortTest(unittest.TestCase):
         return t
 
     def titles(self, table):
-        return [m.entry.title for m in table._row_meta
+        return [m.entry.title for m in table.row_meta
                 if m and m.entry is not None]
 
     def sort_by(self, table, col: int):
@@ -85,7 +85,7 @@ class FreeOrderTest(_SortTest):
     def test_dance_sorts_in_tournament_order(self):
         t = self.deck()
         # LW before TG — the tournament order, not the alphabet.
-        self.assertEqual(self.sort_by(t, _COL_DANCE),
+        self.assertEqual(self.sort_by(t, COL_DANCE),
                          ["Ballade", "Assassin", "Roxanne"])
 
     def test_social_dances_group_by_dance_after_latin(self):
@@ -100,20 +100,20 @@ class FreeOrderTest(_SortTest):
                             _social("Salsa", "E Salsa"),
                             _social("Kizomba", "F Kizomba")],
                            "Party", play_cb=None)
-        self.assertEqual(self.sort_by(t, _COL_DANCE),
+        self.assertEqual(self.sort_by(t, COL_DANCE),
                          ["D Jive", "C Discofox", "B Salsa", "E Salsa",
                           "A Kizomba", "F Kizomba"])
 
     def test_artist_sorts_by_artist(self):
         t = self.deck()
-        self.assertEqual(self.sort_by(t, _COL_ARTIST),
+        self.assertEqual(self.sort_by(t, COL_ARTIST),
                          ["Ballade", "Assassin", "Roxanne"])   # Adele, Muse, Sting
 
     def test_the_same_column_again_reverses(self):
         t = self.deck()
-        self.sort_by(t, _COL_TITLE)
+        self.sort_by(t, COL_TITLE)
         self.assertEqual(self.titles(t), ["Assassin", "Ballade", "Roxanne"])
-        self.assertEqual(self.sort_by(t, _COL_TITLE),
+        self.assertEqual(self.sort_by(t, COL_TITLE),
                          ["Roxanne", "Ballade", "Assassin"])
 
     def test_a_column_with_nothing_to_order_by_is_ignored(self):
@@ -123,8 +123,8 @@ class FreeOrderTest(_SortTest):
 
     def test_the_list_stays_a_running_order(self):
         t = self.deck()
-        self.sort_by(t, _COL_ARTIST)
-        self.assertTrue(t._player_list)
+        self.sort_by(t, COL_ARTIST)
+        self.assertTrue(t.player_list)
 
 
 class PlannedDeckTest(_SortTest):
@@ -137,8 +137,8 @@ class PlannedDeckTest(_SortTest):
                [RoundConfig(name="Vorrunde", heats=1, tier="early")],
                "S", play_cb=None, suggester=None, use_timbre=False)
         before = self.titles(t)
-        self.assertEqual(self.sort_by(t, _COL_DANCE), before)
-        self.assertEqual(self.sort_by(t, _COL_TITLE), before)
+        self.assertEqual(self.sort_by(t, COL_DANCE), before)
+        self.assertEqual(self.sort_by(t, COL_TITLE), before)
 
 
 class WishlistTest(_SortTest):
@@ -153,11 +153,11 @@ class WishlistTest(_SortTest):
 
     def test_the_wishlist_sorts_by_artist(self):
         t = self.wishlist()
-        self.assertEqual(self.sort_by(t, _COL_ARTIST), ["Ballade", "Roxanne"])
+        self.assertEqual(self.sort_by(t, COL_ARTIST), ["Ballade", "Roxanne"])
 
     def test_the_wishlist_sorts_by_dance(self):
         t = self.wishlist()
-        self.assertEqual(self.sort_by(t, _COL_DANCE), ["Ballade", "Roxanne"])
+        self.assertEqual(self.sort_by(t, COL_DANCE), ["Ballade", "Roxanne"])
 
 
 if __name__ == "__main__":

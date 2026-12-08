@@ -1,0 +1,18 @@
+# Words that make a track a "maybe" for kids, not a "no" (Marcel, 2026-11-30:
+# "sex is a maybe"). One hit sets the flag kid_maybe; like the swear words, the
+# English ones are looked for in every language. Written language:word.
+en:sex
+en:sexo
+en:sexy
+en:sexual
+en:sexually
+en:sexuality
+ru:секс
+# Marcel (2026-12-01): the mild swear words, a "maybe" and no longer a "no".
+en:shit
+en:ass
+en:butt
+en:damn
+en:crap
+# Marcel (2026-12-06): naked, in a title (Naked, RB 24) and in the lyrics.
+en:naked

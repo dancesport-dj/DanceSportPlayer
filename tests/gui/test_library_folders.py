@@ -23,7 +23,8 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 
-from gui.library_browser import LIB_COL_TITLE, LibraryBrowser
+from gui.library_browser import LibraryBrowser
+from gui.library_columns import LIB_COL_TITLE
 from gui.window.main_dupes import DuplicateCheckMixin
 from gui.window.main_libpane import LibraryPaneMixin
 from planner.models import MusicEntry
@@ -52,21 +53,21 @@ class FolderBase(unittest.TestCase):
         self.browser.set_entries(self.entries)
 
     def shown(self):
-        return sorted(e.title for e in self.browser._shown)
+        return sorted(e.title for e in self.browser.shown)
 
     def folders_on(self):
-        self.browser._folder_btn.click()
+        self.browser.folder_btn.click()
 
     def choose(self, folder: Path):
-        tree = self.browser._folders
-        for item in tree.all_items():
+        tree = self.browser.folders
+        for item in tree._all_items():
             if item.data(0, Qt.ItemDataRole.UserRole) == path_key(folder):
                 tree.setCurrentItem(item)
                 return
         self.fail(f"no {folder} in the tree")
 
     def unplanned_on(self):
-        chk = self.browser._unplanned_chk
+        chk = self.browser.unplanned_chk
         chk.blockSignals(True)
         chk.setChecked(True)
         chk.blockSignals(False)
@@ -77,19 +78,19 @@ class FolderBase(unittest.TestCase):
         cache = SimpleNamespace(
             fingerprint=lambda p: fps.get(str(p)),
             recorded_fingerprint=lambda p: fps.get(str(p)))
-        deck = SimpleNamespace(_row_meta=SimpleNamespace(entries=lambda: list(on_deck)))
+        deck = SimpleNamespace(row_meta=SimpleNamespace(entries=lambda: list(on_deck)))
         win: Any = SimpleNamespace(
-            _library=SimpleNamespace(cache=cache, lib=SimpleNamespace(entries=self.entries),
+            library=SimpleNamespace(cache=cache, lib=SimpleNamespace(entries=self.entries),
                                      global_lib=None),
-            _lib_browser=self.browser,
+            lib_browser=self.browser,
             _visible_deck_tables=lambda: [deck],
-            _planned_source_tables=lambda: [deck])
-        win._deck_dedup_index = functools.partial(
-            DuplicateCheckMixin._deck_dedup_index, win)
+            planned_source_tables=lambda: [deck])
+        win.deck_dedup_index = functools.partial(
+            DuplicateCheckMixin.deck_dedup_index, win)
         LibraryPaneMixin._refresh_library_planned_filter(win)
 
     def title_cell(self, title):
-        table = self.browser._table
+        table = self.browser.table
         for r in range(table.rowCount()):
             text = table.item(r, LIB_COL_TITLE).text()
             if title in text:
@@ -101,13 +102,13 @@ class FolderViewTest(FolderBase):
 
     def test_the_tree_stays_away_until_asked_for(self):
         self.browser.show()
-        self.assertFalse(self.browser._folders.isVisible())
+        self.assertFalse(self.browser.folders.isVisible())
         self.assertEqual(len(self.shown()), 4)
 
     def test_the_toggle_shows_the_tree_and_keeps_the_list(self):
         self.browser.show()
         self.folders_on()
-        self.assertTrue(self.browser._folders.isVisible())
+        self.assertTrue(self.browser.folders.isVisible())
         self.assertEqual(len(self.shown()), 4, "no folder chosen yet: everything stays")
 
     def test_a_folder_shows_only_the_titles_directly_in_it(self):
@@ -124,13 +125,13 @@ class FolderViewTest(FolderBase):
         self.folders_on()
         self.choose(ROOT / "latin")
         self.assertEqual(self.shown(), ["Rumba"])
-        self.browser._folder_btn.click()
+        self.browser.folder_btn.click()
         self.assertEqual(len(self.shown()), 4)
 
     def test_the_other_filters_still_apply_inside_a_folder(self):
         self.folders_on()
         self.choose(ROOT / "Standard")
-        self.browser._filter_edit.setText("fly")
+        self.browser.filter_edit.setText("fly")
         self.browser._refilter()
         self.assertEqual(self.shown(), ["Fly"])
 
@@ -143,7 +144,7 @@ class FolderViewTest(FolderBase):
 
     def test_the_chain_above_the_library_is_one_line(self):
         self.folders_on()
-        tree = self.browser._folders
+        tree = self.browser.folders
         self.assertEqual(tree.topLevelItemCount(), 2, "all folders + the one root")
         self.assertIn("Music", tree.topLevelItem(1).text(0))
 
@@ -155,7 +156,7 @@ class FolderViewTest(FolderBase):
         self.entries.append(entry("Latin2", "deep", "Samba.mp3", dance="SB"))
         self.browser.set_entries(self.entries)
         self.choose(ROOT / "latin")
-        tree = self.browser._folders
+        tree = self.browser.folders
         heading = tree.topLevelItem(1)
         self.assertEqual(heading.data(0, Qt.ItemDataRole.UserRole), path_key(ROOT))
         self.assertTrue(heading.flags() & Qt.ItemFlag.ItemIsSelectable)
@@ -208,7 +209,7 @@ class FolderViewTest(FolderBase):
         self.browser.folderViewChanged.connect(seen.append)
         self.browser.show()
         self.browser.set_folder_view(True)
-        self.assertTrue(self.browser._folders.isVisible())
+        self.assertTrue(self.browser.folders.isVisible())
         self.assertEqual(seen, [])
 
 
@@ -241,19 +242,19 @@ class PerFileHidingTest(FolderBase):
         self.folders_on()
         self.unplanned_on()
         self.plan([self.a1], self.fps())
-        table = self.browser._table
+        table = self.browser.table
         row = next(r for r in range(table.rowCount())
                    if "Moon copy" in table.item(r, LIB_COL_TITLE).text())
-        self.assertIn("same music", self.browser.cell_tooltip(row, LIB_COL_TITLE))
+        self.assertIn("same music", self.browser._cell_tooltip(row, LIB_COL_TITLE))
 
     def test_sorting_by_title_ignores_the_marker(self):
         self.folders_on()
         self.unplanned_on()
         self.plan([self.a1], self.fps())
-        hh = self.browser._table.horizontalHeader()
+        hh = self.browser.table.horizontalHeader()
         hh.setSortIndicator(LIB_COL_TITLE, Qt.SortOrder.AscendingOrder)
-        self.browser._populate(list(self.browser._shown))
-        self.assertEqual([e.title for e in self.browser._shown],
+        self.browser._populate(list(self.browser.shown))
+        self.assertEqual([e.title for e in self.browser.shown],
                          ["Fly", "Moon copy", "Rumba"])
 
     def test_the_whole_list_still_hides_the_copy(self):
@@ -271,7 +272,7 @@ class PerFileHidingTest(FolderBase):
         self.folders_on()
         self.unplanned_on()
         self.plan([self.a1], self.fps())
-        self.browser._folder_btn.click()
+        self.browser.folder_btn.click()
         self.assertEqual(self.shown(), ["Fly", "Rumba"])
 
 
