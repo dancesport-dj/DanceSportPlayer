@@ -136,6 +136,24 @@ class DownloadFlowTest(_Case):
         self.assertFalse(about.isVisible())
         self.window.install_update.assert_called_once()
 
+    def test_from_about_the_bar_is_not_hidden_behind_it(self):
+        """Marcel 2026-12-08: "the progressbar for an update is shown but
+        behind the about dialog if started from there"."""
+        def wait_for_cancel(setup, folder, on_progress, stop):
+            stop.wait(2)
+            raise update_install.DownloadStopped("cancelled")
+        fetch = self.downloads(side_effect=wait_for_cancel)
+        self.answer(True)
+        about = QDialog(self.window)
+        self.addCleanup(about.deleteLater)
+        about.show()
+        update_download.download_and_install(about, VERSION, PAGE)
+        self.pump_until(lambda: fetch.called)
+        progress = self.window.findChild(QProgressDialog, "updateDownload")
+        self.assertFalse(about.isVisible())
+        self.assertIs(progress.parentWidget(), self.window)
+        progress.cancel()
+
     def test_a_failed_download_offers_the_page(self):
         self.downloads(side_effect=update_install.UpdateError("checksum"))
         confirm = self.answer(True)

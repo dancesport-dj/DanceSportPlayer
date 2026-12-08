@@ -32,7 +32,15 @@ class SetupDownload(QObject):
 def download_and_install(parent, version: str, page: str) -> None:
     """Fetch the setup of `version`, then offer to close and install it.
     `page` is the release page, the way out when the download fails."""
-    running = main_window_of(parent).findChild(QProgressDialog, "updateDownload")
+    window = main_window_of(parent)
+    top = parent.window()
+    if top is not window and isinstance(top, QDialog):
+        # The ℹ About the check was asked from: it stays on top of a bar
+        # parented to it (Marcel: "the progressbar … is shown but behind the
+        # about dialog"), and closing it deletes its children.
+        top.reject()
+    parent = window
+    running = window.findChild(QProgressDialog, "updateDownload")
     if running is not None and running.isVisible():
         running.raise_()     # ℹ About asked again while one comes down
         return
@@ -108,11 +116,7 @@ def _downloaded(progress: QProgressDialog, parent, version: str, path: Path) -> 
                               "it and starts again.\n\nInstall now?") % version):
         update_install.discard(path)
         return
-    window = main_window_of(parent)
-    top = parent.window()
-    if top is not window and isinstance(top, QDialog):
-        top.reject()     # the ℹ About the check was asked from
-    window.install_update(update_install.install_command(path))
+    parent.install_update(update_install.install_command(path))
 
 
 def main_window_of(widget):
