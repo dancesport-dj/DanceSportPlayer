@@ -1078,7 +1078,8 @@ class LyricsPassTest(unittest.TestCase):
         worker = lyrics_pass.LyricsAnalyzer(
             self.cache, [self.cha.path, self.rum.path, third.path], ai_key="k")
         etas = []
-        worker.progress.connect(lambda *args: etas.append(args[-1]))
+        # After each track measured; the opening 0 of 3 has no time left yet.
+        worker.progress.connect(lambda done, *args: done and etas.append(args[-1]))
         with mock.patch("planner.lyrics.client.LyricsProcess", _Slow), \
                 mock.patch.object(ai_check, "ask", side_effect=jev), \
                 mock.patch("time.monotonic", lambda: clock[0]):

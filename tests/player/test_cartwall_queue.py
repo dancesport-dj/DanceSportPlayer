@@ -769,6 +769,23 @@ class RevealTest(unittest.TestCase):
         voices.bg_hold.timeout.emit()
         self.assertEqual(self.w.current_page(), 1)
 
+    def test_a_bed_coming_back_after_a_title_does_not_blink(self):
+        """Marcel 2026-12-08: the blink when beds come back "can be
+        misintepreted as fading in or out … we dont need it there"."""
+        desk: Any = _Desk(self.w)
+        voices = desk.cart_voices
+        self.addCleanup(voices.shutdown)
+        voices.fire((1, 1, 1), self.w.pad_at((1, 1, 1)), tapped=False)
+        voices.set_music_playing(True)
+        for _ in range(500):
+            if not voices.bg_ramp.isActive():
+                break
+            voices._step_background()
+        voices.set_music_playing(False)
+        self.w.show_page(0)
+        voices.bg_hold.timeout.emit()
+        self.assertFalse(self.w.buttons[(1, 1, 1)].flashing)
+
     def test_the_pad_s_frame_blinks_and_stops(self):
         self.w.reveal((1, 1, 1))
         button = self.w.buttons[(1, 1, 1)]

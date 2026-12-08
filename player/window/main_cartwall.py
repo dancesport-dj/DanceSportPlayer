@@ -348,10 +348,12 @@ class CartwallMixin(MainWindowHost):
             return
 
     def _on_beds_back(self, keys):
-        """🎶 Beds come back by themselves after a title: show where, like a
-        bed that starts by itself. With one on the page shown, it stays."""
+        """🎶 Beds come back by themselves after a title: turn to where they
+        play. With one on the page shown, it stays. No blink, unlike a bed that
+        starts by itself: Marcel, the blink "can be misintepreted as fading in
+        or out … we dont need it there"."""
         if not any(key[0] == self.cartwall.current_page() for key in keys):
-            self.cartwall.reveal(keys[0])
+            self.cartwall.show_page(keys[0][0])
 
     def _on_cart_pad_ended(self, key):
         """A pad ran out on its own. If it was the run's, the next one plays."""

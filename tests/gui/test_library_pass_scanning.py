@@ -75,6 +75,15 @@ class ScanningTest(unittest.TestCase):
         self.assertIn(("scan", 0, 3), seen[:first_progress])
         self.assertIn(("scan", 3, 3), seen[:first_progress])
 
+    def test_the_bar_starts_the_measuring_at_zero(self):
+        """Marcel 2026-12-08: after the check the bar stood at "3735 / 3735
+        (0 left)" for seconds, until the first of eight decodes came back, and
+        read as done but stuck."""
+        p = _SerialPass(self._paths(3))
+        seen = _events(p)
+        _run(p)
+        self.assertEqual(seen[seen.index(("scan", 3, 3)) + 1], ("progress", 0, 3))
+
     def test_a_cancel_during_the_check_measures_nothing(self):
         p = _SerialPass(self._paths(120), cancel_at=10)
         cancelled = []

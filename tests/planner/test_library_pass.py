@@ -90,9 +90,10 @@ class LibraryPassTest(unittest.TestCase):
 
     def test_progress_reports_the_running_error_tally(self):
         cache, seen = self._run(_paths("bad.mp3", "a.mp3"))
-        done, total, errors, name, _eta = seen["progress"][0]
+        measured = seen["progress"][1:]   # [0] is the opening 0 of 2
+        done, total, errors, name, _eta = measured[0]
         self.assertEqual((done, total, errors, name), (1, 2, 1, "bad.mp3"))
-        self.assertEqual(seen["progress"][1][2], 1)
+        self.assertEqual(measured[1][2], 1)
 
     def test_a_track_that_is_gone_is_skipped_not_failed(self):
         """No rebuild can measure a file that is not there — counting it as a

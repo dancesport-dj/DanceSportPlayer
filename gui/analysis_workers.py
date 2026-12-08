@@ -401,6 +401,10 @@ class LibraryPass(QThread):
             total = len(todo)
             runlog = _RunLog(self.label)
             runlog.start(total, of=len(self.paths))
+            if total:
+                # The check left the bar full ("3735 / 3735 (0 left)"), and the
+                # first decode takes seconds: back to 0 of what is to measure.
+                self.progress.emit(0, total, 0, todo[0].name, -1.0)
             ok = errors = skipped = 0
             reasons: dict[str, int] = {}
             t0 = time.monotonic()
