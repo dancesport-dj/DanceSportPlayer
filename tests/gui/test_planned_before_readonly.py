@@ -71,7 +71,11 @@ class PlannedBeforeTest(unittest.TestCase):
         _FakeDialog.shown = []
 
     def test_the_lookup_shows_copies_and_keeps_the_shared_entry(self):
-        entry = MusicEntry(path=Path(TRACK), title="Tango One", dance="TG", bpm=32)
+        # The library's own file is a local path; the list line was written on
+        # Windows. On macOS a Windows path as the entry's Path kept the whole
+        # line as its stem, the lookup found nothing and its box waited forever.
+        local = self.dir / "Tango One (TG 32).mp3"
+        entry = MusicEntry(path=local, title="Tango One", dance="TG", bpm=32)
         entry.replay_sources = ["Hgr B / this deck's own competition"]
         lib = MusicLibrary()
         lib.entries.append(entry)
@@ -128,7 +132,8 @@ class GenerateLabelsTest(unittest.TestCase):
         from planner.event.competition import parse_competition_schedule
         from planner.models import rounds_from_pattern
 
-        entry = MusicEntry(path=Path(TRACK), title="Tango One", dance="TG", bpm=32)
+        entry = MusicEntry(path=self.dir / "Tango One (TG 32).mp3",   # local, as above
+                           title="Tango One", dance="TG", bpm=32)
         lib = MusicLibrary()
         lib.entries.append(entry)
         self.win.library.lib = lib
