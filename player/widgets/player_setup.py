@@ -356,7 +356,8 @@ class BigPlayerSetupMixin(BigPlayerHost):
         for name, tip, cb in (
                 ("prev", "Previous title", self.prevRequested.emit),
                 ("rewind", "Back 10 s", lambda: self.skip(-SKIP_MS)),
-                ("play_circle", "Pause / resume", self._toggle_pause),
+                ("play_circle", "Pause / resume\nWhile paused, the 🎶 background pads stay down.",
+                 self._toggle_pause),
                 ("forward", "Forward 10 s", lambda: self.skip(SKIP_MS)),
                 ("next", "Next title", self.nextRequested.emit)):
             b = QToolButton()
@@ -427,7 +428,8 @@ class BigPlayerSetupMixin(BigPlayerHost):
         self.panic_btn.setToolTip(
             "Fade the music out and HOLD it there (over the fade time).\n"
             "Nothing ends and nothing advances — ⏯ resumes at exactly the\n"
-            "spot it went quiet. For an announcement or an incident on the floor.")
+            "spot it went quiet. For an announcement or an incident on the floor.\n"
+            "The 🎶 background pads come back up meanwhile.")
         self.panic_btn.clicked.connect(self.panicRequested.emit)
         # Here until set_vol_buttons_shown moves it up beside 🔉↓.
         self.panic_up = False

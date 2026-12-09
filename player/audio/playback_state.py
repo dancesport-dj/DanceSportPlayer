@@ -96,6 +96,10 @@ class PlaybackState:
     # wishlist, removed): the pause goes on for the wall, so the 🎶 bed stays
     # down until ■ or the next title.
     paused_unload: bool = False
+    # 🛑 The title is paused because the red button's fade held it: for the
+    # wall that is a stop, so the 🎶 bed comes up (Marcel 2026-12-09). Ends
+    # when the deck plays again.
+    panic_held: bool = False
     # ⏱ Start-up latency of the running play request: when the ▶ was handled
     # and whether the "media ready" line has already been logged for it.
     play_t0: float | None = None

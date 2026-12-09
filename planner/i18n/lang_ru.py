@@ -2796,10 +2796,12 @@ CATALOG = {
         "когда смена захода занимает больше времени, чем планировалось.",
     "Fade the music out and HOLD it there (over the fade time).\n"
     "Nothing ends and nothing advances — ⏯ resumes at exactly the\n"
-    "spot it went quiet. For an announcement or an incident on the floor.":
+    "spot it went quiet. For an announcement or an incident on the floor.\n"
+    "The 🎶 background pads come back up meanwhile.":
         "Увести музыку в затухание и ДЕРЖАТЬ её там (за время затухания).\n"
         "Ничего не заканчивается и ничего не переходит дальше — ⏯ продолжает ровно с\n"
-        "того места, где стало тихо. Для объявления или происшествия на паркете.",
+        "того места, где стало тихо. Для объявления или происшествия на паркете.\n"
+        "Тем временем 🎶 фоновые пэды снова звучат.",
     "Fade this song out now (over the configured fade time), then end it\n"
     "— for a quick, clean finish on the floor.":
         "Сейчас увести этот трек в затухание (за заданное время затухания) и завершить его\n"
@@ -3243,6 +3245,8 @@ CATALOG = {
         "Показать расписание  ·  T\n"
         "Правый щелчок — редактировать",
     "Close the presenter screen": "Закрыть экран ведущего",
+    "Pause / resume\nWhile paused, the 🎶 background pads stay down.":
+        "Пауза / продолжить\nНа паузе 🎶 фоновые пэды остаются приглушёнными.",
     "Previous title": "Предыдущий трек",
     "Play / pause": "Воспроизведение / пауза",
     "Next title": "Следующий трек",

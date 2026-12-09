@@ -2796,10 +2796,12 @@ CATALOG = {
         "úsalo cuando el cambio de grupo tarde más de lo previsto.",
     "Fade the music out and HOLD it there (over the fade time).\n"
     "Nothing ends and nothing advances — ⏯ resumes at exactly the\n"
-    "spot it went quiet. For an announcement or an incident on the floor.":
+    "spot it went quiet. For an announcement or an incident on the floor.\n"
+    "The 🎶 background pads come back up meanwhile.":
         "Bajar la música con un fundido y MANTENERLA ahí (durante el tiempo de fundido).\n"
         "Nada termina y nada avanza — ⏯ continúa exactamente en el\n"
-        "punto donde se quedó en silencio. Para un aviso o un incidente en la pista.",
+        "punto donde se quedó en silencio. Para un aviso o un incidente en la pista.\n"
+        "Mientras tanto, los 🎶 pads de fondo vuelven a subir.",
     "Fade this song out now (over the configured fade time), then end it\n"
     "— for a quick, clean finish on the floor.":
         "Hacer un fundido de salida de este tema ahora (durante el tiempo de fundido configurado) y terminarlo\n"
@@ -3234,6 +3236,8 @@ CATALOG = {
         "Mostrar el horario  ·  T\n"
         "Clic derecho para editarlo",
     "Close the presenter screen": "Cerrar la pantalla del presentador",
+    "Pause / resume\nWhile paused, the 🎶 background pads stay down.":
+        "Pausa / continuar\nEn pausa, los 🎶 pads de fondo siguen bajados.",
     "Previous title": "Tema anterior",
     "Play / pause": "Reproducir / pausa",
     "Next title": "Tema siguiente",

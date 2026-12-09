@@ -148,6 +148,7 @@ class PlayTickMixin(MainWindowHost):
             self._end_crossfade()
             log.info("🔀 Crossfade ended by a 🛑 hold")
         self._arm_pickup_fade_in()
+        self._playback.panic_held = True   # set before the pause tells the wall
         player.pause()
         self._mix.fade = 1.0
         self.level_owed = True

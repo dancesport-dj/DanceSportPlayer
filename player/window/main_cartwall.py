@@ -656,6 +656,13 @@ class CartwallMixin(MainWindowHost):
         # it does under the title. (A stop or a fade-out into the pause is
         # the other thing: that one lets it up.)
         states = [state] + ([player.playbackState()] if player is not None else [])
+        # 🛑 A title the red button held is stopped for the wall: the bed may
+        # play under an announcement. Playing again ends the hold.
+        if playback is not None and playback.panic_held:
+            if playing in states:
+                playback.panic_held = False
+            else:
+                states = [s for s in states if s != paused]
         # Only paused, nothing playing: a bed the operator taps still sounds.
         if paused_unload and playing not in states:
             states.append(paused)

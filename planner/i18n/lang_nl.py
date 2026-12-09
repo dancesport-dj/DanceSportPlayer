@@ -2788,10 +2788,12 @@ CATALOG = {
         "gebruik het als de heatwissel langer duurt dan gepland.",
     "Fade the music out and HOLD it there (over the fade time).\n"
     "Nothing ends and nothing advances — ⏯ resumes at exactly the\n"
-    "spot it went quiet. For an announcement or an incident on the floor.":
+    "spot it went quiet. For an announcement or an incident on the floor.\n"
+    "The 🎶 background pads come back up meanwhile.":
         "De muziek wegfaden en daar VASTHOUDEN (over de fadetijd).\n"
         "Niets eindigt en niets gaat door — ⏯ gaat verder op precies de\n"
-        "plek waar het stil werd. Voor een mededeling of een incident op de vloer.",
+        "plek waar het stil werd. Voor een mededeling of een incident op de vloer.\n"
+        "De 🎶 achtergrondpads komen intussen weer op.",
     "Fade this song out now (over the configured fade time), then end it\n"
     "— for a quick, clean finish on the floor.":
         "Dit nummer nu wegfaden (over de ingestelde fadetijd) en het dan beëindigen\n"
@@ -3231,6 +3233,8 @@ CATALOG = {
         "Het tijdschema tonen  ·  T\n"
         "Rechtsklik om het te bewerken",
     "Close the presenter screen": "Het presentatiescherm sluiten",
+    "Pause / resume\nWhile paused, the 🎶 background pads stay down.":
+        "Pauze / verder\nTijdens de pauze blijven de 🎶 achtergrondpads omlaag.",
     "Previous title": "Vorig nummer",
     "Play / pause": "Afspelen / pauze",
     "Next title": "Volgend nummer",

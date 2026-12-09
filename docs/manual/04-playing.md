@@ -673,7 +673,8 @@ drum roll, the national anthem, a jingle for the award ceremony.
   for its call (⏳ *before the music starts*), and while the player is paused
   with ⏯: a pause is a full stop of all music. A background pad you tap
   during that pause does sound. A stop, or a fade-out into the pause between
-  two titles, still lets the beds come back.
+  two titles, still lets the beds come back. So does 🛑 *Fade out and hold*:
+  the title waits for ⏯, and the beds play under the announcement.
 - **S Stop the other pads** in a pad's **Settings…** fades every other
   running pad out as this one starts, for an anthem or a winners' fanfare
   that needs the room.

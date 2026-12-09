@@ -3166,11 +3166,13 @@ CATALOG = {
         "als geplant.",
     "Fade the music out and HOLD it there (over the fade time).\n"
     "Nothing ends and nothing advances — ⏯ resumes at exactly the\n"
-    "spot it went quiet. For an announcement or an incident on the floor.":
+    "spot it went quiet. For an announcement or an incident on the floor.\n"
+    "The 🎶 background pads come back up meanwhile.":
         "Die Musik ausblenden und dort HALTEN (über die Blendzeit).\n"
         "Nichts endet und nichts rückt vor — ⏯ setzt genau an der Stelle\n"
         "wieder ein, an der es still wurde. Für eine Durchsage oder einen\n"
-        "Zwischenfall auf der Fläche.",
+        "Zwischenfall auf der Fläche.\n"
+        "Die 🎶 Hintergrund-Pads kommen währenddessen wieder hoch.",
     "Fade this song out now (over the configured fade time), then end it\n"
     "— for a quick, clean finish on the floor.":
         "Diesen Titel jetzt ausblenden (über die eingestellte Blendzeit) und\n"
@@ -3693,6 +3695,8 @@ CATALOG = {
         "Den Zeitplan anzeigen  ·  T\n"
         "Rechtsklick zum Bearbeiten",
     "Close the presenter screen": "Den Moderations-Bildschirm schließen",
+    "Pause / resume\nWhile paused, the 🎶 background pads stay down.":
+        "Pause / weiter\nIn der Pause bleiben die 🎶 Hintergrund-Pads unten.",
     "Previous title": "Vorheriger Titel",
     "Play / pause": "Wiedergabe / Pause",
     "Next title": "Nächster Titel",

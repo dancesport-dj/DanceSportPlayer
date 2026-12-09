@@ -723,7 +723,9 @@ Siegerehrung.
   Ansage wartet (⏳ *vor dem Musikstart*) und solange der Player mit ⏯
   angehalten ist: Anhalten heißt, alle Musik steht. Ein Hintergrund-Pad, das
   du in diesem Anhalten antippst, ist zu hören. Ein Stopp oder ein Ausblenden
-  in die Pause zwischen zwei Titeln lässt die Betten weiterhin hochkommen.
+  in die Pause zwischen zwei Titeln lässt die Betten weiterhin hochkommen,
+  ebenso 🛑 *Ausblenden und halten*: Der Titel wartet auf ⏯, und die Betten
+  laufen unter der Durchsage.
 - **S Die anderen Pads stoppen** in den **⚙ Einstellungen…** eines Pads
   blendet alle anderen laufenden Pads aus, sobald dieses startet. Das passt
   für eine Hymne oder eine Siegerfanfare, die den Raum braucht.
