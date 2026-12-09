@@ -43,7 +43,8 @@ class _StemCache:
 
 
 def _path(folder: str) -> Path:
-    return Path(rf"C:\music\latin\{folder}\Some Title.mp3")
+    # A scanned path is native on every system, as a real scan's is.
+    return Path("/music/latin") / folder / "Some Title.mp3"
 
 
 class FolderDanceCacheTest(unittest.TestCase):
@@ -101,7 +102,7 @@ class FolderDanceCacheTest(unittest.TestCase):
         self.assertEqual(self.social("Forro").other_genre, "Salsa")
 
     def social(self, folder: str):
-        path = Path(rf"C:\music\social\{folder}\Some Title.mp3")
+        path = Path("/music/social") / folder / "Some Title.mp3"
         return MusicLibrary()._make_entry(path, cast(ScanCache, self.cache))
 
 class OldRowsTest(unittest.TestCase):

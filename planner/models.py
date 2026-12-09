@@ -16,6 +16,7 @@ from typing import Any
 
 from planner.dances import TEMPO_RANGES  # noqa: F401  (re-exported)
 from planner.music.analysis import AudioFeatures
+from planner.music.path_text import path_parts
 
 # ── Dance Configuration ────────────────────────────────────────────────────────
 DANCE_NAMES = {
@@ -451,7 +452,7 @@ def library_category(entry) -> str:
             return cid
     if is_ceremony(entry):
         return 'ceremony'
-    cid = folder_category_of_parts(entry.path.parts[:-1])
+    cid = folder_category_of_parts(path_parts(entry.path)[:-1])
     if cid:
         return cid
     if getattr(entry, 'is_xmas', False):

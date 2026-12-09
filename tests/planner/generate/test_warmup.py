@@ -10,7 +10,7 @@ across several seeds rather than pinning one exact list.
 
 import random
 import unittest
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from planner.generate.round_pattern import (
     RoundBlock,
@@ -25,6 +25,7 @@ from planner.generate.warmup import (
     WARMUP_ORDER,
     WarmupOptions,
     build_warmup_playlist,
+    entry_in_style,
     reshuffle_warmup,
     warmup_code,
     warmup_section,
@@ -677,6 +678,19 @@ class WarmupSeedTest(unittest.TestCase):
         state = random.getstate()
         self.build(5)
         self.assertEqual(random.getstate(), state)
+
+
+class EntryInStyleTest(unittest.TestCase):
+    """The style folder of a library restored from Windows on macOS or Linux,
+    where its path holds the whole Windows line as one name."""
+
+    # ===== Acceptance criteria =====
+    def test_a_windows_line_on_posix_is_in_its_style_folder(self):
+        e = MusicEntry(path=PurePosixPath(r"C:\music\standardcd\T (TG 32).mp3"),  # pyright: ignore[reportArgumentType]
+                       title="T", dance="TG", bpm=32)
+        self.assertTrue(entry_in_style(e, "Standard"))
+        self.assertFalse(entry_in_style(e, "Latin"))
+
 
 if __name__ == "__main__":
     unittest.main()

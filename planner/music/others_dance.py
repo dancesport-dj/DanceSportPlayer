@@ -7,6 +7,7 @@ import functools
 from pathlib import Path
 
 from planner.models import OTHERS_DANCES, MusicEntry, fold_text
+from planner.music.path_text import path_parts, path_stem
 
 
 # Per path: a social round asks for every title of the library on every pick,
@@ -21,11 +22,11 @@ def others_dance_from_path(path: Path) -> str | None:
     normalization matches the plain 'forro' key. Returns the dance code, or
     None when nothing matches.
     """
-    stem = fold_text(path.stem)
+    stem = fold_text(path_stem(path))
     for code, spec in OTHERS_DANCES.items():
         if any(len(k) >= 4 and k in stem for k in spec['keys']):
             return code
-    segs = [fold_text(p) for p in path.parts[:-1]]   # folders only
+    segs = [fold_text(p) for p in path_parts(path)[:-1]]   # folders only
     for code, spec in OTHERS_DANCES.items():
         for k in spec['keys']:
             if any(s == k for s in segs):

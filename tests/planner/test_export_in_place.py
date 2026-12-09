@@ -15,6 +15,7 @@ from pathlib import Path
 
 from planner.config import replacing_text
 from planner.models import MusicEntry
+from planner.music.path_text import file_stem
 from planner.playlist.m3u import export_flat_m3u, export_m3u
 
 OLD = "#EXTM3U\n#EXTINF:180,Mondschein über Wien\nF:\\music\\old.mp3\n"
@@ -26,7 +27,7 @@ def _entry(path: str, dance="CC"):
 
 
 def _fails_on_b(p: Path) -> Path:
-    if p.stem == "b":
+    if file_stem(str(p)) == "b":   # a Windows line, on every system
         raise OSError("cannot re-root b")
     return p
 

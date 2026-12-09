@@ -13,7 +13,7 @@ of every generation pool.
 import os
 import tempfile
 import unittest
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 # Before the first planner import: the scan below writes cache rows, and those
 # must never land in the real audio_features.db.
@@ -71,6 +71,12 @@ class FolderCategoryTest(unittest.TestCase):
         e = _entry("lateincd", "002 SA Cinema Italiano T51.mp3")
         self.assertEqual(library_category(e), "")
         self.assertFalse(is_non_turnier(e))
+
+    def test_a_windows_line_on_posix_keeps_its_folder_category(self):
+        # A library restored from Windows on macOS: the whole line is one name.
+        e = MusicEntry(path=PurePosixPath(r"C:\lib\special\Clock.mp3"),  # pyright: ignore[reportArgumentType]
+                       title="Clock")
+        self.assertEqual(library_category(e), "background")
 
 
 def _marked(*markers, folder="lateincd"):

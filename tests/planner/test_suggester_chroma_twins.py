@@ -18,6 +18,7 @@ from planner.generate.suggester import PlaylistSuggester
 from planner.models import MusicEntry, rounds_from_pattern
 from planner.music.chroma_twins import twin_paths
 from planner.music.library import MusicLibrary
+from planner.music.path_text import file_stem
 
 RNG = np.random.default_rng(7)
 SONG = RNG.integers(0, 2**32, 400, dtype=np.uint64).astype(np.uint32)
@@ -33,7 +34,7 @@ class _Cache:
         self.words_by_name = words_by_name
 
     def known_fingerprint(self, path):
-        return Path(path).stem
+        return file_stem(str(path))   # the Windows fixture lines, on every system
 
     def all_chromas(self):
         return dict(self.words_by_name)

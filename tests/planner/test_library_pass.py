@@ -98,7 +98,7 @@ class LibraryPassTest(unittest.TestCase):
     def test_a_track_that_is_gone_is_skipped_not_failed(self):
         """No rebuild can measure a file that is not there — counting it as a
         failure would make every run over a stale library look broken."""
-        gone = Path(r"C:\music\bad_gone.mp3")  # fails AND is not there
+        gone = Path("/music/bad_gone.mp3")  # fails AND is not there; native, as scanned
         cache, seen = self._run(_paths("a.mp3") + [gone])
         self.assertEqual(seen["done"], [(1, 0)])
         rep = seen["report"][-1][0]

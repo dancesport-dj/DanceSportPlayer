@@ -1,9 +1,9 @@
 """A path written on Windows reads the same on macOS and Linux: the file name
 and the folder names, whichever separator the line uses."""
 import unittest
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
-from planner.music.path_text import file_name, file_stem, folder_names
+from planner.music.path_text import file_name, file_stem, folder_names, path_parts, path_stem
 
 
 class PathTextTest(unittest.TestCase):
@@ -14,6 +14,14 @@ class PathTextTest(unittest.TestCase):
 
     def test_a_windows_line_gives_its_name(self):
         self.assertEqual(file_name(r"D:\Events\31.10.2030 Ball"), "31.10.2030 Ball")
+
+    def test_a_posix_path_holding_a_windows_line_gives_its_stem(self):
+        line = PurePosixPath(r"C:\m\Mr. Bojangles (QS 50).mp3")
+        self.assertEqual(path_stem(line), "Mr. Bojangles (QS 50)")
+
+    def test_a_posix_path_holding_a_windows_line_gives_its_parts(self):
+        line = PurePosixPath(r"C:\m\standardcd\T (TG 32).mp3")
+        self.assertEqual(path_parts(line), ("C:\\", "m", "standardcd", "T (TG 32).mp3"))
 
     def test_a_windows_line_gives_its_folders(self):
         self.assertEqual(folder_names(r"D:\music\Tango\T (TG 32).mp3"),

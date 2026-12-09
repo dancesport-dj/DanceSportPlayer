@@ -29,6 +29,7 @@ from planner.models import (
     fold_text,
 )
 from planner.music.others_dance import others_dance_from_path, others_dance_of  # noqa: F401  (re-exported)
+from planner.music.path_text import path_parts
 from planner.music.song_titles import song_use_keys
 
 log = logging.getLogger("dancesport.suggester")
@@ -985,7 +986,7 @@ def entry_in_style(entry: MusicEntry, style: str | None) -> bool:
     the track must live OUTSIDE every Standard/Latin folder. style=None means
     no folder scoping (legacy behaviour: accept everything).
     """
-    segs = {p.lower() for p in entry.path.parts}
+    segs = {p.lower() for p in path_parts(entry.path)}
     if segs & EXCLUDED_FOLDERS:        # hard-excluded folders (e.g. sox) – never used
         return False
     if style is None:

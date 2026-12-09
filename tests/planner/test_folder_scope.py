@@ -9,6 +9,7 @@ chosen for the titles directly in it, so "the main folder, not vlt" and
 "only vlt/vlt" are both a pick.
 """
 
+import sys
 import unittest
 from pathlib import Path
 
@@ -61,6 +62,7 @@ class EntriesInFoldersTest(unittest.TestCase):
         self.assertEqual(self._titles(["", "vlt"]),
                          ["a.mp3", "b.mp3", "vlt/c.mp3"])
 
+    @unittest.skipUnless(sys.platform == "win32", "both separators and any letter case name one folder on Windows only")
     def test_letter_case_and_separators_do_not_matter(self):
         entries = [MusicEntry(path=Path(r"C:\FAV\Vlt\c.mp3"), title="c",
                               dance="SA", bpm=51)]

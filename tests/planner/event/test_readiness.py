@@ -11,6 +11,7 @@ readiness report runs them together and grades each green, yellow or red.
 """
 
 import shutil
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -64,6 +65,7 @@ class ReadinessTest(unittest.TestCase):
         self.assertEqual((f.level, f.fix), (FAIL, "paths"))
         self.assertIn("Gone", f.detail)
 
+    @unittest.skipUnless(sys.platform == "win32", "drive letters are Windows'")
     def test_an_unplugged_drive_is_named(self):
         # A drive letter that cannot exist on any machine.
         gone = (Path("Ω:/tanzcds/standardcd/LW/Valse.mp3"), "LW")
@@ -71,6 +73,7 @@ class ReadinessTest(unittest.TestCase):
         self.assertEqual(f.level, FAIL)
         self.assertIn("Ω:", f.detail)
 
+    @unittest.skipUnless(sys.platform == "win32", "drive letters are Windows'")
     def test_a_missing_file_on_a_connected_drive_is_named_beside_the_unplugged_one(self):
         # Review 12-07 F55: the drive line counted it in and hid its name.
         unplugged = (Path("Ω:/tanzcds/standardcd/LW/Valse.mp3"), "LW")

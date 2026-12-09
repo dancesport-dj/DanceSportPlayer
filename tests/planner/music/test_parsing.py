@@ -693,7 +693,8 @@ class CachedMarkerHealTest(unittest.TestCase):
         # Custom isn't mapped here, whatever the DB on this machine says, so
         # the row's missing custom value is not healed either.
         with mock.patch("planner.music.custom_field.source", return_value=None):
-            entry = MusicLibrary()._make_entry(Path(r"C:\music\Test.mp3"), cache)
+            # A scanned path is native on every system, as a real scan's is.
+            entry = MusicLibrary()._make_entry(Path("/music/Test.mp3"), cache)
         return entry, cache
 
     def test_junk_left_in_the_cache_is_dropped_on_the_next_load(self):

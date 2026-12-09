@@ -12,7 +12,7 @@ M3U text files and re-apply popularity in place.
 import shutil
 import tempfile
 import unittest
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from unittest import mock
 
 from planner import config as planner_config
@@ -74,6 +74,19 @@ class RelearnPlaylistsTest(PlaylistDirTestBase):
         (self.dir / "Turnier 2026 Hgr B TG.m3u").write_text(
             r"D:\export\Tanguera (TG 32).mp3", encoding="utf-8")
         self.assertEqual(relearn(lib), 1)
+        self.assertEqual(lib.entries[0].popularity, 1)
+
+    def test_an_entry_with_windows_path_text_counts_on_posix(self):
+        # A stand-in from a list line, or a library restored from Windows,
+        # carries Windows text. On macOS and Linux its Path kept the whole
+        # line as the stem, so it never met the line's file-name key.
+        lib = MusicLibrary()
+        lib.entries.append(MusicEntry(
+            path=PurePosixPath(r"C:\music\standardcd\Tanguera (TG 32).mp3"),  # pyright: ignore[reportArgumentType]
+            title="Tanguera", dance="TG", bpm=32))
+        (self.dir / "Turnier 2026 Hgr B TG.m3u").write_text(
+            r"D:\export\Tanguera (TG 32).mp3", encoding="utf-8")
+        relearn(lib)
         self.assertEqual(lib.entries[0].popularity, 1)
 
     def test_index_is_rebuilt_not_accumulated(self):

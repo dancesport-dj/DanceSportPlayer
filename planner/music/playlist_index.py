@@ -29,6 +29,7 @@ from planner.models import (  # auto-resolved
     MusicEntry,
 )
 from planner.music.parsing import LIBRARY_EXTS, detect_dance, playlist_class_of
+from planner.music.path_text import file_name, path_stem
 from planner.music.scan_caches import (
     PlaylistIndexCache,
 )
@@ -463,7 +464,7 @@ class PlaylistIndexMixin:
         d = self.stem_dance.get(stem_key(line))
         if d:
             return d
-        return detect_dance(Path(line).name) or detect_dance(line)
+        return detect_dance(file_name(line)) or detect_dance(line)
 
     def _line_keys(self, line: str) -> set[str]:
         """Dance-qualified co-occurrence keys for one playlist entry (a file path / M3U
@@ -501,7 +502,7 @@ class PlaylistIndexMixin:
         RB) can't borrow its popularity — mirroring `_line_keys` on the
         learn side. The bare filename stem key stays plain (it already carries the dance)."""
         d = entry.dance
-        stem = entry.path.stem   # once: three keys of 46k titles each split it again
+        stem = path_stem(entry.path)   # once: three keys of 46k titles each split it again
         keys = {stem.lower().strip()}   # = _stem_key
         tkey = title_key_of_stem(stem)
         if tkey:

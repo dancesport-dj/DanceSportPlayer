@@ -9,13 +9,14 @@ folder check that throws the Standard/Latin titles out anyway.
 """
 
 import unittest
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from unittest import mock
 
 from planner.generate.suggester import PlaylistSuggester
 from planner.models import MusicEntry
 from planner.music import others_dance
 from planner.music.library import MusicLibrary
+from planner.music.path_text import path_parts
 
 
 def _library() -> MusicLibrary:
@@ -52,8 +53,14 @@ class OthersPickTest(unittest.TestCase):
         with mock.patch.object(others_dance, "others_dance_from_path",
                                wraps=others_dance.others_dance_from_path) as classify:
             self.sugg._dance_songs("SALSA", "Others", None, 0, 0)
-        folders = {call.args[0].parts[2] for call in classify.call_args_list}
+        folders = {path_parts(call.args[0])[2] for call in classify.call_args_list}
         self.assertEqual(folders, {"Social"})
+
+    def test_a_windows_line_on_posix_is_classified_by_its_folder(self):
+        # A library restored from Windows on macOS: the whole line is one name.
+        # 'df' is too short to search the name for: only a folder called so counts.
+        line = PurePosixPath(r"C:\music\Social\DF\Song 1.mp3")
+        self.assertEqual(others_dance.others_dance_from_path(line), "DISCOFOX")  # pyright: ignore[reportArgumentType]
 
 
 if __name__ == "__main__":

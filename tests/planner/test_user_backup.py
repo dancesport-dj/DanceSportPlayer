@@ -5,6 +5,7 @@ import datetime as dt
 import json
 import shutil
 import sqlite3
+import sys
 import tempfile
 import threading
 import unittest
@@ -178,6 +179,7 @@ class UserBackupTest(unittest.TestCase):
         got = [p.list_folder for e in play_log.evenings() for p in play_log.plays(e)]
         self.assertEqual(got, ["D:/Turniere/Hamburg"])
 
+    @unittest.skipUnless(sys.platform == "win32", "UNC shares and drive letters are Windows'")
     def test_a_backup_on_a_network_share_is_read(self):
         """Review 12-07 F53: as_uri() made file://srv/share/..., which SQLite
         reads as a host name, so the backup was 'no user data backup'."""
@@ -188,6 +190,7 @@ class UserBackupTest(unittest.TestCase):
             self.skipTest("no admin share on this machine")
         self.assertEqual(upkeep.restore_user_data(unc)[0], 1)
 
+    @unittest.skipUnless(sys.platform == "win32", "UNC shares and drive letters are Windows'")
     def test_a_share_path_becomes_a_uri_without_a_host(self):
         self.assertEqual(upkeep.read_only_uri(Path("\\\\srv\\share\\m.db")),
                          "file:////srv/share/m.db?mode=ro")
