@@ -37,14 +37,16 @@ jobs:
           cache: pip
 
       # Qt's xcb/EGL libraries (as in build-player.yml) and ffmpeg for the
-      # audio analysis.
+      # audio analysis. pipewire brings the client.conf that Qt's PipeWire
+      # audio backend loads: without it the first QAudioOutput segfaulted in
+      # QPlatformAudioDevices::create, in every test that built the window.
       - name: System libraries (Linux)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libxcb-cursor0 libxcb-icccm4 libxcb-image0 \
             libxcb-keysyms1 libxcb-render-util0 libxcb-xkb1 libxkbcommon-x11-0 \
-            libegl1 libpulse0 ffmpeg
+            libegl1 libpulse0 ffmpeg pipewire
 
       - name: ffmpeg (macOS)
         if: runner.os == 'macOS'
@@ -87,12 +89,14 @@ jobs:
         # only apply under it, and -n auto (pyproject.toml) runs it on every core.
         # The tests in conftest.FLAKY run in the next step. xdist gives up after
         # 8 crashed workers by default; the Ubuntu leg reached that after about
-        # a fifth of the suite, so a crash no longer ends the run.
+        # a fifth of the suite, so a few crashes no longer end the run. 100, not
+        # more: with 1000 a crash in every window test restarted 630 workers
+        # and the leg crawled for 90 minutes.
         # A test still running after 10 min prints every thread's stack
         # (faulthandler_timeout), and the step ends at 90 min (Windows needs
         # about 21): the Linux and macOS legs hung for hours without a word.
         timeout-minutes: 90
-        run: python -m pytest -m "not flaky" --max-worker-restart=1000 -o faulthandler_timeout=600
+        run: python -m pytest -m "not flaky" --max-worker-restart=100 -o faulthandler_timeout=600
 
       # Tests that fail under load and pass alone (conftest.FLAKY): run apart,
       # where red is a warning, not a failed build. Also after a red gate.
