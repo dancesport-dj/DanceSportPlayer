@@ -22,9 +22,9 @@ in words. It is plain dicts in and strings out — no Qt, no window — so what 
 undo step will tell the operator is answerable without building one.
 """
 from collections import Counter
-from pathlib import Path
 
 from planner import i18n
+from planner.music.path_text import file_stem
 from planner.music.song_titles import clean_title
 
 # The eight planning decks 🅰–🅷, the eight 📅 day decks 🄰–🄷, the four
@@ -89,7 +89,7 @@ def list_moved(before: list, after: list) -> list:
 def track_label(path: str) -> str:
     """Short, human song name for an undo/redo message, from the filename."""
     try:
-        stem = Path(path).stem
+        stem = file_stem(str(path))
         return clean_title(stem) or stem
     except Exception:
         return str(path)

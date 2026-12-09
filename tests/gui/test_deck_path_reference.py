@@ -60,10 +60,10 @@ class DeckPathReferenceTest(unittest.TestCase):
         self.win.loading_dlg.accept()
         self.addCleanup(reap_widget, self.win)
         self.win._settings["reference_path"] = str(C)
-        self.on_c = _file(C, r"lateincd\c1.mp3")
-        _file(C, r"lateincd\both.mp3")
-        self.on_f = _file(F, r"lateincd\both.mp3")
-        self.only_f = _file(F, r"lateincd\Only On F.mp3")
+        self.on_c = _file(C, "lateincd/c1.mp3")
+        _file(C, "lateincd/both.mp3")
+        self.on_f = _file(F, "lateincd/both.mp3")
+        self.only_f = _file(F, "lateincd/Only On F.mp3")
         self.win.library.lib = MusicLibrary()
         self.win.library.lib.entries = [_entry(self.on_c)]
         self.table = self.win._deckset.tableA

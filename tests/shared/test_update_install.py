@@ -57,9 +57,17 @@ class Response(io.BytesIO):
         return False
 
 
+def on_windows(test):
+    """The release's Windows setup is this system's download."""
+    patcher = mock.patch.object(ui.sys, "platform", "win32")
+    patcher.start()
+    test.addCleanup(patcher.stop)
+
+
 class DownloadTest(unittest.TestCase):
 
     def setUp(self):
+        on_windows(self)
         self.folder = Path(tempfile.mkdtemp(prefix="dp_update_install_"))
         self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
         self.setup = ui.setup_of(release(asset()), VERSION)
@@ -121,6 +129,9 @@ class DownloadTest(unittest.TestCase):
 
 
 class SetupOfTest(unittest.TestCase):
+
+    def setUp(self):
+        on_windows(self)
 
     def test_the_windows_setup_is_picked(self):
         setup = ui.setup_of(release(asset()), VERSION)
@@ -211,6 +222,7 @@ class InstallCommandTest(unittest.TestCase):
                 mock.patch.dict(ui.os.environ, env):
             return ui.install_command(Path(r"C:\Temp\setup.exe"))
 
+    @unittest.skipUnless(sys.platform == "win32", "Program Files is a Windows folder")
     def test_a_program_files_copy_is_updated_for_all_users(self):
         program, args = self.command(r"C:\Program Files\DanceSport-Player")
         self.assertEqual(program, r"C:\Temp\setup.exe")

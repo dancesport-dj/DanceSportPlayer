@@ -66,10 +66,10 @@ class ExportReferencePathTest(unittest.TestCase):
         self.win._settings["reference_path"] = str(C)
         # A C: title, the F: copy of a title that also sits on C:, and an F:
         # title that has no C: copy at all.
-        self.on_c = _file(C, r"lateincd\c1.mp3")
-        _file(C, r"lateincd\both.mp3")
-        self.on_f = _file(F, r"lateincd\both.mp3")
-        self.only_f = _file(F, r"lateincd\only_f.mp3")
+        self.on_c = _file(C, "lateincd/c1.mp3")
+        _file(C, "lateincd/both.mp3")
+        self.on_f = _file(F, "lateincd/both.mp3")
+        self.only_f = _file(F, "lateincd/only_f.mp3")
         tracks = [_entry(self.on_c), _entry(self.on_f), _entry(self.only_f)]
         self.win.library.lib = MusicLibrary()
         self.win.library.lib.entries = tracks

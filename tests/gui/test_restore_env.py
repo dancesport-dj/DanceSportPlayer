@@ -10,6 +10,7 @@ a fresh start comes back in an undo. Both are asked here, over the same env.
 """
 import json
 import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -264,6 +265,7 @@ class IncompleteRestoreTest(_WindowCase):
         self.assertIn("1 saved track", message)
         self.assertNotIn("drive", message)
 
+    @unittest.skipUnless(sys.platform == "win32", "drive letters are Windows'")
     def test_tracks_lost_on_a_drive_that_is_gone_ask_for_the_drive(self):
         letter = next(c for c in "QRSTUVWXYZ" if not Path(f"{c}:\\").exists())
         message = self._message_for_lost(f"{letter}:\\music\\Weg.mp3")
@@ -553,7 +555,7 @@ class UndoDeckModeTest(_WindowCase):
 
 
 def _song(name, dance="CC"):
-    path = rf"C:\music\{dance}\{name}.mp3"
+    path = f"/music/{dance}/{name}.mp3"
     return MusicEntry(path=Path(path), title=name, dance=dance, bpm=None)
 
 
@@ -572,7 +574,7 @@ class UndoKeepsPlayingTest(_WindowCase):
         self.b.load_player_list([_song("Rumba")], "Next", play_cb=None)
         self.env = win._build_env()
         # Cha Two plays from deck A; then deck B gets the edit that is undone.
-        self.playing = Path(r"C:\music\CC\Cha Two.mp3")
+        self.playing = Path("/music/CC/Cha Two.mp3")
         win._playback.path = self.playing
         self.a.current_play_row = self._row_of(self.a, "Cha Two")
         self.b.load_player_list([_song("Samba", "SA")], "Next", play_cb=None)
@@ -608,7 +610,7 @@ class UndoKeepsPlayingTest(_WindowCase):
         wl.load_wishlist([_song("Jive", "JV")], play_cb=None, suggester=None)
         env = win._build_env()
         # Jive now plays from the wishlist: the player is on it, deck A is idle.
-        win._playback.path = Path(r"C:\music\JV\Jive.mp3")
+        win._playback.path = Path("/music/JV/Jive.mp3")
         self.a.current_play_row = -1
         wl.current_play_row = self._row_of(wl, "Jive")
         win._apply_env(env)
@@ -623,7 +625,7 @@ class UndoKeepsPlayingTest(_WindowCase):
         one, two = win._deckset.wishlists[:2]
         one.load_wishlist([_song("Jive", "JV")], play_cb=None, suggester=None)
         two.load_wishlist([_song("Samba", "SA")], play_cb=None, suggester=None)
-        win._playback.path = Path(r"C:\music\JV\Jive.mp3")
+        win._playback.path = Path("/music/JV/Jive.mp3")
         self.a.current_play_row = -1
         one.current_play_row = self._row_of(one, "Jive")
         win._swap_wishlists(one, two)

@@ -28,7 +28,8 @@ class _Remapper:
         self.new = new
 
     def remap(self, path):
-        return Path(self.new) if str(path) == OLD else None
+        # A file URL line comes as C:/old/...; only Windows' Path turns it to \.
+        return Path(self.new) if str(path).replace("/", "\\") == OLD else None
 
 
 def _rewrite(m3u, remapper=None):

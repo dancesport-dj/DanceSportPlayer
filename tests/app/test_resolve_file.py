@@ -51,9 +51,12 @@ class _Base(unittest.TestCase):
         self.real = self.root / "lateincd" / Path(FOREIGN.replace("\\", "/")).name
         self.real.parent.mkdir(parents=True)
         self.real.write_bytes(b"ID3")
-        # Written as Marcel wrote it: forward slashes, a backslash at the end.
-        self.settings = {"reference_path": self.root.as_posix().replace(
-            "/tanzcds", "\\tanzcds")}
+        # Written as Marcel wrote it on Windows: forward slashes, a backslash at
+        # the end. Elsewhere a backslash is a letter of a folder name.
+        ref = self.root.as_posix()
+        if sys.platform == "win32":
+            ref = ref.replace("/tanzcds", "\\tanzcds")
+        self.settings = {"reference_path": ref}
 
 
 class ResolverTest(_Base):

@@ -35,7 +35,7 @@ def _entries():
     for i in range(30):
         dance = "LW" if i % 2 else "TG"
         folder = "Waltz" if dance == "LW" else "Tango"
-        out.append(_entry(rf"C:\music\{folder}\Song{i:02d}.mp3", f"Song {i:02d}", dance, 20 + i))
+        out.append(_entry(f"/music/{folder}/Song{i:02d}.mp3", f"Song {i:02d}", dance, 20 + i))
     return out
 
 

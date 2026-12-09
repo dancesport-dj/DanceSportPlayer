@@ -57,7 +57,7 @@ class _Desk(PlayerControlMixin):
     _big_player = None   # no player card, so no 🔁 either
 
     def __init__(self, playing=True):
-        self.entry = MusicEntry(path=Path(r"C:\music\Moon River.mp3"), title="Moon River",
+        self.entry = MusicEntry(path=Path("/music/Moon River.mp3"), title="Moon River",
                                 dance="WW", duration=150, tag_artist="Henry Mancini")
         self.table = SimpleNamespace(current_play_row=0, played_paths=set(),
                                      row_meta=[SimpleNamespace(entry=self.entry)],
@@ -236,7 +236,7 @@ class PlayLogHookTest(unittest.TestCase):
 
     def test_a_missing_file_still_logs_the_play(self):
         desk = _Desk()
-        desk._log_play(Path(r"C:\music\Moon River.mp3"))
+        desk._log_play(Path("/music/Moon River.mp3"))
         self.assertEqual([p.composer for p in self.logged(desk)], [""])
 
     def test_a_logged_play_counts_in_the_plays_column(self):
@@ -255,13 +255,13 @@ class PlayLogHookTest(unittest.TestCase):
 
     def test_planning_mode_logs_nothing(self):
         desk = _Desk(playing=False)
-        desk._log_play(Path(r"C:\music\Moon River.mp3"))
+        desk._log_play(Path("/music/Moon River.mp3"))
         self.assertEqual(self.logged(desk), [])
 
     def test_a_title_off_the_decks_still_gets_its_file_name(self):
         desk = _Desk()
         desk.table.current_play_row = -1
-        desk._playback = PlaybackState(path=Path(r"C:\other\Tango Jalousie.mp3"), dance="TG")
+        desk._playback = PlaybackState(path=Path("/other/Tango Jalousie.mp3"), dance="TG")
         desk._log_play(desk._playback.path)
         p = self.logged(desk)[0]
         self.assertEqual((p.title, p.dance, p.list_name), ("Tango Jalousie", "TG", ""))

@@ -307,16 +307,16 @@ class PaneFilingTest(_PaneCase):
     def test_only_playlist_files_are_taken_from_a_drop(self):
         # An .mp3 dragged onto the tree belongs on a deck, not in the filing.
         mime = QMimeData()
-        mime.setUrls([QUrl.fromLocalFile(r"C:\lists\t1.m3u"),
-                      QUrl.fromLocalFile(r"C:\music\a.mp3")])
+        mime.setUrls([QUrl.fromLocalFile("/lists/t1.m3u"),
+                      QUrl.fromLocalFile("/music/a.mp3")])
         self.assertEqual(tiles.TourneyTree._m3u_urls(mime),
-                         [Path(r"C:\lists\t1.m3u")])
+                         [Path("/lists/t1.m3u")])
 
     def test_an_m3u8_is_taken_from_a_drop_as_well(self):
         mime = QMimeData()
-        mime.setUrls([QUrl.fromLocalFile(r"C:\lists\t1.M3U8")])
+        mime.setUrls([QUrl.fromLocalFile("/lists/t1.M3U8")])
         self.assertEqual(tiles.TourneyTree._m3u_urls(mime),
-                         [Path(r"C:\lists\t1.M3U8")])
+                         [Path("/lists/t1.M3U8")])
 
     def test_an_m3u8_in_a_dropped_folder_is_a_playlist_of_it(self):
         from gui.tournament_tree import TournamentTree

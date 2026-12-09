@@ -13,6 +13,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from gui.decks.playlist_entries import playlist_paths, resolve_playlist_entries
+from planner.music.path_text import file_name
 
 
 def entry(path):
@@ -45,10 +46,11 @@ class PlaylistPathsTest(unittest.TestCase):
     def test_a_bare_name_sits_next_to_the_playlist(self):
         """BUG_REVIEW B5.4: the 🧳 USB bundle writes bare names; dropped onto a
         list they named files in the working directory, and nothing was added."""
-        lines = ["0_0_1 - Title One WW29.mp3", r"sub\b.mp3", r"\m\rooted.mp3"]
-        self.assertEqual(playlist_paths(lines, Path(r"E:\bundle")),
-                         [Path(r"E:\bundle\0_0_1 - Title One WW29.mp3"),
-                          Path(r"E:\bundle\sub\b.mp3"), Path(r"\m\rooted.mp3")])
+        lines = ["0_0_1 - Title One WW29.mp3", "sub/b.mp3", r"\m\rooted.mp3"]
+        bundle = Path("/bundle")
+        self.assertEqual(playlist_paths(lines, bundle),
+                         [bundle / "0_0_1 - Title One WW29.mp3",
+                          bundle / "sub" / "b.mp3", Path(r"\m\rooted.mp3")])
 
 
 class ResolveTest(unittest.TestCase):
@@ -59,8 +61,8 @@ class ResolveTest(unittest.TestCase):
         self.assertIs(got[0], lib.entries[0])
 
     def test_a_path_from_another_machine_is_re_rooted(self):
-        lib = _Lib(r"F:\m\Tango.mp3")
-        remapper = SimpleNamespace(remap=lambda p: Path(r"F:\m") / p.name)
+        lib = _Lib("/m/Tango.mp3")
+        remapper = SimpleNamespace(remap=lambda p: Path("/m") / file_name(str(p)))
         got = resolve_playlist_entries([Path(r"E:\m\Tango.mp3")], lib, None, remapper)
         self.assertEqual(got, [lib.entries[0]])
 
@@ -72,8 +74,8 @@ class ResolveTest(unittest.TestCase):
         self.assertEqual(lib.caches, ["cache", "cache"])
 
     def test_a_title_listed_twice_is_taken_once_in_its_first_place(self):
-        lib = _Lib(r"C:\m\a.mp3", r"C:\m\b.mp3")
-        paths = [Path(r"C:\m\b.mp3"), Path(r"C:\m\a.mp3"), Path(r"C:\m\b.mp3")]
+        lib = _Lib("/m/a.mp3", "/m/b.mp3")
+        paths = [Path("/m/b.mp3"), Path("/m/a.mp3"), Path("/m/b.mp3")]
         got = resolve_playlist_entries(paths, lib, None)
         self.assertEqual([e.path.name for e in got], ["b.mp3", "a.mp3"])
 

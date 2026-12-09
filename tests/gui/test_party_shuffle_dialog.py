@@ -46,7 +46,7 @@ PAST = (PastEvening(LAKESIDE, "31.10.2030  ·  57 titles  ·  Autumn Ball Lakesi
 
 
 def _e(dance, n):
-    return MusicEntry(path=Path(rf"C:\music\{dance}{n}.mp3"), title=f"{dance} {n}",
+    return MusicEntry(path=Path(f"/music/{dance}{n}.mp3"), title=f"{dance} {n}",
                       dance=dance, duration=150)
 
 
@@ -137,9 +137,9 @@ class PartyShuffleDialogTest(unittest.TestCase):
 
     def test_an_evening_at_the_same_place_is_pre_ticked(self):
         _w, t = self.window()
-        t.m3u_path = Path(r"D:\Events\31.10.2031 Autumn Ball Lakeside\Party.m3u")
-        folders = {LAKESIDE: r"D:\Events\31.10.2030 Autumn Ball Lakeside",
-                   RIVERSIDE: r"D:\Events\07.11.2030 Dance Night Riverside"}
+        t.m3u_path = Path("/events/31.10.2031 Autumn Ball Lakeside/Party.m3u")
+        folders = {LAKESIDE: "/events/31.10.2030 Autumn Ball Lakeside",
+                   RIVERSIDE: "/events/07.11.2030 Dance Night Riverside"}
 
         def plays(evening):
             return [SimpleNamespace(list_name="🤸  Party", list_folder=folders[evening])]

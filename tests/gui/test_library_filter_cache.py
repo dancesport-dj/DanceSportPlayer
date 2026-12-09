@@ -31,7 +31,7 @@ TITLE = 3
 
 
 def _entries(n=60, prefix="Title"):
-    return [MusicEntry(path=Path(rf"C:\music\{prefix}{i:02d}.mp3"), title=f"{prefix} {i:02d}",
+    return [MusicEntry(path=Path(f"/music/{prefix}{i:02d}.mp3"), title=f"{prefix} {i:02d}",
                        dance="LW", bpm=29) for i in range(n)]
 
 

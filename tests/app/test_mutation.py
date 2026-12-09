@@ -2,6 +2,7 @@
 import io
 import os
 import shlex
+import sys
 import tempfile
 import threading
 import unittest
@@ -26,6 +27,7 @@ class TestsForTest(unittest.TestCase):
 
 
 class TestCommandTest(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == "win32", "a Windows interpreter path")
     def test_a_windows_path_with_a_space_survives_cosmic_rays_split(self):
         command = mu.test_command(r"C:\My Apps\venv\python.exe", [r"tests\planner\music"])
         args = shlex.split(command)

@@ -14,6 +14,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
@@ -23,6 +24,7 @@ from PySide6.QtWidgets import QApplication
 
 from gui.dialogs.settings_dialog import SettingsDialog
 from gui.window.main_paths import PathFixMixin
+from planner.music import paths
 from planner.playing.cartwall import CartPad, Page
 from tests.qt_test_support import reap_widget
 
@@ -64,6 +66,11 @@ class _Win(PathFixMixin):
 class RemapIndexTest(unittest.TestCase):
 
     def setUp(self):
+        # Away from Windows the home folder is searched last; these tests are
+        # about the two settings only.
+        patcher = mock.patch.object(paths, "home_search_roots", return_value=[])
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.tmp = Path(tempfile.mkdtemp(prefix="dp_remapidx_"))
         self.track = self.tmp / "extern" / "tanzcds" / "lateincd" / "x.mp3"
         self.track.parent.mkdir(parents=True)

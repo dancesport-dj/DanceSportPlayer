@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, NamedTuple
 
+from planner.music.path_text import file_stem
 from planner.settings_defaults import setting
 
 CARTWALL_VERSION = 1
@@ -309,7 +310,7 @@ class Page:
 def default_label(path) -> str:
     """A pad caption from the filename: no track number, no trailing "(LW 29)",
     underscores as spaces, short enough to read at a glance."""
-    stem = Path(str(path)).stem
+    stem = file_stem(str(path))
     name = TRAIL_TAG.sub("", LEAD_NUM.sub("", stem)).replace("_", " ")
     name = re.sub(r"\s+", " ", name).strip(" -")
     if not name:

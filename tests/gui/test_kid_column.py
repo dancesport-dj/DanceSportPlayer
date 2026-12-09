@@ -34,9 +34,9 @@ from tests.qt_test_support import reap_widget
 
 app = QApplication.instance() or QApplication([])
 
-RUDE = Path(r"C:\music\Rude.mp3")
-FINE = Path(r"C:\music\Fine.mp3")
-UNHEARD = Path(r"C:\music\Unheard.mp3")
+RUDE = Path("/music/Rude.mp3")
+FINE = Path("/music/Fine.mp3")
+UNHEARD = Path("/music/Unheard.mp3")
 
 
 def _entry(path: Path) -> MusicEntry:

@@ -45,7 +45,7 @@ MOVE = Qt.DropAction.MoveAction
 
 
 def _e(dance, n):
-    return MusicEntry(path=Path(rf"C:\music\{dance}{n}.mp3"),
+    return MusicEntry(path=Path(f"/music/{dance}{n}.mp3"),
                       title=f"{dance} {n}", dance=dance, bpm=None)
 
 
@@ -254,8 +254,8 @@ class StartDragTest(_Base):
         t.startDrag(COPY)
         mime = drag_cls.return_value.setMimeData.call_args.args[0]
         self.assertEqual([Path(u.toLocalFile()) for u in mime.urls()],
-                         [Path(r"C:\music\TG2.mp3")])
-        self.assertEqual(Path(mime.text()), Path(r"C:\music\TG2.mp3"))
+                         [Path("/music/TG2.mp3")])
+        self.assertEqual(Path(mime.text()), Path("/music/TG2.mp3"))
         self.assertEqual(seen, [[row]])
         self.assertEqual(t.drag_src_rows, [])
 
@@ -268,7 +268,7 @@ class StartDragTest(_Base):
         t.clearSelection()
         t.startDrag(COPY)
         mime = drag_cls.return_value.setMimeData.call_args.args[0]
-        self.assertEqual(Path(mime.text()), Path(r"C:\music\LW3.mp3"))
+        self.assertEqual(Path(mime.text()), Path("/music/LW3.mp3"))
 
     def test_a_header_row_alone_drags_nothing(self):
         t = self.deck()

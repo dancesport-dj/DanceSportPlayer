@@ -5,7 +5,7 @@ a snapshot's rounds back into a playlist grid, needs the table's rows and a way
 to resolve a path — not the window. So both are plain functions here, tested
 without one; the window binds its deck context and its library to them.
 """
-from pathlib import Path
+from planner.music.path_text import file_name
 
 # More heats than any round is ever drawn into (the dialogs offer 20). An
 # autosave that says more is broken or crafted: 2e6 built as many empty rows.
@@ -108,7 +108,7 @@ def playlist_from_grid(rounds_data: list, n_dances: int, resolve,
                     row[d] = resolve(p)
                     done += 1
                     if progress_cb:
-                        progress_cb(done, total, Path(p).name)
+                        progress_cb(done, total, file_name(str(p)))
             heat_list.append(row)
         playlist[r["name"]] = heat_list
     return playlist

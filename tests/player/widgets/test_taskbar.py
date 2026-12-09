@@ -300,7 +300,7 @@ class CaptionTest(unittest.TestCase):
         desk = PlayerControlMixin.__new__(PlayerControlMixin)
         desk.taskbar = taskbar
         desk._playback = PlaybackState()
-        desk._playback.path = Path(rf"C:\music\{name}.mp3") if name else None
+        desk._playback.path = Path(f"/music/{name}.mp3") if name else None
         desk._playback.dance = "SA"
         desk.player = self._Player(state)
         return desk

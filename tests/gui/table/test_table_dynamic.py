@@ -40,7 +40,7 @@ NO = QMessageBox.StandardButton.No
 
 
 def _e(dance, n, folder="music"):
-    return MusicEntry(path=Path(rf"C:\{folder}\{dance}{n}.mp3"),
+    return MusicEntry(path=Path(f"/{folder}/{dance}{n}.mp3"),
                       title=f"{dance} {n}", dance=dance, bpm=None)
 
 
@@ -190,7 +190,7 @@ class IdentityTest(_Base):
         t.cache.known_fingerprint.side_effect = OSError("locked")
         self.assertIsNone(t._entry_fingerprint(_e("LW", 1)))
         t.cache.fingerprint.side_effect = OSError("locked")
-        self.assertEqual(t._audio_keys(_e("LW", 1)), {("p", r"c:\music\lw1.mp3")})
+        self.assertEqual(t._audio_keys(_e("LW", 1)), {("p", str(Path("/music/lw1.mp3")))})
 
     def test_entries_without_a_path_have_no_identity(self):
         t = self.table()
@@ -206,11 +206,11 @@ class IdentityTest(_Base):
 
     def test_the_reroll_exclusion_adds_library_copies_of_the_same_song(self):
         t = self.table()
-        self.assertEqual(t._exclude_with_dupes([_e("LW", 1)]), {r"C:\music\LW1.mp3"})
+        self.assertEqual(t._exclude_with_dupes([_e("LW", 1)]), {str(Path("/music/LW1.mp3"))})
         t.suggester = SimpleNamespace(lib=SimpleNamespace(entries=[
             SimpleNamespace(path=None), _e("LW", 1, folder="copy"), _e("TG", 5)]))
         self.assertEqual(t._exclude_with_dupes([_e("LW", 1)]),
-                         {r"C:\music\LW1.mp3", r"C:\copy\LW1.mp3"})
+                         {str(Path("/music/LW1.mp3")), str(Path("/copy/LW1.mp3"))})
 
     def test_a_planned_entry_is_replaced_in_a_heat_or_a_backup(self):
         backup = _e("LW", 9)
@@ -250,7 +250,7 @@ class SoftDuplicateTest(_Base):
         self.assertEqual(t._ask_soft_duplicate(_e("LW", 1, "a"), _e("LW", 1, "b")), "replace")
         self.assertIn("A track named", texts[0])
         texts = self.answer("Keep existing")
-        cut = MusicEntry(path=Path(r"C:\a\LW1_cut.mp3"), title="LW 1", dance="LW", bpm=None)
+        cut = MusicEntry(path=Path("/a/LW1_cut.mp3"), title="LW 1", dance="LW", bpm=None)
         self.assertEqual(t._ask_soft_duplicate(cut, _e("LW", 1, "b")), "skip")
         self.assertIn("looks like the same title", texts[0])
 

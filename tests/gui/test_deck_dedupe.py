@@ -13,6 +13,7 @@ writing to them are very different things when the operator is one right-click
 away from an hour of work.
 """
 import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -172,6 +173,7 @@ class DeckCleanTest(unittest.TestCase):
         self.assertEqual(self._win(*decks)._clean_deck_against_others(target), 1)
         self.assertEqual(target.cleared, [1])
 
+    @unittest.skipUnless(sys.platform == "win32", "case and separators fold on Windows only")
     def test_the_same_file_written_differently_is_the_same_track(self):
         """Windows paths: case and separators must not decide this."""
         a = _Table([_e("Waltz B")])

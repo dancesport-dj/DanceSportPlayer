@@ -30,6 +30,7 @@ from gui.window.session_env import (
 from planner import i18n
 from planner.generate.suggester import PlaylistSuggester
 from planner.models import MusicEntry, RoundConfig, RoundTier, Strategy
+from planner.music.path_text import file_name
 from planner.music.paths import is_foreign_network, resolve_file
 from planner.playlist.playlist_text import PLAYLIST_SUFFIXES
 
@@ -317,7 +318,7 @@ class RestoreMixin(MainWindowHost):
             if e is not None:
                 out.append(e)
             if progress_cb:
-                progress_cb(i, total, Path(p).name)
+                progress_cb(i, total, file_name(str(p)))
         return out
 
     def _restore_playlist(self):

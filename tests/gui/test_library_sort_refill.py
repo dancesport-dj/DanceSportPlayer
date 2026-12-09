@@ -39,7 +39,7 @@ ASC, DESC = Qt.SortOrder.AscendingOrder, Qt.SortOrder.DescendingOrder
 
 
 def _entries(bpms):
-    return [MusicEntry(path=Path(rf"C:\music\{i:05d}.mp3"), title=f"Title {i}",
+    return [MusicEntry(path=Path(f"/music/{i:05d}.mp3"), title=f"Title {i}",
                        dance="LW", bpm=b) for i, b in enumerate(bpms)]
 
 

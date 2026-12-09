@@ -11,6 +11,7 @@ straight into the folder picked. Written straight in, Cancel takes back only
 what it wrote, never the folder itself.
 """
 import shutil
+import sys
 import tempfile
 import threading
 import unittest
@@ -75,6 +76,9 @@ class GuessTest(unittest.TestCase):
 
     def test_no_file_at_all_is_the_dated_name(self):
         self.assertEqual(bundle_name_guess([None]), DATED)
+
+    @unittest.skipUnless(sys.platform == "win32", "drive letters are Windows'")
+    def test_a_playlist_on_a_drive_root_is_the_dated_name(self):
         self.assertEqual(bundle_name_guess([Path("E:/a.m3u")]), DATED)
 
 

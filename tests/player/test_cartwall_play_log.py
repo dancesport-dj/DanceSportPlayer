@@ -38,7 +38,7 @@ class PadPlayLogTest(unittest.TestCase):
         return [p for e in play_log.evenings() for p in play_log.plays(e)]
 
     def pad(self, label="Happy Birthday"):
-        return CartPad(path=r"C:\samples\birthday.mp3", label=label)
+        return CartPad(path="/samples/birthday.mp3", label=label)
 
     def test_a_pad_heard_for_ten_seconds_is_logged_as_cartwall(self):
         before = dt.datetime.now()

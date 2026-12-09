@@ -26,6 +26,7 @@ from PySide6.QtWidgets import QApplication, QWidget
 from gui.window.main_export import ExportMixin
 from gui.window.main_persist import PersistenceMixin
 from planner.models import MusicEntry
+from planner.music.path_text import file_stem
 from tests.qt_test_support import reap_widget
 
 app = QApplication.instance() or QApplication([])
@@ -41,7 +42,7 @@ class _Resolver(PersistenceMixin):
         self.asked.append(path)
         if "gone" in path:
             return None
-        return MusicEntry(path=Path(path), title=Path(path).stem, dance="LW")
+        return MusicEntry(path=Path(path), title=file_stem(path), dance="LW")
 
 
 class _Exporter(QWidget, ExportMixin):

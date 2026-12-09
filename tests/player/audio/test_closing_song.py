@@ -51,8 +51,8 @@ class ClosingRowTest(_Fixture):
         self.assertEqual(p.closing_lbl.text(), "none")
 
     def test_the_saved_song_comes_back(self):
-        p = self.panel(auto_advance=True, closing_song=r"C:\music\clock.mp3")
-        self.assertEqual(p.closing_song(), r"C:\music\clock.mp3")
+        p = self.panel(auto_advance=True, closing_song="/music/clock.mp3")
+        self.assertEqual(p.closing_song(), "/music/clock.mp3")
         self.assertEqual(p.closing_lbl.text(), "clock")
 
     def test_it_shows_only_while_a_stop_is_armed(self):
@@ -73,7 +73,7 @@ class ClosingRowTest(_Fixture):
         self.assertFalse(p.closing_box.isVisible())
 
     def test_a_change_is_saved_and_the_cross_clears_it(self):
-        p = self.panel(auto_advance=True, closing_song=r"C:\music\clock.mp3")
+        p = self.panel(auto_advance=True, closing_song="/music/clock.mp3")
         saved = []
         p.settingsChanged.connect(lambda: saved.append(1))
         p._set_closing_song("")
@@ -222,7 +222,7 @@ class ClosingTickTest(unittest.TestCase):
         return Desk()
 
     def test_it_plays_at_the_music_level_to_its_end(self):
-        desk = self.desk(Path(r"C:\music\clock.mp3"))
+        desk = self.desk(Path("/music/clock.mp3"))
         desk._on_play_tick()
         self.assertEqual(desk._mix.fade, 1.0)
         self.assertEqual(desk.countdowns, ["🌙  1:00"])
@@ -230,8 +230,8 @@ class ClosingTickTest(unittest.TestCase):
         self.assertFalse(desk.played_marked)
 
     def test_another_title_on_the_deck_is_not_it(self):
-        desk = self.desk(Path(r"C:\music\clock.mp3"))
-        desk._playback.path = Path(r"C:\music\ww.mp3")
+        desk = self.desk(Path("/music/clock.mp3"))
+        desk._playback.path = Path("/music/ww.mp3")
         self.assertFalse(desk._closing_tick())
 
 
@@ -273,7 +273,7 @@ class ClosingAdoptTest(unittest.TestCase):
 
     def test_the_song_has_no_dance(self):
         desk = self.desk()
-        song = Path(r"C:\music\clock.mp3")
+        song = Path("/music/clock.mp3")
         desk._playback.closing = song
         desk._adopt_track(song)
         self.assertEqual(desk._playback.dance, "")
@@ -281,8 +281,8 @@ class ClosingAdoptTest(unittest.TestCase):
 
     def test_the_next_title_ends_it(self):
         desk = self.desk()
-        desk._playback.closing = Path(r"C:\music\clock.mp3")
-        desk._adopt_track(Path(r"C:\music\ww.mp3"))
+        desk._playback.closing = Path("/music/clock.mp3")
+        desk._adopt_track(Path("/music/ww.mp3"))
         self.assertIsNone(desk._playback.closing)
         self.assertEqual(desk._playback.dance, "WW")
 

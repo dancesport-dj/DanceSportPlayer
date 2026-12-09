@@ -37,7 +37,7 @@ MANY = "🗑  Remove 2 selected titles and their slots"
 
 
 def _e(title, dance="LW"):
-    return MusicEntry(path=Path(rf"C:\music\{title}.mp3"), title=title, dance=dance,
+    return MusicEntry(path=Path(f"/music/{title}.mp3"), title=title, dance=dance,
                       duration=150)
 
 

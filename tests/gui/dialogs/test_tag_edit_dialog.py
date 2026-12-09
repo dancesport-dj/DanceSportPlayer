@@ -36,7 +36,7 @@ C = Qt.CheckState
 
 
 def _e(name="x", **kw) -> MusicEntry:
-    return MusicEntry(path=Path(rf"C:\m\{name}.mp3"), title=name, dance="LW", **kw)
+    return MusicEntry(path=Path(f"/m/{name}.mp3"), title=name, dance="LW", **kw)
 
 
 class _DlgTest(unittest.TestCase):
@@ -596,7 +596,7 @@ class NoMp3Test(_DlgTest):
     stand in its place, kept in the DB like the stars."""
 
     def flac(self, name="x", **kw) -> MusicEntry:
-        return MusicEntry(path=Path(rf"C:\m\{name}.flac"), title=name, dance="LW", **kw)
+        return MusicEntry(path=Path(f"/m/{name}.flac"), title=name, dance="LW", **kw)
 
     def test_it_shows_the_apps_values_instead_of_the_mp3_form(self):
         dlg = self.dialog(self.flac(tag_artist="Band", year=2001))
@@ -622,7 +622,7 @@ class NoMp3Test(_DlgTest):
         self.assertEqual(combo.currentText(), "< filename >")
 
     def test_for_one_track_the_db_title_shows_the_file_name(self):
-        e = MusicEntry(path=Path(r"C:\m\Tango 31 (LT).flac"), title="Old", dance="LW")
+        e = MusicEntry(path=Path("/m/Tango 31 (LT).flac"), title="Old", dance="LW")
         dlg = self.dialog(e)
         combo = dlg.db["title"]
         combo.setCurrentIndex(combo.findText("< filename >"))
@@ -933,7 +933,7 @@ class CustomSourceDialogTest(_DlgTest):
         self.assertEqual(self.source_dialog(samples=self.SAMPLES).seen.text(), "")
 
 
-SONGS =[MusicEntry(path=Path(rf"C:\music\tanzcds\LW{i}.mp3"),
+SONGS =[MusicEntry(path=Path(f"/music/tanzcds/LW{i}.mp3"),
                     title=f"LW {i}", dance="LW", duration=180)
          for i in (1, 2, 3)]
 

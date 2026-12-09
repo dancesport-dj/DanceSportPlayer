@@ -26,7 +26,7 @@ from tests.qt_test_support import qapp, reap_widget
 
 
 def _e(dance, n):
-    return MusicEntry(path=Path(rf"C:\music\{dance}{n}.mp3"),
+    return MusicEntry(path=Path(f"/music/{dance}{n}.mp3"),
                       title=f"{dance} {n}", dance=dance, bpm=None)
 
 
@@ -794,7 +794,7 @@ class ContextMenuPlaybackTest(unittest.TestCase):
             def __init__(self):
                 super().__init__()
                 self._playback = PlaybackState()
-                self._playback.path = Path(r"C:\music\LW1.mp3") if playing else None
+                self._playback.path = Path("/music/LW1.mp3") if playing else None
                 self._between = BetweenDances()
                 self._between.pending = None
                 self.did = []

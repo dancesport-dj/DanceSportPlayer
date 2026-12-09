@@ -42,7 +42,7 @@ from tests.qt_test_support import reap_widget
 
 
 def _song(dance: str, i: int) -> MusicEntry:
-    return MusicEntry(path=Path(rf"C:\music\tanzcds\{dance}{i}.mp3"),
+    return MusicEntry(path=Path(f"/music/tanzcds/{dance}{i}.mp3"),
                       title=f"{dance} {i}", dance=dance, duration=180)
 
 
