@@ -22,8 +22,6 @@ import platform
 import struct
 import sys
 
-from shared.controllers.midi_input import MidiStreamParser, unique_names
-
 log = logging.getLogger("dancesport.midi")
 
 CF_UTF8 = 0x08000100
@@ -123,6 +121,8 @@ def _client_ref() -> int:
 
 def _sources() -> list[tuple[str, int]]:  # slop-mop noqa: ambiguity-mine - the MIDI backend interface, one module per OS
     """(name, endpoint) per MIDI source, names made unique."""
+    # Here, not at the top: midi_input imports this module while it loads.
+    from shared.controllers.midi_input import unique_names
     midi, cf = _load()
     _client_ref()
     key = ctypes.c_void_p.in_dll(midi, "kMIDIPropertyDisplayName")
@@ -154,6 +154,8 @@ class MidiInput:
     """One CoreMIDI source, connected to a port of the app's client."""
 
     def __init__(self, name: str, on_message):
+        # Here, not at the top: midi_input imports this module while it loads.
+        from shared.controllers.midi_input import MidiStreamParser
         midi, cf = _load()
         found = dict(_sources())
         if name not in found:

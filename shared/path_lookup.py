@@ -9,11 +9,13 @@ from pathlib import Path
 
 def which_outside_cwd(name: str) -> str | None:
     """`name` on PATH, but never one in the current folder. Asked one PATH
-    folder at a time: Windows' lookup tries the current folder first even
-    with a path given, and a hit there must not end the search."""
+    folder at a time, as a full path: Windows' lookup tries the current folder
+    first even with `path=` given (unless NoDefaultCurrentDirectoryInExePath
+    is set), and a hit there must not end the search. A full path is checked
+    as it stands, PATHEXT included."""
     cwd = Path.cwd().resolve()
     for folder in os.environ.get("PATH", "").split(os.pathsep):
-        found = shutil.which(name, path=folder) if folder else None
+        found = shutil.which(os.path.join(folder, name)) if folder else None
         if found and Path(found).resolve().parent != cwd:
             return found
     return None

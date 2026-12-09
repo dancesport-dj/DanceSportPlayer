@@ -23,6 +23,7 @@ from PySide6.QtWidgets import QApplication, QVBoxLayout, QWidget
 
 from gui.table.playlist_table import PlaylistTable
 from gui.table.table_host import TableHost
+from planner.music import paths
 from player.audio.playback_state import PlaybackState
 from player.window.main_load import TrackLoadMixin
 from tests.qt_test_support import reap_widget
@@ -30,6 +31,15 @@ from tests.qt_test_support import reap_widget
 app = QApplication.instance() or QApplication(sys.argv)
 
 FOREIGN = r"\\evil-host\share\x.mp3"
+
+
+def setUpModule():
+    # Away from Windows the home folder is a search root, and a UNC line's
+    # folder names are looked for under it (a local stat, no network), which
+    # the is_file spies below would count. No roots, as on Windows.
+    patcher = mock.patch.object(paths, "home_search_roots", return_value=[])
+    patcher.start()
+    unittest.addModuleCleanup(patcher.stop)
 
 
 class _Loader(TrackLoadMixin):

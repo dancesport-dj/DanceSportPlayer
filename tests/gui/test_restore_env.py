@@ -206,12 +206,14 @@ class IncompleteRestoreTest(_WindowCase):
     wrote the thinned-out desk over the one autosave that still had them."""
 
     def setUp(self):
+        # The state dir is shared by every worker of the run: a copy another
+        # test's window kept, even while this one runs, is no copy of this
+        # test's. So the autosave and its copies live in a folder of its own.
+        folder = Path(tempfile.mkdtemp(prefix="dp_restore_autosave_"))
+        patcher = mock.patch.object(dialogs.AUTOSAVE, "root", lambda: folder)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.kept = dialogs.autosave_kept_path()
-        for path in (dialogs.AUTOSAVE.path, self.kept):
-            # The state dir is shared by the whole run: a copy another
-            # module's window kept is no copy of this test's.
-            path.unlink(missing_ok=True)
-            self.addCleanup(path.unlink, missing_ok=True)
 
     def _launch(self, env, resolve=_found_unless_gone):
         dialogs.AUTOSAVE.write(env)

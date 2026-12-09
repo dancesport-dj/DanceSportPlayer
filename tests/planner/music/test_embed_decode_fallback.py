@@ -5,6 +5,7 @@ the ffmpeg decode for what libsndfile cannot open, but the embedding and vocal
 passes called `librosa.load` themselves: those titles failed, and since a
 failure is not stored, they were tried again every run.
 """
+import importlib.util
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -42,6 +43,7 @@ class EmbedDecodeFallbackTest(unittest.TestCase):
         vec = embeddings._ChromaBackend().embed_file(Path("x.m4a"))
         self.assertGreater(len(vec), 0)
 
+    @unittest.skipUnless(vocals.demucs_available(), "the vocal pass runs on demucs")
     def test_the_vocal_excerpt_is_taken_from_the_ffmpeg_decode(self):
         model = mock.Mock(samplerate=44100)
         self.unreadable_by_libsndfile(model.samplerate, 90)
@@ -52,6 +54,7 @@ class EmbedDecodeFallbackTest(unittest.TestCase):
 
     # ===== Core behavior =====
 
+    @unittest.skipUnless(importlib.util.find_spec("torch"), "MERT runs on torch")
     def test_the_mert_excerpt_is_taken_from_the_ffmpeg_decode(self):
         self.unreadable_by_libsndfile(embeddings.MERT_SR, 5)
         backend = embeddings._MertBackend()

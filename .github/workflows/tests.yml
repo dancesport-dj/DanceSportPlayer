@@ -85,8 +85,10 @@ jobs:
           DANCEPLAYLIST_LIVE_TESTS: ${{ inputs.live_tests && runner.os == 'Windows' && '1' || '' }}
         # pytest, as locally and in slop-mop: the root conftest.py's fixtures
         # only apply under it, and -n auto (pyproject.toml) runs it on every core.
-        # The tests in conftest.FLAKY run in the next step.
-        run: python -m pytest -m "not flaky"
+        # The tests in conftest.FLAKY run in the next step. xdist gives up after
+        # 8 crashed workers by default; the Ubuntu leg reached that after about
+        # a fifth of the suite, so a crash no longer ends the run.
+        run: python -m pytest -m "not flaky" --max-worker-restart=1000
 
       # Tests that fail under load and pass alone (conftest.FLAKY): run apart,
       # where red is a warning, not a failed build. Also after a red gate.

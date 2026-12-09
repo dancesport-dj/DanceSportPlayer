@@ -7,7 +7,7 @@ from unittest import mock
 
 import shiboken6
 from PySide6.QtCore import QEventLoop, QObject, QThread, Signal
-from PySide6.QtMultimedia import QMediaPlayer
+from PySide6.QtMultimedia import QAudioBufferOutput, QMediaPlayer
 from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 
 from planner.models import note_class_tag_use
@@ -80,6 +80,13 @@ def reap_widget(w):
         worker.wait(10_000)
     for player in w.findChildren(QMediaPlayer):
         player.stop()
+        # A tap's destructor calls back into its player. Left to Qt, the taps
+        # (the player's children, see PairRoute._attach) go after the player
+        # is half destroyed, and on macOS that segfaults. The app itself never
+        # destroys its window (exit_app), so only a test gets here.
+        player.setAudioBufferOutput(None)
+        for tap in player.findChildren(QAudioBufferOutput):
+            shiboken6.delete(tap)
     # A window whose autosave did not land asks before it closes (a test that
     # stubs _build_env to None gets there): nobody is here to click Yes.
     with mock.patch.object(QMessageBox, "question",

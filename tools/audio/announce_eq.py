@@ -127,8 +127,9 @@ def voice_dirs(root: Path, voice: str) -> list[Path]:
 
 
 def clips_of(folder: Path) -> list[Path]:
-    """The clips of one voice. Not recursive, so the masters stay out of it."""
-    return sorted(folder.glob("*.mp3"))
+    """The clips of one voice. Not recursive, so the masters stay out of it.
+    By name regardless of case, as Windows sorts paths, on every system."""
+    return sorted(folder.glob("*.mp3"), key=lambda p: p.name.casefold())
 
 
 def master_of(clip: Path) -> Path:

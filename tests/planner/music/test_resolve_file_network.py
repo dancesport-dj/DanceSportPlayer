@@ -7,12 +7,21 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from planner.music import paths
 from planner.music.paths import is_network_path, is_own_share, resolve_file
 
 UNC = r"\\evil-host\share\x.mp3"
 
 
 class ResolveFileNetworkTest(unittest.TestCase):
+
+    def setUp(self):
+        # Away from Windows the home folder is a search root, and a UNC line's
+        # folder names are looked for under it (a local file, no network).
+        # With is_file mocked that "finds" one: no roots, as on Windows.
+        patcher = mock.patch.object(paths, "home_search_roots", return_value=[])
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def test_a_foreign_network_path_is_never_touched(self):
         for line in (UNC, "//evil-host/share/x.mp3", "http://evil/x.mp3"):

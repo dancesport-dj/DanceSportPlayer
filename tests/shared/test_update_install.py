@@ -721,7 +721,10 @@ class MacScriptTest(unittest.TestCase):
         env = {**os.environ, "STUB_ROOT": self.root.as_posix(),
                "STUB_LOG": (self.root / "log.txt").as_posix(),
                "PATH": str(self.bin) + os.pathsep + os.environ.get("PATH", "")}
-        subprocess.run([shutil.which("sh"), "-c", ui.MAC_SCRIPT, "sh", "999999",
+        # Git's bin/sh.exe puts its own /usr/bin (with a real mv) before the
+        # PATH it is given, so the stubs go first once more inside the shell.
+        stubs_first = 'PATH="$(cd "$STUB_ROOT/bin" && pwd):$PATH"\n'
+        subprocess.run([shutil.which("sh"), "-c", stubs_first + ui.MAC_SCRIPT, "sh", "999999",
                         (new or self.new).as_posix(), self.app.as_posix(), str(wait),
                         self.steps.as_posix()],
                        check=True, timeout=60, env=env)

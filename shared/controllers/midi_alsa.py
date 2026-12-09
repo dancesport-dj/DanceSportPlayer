@@ -23,8 +23,6 @@ import select
 import struct
 import threading
 
-from shared.controllers.midi_input import unique_names
-
 log = logging.getLogger("dancesport.midi")
 
 OPEN_INPUT = 2
@@ -112,6 +110,8 @@ def _open(name: bytes = b"DanceSport Player"):
 
 def _sources() -> dict[str, tuple[int, int]]:  # slop-mop noqa: ambiguity-mine - the MIDI backend interface, one module per OS
     """name → (client, port) per readable hardware or app port."""
+    # Here, not at the top: midi_input imports this module while it loads.
+    from shared.controllers.midi_input import unique_names
     lib, seq = _open()
     cinfo, pinfo = ctypes.c_void_p(), ctypes.c_void_p()
     lib.snd_seq_client_info_malloc(ctypes.byref(cinfo))

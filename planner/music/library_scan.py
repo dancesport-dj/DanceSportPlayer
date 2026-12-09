@@ -71,10 +71,12 @@ def walk_library(root: Path) -> LibraryWalk:
 
 
 def _folder_entries(folder: str, unlisted: list[str]) -> list[os.DirEntry]:
-    """The entries of one folder; none, and the folder noted, when it cannot be read."""
+    """The entries of one folder; none, and the folder noted, when it cannot be read.
+    By name regardless of case, the order NTFS lists in: ext4 and APFS list in
+    no meaningful order, and the scan should run the same way everywhere."""
     try:
         with os.scandir(folder) as it:
-            return list(it)
+            return sorted(it, key=lambda de: de.name.casefold())
     except OSError:
         unlisted.append(folder)
         return []
