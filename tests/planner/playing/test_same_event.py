@@ -10,7 +10,10 @@ folders were.
 """
 
 import unittest
+from pathlib import PurePosixPath
+from unittest import mock
 
+from planner.playing import play_log
 from planner.playing.play_log import same_event
 
 LAKESIDE_2030 = r"D:\Events\31.10.2030 Autumn Ball Lakeside"
@@ -35,6 +38,12 @@ class SameEventTest(unittest.TestCase):
         self.assertTrue(same_event({"Weihnachten"}, set(), "🤸  Weihnachten", ""))
 
     # ===== Core behavior =====
+
+    def test_windows_folders_keep_their_places_apart_on_posix(self):
+        # On macOS and Linux Path took the whole line for the folder's name,
+        # so "Events" from the parent made every evening the same place.
+        with mock.patch.object(play_log, "Path", PurePosixPath, create=True):
+            self.assertFalse(same_event({"🤸  Party"}, {RIVERSIDE}, "🤸  Party", LAKESIDE_2030))
 
     def test_a_similar_name_counts(self):
         self.assertTrue(same_event({"Halloween 2026"}, set(), "🤸  halloween", ""))

@@ -88,7 +88,11 @@ jobs:
         # The tests in conftest.FLAKY run in the next step. xdist gives up after
         # 8 crashed workers by default; the Ubuntu leg reached that after about
         # a fifth of the suite, so a crash no longer ends the run.
-        run: python -m pytest -m "not flaky" --max-worker-restart=1000
+        # A test still running after 10 min prints every thread's stack
+        # (faulthandler_timeout), and the step ends at 90 min (Windows needs
+        # about 21): the Linux and macOS legs hung for hours without a word.
+        timeout-minutes: 90
+        run: python -m pytest -m "not flaky" --max-worker-restart=1000 -o faulthandler_timeout=600
 
       # Tests that fail under load and pass alone (conftest.FLAKY): run apart,
       # where red is a warning, not a failed build. Also after a red gate.

@@ -10,7 +10,7 @@ scan and the competition importer depend on.
 """
 
 import unittest
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from unittest import mock
 
 from planner.event.competition import (
@@ -19,6 +19,7 @@ from planner.event.competition import (
     parse_competition_schedule,
     round_stage_value,
 )
+from planner.music import parsing
 from planner.music.parsing import dance_from_folders, detect_bpm, detect_dance, parse_class_tag, parse_comment_markers
 from planner.music.similarity import kl_to_sim
 from planner.music.song_titles import clean_title, song_title_keys, version_base_keys
@@ -132,6 +133,11 @@ class DanceFromFoldersTest(unittest.TestCase):
         self.assertEqual(dance_from_folders(Path(r"D:\music\Samba\track.mp3")), 'SA')
         self.assertEqual(
             dance_from_folders(Path(r"D:\music\Langsamer Walzer\track.mp3")), 'LW')
+
+    def test_a_windows_line_finds_its_dance_folder_on_posix(self):
+        # On macOS and Linux Path kept the whole line as one name, no folders.
+        with mock.patch.object(parsing, "Path", PurePosixPath, create=True):
+            self.assertEqual(dance_from_folders(r"D:\music\Samba\track.mp3"), 'SA')
 
     def test_quality_suffix(self):
         self.assertEqual(

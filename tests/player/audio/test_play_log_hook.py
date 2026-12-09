@@ -216,6 +216,8 @@ class PlayLogHookTest(unittest.TestCase):
         desk.player.pos_ms = 90_500
         desk._on_play_tick()
         self.assertEqual(len(desk.marked), 1)
+        # Wait for the writer: its count bump would land in the next test.
+        self.assertEqual(len(self.logged(desk)), 1)
 
     def test_the_composer_comes_from_the_file(self):
         """No deck row knows the composer: the tag of the file that played does."""

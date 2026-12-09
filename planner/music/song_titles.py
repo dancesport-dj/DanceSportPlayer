@@ -6,9 +6,9 @@ Split off planner.music.parsing.
 """
 import re
 import unicodedata
-from pathlib import Path
 
 from planner.music.parsing import DANCE_CODE_RE, DANCE_NAME_RE
+from planner.music.path_text import file_stem
 
 
 def _norm(p: str) -> str:
@@ -21,7 +21,7 @@ def stem_key(name: str) -> str:
     track still matches even if the M3U points at a different drive/folder than
     the current library — giving 'likely' matches instead of exact-path-only.
     """
-    return Path(name).stem.lower().strip()
+    return file_stem(name).lower().strip()
 
 
 # The dance codes the title keys strip: all of parsing's. SW, WA and WV joined
@@ -42,7 +42,7 @@ def title_key(name: str) -> str:
     punctuation stripped, alphanumeric-normalised). Lets a renamed file match an
     old playlist entry whose filename approximated the song title. Returns '' if
     nothing meaningful remains (callers must ignore empty keys)."""
-    return title_key_of_stem(Path(name).stem)
+    return title_key_of_stem(file_stem(name))
 
 
 def title_key_of_stem(stem: str) -> str:
@@ -115,7 +115,7 @@ def song_title_key(name: str) -> str:
     normalised title if nothing meaningful survives (so distinct songs whose whole
     title looks like a tag, e.g. 'DJ Got Us Fallin In Love', stay distinct).
     Used by the Similar-window 'hide duplicate copies' filter."""
-    return song_title_key_of_stem(Path(name).stem)
+    return song_title_key_of_stem(file_stem(name))
 
 
 def song_title_key_of_stem(raw: str) -> str:
@@ -154,7 +154,7 @@ def song_use_keys(name: str) -> list[str]:
     full = song_title_key(name)
     if full:
         keys.append(full)
-    stem = Path(name).stem
+    stem = file_stem(name)
     if DASH_SPLIT_RE.search(stem):
         side = _side_key(DASH_SPLIT_RE.split(stem))
         if side and side not in keys:
@@ -202,7 +202,7 @@ def song_title_keys(name: str) -> list[str]:
     full = song_title_key(name)
     if full:
         keys.append(full)
-    stem = Path(name).stem
+    stem = file_stem(name)
     if DASH_SPLIT_RE.search(stem):
         for part in DASH_SPLIT_RE.split(stem):
             k = song_title_key_of_stem(part)   # a part is no file name: its dots stay
@@ -229,7 +229,7 @@ def song_use_and_extra_keys(name: str) -> tuple[list[str], list[str]]:
     key cleaning three times over."""
     full = song_title_key(name)
     use = [full] if full else []
-    stem = Path(name).stem
+    stem = file_stem(name)
     if not DASH_SPLIT_RE.search(stem):
         return use, []
     parts = DASH_SPLIT_RE.split(stem)
@@ -267,7 +267,7 @@ DANCE_WORD_KEY_RE = re.compile(rf'(?:{DANCE_WORDS_RE})', re.IGNORECASE)
 
 def is_version(name: str) -> bool:
     """True when a file name marks a remix, cover, edit or other version."""
-    return bool(VERSION_WORD_RE.search(Path(name).stem))
+    return bool(VERSION_WORD_RE.search(file_stem(name)))
 
 
 def version_base_keys(name: str) -> list[str]:
@@ -275,7 +275,7 @@ def version_base_keys(name: str) -> list[str]:
     `_song_title_keys` of the song without the version part — [] for a name
     that is no version, or whose version word is the whole title ('Party Mix
     I'). A key that is only a dance word ('Samba - … (New Mix)') is dropped."""
-    stem = Path(name).stem
+    stem = file_stem(name)
     base = VERSION_DASH_RE.sub(' ', VERSION_GROUP_RE.sub(' ', stem))
     if base.strip() == stem.strip():
         return []

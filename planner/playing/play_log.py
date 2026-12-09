@@ -26,6 +26,7 @@ from mutagen import File as MutagenFile
 
 from planner import i18n
 from planner.music.db import db
+from planner.music.path_text import file_name
 from planner.playlist.planned import path_key
 from planner.terms import dance_name
 
@@ -194,7 +195,7 @@ def same_event(names, folders, list_label: str, list_folder: str) -> bool:
 
 def _place_words(folder: str) -> set[str]:
     """The words of a folder's name, dates and short bits left out."""
-    return {w.casefold() for w in re.findall(r"[^\W\d_]{4,}", Path(folder).name)}
+    return {w.casefold() for w in re.findall(r"[^\W\d_]{4,}", file_name(folder))}
 
 
 def _plain_name(name: str) -> str:

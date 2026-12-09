@@ -34,6 +34,7 @@ from planner.models import (
     fold_text,
     round_half_up,
 )
+from planner.music.path_text import folder_names
 
 log = logging.getLogger("dancesport.parsing")
 
@@ -397,7 +398,7 @@ def dance_from_folders(path: Path) -> str | None:
     nothing themselves and the walk simply continues to their dance parent.
     Only consulted when neither the genre tag nor the filename yielded a dance.
     Returns the dance code, or None."""
-    for part in reversed(Path(path).parts[:-1]):
+    for part in reversed(folder_names(str(path))):
         folded = fold_text(part.strip())
         code = GENRE_TO_DANCE.get(folded)
         if code is None:
