@@ -18,6 +18,13 @@ def qapp():
     return QApplication.instance() or QApplication([])
 
 
+def char_widths(widget, count: float) -> int:
+    """`count` average characters of `widget`'s font, in px: a width limit that
+    holds in any font. Offscreen on Windows every glyph is a 12 px box; Linux
+    and the real app draw a proportional font about half as wide."""
+    return round(count * widget.fontMetrics().averageCharWidth())
+
+
 def settle_wall_checks(wall, timeout=3.0):
     """Let the cartwall's background file check finish and deliver its answer
     (#127: a pad's file is looked for off the GUI thread)."""

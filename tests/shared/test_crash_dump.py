@@ -1,6 +1,7 @@
 """💥 Reading the faulting module out of a Windows minidump."""
 import os
 import struct
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -59,6 +60,8 @@ class CrashDumpTest(unittest.TestCase):
             new.write_bytes(b"junk")
             self.assertIn("could not be read", crash_dump.latest_dump_text(2000, folder))
 
+    @unittest.skipUnless(sys.platform == "win32",
+                         "Windows names a minidump after the exe; no other system writes one")
     def test_the_frozen_exe_finds_its_own_dump(self):
         # Review 1.1: Windows names the dump after the exe, and the shipped
         # build is not python.exe; another program's dump stays out.

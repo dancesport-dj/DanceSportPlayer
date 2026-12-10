@@ -42,7 +42,7 @@ class SimilarRankingMixin(DialogHost):
     if TYPE_CHECKING:
         def _limits(self) -> tuple[int, float]: ...
         def _populate(self, source: MusicEntry | None, results) -> None: ...
-        def _round_only(self) -> bool: ...
+        def _searches_all(self) -> bool: ...
 
     def _recompute(self):
         """Recompute and repopulate results for the current method + mode."""
@@ -307,7 +307,7 @@ class SimilarRankingMixin(DialogHost):
         self.status.setText(i18n.t("Analyzing %s …") % Path(path).name)
         self._busy = BusyDialog(self, i18n.t("Analyzing %s …") % Path(path).name)
         self._busy.show_after(500)
-        n, min_display = self._limits() if self._round_only() else (50, 0.5)
+        n, min_display = self._limits() if self._searches_all() else (50, 0.5)
         self.worker = SimilarFromFileWorker(
             self.lib, self.cache, path, n=n, min_display=min_display, parent=self)
         self.worker.done.connect(self._on_worker_done)

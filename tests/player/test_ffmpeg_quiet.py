@@ -53,6 +53,9 @@ print(player.position())
 
 class FfmpegQuietTest(unittest.TestCase):
 
+    @unittest.skipUnless(sys.platform == "win32",
+                         "only Windows' FFmpeg DLLs keep a stderr of their own; "
+                         "quiet_ffmpeg_log leaves the log on elsewhere")
     def test_opening_and_playing_a_track_prints_nothing_from_ffmpeg(self):
         tmp = Path(tempfile.mkdtemp(prefix="dp_ffquiet_"))
         self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)

@@ -681,9 +681,10 @@ class PlayModeSetupMixin(PlayModePanelHost):
         self.set_toggle_btn.setFixedHeight(26)
         self.set_toggle_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.set_toggle_btn.setToolTip(
-            "The play set the panel stands on — 🏆 tournament (gold) or\n"
-            "🎉 party (purple). A click switches over to the other one; with\n"
-            "neither on, to the tournament set. What each sets is yours to\n"
+            "The play set the panel stands on — 🏆 tournament (gold),\n"
+            "🎉 party (purple) or 🏃 training (green). A click goes on to the\n"
+            "next one in that order, from training back to tournament; with\n"
+            "none on, to the tournament set. What each sets is yours to\n"
             "change: ⚙ Settings → 🎛 Playsets.")
         self.set_toggle_btn.clicked.connect(self._on_set_toggle)
         self._build_celebrate_btn(lyt)

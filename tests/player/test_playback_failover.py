@@ -311,6 +311,31 @@ class EndedBeforeItBeganTest(_Fixture):
         self.assertIn(path.stem, toast.call_args.args[1])
         self.assertIn("Audio backend", toast.call_args.args[1])
 
+    def test_the_end_of_the_round_names_a_title_it_handed_over_from(self):
+        """Manual 05: the next title starts, and at the end of the round a
+        message names the misread title and the backend that reads it."""
+        with mock.patch.dict(os.environ, {"QT_MEDIA_BACKEND": "ffmpeg"}):
+            desk, rows, path, toast = self.end_at_once(77_677_747)   # hands over
+            self.assertEqual(toast.call_args_list, [], "named before the round ended")
+            self.table.current_play_row = rows[1]          # the next title runs out
+            desk._playback.path = self.table.row_meta.at(rows[1]).entry.path
+            with mock.patch("player.window.main_title_end.show_toast") as toast:
+                desk._queue_auto_advance()
+        self.assertEqual(len(toast.call_args_list), 1, "no message at the round's end")
+        self.assertIn(path.stem, toast.call_args.args[1])
+        self.assertIn("Audio backend", toast.call_args.args[1])
+
+    def test_two_misread_titles_of_a_round_share_one_message(self):
+        desk, rows, first, _toast = self.end_at_once(77_677_747)   # hands over
+        self.table.current_play_row = rows[1]   # the last title of the round, misread too
+        second = self.table.row_meta.at(rows[1]).entry.path
+        desk._playback.path = second
+        with mock.patch("player.window.main_title_end.show_toast") as toast, \
+                mock.patch("player.window.main_load.show_toast"):
+            desk._title_unreadable(second, 77_677_747)
+        self.assertEqual(len(toast.call_args_list), 1)
+        self.assertIn(f"{first.stem}, {second.stem}", toast.call_args.args[1])
+
     def test_the_first_time_it_is_replayed_from_a_repaired_copy(self):
         desk, _rows, path = self.stand(77_677_747)
         copy = path.with_name("repaired.mp3")

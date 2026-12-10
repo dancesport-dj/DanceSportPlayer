@@ -115,8 +115,11 @@ class LibraryViewStateMixin(WidgetHost):
 
     def _apply_filters(self, state: dict):
         if isinstance(text := state.get("text"), str):
-            with QSignalBlocker(self.filter_edit):
-                self.filter_edit.setText(text)
+            # Not behind a QSignalBlocker: the field shows its ✖ clear button
+            # from its own textChanged. The debounce that textChanged starts is
+            # stopped; apply_view_state filters once at its end.
+            self.filter_edit.setText(text)
+            self.filter_timer.stop()
         for key, combo in self._combos().items():
             value = state.get(key)
             if not isinstance(value, str):

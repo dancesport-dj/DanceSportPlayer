@@ -91,9 +91,15 @@ def _path_pattern(folder: str) -> re.Pattern | None:
                           re.IGNORECASE)
     if len(parts) < 2:
         return None   # "" or a bare drive: cutting it would cut every path
+    # A folder from the root (/home/x) takes its slash along where a path
+    # starts with it: "~/a.m3u", not "/~/a.m3u". Inside a longer path
+    # (/mnt/home/x) the slash stays and only the folder goes.
+    lead = (r"(?:(?<![\w.~-])[\\/]+)?" if folder.strip().startswith(("/", "\\"))
+            else "")
     # Any separator between the parts: C:\Users\x, c:/users/x, and the
     # doubled backslashes of a repr'd path.
-    return re.compile(r"[\\/]+".join(re.escape(p) for p in parts), re.IGNORECASE)
+    return re.compile(lead + r"[\\/]+".join(re.escape(p) for p in parts),
+                      re.IGNORECASE)
 
 
 # ⚙ The folders the music is in, from the settings (`apply_settings`). A

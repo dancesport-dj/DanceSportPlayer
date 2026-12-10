@@ -13,6 +13,7 @@ the heard time is carried on by the clock in between.
 Driven through the real `_on_play_tick` and `_step_volume_ramp` on a virtual
 clock, at every tick phase.
 """
+import types
 import unittest
 from unittest import mock
 
@@ -160,8 +161,12 @@ class PlayStartTest(unittest.TestCase):
                 self._fade_timer = mock.Mock(isActive=lambda: True)
                 self.ramp_timer = _Timer()
                 self.cued = False
+                self._between = types.SimpleNamespace(xfade=None, stop_note="")
 
             def _is_playing_mode(self):
+                return False
+
+            def _closing_on_air(self):
                 return False
 
         return Win()

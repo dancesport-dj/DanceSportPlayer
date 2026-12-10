@@ -719,9 +719,10 @@ class LibraryBrowser(LibraryColumnsMixin, LibraryFillMixin, LibraryRowsMixin,
         self.kid_combo.blockSignals(True)
         self.kid_combo.set_ticked(())
         self.kid_combo.blockSignals(False)
-        self.filter_edit.blockSignals(True)
+        # Signals on: the field hides its ✖ from its own textChanged. The
+        # debounce that starts is stopped; the _refilter below runs at once.
         self.filter_edit.clear()
-        self.filter_edit.blockSignals(False)
+        self.filter_timer.stop()
         for chk in (self.unplanned_chk, self.class_only_chk):
             chk.blockSignals(True)
             chk.setChecked(False)

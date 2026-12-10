@@ -191,7 +191,8 @@ class AutoAdvanceMixin(MainWindowHost):
         # title in: that end still counts, but it cannot stop anything.
         crossfading = self._between.xfade.fading
         if self.play_panel.stop_title_ended(datetime.now(), can_stop=not crossfading):
-            self._set_countdown(i18n.t("⏹  Stopped as planned"))
+            self._between.stop_note = i18n.t("⏹  Stopped as planned")
+            self._set_countdown(self._between.stop_note)
             self._focus_next_song()
             closing = self._between.closing = self._closing_song_path()
             self.statusBar().showMessage(
@@ -205,10 +206,12 @@ class AutoAdvanceMixin(MainWindowHost):
             return
         nxt = self._next_song_to_advance()
         if nxt is None:
+            self._report_unreadable()   # the list's end ends its last round
             return
         t, nrow, _npath = nxt
         row = t.current_play_row
         if t.row_meta.ends_round(row, nrow):
+            self._report_unreadable()
             # 🏁 The round is over — tournament flow: the couples change,
             # the operator starts the next round manually.
             cur = t.row_meta.at(row)

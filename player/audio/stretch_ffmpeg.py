@@ -97,8 +97,11 @@ class _Process:
         server.listen(1)
         server.settimeout(CONNECT_TIMEOUT_S)
         raw = ["-f", "f32le", "-ar", str(sample_rate), "-ac", str(channels)]
+        # No "-fflags nobuffer": with it ffmpeg throws away the packets it reads
+        # to probe the input, and ffmpeg 8.0 (Ubuntu's) probes one, so every
+        # title lost its first 4096 frames. It gained no start time on 9.0.
         cmd = [exe, "-hide_banner", "-loglevel", "error", "-nostats", "-stats_period", "0.05",
-               "-fflags", "nobuffer", "-probesize", "32", "-analyzeduration", "0",
+               "-probesize", "32", "-analyzeduration", "0",
                *raw, "-i", "tcp://127.0.0.1:%d" % server.getsockname()[1],
                "-af", "%s=tempo=%.6f" % (name, rate), "-flush_packets", "1", *raw, "pipe:1"]
         try:

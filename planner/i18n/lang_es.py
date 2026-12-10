@@ -5318,6 +5318,8 @@ CATALOG = {
         "\nPrueba ⚙ Ajustes ▸ Sonido ▸ 🔊 Motor de audio ▸ Windows.",
     "⚠ “%s” could not be played — the audio engine cannot read the file.":
         "⚠ «%s» no se pudo reproducir — el motor de audio no puede leer el archivo.",
+    "⚠ The audio engine cannot read these titles: %s":
+        "⚠ El motor de audio no puede leer estos títulos: %s",
     "⚠ Playback failed: %s": "⚠ Falló la reproducción: %s",
     "unknown error": "error desconocido",
     "did not start": "no arrancó",
@@ -6574,8 +6576,8 @@ CATALOG = {
         '📁 las carpetas elegidas',
     'One button for all sets, named for the one that is on':
         'Un solo botón para todos los sets, con el nombre del que está activo',
-    'The play set the panel stands on — 🏆 tournament (gold) or\n🎉 party (purple). A click switches over to the other one; with\nneither on, to the tournament set. What each sets is yours to\nchange: ⚙ Settings → 🎛 Playsets.':
-        'El set de reproducción en el que está el panel: 🏆 torneo (dorado) o\n🎉 fiesta (morado). Un clic cambia al otro; sin ninguno activo,\nal set de torneo. Lo que fija cada uno se cambia en\n⚙ Ajustes → 🎛 Sets de reproducción.',
+    'The play set the panel stands on — 🏆 tournament (gold),\n🎉 party (purple) or 🏃 training (green). A click goes on to the\nnext one in that order, from training back to tournament; with\nnone on, to the tournament set. What each sets is yours to\nchange: ⚙ Settings → 🎛 Playsets.':
+        'El set de reproducción en el que está el panel: 🏆 torneo (dorado),\n🎉 fiesta (morado) o 🏃 entrenamiento (verde). Un clic pasa al\nsiguiente en ese orden, del entrenamiento de vuelta al torneo; sin\nninguno activo, al set de torneo. Lo que fija cada uno se cambia en\n⚙ Ajustes → 🎛 Sets de reproducción.',
     '🏆 / 🎉 / 🏃  Play set':
         '🏆 / 🎉 / 🏃  Set de reproducción',
     'pause → %s s':

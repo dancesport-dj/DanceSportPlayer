@@ -488,8 +488,9 @@ class PlayerControlMixin(TrackLoadMixin, PlayValuesMixin, PresenterMixin,
         sounds then, and the card is where the desk looks. The 🐂 wait before
         a Paso Doble has its own place there (`set_wait`). In normal play the
         panel's sand clock + the card's adjusted-time line already cover it,
-        so a card countdown would double the ⏳."""
-        self.play_panel.set_countdown(text)
+        so a card countdown would double the ⏳. An empty text brings back
+        the ⏹ planned-stop note while the next title waits for ⏯."""
+        self.play_panel.set_countdown(text or self._between.stop_note)
         if self._big_player:
             self._big_player.set_countdown(
                 text if self._between.pending is not None else "")
@@ -813,6 +814,8 @@ class PlayerControlMixin(TrackLoadMixin, PlayValuesMixin, PresenterMixin,
         if not playing:
             return
         self._fade_now.thaw()
+        if not self._closing_on_air():   # 🌙 the closing song still waits for ⏯
+            self._between.stop_note = ""
         # 🧊 The stall watch measures from now: the time stood still while
         # paused or held, and the first tick would take it for a stall.
         self._playback.stall_seen = (None, 0, 0.0)

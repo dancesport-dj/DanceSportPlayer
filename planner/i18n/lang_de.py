@@ -5903,6 +5903,8 @@ CATALOG = {
         "\nVersuche ⚙ Einstellungen ▸ Ton ▸ 🔊 Audio-Backend ▸ Windows.",
     "⚠ “%s” could not be played — the audio engine cannot read the file.":
         "⚠ „%s“ konnte nicht abgespielt werden — die Audio-Engine kann die Datei nicht lesen.",
+    "⚠ The audio engine cannot read these titles: %s":
+        "⚠ Diese Titel kann die Audio-Engine nicht lesen: %s",
     "⚠ Playback failed: %s":
         "⚠ Wiedergabe fehlgeschlagen: %s",
     "unknown error":
@@ -7244,8 +7246,8 @@ CATALOG = {
         '📁 die gewählten Ordner',
     'One button for all sets, named for the one that is on':
         'Ein Knopf für alle Sets, benannt nach dem aktiven',
-    'The play set the panel stands on — 🏆 tournament (gold) or\n🎉 party (purple). A click switches over to the other one; with\nneither on, to the tournament set. What each sets is yours to\nchange: ⚙ Settings → 🎛 Playsets.':
-        'Das Play-Set, auf dem das Panel steht – 🏆 Turnier (Gold) oder\n🎉 Party (Lila). Ein Klick wechselt zum anderen; ist keines an,\nzum Turnier-Set. Was jedes setzt, ändern Sie unter\n⚙ Einstellungen → 🎛 Play-Sets.',
+    'The play set the panel stands on — 🏆 tournament (gold),\n🎉 party (purple) or 🏃 training (green). A click goes on to the\nnext one in that order, from training back to tournament; with\nnone on, to the tournament set. What each sets is yours to\nchange: ⚙ Settings → 🎛 Playsets.':
+        'Das Play-Set, auf dem das Panel steht – 🏆 Turnier (Gold),\n🎉 Party (Lila) oder 🏃 Training (Grün). Ein Klick wechselt zum\nnächsten in dieser Reihenfolge, vom Training zurück zum Turnier;\nist keines an, zum Turnier-Set. Was jedes setzt, ändern Sie unter\n⚙ Einstellungen → 🎛 Play-Sets.',
     '🏆 / 🎉 / 🏃  Play set':
         '🏆 / 🎉 / 🏃  Play-Set',
     'pause → %s s':

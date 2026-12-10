@@ -101,7 +101,7 @@ class TagsClickTest(ClickThrough):
         def edit(dlg):
             dlg.form["title"].setEditText("Retitled")
             dlg.stars.setCurrentIndex(dlg.stars.findData(4))
-            self.click(dlg.write_app)   # "Also write these into the MP3 file"
+            self.tick(dlg.write_app)   # "Also write these into the MP3 file"
             self.save(dlg)
 
         with self.clicking() as op:

@@ -10,6 +10,7 @@ MainWindow (see tests/gui/monkey_support.py):
 """
 
 import csv
+import os
 import unittest
 from dataclasses import replace
 from pathlib import Path
@@ -25,7 +26,7 @@ from shared.columns import COL_PLAY
 
 # First: it points the app's state files at a temp folder before any app
 # module is imported.
-from tests.gui.monkey_support import ClickThrough, describe
+from tests.gui.monkey_support import ClickThrough, describe, needs_audio_device, printable
 
 
 class _Plug:
@@ -129,19 +130,35 @@ class PlayingClickTest(ClickThrough):
                         op.note(f"click {describe(b)}")
                         self.click(b)
 
-    def test_party_set_then_tournament_set(self):
+    def test_the_play_set_button_goes_round_tournament_party_training(self):
+        """Out of the box the panel shows one play-set button (the 🏆 / 🎉 / 🏃
+        buttons stay hidden), named for the set that is on; a click goes over
+        to the next set."""
         with self.clicking():
             self.click(self.win.mode_play_btn)
             panel = self.win.play_panel
-            self.click(panel.party_btn)
-            self.assertTrue(panel.party_btn.isChecked())
-            self.assertFalse(panel.tournament_btn.isChecked())
-            self.assertEqual(panel.play_secs(), 0, "a party plays every title in full")
-            self.assertTrue(panel.auto_advance())
-            self.click(panel.tournament_btn)
-            self.assertTrue(panel.tournament_btn.isChecked())
-            self.assertFalse(panel.party_btn.isChecked())
+            toggle = panel.set_toggle_btn
+            self.assertTrue(toggle.isVisible(), "no play-set button")
+            for pair in (panel.tournament_btn, panel.party_btn, panel.training_btn):
+                self.assertFalse(pair.isVisible(), f"{printable(pair.text())} shows")
+            for _ in range(3):
+                if panel.tournament_btn.isChecked():
+                    break
+                self.click(toggle)
+            self.assertTrue(toggle.text().endswith("Tournament set"), toggle.text())
             self.assertEqual(panel.play_secs(), 105, "the tournament set plays 1:45")
+            self.assertFalse(panel.auto_advance(), "🏆 advances by itself")
+            self.click(toggle)
+            self.assertTrue(toggle.text().endswith("Party set"), toggle.text())
+            self.assertEqual(panel.play_secs(), 0, "a party plays every title in full")
+            self.assertTrue(panel.auto_advance(), "🎉 does not advance")
+            self.assertEqual(panel.pause_secs(), 0, "🎉 pauses between titles")
+            self.click(toggle)
+            self.assertTrue(toggle.text().endswith("Training set"), toggle.text())
+            self.assertEqual(panel.pause_secs(), 25, "🏃 has no 25 s pause")
+            self.click(toggle)
+            self.assertTrue(toggle.text().endswith("Tournament set"), toggle.text())
+            self.assertTrue(panel.tournament_btn.isChecked())
 
     def test_the_auto_switch_flips_what_follows_a_title(self):
         with self.clicking():
@@ -156,6 +173,227 @@ class PlayingClickTest(ClickThrough):
             self.assertNotEqual(switch.text(), "")
             self.click(switch)
             self.assertEqual(bool(table.advance_get()), before)
+
+    @needs_audio_device
+    def test_in_manual_the_next_title_waits_cued_after_a_title_ends(self):
+        """✋ Manual: when a title ends, the next row is put on the player card
+        at 0:00, silent, with its row marked. ⏯ starts it."""
+        from PySide6.QtMultimedia import QMediaPlayer
+        playing = QMediaPlayer.PlaybackState.PlayingState
+        win = self.win
+        with self.clicking():
+            self.generate(rounds="1")
+            self.click(win.mode_play_btn)
+            table = win._deckset.table
+            if table.advance_get():
+                self.click(table.advance_btn)
+            self.assertFalse(table.advance_get(), "the list is not on ✋ Manual")
+            first, second = self.song_rows()[:2]
+            following = self.entry_at(second).path
+            self.play_row(first)
+            self.assertTrue(self.wait_until(
+                lambda: win.player.playbackState() == playing and win.player.duration() > 0))
+            win.player.setPosition(win.player.duration() - 1000)
+            self.assertTrue(self.wait_until(
+                lambda: table.current_play_row == second
+                and win._playback.path == following, 8000),
+                f"row {table.current_play_row} is on the card, not {second}")
+            self.assertNotEqual(win.player.playbackState(), playing,
+                                "the next title started by itself")
+            self.assertLess(win.player.position(), 500, "not cued at 0:00")
+            self.click(win._big_player.pause_btn)
+            self.assertTrue(self.wait_until(lambda: win.player.playbackState() == playing),
+                            "⏯ did not start the cued title")
+            self.assertEqual(table.current_play_row, second)
+            win._on_stop_btn()
+
+    def damage(self, row: int) -> Path:
+        """The title's file stays where it is but no longer reads as audio
+        (its bytes are given back after the scenario)."""
+        path = Path(self.entry_at(row).path)
+        good = path.read_bytes()
+        path.write_bytes(b"this is no mp3 " * 400)
+        self.addCleanup(path.write_bytes, good)
+        return path
+
+    def test_with_auto_advance_a_title_that_wont_play_hands_over_to_the_next(self):
+        """A damaged title turns its row red with the reason in the tooltip,
+        and the next title of the same round starts (05 A title that won't
+        play)."""
+        from PySide6.QtMultimedia import QMediaPlayer
+        playing = QMediaPlayer.PlaybackState.PlayingState
+        win = self.win
+        with self.clicking():
+            self.generate(rounds="1")
+            self.click(win.mode_play_btn)
+            table = win._deckset.table
+            if not table.advance_get():
+                self.click(table.advance_btn)
+            self.assertTrue(table.advance_get(), "the list is not on ⏭ Auto")
+            first, broken, after = self.song_rows()[:3]
+            self.assertTrue(table.row_meta.same_round(broken, after))
+            path = self.damage(broken)
+            self.play_row(first)
+            self.click(self.button("Next title"))
+            self.assertTrue(self.wait_until(
+                lambda: table.current_play_row == after
+                and win.player.playbackState() == playing, 8000),
+                f"playing row {table.current_play_row}, not {after}")
+            self.assertIn(str(path), win._playback.failed, "the failure was not kept")
+            self.assertIn(str(path), table.issue_paths, "the row did not turn red")
+            win._on_stop_btn()
+
+    @needs_audio_device
+    def test_with_the_crossfade_on_next_and_ctrl_shift_w_fade_into_the_next_title(self):
+        """🔀 Crossfade: ⏭ fades into the next title instead of cutting, and
+        🔀 Crossfade now (Ctrl+Shift+W) starts one at once. While it runs, the
+        old title plays on under the new one."""
+        from PySide6.QtMultimedia import QMediaPlayer
+        playing = QMediaPlayer.PlaybackState.PlayingState
+        win, panel = self.win, self.win.play_panel
+        xf = win._between.xfade
+        both = Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier
+        with self.clicking():
+            self.generate(rounds="1")
+            self.click(win.mode_play_btn)
+            if panel.pause_check.isChecked():
+                self.click(panel.pause_check)     # ⏭ in a pause starts, not fades
+            if not panel.xfade_check.isChecked():
+                self.click(panel.xfade_check)
+            table = win._deckset.table
+            first, second, third = self.song_rows()[:3]
+
+            def fading_into(row: int, old_row: int) -> bool:
+                return (xf.fading and table.current_play_row == row
+                        and win.player.playbackState() == playing
+                        and xf.player.playbackState() == playing
+                        and Path(xf.player.source().toLocalFile())
+                        == Path(self.entry_at(old_row).path))
+
+            self.play_row(first)
+            self.assertTrue(self.wait_until(lambda: win.player.playbackState() == playing))
+            self.click(self.button("Next title"))
+            self.assertTrue(self.wait_until(lambda: fading_into(second, first)),
+                            "⏭ cut the title instead of fading")
+            self.assertTrue(self.wait_until(lambda: not xf.fading, 8000),
+                            "the crossfade never ended")
+            self.key(Qt.Key.Key_W, both, widget=win)
+            self.assertTrue(self.wait_until(lambda: fading_into(third, second)),
+                            "Ctrl+Shift+W started no crossfade")
+            win._on_stop_btn()
+
+    @needs_audio_device
+    def test_stop_after_this_title_plays_it_out_and_leaves_the_next_waiting(self):
+        """⏹ Stop: After this title: the title plays to its end, then the next
+        one waits on the player for ⏯ (05 Advance and pause)."""
+        from PySide6.QtMultimedia import QMediaPlayer
+        playing = QMediaPlayer.PlaybackState.PlayingState
+        win, panel = self.win, self.win.play_panel
+        with self.clicking():
+            self.generate(rounds="1")
+            self.click(win.mode_play_btn)
+            table = win._deckset.table
+            if not table.advance_get():
+                self.click(table.advance_btn)
+            self.assertTrue(panel.auto_advance(), "the stop needs ⏭ auto-advance")
+            if panel.pause_check.isChecked():
+                self.click(panel.pause_check)
+            first, second = self.song_rows()[:2]
+            self.play_row(first)
+            self.assertTrue(self.wait_until(
+                lambda: win.player.playbackState() == playing and win.player.duration() > 0))
+            panel.stop_combo.setCurrentIndex(panel.stop_combo.findData("this"))
+            win.player.setPosition(win.player.duration() - 1000)
+            self.assertTrue(self.wait_until(
+                lambda: table.current_play_row == second
+                and win._playback.path == self.entry_at(second).path, 8000),
+                f"row {table.current_play_row} is on the card, not {second}")
+            QTest.qWait(300)
+            self.assertNotEqual(win.player.playbackState(), playing,
+                                "the next title started past the planned stop")
+            self.assertIsNone(panel.party_stop.kind, "the stop rule is still armed")
+            self.click(win._big_player.pause_btn)
+            self.assertTrue(self.wait_until(lambda: win.player.playbackState() == playing),
+                            "⏯ did not start the waiting title")
+            win._on_stop_btn()
+
+    @needs_audio_device
+    def test_the_planned_stop_stays_on_the_panel_until_play_goes_on(self):
+        """⏹ Stopped as planned stays on the ▶ panel while the next title waits,
+        and the status line still says 📊 Measuring loudness… for that title."""
+        from PySide6.QtMultimedia import QMediaPlayer
+        playing = QMediaPlayer.PlaybackState.PlayingState
+        win, panel = self.win, self.win.play_panel
+        said = []
+        win.statusBar().messageChanged.connect(said.append)
+        with self.clicking():
+            self.generate(rounds="1")
+            self.click(win.mode_play_btn)
+            table = win._deckset.table
+            if not table.advance_get():
+                self.click(table.advance_btn)
+            if panel.pause_check.isChecked():
+                self.click(panel.pause_check)
+            first, second = self.song_rows()[:2]
+            # The silent titles are the same audio in every run, so their
+            # loudness is on record after the first one: the waiting title
+            # counts as unmeasured here, as a new title would be.
+            cache = win.library.cache
+            unmeasured = self.entry_at(second).path
+            stored = cache.get_lufs
+            lufs = mock.patch.object(
+                cache, "get_lufs",
+                lambda path, touch_disk=True: None if path == unmeasured else stored(path, touch_disk))
+            lufs.start()
+            self.addCleanup(lufs.stop)
+            self.play_row(first)
+            self.assertTrue(self.wait_until(
+                lambda: win.player.playbackState() == playing and win.player.duration() > 0))
+            panel.stop_combo.setCurrentIndex(panel.stop_combo.findData("this"))
+            win.player.setPosition(win.player.duration() - 1000)
+            self.assertTrue(self.wait_until(
+                lambda: win._playback.path == self.entry_at(second).path, 8000))
+            QTest.qWait(1500)   # several play ticks
+            self.assertIn("Stopped as planned", panel.countdown_text,
+                          "the stop note left the panel before ⏯")
+            self.assertIn("📊 Measuring loudness…", said, "the measuring note never showed")
+            self.click(win._big_player.pause_btn)
+            self.assertTrue(self.wait_until(lambda: win.player.playbackState() == playing))
+            self.assertTrue(self.wait_until(
+                lambda: "Stopped as planned" not in panel.countdown_text),
+                "the stop note outlived ⏯")
+            win._on_stop_btn()
+
+    @needs_audio_device
+    def test_a_start_with_the_fader_almost_down_waits_for_the_answer(self):
+        """🔈 Music turned almost down: with the fader under 25 % a start holds
+        the music and asks; the level picked there is what it plays at."""
+        from PySide6.QtMultimedia import QMediaPlayer
+        playing = QMediaPlayer.PlaybackState.PlayingState
+        win = self.win
+        p = mock.patch.dict(os.environ)
+        p.start()
+        self.addCleanup(p.stop)
+        os.environ.pop("DANCEPLAYLIST_NO_QUIET_GUARD", None)   # the suite turns it off
+        while_asked = []
+
+        def raise_to_75(box):
+            while_asked.append(win.player.playbackState())
+            self.click(next(b for b in box.buttons() if b.text() == "75 %"))
+
+        with self.clicking() as op:
+            self.generate(rounds="1")
+            self.click(win.mode_play_btn)
+            win._big_player.vol.setValue(15)
+            self.assertAlmostEqual(win._mix.base, 0.15, places=2)
+            op.answer(self.titled("🔈 Music volume"), raise_to_75)
+            self.click_cell(win._deckset.table, self.song_rows()[0], COL_PLAY)
+            self.assertTrue(self.wait_until(lambda: while_asked), "no question at 15 %")
+            self.assertNotEqual(while_asked[0], playing, "the music started before the answer")
+            self.assertTrue(self.wait_until(lambda: win.player.playbackState() == playing),
+                            "the answer did not start the title")
+            self.assertAlmostEqual(win._mix.base, 0.75, places=2)
+            win._on_stop_btn()
 
     def test_endless_repeat_holds_the_running_title(self):
         with self.clicking():
@@ -180,6 +418,26 @@ class PlayingClickTest(ClickThrough):
             QTest.keyClick(presenter, Qt.Key.Key_Escape)
             self.assertTrue(self.wait_until(lambda: self.win.presenter is None))
             self.assertFalse(self.win.play_panel.presenter_btn.isChecked())
+
+    def test_shift_esc_on_the_presenter_stops_all_music(self):
+        """⏹ Stop all: Shift+Esc silences everything, in the main window, on
+        the floating cartwall and on the presenter."""
+        from PySide6.QtMultimedia import QMediaPlayer
+        win = self.win
+        with self.clicking():
+            self.generate(rounds="1")
+            self.click(win.mode_play_btn)
+            self.play_row(self.song_rows()[0])
+            self.assertTrue(self.wait_until(lambda: win.player.playbackState()
+                                            == QMediaPlayer.PlaybackState.PlayingState))
+            self.click(win.play_panel.presenter_btn)
+            presenter = win.presenter
+            self.assertIsNotNone(presenter)
+            presenter.activateWindow()
+            QTest.keyClick(presenter, Qt.Key.Key_Escape, Qt.KeyboardModifier.ShiftModifier)
+            self.assertTrue(self.wait_until(
+                lambda: win.player.playbackState() != QMediaPlayer.PlaybackState.PlayingState),
+                "Shift+Esc on the presenter left the music playing")
 
     def test_panic_holds_the_title_and_play_resumes_it(self):
         from PySide6.QtMultimedia import QMediaPlayer
@@ -559,6 +817,7 @@ class PlayingClickTest(ClickThrough):
             self.assertTrue(self.wait_until(lambda: win.player.playbackState() == playing),
                             "the music never followed the call")
 
+    @needs_audio_device
     def test_the_pause_calls_the_next_dance_before_it_starts(self):
         from PySide6.QtMultimedia import QMediaPlayer
         playing = QMediaPlayer.PlaybackState.PlayingState

@@ -27,6 +27,10 @@ def playlist_paths(lines: list[str], base: Path | None = None) -> list[Path]:
             u = QUrl(s)
             if u.isLocalFile():
                 s = u.toLocalFile()
+                # file:///C:/m/a.mp3 reads as /C:/m/a.mp3 on macOS and Linux:
+                # the drive goes first, so the search folders can re-root it.
+                if s[:1] == "/" and s[2:3] == ":" and s[1:2].isalpha():
+                    s = s[1:]
         out.append(playlist_line_path(s, base))
     return out
 

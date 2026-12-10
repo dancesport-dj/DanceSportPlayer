@@ -67,8 +67,11 @@ class FindTest(unittest.TestCase):
             self.addCleanup(shutil.rmtree, d, ignore_errors=True)
 
     def test_next_to_the_app_first_then_the_data_folder_then_the_path(self):
-        with mock.patch.object(path_lookup.shutil, "which", return_value=r"C:\bin\cloudflared.exe"):
-            self.assertEqual(tunnel.find_cloudflared(self.dirs), Path(r"C:\bin\cloudflared.exe"))
+        # An absolute path on every system: C:\bin\… is a relative name on
+        # Linux and macOS, and one in the current folder is refused.
+        on_path = Path.home() / "bin" / tunnel.binary_name()
+        with mock.patch.object(path_lookup.shutil, "which", return_value=str(on_path)):
+            self.assertEqual(tunnel.find_cloudflared(self.dirs), on_path)
             (self.dirs[1] / tunnel.binary_name()).write_bytes(b"x")
             self.assertEqual(tunnel.find_cloudflared(self.dirs),
                              self.dirs[1] / tunnel.binary_name())

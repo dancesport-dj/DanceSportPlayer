@@ -1,5 +1,6 @@
 """Tests for ▤ where the master player is docked — at the head of the ▶ panel
 on the left, or as one wide strip above the decks."""
+import itertools
 import os
 import tempfile
 import unittest
@@ -194,16 +195,23 @@ class WidePanelTest(unittest.TestCase):
         self.assertLess(flow.heightForWidth(2000), flow.heightForWidth(1000))
 
     def test_the_sub_groups_lie_down_with_the_panel(self):
-        """The Paso Doble block is four rows deep in the column. Left standing
-        it would set the depth of the whole strip on its own."""
+        """The Paso Doble block is three rows deep in the column with a Paso
+        Doble on the deck. Left standing it would set the depth of the whole
+        strip on its own. Checked by where the rows sit, not by pixels: a
+        real font is about half as wide as the offscreen box font."""
         panel = self._panel()
         panel.pd_check.setChecked(True)
+        panel.set_pd_loaded(True)
         panel.set_wide(True)
         panel.resize(1400, 200)
         self.app.processEvents()
         box = panel.pd_sub_box
-        self.assertLess(box.sizeHint().height(), 40)
-        self.assertGreater(box.sizeHint().width(), 300)
+        rows = [w for w in box.rows if w.isVisible()]
+        self.assertGreater(len(rows), 1, "test setup: more than one row to lay down")
+        for before, after in itertools.pairwise(rows):
+            self.assertGreaterEqual(after.x(), before.geometry().right(),
+                                    "a row stands under the one before it")
+        self.assertLess(box.sizeHint().height(), sum(w.height() for w in rows))
 
     def test_the_strip_is_dark_like_the_player(self):
         """A pale board bolted to the side of a black deck reads as two

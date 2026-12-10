@@ -54,7 +54,8 @@ structure.
   While a title is playing, the double-click asks first (**Stop the playing
   title?**), and **No** keeps the music on. Whether it asks is set per play
   set, with **❓ Ask before a double-click stops the title** in
-  [⚙ Settings ▸ 🎛 Playsets](06-settings.md#play-sets); on in both.
+  [⚙ Settings ▸ 🎛 Playsets](06-settings.md#play-sets); on in all three
+  (🏆, 🎉, 🏃).
   Where the double-click would start a title with a ↩ time marker, the
   question is **Reset the time marker?** instead, and it always comes: **From
   the beginning**, **At the marker** (the default: Enter takes it), or
@@ -63,8 +64,9 @@ structure.
   ↩ time marker: *Start it from where?* **From the beginning** drops the
   marker, **At the marker** is the default, and **Cancel** starts nothing.
   The tap that starts the next round and the skip arrows ask too; Cancel
-  there leaves the running title alone. The title already on the player and
-  the card's ⏯ do not ask. A title the list starts by itself, after the pause
+  there leaves the running title alone. The title already on the player
+  does not ask, nor does the card's ⏯ when it resumes a paused title; ⏯ on
+  a *cued* title with a ↩ time marker asks the same question. A title the list starts by itself, after the pause
   or in place of one that won't play, has nobody to ask: it starts from the
   beginning and its marker goes.
 - A **cued** title whose playhead you moved (a click in the 〰 waveform, the
@@ -100,8 +102,9 @@ they are for the picked title, not the one playing now.
 
 When a file is damaged or gone, the player does not leave the floor in
 silence: it names the title in a short message, turns its row red with the
-reason in the tooltip, and starts the next title of the same round. At the
-end of a round it stops, as it would after any last title. The mark goes as
+reason in the tooltip and, under ⏭ Auto, starts the next title of the same
+round. Under ✋ Manual and 🔁 it stops there, and at the end of a round it
+stops too, as it would after any last title. The mark goes as
 soon as the file plays again.
 
 Some MP3 files are misread by the audio engine: it takes them for hours long
@@ -1090,8 +1093,8 @@ down, the start asks **Pick up after a crash?** **Yes** cues that title again
 on its row, from its start, in playing mode, and greys out the titles the
 evening had already played; **No** leaves both. After a restart between two
 titles the start asks **▶ Pick up the evening?** on its own: **▶ Pick up**
-greys the evening's titles out again, **Start fresh** leaves the decks as
-they are. Nothing starts by itself, since the hall may be in the middle of a
+switches to Playing mode and greys the evening's titles out again,
+**Start fresh** leaves the decks as they are and deletes the saved evening. Nothing starts by itself, since the hall may be in the middle of a
 speech: **⏯** plays the cued title. An evening counts as the same one for
 four hours after its last title, as in the [📜 played titles](#-played-titles).
 

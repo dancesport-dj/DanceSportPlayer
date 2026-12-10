@@ -51,6 +51,13 @@ def _drop(widget, mime):
     return event
 
 
+def _local(*parts: str) -> str:
+    """A file path as this system writes it: C:\\s\\a.mp3 on Windows,
+    /s/a.mp3 elsewhere. A Windows path in a file URL reads as /C:\\s\\a.mp3
+    on macOS and Linux."""
+    return os.path.join("C:\\" if sys.platform == "win32" else "/", *parts)
+
+
 def _url_mime(*paths):
     mime = QMimeData()
     mime.setUrls([QUrl.fromLocalFile(p) for p in paths])
@@ -244,18 +251,18 @@ class CartPadWidgetTest(unittest.TestCase):
     def test_dropping_audio_on_an_empty_pad_assigns_it(self):
         seen = []
         self.w.changed.connect(lambda: seen.append(True))
-        _drop(self.w.buttons[(0, 0, 0)], _url_mime("C:\\samples\\tusch.mp3"))
-        self.assertEqual(self.w.pad_at((0, 0, 0)).path, "C:\\samples\\tusch.mp3")
+        _drop(self.w.buttons[(0, 0, 0)], _url_mime(_local("samples", "tusch.mp3")))
+        self.assertEqual(self.w.pad_at((0, 0, 0)).path, _local("samples", "tusch.mp3"))
         self.assertEqual(seen, [True])
 
     def test_a_non_audio_drop_is_refused(self):
-        _drop(self.w.buttons[(0, 0, 0)], _url_mime("C:\\notes.txt"))
+        _drop(self.w.buttons[(0, 0, 0)], _url_mime(_local("notes.txt")))
         self.assertIsNone(self.w.pad_at((0, 0, 0)))
 
     def test_a_deck_drop_is_forced_to_copy(self):
         """TableDragDropMixin.startDrag offers Copy | Move | Link — a Move would
         make the row vanish out of the deck we borrowed it from."""
-        event = _drop(self.w.buttons[(0, 0, 0)], _url_mime("C:\\s\\a.mp3"))
+        event = _drop(self.w.buttons[(0, 0, 0)], _url_mime(_local("s", "a.mp3")))
         self.assertEqual(event.dropAction(), Qt.DropAction.CopyAction)
 
     def test_dragging_a_pad_onto_another_swaps_them(self):
@@ -386,17 +393,17 @@ class CartPadWidgetTest(unittest.TestCase):
         # must not change meaning when the default wall shape does.
         self.w.set_wall((4, 4), [pc.blank_page()])
         _drop(self.w.buttons[(0, 0, 1)],
-              _url_mime("C:\\s\\a.mp3", "C:\\s\\b.mp3", "C:\\s\\c.mp3"))
-        self.assertEqual(self.w.pad_at((0, 0, 1)).path, "C:\\s\\a.mp3")
-        self.assertEqual(self.w.pad_at((0, 0, 2)).path, "C:\\s\\b.mp3")
-        self.assertEqual(self.w.pad_at((0, 0, 3)).path, "C:\\s\\c.mp3")
+              _url_mime(_local("s", "a.mp3"), _local("s", "b.mp3"), _local("s", "c.mp3")))
+        self.assertEqual(self.w.pad_at((0, 0, 1)).path, _local("s", "a.mp3"))
+        self.assertEqual(self.w.pad_at((0, 0, 2)).path, _local("s", "b.mp3"))
+        self.assertEqual(self.w.pad_at((0, 0, 3)).path, _local("s", "c.mp3"))
         self.assertIsNone(self.w.pad_at((0, 0, 0)))
 
     def test_a_drop_bigger_than_the_wall_says_how_many_landed(self):
         """The wall stops at its page cap; the tracks past it did not land,
         and a log line nobody reads is not how the operator finds that out."""
         self.w.set_wall((2, 2), [pc.blank_page()])
-        paths = [f"C:\\s\\{n}.mp3" for n in range(pc.FILE_PAGE_CAP * 4 + 3)]
+        paths = [_local("s", f"{n}.mp3") for n in range(pc.FILE_PAGE_CAP * 4 + 3)]
         told = []
         patcher = mock.patch.object(ask, "inform", lambda *a: told.append(a[2]))
         patcher.start()
@@ -408,9 +415,9 @@ class CartPadWidgetTest(unittest.TestCase):
     def test_a_multi_select_drop_skips_pads_that_are_already_set_up(self):
         self.w.set_wall((4, 4),
                         [pc.Page(pads={(0, 1): pc.CartPad(path="keep.mp3")})])
-        _drop(self.w.buttons[(0, 0, 0)], _url_mime("C:\\s\\a.mp3", "C:\\s\\b.mp3"))
+        _drop(self.w.buttons[(0, 0, 0)], _url_mime(_local("s", "a.mp3"), _local("s", "b.mp3")))
         self.assertEqual(self.w.pad_at((0, 0, 1)).path, "keep.mp3")
-        self.assertEqual(self.w.pad_at((0, 0, 2)).path, "C:\\s\\b.mp3")
+        self.assertEqual(self.w.pad_at((0, 0, 2)).path, _local("s", "b.mp3"))
 
     def _tools_row(self):
         """The flow layout holding the grid combo, ✏ and the transport."""
@@ -561,11 +568,11 @@ class EditLockTest(unittest.TestCase):
         self.assertFalse(self.w.buttons[(0, 0, 0)].acceptDrops())
 
     def test_a_locked_wall_refuses_a_drop(self):
-        _drop(self.w.buttons[(0, 0, 0)], _url_mime("C:\\s\\a.mp3"))
+        _drop(self.w.buttons[(0, 0, 0)], _url_mime(_local("s", "a.mp3")))
         self.assertIsNone(self.w.pad_at((0, 0, 0)))
         self.w._set_edit(True)
-        _drop(self.w.buttons[(0, 0, 0)], _url_mime("C:\\s\\a.mp3"))
-        self.assertEqual(self.w.pad_at((0, 0, 0)).path, "C:\\s\\a.mp3")
+        _drop(self.w.buttons[(0, 0, 0)], _url_mime(_local("s", "a.mp3")))
+        self.assertEqual(self.w.pad_at((0, 0, 0)).path, _local("s", "a.mp3"))
 
     def test_a_locked_wall_still_fires(self):
         seen = []

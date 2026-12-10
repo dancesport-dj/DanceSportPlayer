@@ -10,6 +10,7 @@ MainWindow (see tests/gui/monkey_support.py):
     docs/manual-planner/09-similar-tracks.md
 """
 
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -35,6 +36,15 @@ def _add_too(pairs):
     """The demo library's 'Song 05' / 'Song 15' are one edit apart, so the Check
     duplicates rule calls them one song; this test is about something else."""
     return ["add"] * len(pairs)
+
+
+def _system_player(opened: list):
+    """What the system's player is handed, collected in `opened`: os.startfile
+    on Windows, `open` / `xdg-open` elsewhere (gui.common)."""
+    if sys.platform == "win32":
+        return mock.patch("os.startfile", opened.append, create=True)
+    return mock.patch("gui.common.subprocess.Popen",
+                      lambda args, *_a, **_kw: opened.append(args[-1]))
 
 
 class ChecksClickTest(ClickThrough):
@@ -119,13 +129,13 @@ class ChecksClickTest(ClickThrough):
                             "Space again did not stop it")
             # Only when ⚙ Settings say so: off out of the box (fa78a6a).
             opened = []
-            with mock.patch("os.startfile", opened.append, create=True):
+            with _system_player(opened):
                 self.click_cell(t, r, 3, double=True)
             self.assertEqual(opened, [])
             self.addCleanup(common.set_dblclick_action,
                             common.dblclick_action())
             common.set_dblclick_action("external")
-            with mock.patch("os.startfile", opened.append, create=True):
+            with _system_player(opened):
                 self.click_cell(t, r, 3, double=True)
             self.assertEqual(opened, [str(path)])
             dlg.close()

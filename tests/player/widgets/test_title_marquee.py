@@ -50,8 +50,22 @@ class TitleMarqueeTest(unittest.TestCase):
         self.assertTrue(card.marquee.isActive())
 
     def test_a_narrower_card_starts_it_and_a_wider_one_stops_it(self):
+        """The title is built from the font: the card stops at its minimum
+        width, and a fixed title fits there in a proportional font."""
         card = self._card(width=900)
-        card.set_now("002 LW When winter comes T28")
+        card.set_now("002 LW")   # the title label takes its own font
+        card.resize(140, card.height())
+        self.app.processEvents()
+        narrowest = card._title.width()
+        card.resize(900, card.height())
+        self.app.processEvents()
+        fm = card._title.fontMetrics()
+        title = "002 LW"
+        while fm.horizontalAdvance(title) <= narrowest:
+            title += " When winter comes"
+        self.assertLess(fm.horizontalAdvance(title), card._title.width(),
+                        "test setup: the title must fit the wide card")
+        card.set_now(title)
         self.app.processEvents()
         self.assertFalse(card.marquee.isActive())
         card.resize(140, card.height())
@@ -60,17 +74,18 @@ class TitleMarqueeTest(unittest.TestCase):
         card.resize(900, card.height())
         self.app.processEvents()
         self.assertFalse(card.marquee.isActive())
-        self.assertEqual(card._title.text(), "002 LW When winter comes T28")
+        self.assertEqual(card._title.text(), title)
 
     def test_the_cover_coming_in_takes_width_from_the_title(self):
         """The cover shows without the card changing size — the title label
         still loses its width and has to walk."""
         card = self._card(width=420)
         card.set_artwork_enabled(False)
+        card.set_now("002 LW")   # the title label takes its own font
         self.app.processEvents()
         fm = card._title.fontMetrics()
         title = "002 LW"
-        while fm.horizontalAdvance(title) <= card._title.width() - 30:
+        while fm.horizontalAdvance(title + " x") <= card._title.width() - 30:
             title += " x"
         card.set_now(title)
         self.app.processEvents()
@@ -132,7 +147,7 @@ class SubtitleMarqueeTest(unittest.TestCase):
         card.set_now("LW", self.SUB)
         self.app.processEvents()
         fm = card.sub.fontMetrics()
-        card.sub.resize(fm.horizontalAdvance(self.HEAD + "🥁 ") + 40, card.sub.height())
+        card.sub.resize(fm.horizontalAdvance(self.HEAD + "🥁 87 bp"), card.sub.height())
         return card
 
     def test_only_the_bpm_walks_and_the_head_stands(self):

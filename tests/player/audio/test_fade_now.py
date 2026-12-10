@@ -9,6 +9,7 @@ flag the 🛑 fade sets.
 """
 
 import unittest
+from types import SimpleNamespace
 from unittest import mock
 
 from player.audio.fade_now import FadeNow
@@ -138,6 +139,8 @@ class WindowPausesTheFadeTest(unittest.TestCase):
                 self.level_owed = False
                 self._refresh_loudness_gain = lambda: None
                 self._fade_timer = mock.Mock(isActive=lambda: True)
+                self._between = SimpleNamespace(xfade=None, stop_note="")
+                self._closing_on_air = lambda: False
         return Win(), QMediaPlayer.PlaybackState
 
     def test_pause_freezes_and_play_thaws(self):

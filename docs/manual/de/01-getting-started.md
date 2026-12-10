@@ -83,9 +83,16 @@ Fehlern.
 ### Zu Hause analysieren, in der Halle spielen
 
 Die Analyse braucht Zeit, die du am Turniertag vielleicht nicht hast. Lass sie
-zu Hause laufen und kopiere dann `audio_features.db` neben
-`DanceSport-Player.exe` auf den PC in der Halle. Der Player liest die
-gespeicherten Werte und braucht in der Halle keine Analyse.
+zu Hause laufen und kopiere dann `audio_features.db` in den Datenordner des
+Players auf dem PC in der Halle. Der Player liest die gespeicherten Werte und
+braucht in der Halle keine Analyse.
+
+`audio_features.db` liegt im Datenordner der App. Bei einer App, die in einen
+eigenen Ordner entpackt wurde (auf einem Stick, auf dem Desktop), ist das der
+Ordner mit der `.exe`. Eine installierte App (unter `C:\Program Files`) darf
+dort nicht schreiben und legt ihre Daten stattdessen in
+`%LOCALAPPDATA%\DanceSport-Planner-Player` ab; der Ordner entsteht beim
+ersten Start der App.
 
 ## Ein Rundgang durch das Hauptfenster
 

@@ -43,7 +43,9 @@ TRACK_FIELD = bytes.fromhex(
 def _itunes_mime(*paths: Path) -> QMimeData:
     """What iTunes puts on the drag for these files."""
     md = QMimeData()
-    uris = "".join("file:///" + quote(p.as_posix(), safe="/:()") + "\r\n"
+    # file:///C:/x on Windows; a POSIX path brings its own third slash.
+    uris = "".join("file://" + ("" if p.as_posix().startswith("/") else "/")
+                   + quote(p.as_posix(), safe="/:()") + "\r\n"
                    for p in paths)
     md.setData("text/uri-list", QByteArray(uris.encode("ascii")))
     md.setData('application/x-qt-windows-mime;value="iTunesObjectList"',

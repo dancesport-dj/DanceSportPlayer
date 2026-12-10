@@ -5255,6 +5255,8 @@ CATALOG = {
         "\nПопробуйте ⚙ Настройки ▸ Звук ▸ 🔊 Аудиобэкенд ▸ Windows.",
     "⚠ “%s” could not be played — the audio engine cannot read the file.":
         "⚠ «%s» не удалось воспроизвести — аудиодвижок не может прочитать файл.",
+    "⚠ The audio engine cannot read these titles: %s":
+        "⚠ Аудиодвижок не может прочитать эти треки: %s",
     "⚠ Playback failed: %s": "⚠ Ошибка воспроизведения: %s",
     "unknown error": "неизвестная ошибка",
     "did not start": "не запустился",
@@ -6506,8 +6508,8 @@ CATALOG = {
         '📁 выбранные папки',
     'One button for all sets, named for the one that is on':
         'Одна кнопка для всех наборов, с названием включённого',
-    'The play set the panel stands on — 🏆 tournament (gold) or\n🎉 party (purple). A click switches over to the other one; with\nneither on, to the tournament set. What each sets is yours to\nchange: ⚙ Settings → 🎛 Playsets.':
-        'Набор воспроизведения, на котором стоит панель: 🏆 турнир (золотой) или\n🎉 вечеринка (фиолетовый). Щелчок переключает на другой; если ни один\nне включён — на турнирный. Что задаёт каждый, меняется в\n⚙ Настройки → 🎛 Наборы воспроизведения.',
+    'The play set the panel stands on — 🏆 tournament (gold),\n🎉 party (purple) or 🏃 training (green). A click goes on to the\nnext one in that order, from training back to tournament; with\nnone on, to the tournament set. What each sets is yours to\nchange: ⚙ Settings → 🎛 Playsets.':
+        'Набор воспроизведения, на котором стоит панель: 🏆 турнир (золотой),\n🎉 вечеринка (фиолетовый) или 🏃 тренировка (зелёный). Щелчок\nпереключает на следующий в этом порядке, с тренировки снова на турнир;\nесли ни один не включён — на турнирный. Что задаёт каждый, меняется в\n⚙ Настройки → 🎛 Наборы воспроизведения.',
     '🏆 / 🎉 / 🏃  Play set':
         '🏆 / 🎉 / 🏃  Набор',
     'pause → %s s':

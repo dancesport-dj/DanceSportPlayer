@@ -162,7 +162,12 @@ class SimilarTracksDialog(SimilarRankingMixin, QDialog):
         self._build_drop(lyt, lib, cache, history_title)
         self._build_footer(lyt)
 
-        self._populate_ranked(source, results)
+        if self._searches_all() and self.lib is not None:
+            # ⭐/🌱 picked from the menu: the caller's list is the top 100 only.
+            self._source = source
+            self._recompute()
+        else:
+            self._populate_ranked(source, results)
 
     def _init_wishlist_match(self, wishlist_paths, cache):
         """Wishlist paths, title keys and fingerprints, so another copy still counts."""
@@ -534,16 +539,21 @@ class SimilarTracksDialog(SimilarRankingMixin, QDialog):
         return out, len(results) - len(out)
 
     def _on_wishlist_toggled(self, _checked: bool):
-        self._populate(self._source, self.all_results)
+        self._search_again()
 
     def _round_only(self) -> bool:
         return self.round_chk is not None and self.round_chk.isChecked()
 
+    def _searches_all(self) -> bool:
+        """📜 round, ⭐ wishlist and 🌱 freshness each keep a few titles out of
+        the whole dance, so they must see all of them — not only the top 100
+        above 50 %."""
+        wishlist = self.wishlist_chk is not None and self.wishlist_chk.isChecked()
+        return self._round_only() or wishlist or bool(self.fresh_combo.currentData())
+
     def _limits(self) -> tuple[int, float]:
-        """(n, min_display) for a similarity query. The 📜 round filter keeps
-        a few dozen titles out of the whole dance, so it must see all of them —
-        not only the top 100 above 50 %."""
-        return (1_000_000, 0.0) if self._round_only() else (100, 0.5)
+        """(n, min_display) for a similarity query."""
+        return (1_000_000, 0.0) if self._searches_all() else (100, 0.5)
 
     def _filter_to_round_history(self, results):
         """Keep only results past competitions played in this slot's round,
@@ -565,7 +575,10 @@ class SimilarTracksDialog(SimilarRankingMixin, QDialog):
         return out, len(results) - len(out)
 
     def _on_round_toggled(self, _checked: bool):
-        # The unfiltered list is capped at 100, so switching re-queries.
+        self._search_again()
+
+    def _search_again(self):
+        # The unfiltered list is capped at 100, so switching a filter re-queries.
         if self.lib is None:
             self._populate(self._source, self.all_results)
         else:
@@ -602,7 +615,7 @@ class SimilarTracksDialog(SimilarRankingMixin, QDialog):
         return out, len(results) - len(out)
 
     def _on_fresh_changed(self, _index: int):
-        self._populate(self._source, self.all_results)
+        self._search_again()
 
     # ── Open in default player (double-click) ────────────────────────────────────
     def _on_row_double_clicked(self, row: int, _col: int):

@@ -290,6 +290,16 @@ class DroppedPathTest(_Base):
                      b"\xac\xed\x00\x05t\x00" + str(self.mp3).encode("utf-8") + b"\x00x")
         self.assertEqual(t._path_from_raw_mime(mime), self.mp3)
 
+    def test_a_posix_path_after_other_slashes_is_found(self):
+        t = self.table()
+        wanted = "/home/dj/Musik/LW 01.mp3"
+        self.patch(t, "_coerce_audio_path",
+                   side_effect=lambda raw: Path(raw) if raw == wanted else None)
+        mime = QMimeData()
+        mime.setData("application/x-other",
+                     b"type application/x-dp item " + wanted.encode("utf-8") + b"\x00x")
+        self.assertEqual(t._path_from_raw_mime(mime), Path(wanted))
+
     def test_a_raw_path_to_a_missing_file_is_no_path(self):
         mime = QMimeData()
         mime.setData("application/x-other", b"C:\\nowhere\\gone.mp3")

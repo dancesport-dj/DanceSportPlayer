@@ -118,7 +118,7 @@ class SettingsClickTest(ClickThrough):
                              (dance, [cls], "never"))
             self.assertIs(win.lib_tabs.currentWidget(), browser)
 
-    def test_the_play_sets_are_what_the_two_buttons_apply(self):
+    def test_the_play_sets_are_what_the_play_set_button_applies(self):
         from shared.stores import SETTINGS
         win, panel = self.win, self.win.play_panel
 
@@ -134,8 +134,14 @@ class SettingsClickTest(ClickThrough):
             self.assertEqual((saved.get("secs"), saved.get("fade"), saved.get("announce")),
                              (135, 3.5, True))
             self.click(win.mode_play_btn)
+            # The one play-set button, round to 🏃 so the next click puts 🏆 on anew.
+            toggle = panel.set_toggle_btn
+            for _ in range(3):
+                if panel.training_btn.isChecked():
+                    break
+                self.click(toggle)
             panel.pd_check.setChecked(False)
-            self.click(panel.tournament_btn)
+            self.click(toggle)
             self.assertEqual((panel.play_secs(), panel.fade_spin.value(),
                               panel.announce_check.isChecked()), (135, 3.5, True))
             self.assertTrue(panel.tournament_btn.isChecked())
@@ -143,7 +149,7 @@ class SettingsClickTest(ClickThrough):
             self.assertTrue(panel.pd_check.isChecked(), "🏆 left the 🐂 stop off")
             # 🎉 leaves the 🐂 stop wherever it stands.
             panel.pd_check.setChecked(True)
-            self.click(panel.party_btn)
+            self.click(toggle)
             self.assertEqual((panel.play_secs(), panel.fade_spin.value()), (0, 1.0))
             self.assertTrue(panel.pd_check.isChecked(), "🎉 switched the 🐂 stop")
 

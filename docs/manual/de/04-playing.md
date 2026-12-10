@@ -58,7 +58,7 @@ Zeile 🎵 Musikprüfung für Tempo, Länge und den Aufbau der Runden.
   anhalten?**), und **Nein** lässt die Musik an. Ob er fragt, legt jedes
   Spiel-Set fest, mit **❓ Fragen, bevor ein Doppelklick den Titel anhält**
   unter [⚙ Einstellungen ▸ 🎛 Spiel-Sets](06-settings.md#spiel-sets); in
-  beiden an. Würde der Doppelklick einen Titel mit ↩ Zeitmarke starten, heißt
+  allen dreien an (🏆, 🎉, 🏃). Würde der Doppelklick einen Titel mit ↩ Zeitmarke starten, heißt
   die Frage stattdessen **Zeitmarke zurücksetzen?**, und sie kommt immer: **Von
   vorn**, **An der Zeitmarke** (die Vorgabe: Enter wählt sie) oder
   **Abbrechen** (Esc), das die Musik anlässt.
@@ -67,7 +67,9 @@ Zeile 🎵 Musikprüfung für Tempo, Länge und den Aufbau der Runden.
   **An der Zeitmarke** ist die Vorgabe, und **Abbrechen** startet nichts.
   Das Antippen der nächsten Runde und die Sprungpfeile fragen auch;
   Abbrechen lässt dort den laufenden Titel in Ruhe. Der Titel, der schon auf
-  dem Player liegt, und ⏯ auf der Karte fragen nicht. Ein Titel, den die
+  dem Player liegt, fragt nicht, ebenso wenig ⏯ auf der Karte, wenn es einen
+  angehaltenen Titel weiterspielt; ⏯ auf einem *bereitgelegten* Titel mit
+  ↩ Zeitmarke stellt dieselbe Frage. Ein Titel, den die
   Liste von selbst startet, nach der Pause oder anstelle eines Titels, der
   nicht spielt, hat niemanden zum Fragen: Er startet von vorn, und seine
   Marke fällt weg.
@@ -107,8 +109,9 @@ für den gewählten Titel gelten, nicht für den, der gerade läuft.
 
 Ist eine Datei beschädigt oder weg, lässt der Player die Fläche nicht in der
 Stille stehen: Er nennt den Titel in einer kurzen Meldung, färbt seine Zeile
-rot mit dem Grund im Tooltip und startet den nächsten Titel derselben Runde.
-Am Ende einer Runde hält er an, wie nach jedem letzten Titel. Die Markierung
+rot mit dem Grund im Tooltip und startet unter ⏭ Auto den nächsten Titel
+derselben Runde. Unter ✋ Manuell und 🔁 hält er dort an, und am Ende einer
+Runde ebenso, wie nach jedem letzten Titel. Die Markierung
 verschwindet, sobald die Datei wieder spielt.
 
 Manche MP3-Dateien liest die Audio-Maschine falsch: Sie hält sie für
@@ -1184,8 +1187,9 @@ Start **Nach einem Absturz weitermachen?** **Ja** legt diesen Titel wieder in
 seiner Zeile bereit, von vorn, im Abspielmodus, und graut die Titel aus, die
 der Abend schon gespielt hatte; **Nein** lässt beides. Nach einem Neustart
 zwischen zwei Titeln fragt der Start für sich **▶ Den Abend fortsetzen?**:
-**▶ Fortsetzen** graut die Titel des Abends wieder aus, **Neu beginnen**
-lässt die Decks, wie sie sind. Nichts startet von selbst, denn im Saal kann
+**▶ Fortsetzen** wechselt in den Abspielmodus und graut die Titel des Abends
+wieder aus, **Neu beginnen** lässt die Decks, wie sie sind, und löscht den
+gespeicherten Abend. Nichts startet von selbst, denn im Saal kann
 gerade eine Rede laufen: **⏯** spielt den bereitgelegten Titel. Ein Abend
 gilt bis vier Stunden nach seinem letzten Titel als derselbe, wie bei den
 [📜 gespielten Titeln](#-gespielte-titel).

@@ -154,12 +154,24 @@ class TitleEndMixin(MainWindowHost):
         self._playback_failed(
             path, i18n.t("the audio engine cannot read the file"),
             i18n.t("⚠ Could not play: %s") % path.name)
-        if not hands_over:   # a failover toasts for itself
-            hint = (i18n.t("\nTry ⚙ Settings ▸ Sound ▸ 🔊 Audio backend ▸ Windows.")
-                    if os.environ.get("QT_MEDIA_BACKEND") == "ffmpeg" else "")
-            show_toast(self, i18n.t("⚠ “%s” could not be played — the audio "
-                                    "engine cannot read the file.") % path.stem + hint,
-                       WARN_TOAST_MS, error=True)
+        self._between.unreadable.append(path.stem)
+        if not hands_over:   # a failover toasts for itself; the round's end names it
+            self._report_unreadable()
+
+    def _report_unreadable(self):
+        """At the end of a round, name the titles the audio engine misread in
+        it, with the backend that reads them (manual 05)."""
+        names = self._between.unreadable
+        if not names:
+            return
+        self._between.unreadable = []
+        text = (i18n.t("⚠ “%s” could not be played — the audio "
+                       "engine cannot read the file.") % names[0]
+                if len(names) == 1 else
+                i18n.t("⚠ The audio engine cannot read these titles: %s") % ", ".join(names))
+        if os.environ.get("QT_MEDIA_BACKEND") == "ffmpeg":
+            text += i18n.t("\nTry ⚙ Settings ▸ Sound ▸ 🔊 Audio backend ▸ Windows.")
+        show_toast(self, text, WARN_TOAST_MS, error=True)
 
     def _on_timed_end(self, reason: str = "play length"):
         """Play length reached — stop the song like a natural end.

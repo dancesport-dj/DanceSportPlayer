@@ -161,6 +161,13 @@ class ScrubTest(unittest.TestCase):
         self.assertEqual(frames[0]["abs_path"], r"~\DanceSport-Player\_internal\x.py")
         self.assertEqual(frames[1]["abs_path"], "~/Music/a.mp3")
 
+    def test_a_home_folder_from_the_root_takes_its_slash_along(self):
+        # macOS and Linux: /home/someone/x read "/~/x" (Ubuntu CI 2026-12-09).
+        with mock.patch.object(Path, "home", return_value=Path("/home/someone")):
+            out = error_reports.scrub({"message": "cannot open /home/someone/list.m3u, "
+                                                  "see /mnt/home/someone/b.m3u"})
+        self.assertEqual(out["message"], "cannot open ~/list.m3u, see /mnt/~/b.m3u")
+
     def test_a_tuple_is_walked_too(self):
         """Review #29: a path inside a tuple is scrubbed like one in a list."""
         out = error_reports.scrub({"extra": {"argv": (r"C:\Users\Someone\a.m3u",)}})
@@ -212,6 +219,12 @@ class ScrubPrivateFoldersTest(unittest.TestCase):
         self.assertEqual(error_reports.scrub(event)["message"],
                          "open '<music>/LW.mp3' failed, see /Users/x/Hochzeit "
                          "and /Hochzeitsfeier")
+
+    def test_a_music_folder_from_the_root_takes_its_slash_along(self):
+        error_reports.apply_settings({"library_dir": "/Volumes/DJ"})
+        event = {"message": "open '/Volumes/DJ/LW.mp3' failed"}
+        self.assertEqual(error_reports.scrub(event)["message"],
+                         "open '<music>/LW.mp3' failed")
 
     def test_a_public_client_address_is_masked(self):
         event = {"breadcrumbs": {"values": [

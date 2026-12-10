@@ -9,6 +9,7 @@ module itself: nothing here is collected.
 """
 
 import datetime
+import functools
 import ipaddress
 import json
 import os
@@ -56,6 +57,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMenu,
     QMessageBox,
+    QRadioButton,
     QScrollBar,
     QSpinBox,
     QStyle,
@@ -124,6 +126,19 @@ def settle(ms: int) -> None:
     loop = QEventLoop()
     QTimer.singleShot(ms, loop.quit)
     loop.exec()
+
+
+def needs_audio_device(test):
+    """Skips a test that needs the music's clock to run when the machine has no
+    sound output: Qt then plays into nothing ("No audio device detected"), as on
+    the Ubuntu CI runner. Asked when the test runs, once a QApplication exists."""
+    @functools.wraps(test)
+    def run(self, *args, **kwargs):
+        from PySide6.QtMultimedia import QMediaDevices
+        if QMediaDevices.defaultAudioOutput().isNull():
+            self.skipTest("no audio output device on this machine")
+        return test(self, *args, **kwargs)
+    return run
 
 
 def printable(text: str) -> str:
@@ -814,12 +829,16 @@ class ClickThrough(LoadedWindow):
         QTest.mouseClick(button, Qt.MouseButton.LeftButton)
         QTest.qWait(5)
 
-    def tick(self, box: QCheckBox):
-        """On the box itself: a check box stretched across its row takes no
-        click in the empty space right of its label."""
+    def tick(self, box: QCheckBox | QRadioButton):
+        """On the box itself: a check box or radio button stretched across its
+        row takes no click in the empty space right of its label, and where
+        that space starts depends on the system's font."""
         opt = QStyleOptionButton()
         box.initStyleOption(opt)
-        rect = box.style().subElementRect(QStyle.SubElement.SE_CheckBoxIndicator, opt, box)
+        indicator = (QStyle.SubElement.SE_RadioButtonIndicator
+                     if isinstance(box, QRadioButton)
+                     else QStyle.SubElement.SE_CheckBoxIndicator)
+        rect = box.style().subElementRect(indicator, opt, box)
         QTest.mouseClick(box, Qt.MouseButton.LeftButton,
                          Qt.KeyboardModifier.NoModifier, rect.center())
         QTest.qWait(5)

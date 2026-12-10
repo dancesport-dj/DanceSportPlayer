@@ -81,8 +81,14 @@ next to `audio_features.db`: how many files it starts with, a line every
 ### Analyse at home, play at the venue
 
 The analysis takes time you may not have on the day. Run it at home, then
-copy `audio_features.db` next to `DanceSport-Player.exe` on the venue PC. The
+copy `audio_features.db` into the player's data folder on the venue PC. The
 player reads the stored values and needs no analysis at the venue.
+
+`audio_features.db` lives in the app's data folder. For an app unpacked
+into a folder of its own (on a stick, on the desktop) that is the folder
+with the `.exe`. An installed app (under `C:\Program Files`) may not write
+there and keeps its data in `%LOCALAPPDATA%\DanceSport-Planner-Player`
+instead; the folder appears the first time the app starts.
 
 ## A tour of the main window
 

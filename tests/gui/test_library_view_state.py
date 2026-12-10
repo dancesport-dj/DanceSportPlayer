@@ -21,7 +21,7 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_lib_view_state_"))
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QToolButton
 
 from gui.library_browser import LibraryBrowser
 from gui.library_folders import path_key
@@ -113,6 +113,17 @@ class LibraryViewStateTest(unittest.TestCase):
         self.assertEqual(after.view_state(), state)
 
     # ===== Core behavior =====
+
+    def test_a_restored_search_text_shows_the_clear_button(self):
+        """Marcel, 2026-12-09: after a restart with a saved search text the
+        little ✖ in the search field was missing. Qt shows it from the field's
+        own textChanged, so a restore with blocked signals left it hidden."""
+        b = self.browser(_entries())
+        b.apply_view_state({"text": "song 1"})
+        self.app.processEvents()
+        clear = b.filter_edit.findChild(QToolButton)
+        assert clear is not None
+        self.assertTrue(clear.isVisible())
 
     def test_the_selected_title_waits_for_the_library_and_is_scrolled_to(self):
         entries = _entries()

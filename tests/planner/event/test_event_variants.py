@@ -18,6 +18,7 @@ at one competition is kept for that one.
 """
 
 import shutil
+import sys
 import tempfile
 import time
 import unittest
@@ -31,6 +32,9 @@ from planner.music.library import MusicLibrary
 
 STD = ("LW", "TG", "WW", "SF", "QS")
 BPM = {"LW": 29, "TG": 32, "WW": 59, "SF": 29, "QS": 50}
+# The titles' folder as this system writes it: a title dragged out of the
+# plan carries its file, and a Windows path reads as /C:\… on macOS and Linux.
+MUSIC = Path("C:/music/standardcd" if sys.platform == "win32" else "/music/standardcd")
 
 
 class EventFixture:
@@ -47,7 +51,7 @@ class EventFixture:
 
     def entry(self, title, dance, *, s_plays=0, months_ago=0):
         e = MusicEntry(
-            path=Path(rf"C:\music\standardcd\{title} ({dance} {BPM[dance]}).mp3"),
+            path=MUSIC / f"{title} ({dance} {BPM[dance]}).mp3",
             title=title, dance=dance, bpm=BPM[dance],
             added=time.time() - months_ago * 30.44 * 86400)
         if s_plays:
@@ -542,7 +546,7 @@ class EventVariantTest(EventFixture, unittest.TestCase):
     def test_another_file_of_a_played_song_is_not_new(self):
         """The real J&J plan offered 'A New Life — sounds like A New Life (99%)'."""
         er = self.with_new_titles()
-        copy = MusicEntry(path=Path(rf"C:\music\standardcd\cd2\{er[0].title} (LW 29).mp3"),
+        copy = MusicEntry(path=MUSIC / "cd2" / f"{er[0].title} (LW 29).mp3",
                           title=er[0].title, dance="LW", bpm=29)
         self.lib.entries.append(copy)
         self.sounds_like[copy.title + " copy"] = (copy, er[0], 0.99)

@@ -163,12 +163,16 @@ class TableDragDropMixin(TableDropRowsMixin):
     # never drift apart.
     AUDIO_DROP_EXTS = AUDIO_EXTS
 
-    # Windows / UNC / forward-slash path ending in an audio extension. Used to dig a
+    # Windows / UNC / POSIX path ending in an audio extension. Used to dig a
     # real file path out of opaque drag payloads (e.g. UltraMixer's Java-serialized
     # PlayListFile object, which carries no file:// URL or plain-text path).
+    # A lookahead, so a candidate starts at every position: a POSIX path may begin
+    # at any slash, and a failed try from an earlier one ("application/x-...")
+    # must not swallow the real path behind it. No candidate starts with "//" or
+    # "/\" (a share), nor at a slash after a backslash or inside a URL's "://".
     RAW_PATH_RE = re.compile(
-        r"((?:[A-Za-z]:[\\/]|\\\\)[^\x00\r\n\t\"<>|]+?"
-        r"\.(?:mp3|m4a|m4b|flac|wav|ogg|oga|opus|aac|wma|aiff|aif))",
+        r"(?=((?:[A-Za-z]:[\\/]|\\\\|(?<![:\\])(?<!:/)/(?![/\\]))[^\x00\r\n\t\"<>|]+?"
+        r"\.(?:mp3|m4a|m4b|flac|wav|ogg|oga|opus|aac|wma|aiff|aif)))",
         re.IGNORECASE,
     )
 

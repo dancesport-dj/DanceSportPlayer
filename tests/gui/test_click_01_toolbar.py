@@ -214,7 +214,7 @@ class ToolbarClickTest(ClickThrough):
             real(parts, name)
 
         def all_open(dlg):
-            self.click(dlg.rb_all)
+            self.tick(dlg.rb_all)
             self.assertEqual(dlg.mode(), "all")
             self.click(dlg.ok)
         op.answer(self.titled("Print / Export"), all_open)

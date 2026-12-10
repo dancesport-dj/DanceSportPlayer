@@ -36,6 +36,7 @@ from PySide6.QtWidgets import QApplication
 
 from planner import i18n
 from planner.generate.scoring import STRATEGIES, STRATEGY_HELP, STRATEGY_LABELS
+from tests.qt_test_support import char_widths
 
 
 class StrategyComboI18nTest(unittest.TestCase):
@@ -100,11 +101,13 @@ class StrategyComboI18nTest(unittest.TestCase):
         as wide as anything English: "Gleichmäßig gemischt" 240px against
         "Mostly Proven"'s 156px. What each strategy does is in the tooltip
         the line above already guards, so the caption only has to name it.
+        Half a character of slack: a real font's kerning ("ä") moves a pixel,
+        the offscreen box font only whole 12 px characters.
         """
         combo = self.combo("de")
         fm = combo.fontMetrics()
         budget = max(fm.horizontalAdvance(STRATEGY_LABELS[k])
-                     for k in STRATEGIES)
+                     for k in STRATEGIES) + char_widths(combo, 0.5)
         for i in range(combo.count()):
             with self.subTest(caption=combo.itemText(i)):
                 self.assertLessEqual(fm.horizontalAdvance(combo.itemText(i)),

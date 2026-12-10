@@ -5245,6 +5245,8 @@ CATALOG = {
         "\nProbeer ⚙ Instellingen ▸ Geluid ▸ 🔊 Audio-backend ▸ Windows.",
     "⚠ “%s” could not be played — the audio engine cannot read the file.":
         "⚠ ‘%s’ kon niet worden afgespeeld — de audio-engine kan het bestand niet lezen.",
+    "⚠ The audio engine cannot read these titles: %s":
+        "⚠ De audio-engine kan deze titels niet lezen: %s",
     "⚠ Playback failed: %s": "⚠ Afspelen mislukt: %s",
     "unknown error": "onbekende fout",
     "did not start": "startte niet",
@@ -6488,8 +6490,8 @@ CATALOG = {
         '📁 de gekozen mappen',
     'One button for all sets, named for the one that is on':
         'Eén knop voor alle sets, genoemd naar de actieve',
-    'The play set the panel stands on — 🏆 tournament (gold) or\n🎉 party (purple). A click switches over to the other one; with\nneither on, to the tournament set. What each sets is yours to\nchange: ⚙ Settings → 🎛 Playsets.':
-        'De afspeelset waarop het paneel staat: 🏆 toernooi (goud) of\n🎉 feest (paars). Een klik schakelt over naar de andere; is er geen\naan, dan naar de toernooiset. Wat elke set instelt, wijzig je in\n⚙ Instellingen → 🎛 Afspeelsets.',
+    'The play set the panel stands on — 🏆 tournament (gold),\n🎉 party (purple) or 🏃 training (green). A click goes on to the\nnext one in that order, from training back to tournament; with\nnone on, to the tournament set. What each sets is yours to\nchange: ⚙ Settings → 🎛 Playsets.':
+        'De afspeelset waarop het paneel staat: 🏆 toernooi (goud),\n🎉 feest (paars) of 🏃 training (groen). Een klik gaat naar de\nvolgende in die volgorde, van training terug naar toernooi; is er\ngeen aan, dan naar de toernooiset. Wat elke set instelt, wijzig je in\n⚙ Instellingen → 🎛 Afspeelsets.',
     '🏆 / 🎉 / 🏃  Play set':
         '🏆 / 🎉 / 🏃  Afspeelset',
     'pause → %s s':

@@ -9,6 +9,7 @@ MainWindow (see tests/gui/monkey_support.py):
     docs/manual-planner/03-library-and-tournaments.md
 """
 
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -250,15 +251,29 @@ class LibraryClickTest(ClickThrough):
         # the scan still reads. The quit must not sit on the scan, nor save
         # the evening's deck away; the next start reads the rest and keeps
         # what was read before the close.
+        from gui.workers import LibraryLoader
         from planner.music.library import MusicLibrary
         make = MusicLibrary._make_entry
-        cold = []
+        cancel = LibraryLoader.cancel
+        cold, scanned = [], []
+        closing = threading.Event()
 
+        # `scanned` is the loader's reads alone: the deck's restore reads its
+        # titles on the GUI thread before the scan starts, and counted as the
+        # scan they let the close race a scan that had not begun. The scan
+        # holds after its fifth file until the close cancels it.
         def slow(lib, path, scan_cache, *a, **kw):
             if scan_cache.get(path) is None:
                 cold.append(path)
-                time.sleep(0.05)
+                if threading.current_thread() is not threading.main_thread():
+                    scanned.append(path)
+                    if len(scanned) == 5:
+                        closing.wait(10)
             return make(lib, path, scan_cache, *a, **kw)
+
+        def cancel_and_go(loader):
+            cancel(loader)
+            closing.set()
 
         files = len(list(Path(self.settings["library_dir"]).rglob("*.mp3")))
         with self.clicking():
@@ -269,9 +284,10 @@ class LibraryClickTest(ClickThrough):
             reap_widget(self.win)
             # A cache of its own: the class's is full from the earlier starts.
             use_scratch_db(self, self.out / "audio.db")
-            with mock.patch.object(MusicLibrary, "_make_entry", slow):
+            with (mock.patch.object(MusicLibrary, "_make_entry", slow),
+                  mock.patch.object(LibraryLoader, "cancel", cancel_and_go)):
                 win = self.gui.MainWindow()
-                self.assertTrue(self.wait_until(lambda: len(cold) >= 5, 10000),
+                self.assertTrue(self.wait_until(lambda: len(scanned) >= 5, 10000),
                                 "the scan never started")
                 loader = win.library.loader
                 t0 = time.monotonic()

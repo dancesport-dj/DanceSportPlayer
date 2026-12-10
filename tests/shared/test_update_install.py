@@ -58,10 +58,14 @@ class Response(io.BytesIO):
 
 
 def on_windows(test):
-    """The release's Windows setup is this system's download."""
-    patcher = mock.patch.object(ui.sys, "platform", "win32")
-    patcher.start()
-    test.addCleanup(patcher.stop)
+    """The release's Windows setup is this system's download. `ui.sys` is
+    the one `sys`: under "win32" the ssl module of a Linux or macOS Python
+    reaches for the Windows certificate store it lacks, so no TLS context
+    is built (urlopen is mocked in these tests anyway)."""
+    for patcher in (mock.patch.object(ui.sys, "platform", "win32"),
+                    mock.patch.object(ui, "tls_context", return_value=None)):
+        patcher.start()
+        test.addCleanup(patcher.stop)
 
 
 class DownloadTest(unittest.TestCase):

@@ -10,11 +10,18 @@ MainWindow (see tests/gui/monkey_support.py):
 """
 
 import itertools
+import random
 import unittest
 from pathlib import Path
 
 from PySide6.QtCore import QPointF
-from PySide6.QtWidgets import QLabel, QPushButton, QRadioButton, QSpinBox
+from PySide6.QtWidgets import (
+    QDialogButtonBox,
+    QLabel,
+    QPushButton,
+    QRadioButton,
+    QSpinBox,
+)
 
 # First: it points the app's state files at a temp folder before any app
 # module is imported.
@@ -47,6 +54,11 @@ class EintanzenClickTest(ClickThrough):
             lambda: self.song_rows(self.win._deckset.warmup_table), 10000),
             "🤸 built no list")
         return shown[0]
+
+    def shuffle_at_random(self, dlg):
+        self.tick(dlg.random_btn)
+        self.click(dlg.findChild(QDialogButtonBox).button(
+            QDialogButtonBox.StandardButton.Ok))
 
     def dances(self, table) -> list[str]:
         from planner.generate.warmup import warmup_code
@@ -95,10 +107,18 @@ class EintanzenClickTest(ClickThrough):
             self.assertFalse(win.warmup_shuffle_btn.isHidden(), "no 🔀")
             self.assertFalse(win.warmup_check_btn.isHidden(), "no 🩺")
 
-            # 🔀 the same titles in a fresh order.
-            before = sorted(self.titles(panel))
+            # 🔀 asks how; 🎲 Random puts the same titles in a fresh order.
+            # The seed makes the fresh order the same on every run.
+            built = self.titles(panel)
+            op.answer(self.titled("🔀  Shuffle the party list"), self.shuffle_at_random)
+            self.addCleanup(random.setstate, random.getstate())
+            random.seed(20261210)
             self.click(win.warmup_shuffle_btn)
-            self.assertEqual(sorted(self.titles(panel)), before)
+            self.assertEqual(op.script, [], "🔀 asked nothing")
+            shuffled = self.titles(panel)
+            self.assertEqual(sorted(shuffled), sorted(built), "🔀 changed the titles")
+            self.assertNotEqual(shuffled, built, "🔀 kept the order")
+            self.assertIn("shuffled", win.statusBar().currentMessage())
 
             # 🩺 changes nothing and reports the list as it stands.
             listed = self.titles(panel)

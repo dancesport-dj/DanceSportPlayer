@@ -83,6 +83,12 @@ class BetweenDances:
     # 🌙 The closing song after a planned ⏹ stop, waiting for the end to
     # release the last title (see _cue_next_song).
     closing: Path | None = None
+    # ⏹ Stopped as planned: the note the ▶ panel keeps while the next title
+    # waits for ⏯, so a tick clearing the countdown does not wipe it.
+    stop_note: str = ""
+    # 🔇 Titles the audio engine misread this round and the next one took
+    # over from; named together when the round ends (_report_unreadable).
+    unreadable: list[str] = field(default_factory=list)
     # 🔀 The crossfade, where the list walks on with no pause.
     xfade: Crossfade = field(default_factory=Crossfade)
 

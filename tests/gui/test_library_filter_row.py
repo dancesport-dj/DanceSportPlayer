@@ -16,12 +16,15 @@ the window.
 import os
 import sys
 import tempfile
+import time
 import unittest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_filterrow_"))
 
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QLineEdit, QToolButton, QWidget
 
 from gui.library_browser import LibraryBrowser
@@ -143,6 +146,21 @@ class MoreFiltersTest(unittest.TestCase):
         self.b.focus_filter(dance="SA", plays="never")
         app.processEvents()
         self.assertTrue(self.b.plays_combo.isVisible())
+
+    def test_clear_filters_takes_the_search_fields_clear_button_away(self):
+        """An empty search field shows no ✖. Qt fades it out from the field's
+        own textChanged, so emptying it with blocked signals left it standing."""
+        self.b.filter_edit.setText("song")
+        app.processEvents()
+        clear = self.b.filter_edit.findChild(QToolButton)
+        assert clear is not None
+        self.assertTrue(clear.isVisible())
+        QTest.mouseClick(self.b.clear_btn, Qt.MouseButton.LeftButton)
+        self.assertEqual(self.b.filter_edit.text(), "")
+        deadline = time.monotonic() + 2.0   # the fade-out, then the hide
+        while clear.isVisible() and time.monotonic() < deadline:
+            QTest.qWait(20)
+        self.assertFalse(clear.isVisible(), "the ✖ still stands in the empty field")
 
 
 class FilterRowTest(unittest.TestCase):

@@ -55,6 +55,8 @@ def _host(**more):
         _pv=lambda key: 3.0,
         _celebrating=lambda: False,
         _set_fade_indicator=lambda on: None,
+        _between=SimpleNamespace(xfade=None, stop_note=""),
+        _closing_on_air=lambda: False,
     )
     for k, v in more.items():
         setattr(host, k, v)
