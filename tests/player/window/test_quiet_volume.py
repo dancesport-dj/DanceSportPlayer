@@ -14,6 +14,7 @@ from PySide6.QtMultimedia import QMediaPlayer
 
 from player.audio.quiet_guard import QuietGuard
 from player.window import main_quiet_volume
+from player.window.main_audio import AudioLevelMixin
 from player.window.main_quiet_volume import QuietVolumeMixin
 
 GUARD_ON = {"DANCEPLAYLIST_NO_QUIET_GUARD": ""}
@@ -114,6 +115,15 @@ class QuietVolumeTest(unittest.TestCase):
         _ask(host, _box(3))
         self.assertFalse(_held(host))
 
+    def test_the_fader_pushed_to_100_percent_asks_again_after_keep(self):
+        """Marcel 2026-12-11: Keep holds until the fader went to 100 %."""
+        host = _host(base=0.2)
+        _ask(host, _box(3))
+        host._mix.set_base.side_effect = lambda v: setattr(host._mix, "base", v)
+        AudioLevelMixin._set_base_volume(host, 1.0)
+        AudioLevelMixin._set_base_volume(host, 0.2)
+        self.assertTrue(_held(host))
+
     def test_a_stop_while_the_box_is_open_wins(self):
         host = _host(base=0.2)
         box = _box(0)
@@ -134,12 +144,26 @@ class QuietVolumeTest(unittest.TestCase):
 
 
 class QuietGuardTest(unittest.TestCase):
+    """Marcel 2026-12-11: "if a user choose keep we dont warn him again
+    unless he sets volume to 100% and after that lower"."""
 
-    def test_only_a_quieter_level_than_the_kept_one_asks_again(self):
+    def test_after_keep_not_even_a_quieter_level_asks(self):
         guard = QuietGuard()
         guard.remember(0.2)
         self.assertFalse(guard.asks(0.2))
-        self.assertTrue(guard.asks(0.1))
+        self.assertFalse(guard.asks(0.05))
+
+    def test_the_fader_at_100_percent_asks_again_once_it_is_low(self):
+        guard = QuietGuard()
+        guard.remember(0.2)
+        guard.moved(1.0)
+        self.assertTrue(guard.asks(0.2))
+
+    def test_the_fader_short_of_100_percent_keeps_it_quiet(self):
+        guard = QuietGuard()
+        guard.remember(0.2)
+        guard.moved(0.95)
+        self.assertFalse(guard.asks(0.1))
 
 
 if __name__ == "__main__":

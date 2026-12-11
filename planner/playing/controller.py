@@ -10,6 +10,8 @@ reaches the app:
     pb:<ch>            MIDI pitch bend (some faders send that)
     hid:<r>:<i>:<bit>  HID report r, byte i, one bit — a button
     hid:<r>:<i>        HID report r, byte i as a value — a knob or fader
+    <mod>+<button>     a button pressed while another is held: a Shift key,
+                       which the Xone K3 sends as a button of its own
 
 Every control arrives as a value 0…1. A button action fires once on the
 press (the value crossing ½ upwards), so a button that also sends its
@@ -263,12 +265,19 @@ def hid_controls(prev: bytes, cur: bytes) -> list:
     return out
 
 
+def combo(modifier: str, button: str) -> str:
+    """`button` pressed while `modifier` is held, as one control."""
+    return f"{modifier}+{button}"
+
+
 def learnable(action: str, control: str) -> bool:
     """Whether a control may be learned for an action: a HID byte only for
     the volume, a single HID bit only for a button; a MIDI key only for a
     button, a pitch bend only for the volume; a browse knob only a MIDI
     CC. A MIDI CC fits either, and `learn_takes` tells which it is by how it
-    moves."""
+    moves. A Shift pair only for a button."""
+    if "+" in control:
+        return action not in CONTINUOUS
     if control.startswith("note:"):
         return action not in CONTINUOUS
     if action in ENCODERS:
@@ -300,6 +309,8 @@ def learn_takes(action: str, control: str, value: float, swept: set) -> bool:
 
 def control_label(control: str) -> str:
     """A control as the dialog shows it."""
+    if "+" in control:
+        return " + ".join(control_label(part) for part in control.split("+"))
     parts = control.split(":")
     try:
         if parts[0] == "cc":
@@ -427,17 +438,24 @@ class ControllerMap:
 
     def __init__(self, bindings: dict):
         self.by_control = {c: a for a, c in clean_bindings(bindings).items()}
+        # The buttons that are a Shift in some pair.
+        self.modifiers = {c.split("+")[0] for c in self.by_control if "+" in c}
         self.last: dict[str, float] = {}
 
     def feed(self, control: str, value: float) -> list:
-        """(action, value) pairs to run for one control reading — at most one."""
+        """(action, value) pairs to run for one control reading — at most one.
+        While a Shift is held, a button runs its pair with that Shift, or
+        nothing: never its bare action, which may be the dangerous one."""
         action = self.by_control.get(control)
         prev = self.last.get(control, 0.0)
         self.last[control] = value
-        if action is None:
-            return []
         if action in CONTINUOUS:
             return [(action, value)]
-        if value >= 0.5 > prev:
-            return [(action, value)]
-        return []
+        if not value >= 0.5 > prev:
+            return []
+        held = [m for m in self.modifiers
+                if m != control and self.last.get(m, 0.0) >= 0.5]
+        if held:
+            action = next((self.by_control[combo(m, control)] for m in held
+                           if combo(m, control) in self.by_control), None)
+        return [] if action is None else [(action, value)]

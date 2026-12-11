@@ -651,8 +651,8 @@ spielt nichts.
 - **… % beibehalten** spielt in der Lautstärke, die es war. **Enter** und
   **Esc** behalten sie.
 
-Nach einer beibehaltenen Stufe wird nicht mehr gefragt, bis die App schließt;
-erst eine leisere fragt erneut. Weiterspielen nach ⏸, ein 🔀 Crossfade und
+Nach **Beibehalten** fragt das Pult nicht mehr, wie weit der Regler auch
+sinkt, bis er einmal auf 100 % stand; danach fragt ein Start unter 25 % wieder. Weiterspielen nach ⏸, ein 🔀 Crossfade und
 eine ⭐ Wunschliste fragen nie: Musik in dieser Lautstärke ist schon zu hören,
 und Wunschtitel und Hintergrundmusik sind oft absichtlich leise.
 
@@ -1157,6 +1157,14 @@ Im Fenster:
   wie sie sich bewegen. Eine Tasten-Aktion nimmt nur einen Druck an, ein
   Drehregler, der dabei gedreht wird, zählt nicht. Lautstärken und Tempo
   nehmen nur einen Drehregler oder Fader, nie eine Taste.
+- **Shift + Taste**: Ein Controller, dessen Shift-Taste eine eigene Taste
+  ist, etwa der Xone:K3, kann einer Taste eine zweite Aktion geben. Klick
+  auf **Anlernen**, halte Shift und drück die Taste: In der Zeile steht dann
+  zum Beispiel **Note 15 · ch 15 + Note 55 · ch 15**, und Shift behält, was
+  es vorher tat. Solange Shift gehalten wird, tut eine Taste ohne
+  Shift-Aktion nichts. Darum ist so ein Paar der sichere Platz für **⏹ Alle
+  Musik sofort stoppen**: Wer die Taste allein versehentlich berührt,
+  stoppt nicht den Saal.
 - 🔼 / 🔽 Musik lauter / leiser ohne eigene Taste zeigen in Grau
   **über den Fader — CC 0 · ch 1**: der 🔊 Fader stellt die Lautstärke schon.
   Die Vorlage für den nanoKONTROL2 lässt sie so, und ebenso 🔼 / 🔽 der

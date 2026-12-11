@@ -5690,15 +5690,15 @@ CATALOG = {
         "Mit 'Start nach' für den Paso Doble steht das Deck zwischen der\nAnsage und dem ersten Takt still, während die Paare einlaufen.\nAn: Ein 🎶 Hintergrund-Pad bleibt durch diese Wartezeit unten,\nals liefe die Musik schon. Aus: Es kommt in der Wartezeit zurück\nwie nach jedem anderen Titel.",
     "Off, a title waits until a 🎛 cartwall pad set to 🎶 Background\nhas faded out completely, then starts into silence. The wait is\nthe fade-out time above, or less if the bed is already going down.\nOn, the title starts at once and plays over the fade-out.":
         "Aus: Ein Titel wartet, bis ein 🎛 Cartwall-Pad mit 🎶 Hintergrund\nganz ausgeblendet ist, und beginnt dann in die Stille. Die Wartezeit\nist die Ausblendzeit oben, oder weniger, wenn der Teppich schon sinkt.\nAn: Der Titel startet sofort und spielt über das Ausblenden.",
-    "🔉↓  Fade by hand over:":
-        "🔉↓  Von Hand ausblenden über:",
+    '🔉↓ 🛑  Fading out by button takes:':
+        '🔉↓ 🛑  Ausblenden per Knopf dauert:',
     "📊  Equalize volume to:": "📊  Pegel angleichen auf:",
     "The loudness 🔊 Equalize volume brings every title to.\n−14 LUFS is the streaming level: most dance tracks are louder\nand are turned down to it. If the evening is too quiet with the\namplifier at its top, a louder target turns them down less.\nA quiet title is never lifted past −1 dB under full scale,\nwhere its peak is measured. Takes effect from the next title.":
         "Die Lautheit, auf die 🔊 Pegel angleichen jeden Titel bringt.\n−14 LUFS ist der Pegel der Streamingdienste: Die meisten Tanztitel\nsind lauter und werden darauf abgesenkt. Ist der Abend bei voll\naufgedrehtem Verstärker zu leise, senkt ein lauteres Ziel sie weniger ab.\nEin leiser Titel wird nie über −1 dB unter Vollaussteuerung angehoben,\nsofern sein Spitzenpegel gemessen ist. Gilt ab dem nächsten Titel.",
     "as the list's fade-out":
         "wie das Ausblenden der Liste",
-    "How long 🔉↓ Fade out now, 🛑 Fade out and hold, a ⏹ stop at a time\nand the fade before quitting take. The fade at the end of the play\nlength keeps the playlist's own fade-out time.\n0 = the playlist's fade-out time for these as well.":
-        "Wie lange 🔉↓ Jetzt ausblenden, 🛑 Ausblenden und halten, ein ⏹ Stopp\nzu einer Uhrzeit und das Ausblenden vor dem Beenden dauern. Das\nAusblenden am Ende der Spiellänge behält die Ausblendzeit der Wiedergabeliste.\n0 = auch hierfür die Ausblendzeit der Wiedergabeliste.",
+    "How long these fades take:\n  • 🔉↓ Fade out now\n  • 🛑 Fade out and hold\n  • ⏹ a stop at a set time\n  • closing the app while music plays\nNot the fade at the end of the play length:\nthat one keeps the playlist's own fade-out time.\n0 = these use the playlist's fade-out time as well.":
+        'Wie lange diese Ausblendungen dauern:\n  • 🔉↓ Jetzt ausblenden\n  • 🛑 Ausblenden und halten\n  • ⏹ ein Stopp zu einer festen Uhrzeit\n  • das Schließen der App, während Musik läuft\nNicht das Ausblenden am Ende der Spiellänge:\nEs behält die Ausblendzeit der Wiedergabeliste.\n0 = auch diese nehmen die Ausblendzeit der Wiedergabeliste.',
     "✂️  Fade a title that ends abruptly over:":
         "✂️  Abrupt endenden Titel ausblenden über:",
     "A title whose file stops in full sound (cut off, no decay) is\ntaken down over this long, ending just before its last moment,\nso the hall hears a fade instead of a cut. Titles that end on\ntheir own decay, like a gong, are left alone.\nOff = no fade: the title plays to the end of its file.":
@@ -7976,8 +7976,8 @@ CATALOG = {
         "Kursiv (Strg+I)",
     '<b>🔈 The music is set to %d %%.</b><br><br>Is that intended?':
         '<b>🔈 Die Musik steht auf %d %%.</b><br><br>Ist das so gewollt?',
-    'Playback waits for your choice. You are asked again only if it gets quieter than what you keep now.':
-        'Die Wiedergabe wartet auf deine Wahl. Du wirst nur erneut gefragt, wenn es leiser wird als das, was du jetzt beibehältst.',
+    'Playback waits for your choice. If you keep it, you are asked again only after the fader has been at 100 %.':
+        'Die Wiedergabe wartet auf deine Wahl. Behältst du die Lautstärke bei, wirst du erst wieder gefragt, nachdem der Regler einmal auf 100 % stand.',
     "📄  Cartwall page 1":
         "📄  Cartwall-Seite 1",
     "📄  Cartwall page 2":

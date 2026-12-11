@@ -241,6 +241,9 @@ class AudioLevelMixin(MainWindowHost):
         volume factor. Keeps the other slider in sync and persists the level.
         The card's dB follows too: how much of a boost is heard depends on it."""
         self._mix.set_base(v)
+        guard = vars(self).get("_quiet_guard")   # 🔈 main_quiet_volume
+        if guard is not None:
+            guard.moved(self._mix.base)
         self._apply_volume()
         cue = self._cue_player()
         for mini in (self.preview, getattr(cue, "view", None)):

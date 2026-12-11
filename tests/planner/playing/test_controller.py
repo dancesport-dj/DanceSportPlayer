@@ -156,6 +156,59 @@ class ControllerMapTest(unittest.TestCase):
         self.assertEqual(pctl.ControllerMap({}).feed("cc:0:1", 1.0), [])
 
 
+class ShiftComboTest(unittest.TestCase):
+    """A user with a Xone K3, 2026-12-11: its Shift key is a button of its
+    own (Note 15 · ch 15) and the other keys send the same notes with or
+    without it. "Stop all music" on a bare key is dangerous to hit by
+    accident; on Shift + a key it is not."""
+
+    SHIFT, KEY = "note:14:15", "note:14:55"
+    COMBO = SHIFT + "+" + KEY
+
+    def test_the_pair_fires_while_shift_is_held(self):
+        m = pctl.ControllerMap({"stop_all": self.COMBO})
+        self.assertEqual(m.feed(self.SHIFT, 1.0), [])
+        self.assertEqual(m.feed(self.KEY, 1.0), [("stop_all", 1.0)])
+
+    def test_the_key_alone_does_not_fire_the_pair(self):
+        m = pctl.ControllerMap({"stop_all": self.COMBO})
+        self.assertEqual(m.feed(self.KEY, 1.0), [])
+
+    def test_after_shift_is_let_go_the_key_is_itself_again(self):
+        m = pctl.ControllerMap({"stop_all": self.COMBO, "next": self.KEY})
+        m.feed(self.SHIFT, 1.0)
+        m.feed(self.SHIFT, 0.0)
+        self.assertEqual(m.feed(self.KEY, 1.0), [("next", 1.0)])
+
+    def test_with_shift_held_the_bare_key_stays_quiet(self):
+        m = pctl.ControllerMap({"stop_all": self.COMBO, "next": self.KEY,
+                                "prev": "note:14:56"})
+        m.feed(self.SHIFT, 1.0)
+        self.assertEqual(m.feed(self.KEY, 1.0), [("stop_all", 1.0)])
+        self.assertEqual(m.feed("note:14:56", 1.0), [])
+
+    def test_a_fader_moves_with_shift_held(self):
+        m = pctl.ControllerMap({"stop_all": self.COMBO, "volume": "cc:14:0"})
+        m.feed(self.SHIFT, 1.0)
+        self.assertEqual(m.feed("cc:14:0", 0.4), [("volume", 0.4)])
+
+    def test_shift_can_have_an_action_of_its_own(self):
+        m = pctl.ControllerMap({"stop_all": self.COMBO, "toggle": self.SHIFT})
+        self.assertEqual(m.feed(self.SHIFT, 1.0), [("toggle", 1.0)])
+
+    def test_the_label_names_both(self):
+        self.assertEqual(pctl.control_label(self.COMBO),
+                         "Note 15 · ch 15 + Note 55 · ch 15")
+
+    def test_a_pair_is_for_buttons_only(self):
+        self.assertTrue(pctl.learnable("stop_all", self.COMBO))
+        self.assertFalse(pctl.learnable("volume", self.SHIFT + "+cc:14:0"))
+
+    def test_a_pair_survives_a_profile_file(self):
+        self.assertEqual(pctl.clean_bindings({"stop_all": self.COMBO}),
+                         {"stop_all": self.COMBO})
+
+
 class NanoPresetTest(unittest.TestCase):
     def test_the_preset_is_the_layout_played_at_the_desk(self):
         # Marcel: "for the nanocontrol default setting use the current saved

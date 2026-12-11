@@ -5063,15 +5063,15 @@ CATALOG = {
         "Если для Пасодобля задан «Старт через», дека стоит между\nобъявлением и первым тактом, пока пары выходят на паркет.\nВкл.: пэд 🎶 Фон остаётся приглушённым всё это ожидание,\nкак будто музыка уже играет. Выкл.: он возвращается в ожидании,\nкак после любого другого трека.",
     "Off, a title waits until a 🎛 cartwall pad set to 🎶 Background\nhas faded out completely, then starts into silence. The wait is\nthe fade-out time above, or less if the bed is already going down.\nOn, the title starts at once and plays over the fade-out.":
         "Выкл.: трек ждёт, пока пэд 🎛 картволла с 🎶 Фон полностью\nзатихнет, и начинается в тишине. Ожидание равно времени затухания\nвыше или короче, если фон уже затихает.\nВкл.: трек стартует сразу и звучит поверх затухания.",
-    "🔉↓  Fade by hand over:":
-        "🔉↓  Затухание вручную за:",
+    '🔉↓ 🛑  Fading out by button takes:':
+        '🔉↓ 🛑  Затухание кнопкой длится:',
     "📊  Equalize volume to:": "📊  Выравнивать громкость до:",
     "The loudness 🔊 Equalize volume brings every title to.\n−14 LUFS is the streaming level: most dance tracks are louder\nand are turned down to it. If the evening is too quiet with the\namplifier at its top, a louder target turns them down less.\nA quiet title is never lifted past −1 dB under full scale,\nwhere its peak is measured. Takes effect from the next title.":
         "Громкость, к которой 🔊 Выравнивать громкость приводит каждый трек.\n−14 LUFS — уровень стриминговых сервисов: большинство танцевальных\nтреков громче, и их приглушают до него. Если вечер звучит тихо при\nусилителе на максимуме, более громкая цель приглушает их меньше.\nТихий трек никогда не поднимается выше −1 дБ от полной шкалы,\nесли его пик измерен. Действует со следующего трека.",
     "as the list's fade-out":
         "как затухание списка",
-    "How long 🔉↓ Fade out now, 🛑 Fade out and hold, a ⏹ stop at a time\nand the fade before quitting take. The fade at the end of the play\nlength keeps the playlist's own fade-out time.\n0 = the playlist's fade-out time for these as well.":
-        "Сколько длятся 🔉↓ Затухание сейчас, 🛑 Затухание и стоп, остановка\n⏹ по времени и затухание перед выходом. Затухание в конце длины\nвоспроизведения сохраняет время затухания плейлиста.\n0 = и для них время затухания плейлиста.",
+    "How long these fades take:\n  • 🔉↓ Fade out now\n  • 🛑 Fade out and hold\n  • ⏹ a stop at a set time\n  • closing the app while music plays\nNot the fade at the end of the play length:\nthat one keeps the playlist's own fade-out time.\n0 = these use the playlist's fade-out time as well.":
+        'Сколько длятся эти затухания:\n  • 🔉↓ Затухание сейчас\n  • 🛑 Затухание и стоп\n  • ⏹ остановка в заданное время\n  • закрытие приложения во время музыки\nНе затухание в конце длительности воспроизведения:\nоно сохраняет время затухания самого плейлиста.\n0 = эти тоже используют время затухания плейлиста.',
     "✂️  Fade a title that ends abruptly over:":
         "✂️  Затухание резко обрывающегося трека за:",
     "A title whose file stops in full sound (cut off, no decay) is\ntaken down over this long, ending just before its last moment,\nso the hall hears a fade instead of a cut. Titles that end on\ntheir own decay, like a gong, are left alone.\nOff = no fade: the title plays to the end of its file.":
@@ -7247,8 +7247,8 @@ CATALOG = {
         "Курсив (Ctrl+I)",
     '<b>🔈 The music is set to %d %%.</b><br><br>Is that intended?':
         '<b>🔈 Громкость музыки — %d %%.</b><br><br>Так и задумано?',
-    'Playback waits for your choice. You are asked again only if it gets quieter than what you keep now.':
-        'Воспроизведение ждёт вашего выбора. Вопрос повторится, только если станет тише, чем вы оставите сейчас.',
+    'Playback waits for your choice. If you keep it, you are asked again only after the fader has been at 100 %.':
+        'Воспроизведение ждёт вашего выбора. Если оставить громкость, вопрос повторится только после того, как регулятор побывает на 100 %.',
     '📄  Cartwall page 1':
         '📄  Страница картволла 1',
     '📄  Cartwall page 2':

@@ -62,6 +62,10 @@ class ControllerDialog(QDialog):
         self.learning = None
         self.moved = {}     # action → the action Learn gave its control to
         self.swept = set()  # the CCs seen between 0 and 127: knobs, faders
+        # A button just learned and still held: (action, button, the bindings
+        # and moved notes before it). A second key meanwhile makes the pair.
+        self.chord: tuple[str, str, dict, dict] | None = None
+        self.held = {}      # the last reading of each control, for "Last:"
         self.setWindowTitle("🎛  Controller")
         self.setMinimumSize(560, 620)
         lyt = QVBoxLayout(self)
@@ -287,19 +291,50 @@ class ControllerDialog(QDialog):
     # ── Learn ────────────────────────────────────────────────────────────────
 
     def _toggle_learn(self, action: str):
+        self.chord = None
         self.learning = None if self.learning == action else action
         self.host.set_controller_listener(
             self._on_learn if self.learning else None)
         self._sync_table()
 
     def _on_learn(self, control: str, value: float):
+        if self.chord is not None:
+            self._on_chord(self.chord, control, value)
+            return
         action = self.learning
         if action is None or not pctl.learn_takes(action, control, value,
                                                   self.swept):
             return
         self.learning = None
-        self.host.set_controller_listener(None)
         bindings = self._cfg()["bindings"]
+        if action in pctl.CONTINUOUS:
+            self.host.set_controller_listener(None)
+        else:
+            # Bound at once, but Learn listens on while the button is held:
+            # it may be a Shift key (Xone K3, 2026-12-11).
+            self.chord = (action, control, dict(bindings), dict(self.moved))
+        self._bind(action, control, bindings)
+
+    def _on_chord(self, chord: tuple[str, str, dict, dict], control: str, value: float):
+        """While the learned button is held: its release ends Learn as it
+        is, a second key pressed makes the two a Shift pair — and the
+        Shift button keeps whatever it did before."""
+        action, held, bindings, moved = chord
+        if control == held:
+            if value < 0.5:
+                self._end_chord()
+            return
+        if value < 0.5 or not pctl.learn_takes(action, control, value, self.swept):
+            return
+        self._end_chord()
+        self.moved = moved
+        self._bind(action, pctl.combo(held, control), bindings)
+
+    def _end_chord(self):
+        self.chord = None
+        self.host.set_controller_listener(None)
+
+    def _bind(self, action: str, control: str, bindings: dict):
         # Learn moves a taken control rather than binding it twice — and says
         # so on the row that lost it, which would otherwise just go blank.
         for other, had in bindings.items():
@@ -310,6 +345,8 @@ class ControllerDialog(QDialog):
     def _clear(self, action: str):
         """✕ unbinds — but while a row is learning it stops that first, and
         on the learning row itself does nothing more."""
+        if self.chord is not None:
+            self._end_chord()
         learning = self.learning
         if learning is not None:
             self._toggle_learn(learning)
@@ -321,8 +358,16 @@ class ControllerDialog(QDialog):
 
     def _on_reading(self, control: str, value: float):
         """The last control touched, and what it is bound to — so a button
-        that does nothing shows why."""
-        bound = {c: a for a, c in self._cfg()["bindings"].items()}.get(control)
+        that does nothing shows why. With the Shift of a pair held, that is
+        the pair: the bare key does not run then (ControllerMap.feed)."""
+        by_control = {c: a for a, c in self._cfg()["bindings"].items()}
+        shifts = [m for m in {c.split("+")[0] for c in by_control if "+" in c}
+                  if m != control and self.held.get(m, 0.0) >= 0.5]
+        self.held[control] = value
+        if shifts and by_control.get(control) not in pctl.CONTINUOUS:
+            pairs = [pctl.combo(m, control) for m in shifts]
+            control = next((c for c in pairs if c in by_control), pairs[0])
+        bound = by_control.get(control)
         label = action_label(bound) if bound else i18n.t("not bound")
         self.last.setText(i18n.t("Last: %(control)s = %(value)d%% → %(action)s")
                            % {"control": pctl.control_label(control),
@@ -346,8 +391,8 @@ class ControllerDialog(QDialog):
         super().showEvent(event)
 
     def _stop_learning(self):
-        if self.learning is not None:
-            self.learning = None
+        if self.learning is not None or self.chord is not None:
+            self.learning = self.chord = None
             self.host.set_controller_listener(None)
 
     def done(self, result):

@@ -5057,15 +5057,15 @@ CATALOG = {
         "Met 'Start na' voor de Paso Doble staat het deck stil tussen de\naankondiging en de eerste maat, terwijl de paren opkomen.\nAan: een 🎶 Achtergrond-pad blijft tijdens die wachttijd laag,\nalsof de muziek al speelt. Uit: het komt in de wachttijd terug\nzoals na elke andere titel.",
     "Off, a title waits until a 🎛 cartwall pad set to 🎶 Background\nhas faded out completely, then starts into silence. The wait is\nthe fade-out time above, or less if the bed is already going down.\nOn, the title starts at once and plays over the fade-out.":
         "Uit: een titel wacht tot een 🎛 cartwall-pad met 🎶 Achtergrond\nhelemaal is uitgefade, en begint dan in de stilte. De wachttijd is\nde uitfadetijd hierboven, of korter als hij al aan het zakken is.\nAan: de titel start meteen en speelt over het uitfaden heen.",
-    "🔉↓  Fade by hand over:":
-        "🔉↓  Met de hand uitfaden over:",
+    '🔉↓ 🛑  Fading out by button takes:':
+        '🔉↓ 🛑  Uitfaden met de knop duurt:',
     "📊  Equalize volume to:": "📊  Volume gelijktrekken naar:",
     "The loudness 🔊 Equalize volume brings every title to.\n−14 LUFS is the streaming level: most dance tracks are louder\nand are turned down to it. If the evening is too quiet with the\namplifier at its top, a louder target turns them down less.\nA quiet title is never lifted past −1 dB under full scale,\nwhere its peak is measured. Takes effect from the next title.":
         "De luidheid waarop 🔊 Volume gelijktrekken elke titel brengt.\n−14 LUFS is het niveau van streamingdiensten: de meeste dansnummers\nzijn luider en worden daarnaar teruggebracht. Is de avond te zacht met\nde versterker helemaal open, dan brengt een luider doel ze minder terug.\nEen zachte titel wordt nooit boven −1 dB onder volle schaal gebracht,\nals zijn piek gemeten is. Geldt vanaf de volgende titel.",
     "as the list's fade-out":
         "zoals het uitfaden van de lijst",
-    "How long 🔉↓ Fade out now, 🛑 Fade out and hold, a ⏹ stop at a time\nand the fade before quitting take. The fade at the end of the play\nlength keeps the playlist's own fade-out time.\n0 = the playlist's fade-out time for these as well.":
-        "Hoe lang 🔉↓ Nu uitfaden, 🛑 Uitfaden en vasthouden, een ⏹ stop op\neen tijdstip en het uitfaden voor het afsluiten duren. Het uitfaden\naan het eind van de speelduur houdt de uitfadetijd van de playlist.\n0 = ook hiervoor de uitfadetijd van de playlist.",
+    "How long these fades take:\n  • 🔉↓ Fade out now\n  • 🛑 Fade out and hold\n  • ⏹ a stop at a set time\n  • closing the app while music plays\nNot the fade at the end of the play length:\nthat one keeps the playlist's own fade-out time.\n0 = these use the playlist's fade-out time as well.":
+        'Hoe lang deze fades duren:\n  • 🔉↓ Nu uitfaden\n  • 🛑 Uitfaden en vasthouden\n  • ⏹ een stop op een vast tijdstip\n  • de app sluiten terwijl er muziek speelt\nNiet de fade aan het einde van de speelduur:\ndie houdt de eigen uitfadetijd van de afspeellijst.\n0 = ook deze gebruiken de uitfadetijd van de afspeellijst.',
     "✂️  Fade a title that ends abruptly over:":
         "✂️  Abrupt eindigend nummer uitfaden over:",
     "A title whose file stops in full sound (cut off, no decay) is\ntaken down over this long, ending just before its last moment,\nso the hall hears a fade instead of a cut. Titles that end on\ntheir own decay, like a gong, are left alone.\nOff = no fade: the title plays to the end of its file.":
@@ -7228,8 +7228,8 @@ CATALOG = {
         "Cursief (Ctrl+I)",
     '<b>🔈 The music is set to %d %%.</b><br><br>Is that intended?':
         '<b>🔈 De muziek staat op %d %%.</b><br><br>Is dat zo bedoeld?',
-    'Playback waits for your choice. You are asked again only if it gets quieter than what you keep now.':
-        'Het afspelen wacht op je keuze. Je wordt alleen opnieuw gevraagd als het zachter wordt dan wat je nu houdt.',
+    'Playback waits for your choice. If you keep it, you are asked again only after the fader has been at 100 %.':
+        'Het afspelen wacht op je keuze. Houd je het volume, dan word je pas opnieuw gevraagd nadat de schuif een keer op 100 % stond.',
     '📄  Cartwall page 1':
         '📄  Cartwall-pagina 1',
     '📄  Cartwall page 2':

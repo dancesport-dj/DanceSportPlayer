@@ -608,8 +608,8 @@ Is that intended?** Nothing plays until you answer.
 - **50 %**, **75 %** and **100 %** set the fader to that level and play.
 - **Keep … %** plays at the level it was. **Enter** and **Esc** keep it.
 
-A kept level is not asked about again until the app closes; only a quieter
-one asks. Resuming from ⏸, a 🔀 crossfade and a ⭐ wishlist never ask: music
+After **Keep** the desk does not ask again, however low the fader goes,
+until it has been at 100 % once; from then on a start under 25 % asks again. Resuming from ⏸, a 🔀 crossfade and a ⭐ wishlist never ask: music
 at that level is heard already, and requests and background music are often
 meant to be quiet.
 
@@ -1064,6 +1064,13 @@ In the window:
 - Learn tells a button from a knob or fader by how it moves. A button action
   takes only a press, so a knob turned while it waits is passed over. The
   volumes and the tempo take only a knob or fader, never a button.
+- **Shift + a button**: a controller with a Shift key that is a button of
+  its own, like the Xone:K3, can give a button a second action. Click
+  **Learn**, hold Shift and press the button: the row reads, for example,
+  **Note 15 · ch 15 + Note 55 · ch 15**, and Shift keeps whatever it did
+  before. While Shift is held, a button without a Shift action does
+  nothing, so a pair is the safe place for **⏹ Stop all music at once**:
+  an accidental touch of the bare button cannot stop the hall.
 - 🔼 / 🔽 Music volume up / down without a button of their own read
   **on the fader — CC 0 · ch 1** in grey: the 🔊 fader sets the volume
   already. The nanoKONTROL2 preset leaves them that way, and the cartwall's

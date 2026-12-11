@@ -556,7 +556,7 @@ class SoundTabMixin(OutputRowsMixin):
         # ── 🔉↓ The fades started by hand ──
         # 10 s is player.audio.mix's HAND_FADE_MAX_SECS, as long as a list's.
         hand_fade_row = QHBoxLayout()
-        self.hand_fade_lbl = QLabel("🔉↓  Fade by hand over:")
+        self.hand_fade_lbl = QLabel("🔉↓ 🛑  Fading out by button takes:")
         hand_fade_row.addWidget(self.hand_fade_lbl)
         self.hand_fade_spin = QDoubleSpinBox()
         self.hand_fade_spin.setRange(0.0, 10.0)
@@ -565,10 +565,14 @@ class SoundTabMixin(OutputRowsMixin):
         self.hand_fade_spin.setSuffix(" s")
         self.hand_fade_spin.setSpecialValueText("as the list's fade-out")
         self.hand_fade_spin.setToolTip(
-            "How long 🔉↓ Fade out now, 🛑 Fade out and hold, a ⏹ stop at a time\n"
-            "and the fade before quitting take. The fade at the end of the play\n"
-            "length keeps the playlist's own fade-out time.\n"
-            "0 = the playlist's fade-out time for these as well.")
+            "How long these fades take:\n"
+            "  • 🔉↓ Fade out now\n"
+            "  • 🛑 Fade out and hold\n"
+            "  • ⏹ a stop at a set time\n"
+            "  • closing the app while music plays\n"
+            "Not the fade at the end of the play length:\n"
+            "that one keeps the playlist's own fade-out time.\n"
+            "0 = these use the playlist's fade-out time as well.")
         try:
             self.hand_fade_spin.setValue(
                 float(setting(settings, "hand_fade_secs") or 0))

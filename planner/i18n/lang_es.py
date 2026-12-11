@@ -5128,15 +5128,15 @@ CATALOG = {
         "Con 'Empezar tras' para el Paso Doble, el deck se queda quieto\nentre el anuncio y el primer compás mientras entran las parejas.\nActivado, un pad de 🎶 Fondo se queda bajo durante esa espera,\ncomo si la música ya sonara. Desactivado, vuelve en la espera\ncomo tras cualquier otro título.",
     "Off, a title waits until a 🎛 cartwall pad set to 🎶 Background\nhas faded out completely, then starts into silence. The wait is\nthe fade-out time above, or less if the bed is already going down.\nOn, the title starts at once and plays over the fade-out.":
         "Desactivado, un título espera a que un pad del 🎛 cartwall con\n🎶 Fondo se haya desvanecido del todo, y empieza en silencio. La\nespera es el tiempo de desvanecimiento de arriba, o menos si ya baja.\nActivado, el título empieza enseguida y suena sobre el desvanecimiento.",
-    "🔉↓  Fade by hand over:":
-        "🔉↓  Desvanecer a mano durante:",
+    '🔉↓ 🛑  Fading out by button takes:':
+        '🔉↓ 🛑  Fundir con el botón dura:',
     "📊  Equalize volume to:": "📊  Igualar volumen a:",
     "The loudness 🔊 Equalize volume brings every title to.\n−14 LUFS is the streaming level: most dance tracks are louder\nand are turned down to it. If the evening is too quiet with the\namplifier at its top, a louder target turns them down less.\nA quiet title is never lifted past −1 dB under full scale,\nwhere its peak is measured. Takes effect from the next title.":
         "La sonoridad a la que 🔊 Igualar volumen lleva cada título.\n−14 LUFS es el nivel del streaming: la mayoría de los temas de baile\nson más fuertes y se bajan hasta él. Si la velada suena demasiado\nbaja con el amplificador al máximo, un objetivo más alto los baja menos.\nUn título suave nunca se sube por encima de −1 dB bajo la escala completa,\ncuando su pico está medido. Se aplica desde el siguiente título.",
     "as the list's fade-out":
         "como el desvanecimiento de la lista",
-    "How long 🔉↓ Fade out now, 🛑 Fade out and hold, a ⏹ stop at a time\nand the fade before quitting take. The fade at the end of the play\nlength keeps the playlist's own fade-out time.\n0 = the playlist's fade-out time for these as well.":
-        "Cuánto duran 🔉↓ Fundir ahora, 🛑 Fundir y mantener, una\nparada ⏹ a una hora y el desvanecimiento antes de salir. El de\nfinal de la duración de reproducción mantiene el tiempo de la lista.\n0 = también para estos el tiempo de desvanecimiento de la lista.",
+    "How long these fades take:\n  • 🔉↓ Fade out now\n  • 🛑 Fade out and hold\n  • ⏹ a stop at a set time\n  • closing the app while music plays\nNot the fade at the end of the play length:\nthat one keeps the playlist's own fade-out time.\n0 = these use the playlist's fade-out time as well.":
+        'Cuánto duran estos fundidos:\n  • 🔉↓ Fundir ahora\n  • 🛑 Fundir y mantener\n  • ⏹ una parada a una hora fija\n  • cerrar la aplicación mientras suena música\nNo el fundido al final de la duración de reproducción:\nese mantiene el tiempo de fundido de la propia lista.\n0 = estos también usan el tiempo de fundido de la lista.',
     "✂️  Fade a title that ends abruptly over:":
         "✂️  Desvanecer un título que termina de golpe durante:",
     "A title whose file stops in full sound (cut off, no decay) is\ntaken down over this long, ending just before its last moment,\nso the hall hears a fade instead of a cut. Titles that end on\ntheir own decay, like a gong, are left alone.\nOff = no fade: the title plays to the end of its file.":
@@ -7315,8 +7315,8 @@ CATALOG = {
         "Cursiva (Ctrl+I)",
     '<b>🔈 The music is set to %d %%.</b><br><br>Is that intended?':
         '<b>🔈 La música está al %d %%.</b><br><br>¿Es intencionado?',
-    'Playback waits for your choice. You are asked again only if it gets quieter than what you keep now.':
-        'La reproducción espera tu elección. Solo se te vuelve a preguntar si baja más de lo que mantienes ahora.',
+    'Playback waits for your choice. If you keep it, you are asked again only after the fader has been at 100 %.':
+        'La reproducción espera tu elección. Si la mantienes, solo se te vuelve a preguntar después de que el regulador haya estado al 100 %.',
     '📄  Cartwall page 1':
         '📄  Página 1 del cartwall',
     '📄  Cartwall page 2':

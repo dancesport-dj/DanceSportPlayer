@@ -123,9 +123,34 @@ class ControllerDialogTest(unittest.TestCase):
         self.assertNotIn("next", host.cfg["bindings"])
         host.listener("cc:0:44", 1.0)
         self.assertEqual(host.cfg["bindings"]["next"], "cc:0:44")
-        self.assertIsNone(host.listener)
         self.assertEqual(host.cfg["profile"], "")   # edited: no longer the preset
         self.assertFalse(dlg.learn_btns["next"].isChecked())
+        host.listener("cc:0:44", 0.0)   # let go: no Shift pair, Learn is done
+        self.assertIsNone(host.listener)
+
+    def test_a_second_key_while_the_first_is_held_learns_the_pair(self):
+        """Xone K3, 2026-12-11: "Ich will nicht die Shift Taste anlernen,
+        sondern die Kombination z.B. Shift + Note 55"."""
+        host = _Host({"bindings": {"toggle": "note:14:15"}})
+        dlg = self._dlg(host)
+        dlg.learn_btns["stop_all"].click()
+        host.listener("note:14:15", 1.0)    # Shift down
+        host.listener("note:14:55", 1.0)    # the key
+        self.assertEqual(host.cfg["bindings"],
+                         {"toggle": "note:14:15",       # Shift keeps its own
+                          "stop_all": "note:14:15+note:14:55"})
+        self.assertIsNone(host.listener)
+        self.assertEqual(self._control_text(dlg, "stop_all"),
+                         "Note 15 · ch 15 + Note 55 · ch 15")
+        self.assertEqual(self._control_text(dlg, "toggle"), "Note 15 · ch 15")
+
+    def test_a_fader_row_learns_no_pair(self):
+        host = _Host()
+        dlg = self._dlg(host)
+        dlg.learn_btns["volume"].click()
+        host.listener("cc:0:0", 0.3)
+        self.assertEqual(host.cfg["bindings"], {"volume": "cc:0:0"})
+        self.assertIsNone(host.listener)
 
     def test_learning_a_taken_control_moves_it(self):
         host = _Host({"bindings": {"toggle": "cc:0:41"}})
@@ -263,6 +288,25 @@ class ControllerDialogTest(unittest.TestCase):
         self.assertIn("Next title", dlg.last.text())
         host.hub.control.emit("cc:0:9", 0.5)
         self.assertIn("not bound", dlg.last.text())
+
+    def test_the_last_reading_with_shift_held_names_the_pair(self):
+        """2026-12-11: with a Shift pair learned, the line named only the
+        bare key, as if the pair did nothing."""
+        host = _Host({"bindings": {"stop_all": "note:14:15+note:14:55",
+                                   "next": "note:14:55", "prev": "note:14:56",
+                                   "volume": "cc:14:0"}})
+        dlg = self._dlg(host)
+        host.hub.control.emit("note:14:15", 1.0)   # Shift held
+        host.hub.control.emit("note:14:55", 1.0)
+        self.assertIn("Note 15 · ch 15 + Note 55 · ch 15", dlg.last.text())
+        self.assertIn("Stop all music", dlg.last.text())
+        host.hub.control.emit("note:14:56", 1.0)   # no pair: nothing runs
+        self.assertIn("not bound", dlg.last.text())
+        host.hub.control.emit("cc:14:0", 0.4)      # a fader moves as ever
+        self.assertIn("Music volume", dlg.last.text())
+        host.hub.control.emit("note:14:15", 0.0)   # Shift let go
+        host.hub.control.emit("note:14:55", 1.0)
+        self.assertIn("Next title", dlg.last.text())
 
 
     def test_a_reopened_window_hears_the_desk_again(self):

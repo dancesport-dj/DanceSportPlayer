@@ -63,9 +63,9 @@ class QuietVolumeMixin(MainWindowHost):
             box.setTextFormat(Qt.TextFormat.RichText)
             box.setText(i18n.t("<b>🔈 The music is set to %d %%.</b><br><br>"
                                "Is that intended?") % round(before * 100))
-            box.setInformativeText(i18n.t("Playback waits for your choice. You are asked "
-                                          "again only if it gets quieter than what you "
-                                          "keep now."))
+            box.setInformativeText(i18n.t("Playback waits for your choice. If you keep "
+                                          "it, you are asked again only after the fader "
+                                          "has been at 100 %."))
             louder = [(box.addButton(f"{round(level * 100)} %",
                                      QMessageBox.ButtonRole.AcceptRole), level)
                       for level in LOUDER]
