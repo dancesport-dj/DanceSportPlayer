@@ -145,8 +145,6 @@ class _Win:
     def _refresh_library_status(self, enable_generate=False):
         self.log.append(f"library status (generate={enable_generate})")
 
-    def _sync_loudness_available(self):
-        self.log.append("loudness available")
 
 
 class _StartupCase(unittest.TestCase):
@@ -200,7 +198,7 @@ class DeferredStartupTest(_StartupCase):
     def test_everything_deferred_still_runs(self):
         log = self._load()
         for step in ("learned vocals", "browser: 3 entries", "tree: 3 entries",
-                     "library status (generate=True)", "loudness available"):
+                     "library status (generate=True)"):
             self.assertIn(step, log)
 
     def test_each_step_says_what_it_is_doing_before_it_does_it(self):
@@ -245,7 +243,7 @@ class FailingStepTest(_StartupCase):
         with self.assertLogs(gmg.log, "ERROR") as logs:
             log = self._load()
         for step in ("browser: 3 entries", "tree: 3 entries",
-                     "library status (generate=True)", "loudness available"):
+                     "library status (generate=True)"):
             self.assertIn(step, log)
         self.assertTrue(log[-1].startswith("status: Library loaded"))
         self.assertIn("bad features", "\n".join(logs.output))

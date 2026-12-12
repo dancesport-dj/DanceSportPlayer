@@ -393,7 +393,6 @@ class PlayerControlMixin(TrackLoadMixin, PlayValuesMixin, PresenterMixin,
         if self._big_player:
             self._big_player.set_pause_available(
                 self._engine_pause_available())
-        self._settings["loudness_eq"] = self.play_panel.loudness_eq()
         self._settings["pd_highlight_stop"] = self.play_panel.pd_highlight_stop()
         self._settings["pd_highlight_n"] = self.play_panel.pd_highlight_n()
         self._settings["pd_start_delay"] = self.play_panel.pd_start_delay()
@@ -401,8 +400,6 @@ class PlayerControlMixin(TrackLoadMixin, PlayValuesMixin, PresenterMixin,
         # The waveform or the seek bar, never both: no choice left to keep.
         self._settings.pop("replace_seek_bar", None)
         self._settings.pop("hide_seek_bar", None)
-        self._settings["dblclick_plays"] = self.play_panel.dblclick_plays()
-        self._settings["remember_pos"] = self.play_panel.remember_pos()
         self._settings["presenter_screen"] = self.play_panel.presenter_screen()
         self._settings["presenter_screen_name"] = \
             self.play_panel.presenter_screen_name()

@@ -56,7 +56,7 @@ class PickerTest(_PickerCase):
         self.assertEqual(set(dlg.output_combos), set(OUTPUT_SOURCES) | {"cue"})
         tabs = dlg.findChild(QTabWidget)
         captions = [tabs.tabText(i) for i in range(tabs.count())]
-        page = tabs.widget(captions.index("🔊 Sound && player"))
+        page = tabs.widget(captions.index("🔊 Sound"))
         for combo in dlg.output_combos.values():
             self.assertTrue(page.isAncestorOf(combo))
 

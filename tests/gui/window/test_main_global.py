@@ -168,33 +168,33 @@ class FileDropTest(_TestBase):
     def test_nothing_happens_before_the_library_is_loaded(self):
         win = self.host(lib=_lib(), cache=None)
         start = self.patch(win, "_start_similar_worker")
-        win._on_file_dropped("C:/a.mp3")
+        win._find_similar_for_file("C:/a.mp3")
         start.assert_not_called()
 
     def test_without_librosa_it_says_what_to_install(self):
         self.patch(mg, "HAS_LIBROSA", new=False)
         win = self.drop_host()
-        win._on_file_dropped("C:/a.mp3")
+        win._find_similar_for_file("C:/a.mp3")
         self.start.assert_not_called()
         self.assertIn("librosa + ffmpeg", self.dialogs.text())
 
     def test_a_search_already_running_is_left_alone(self):
         win = self.drop_host()
         win.sim_worker = _running()
-        win._on_file_dropped("C:/a.mp3")
+        win._find_similar_for_file("C:/a.mp3")
         self.start.assert_not_called()
 
     def test_the_favorites_library_is_searched_by_default(self):
         win = self.drop_host()
-        win._on_file_dropped("C:/a.mp3")
+        win._find_similar_for_file("C:/a.mp3")
         self.start.assert_called_once_with("C:/a.mp3", win.library.lib)
 
     def test_global_search_uses_the_repository_or_loads_it_first(self):
         win = self.drop_host(settings={"global_search": True})
-        win._on_file_dropped("C:/a.mp3")
+        win._find_similar_for_file("C:/a.mp3")
         self.ensure.assert_called_once_with(then_drop="C:/a.mp3")
         win.library.global_lib = _lib()
-        win._on_file_dropped("C:/b.mp3")
+        win._find_similar_for_file("C:/b.mp3")
         self.start.assert_called_once_with("C:/b.mp3", win.library.global_lib)
 
 

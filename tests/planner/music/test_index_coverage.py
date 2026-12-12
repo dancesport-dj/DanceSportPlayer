@@ -510,11 +510,6 @@ def _report_window(gmg, steps):
         def _refresh_library_status(self, *a, **kw):
             pass
 
-        def _sync_loudness_available(self):
-            self.synced += 1
-
-        synced = 0
-
     return _Win()
 
 
@@ -871,11 +866,10 @@ class BuildAllReasonTest(unittest.TestCase):
             win._allcache_embedding_error)
 
     def test_a_step_that_died_outright_leaves_the_labels_current(self):
-        """The 🔊 gate follows the loudness cache — an aborted step used to
-        leave it saying whatever it said before the build."""
+        """An aborted step used to leave the status saying whatever it said
+        before the build."""
         win = _report_window(self.gmg, ["loudness"])
         win._allcache_embedding_error("ffmpeg is not installed")
-        self.assertEqual(win.synced, 1)
         self.assertIsNone(win.allcache)
         self.assertEqual(self.boxes.calls[-1][0], "error")
 

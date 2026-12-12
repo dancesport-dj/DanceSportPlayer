@@ -25,7 +25,7 @@ from PySide6.QtWidgets import QApplication, QGroupBox, QTabWidget
 from gui.dialogs.settings_cartwall import CART_WALL_KEYS
 from gui.dialogs.settings_dialog import SettingsDialog
 from planner.playing import cartwall as pc
-from tests.qt_test_support import reap_widget, stub_window_startup
+from tests.qt_test_support import own_tooltip, reap_widget, stub_window_startup
 
 
 class CartwallTabTest(unittest.TestCase):
@@ -51,18 +51,18 @@ class CartwallTabTest(unittest.TestCase):
     def test_the_wall_has_a_tab_of_its_own(self):
         dlg, tabs = self.open()
         page = self.page(tabs, "🎛 Cartwall")
-        sound = self.page(tabs, "🔊 Sound && player")
+        sound = self.page(tabs, "🔊 Sound")
         for w in (dlg.cart_duck_spin, dlg.cart_bg_combo,
                   dlg.cart_fade_spin, dlg.cart_colour_combo):
             with self.subTest(w=w):
                 self.assertTrue(page.isAncestorOf(w))
                 self.assertFalse(sound.isAncestorOf(w))
 
-    def test_it_sits_after_sound_and_player(self):
+    def test_it_sits_after_the_player(self):
         _, tabs = self.open()
         captions = [tabs.tabText(i) for i in range(tabs.count())]
         self.assertEqual(captions.index("🎛 Cartwall"),
-                         captions.index("🔊 Sound && player") + 1)
+                         captions.index("▶ Player") + 1)
 
     def test_a_planner_only_install_has_no_wall_to_set(self):
         _, tabs = self.open({"app_mode": "planner"})
@@ -264,13 +264,13 @@ class CartwallTabTest(unittest.TestCase):
         boxes = [self._box_of(dlg.cart_duck_spin), self._box_of(dlg.cart_bg_combo)]
         texts = [box.title() for box in boxes] + [
                  dlg.cart_bg_hint.text(), dlg.cart_intro.text(), dlg.cart_fade_lbl.text(),
-                 dlg.cart_fade_spin.toolTip(), dlg.cart_colour_lbl.text(),
-                 dlg.cart_bg_fade_lbl.text(), dlg.cart_bg_fade_spin.toolTip(),
-                 dlg.cart_bg_out_lbl.text(), dlg.cart_bg_out_spin.toolTip(),
-                 dlg.cart_bg_fire_lbl.text(), dlg.cart_bg_fire_spin.toolTip(),
-                 dlg.cart_bg_hold_lbl.text(), dlg.cart_bg_hold_spin.toolTip(),
-                 dlg.cart_bg_overlap_check.text(), dlg.cart_bg_overlap_check.toolTip(),
-                 dlg.cart_colour_combo.toolTip()]
+                 own_tooltip(dlg.cart_fade_spin), dlg.cart_colour_lbl.text(),
+                 dlg.cart_bg_fade_lbl.text(), own_tooltip(dlg.cart_bg_fade_spin),
+                 dlg.cart_bg_out_lbl.text(), own_tooltip(dlg.cart_bg_out_spin),
+                 dlg.cart_bg_fire_lbl.text(), own_tooltip(dlg.cart_bg_fire_spin),
+                 dlg.cart_bg_hold_lbl.text(), own_tooltip(dlg.cart_bg_hold_spin),
+                 dlg.cart_bg_overlap_check.text(), own_tooltip(dlg.cart_bg_overlap_check),
+                 own_tooltip(dlg.cart_colour_combo)]
         for text in texts:
             with self.subTest(text=text):
                 self.assertIn(text, CATALOG)

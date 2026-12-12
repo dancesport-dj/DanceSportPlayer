@@ -42,21 +42,27 @@ class SettingsTabsTest(unittest.TestCase):
 
     def test_the_tabs_and_their_order(self):
         captions = [self.tabs.tabText(i) for i in range(self.tabs.count())]
-        self.assertEqual(captions[:4], ["⚙ General", "📁 Paths",
-                                        "🎨 Look", "🔊 Sound && player"])
+        self.assertEqual(captions[:7], ["⚙ General", "📚 Library", "📁 Paths",
+                                        "🎨 Look", "🔊 Sound", "🎚 Equalizer",
+                                        "▶ Player"])
         # One checkbox made a tab of its own too small to be worth a click.
         self.assertNotIn("🔎 Search", captions)
 
     def test_general(self):
-        self.assertOn("⚙ General", self.dlg.app_mode_combo, self.dlg.remote_box,
-                      self.dlg.global_chk)
+        self.assertOn("⚙ General", self.dlg.app_mode_combo, self.dlg.remote_box)
+
+    def test_the_library_has_its_own_tab(self):
+        """Marcel, 2026-12-12: "do the move of library to general or a own
+        tab library" — he picked the tab."""
+        self.assertOn("📚 Library", self.dlg.lib_edit, self.dlg.glob_edit,
+                      self.dlg.rescan_btn, self.dlg.global_chk,
+                      self.dlg.hidden_edit, self.dlg.dblclick_combo)
 
     def test_paths(self):
-        self.assertOn("📁 Paths", self.dlg.lib_edit, self.dlg.glob_edit,
-                      self.dlg.save_edit, self.dlg.m3u_format_combo,
+        self.assertOn("📁 Paths", self.dlg.save_edit, self.dlg.m3u_format_combo,
                       self.dlg.pl_edit, self.dlg.relearn_btn,
                       self.dlg.ref_edit, self.dlg.remap_edit,
-                      self.dlg.hidden_edit)
+                      self.dlg.ceremony_edit)
 
     def test_hidden_folders_round_trip_one_per_line(self):
         dlg = SettingsDialog({"hidden_folders": ["F:\\m\\Party", "F:\\m\\Talk"]}, None)
@@ -72,12 +78,19 @@ class SettingsTabsTest(unittest.TestCase):
         self.assertTrue(any("<b>Excluded folders</b>" in t for t in texts))
         self.assertFalse(any("Hidden folders" in t for t in texts))
 
-    def test_sound_and_player(self):
-        self.assertOn("🔊 Sound && player", self.dlg.backend_combo,
-                      self.dlg.release_audio_chk, self.dlg.mute_sys_chk)
+    def test_sound(self):
+        """Marcel picked the split: 🔊 Sound is the engine and what reaches
+        the PA, set once per venue; ▶ Player is how the player behaves."""
+        self.assertOn("🔊 Sound", self.dlg.backend_combo,
+                      self.dlg.release_audio_chk, self.dlg.mute_sys_chk,
+                      self.dlg.loudness_chk)
+
+    def test_the_equalizer_has_its_own_tab(self):
+        """Marcel, 2026-12-12: "put equilizer in its own menu entry"."""
+        self.assertOn("🎚 Equalizer", self.dlg.eq_tabs)
 
     def test_the_loudness_target_sits_with_the_sound(self):
-        self.assertOn("🔊 Sound && player", self.dlg.loudness_target_combo)
+        self.assertOn("🔊 Sound", self.dlg.loudness_target_combo)
 
     def test_the_loudness_target_round_trips(self):
         dlg = SettingsDialog({"loudness_target": -10.0}, None)
@@ -86,7 +99,7 @@ class SettingsTabsTest(unittest.TestCase):
         self.assertEqual(self.dlg.values()["loudness_target"], -14.0)
 
     def test_the_tempo_engine_sits_with_the_sound(self):
-        self.assertOn("🔊 Sound && player", self.dlg.tempo_engine_combo)
+        self.assertOn("🔊 Sound", self.dlg.tempo_engine_combo)
 
     def test_the_tempo_engine_round_trips(self):
         dlg = SettingsDialog({"tapped_tempo_engine": "rubberband"}, None)
@@ -103,10 +116,40 @@ class SettingsTabsTest(unittest.TestCase):
         item = combo.model().item(combo.findData("rubberband"))
         self.assertFalse(item.isEnabled())
 
-    def test_the_player_rows_sit_with_the_sound(self):
-        self.assertOn("🔊 Sound && player", self.dlg.preview_chk,
-                      self.dlg.player_layout_combo, self.dlg.voice_combo,
-                      self.dlg.heat_chk, self.dlg.voice_test_btn)
+    def test_the_player_rows_have_their_own_tab(self):
+        """↺ Reset stays with the player rows, the only ones it resets."""
+        self.assertOn("▶ Player", self.dlg.preview_chk,
+                      self.dlg.player_layout_combo,
+                      self.dlg.dblclick_plays_chk, self.dlg.advanced_box,
+                      self.dlg.sound_reset_btn)
+
+    def test_the_announcements_have_their_own_tab(self):
+        """Marcel, 2026-12-12, once the tabs became a list: "since we now
+        have more space you can also use the announcement in its [own] item"."""
+        self.assertOn("🔈 Announcements", self.dlg.voice_combo, self.dlg.heat_chk,
+                      self.dlg.voice_test_btn, self.dlg.lead_chk,
+                      self.dlg.heat_only_chk, self.dlg.lead_over_radio)
+
+    def test_a_planner_only_install_hides_the_announcements(self):
+        """Nothing is announced without the ▶ Playing panel."""
+        dlg = SettingsDialog({"app_mode": "planner"}, None)
+        self.addCleanup(dlg.deleteLater)
+        index = dlg.tree.tab_of(dlg.voice_combo)
+        self.assertFalse(dlg.tabs.isTabVisible(index))
+        dlg.app_mode_combo.setCurrentIndex(dlg.app_mode_combo.findData("both"))
+        self.assertTrue(dlg.tabs.isTabVisible(index))
+
+    def test_the_database_tools_have_their_own_tab(self):
+        """Backup, the data between PCs and the upkeep are rarely touched;
+        ⚗ Analysis keeps only the runs and their coverage."""
+        moved = (self.dlg.backup_edit, self.dlg.backup_restore_btn,
+                 self.dlg.merge_db_btn, self.dlg.export_db_btn,
+                 self.dlg.pd_export_btn, self.dlg.pd_import_btn,
+                 self.dlg.maint_btn, self.dlg.reset_btn)
+        self.assertOn("🗄 Database", *moved)
+        analysis = self.page("⚗ Analysis")
+        self.assertFalse(any(analysis.isAncestorOf(w) for w in moved))
+        self.assertOn("⚗ Analysis", self.dlg.all_btn, self.dlg.pd_btn)
 
     def test_the_venue_intro_wraps_to_the_tab_width(self):
         # A hard line break inside a word-wrapped label pins it to a narrow
@@ -128,6 +171,30 @@ class SettingsTabsTest(unittest.TestCase):
             self.assertLessEqual(hint.height(), avail.height())
             self.assertLessEqual(hint.width(), avail.width())
 
+    def show_dance(self, dance):
+        """💃 Per dance shows one dance at a time: a page never shown is
+        never laid out."""
+        self.dlg.dance_list.setCurrentItem(self.dlg.dance_items[dance])
+        QApplication.processEvents()
+
+    def test_a_folder_list_starts_level_with_its_add_button(self):
+        """Marcel: "path items with the add button seems broken to much
+        space": the rows took the page's spare height, the list sat in the
+        middle of it, its Add… at the top."""
+        from PySide6.QtWidgets import QPushButton
+        for caption, edits in (("📁 Paths", (self.dlg.remap_edit, self.dlg.ceremony_edit)),
+                               ("📚 Library", (self.dlg.hidden_edit,))):
+            self.tabs.setCurrentWidget(self.page(caption))
+            self.dlg.resize(1400, 1100)
+            self.dlg.show()
+            QApplication.processEvents()
+            page = self.page(caption).widget()
+            adds = [b.mapTo(page, QPoint(0, 0)).y() for b in page.findChildren(QPushButton)
+                    if b.text() == "Add…"]
+            for edit in edits:
+                with self.subTest(tab=caption, edit=edit.placeholderText()):
+                    self.assertIn(edit.mapTo(page, QPoint(0, 0)).y(), adds)
+
     def test_the_per_dance_lengths_keep_their_own_size(self):
         """Marcel: "the per dance input fields are now too long make them as
         before but make sure in the height they are visible on small
@@ -139,6 +206,7 @@ class SettingsTabsTest(unittest.TestCase):
             self.dlg.show()
             QApplication.processEvents()
             for dance, (combo, _secs) in self.dlg.dance_len_combos.items():
+                self.show_dance(dance)
                 self.assertEqual(combo.width(), combo.sizeHint().width(), (size, dance))
                 self.assertGreaterEqual(combo.height(), combo.sizeHint().height(),
                                         (size, dance))
@@ -157,6 +225,7 @@ class SettingsTabsTest(unittest.TestCase):
             self.dlg.show()
             QApplication.processEvents()
             for dance, combo in combos.items():
+                self.show_dance(dance)
                 extra = combo.width() - combo.sizeHint().width()
                 self.assertTrue(6 <= extra <= 20, (size, dance, extra))
                 self.assertGreaterEqual(combo.height(), combo.sizeHint().height(),
@@ -192,7 +261,7 @@ class LastTabTest(unittest.TestCase):
         for close in ("accept", "reject"):
             with self.subTest(close=close):
                 dlg, tabs = self.open()
-                tabs.setCurrentIndex(2)
+                tabs.setCurrentIndex(3)
                 getattr(dlg, close)()
                 _, tabs = self.open()
                 self.assertEqual(self.caption(tabs), "🎨 Look")
@@ -202,7 +271,7 @@ class LastTabTest(unittest.TestCase):
         tabs.setCurrentIndex(2)
         dlg.reject()
         _, tabs = self.open(open_tab="sound")
-        self.assertEqual(self.caption(tabs), "🔊 Sound && player")
+        self.assertEqual(self.caption(tabs), "🔊 Sound")
 
     def test_the_wall_right_click_opens_on_the_cartwall_tab(self):
         """Marcel: the pad's right-click "should get into the relevant
@@ -242,7 +311,7 @@ class WheelTest(unittest.TestCase):
         self.addCleanup(self.dlg.deleteLater)
         tabs = self.dlg.findChild(QTabWidget)
         tabs.setCurrentIndex([tabs.tabText(i) for i in range(tabs.count())]
-                             .index("🔊 Sound && player"))
+                             .index("🔊 Sound"))
         self.dlg.resize(700, 400)
         self.dlg.show()
         self.scroll = tabs.currentWidget()
@@ -340,24 +409,37 @@ class EqSectionTest(unittest.TestCase):
         dlg.eq_panels["announcer"].sliders[3].setValue(-4)
         self.assertEqual(eqs.eq_of(dlg.values(), "announcer")["bands"][3]["gain"], -2.0)
 
-    def test_each_source_has_its_tab_on_the_sound_page(self):
+    def test_each_source_has_its_tab_on_the_equalizer_page(self):
         dlg = self.dialog()
         self.assertEqual(set(dlg.eq_panels), {"music", "announcer", "cue"})
         tabs = dlg.findChild(QTabWidget)
         page = tabs.widget([tabs.tabText(i) for i in range(tabs.count())]
-                           .index("🔊 Sound && player"))
+                           .index("🎚 Equalizer"))
         self.assertTrue(page.isAncestorOf(dlg.eq_tabs))
 
-    def test_tempo_and_the_equalizer_close_the_sound_page(self):
-        """Marcel: below the player position, at the end of the page; only
-        the reset button comes after them."""
+    def test_tempo_closes_the_sound_page(self):
+        """Marcel: at the end of the page, after the outputs."""
         dlg = self.dialog()
         lyt = dlg.tempo_engine_combo.parentWidget().layout()
         order = [lyt.indexOf(w) for w in (
-            dlg.player_layout_combo, dlg.dblclick_head,
-            dlg.tempo_engine_combo, dlg.eq_tabs)]
+            dlg.backend_combo, dlg.tempo_engine_combo)]
         self.assertEqual(order, sorted(order))
         self.assertNotIn(-1, order)
+
+    def test_the_outputs_open_the_sound_page(self):
+        """Sorted by how often a row changes: the outputs change with the
+        venue, and 🚦 Ready?'s fix button opens this tab for them; the
+        backend is set once and needs a restart."""
+        dlg = self.dialog()
+        page = dlg.backend_combo.parentWidget()
+        page.layout().activate()
+
+        def y(w):
+            return w.mapTo(page, QPoint(0, 0)).y()
+        order = [y(w) for w in (dlg.profile_combo, dlg.loudness_chk,
+                                dlg.release_audio_chk, dlg.backend_combo,
+                                dlg.tempo_engine_combo)]
+        self.assertEqual(order, sorted(order))
 
     def test_switching_the_music_on_asks_and_the_answer_is_kept(self):
         dlg = self.dialog()
@@ -371,7 +453,7 @@ class EqSectionTest(unittest.TestCase):
         dlg = self.dialog()
         tabs = dlg.findChild(QTabWidget)
         tabs.setCurrentIndex([tabs.tabText(i) for i in range(tabs.count())]
-                             .index("🔊 Sound && player"))
+                             .index("🔊 Sound"))
         dlg.show()
         readout = dlg.eq_panels["music"].readouts[1]
         readout._open()

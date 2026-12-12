@@ -18,7 +18,7 @@ its foot while it lists them. Click it again to go back.
 
 That index is only as fresh as the last walk of the folder. When titles are
 missing, **🔄** next to 🌐 (or **🔄 Scan repository for new titles** under
-⚙ Settings → 📁 Paths) walks it again. It reads only the tags of new and
+⚙ Settings → 📚 Library) walks it again. It reads only the tags of new and
 changed files, no audio analysis, and runs in the background: its progress,
 ⏸ pause and ⏹ stop sit in the status bar, like the scan on start.
 
@@ -69,7 +69,7 @@ not stay on: the app always starts on ⭐ Favorites.
 - **Title** shows the MP3's title tag; a file without one shows its
   cleaned-up file name. **BPM** is the tempo in bars per minute, see
   [chapter 3](03-playlists.md).
-- **Double-click** a row does what ⚙ Settings ▸ 🔊 Sound & player ▸
+- **Double-click** a row does what ⚙ Settings ▸ 📚 Library ▸
   **📂 Double-click on a title in 📚 the library** says: nothing (the
   default), open the file in your system's music player, or open the
   [🏷 Tags editor](05-tags.md#opening-the-editor) on the double-clicked

@@ -23,6 +23,7 @@ from PySide6.QtWidgets import QMessageBox
 from planner import i18n
 from planner.dances import Dance
 from planner.music.paths import resolve_file
+from planner.settings_defaults import setting
 from player.audio.headset_guard import (
     LOUD,
     WARN,
@@ -401,12 +402,17 @@ class AudioLevelMixin(MainWindowHost):
         self._settings["cartwall_volume"] = round(self._mix.cart, 3)
         save_settings(self._settings)
 
+    def _loudness_eq(self) -> bool:
+        """🔊 Equalize volume, ⚙ Settings → 🔊 Sound: one switch
+        for the whole app, not a value of the list that plays."""
+        return bool(setting(self._settings, "loudness_eq"))
+
     def _loudness_gain(self, path: Path) -> float:
         """Per-track equalization factor: pull the track's measured EBU R128
         loudness towards the common target, clamped to −12…+9 dB so a broken
         measurement can never blast or mute a song. Where the true peak is on
         record, no gain takes it past −1 dBTP."""
-        if not self._pv("loudness") or not self.library.cache:
+        if not self._loudness_eq() or not self.library.cache:
             return 1.0
         try:
             lufs = self.library.cache.get_lufs(path)
@@ -570,7 +576,7 @@ class AudioLevelMixin(MainWindowHost):
         # it must not wait again (the probe may run for minutes on a long file).
         expired = pendingWork(self).lufs_expired == path
         pendingWork(self).lufs_expired = None
-        if not self._pv("loudness") or not self.library.cache:
+        if not self._loudness_eq() or not self.library.cache:
             return False
         if str(path) in self.lufs_failed:
             return False    # measured once, ffmpeg said no — never wait again

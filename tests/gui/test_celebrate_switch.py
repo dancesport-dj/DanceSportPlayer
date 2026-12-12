@@ -81,10 +81,10 @@ class CelebrateSwitchTest(unittest.TestCase):
         self.assertIn("Works only with a play length set", tip)
         self.assertNotIn("finals only", tip)
 
-    def test_it_is_a_slider_switch_like_equalize_volume(self):
+    def test_it_is_a_slider_switch_like_auto_advance(self):
         from player.widgets.panel_parts import Toggle
         self.assertIsInstance(self.panel.celebrate_btn, Toggle)
-        self.assertIsInstance(self.panel.loudness_check, Toggle)
+        self.assertIsInstance(self.panel.advance_check, Toggle)
 
     def test_it_carries_a_visible_caption(self):
         self.assertIn("Celebration", self.panel.celebrate_btn.text())

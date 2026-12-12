@@ -42,13 +42,15 @@ class TournamentDayDialog(QDialog):
         self.rows = []
 
         lay = QVBoxLayout(self)
-        hint = QLabel(
-            "One row per competition — each fills its own 📅 day deck on the\n"
-            "Tournament-day tab; more than 8 competitions share decks (labeled\n"
-            "round headers). All competitions share one no-repeat pool for the "
-            "day (Paso Doble may repeat).")
-        hint.setWordWrap(True)
-        lay.addWidget(hint)
+        # One line; the rarer detail sits in its tooltip (critique 2026-12-11:
+        # the three-line intro was long for a dialog of four fields).
+        self.intro = QLabel(
+            "One row per competition, each in its own 📅 day deck. "
+            "No title plays twice that day (Paso Doble may).")
+        self.intro.setToolTip(
+            "More than 8 competitions share decks, with labeled round headers.")
+        self.intro.setWordWrap(True)
+        lay.addWidget(self.intro)
         lay.addWidget(hsep())
 
         head = QHBoxLayout()
@@ -63,9 +65,18 @@ class TournamentDayDialog(QDialog):
         self.rows_lyt.setSpacing(4)
         lay.addLayout(self.rows_lyt)
 
+        # ✖ acts at once, so each removal can be walked back, newest first.
+        self.removed: list[tuple[int, tuple]] = []
+        btn_row = QHBoxLayout()
         add_btn = QPushButton("➕ Add competition")
         add_btn.clicked.connect(lambda: self._add_row())
-        lay.addWidget(add_btn)
+        btn_row.addWidget(add_btn, 1)
+        self.undo_btn = QPushButton("↶ Undo remove")
+        self.undo_btn.setToolTip("Bring back the competition removed last")
+        self.undo_btn.setEnabled(False)
+        self.undo_btn.clicked.connect(self._undo_remove)
+        btn_row.addWidget(self.undo_btn)
+        lay.addLayout(btn_row)
         lay.addWidget(hsep())
 
         bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok
@@ -111,8 +122,18 @@ class TournamentDayDialog(QDialog):
     def _remove_row(self, row_widget):
         if len(self.rows) <= 1:
             return   # keep at least one competition
-        self.rows = [r for r in self.rows if r[0] is not row_widget]
-        row_widget.setParent(None)
+        index = next(i for i, r in enumerate(self.rows) if r[0] is row_widget)
+        self.removed.append((index, self.rows.pop(index)))
+        self.rows_lyt.removeWidget(row_widget)
+        row_widget.hide()
+        self.undo_btn.setEnabled(True)
+
+    def _undo_remove(self):
+        index, row = self.removed.pop()
+        self.rows.insert(index, row)
+        self.rows_lyt.insertWidget(index, row[0])
+        row[0].show()
+        self.undo_btn.setEnabled(bool(self.removed))
 
     def _on_ok(self):
         for _, style_cb, age_cb, _cls_cb, pat_ed in self.rows:

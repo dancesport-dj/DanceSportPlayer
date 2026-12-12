@@ -28,7 +28,6 @@ CATALOG = {
     "Replace": "Vervangen",
     "Reset": "Herstellen",
     "Generate": "Genereren",
-    "Parse": "Inlezen",
     "Colour": "Kleur",
     "Heading": "Kop",
     "A new line at the end": "Een nieuwe regel aan het eind",
@@ -889,16 +888,16 @@ CATALOG = {
         "<b>⏱ Per dans</b> — een dans met een eigen lengte wordt daar afgekapt, zolang een lijst de lengte van deze set speelt. Het ▶ Afspeelpaneel noemt de dans onder zijn lengte.",
     "— the set's length":
         "— de lengte van de set",
-    "⏱  Lengths:":
-        "⏱  Lengtes:",
-    "Per dance — the standard":
-        "Per dans — de standaard",
-    "Per round — overrides it":
-        "Per ronde — overschrijft die",
-    "Which lengths the list below shows. The per-dance ones are the standard; a round's own lengths override them in that kind of round. Both count, whichever is on screen.":
-        "Welke lengtes de lijst hieronder toont. De lengtes per dans zijn de standaard; de eigen lengtes van een ronde overschrijven ze in die soort ronde. Beide gelden, welke er ook in beeld is.",
-    "The kind of round whose lengths the list shows. Every intermediate round shares one.":
-        "De soort ronde waarvan de lijst de lengtes toont. Alle tussenrondes delen er één.",
+    "<b>💃 Per dance</b> — pick a dance: its length, its rounds, its pitch target and its relaxed top tempo. The list names what differs from the default.":
+        "<b>💃 Per dans</b> — kies een dans: zijn lengte, zijn rondes, zijn doelmaatslag en zijn gezellige toptempo. De lijst noemt wat afwijkt van de standaard.",
+    "🎉 Party dances":
+        "🎉 Feestdansen",
+    "⏱  Length:":
+        "⏱  Lengte:",
+    "🎚  Pitch to:":
+        "🎚  Trekken naar:",
+    "🛋  Top tempo:":
+        "🛋  Toptempo:",
     "<b>⏱ Per round</b> — the lengths of one kind of round, every heat of it alike, on top of the per-dance ones. Left on “— the dance's length”, a dance runs its per-dance length in that round. One setting covers every intermediate round.":
         "<b>⏱ Per ronde</b> — de lengtes van één soort ronde, in elke heat ervan gelijk, bovenop die per dans. Op „— de lengte van de dans” gelaten, loopt een dans in die ronde op zijn lengte per dans. Eén instelling geldt voor elke tussenronde.",
     "after highlight %d":
@@ -945,10 +944,20 @@ CATALOG = {
     "↑ resolved above": "↑ hierboven opgelost",
     "⚙  Settings": "⚙  Instellingen",
     "⚗ Analysis": "⚗ Analyse",
+    "Default: %s": "Standaard: %s",
+    "<span style=\"color:%s\">Blue</span>: changed from the default":
+        "<span style=\"color:%s\">Blauw</span>: anders dan de standaard",
+    "🔎 Find a setting…": "🔎 Instelling zoeken…",
+    "Enter: the next match. Esc: empty the field.": "Enter: de volgende treffer. Esc: het veld leegmaken.",
+    "No match": "Geen treffer",
+    "💾 Daily backup": "💾 Dagelijkse back-up",
+    "🔀 Between PCs": "🔀 Tussen pc's",
+    "🧹 Upkeep": "🧹 Onderhoud",
     "🎨 Look": "🎨 Uiterlijk",
     "⚙ General": "⚙ Algemeen",
     "📁 Paths": "📁 Paden",
-    "🔊 Sound && player": "🔊 Geluid && speler",
+    "🔊 Sound": "🔊 Geluid",
+    "▶ Player": "▶ Speler",
     "📁  New folder…": "📁  Nieuwe map…",
     "⌨  Shortcuts…": "⌨  Sneltoetsen…",
     "⚙  Cartwall settings…": "⚙  Cartwall-instellingen…",
@@ -1668,12 +1677,14 @@ CATALOG = {
         "De EBU R128-luidheid van elk nummer in de muziekbibliotheek\n"
         "meten (via ffmpeg; al gemeten nummers worden overgeslagen,\n"
         "resultaten worden gecachet). Maakt 🔊 Volume gelijktrekken in de afspeelmodus mogelijk.",
-    "One row per competition — each fills its own 📅 day deck on the\n"
-    "Tournament-day tab; more than 8 competitions share decks (labeled\n"
-    "round headers). All competitions share one no-repeat pool for the day (Paso Doble may repeat).":
-        "Eén rij per wedstrijd — elke wedstrijd vult een eigen 📅 dagdeck op de\n"
-        "tab Toernooidag; bij meer dan 8 wedstrijden delen ze decks (met\n"
-        "gelabelde rondekoppen). Alle wedstrijden delen één pool zonder herhaling voor de dag (Paso Doble mag herhalen).",
+    "One row per competition, each in its own 📅 day deck. No title plays twice that day (Paso Doble may).":
+        "Eén rij per wedstrijd, elk in een eigen 📅 dagdeck. Geen titel klinkt die dag twee keer (Paso Doble mag).",
+    "More than 8 competitions share decks, with labeled round headers.":
+        "Meer dan 8 wedstrijden delen decks, met gelabelde rondekoppen.",
+    "↶ Undo remove":
+        "↶ Herstellen",
+    "Bring back the competition removed last":
+        "Haalt de laatst verwijderde wedstrijd terug",
     "Only change this if the sound gives you trouble: a title that\n"
     "won't play, or the short gap a pitch change costs — the two\n"
     "engines handle that differently. Takes effect on the next start.":
@@ -1753,14 +1764,20 @@ CATALOG = {
         "⚠️  <b>ffmpeg is niet geïnstalleerd op deze computer.</b>",
     "🌐  Global search — match dropped files against the whole repository (default: favorites library only)":
         "🌐  Globaal zoeken — neergezette bestanden vergelijken met de hele repository (standaard: alleen de favorietenbibliotheek)",
-    "🎧  Preview player — float a mini player (seek / skip / volume) over the deck when a ▶ button is clicked":
-        "🎧  Voorbeeldspeler — een minispeler (spoelen / overslaan / volume) boven het deck tonen als op een ▶-knop wordt geklikt",
+    "🎧  Preview player":
+        "🎧  Voorbeeldspeler",
+    "Floats a mini player (seek / skip / volume) over the deck when a ▶ button is clicked.":
+        "Toont een minispeler (spoelen / overslaan / volume) boven het deck als op een ▶-knop wordt geklikt.",
     "🐘 Heavy — AI models, needs the FULL build (or the requirements-full.txt extras)":
         "🐘 Zwaar — AI-modellen, vereist de VOLLEDIGE build (of de extra's uit requirements-full.txt)",
-    "🔇  Release the sound card between titles — takes away the hiss an onboard output puts on the PA while the app holds it open":
-        "🔇  De geluidskaart tussen titels vrijgeven — haalt de ruis weg die een onboard-uitgang op de geluidsinstallatie zet zolang de app hem openhoudt",
-    "🔕  Mute system sounds while the evening runs — no error ding or notification chime over the speakers":
-        "🔕  Systeemgeluiden dempen zolang de avond loopt — geen foutpiep of meldingsgeluid over de luidsprekers",
+    "🔇  Release the sound card between titles":
+        "🔇  De geluidskaart tussen titels vrijgeven",
+    "Takes away the hiss an onboard output puts on the PA while the app holds it open.":
+        "Haalt de ruis weg die een onboard-uitgang op de geluidsinstallatie zet zolang de app hem openhoudt.",
+    "🔕  Mute system sounds while the evening runs":
+        "🔕  Systeemgeluiden dempen zolang de avond loopt",
+    "No error ding or notification chime over the speakers.":
+        "Geen foutpiep of meldingsgeluid over de luidsprekers.",
     "⚠️ The settings could not be saved — is the settings folder writable and the disk not full?":
         "⚠️ De instellingen konden niet worden opgeslagen — is de instellingenmap schrijfbaar en de schijf niet vol?",
     "🔧 “%s” is damaged and plays from a repaired copy — replace the file at its source.":
@@ -2465,28 +2482,6 @@ CATALOG = {
         "🔈 De pauze staat uit omdat de volgende dans wordt aangekondigd: de\n"
         "aankondiging komt met het nummer en heeft geen gat nodig. Zet de\n"
         "pauze weer aan om beide te hebben.",
-    "On: a double-click in a deck puts the title on the speakers at\n"
-    "once — what a party wants.\n"
-    "Off: it is only CUED on the player (loaded, shown, silent) and ⏯\n"
-    "starts it — what a heat wants, where the music begins when the\n"
-    "couples are on the floor and not a moment earlier.\n"
-    "\n"
-    "Part of the play sets: off in every one of them until you switch it on.":
-        "Aan: een dubbelklik in een deck zet het nummer meteen op de luidsprekers\n"
-        "— wat een feest wil.\n"
-        "Uit: het wordt alleen KLAARGEZET op de speler (geladen, getoond, stil) en ⏯\n"
-        "start het — wat een heat wil, waar de muziek begint als de\n"
-        "paren op de vloer staan en geen moment eerder.\n"
-        "\n"
-        "Deel van de speelsets: in elke set uit tot je het aanzet.",
-    "On: a double-click in a deck plays the title at once.\n"
-    "Off: it is only cued on the player (loaded, shown,\n"
-    "silent) and ⏯ starts it — the heat begins when the\n"
-    "couples stand.":
-        "Aan: een dubbelklik in een deck speelt het nummer meteen.\n"
-        "Uit: het wordt alleen klaargezet op de speler (geladen, getoond,\n"
-        "stil) en ⏯ start het — de heat begint als de\n"
-        "paren staan.",
     "Pitch every title to the mean tempo of its dance in the\n"
     "current round, kept inside the TSO range — what a heat is\n"
     "danced to. Wrong for a party, where the next song is a\n"
@@ -2540,13 +2535,13 @@ CATALOG = {
     "Say the next dance out loud shortly before the pause ends\n"
     "(\"Nächster Tanz: Langsamer Walzer\"). Without a pause the dance\n"
     "is named as the title starts instead (\"Langsamer Walzer\") —\n"
-    "over the first bars or before them, as ⚙ Settings → 🔊 Sound &\n"
-    "player has it.":
+    "over the first bars or before them, as ⚙ Settings → ▶ Player\n"
+    "has it.":
         "De volgende dans hardop zeggen kort voordat de pauze eindigt\n"
         "(‘Nächster Tanz: Langsamer Walzer’). Zonder pauze wordt de dans\n"
         "genoemd als het nummer begint (‘Langsamer Walzer’) —\n"
         "over de eerste maten of ervoor, zoals ingesteld onder\n"
-        "⚙ Instellingen → 🔊 Geluid & speler.",
+        "⚙ Instellingen → ▶ Speler.",
     "The dance is named while the music is already running, ducked\n"
     "under the voice — the hall hears both at once and the title\n"
     "loses none of its first bars.\n"
@@ -2903,7 +2898,7 @@ CATALOG = {
     "Age Class:": "Leeftijdsklasse:",
     "Start Class:": "Startklasse:",
     "Dances:": "Dansen:",
-    "Rounds  (e.g. 6-3-2-1):": "Rondes  (bijv. 6-3-2-1):",
+    "Heats per round  (e.g. 6-3-2-1):": "Heats per ronde  (bijv. 6-3-2-1):",
     "Paste competition schedule:": "Wedstrijdschema plakken:",
     "Competition:": "Wedstrijd:",
     "Seeds the grid from songs you played at this\n"
@@ -3188,10 +3183,14 @@ CATALOG = {
         "gaat niet door naar het volgende.\n\n"
         "Eindeloos herhalen uitzetten?",
     "🔊  Equalize volume": "🔊  Volume gelijktrekken",
-    "🖼  Show artwork — a cover next to the title on the player card":
-        "🖼  Hoes tonen — een afbeelding naast de titel op de spelerkaart",
-    "〰  Show waveform — the title's waveform in place of the player card's seek bar":
-        "〰  Golfvorm tonen — de golfvorm van de titel in plaats van de zoekbalk van de spelerkaart",
+    "🖼  Show artwork":
+        "🖼  Hoes tonen",
+    "A cover next to the title on the player card.":
+        "Een afbeelding naast de titel op de spelerkaart.",
+    "〰  Show waveform":
+        "〰  Golfvorm tonen",
+    "The title's waveform in place of the player card's seek bar.":
+        "De golfvorm van de titel in plaats van de zoekbalk van de spelerkaart.",
     "Draw the playing title's waveform in place of the seek bar: quiet\n"
     "passages, the skipped silence, the Paso Doble highlights and\n"
     "where the fade-out of a timed cut begins. Click it to jump.":
@@ -3328,12 +3327,12 @@ CATALOG = {
         "Dat nummer voorbeluisteren in de minispeler",
     "Double-click a 📚 library row":
         "Dubbelklik op een rij van de 📚 bibliotheek",
-    "Open the track in your external audio player — when ⚙ Settings → 🔊 Sound & player allow it":
-        "Het nummer openen in je externe audiospeler — als ⚙ Instellingen → 🔊 Geluid & speler het toestaan",
+    "Open the track in your external audio player — when ⚙ Settings → ▶ Player allows it":
+        "Het nummer openen in je externe audiospeler — als ⚙ Instellingen → ▶ Speler het toestaat",
     "📂  Double-click on a title in 📚 the library:":
         "📂  Dubbelklik op een nummer in 📚 de bibliotheek:",
-    "<b>📚 Library</b>":
-        "<b>📚 Bibliotheek</b>",
+    "📚 Library":
+        "📚 Bibliotheek",
     "Only for 📚 the library and the 🏆 lists while planning. In ▶ Playing mode a double-click always plays or cues the title.":
         "Alleen voor 📚 de bibliotheek en de 🏆 lijsten tijdens het plannen. In de modus ▶ Afspelen speelt of cuet een dubbelklik het nummer altijd.",
     "Nothing":
@@ -3406,7 +3405,8 @@ CATALOG = {
     "Mixed": "Gemengd",
     # ── 🎙 the voice line under 🔈 Announce next dance ──
     "🎙  Announcement voice:": "🎙  Stem van de omroep:",
-    "The voice, the heat number and whether the dance is\nnamed over the music or before it are set in\n⚙ Settings → 🔊 Sound & player.": "De stem, het heatnummer en of de dans over de muziek of ervoor\nwordt genoemd, stel je in onder\n⚙ Instellingen → 🔊 Geluid & speler.",
+    "The voice, the heat number and whether the dance is\nnamed over the music or before it are set in\n⚙ Settings → ▶ Player.":
+        "De stem, het heatnummer en of de dans over de muziek of ervoor\nwordt genoemd, stel je in onder\n⚙ Instellingen → ▶ Speler.",
     "Female voice": "Vrouwenstem",
     "Male voice": "Mannenstem",
     "Mixed voices": "Gemengde stemmen",
@@ -3518,15 +3518,14 @@ CATALOG = {
     "👥 Duplicates / raw versions": "👥 Dubbele / ruwe versies",
     # The deck/library column with the cleaned-up file name.
     "Filename": "Bestandsnaam",
-    # ⚙ Settings → 🔊 Sound & player: an output per source.
+    # ⚙ Settings → 🔊 Sound: an output per source.
     "<b>🔈 Outputs</b> — where each part of the evening is heard:":
         "<b>🔈 Uitgangen</b> — waar elk deel van de avond te horen is:",
     "🎵  Music:":
         "🎵  Muziek:",
     "🔈  Announcements:":
         "🔈  Aankondigingen:",
-    "🔈  Announcements":
-        "🔈  Aankondigingen",
+    "🔈 Announcements": "🔈 Aankondigingen",
     "System default (follows the OS)":
         "Systeemstandaard (volgt het systeem)",
     "Same as the music":
@@ -3549,7 +3548,7 @@ CATALOG = {
         "Breekt de muziek, elke pad en het voorbeluisteren meteen af, zonder uitfaden.",
     "🔈 %s is not connected — playing on the system default until it is back.":
         "🔈 %s is niet aangesloten — het speelt op de systeemstandaard tot het terug is.",
-    # ⚙ Settings → 🔊 Sound & player: 🎧 pre-listen.
+    # ⚙ Settings → 🔊 Sound: 🎧 pre-listen.
     "🎧  Pre-listen:":
         "🎧  Voorbeluisteren:",
     "▶ in the library pane, the 🏆 pane, the Similar window and the\n"
@@ -4075,12 +4074,8 @@ CATALOG = {
     "pause between songs → on": "pauze tussen nummers → aan",
     "pause between songs → off (no break music)":
         "pauze tussen nummers → uit (geen pauzemuziek)",
-    "equalize volume → on": "volume gelijktrekken → aan",
-    "equalize volume → off": "volume gelijktrekken → uit",
     "announce next dance → on": "volgende dans aankondigen → aan",
     "announce next dance → off": "volgende dans aankondigen → uit",
-    "double-click → starts the title": "dubbelklik → start de titel",
-    "double-click → cues it": "dubbelklik → zet hem alleen klaar",
     "🐂 Paso Doble highlight stop → on":
         "🐂 Paso Doble: stoppen bij het hoogtepunt → aan",
     "🐂 Paso Doble highlight stop → off":
@@ -5149,28 +5144,6 @@ CATALOG = {
     "Entrance and award music folder":
         "Map met opkomst- en prijsuitreikingsmuziek",
     "Delete the highlight at %s s": "Het hoogtepunt bij %s s verwijderen",
-    "Compensate loudness differences between tracks on playback:\n"
-    "each song's measured EBU R128 loudness is pulled towards a\n"
-    "common target, so quiet old recordings and loud modern\n"
-    "masters play at a similar level.":
-        "Luidheidsverschillen tussen nummers bij het afspelen compenseren:\n"
-        "de gemeten EBU R128-luidheid van elk nummer wordt naar een\n"
-        "gemeenschappelijk doel getrokken, zodat zachte oude opnames en luide\n"
-        "moderne masters op een vergelijkbaar niveau spelen.",
-    "ℹ No loudness measured yet — tracks play at their\n"
-    "original volume. Run 📊 Analyze loudness (⚙ Settings)\n"
-    "to equalize them.":
-        "ℹ Nog geen luidheid gemeten — nummers spelen op hun\n"
-        "oorspronkelijke volume. Voer 📊 Luidheid analyseren (⚙ Instellingen) uit\n"
-        "om ze gelijk te trekken.",
-    "ℹ %d open-playlist track not measured yet — it plays at original volume.\n"
-    "Run 📊 Analyze loudness (⚙ Settings) to equalize it too.":
-        "ℹ %d nummer uit de open afspeellijsten is nog niet gemeten — het speelt op oorspronkelijk volume.\n"
-        "Voer 📊 Luidheid analyseren (⚙ Instellingen) uit om het ook gelijk te trekken.",
-    "ℹ %d open-playlist tracks not measured yet — they play at original volume.\n"
-    "Run 📊 Analyze loudness (⚙ Settings) to equalize them too.":
-        "ℹ %d nummers uit de open afspeellijsten zijn nog niet gemeten — ze spelen op oorspronkelijk volume.\n"
-        "Voer 📊 Luidheid analyseren (⚙ Instellingen) uit om ze ook gelijk te trekken.",
     "⚡ Tempo: measured ~%s vs label %s bpm (off %s%%)":
         "⚡ Tempo: gemeten ~%s tegen label %s bpm (%s%% ernaast)",
     "measured": "gemeten",
@@ -6036,13 +6009,13 @@ CATALOG = {
     "which takes long on a whole drive or an external disk,\n"
     "so pick the folder that holds your dance music.\n\n"
     "Found: %s\n\n"
-    "You can change it at any time under ⚙ Settings → 📁 Paths.":
+    "You can change it at any time under ⚙ Settings → 📚 Library.":
         "Elke start leest de MP3-bestanden in deze map en in alle\n"
         "mappen daaronder. De eerste start leest elk bestand één keer,\n"
         "wat lang duurt op een hele schijf of een externe schijf,\n"
         "dus kies de map met je dansmuziek.\n\n"
         "Gevonden: %s\n\n"
-        "Je kunt dit altijd wijzigen onder ⚙ Instellingen → 📁 Paden.",
+        "Je kunt dit altijd wijzigen onder ⚙ Instellingen → 📚 Bibliotheek.",
     "Name the folder for the bundle on “%s”:":
         "Naam van de map voor het pakket op ‘%s’:",
     "Make a folder named after the tournament in “%s”?":
@@ -6185,16 +6158,20 @@ CATALOG = {
         "De Paso Doble-keuze voor %s in ⚙ Instellingen → 🎛 Speelsets\n(volledig gespeeld telt als het 3e hoogtepunt). Een wijziging hier\ngeldt alleen voor deze lijst.",
     "🐂 Paso Doble → each round's own pick":
         "🐂 Paso Doble → weer de keuze van elke ronde",
-    "Advanced: duck and fade times":
-        "Geavanceerd: dempen en fadetijden",
-    "How far the duck goes and how fast, and the fade times of every\nkind of fade. The defaults suit most evenings.":
-        "Hoe ver en hoe snel er gedempt wordt, en de tijden van elke\nsoort fade. De standaardwaarden passen bij de meeste avonden.",
+    "Advanced: duck, fades and celebration":
+        "Geavanceerd: dempen, faden en viering",
+    "🔉  Duck and mute":
+        "🔉  Dempen en geluid uit",
+    "🌅  Fading titles in and out":
+        "🌅  Titels in- en uitfaden",
+    "How far the duck goes and how fast, the fade times of every\nkind of fade and how a final's music plays on.\nThe defaults suit most evenings.":
+        "Hoe ver en hoe snel er gedempt wordt, de tijden van elke soort\nfade en hoe de muziek van een finale doorspeelt.\nDe standaardwaarden passen bij de meeste avonden.",
     "\n🔁 Loop is off in the queue: it plays once":
         "\n🔁 Herhalen staat uit in de wachtrij: het speelt één keer",
-    "➕  Volume − / + buttons beside the player's and the cartwall's slider":
-        "➕  Volumeknoppen − / + naast de schuif van speler en cartwall",
-    "Step the music or the cartwall volume by 2 % a click; held, they glide.\nDouble-click the % readout to type a level instead.":
-        "Verandert het volume van de muziek of de cartwall met 2 % per klik; vastgehouden glijden ze.\nDubbelklik op de %-waarde om een niveau in te typen.",
+    "➕  − / + buttons beside the volume and tempo sliders":
+        "➕  Knoppen − / + naast de schuiven voor volume en tempo",
+    "Step the music or the cartwall volume by 2 % a click, the tempo by 0.1 %;\nheld, they glide. Double-click the % readout to type a level instead.":
+        "Verandert het volume van de muziek of de cartwall met 2 % per klik, het tempo met 0,1 %;\nvastgehouden glijden ze. Dubbelklik op de %-waarde om een niveau in te typen.",
     "Mute the cartwall, again to bring it back":
         "Cartwall dempen, nog eens klikken haalt hem terug",
     "🔌 %d titles are no longer on %s: found on %s, they play from there.":
@@ -6530,10 +6507,10 @@ CATALOG = {
         '%d %% houden',
     '⚠ Loud music on a headset (%d %%): can damage your hearing':
         '⚠ Luide muziek op een koptelefoon (%d %%): kan je gehoor beschadigen',
-    "Level, dip and times: 🔊 Sound & player.":
-        "Niveau, daling en tijden: 🔊 Geluid & speler.",
-    "🥇 Celebration — the music plays on":
-        "🥇 Viering — de muziek speelt door",
+    "Level, dip and times: ▶ Player → ▸ Advanced.":
+        "Niveau, daling en tijden: ▶ Speler → ▸ Geavanceerd.",
+    "🥇  Celebration — the music plays on":
+        "🥇  Viering — de muziek speelt door",
     "🥇  Celebration: music plays on":
         "🥇  Viering: de muziek speelt door",
     "After the play length has faded a title out, it can come back up\nas background while the couples celebrate. Which titles do:\nthe 🥇 switch on the ▶ panel, and for the 🏆 tournament set's\nfinals ⚙ Settings → 🎛 Playsets.":
@@ -6801,8 +6778,8 @@ CATALOG = {
         '🎧 Voorbeluisteren',
     'The pre-listen plays on the music\'s output ("Same as the music"):\nthe music\'s EQ is what is heard there.':
         'Voorbeluisteren speelt op de uitgang van de muziek ("Zoals de muziek"):\ndaar is de EQ van de muziek te horen.',
-    'Only with the FFmpeg engine: ⚙ Settings → 🔊 Sound & player → Audio backend.':
-        'Alleen met de FFmpeg-engine: ⚙ Instellingen → 🔊 Geluid & speler → Audio-backend.',
+    "Only with the FFmpeg engine: ⚙ Settings → 🔊 Sound → Audio backend.":
+        "Alleen met de FFmpeg-engine: ⚙ Instellingen → 🔊 Geluid → Audio-backend.",
     'Tempo check':
         'Tempocontrole',
     '♪ Tempo check  ·  🎚 Equalizer':
@@ -6813,8 +6790,6 @@ CATALOG = {
         '🎚 De equalizer van voorbeluisteren',
     '<b>🎚 Equalizer</b> — fit the music, the announcements and the pre-listen to the room and its speakers:':
         '<b>🎚 Equalizer</b> — muziek, omroepen en voorbeluisteren afstemmen op de zaal en de boxen:',
-    'Only with the FFmpeg engine: choose it under Audio backend above.':
-        'Alleen met de FFmpeg-engine: kies die hierboven bij Audio-backend.',
     'Keep these four gains as a preset of your own, for every tab.':
         'Deze vier versterkingen bewaren als eigen voorinstelling, voor elk tabblad.',
     'Delete this preset of your own.':
@@ -7258,4 +7233,22 @@ CATALOG = {
         "🧒  Titels van de kinderrondes",
     "🧑  Titles on the Jugend decks":
         "🧑  Titels van de jeugdrondes",
+    "Target deck: %s":
+        "Doeldeck: %s",
+    "Index details (analyzed / total)":
+        "Indexdetails (geanalyseerd / totaal)",
+    "analysis incomplete":
+        "analyse onvolledig",
+    "all analysed ✓":
+        "alles geanalyseerd ✓",
+    "Rounds":
+        "Rondes",
+    "Music source":
+        "Muziekbron",
+    "∅ orange tab: the earlier editions had no list of this competition":
+        "∅ oranje tabblad: eerdere edities hadden geen lijst van deze wedstrijd",
+    "On: a double-click in a deck puts the title on the speakers at\nonce — what a party wants.\nOff: it is only CUED on the player (loaded, shown, silent) and ⏯\nstarts it — what a heat wants, where the music begins when the\ncouples are on the floor and not a moment earlier.":
+        "Aan: een dubbelklik in een deck zet het nummer meteen op de luidsprekers\n— wat een feest wil.\nUit: het wordt alleen KLAARGEZET op de speler (geladen, getoond, stil) en ⏯\nstart het — wat een heat wil, waar de muziek begint als de\nparen op de vloer staan en geen moment eerder.",
+    "🔎  Similar to a file…":
+        "🔎  Vergelijkbare nummers bij een bestand…",
 }

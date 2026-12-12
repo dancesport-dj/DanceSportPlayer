@@ -156,12 +156,9 @@ class PlayStartMixin(PlaylistTableHost):
     # ── Double-click → play (playing mode) / open the file (planning mode) ─────
     def dblclick_plays(self) -> bool:
         """True where a double-click STARTS the title, False where it only cues
-        it on the player — the ▶️ box on the Playing panel, part of the play
-        sets. Default in all of them: it cues (a 🏆 heat starts on ⏯, when the
-        couples stand). It is this list's own."""
-        vals = self.host.list_vals()
-        if vals is not None:
-            return bool(vals["dblclick"])
+        it on the player — ⚙ Settings → ▶ Player, one switch for
+        every list. Off by default: it cues (a 🏆 heat starts on ⏯, when the
+        couples stand)."""
         return bool(self.host.settings().get("dblclick_plays", False))
 
     def _dblclick_asks(self) -> bool:

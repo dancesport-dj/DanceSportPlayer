@@ -25,7 +25,8 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 from pathlib import Path
 from typing import Any, cast
 
-from PySide6.QtWidgets import QApplication, QWidget
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QApplication, QGroupBox, QLabel, QWidget
 
 from gui.decks.running_order import Row
 from planner.models import MusicEntry
@@ -426,37 +427,41 @@ class SettingsGridTest(unittest.TestCase):
         self.combo(dlg, "final", "WW").setCurrentIndex(0)
         self.assertEqual(dlg.values()[ROUND_DANCE_SECS_KEY], {})
 
-    def test_the_selector_shows_one_list_at_a_time(self):
-        """Marcel: per dance is the standard, per round an optional override,
-        so "a selector on top saying if per dance or per round and for per
-        round in which round" and one list below it like the per-dance one.
-        The round picker shows only for per round: "show the selctor with
-        vorrunde only wehen per round is selected"."""
+    def test_picking_a_dance_shows_its_values(self):
+        """Marcel: "do playsets layout b with list": the dances as a list,
+        the one picked with its own values beside it."""
         dlg = self.dialog({})
-        scope, which = dlg.len_scope_combo, dlg.len_round_combo
-        self.assertEqual(scope.currentData(), "dance")
-        self.assertTrue(which.isHidden())
-        self.assertTrue(dlg.round_len_lbl.isHidden())
-        page = dlg.len_stack.currentWidget()
+        dlg.dance_list.setCurrentItem(dlg.dance_items["WW"])
+        page = dlg.dance_pages.currentWidget()
         self.assertTrue(page.isAncestorOf(dlg.dance_len_combos["WW"][0]))
-
-        scope.setCurrentIndex(scope.findData("round"))
-        which.setCurrentIndex(which.findData("final"))
-        self.assertFalse(which.isHidden())
-        self.assertFalse(dlg.round_len_lbl.isHidden())
-        self.assertTrue(dlg.dance_len_lbl.isHidden())
-        page = dlg.len_stack.currentWidget()
         self.assertTrue(page.isAncestorOf(self.combo(dlg, "final", "WW")))
-        self.assertFalse(page.isAncestorOf(self.combo(dlg, "semi", "WW")))
-        self.assertFalse(page.isAncestorOf(dlg.dance_len_combos["WW"][0]))
-        scope.setCurrentIndex(scope.findData("dance"))
-        self.assertTrue(which.isHidden())
+        self.assertTrue(page.isAncestorOf(dlg.band_combos["WW"]))
+        self.assertTrue(page.isAncestorOf(dlg.gem_spins["WW"]))
+        self.assertFalse(page.isAncestorOf(self.combo(dlg, "final", "LW")))
+
+    def test_a_party_dance_has_only_its_party_values(self):
+        dlg = self.dialog({})
+        dlg.dance_list.setCurrentItem(dlg.dance_items["SALSA"])
+        page = dlg.dance_pages.currentWidget()
+        self.assertTrue(page.isAncestorOf(dlg.gem_spins["SALSA"]))
+        titles = [box.title() for box in page.findChildren(QGroupBox)]
+        self.assertEqual(titles, ["🎉  Party set"])
+
+    def test_the_list_names_what_differs_from_the_default(self):
+        dlg = self.dialog({ROUND_DANCE_SECS_KEY: {"final": {"WW": 120}}})
+        self.assertEqual(dlg.dance_items["WW"].text(1), "Finale 2:00")
+        dlg.dance_len_combos["TG"][0].setEditText("1:45")
+        self.assertEqual(dlg.dance_items["TG"].text(1), "1:45")
+        dlg.gem_spins["SALSA"].setValue(46)
+        self.assertEqual(dlg.dance_items["SALSA"].text(1), "🛋 T46")
+
+    def test_the_list_names_nothing_at_the_defaults(self):
+        dlg = self.dialog({})
+        self.assertEqual({d: item.text(1) for d, item in dlg.dance_items.items()
+                          if item.text(1)}, {})
 
     def test_every_round_lists_the_dances_of_the_per_dance_list(self):
         dlg = self.dialog({})
-        which = dlg.len_round_combo
-        self.assertEqual([which.itemData(i) for i in range(which.count())],
-                         list(ROUND_KINDS))
         for kind in ROUND_KINDS:
             with self.subTest(kind=kind):
                 # The Paso Doble's is a highlight pick, kept apart.
@@ -464,14 +469,10 @@ class SettingsGridTest(unittest.TestCase):
                 self.assertEqual({d for k, d in dlg.round_len_combos if k == kind}
                                  | {"PD"}, set(dlg.dance_len_combos))
 
-    def test_a_length_set_in_a_hidden_round_is_still_saved(self):
-        """The selector only shows a list: a round not on screen keeps its
-        lengths, and the per-dance ones stay the standard."""
+    def test_a_length_set_on_a_hidden_dance_is_still_saved(self):
+        """The list only shows one dance: the others keep their values."""
         dlg = self.dialog({ROUND_DANCE_SECS_KEY: {"final": {"WW": 120}}})
-        scope = dlg.len_scope_combo
-        scope.setCurrentIndex(scope.findData("round"))
-        dlg.len_round_combo.setCurrentIndex(dlg.len_round_combo.findData("first"))
-        scope.setCurrentIndex(scope.findData("dance"))
+        dlg.dance_list.setCurrentItem(dlg.dance_items["LW"])
         self.assertEqual(dlg.values()[ROUND_DANCE_SECS_KEY], {"final": {"WW": 120}})
 
     def test_its_text_is_translated(self):
@@ -480,11 +481,15 @@ class SettingsGridTest(unittest.TestCase):
         from planner.i18n.lang_de import CATALOG
         dlg = self.dialog({})
         combo = self.combo(dlg, "final", "WW")
-        scope = dlg.len_scope_combo
-        for text in (dlg.round_len_lbl.text(), combo.itemText(0),
-                     combo.toolTip(), dlg.len_scope_lbl.text(),
-                     scope.itemText(0), scope.itemText(1), scope.toolTip(),
-                     dlg.len_round_combo.toolTip()):
+        captions = [label.text() for d in ("WW", "SALSA")
+                    for label in dlg.dance_pages.widget(
+                        dlg.dance_items[d].data(0, Qt.ItemDataRole.UserRole))
+                    .findChildren(QLabel)
+                    if label.text().startswith(("⏱", "🎚", "🛋"))]
+        self.assertEqual(len(captions), 4)
+        # The tip's own text; the blue marks add its default, translated apart.
+        tip = combo.toolTip().split("\n\n")[0]
+        for text in (*captions, combo.itemText(0), tip, "🎉 Party dances"):
             with self.subTest(text=text[:20]):
                 self.assertIn(text, CATALOG)
 

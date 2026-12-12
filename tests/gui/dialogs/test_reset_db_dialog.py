@@ -44,13 +44,13 @@ class ResetDialogTest(unittest.TestCase):
 
 class SettingsButtonTest(unittest.TestCase):
 
-    def test_the_button_sits_on_the_analysis_tab_and_calls_back(self):
+    def test_the_button_sits_on_the_database_tab_and_calls_back(self):
         reset = mock.Mock()
         dlg = SettingsDialog({}, None, callbacks=SettingsCallbacks(reset_cb=reset))
         self.addCleanup(reap_widget, dlg)
         tabs = dlg.findChild(QTabWidget)
         captions = [tabs.tabText(i) for i in range(tabs.count())]
-        page = tabs.widget(captions.index("⚗ Analysis"))
+        page = tabs.widget(captions.index("🗄 Database"))
         self.assertTrue(page.isAncestorOf(dlg.reset_btn))
         dlg.reset_btn.click()
         reset.assert_called_once_with()

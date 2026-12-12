@@ -12,7 +12,7 @@ from PySide6.QtWidgets import QApplication
 
 from player.audio.mix import HARD_END_FADE_DEFAULT_SECS, hard_end_fade_secs
 from tests.player.test_resume_mark import TRACK, _FakeWindow, _player_mixin
-from tests.qt_test_support import reap_widget
+from tests.qt_test_support import own_tooltip, reap_widget
 
 
 class SettingTest(unittest.TestCase):
@@ -117,7 +117,7 @@ class DialogTest(unittest.TestCase):
     def test_its_text_is_translated(self):
         from planner.i18n.lang_de import CATALOG
         dlg = self._dialog({})
-        for text in (dlg.hard_end_fade_spin.toolTip(), dlg.hard_end_fade_lbl.text()):
+        for text in (own_tooltip(dlg.hard_end_fade_spin), dlg.hard_end_fade_lbl.text()):
             with self.subTest(text=text[:20]):
                 self.assertIn(text, CATALOG)
 

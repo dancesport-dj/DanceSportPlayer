@@ -100,7 +100,8 @@ class ToolbarClickTest(ClickThrough):
             self.assertEqual(by_name["Night (RB 25).mp3"], "RB")
             status = self.win.cfg.status_lbl.text()
             self.assertIn("Library: 2 files", status)
-            self.assertIn("— Indexes (analyzed / total) —", status)
+            self.assertIn(">Indexes (analyzed / total)</th>",
+                          self.win.cfg.details_lbl.text())
             # Nothing analysed yet: 🧱 offers itself.
             self.assertTrue(self.win.cfg.build_all_btn.isVisible())
 

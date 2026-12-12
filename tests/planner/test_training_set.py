@@ -25,7 +25,7 @@ class TrainingSetTest(unittest.TestCase):
 
     def test_it_otherwise_plays_like_a_party(self):
         s = play_set_of({}, "training")
-        for k in ("secs", "advance", "announce", "dblclick"):
+        for k in ("secs", "advance", "announce"):
             self.assertEqual(s[k], PARTY_SET[k], k)
         self.assertFalse(tso_of({}, "training"))
         self.assertTrue(dblclick_ask_of({}, "training"))

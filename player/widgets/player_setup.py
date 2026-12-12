@@ -454,7 +454,7 @@ class BigPlayerSetupMixin(BigPlayerHost):
         self.vol.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.vol.setToolTip("Master volume")
         self.vol.valueChanged.connect(self._on_vol_changed)
-        # − / + around it, like the tempo fader's; ⚙ Sound & player hides them.
+        # − / + around it, like the tempo fader's; ⚙ ▶ Player hides them.
         self.vol_down_btn = self._vol_step_btn("−", -VOL_STEP, i18n.t("quieter"))
         self.vol_up_btn = self._vol_step_btn("+", +VOL_STEP, i18n.t("louder"))
         self.cut_back_timer = QTimer(self)
@@ -516,13 +516,15 @@ class BigPlayerSetupMixin(BigPlayerHost):
         self.takt_overlay = None   # lazy: player.widgets.takt_meter.TaktMeterOverlay
         tempo_box = QVBoxLayout()
         tempo_box.setSpacing(2)
-        # Top row: just the icon + the slider, so the fader spans the whole
-        # card width and is easy to nudge precisely.
+        # Top row: the caption + the slider, so the fader spans the whole
+        # card width and is easy to nudge precisely. A word, not the sliders
+        # glyph it was: under the volume fader a second bare fader read as a
+        # second volume (critique 2026-12-11).
         slider_row = QHBoxLayout()
         slider_row.setSpacing(6)
-        tempo_icon = QLabel()
-        tempo_icon.setPixmap(icon_pixmap("sliders", 12, CARD_DIM))
-        slider_row.addWidget(tempo_icon)
+        self.tempo_caption = QLabel("Tempo")
+        self.tempo_caption.setStyleSheet(f"font-size:11px; color:{CARD_DIM};")
+        slider_row.addWidget(self.tempo_caption)
         self.tempo = TempoSlider(Qt.Orientation.Horizontal)
         self.tempo.setRange(-160, 160)   # 0.1 % steps
         self.tempo.setValue(0)
@@ -600,12 +602,14 @@ class BigPlayerSetupMixin(BigPlayerHost):
         self.gem_btn.toggled.connect(self.gemuetlichModeChanged.emit)
         self.gem_btn.hide()
         info_row.addWidget(self.gem_btn)
-        tempo_reset = QToolButton()
-        tempo_reset.setText("0")
-        tempo_reset.setToolTip(
+        # A bare 0: Marcel (2026-12-12) did not want the ↺ the critique put
+        # beside it; the tooltip says what it does.
+        self.tempo_reset = QToolButton()
+        self.tempo_reset.setText("0")
+        self.tempo_reset.setToolTip(
             "Reset the tempo to ±0 % (or double-click the fader)")
-        tempo_reset.clicked.connect(self.reset_tempo)
-        info_row.addWidget(tempo_reset)
+        self.tempo_reset.clicked.connect(self.reset_tempo)
+        info_row.addWidget(self.tempo_reset)
         # A checkable button (not a QCheckBox — its white indicator clashed with
         # the dark card); it lights up in the accent colour while armed. Pinned
         # is the exception, so the signal carries the reset flag, not the pin.

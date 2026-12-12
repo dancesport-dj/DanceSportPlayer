@@ -9,6 +9,7 @@ under settings like the other analyzation". Before, only the library's
 context menu could start it, for the tracks selected there.
 """
 import os
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -78,7 +79,8 @@ class ButtonTest(_Case):
 
     def test_the_tab_says_how_many_have_their_lyrics(self):
         dlg = self.build(summ={"lyrics": "Favorites 12/40"})
-        texts = [w.text() for w in dlg.findChildren(QLabel)]
+        # As read: the short count is wrapped in an amber <span>.
+        texts = [re.sub(r"<[^>]+>", "", w.text()) for w in dlg.findChildren(QLabel)]
         self.assertTrue(any("Lyrics transcribed" in t and "12/40" in t for t in texts))
 
 

@@ -61,7 +61,7 @@ SKIP_MS = 10_000
 
 
 # ⏱ How a title over an hour reads: "hours" → 1:04:00, "minutes" → 64:00.
-# ⚙ Settings → 🔊 Sound & player; one switch for every player time label.
+# ⚙ Settings → ▶ Player; one switch for every player time label.
 time_format = "hours"
 
 

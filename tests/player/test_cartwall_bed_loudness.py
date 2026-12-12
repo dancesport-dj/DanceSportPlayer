@@ -99,7 +99,7 @@ class BedLoudnessVoicesTest(unittest.TestCase):
 def _window(loudness=True, lufs=None):
     host = mock.Mock()
     host.lufs_failed = set()
-    host._pv.return_value = loudness
+    host._loudness_eq.return_value = loudness
     host.library.cache.get_lufs.return_value = lufs
     host._loudness_gain.return_value = 0.5
     host._settings = {}

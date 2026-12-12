@@ -89,11 +89,11 @@ class MusicCheckMixin(MusicReportMixin, TagEditMixin, KidsCheckMixin):
 
     def _check_min_secs(self) -> int:
         """⏱ too-short threshold in seconds — Settings → 🎵 Checks, default 1:45."""
-        return int(self._settings.get("check_min_play_secs", self.MIN_PLAY_SECS))
+        return int(setting(self._settings, "check_min_play_secs"))
 
     def _check_max_secs(self) -> int:
         """⏳ too-long threshold in seconds — Settings → 🎵 Checks, default 4:00."""
-        return int(self._settings.get("check_max_play_secs", self.MAX_PLAY_SECS))
+        return int(setting(self._settings, "check_max_play_secs"))
 
     def _check_tempo_pct(self) -> float:
         """⚡ measured-vs-label tempo tolerance in % — Settings → 🎵 Checks."""
@@ -101,8 +101,7 @@ class MusicCheckMixin(MusicReportMixin, TagEditMixin, KidsCheckMixin):
 
     def _check_noise_db(self) -> float:
         """🔇 noise-floor threshold in dBFS — Settings → 🎵 Checks, default −50."""
-        return float(self._settings.get("check_noise_floor_db",
-                                        self._NOISE_FLOOR_DB))
+        return float(setting(self._settings, "check_noise_floor_db"))
 
     def track_issues(self, e, probe_silence=True, in_final=False):
         """Collect every tournament problem for one track (see

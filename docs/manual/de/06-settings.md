@@ -7,12 +7,30 @@ sobald du auf **OK** klickst. Erscheinungsbild, Akzentfarbe, Sprache und das
 Audio-Backend werden beim Start gelesen: für diese fragt die App nach einem
 Neustart.
 
-Die Reiter, der Reihe nach: **⚙ Allgemein**, **📁 Pfade**, **🎨 Aussehen**,
-**🔊 Ton & Player**, **🎛 Cartwall**, **⚗ Analyse**, **🎛 Spiel-Sets** und
+Die Reiter, der Reihe nach: **⚙ Allgemein**, **📚 Bibliothek**, **📁 Pfade**, **🎨 Aussehen**,
+**🔊 Ton**, **🎚 Equalizer**, **▶ Player**, **🎛 Cartwall**, **🔈 Ansagen**, **⚗ Analyse**, **🗄 Datenbank**, **🎛 Spiel-Sets** und
 **📦 Hallenpaket**. Die volle App ergänzt **🎵 Prüfungen**, die
 Schwellenwerte ihrer Musikprüfung; der Player blendet ihn aus. Öffnest du
 die Einstellungen wieder, stehen sie auf dem Reiter, auf dem du sie
 geschlossen hast, bis die App beendet wird.
+
+Die Reiter stehen als Liste links; ein Klick öffnet einen.
+
+**🔎 Einstellung finden…** über der Liste findet eine Einstellung an ihrem
+Text, auf jedem Reiter: Es öffnet den Reiter und markiert die Zeile
+dunkelgelb. ▸ Erweitert klappt auf, sobald ein Treffer darin steht. Alle anderen
+Treffer auf allen Reitern sind hellgelb markiert, solange der Text im Feld
+steht. **Enter** springt zum nächsten Treffer, **Esc** leert das Feld und
+nimmt die Markierungen weg. Solange es Treffer gibt, zeigt
+die Liste nur die Reiter mit einem Treffer, jeweils mit ihrer Anzahl; ein
+Klick springt zum ersten Treffer des Reiters.
+
+Eine Einstellung, die vom Auslieferungszustand abweicht, zeigt ihren Text
+blau: So fällt ein geänderter Wert
+auf, ohne dass man jeden Reiter öffnen muss; der Hinweis unten links
+sagt das. Ihr Tooltip endet mit dem Standardwert, etwa *Standard: 10
+%*. Ein **↺ Auf Standard zurücksetzen** färbt die Werte, die es zurücksetzt,
+wieder normal.
 
 Lassen sich die Einstellungen nicht schreiben (der Einstellungsordner ist
 schreibgeschützt oder die Festplatte voll), sagt die Statusleiste jedes Mal
@@ -33,17 +51,19 @@ Der Reiter **⚙ Allgemein**.
 | **🐞 Fehler & Ideen** | Keine Einstellung: ❔ ▸ ℹ Über… verlinkt auf ein neues GitHub-Issue für einen Fehler oder eine Funktion, die du dir wünschst, und nennt eine Mailadresse für alle ohne GitHub-Konto. |
 | **🔔 Nach neuen Versionen suchen** | Einmal pro Start bei GitHub (api.github.com) fragen, ob ein neueres Release erschienen ist, und es einmal mit einem Link zur Downloadseite ankündigen. Die Anfrage enthält nichts über dich oder deine Musik; GitHub sieht die IP-Adresse, von der sie kommt. Heruntergeladen oder installiert wird nur, wenn du es willst: Beim Windows-Player, der mit seinem Setup installiert ist, beim Linux-Player in einem Ordner, in den du schreiben darfst, und beim Mac-Player (Apple-Chip) in einem Programme-Ordner, in den du schreiben darfst, bietet die Meldung auch **Herunterladen und installieren** an. Der Download kommt aus dem Release auf github.com und wird gegen die SHA-256 geprüft, die GitHub dazu nennt; nach deinem OK schließt sich das Programm wie mit ✕, die neue Version wird eingespielt und startet. Auf dem Mac fragt macOS danach wieder nach dem Zugriff auf deine Musikordner, wie nach jeder neuen Version; blockiert es den Start, öffnen sich die Systemeinstellungen bei Datenschutz & Sicherheit, wo **Trotzdem öffnen** ihn erlaubt. Standardmäßig aus; der erste Start fragt. Gilt ab dem nächsten Start. ❔ ▸ ℹ Über… ▸ **🔔 Nach Updates suchen** fragt sofort, auch wenn diese Einstellung aus ist. |
 
-## Pfade
+## Bibliothek
 
-Der Reiter **📁 Pfade**.
+Der Reiter **📚 Bibliothek**: die Ordner, die die Bibliothek liest, und
+was ein Doppelklick auf einen Titel darin tut.
 
-![Einstellungen, Reiter Pfade](../img/settings-paths.png)
+![Einstellungen, Reiter Bibliothek](../img/settings-library.png)
 
-Die Ordner beschreibt
-[Kapitel 1](01-getting-started.md#der-app-deine-musik-zeigen). Zwischen ihnen
-sitzt das **Wiedergabelisten-Dateiformat**: *UTF-8 (.m3u)*, *UTF-8 mit BOM (.m3u)*
-oder *UTF-8 (.m3u8)*, siehe
-[Kapitel 3](03-playlists.md#das-wiedergabelisten-dateiformat).
+Die **Favoriten-Bibliothek** wird bei jedem Start eingelesen und füllt
+📚 die Bibliothek, siehe [Kapitel 1](01-getting-started.md#der-app-deine-musik-zeigen).
+Der **gesamte Musikbestand** hält alles andere, was du besitzt.
+**🔄 Musikbestand nach neuen Titeln durchsuchen** liest im Hintergrund die Tags
+seiner neuen und geänderten Dateien, damit 🌐 Ganze Bibliothek jeden
+Titel kennt.
 
 **Ausgeschlossene Ordner**, einer pro Zeile (oder über **Hinzufügen…**
 gewählt), halten einen Ordner samt allem darunter aus der Bibliothek
@@ -51,6 +71,20 @@ heraus: ⭐ Favoriten und 🌐 Ganze Bibliothek lassen diese Titel in der
 Liste, der Suche und den Vorschlägen weg. Auf der Platte ändert sich
 nichts. Eine Änderung wirkt ab dem nächsten Start, die App bietet den
 Neustart an.
+
+**📂 Doppelklick auf einen Titel in 📚 der Bibliothek**: Was ein Doppelklick beim Planen in 📚 der Bibliothek und in den Listen unter 🏆 Turniere tut: **Nichts** (ab Werk; ▶ spielt den Titel), **In externem Player öffnen** (das Programm, mit dem dein System Musik abspielt, auf dem Mac Musik; dann auch für eine Deckzeile beim Planen und in den Dialogen) oder **Tags bearbeiten** (der [🏷 Tags-Editor](05-tags.md#den-editor-öffnen), geöffnet auf dem Feld der Spalte, auf die du doppelgeklickt hast; dort wählst du, was Speichern in die Datei schreibt). Beim Planen spielt ein Doppelklick auf eine Deckzeile den Titel im Mini-Player, außer *In externem Player öffnen* ist gewählt. Rechtsklick bietet immer alles davon, und im Abspielmodus spielt oder legt ein Doppelklick den Titel immer bereit.
+
+## Pfade
+
+Der Reiter **📁 Pfade**.
+
+![Einstellungen, Reiter Pfade](../img/settings-paths.png)
+
+Die Musikordner stehen unter [📚 Bibliothek](#bibliothek); die übrigen beschreibt
+[Kapitel 1](01-getting-started.md#der-app-deine-musik-zeigen). Zwischen ihnen
+sitzt das **Wiedergabelisten-Dateiformat**: *UTF-8 (.m3u)*, *UTF-8 mit BOM (.m3u)*
+oder *UTF-8 (.m3u8)*, siehe
+[Kapitel 3](03-playlists.md#das-wiedergabelisten-dateiformat).
 
 **🏅 Hintergrund: Einmarsch & Siegerehrung** sammelt die Musik für den
 Einmarsch der Paare und die Siegerehrung in einer eigenen Kategorie der
@@ -135,78 +169,28 @@ Erscheinungsbild, Akzentfarbe und Sprache wirken nach einem Neustart.
   für einen hellen Raum. Eine offene Präsentation wechselt, sobald du
   speicherst.
 
-## Ton und Player
+## Ton
 
-Der Reiter **🔊 Ton & Player**.
+Der Reiter **🔊 Ton**: die Engine und was an die Anlage geht, einmal je
+Saal eingestellt. Oben stehen die [🔈 Ausgänge](#-ausgänge), der Teil, der
+sich mit dem Saal ändert; das Audio-Backend, nur einmal gesetzt, steht
+zuletzt vor ⏩ Tempo.
 
 | Einstellung | Macht |
 |---|---|
-| **🔊 Audio-Backend** | Die Engine, über die jeder Titel spielt. Unter Windows: *FFmpeg* (die Vorgabe) oder *Windows Media Foundation*. Ändere es nur, wenn ein Titel nicht spielt oder ein Tempowechsel eine Lücke reißt. Wirkt nach einem Neustart. |
+| **🔊 Pegel angleichen** | Ab Werk an. Gleicht die Lautheit zwischen den Titeln an; braucht die Lautheitsanalyse (⚙ Einstellungen ▸ ⚗ Analyse). Dabei bleibt der True Peak jedes Titels bei höchstens −1 dBTP: ein leiser Titel, der beim Anheben übersteuern würde, wird weniger angehoben, und einer, der über die Grenze gemastert ist, wird leiser. Ein Titel, den eine ältere Version gemessen hat, wird im Hintergrund neu gemessen. 🎶 Hintergrund-Pads der Cartwall werden genauso angeglichen, damit die Pausenmusik nicht lauter oder leiser einsetzt als der Titel davor; Jingles behalten ihren eigenen Pegel. Ein Schalter für alle Listen und alle Spiel-Sets. |
+| **📊 Pegel angleichen auf** | Die Lautheit, auf die 🔊 Pegel angleichen jeden Titel bringt: −14 LUFS (der Pegel der Streamingdienste, die Vorgabe), −12, −10 oder −9 LUFS. Die meisten Tanztitel sind lauter als −14 und werden darauf leiser gemacht. Ist der Abend zu leise, obwohl der Verstärker schon am Anschlag steht, wähle einen lauteren Wert: Die lauten Titel werden dann weniger abgesenkt. Ein leiser Titel wird nie über −1 dB unter Vollaussteuerung angehoben. Gilt ab dem nächsten Titel. Nur zu sehen, solange 🔊 Pegel angleichen an ist. |
 | **🔇 Die Soundkarte zwischen den Titeln freigeben** | Eine Onboard-Soundkarte legt ein Rauschen auf die Anlage, solange eine App sie offen hält. Diese Einstellung gibt das Gerät nach ein paar Sekunden Stille zurück. Der Preis ist ein leises Klicken, wenn der nächste Titel startet, schalte sie also nur ein, wenn du das Rauschen hörst. |
-| **🔕 Systemklänge stummschalten, solange der Abend läuft** | Kein Fehler-Ding und kein Benachrichtigungston über die Lautsprecher. Die Systemklänge kommen zurück, wenn du die App schließt. |
-| **📊 Pegel angleichen auf** | Die Lautheit, auf die 🔊 Pegel angleichen jeden Titel bringt: −14 LUFS (der Pegel der Streamingdienste, die Vorgabe), −12, −10 oder −9 LUFS. Die meisten Tanztitel sind lauter als −14 und werden darauf leiser gemacht. Ist der Abend zu leise, obwohl der Verstärker schon am Anschlag steht, wähle einen lauteren Wert: Die lauten Titel werden dann weniger abgesenkt. Ein leiser Titel wird nie über −1 dB unter Vollaussteuerung angehoben. Gilt ab dem nächsten Titel. |
-| **🎧 Vorhör-Player** | Ein Mini-Player (Spulen, Springen, Lautstärke) schwebt über dem Deck, wenn du auf ein ▶ in einer Zeile klickst. |
-| **🖼 Cover anzeigen** | Ein Cover neben dem Titel auf der Player-Karte. Es nimmt das eigene Bild der Wiedergabeliste (`#EXTIMG`), eine Cover-Datei im Ordner oder das Bild in der MP3. |
-| **〰 Wellenform anzeigen** | Die [Wellenform](04-playing.md#-die-wellenform) des Titels auf der Player-Karte anstelle des Suchbalkens. |
-| **➕ Lautstärke − / + neben dem Regler von Player und Cartwall** | Ab Werk an. Ein − und ein + neben dem Lautstärkeregler des Players und der Cartwall: 2 % je Klick, gehalten gleiten sie. Ein Doppelklick auf die %-Anzeige lässt dich einen Wert eintippen. |
-| **⏱ Titel über einer Stunde** | Wie Player und Mini-Player einen Titel zeigen, der länger als 59 Minuten ist, etwa einen langen Mix: **1:04:00 (Stunden)**, die Vorgabe, oder **64:00 (Minuten)**. |
-| **🎙 Ansagestimme** | Wer [🔈 Nächsten Tanz ansagen](04-playing.md#-nächsten-tanz-ansagen) spricht: *Weiblich*, *Männlich* oder *Gemischt* (die Vorgabe), was die beiden abwechselt. **…mit Gruppe** fügt die Nummer der Gruppe hinzu, standardmäßig aus. **🔈 Test** spricht ein Beispiel in der gezeigten Stimme, noch vor OK. |
-| **📣 „Nächster Tanz“ vor dem Tanz sagen** | Ab Werk aus: Die Pausenansage nennt nur den Tanz, „Rumba“. An, sagt sie „Nächster Tanz: Rumba“ (deutsche Ansagen) bzw. „Next dance: Rumba“ (englische). |
-| **🔢 Nur die Gruppe** | Ab Werk aus. An, sagt jede Ansage nur die Gruppe, „Gruppe 1“, nie den Tanz, für einen Trainingsabend: die Pausenansage, die Startansage und die Paso-Doble-Ansage. **…mit Gruppe** und **📣 „Nächster Tanz“** sind dabei ausgegraut. Wo es keine Gruppe zu sagen gibt, wird der Tanz wie sonst angesagt. |
-| **🗣 Tanz wird angesagt** | Wo die Ansage sitzt, wenn ein Titel ohne Pause seinen Tanz beim Start nennt: **über den ersten Takten** (die Vorgabe; die Musik wird unter der Stimme leiser) oder **vor dem Musikstart** (die Musik folgt der Ansage). Das ▶ Abspielen-Panel nennt die Wahl kurz: *über der Musik* oder *vor der Musik*. |
-| **▶ Player-Position** | Wo die Player-Karte steht: *neben den Wiedergabelisten*, am Kopf des Wiedergabe-Bereichs, oder *über den Wiedergabelisten*, als ein breiter Streifen über den Decks. |
-| **📂 Doppelklick auf einen Titel in 📚 der Bibliothek** | Unter **📚 Bibliothek**, weil es um die Bibliothek geht, nicht um den Player. Was ein Doppelklick beim Planen in 📚 der Bibliothek und in den Listen unter 🏆 Turniere tut: **Nichts** (ab Werk; ▶ spielt den Titel), **In externem Player öffnen** (das Programm, mit dem dein System Musik abspielt, auf dem Mac Musik; dann auch für eine Deckzeile beim Planen und in den Dialogen) oder **Tags bearbeiten** (der [🏷 Tags-Editor](05-tags.md#den-editor-öffnen), geöffnet auf dem Feld der Spalte, auf die du doppelgeklickt hast; dort wählst du, was Speichern in die Datei schreibt). Beim Planen spielt ein Doppelklick auf eine Deckzeile den Titel im Mini-Player, außer *In externem Player öffnen* ist gewählt. Rechtsklick bietet immer alles davon, und im Abspielmodus spielt oder legt ein Doppelklick den Titel immer bereit. |
+| **🔕 Systemklänge stummschalten, solange der Abend läuft** | Kein Fehler- und kein Benachrichtigungston über die Lautsprecher. Die Systemklänge kommen zurück, wenn du die App schließt. |
+| **🔊 Audio-Backend** | Die Engine, über die jeder Titel spielt. Unter Windows: *FFmpeg* (die Vorgabe) oder *Windows Media Foundation*. Ändere es nur, wenn ein Titel nicht spielt oder ein Tempowechsel eine Lücke reißt. Wirkt nach einem Neustart. |
 | **⏩ Tempo** | Wie die Musik ihre Tonhöhe hält, wenn sich der Tempo-Regler bewegt, bei jedem Titel. *Qt (Standard)* (die Vorgabe) ist Qts eigene Dehnung; jeder Tempowechsel hinterlässt eine kurze Lücke. Wo die App das Tempo selbst macht (mit eingeschaltetem 🎚 Equalizer und auf einem Kanalpaar wie „Out 3/4“), springt Signalsmith ein, dieselbe Dehnung. Mit *Signalsmith* macht die App das Tempo jedes Titels selbst, schont die CPU, ein Wechsel ohne Lücke. *Rubber Band* hält Schlagzeug-Anschläge knackiger, kostet aber deutlich mehr CPU; es läuft in ffmpeg und ist ausgegraut, wenn dieses ffmpeg keins hat. |
-| **🎚 Equalizer** | Je ein Reiter für 🎵 die Musik, 🔈 die Stimme (die Ansagen) und 🎧 das Vorhören. Schalte ihn ein, wähle eine Vorgabe oder verschiebe die fünf Bänder (Low-Cut, Bass, untere Mitten, Präsenz, Höhen). Der Low-Cut nimmt alles unter der Frequenz weg, die du in seiner Liste wählst: *Aus*, 30, 60, 80, 100 oder 150 Hz (100 Hz auf dem Reiter Stimme, 30 Hz auf den anderen). Ein ausgeschaltetes Band ist ausgegraut. Ein Doppelklick auf den Regler eines Bands setzt es auf 0 dB zurück; ein Doppelklick auf seine Anzeige lässt dich den Wert eintippen. *Bypass* vergleicht mit und ohne, *Erweitert* öffnet Frequenz und Breite jedes Bands. 💾 behält die vier Verstärkungen als eigene Vorgabe, auf jedem Reiter wählbar; 🗑 löscht die gezeigte eigene Vorgabe. Nur mit dem FFmpeg-Backend. Beim Einschalten des Musik-EQ fragt die App einmal, weil sie dann das Tempo selbst macht (siehe die Zeile darüber). Alles ist sofort zu hören; Ein- und Ausschalten lässt eine kurze Lücke. Dieselben Reiter öffnet das [🎚](04-playing.md#die-player-karte) am Player. |
-
-### 🥇 Feier: Die Musik spielt weiter
-
-Eine eigene Gruppe auf dem Reiter, über den Ansagezeilen. Hat die Spieldauer
-einen Titel ausgeblendet, kann er als Hintergrund wieder hochkommen, während
-die Paare feiern: Der Schalter **🥇 Feier** im
-[Wiedergabe-Bereich](04-playing.md) schaltet das für eine Liste ein, und für
-die Finals des 🏆 Sets tun es [⚙ Einstellungen ▸ 🎛 Spiel-Sets](#spiel-sets).
-Diese fünf Zahlen bestimmen, wie es klingt:
-
-| Einstellung | Macht |
-|---|---|
-| **Lautstärke** | Wie laut er wiederkommt, in % der Lautstärke der Musik: 50 % ab Werk, mindestens 5 %. |
-| **Absenken auf** | Wie weit die Ausblendung am Ende der Spieldauer ihn zuerst absenkt: 5 % ab Werk, 0 % ganz hinunter, höchstens die Lautstärke, mit der er wiederkommt. |
-| **Ausblenden über** | Wie lange er an seinem Ende braucht, um zu verklingen, durch 🔉↓ oder bevor der nächste Tanz des Finales startet: 3,0 s ab Werk. |
-| **Halten** | Wie lange er unten bleibt: 3,0 s ab Werk, 0 s kommt sofort hoch. |
-| **Einblenden über** | Wie lange er braucht, um wieder hochzukommen: 3,0 s ab Werk. |
-
-Die drei Zeiten reichen bis 10 s.
-
-**↺ Auf Standard zurücksetzen**, unten rechts im Reiter, setzt diese Zahlen,
-die Absenk- und Ausblendzeiten darunter und ⏩ jeden Titel so weit drin
-starten auf die Werte zurück, mit denen die App ausgeliefert wird, nach einer
-Rückfrage, und stellt den Player wieder neben die Wiedergabelisten. Das
-Audio-Backend und die Ausgänge bleiben, wie sie sind.
-
-### ▸ Erweitert: Absenken und Ausblendzeiten
-
-Unter den Zeilen zur Stimme eingeklappt: die meisten Abende laufen mit den
-Vorgaben. Ein Klick auf **▸ Erweitert: Absenken und Ausblendzeiten** öffnet
-es.
-
-| Einstellung | Macht |
-|---|---|
-| **🔉 Absenken auf** | Wie weit 🔊 Absenken alles leiser macht, auf der Player-Karte, im Mini-Player und auf dem Präsentationsbildschirm: 10 % ab Werk (etwa −20 dB), 0 % (Stille) bis 90 %. Eine Änderung gilt auch für ein Absenken, das gerade an ist. |
-| **🔈 Unter Ansage oder Pad absenken über … wieder hoch über** | Wie schnell die Musik Platz macht, wenn die Ansage spricht oder ein 🎛 Cartwall-Pad spielt, und wie schnell sie danach zurückkommt: ab Werk 2 s hinunter und 2 s hinauf, je 0,1 bis 5 s. Der Knopf 🔉 Absenken hat ein eigenes, kürzeres Ausblenden, siehe 🔇 unten. |
-| **🌅 Jeden Titel einblenden über** | Ab Werk aus. Der große Player startet jeden Titel in der Stille und blendet ihn über 0,5 bis 10 s Musik ein. Ein Titel, den ein 🔀 Überblenden hereinholt, behält seine eigene Rampe. Paare starten auf dem ersten Taktschlag, lass es für ein Turnier also aus. |
-| **↩ An einer Zeitmarke einblenden über** | Ab Werk 2 s. Ein Titel, der an seiner ↩ Zeitmarke weiterläuft, kommt über 0,5 bis 10 s Musik hoch, statt mit voller Lautstärke einzusetzen. *aus* überlässt es 🌅 darüber. Ein Paso Doble setzt an seiner Zeitmarke immer abrupt ein, egal was 🌅 sagt: Die Paare stehen und gehen auf den Schlag los. |
-| **🔉↓ 🛑 Ausblenden per Knopf dauert** | Wie lange 🔉↓ Jetzt ausblenden, 🛑 Ausblenden und halten, ein ⏹ Stopp zu einer Uhrzeit und das Ausblenden vor dem Beenden dauern, bis 10 s. Ab Werk *wie das Ausblenden der Liste*. Das Ausblenden am Ende der Spieldauer behält immer die eigene Ausblendzeit der Liste. |
-| **✂️ Abrupt endenden Titel ausblenden über** | Ab Werk 3 s, 0,5 bis 5 s, oder *aus*. Ein Titel, dessen Datei in voller Lautstärke abbricht, ohne Ausklang, wird über diese Zeit heruntergefahren, so hört der Saal ein Ausblenden statt eines Schnitts. Ein Titel, der von selbst ausklingt, wie ein Gong, bleibt, wie er ist. |
-| **🔇 Duck- und Stumm-Tasten ausblenden über** | Ab Werk 0,3 s, bis 2 s; 0 schaltet sofort. Wie lange die Absenk- und Stumm-Stufen des 🔊 am Player und das 🔊 der Cartwall zum Hinunter- und Zurückgehen brauchen. |
-| **⏩ Jeden Titel so weit drin starten** | Ab Werk aus. Der große Player überspringt die ersten 1 bis 30 s jedes Titels, und diese Sekunden zählen nicht zur Spieldauer. Ein Titel, der an seiner ↩ Marke weiterläuft, startet stattdessen dort, und ein stilles Intro wird zusätzlich übersprungen. |
 
 ### 🔈 Ausgänge
 
 Wo welcher Teil des Abends zu hören ist. Jeder Ausgang, den das
 Betriebssystem listet, lässt sich wählen, unter Windows, macOS und Linux.
 
-![Einstellungen, Reiter Ton & Player mit den Ausgängen](../img/settings-sound.png)
+![Einstellungen, Reiter Ton mit den Ausgängen](../img/settings-sound.png)
 
 | Ausgang | Spielt |
 |---|---|
@@ -271,6 +255,78 @@ ein vergessenes Rehearsal den Saal nicht stumm macht:
 - 🚦 Bereit? zeigt die Audioausgänge rot, solange es an ist.
 - Beim Start des Abspielens nennt eine rote Meldung es.
 
+## Equalizer
+
+Der Reiter **🎚 Equalizer**: je ein Reiter für 🎵 die Musik, 🔈 die Stimme
+(die Ansagen) und 🎧 das Vorhören. Schalte ihn ein, wähle eine Vorgabe oder verschiebe die fünf Bänder (Low-Cut, Bass, untere Mitten, Präsenz, Höhen). Der Low-Cut nimmt alles unter der Frequenz weg, die du in seiner Liste wählst: *Aus*, 30, 60, 80, 100 oder 150 Hz (100 Hz auf dem Reiter Stimme, 30 Hz auf den anderen). Ein ausgeschaltetes Band ist ausgegraut. Ein Doppelklick auf den Regler eines Bands setzt es auf 0 dB zurück; ein Doppelklick auf seine Anzeige lässt dich den Wert eintippen. *Bypass* vergleicht mit und ohne, *Erweitert* öffnet Frequenz und Breite jedes Bands. 💾 behält die vier Verstärkungen als eigene Vorgabe, auf jedem Reiter wählbar; 🗑 löscht die gezeigte eigene Vorgabe. Nur mit dem FFmpeg-Backend. Beim Einschalten des Musik-EQ fragt die App einmal, weil sie dann das Tempo selbst macht (siehe ⏩ Tempo auf dem Reiter [🔊 Ton](#ton)). Alles ist sofort zu hören; Ein- und Ausschalten lässt eine kurze Lücke. Dieselben Reiter öffnet das [🎚](04-playing.md#die-player-karte) am Player.
+
+![Einstellungen, Reiter Equalizer](../img/settings-equalizer.png)
+
+## Player
+
+Der Reiter **▶ Player**: wie sich der Player verhält und seine Karte.
+
+| Einstellung | Macht |
+|---|---|
+| **▶️ Doppelklick startet den Titel** | Ab Werk aus. An, spielt ein Doppelklick auf eine Deckzeile den Titel sofort, wie es eine Party braucht. Aus, legt er ihn nur bereit (geladen, angezeigt, stumm), und ⏯ startet ihn, wie es eine Gruppe braucht. Ein Schalter für alle Listen und alle Spiel-Sets. |
+| **↩ Titelposition merken** | Ab Werk aus. An, startet ein Titel, den du verlassen hast, wieder an dieser Stelle und kommt dabei über eine Sekunde hoch, statt mit voller Lautstärke einzusetzen (ein Paso Doble setzt abrupt ein). Die Zeile zeigt **↩ mm:ss**, in einem Deck, einer Party-Liste oder einer Wunschliste. Die Marken werden vergessen, wenn die App schließt und wenn du den Schalter ausschaltest. Ein Titel, der kürzer als 10 s lief oder in seinen letzten 10 s angehalten wurde, bekommt keine Marke: Dort gibt es nichts, wohin man zurückkehren könnte. |
+| **🎧 Vorhör-Player** | Ein Mini-Player (Spulen, Springen, Lautstärke) schwebt über dem Deck, wenn du auf ein ▶ in einer Zeile klickst. |
+| **🖼 Cover anzeigen** | Ein Cover neben dem Titel auf der Player-Karte. Es nimmt das eigene Bild der Wiedergabeliste (`#EXTIMG`), eine Cover-Datei im Ordner oder das Bild in der MP3. |
+| **〰 Wellenform anzeigen** | Die [Wellenform](04-playing.md#-die-wellenform) des Titels auf der Player-Karte anstelle des Suchbalkens. |
+| **➕ − / + neben den Reglern für Lautstärke und Tempo** | Ab Werk an. Ein − und ein + neben dem Lautstärkeregler des Players und der Cartwall: 2 % je Klick, gehalten gleiten sie. Ein Doppelklick auf die %-Anzeige lässt dich einen Wert eintippen. Die − / + neben dem Tempo-Regler (0,1 % je Klick) kommen und gehen mit ihnen. |
+| **⏱ Titel über einer Stunde** | Wie Player und Mini-Player einen Titel zeigen, der länger als 59 Minuten ist, etwa einen langen Mix: **1:04:00 (Stunden)**, die Vorgabe, oder **64:00 (Minuten)**. |
+| **▶ Player-Position** | Wo die Player-Karte steht: *neben den Wiedergabelisten*, am Kopf des Wiedergabe-Bereichs, oder *über den Wiedergabelisten*, als ein breiter Streifen über den Decks. |
+
+### ▸ Erweitert: Absenken, Ausblenden und Feier
+
+Unter den Zeilen zur Stimme eingeklappt: die meisten Abende laufen mit den
+Vorgaben. Ein Klick auf **▸ Erweitert: Absenken, Ausblenden und Feier**
+öffnet drei Gruppen: **🔉 Absenken und Stummschalten**, **🌅 Titel ein- und
+ausblenden** und [🥇 Feier](#-feier-die-musik-spielt-weiter).
+
+**🔉 Absenken und Stummschalten**
+
+| Einstellung | Macht |
+|---|---|
+| **🔉 Absenken auf** | Wie weit 🔊 Absenken alles leiser macht, auf der Player-Karte, im Mini-Player und auf dem Präsentationsbildschirm: 10 % ab Werk (etwa −20 dB), 0 % (Stille) bis 90 %. Eine Änderung gilt auch für ein Absenken, das gerade an ist. |
+| **🔈 Unter Ansage oder Pad absenken über … wieder hoch über** | Wie schnell die Musik Platz macht, wenn die Ansage spricht oder ein 🎛 Cartwall-Pad spielt, und wie schnell sie danach zurückkommt: ab Werk 2 s hinunter und 2 s hinauf, je 0,1 bis 5 s. Der Knopf 🔉 Absenken hat ein eigenes, kürzeres Ausblenden, siehe 🔇 unten. |
+| **🔇 Duck- und Stumm-Tasten ausblenden über** | Ab Werk 0,3 s, bis 2 s; 0 schaltet sofort. Wie lange die Absenk- und Stumm-Stufen des 🔊 am Player und das 🔊 der Cartwall zum Hinunter- und Zurückgehen brauchen. |
+
+**🌅 Titel ein- und ausblenden**
+
+| Einstellung | Macht |
+|---|---|
+| **🌅 Jeden Titel einblenden über** | Ab Werk aus. Der große Player startet jeden Titel in der Stille und blendet ihn über 0,5 bis 10 s Musik ein. Ein Titel, den ein 🔀 Überblenden hereinholt, behält seine eigene Rampe. Paare starten auf dem ersten Taktschlag, lass es für ein Turnier also aus. |
+| **↩ An einer Zeitmarke einblenden über** | Ab Werk 2 s. Ein Titel, der an seiner ↩ Zeitmarke weiterläuft, kommt über 0,5 bis 10 s Musik hoch, statt mit voller Lautstärke einzusetzen. *aus* überlässt es 🌅 darüber. Ein Paso Doble setzt an seiner Zeitmarke immer abrupt ein, egal was 🌅 sagt: Die Paare stehen und gehen auf den Schlag los. |
+| **🔉↓ 🛑 Ausblenden per Knopf dauert** | Wie lange 🔉↓ Jetzt ausblenden, 🛑 Ausblenden und halten, ein ⏹ Stopp zu einer Uhrzeit und das Ausblenden vor dem Beenden dauern, bis 10 s. Ab Werk *wie das Ausblenden der Liste*. Das Ausblenden am Ende der Spieldauer behält immer die eigene Ausblendzeit der Liste. |
+| **✂️ Abrupt endenden Titel ausblenden über** | Ab Werk 3 s, 0,5 bis 5 s, oder *aus*. Ein Titel, dessen Datei in voller Lautstärke abbricht, ohne Ausklang, wird über diese Zeit heruntergefahren, so hört der Saal ein Ausblenden statt eines Schnitts. Ein Titel, der von selbst ausklingt, wie ein Gong, bleibt, wie er ist. |
+| **⏩ Jeden Titel so weit drin starten** | Ab Werk aus. Der große Player überspringt die ersten 1 bis 30 s jedes Titels, und diese Sekunden zählen nicht zur Spieldauer. Ein Titel, der an seiner ↩ Marke weiterläuft, startet stattdessen dort, und ein stilles Intro wird zusätzlich übersprungen. |
+
+### 🥇 Feier: Die Musik spielt weiter
+
+Die dritte Gruppe unter ▸ Erweitert, siehe oben. Hat die Spieldauer
+einen Titel ausgeblendet, kann er als Hintergrund wieder hochkommen, während
+die Paare feiern: Der Schalter **🥇 Feier** im
+[Wiedergabe-Bereich](04-playing.md) schaltet das für eine Liste ein, und für
+die Finals des 🏆 Sets tun es [⚙ Einstellungen ▸ 🎛 Spiel-Sets](#spiel-sets).
+Diese fünf Zahlen bestimmen, wie es klingt:
+
+| Einstellung | Macht |
+|---|---|
+| **Lautstärke** | Wie laut er wiederkommt, in % der Lautstärke der Musik: 50 % ab Werk, mindestens 5 %. |
+| **Absenken auf** | Wie weit die Ausblendung am Ende der Spieldauer ihn zuerst absenkt: 5 % ab Werk, 0 % ganz hinunter, höchstens die Lautstärke, mit der er wiederkommt. |
+| **Ausblenden über** | Wie lange er an seinem Ende braucht, um zu verklingen, durch 🔉↓ oder bevor der nächste Tanz des Finales startet: 3,0 s ab Werk. |
+| **Halten** | Wie lange er unten bleibt: 3,0 s ab Werk, 0 s kommt sofort hoch. |
+| **Einblenden über** | Wie lange er braucht, um wieder hochzukommen: 3,0 s ab Werk. |
+
+Die drei Zeiten reichen bis 10 s.
+
+**↺ Auf Standard zurücksetzen**, unten rechts im Reiter, setzt diese Zahlen,
+die Absenk- und Ausblendzeiten darüber und ⏩ jeden Titel so weit drin
+starten auf die Werte zurück, mit denen die App ausgeliefert wird, nach einer
+Rückfrage, und stellt den Player wieder neben die Wiedergabelisten. Das
+Audio-Backend und die Ausgänge bleiben, wie sie sind.
+
 ## Cartwall
 
 Der Reiter **🎛 Cartwall** hält, was jedes Pad der
@@ -283,7 +339,7 @@ Eigenes bekommen hat. Der Modus *Nur Planer* blendet ihn aus.
 
 | Einstellung | Macht |
 |---|---|
-| **🔈 Während ein 🔈-Pad spielt, wird die Musik abgesenkt auf** | Wie laut die Musik bleibt, solange ein Cartwall-Pad läuft, das die Musik leiser macht: 10 % ab Werk (etwa −20 dB, eine Fanfare setzt sich durch), 0 % (Stille) bis 90 %. Wie 🔉 Absenken auf im Reiter 🔊 Ton & Player ist es ein Anteil an der Lautstärke der Musik, nicht an ihrer Lautheit; der Dialog zeigt die dB daneben. |
+| **🔈 Während ein 🔈-Pad spielt, wird die Musik abgesenkt auf** | Wie laut die Musik bleibt, solange ein Cartwall-Pad läuft, das die Musik leiser macht: 10 % ab Werk (etwa −20 dB, eine Fanfare setzt sich durch), 0 % (Stille) bis 90 %. Wie 🔉 Absenken auf im Reiter ▶ Player ist es ein Anteil an der Lautstärke der Musik, nicht an ihrer Lautheit; der Dialog zeigt die dB daneben. |
 | **🔈 Während ein Pad spielt, das die anderen Pads absenkt, werden sie abgesenkt auf** | Wie laut ein Titel auf einem anderen Pad bleibt, solange ein Pad mit **🔈 Andere Pads absenken** spielt, als Anteil an der eigenen Lautstärke dieses Pads: 10 % ab Werk (etwa −20 dB), 0 % (Stille) bis 90 %. Ist das Pad vorbei, kommt er auf seine Lautstärke zurück. Unabhängig vom Absenken der Musik darüber. |
 | **🔁 Am Loop-Punkt eines Pads** | Wie ein Pad auf 🔁 endloser Wiederholung am Ende seiner Datei neu beginnt: **Überblenden** (ab Werk; die nächste Runde startet kurz vor dem Ende auf einer zweiten Stimme, die alte blendet aus, während die neue einblendet), **Ausblenden und neu starten** (das Pad blendet sich selbst aus und startet dann mit voller Lautstärke neu) oder **Hart stoppen und neu starten** (es springt sofort zurück). Jede Runde beginnt dort, wo die Musik beginnt, hinter einer längeren Stille am Anfang der Datei. |
 | **🔁 …überblenden oder ausblenden über** | Wie lange das Überblenden oder das Absenken vor dem Neustart dauert, vom Ende der Datei zurückgerechnet und nie mehr als ein Drittel davon: 3,0 s fürs Überblenden, 1,0 s fürs Ausblenden, 0 s bis 15 s. 0 s startet sofort neu. Wechselst du die Art, kommt deren Standard hinein, außer du hattest eine eigene Länge eingetragen. **Eigene Überblendung** in den **⚙ Einstellungen…** eines Pads überschreibt es für dieses Pad. |
@@ -310,6 +366,18 @@ Ausblendzeit und Farbe gehören zur Wand, nicht zum PC: eine Cartwall, die
 in einem [Hallenpaket](#hallenpaket) auf einen anderen PC geht, nimmt sie
 mit.
 
+## Ansagen
+
+Der Reiter **🔈 Ansagen**: die Stimme, die den Tanz ansagt, und wie sie
+ihn ansagt.
+
+| Einstellung | Macht |
+|---|---|
+| **🎙 Ansagestimme** | Wer [🔈 Nächsten Tanz ansagen](04-playing.md#-nächsten-tanz-ansagen) spricht: *Weiblich*, *Männlich* oder *Gemischt* (die Vorgabe), was die beiden abwechselt. **…mit Gruppe** fügt die Nummer der Gruppe hinzu, standardmäßig aus. **🔈 Test** spricht ein Beispiel in der gezeigten Stimme, noch vor OK. |
+| **📣 „Nächster Tanz“ vor dem Tanz sagen** | Ab Werk aus: Die Pausenansage nennt nur den Tanz, „Rumba“. An, sagt sie „Nächster Tanz: Rumba“ (deutsche Ansagen) bzw. „Next dance: Rumba“ (englische). |
+| **🔢 Nur die Gruppe** | Ab Werk aus. An, sagt jede Ansage nur die Gruppe, „Gruppe 1“, nie den Tanz, für einen Trainingsabend: die Pausenansage, die Startansage und die Paso-Doble-Ansage. **…mit Gruppe** und **📣 „Nächster Tanz“** sind dabei ausgegraut. Wo es keine Gruppe zu sagen gibt, wird der Tanz wie sonst angesagt. |
+| **🗣 Tanz wird angesagt** | Wo die Ansage sitzt, wenn ein Titel ohne Pause seinen Tanz beim Start nennt: **über den ersten Takten** (die Vorgabe; die Musik wird unter der Stimme leiser) oder **vor dem Musikstart** (die Musik folgt der Ansage). Das ▶ Abspielen-Panel nennt die Wahl kurz: *über der Musik* oder *vor der Musik*. |
+
 ## Analyse
 
 Der Reiter **⚗ Analyse** sammelt jede Analyse. Sie *liest* deine Dateien nur.
@@ -323,8 +391,7 @@ Der Player braucht drei davon:
 - **🐂 PD-Highlights analysieren**: für den Paso-Doble-Stopp.
 - **🔇 Stillen prüfen**: zum Überspringen von Stille am Anfang und Ende.
 
-**📤 Manuelle PD-Marken exportieren / 📥 importieren** bringt die Höhepunkte,
-die du von Hand markiert hast, auf einen anderen PC. **📝 Liedtext
+**📝 Liedtext
 analysieren…** schreibt mit Whisper die Liedtexte aller Titel mit, etwa 40 s
 pro Titel; schon erfasste Titel werden übersprungen, und ein abgebrochener
 Lauf behält, was er hat. Beim ersten Lauf fragt die App, bevor sie das
@@ -332,6 +399,22 @@ Whisper-Modell (etwa 465 MB) herunterlädt. Davon lebt **📝 Liedtext anzeigen�
 einem Titel im Deck. Aus der vollen App
 gestartet, listet der Reiter weitere Analysen; der Player-Build zeigt nur
 diese.
+
+**🧱 ALLE Caches aufbauen…** lässt jede Analyse der Reihe nach laufen, für
+eine Bibliothek deiner Wahl. Sie lässt sich abbrechen. Der Balken nennt den
+Schritt, an dem sie gerade ist („Schritt 2 von 6: Lautheit“), und zählt vor
+jedem Schritt die Titel durch, während sie prüft, was schon aufgebaut ist.
+
+Unter dem Knopf zeigt eine Tabelle, wie weit jede Analyse ist, eine Spalte je
+Bibliothek: 🔗 Fingerabdrücke, 📊 Lautheit, 🔇 Stille, 🐂 PD-Highlights und
+📝 Liedtexte. Eine Zahl, die noch nicht voll ist, steht in Orange.
+
+## Datenbank
+
+Der Reiter **🗄 Datenbank** hält, was die App von deinen eigenen Daten
+aufbewahrt, und die Datenbank selbst, in drei Kästen. Du brauchst ihn selten.
+
+### 💾 Tägliche Sicherung
 
 Die von Hand gesetzten PD-Marken, die Kinder-Kennzeichen, die in der App
 geänderten Tags und das
@@ -345,6 +428,8 @@ Dropbox-Ordner, damit sie nicht nur auf diesem PC liegen; jeder PC schreibt in
 einen eigenen Unterordner mit seinem Namen.
 **♻ Sicherung der eigenen Daten zurückholen…** spielt eine davon wieder ein;
 sie wirkt nach einem Neustart.
+
+### 🔀 Zwischen PCs
 
 **🔀 Andere Datenbank zusammenführen…** holt herein, was ein anderer PC hat,
 etwa ein Mac. Zuerst zeigt die App diese Datenbank: ihre Größe und je Tabelle
@@ -371,10 +456,10 @@ vorgeschlagen ist `dancesport-<PC-Name>-<Datum>.db` im Benutzerordner: in die
 Dropbox oder auf einen Stick damit, und 🔀 Andere Datenbank zusammenführen…
 auf dem anderen PC liest sie. Die App läuft weiter, während die Datei geschrieben wird.
 
-**🧱 ALLE Caches aufbauen…** lässt jede Analyse der Reihe nach laufen, für
-eine Bibliothek deiner Wahl. Sie lässt sich abbrechen. Der Balken nennt den
-Schritt, an dem sie gerade ist („Schritt 2 von 6: Lautheit“), und zählt vor
-jedem Schritt die Titel durch, während sie prüft, was schon aufgebaut ist.
+**📤 Manuelle PD-Marken exportieren / 📥 importieren** bringt die Höhepunkte,
+die du von Hand markiert hast, auf einen anderen PC.
+
+### 🧹 Pflege
 
 **🧹 Datenbank aufräumen…** entfernt zwischengespeicherte Zeilen für Dateien,
 die es nicht mehr gibt, und verdichtet die Datenbank. Sie läuft nicht, wenn
@@ -394,7 +479,6 @@ ist eine eigene Datei: `user-data-before-reset-<Zeit>.db` oder
 `user-data-before-merge-<Zeit>.db` im Sicherungsordner. Ein Beenden am selben
 Tag überschreibt sie nicht, und die sieben Tagessicherungen lassen sie
 unberührt; von jeder Art bleiben die neuesten fünf.
-
 ## Spiel-Sets
 
 Der Reiter **🎛 Spiel-Sets** legt fest, was die Knöpfe **🏆 Turnier-Set**,
@@ -412,10 +496,15 @@ Der Haken **Ein Knopf für alle Sets, benannt nach dem aktiven** ist von Haus
 aus gesetzt; ohne ihn zeigt der Wiedergabe-Bereich einen Knopf je Set.
 **↺ Auf Standard zurücksetzen**, unten rechts im Reiter, setzt jedes Set auf
 die Werte zurück, mit denen die App ausgeliefert wird, nach einer Rückfrage.
-Die Reiter 🔊 Ton & Player und 🎛 Cartwall haben denselben Knopf für ihre
+Die Reiter ▶ Player und 🎛 Cartwall haben denselben Knopf für ihre
 eigenen Zahlen.
 
-Für jedes Set:
+Die drei Sets teilen sich einen Platz: je ein Reiter unter dem Haken.
+Hält ein Set einen Wert, der vom Standard abweicht, steht sein Reiter in
+Blau, so fällt auch eine Änderung an einem gerade verdeckten Set auf.
+🔎 Einstellung finden öffnet das Set eines Treffers.
+
+Auf dem Reiter jedes Sets:
 
 - **Spieldauer**: wähl eine, tipp `m:ss` oder Sekunden, oder wähl
   *komplett*.
@@ -432,49 +521,9 @@ Für jedes Set:
   25 s.
 - **⏭ Automatisch weiter**,
   **⏸ Keine Pause zwischen den Titeln**, **🔈 Nächsten Tanz ansagen**,
-  **🔊 Pegel angleichen**, **▶️ Doppelklick startet den Titel**,
   **❓ Fragen, bevor ein Doppelklick den Titel anhält** und
   **🎚 TSO: auf den Takt der Gruppe ziehen**. Das 🎉 Set hat an dessen Stelle
   **🛋 Gemütlich: jeden Tanz auf sein Höchsttempo begrenzen**, ab Werk aus.
-
-Im Kasten des 🎉 Sets legt **🛋 Gemütlich-Höchsttempo** fest, worauf der
-[🛋 Gemütlich-Knopf](04-playing.md#die-player-karte) jeden Tanz auf einer Party
-begrenzt, in ganzen Takten: Ein schneller aufgenommener Titel wird darauf
-heruntergebremst, ein langsamerer bleibt, wie er ist, und *Keine Grenze*
-lässt den Tanz, wie er aufgenommen ist. Jeder Tanz, den die App kennt, steht
-dort. Ab Werk hat der Jive T41, der Quickstep T50, der Wiener Walzer T58 und
-der Discofox T30; alle anderen Tänze haben keine Grenze.
-
-Das Turnier-Set hat außerdem eine Liste mit einer Länge je Tanz, mit einer
-Auswahl darüber, **⏱ Längen**: **Pro Tanz — der Standard** oder **Pro
-Runde — überschreibt ihn**. Nur bei pro Runde erscheint eine zweite
-Auswahl für die Art von Runde: die Vorrunde, die Zwischenrunden (eine
-Einstellung für alle), das Semifinale oder das Finale. Die Liste darunter
-zeigt die Längen dieser Wahl. Beide gelten, egal welche gerade zu sehen ist.
-
-- **Pro Tanz**: lass einen Tanz auf *— Länge des Sets*, wähl *komplett* oder
-  eine Stufe, oder tipp `m:ss`. Ein Tanz mit eigener Dauer wird dort
-  geschnitten, solange eine Liste die Dauer des 🏆 Sets spielt, egal was ihre
-  anderen Schalter sagen. Ab Werk: 1:30 für Langsamen Walzer, Wiener Walzer,
-  Quickstep und Jive, 1:37 für Tango, Slowfox, Samba, Cha-Cha-Cha und Rumba,
-  der Paso Doble *komplett*.
-- **Paso Doble**: *komplett* oder *nach Highlight 1* oder *2*. Ein
-  Schnitt nach Zeit würde ihn mitten in einer Phrase beenden, darum gibt es
-  nichts anderes, und ein 3. Highlight kommt so spät, dass es als *komplett*
-  gilt. Ein Highlight hakt **🐂 Paso Doble: Stopp nach Highlight** des
-  Turnier-Sets an und stellt ein, welches; *komplett* nimmt den Haken weg.
-  Wer den Haken setzt, zieht diese Auswahl mit. Jede Liste pro Runde hat
-  ihre eigene Paso-Doble-Auswahl: auf *— Länge des Tanzes* läuft er wie hier
-  eingestellt; *komplett* oder ein Highlight gilt stattdessen in dieser Art
-  von Runde, so kann ein Finale komplett laufen und eine Vorrunde nach dem
-  2. Highlight stoppen. Wie die Länge einer Runde zählt sie nur, solange die
-  Liste die Dauer des 🏆 Sets spielt.
-- **Pro Runde**: ein Tanz kann in dieser Art von Runde anders lang laufen,
-  in jeder ihrer Gruppen gleich. Ein Tanz auf *— Länge des Tanzes* spielt
-  seine Länge pro Tanz, und ab Werk stehen alle so. Hat eine Runde ihre
-  eigene Länge, nennt der Wiedergabe-Bereich die Runde unter den Ziffern,
-  z. B. *Wiener Walzer, Finale — eigene Länge*. Eine Liste ohne Runden,
-  etwa eine Partyliste, nimmt nur die Längen pro Tanz.
 
 Jedes Set hat auch den 🐂 Paso Doble: **Stopp nach Highlight** (und nach
 welchem) und **Start nach**, in halben Sekunden. Von Haus aus stoppt das Turnier-Set
@@ -495,17 +544,57 @@ Nach jedem Tanz des Finales**, ab Werk aus. Sie gilt für eine Liste im
 🏆 Set, deren Schalter **🥇 Feier** im Wiedergabe-Bereich niemand angeklickt
 hat; ein Klick auf den Schalter geht vor, ein oder aus. Wie laut er
 wiederkommt, wie tief er absinkt und die Zeiten stehen in
-[⚙ Einstellungen ▸ 🔊 Ton & Player ▸ 🥇 Feier](06-settings.md#-feier-die-musik-spielt-weiter).
+[⚙ Einstellungen ▸ ▶ Player ▸ Erweitert ▸ 🥇 Feier](06-settings.md#-feier-die-musik-spielt-weiter).
 
-**🎚 TSO-Zieltakt** steht direkt unter dem Turnier-Set. Es legt pro Tanz
-fest, auf welches Tempo der Knopf TSO eine Gruppe zieht:
+**💃 Pro Tanz**, unter den drei Sets, listet jeden Tanz: zuerst die
+Turniertänze, dann, unter *🎉 Partytänze*, die, die nur eine Party spielt.
+Wähl einen Tanz, und seine Werte stehen rechts neben der Liste. Neben jedem
+Tanz nennt die Liste in Blau, was vom Standard abweicht, z. B. *Finale 2:00*
+oder *🛋 T46*; ein Tanz auf seinen Standardwerten bleibt schlicht. Der
+Tooltip jeder Zeile sagt, was sie tut.
 
-- **Mittelwert der Runde**: bringt die ganze Runde auf ein Tempo, dort, wo
-  die meisten ihrer Titel schon liegen. Kein Titel bewegt sich um mehr als
-  einen Takt pro Minute.
-- **Unten / Mitte / Oben**: ein festes Tempo innerhalb des TSO-Bereichs. Das
-  lohnt sich bei den langsamen Tänzen, wo ein Takt pro Minute eine viel
-  größere Tempoänderung ist.
+Unter **🏆 Turnier-Set** (nur die Turniertänze):
+
+- **⏱ Länge**: lass einen Tanz auf *— Länge des Sets*, wähl *komplett* oder
+  eine Stufe, oder tipp `m:ss`. Ein Tanz mit eigener Dauer wird dort
+  geschnitten, solange eine Liste die Dauer des 🏆 Sets spielt, egal was ihre
+  anderen Schalter sagen. Ab Werk: 1:30 für Langsamen Walzer, Wiener Walzer,
+  Quickstep und Jive, 1:37 für Tango, Slowfox, Samba, Cha-Cha-Cha und Rumba,
+  der Paso Doble *komplett*.
+- **Paso Doble**: *komplett* oder *nach Highlight 1* oder *2*. Ein
+  Schnitt nach Zeit würde ihn mitten in einer Phrase beenden, darum gibt es
+  nichts anderes, und ein 3. Highlight kommt so spät, dass es als *komplett*
+  gilt. Ein Highlight hakt **🐂 Paso Doble: Stopp nach Highlight** des
+  Turnier-Sets an und stellt ein, welches; *komplett* nimmt den Haken weg.
+  Wer den Haken setzt, zieht diese Auswahl mit. Seine Runden-Zeilen haben
+  ihre eigene Auswahl: auf *— Länge des Tanzes* läuft er wie hier
+  eingestellt; *komplett* oder ein Highlight gilt stattdessen in dieser Art
+  von Runde, so kann ein Finale komplett laufen und eine Vorrunde nach dem
+  2. Highlight stoppen. Wie die Länge einer Runde zählt sie nur, solange die
+  Liste die Dauer des 🏆 Sets spielt.
+- **Die vier Runden**, Vorrunde, Zwischenrunden (eine Einstellung für alle),
+  Semifinale und Finale: ein Tanz kann in dieser Art von Runde anders lang
+  laufen, in jeder ihrer Gruppen gleich. Ein Tanz auf *— Länge des Tanzes*
+  spielt seine Länge von oben, und ab Werk stehen alle so. Hat eine Runde
+  ihre eigene Länge, nennt der Wiedergabe-Bereich die Runde unter den
+  Ziffern, z. B. *Wiener Walzer, Finale — eigene Länge*. Eine Liste ohne
+  Runden, etwa eine Partyliste, nimmt nur die Längen pro Tanz.
+- **🎚 Ziehen auf**: auf welches Tempo der Knopf TSO eine Gruppe dieses
+  Tanzes zieht. *Mittelwert der Runde* bringt die ganze Runde auf ein Tempo,
+  dort, wo die meisten ihrer Titel schon liegen; kein Titel bewegt sich um
+  mehr als einen Takt pro Minute. *Unten*, *Mitte* oder *Oben* ist ein festes
+  Tempo innerhalb des TSO-Bereichs. Das lohnt sich bei den langsamen Tänzen,
+  wo ein Takt pro Minute eine viel größere Tempoänderung ist.
+
+Unter **🎉 Party-Set** (jeder Tanz, den die App kennt):
+
+- **🛋 Höchsttempo**: worauf der
+  [🛋 Gemütlich-Knopf](04-playing.md#die-player-karte) den Tanz auf einer
+  Party begrenzt, in ganzen Takten: Ein schneller aufgenommener Titel wird
+  darauf heruntergebremst, ein langsamerer bleibt, wie er ist, und *Keine
+  Grenze* lässt den Tanz, wie er aufgenommen ist. Ab Werk hat der Jive T41,
+  der Quickstep T50, der Wiener Walzer T58 und der Discofox T30; alle anderen
+  Tänze haben keine Grenze.
 
 ## Hallenpaket
 

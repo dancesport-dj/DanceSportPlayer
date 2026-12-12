@@ -838,24 +838,22 @@ class PartySetTest(unittest.TestCase):
 
     def test_applying_it_reports_every_change(self):
         p = self._panel()
-        p.loudness_check.setChecked(False)
         before = p.play_set()
-        changed = p.apply_play_set(PlaySet(secs=0, advance=True, pause_off=True,
-                                   loudness=True))
+        changed = p.apply_play_set(PlaySet(secs=0, advance=True, pause_off=True))
         self.assertEqual(before, {"secs": 105, "fade": 3.0,
                                   "fade_inside": True, "advance": False,
-                                  "pause_off": False, "loudness": False,
-                                  "announce": False, "dblclick": False,
+                                  "pause_off": False,
+                                  "announce": False,
                                   "xfade": 4.0, "xfade_on": False,
                                   "xfade_curve": "equal"})
         self.assertEqual(p.play_set(), {"secs": 0, "fade": 3.0,
                                         "fade_inside": True, "advance": True,
                                         "pause_off": True,
-                                        "loudness": True, "announce": False,
-                                        "dblclick": False, "xfade": 4.0,
+                                        "announce": False,
+                                        "xfade": 4.0,
                                         "xfade_on": False,
                                         "xfade_curve": "equal"})
-        self.assertEqual(len(changed), 4)
+        self.assertEqual(len(changed), 3)
         self.assertTrue(any("full" in c for c in changed))
         # Full length = no timed cut, pause off = no break music.
         self.assertFalse(p.timed_enabled())
@@ -871,17 +869,9 @@ class PartySetTest(unittest.TestCase):
 
     def test_applying_what_is_already_set_changes_nothing(self):
         p = self._panel()
-        p.apply_play_set(PlaySet(secs=0, advance=True, pause_off=True, loudness=True))
-        self.assertEqual(p.apply_play_set(PlaySet(secs=0, advance=True,
-                                          pause_off=True, loudness=True)), [])
-
-    def test_a_party_set_saved_before_the_eq_joined_it_still_restores(self):
-        """Old settings files have no "loudness" key — the rest must still
-        come back, and the box stay where the user left it."""
-        p = self._panel()
-        p.loudness_check.setChecked(True)
         p.apply_play_set(PlaySet(secs=0, advance=True, pause_off=True))
-        self.assertTrue(p.loudness_check.isChecked())
+        self.assertEqual(p.apply_play_set(PlaySet(secs=0, advance=True,
+                                          pause_off=True)), [])
 
 
 if __name__ == "__main__":

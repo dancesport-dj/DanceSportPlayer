@@ -155,9 +155,6 @@ class Host(mac.AllCacheMixin):
     def _refresh_library_status(self, *a, **kw):
         self.calls.append("refresh")
 
-    def _sync_loudness_available(self):
-        self.calls.append("sync")
-
     def _stop_background_analysis(self):
         self.calls.append("stop-analysis")
 
@@ -550,7 +547,7 @@ class ExitTest(Case):
             self.win._allcache_advance()
         self.assertTrue(self.win._busy.finished)
         self.assertEqual(self.win.allcache["i"], 1)
-        self.assertIn("sync", self.win.calls)
+        self.assertIn("refresh", self.win.calls)
         nxt.assert_called_once()
         self.assertIsNone(self.win.emb_store_cache)
 

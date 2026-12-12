@@ -575,7 +575,6 @@ class AllCacheMixin(MainWindowHost):
             self._busy.finish()
         self.emb_store_cache = None
         self._refresh_library_status()
-        self._sync_loudness_available()   # the loudness step re-gates 🔊
         st = getattr(self, "allcache", None)
         if not st:
             return
@@ -588,7 +587,6 @@ class AllCacheMixin(MainWindowHost):
             self._busy.finish()
         self.emb_store_cache = None
         self._refresh_library_status()
-        self._sync_loudness_available()
         self.allcache = None
         self.statusBar().showMessage(
             i18n.t("Build all caches cancelled during %s — %s done so far "
@@ -598,12 +596,11 @@ class AllCacheMixin(MainWindowHost):
         """A step died outright — say so, and leave the labels telling the truth.
 
         Whatever it managed before it fell over is cached, so the status block
-        and the 🔊 gate are refreshed here exactly as on the two orderly exits.
+        is refreshed here exactly as on the two orderly exits.
         """
         if self._busy:
             self._busy.finish()
         self.emb_store_cache = None
         self._refresh_library_status()
-        self._sync_loudness_available()
         self.allcache = None
         ask.error(self, "Build all caches", msg)

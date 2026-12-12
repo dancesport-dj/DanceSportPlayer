@@ -19,7 +19,7 @@ class SamePathProbeTest(unittest.TestCase):
         worker.key = str(running_path)   # the title it reports under
         return SimpleNamespace(
             lufs_pending=None, lufs_token=None, pending=PendingWork(), lufs_worker=worker, lufs_failed=set(),
-            _pv=lambda _k: True,
+            _loudness_eq=lambda: True,
             library=SimpleNamespace(cache=SimpleNamespace(get_lufs=lambda _p: None)),
             _playback=SimpleNamespace(token=7),
             _resume_after_loudness=mock.Mock())
@@ -80,7 +80,7 @@ class StoredLoudnessUnreadableTest(unittest.TestCase):
             raise sqlite3.OperationalError("database is locked")
         dlg = SimpleNamespace(
             lufs_pending=None, pending=PendingWork(), lufs_failed=set(),
-            _pv=lambda _k: True,
+            _loudness_eq=lambda: True,
             library=SimpleNamespace(cache=SimpleNamespace(get_lufs=locked)))
         with self.assertLogs("dancesport.gui.audio", "WARNING") as logs:
             stand_down = AudioLevelMixin._await_loudness(dlg, Path("a.mp3"), True)

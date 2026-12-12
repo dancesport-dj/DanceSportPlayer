@@ -16,7 +16,7 @@ from player.audio.mix import (
     desk_fade_ms,
 )
 from player.window import main_audio
-from tests.qt_test_support import reap_widget
+from tests.qt_test_support import own_tooltip, reap_widget
 
 
 def settle(mix: OutputMix, limit=500) -> int:
@@ -274,7 +274,7 @@ class DialogTest(unittest.TestCase):
     def test_its_text_is_translated(self):
         from planner.i18n.lang_de import CATALOG
         dlg = self._dialog({})
-        for text in (dlg.desk_fade_spin.toolTip(), dlg.desk_fade_lbl.text()):
+        for text in (own_tooltip(dlg.desk_fade_spin), dlg.desk_fade_lbl.text()):
             with self.subTest(text=text[:20]):
                 self.assertIn(text, CATALOG)
 

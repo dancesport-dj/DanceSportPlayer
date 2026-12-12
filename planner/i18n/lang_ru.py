@@ -29,7 +29,6 @@ CATALOG = {
     "Replace": "Заменить",
     "Reset": "Сбросить",
     "Generate": "Создать",
-    "Parse": "Разобрать",
     "Colour": "Цвет",
     "Label": "Подпись",
     "Heading": "Заголовок",
@@ -48,7 +47,7 @@ CATALOG = {
     "Volume": "Громкость",
     "Master volume": "Общая громкость",
     "Fade out": "Затухание",
-    "within the length": "в пределах времени звучания",
+    "within the length": "в пределах длительности",
     "Ticked: the fade-out ends at the play length.\n"
     "Unticked: the title plays its full length, then fades out.":
         "Отмечено: затухание заканчивается вместе со временем звучания.\n"
@@ -901,16 +900,16 @@ CATALOG = {
         "<b>⏱ По танцам</b> — танец со своей длительностью обрезается на ней, пока список играет длительность этого набора. Панель ▶ Воспроизведение называет танец под его длительностью.",
     "— the set's length":
         "— длительность набора",
-    "⏱  Lengths:":
-        "⏱  Длительности:",
-    "Per dance — the standard":
-        "По танцам — стандарт",
-    "Per round — overrides it":
-        "По раундам — заменяет его",
-    "Which lengths the list below shows. The per-dance ones are the standard; a round's own lengths override them in that kind of round. Both count, whichever is on screen.":
-        "Какие длительности показывает список ниже. Длительности по танцам — стандарт; собственные длительности раунда заменяют их в этом виде раунда. Действуют обе, какая бы ни была на экране.",
-    "The kind of round whose lengths the list shows. Every intermediate round shares one.":
-        "Вид раунда, длительности которого показывает список. Все промежуточные раунды делят одну.",
+    "<b>💃 Per dance</b> — pick a dance: its length, its rounds, its pitch target and its relaxed top tempo. The list names what differs from the default.":
+        "<b>💃 По танцам</b> — выберите танец: его длительность, его раунды, его целевой такт и предельный темп «Спокойно». Список показывает, что отличается от значений по умолчанию.",
+    "🎉 Party dances":
+        "🎉 Танцы для вечеринки",
+    "⏱  Length:":
+        "⏱  Длительность:",
+    "🎚  Pitch to:":
+        "🎚  Подтягивать к:",
+    "🛋  Top tempo:":
+        "🛋  Предельный темп:",
     "<b>⏱ Per round</b> — the lengths of one kind of round, every heat of it alike, on top of the per-dance ones. Left on “— the dance's length”, a dance runs its per-dance length in that round. One setting covers every intermediate round.":
         "<b>⏱ По раундам</b> — длительности одного вида раунда, одинаковые в каждом заходе, поверх длительностей по танцам. Оставленный на «— длительность танца», танец идёт в этом раунде со своей длительностью по танцам. Одна настройка действует для каждого промежуточного раунда.",
     "after highlight %d":
@@ -957,10 +956,22 @@ CATALOG = {
     "— Latin —": "— Латина —",
     "⚙  Settings": "⚙  Настройки",
     "⚗ Analysis": "⚗ Анализ",
+    "Default: %s": "По умолчанию: %s",
+    "<span style=\"color:%s\">Blue</span>: changed from the default":
+        "<span style=\"color:%s\">Синий</span>: отличается от значения по умолчанию",
+    "🔎 Find a setting…": "🔎 Найти настройку…",
+    "Enter: the next match. Esc: empty the field.": "Enter: следующее совпадение. Esc: очистить поле.",
+    "No match": "Нет совпадений",
+    "🗄 Database": "🗄 База данных",
+    "💾 Daily backup": "💾 Ежедневная копия",
+    "🔀 Between PCs": "🔀 Между ПК",
+    "🧹 Upkeep": "🧹 Обслуживание",
     "🎨 Look": "🎨 Внешний вид",
     "⚙ General": "⚙ Общие",
     "📁 Paths": "📁 Пути",
-    "🔊 Sound && player": "🔊 Звук && плеер",
+    "🔊 Sound": "🔊 Звук",
+    "🎚 Equalizer": "🎚 Эквалайзер",
+    "▶ Player": "▶ Плеер",
     "📁  New folder…": "📁  Новая папка…",
     "⌨  Shortcuts…": "⌨  Сочетания клавиш…",
     "⚙  Cartwall settings…": "⚙  Настройки Cartwall…",
@@ -1675,12 +1686,14 @@ CATALOG = {
         "Измерить громкость EBU R128 каждого трека музыкальной\n"
         "библиотеки (через ffmpeg; уже измеренные треки пропускаются,\n"
         "результаты кэшируются). Включает 🔊 Выровнять громкость в режиме воспроизведения.",
-    "One row per competition — each fills its own 📅 day deck on the\n"
-    "Tournament-day tab; more than 8 competitions share decks (labeled\n"
-    "round headers). All competitions share one no-repeat pool for the day (Paso Doble may repeat).":
-        "Одна строка на соревнование — каждое заполняет свой 📅 дек дня на\n"
-        "вкладке Турнирный день; при более чем 8 соревнованиях они делят деки (с\n"
-        "подписанными заголовками туров). У всех соревнований общий пул без повторов на день (Пасодобль может повторяться).",
+    "One row per competition, each in its own 📅 day deck. No title plays twice that day (Paso Doble may).":
+        "Одна строка на соревнование, у каждого свой 📅 дек дня. Ни один трек не звучит в этот день дважды (кроме пасодобля).",
+    "More than 8 competitions share decks, with labeled round headers.":
+        "Более 8 соревнований делят деки, с подписанными заголовками туров.",
+    "↶ Undo remove":
+        "↶ Вернуть",
+    "Bring back the competition removed last":
+        "Вернуть последнее удалённое соревнование",
     "Only change this if the sound gives you trouble: a title that\n"
     "won't play, or the short gap a pitch change costs — the two\n"
     "engines handle that differently. Takes effect on the next start.":
@@ -1760,14 +1773,20 @@ CATALOG = {
         "⚠️  <b>ffmpeg не установлен на этом компьютере.</b>",
     "🌐  Global search — match dropped files against the whole repository (default: favorites library only)":
         "🌐  Глобальный поиск — сравнивать перетащенные файлы со всем репозиторием (по умолчанию: только избранная библиотека)",
-    "🎧  Preview player — float a mini player (seek / skip / volume) over the deck when a ▶ button is clicked":
-        "🎧  Плеер предпрослушивания — при нажатии ▶ показывать над деком мини-плеер (перемотка / переход / громкость)",
+    "🎧  Preview player":
+        "🎧  Плеер предпрослушивания",
+    "Floats a mini player (seek / skip / volume) over the deck when a ▶ button is clicked.":
+        "При нажатии ▶ показывает над деком мини-плеер (перемотка / переход / громкость).",
     "🐘 Heavy — AI models, needs the FULL build (or the requirements-full.txt extras)":
         "🐘 Тяжёлые — модели ИИ, нужна ПОЛНАЯ сборка (или дополнения из requirements-full.txt)",
-    "🔇  Release the sound card between titles — takes away the hiss an onboard output puts on the PA while the app holds it open":
-        "🔇  Освобождать звуковую карту между треками — убирает шипение, которое встроенный выход подаёт на звукоусиление, пока приложение держит его открытым",
-    "🔕  Mute system sounds while the evening runs — no error ding or notification chime over the speakers":
-        "🔕  Отключать системные звуки на время вечера — никаких сигналов ошибок и уведомлений в динамиках",
+    "🔇  Release the sound card between titles":
+        "🔇  Освобождать звуковую карту между треками",
+    "Takes away the hiss an onboard output puts on the PA while the app holds it open.":
+        "Убирает шипение, которое встроенный выход подаёт на звукоусиление, пока приложение держит его открытым.",
+    "🔕  Mute system sounds while the evening runs":
+        "🔕  Отключать системные звуки на время вечера",
+    "No error ding or notification chime over the speakers.":
+        "Никаких сигналов ошибок и уведомлений в динамиках.",
     "⚠️ The settings could not be saved — is the settings folder writable and the disk not full?":
         "⚠️ Не удалось сохранить настройки — доступна ли папка настроек для записи и не заполнен ли диск?",
     "🔧 “%s” is damaged and plays from a repaired copy — replace the file at its source.":
@@ -2473,28 +2492,6 @@ CATALOG = {
         "🔈 Пауза выключена, потому что объявляется следующий танец:\n"
         "объявление звучит вместе с треком, и пауза ему не нужна. Включите\n"
         "паузу снова, чтобы было и то, и другое.",
-    "On: a double-click in a deck puts the title on the speakers at\n"
-    "once — what a party wants.\n"
-    "Off: it is only CUED on the player (loaded, shown, silent) and ⏯\n"
-    "starts it — what a heat wants, where the music begins when the\n"
-    "couples are on the floor and not a moment earlier.\n"
-    "\n"
-    "Part of the play sets: off in every one of them until you switch it on.":
-        "Вкл.: двойной щелчок в деке сразу выводит трек в колонки\n"
-        "— то, что нужно вечеринке.\n"
-        "Выкл.: трек лишь ГОТОВИТСЯ в плеере (загружен, показан, тихо), а ⏯\n"
-        "запускает его — то, что нужно заходу, где музыка начинается, когда\n"
-        "пары на паркете, и ни мгновением раньше.\n"
-        "\n"
-        "Часть наборов воспроизведения: выключено в каждом, пока вы не включите.",
-    "On: a double-click in a deck plays the title at once.\n"
-    "Off: it is only cued on the player (loaded, shown,\n"
-    "silent) and ⏯ starts it — the heat begins when the\n"
-    "couples stand.":
-        "Вкл.: двойной щелчок в деке сразу запускает трек.\n"
-        "Выкл.: трек лишь готовится в плеере (загружен, показан,\n"
-        "тихо), а ⏯ запускает его — заход начинается, когда\n"
-        "пары стоят.",
     "Pitch every title to the mean tempo of its dance in the\n"
     "current round, kept inside the TSO range — what a heat is\n"
     "danced to. Wrong for a party, where the next song is a\n"
@@ -2548,13 +2545,13 @@ CATALOG = {
     "Say the next dance out loud shortly before the pause ends\n"
     "(\"Nächster Tanz: Langsamer Walzer\"). Without a pause the dance\n"
     "is named as the title starts instead (\"Langsamer Walzer\") —\n"
-    "over the first bars or before them, as ⚙ Settings → 🔊 Sound &\n"
-    "player has it.":
+    "over the first bars or before them, as ⚙ Settings → ▶ Player\n"
+    "has it.":
         "Объявлять следующий танец вслух незадолго до конца паузы\n"
         "(«Nächster Tanz: Langsamer Walzer»). Без паузы танец\n"
         "называется при старте трека («Langsamer Walzer») —\n"
         "поверх первых тактов или перед ними — как задано в\n"
-        "⚙ Настройки → 🔊 Звук & плеер.",
+        "⚙ Настройки → ▶ Плеер.",
     "The dance is named while the music is already running, ducked\n"
     "under the voice — the hall hears both at once and the title\n"
     "loses none of its first bars.\n"
@@ -2911,7 +2908,7 @@ CATALOG = {
     "Age Class:": "Возрастная группа:",
     "Start Class:": "Класс:",
     "Dances:": "Танцы:",
-    "Rounds  (e.g. 6-3-2-1):": "Туры  (напр. 6-3-2-1):",
+    "Heats per round  (e.g. 6-3-2-1):": "Заходов в туре  (напр. 6-3-2-1):",
     "Paste competition schedule:": "Вставить расписание соревнования:",
     "Competition:": "Соревнование:",
     "Seeds the grid from songs you played at this\n"
@@ -3199,10 +3196,14 @@ CATALOG = {
         "список не перейдёт к следующему.\n\n"
         "Выключить бесконечный повтор?",
     "🔊  Equalize volume": "🔊  Выравнивать громкость",
-    "🖼  Show artwork — a cover next to the title on the player card":
-        "🖼  Показывать обложку — картинка рядом с названием на карточке плеера",
-    "〰  Show waveform — the title's waveform in place of the player card's seek bar":
-        "〰  Показывать волну — волна трека вместо полосы перемотки на карточке плеера",
+    "🖼  Show artwork":
+        "🖼  Показывать обложку",
+    "A cover next to the title on the player card.":
+        "Картинка рядом с названием на карточке плеера.",
+    "〰  Show waveform":
+        "〰  Показывать волну",
+    "The title's waveform in place of the player card's seek bar.":
+        "Волна трека вместо полосы перемотки на карточке плеера.",
     "Draw the playing title's waveform in place of the seek bar: quiet\n"
     "passages, the skipped silence, the Paso Doble highlights and\n"
     "where the fade-out of a timed cut begins. Click it to jump.":
@@ -3338,12 +3339,12 @@ CATALOG = {
     "Preview that track in the mini player":
         "Прослушать этот трек в мини-плеере",
     "Double-click a 📚 library row": "Двойной щелчок по строке 📚 библиотеки",
-    "Open the track in your external audio player — when ⚙ Settings → 🔊 Sound & player allow it":
-        "Открыть трек во внешнем аудиоплеере — если это разрешено в ⚙ Настройки → 🔊 Звук & плеер",
+    "Open the track in your external audio player — when ⚙ Settings → ▶ Player allows it":
+        "Открыть трек во внешнем аудиоплеере — если это разрешено в ⚙ Настройки → ▶ Плеер",
     "📂  Double-click on a title in 📚 the library:":
         "📂  Двойной щелчок по треку в 📚 библиотеке:",
-    "<b>📚 Library</b>":
-        "<b>📚 Библиотека</b>",
+    "📚 Library":
+        "📚 Библиотека",
     "Only for 📚 the library and the 🏆 lists while planning. In ▶ Playing mode a double-click always plays or cues the title.":
         "Только для 📚 библиотеки и списков 🏆 при планировании. В режиме ▶ Воспроизведение двойной щелчок всегда играет или ставит трек на очередь.",
     "Nothing":
@@ -3423,7 +3424,8 @@ CATALOG = {
     "Mixed": "Смешанный",
     # ── 🎙 the voice line under 🔈 Announce next dance ──
     "🎙  Announcement voice:": "🎙  Голос объявлений:",
-    "The voice, the heat number and whether the dance is\nnamed over the music or before it are set in\n⚙ Settings → 🔊 Sound & player.": "Голос, номер захода и то, звучит ли объявление поверх музыки\nили перед ней, задаются в\n⚙ Настройки → 🔊 Звук & плеер.",
+    "The voice, the heat number and whether the dance is\nnamed over the music or before it are set in\n⚙ Settings → ▶ Player.":
+        "Голос, номер захода и то, звучит ли объявление поверх музыки\nили перед ней, задаются в\n⚙ Настройки → ▶ Плеер.",
     "Female voice": "Женский голос",
     "Male voice": "Мужской голос",
     "Mixed voices": "Смешанные голоса",
@@ -3537,15 +3539,14 @@ CATALOG = {
     "Filename": "Имя файла",
     # …and the one with the ID3 album tag.
     "Album": "Альбом",
-    # ⚙ Settings → 🔊 Sound & player: an output per source.
+    # ⚙ Settings → 🔊 Sound: an output per source.
     "<b>🔈 Outputs</b> — where each part of the evening is heard:":
         "<b>🔈 Выходы</b> — где звучит каждая часть вечера:",
     "🎵  Music:":
         "🎵  Музыка:",
     "🔈  Announcements:":
         "🔈  Объявления:",
-    "🔈  Announcements":
-        "🔈  Объявления",
+    "🔈 Announcements": "🔈 Объявления",
     "System default (follows the OS)":
         "Системное по умолчанию (следует за системой)",
     "Same as the music":
@@ -3568,7 +3569,7 @@ CATALOG = {
         "Сразу обрывает музыку, все пэды и предпрослушивание, без затухания.",
     "🔈 %s is not connected — playing on the system default until it is back.":
         "🔈 %s не подключено — звук идёт на системное устройство, пока оно не вернётся.",
-    # ⚙ Settings → 🔊 Sound & player: 🎧 pre-listen.
+    # ⚙ Settings → 🔊 Sound: 🎧 pre-listen.
     "🎧  Pre-listen:":
         "🎧  Предпрослушивание:",
     "▶ in the library pane, the 🏆 pane, the Similar window and the\n"
@@ -4090,12 +4091,8 @@ CATALOG = {
     "pause between songs → on": "пауза между треками → вкл.",
     "pause between songs → off (no break music)":
         "пауза между треками → выкл. (без музыки в паузе)",
-    "equalize volume → on": "выравнивание громкости → вкл.",
-    "equalize volume → off": "выравнивание громкости → выкл.",
     "announce next dance → on": "объявлять следующий танец → вкл.",
     "announce next dance → off": "объявлять следующий танец → выкл.",
-    "double-click → starts the title": "двойной щелчок → запускает трек",
-    "double-click → cues it": "двойной щелчок → только подготавливает его",
     "🐂 Paso Doble highlight stop → on":
         "🐂 Пасодобль: остановка на кульминации → вкл.",
     "🐂 Paso Doble highlight stop → off":
@@ -5155,28 +5152,6 @@ CATALOG = {
     "Entrance and award music folder":
         "Папка с музыкой выхода и награждения",
     "Delete the highlight at %s s": "Удалить кульминацию на %s с",
-    "Compensate loudness differences between tracks on playback:\n"
-    "each song's measured EBU R128 loudness is pulled towards a\n"
-    "common target, so quiet old recordings and loud modern\n"
-    "masters play at a similar level.":
-        "Выравнивать при воспроизведении разницу громкости между треками:\n"
-        "измеренная громкость EBU R128 каждого трека подтягивается к\n"
-        "общей цели, чтобы тихие старые записи и громкие современные\n"
-        "мастеры звучали примерно одинаково.",
-    "ℹ No loudness measured yet — tracks play at their\n"
-    "original volume. Run 📊 Analyze loudness (⚙ Settings)\n"
-    "to equalize them.":
-        "ℹ Громкость ещё не измерена — треки играют с\n"
-        "исходной громкостью. Запустите 📊 Анализ громкости (⚙ Настройки),\n"
-        "чтобы выровнять их.",
-    "ℹ %d open-playlist track not measured yet — it plays at original volume.\n"
-    "Run 📊 Analyze loudness (⚙ Settings) to equalize it too.":
-        "ℹ Треков открытых плейлистов ещё не измерено: %d — они играют с исходной громкостью.\n"
-        "Запустите 📊 Анализ громкости (⚙ Настройки), чтобы выровнять и их.",
-    "ℹ %d open-playlist tracks not measured yet — they play at original volume.\n"
-    "Run 📊 Analyze loudness (⚙ Settings) to equalize them too.":
-        "ℹ Треков открытых плейлистов ещё не измерено: %d — они играют с исходной громкостью.\n"
-        "Запустите 📊 Анализ громкости (⚙ Настройки), чтобы выровнять и их.",
     "⚡ Tempo: measured ~%s vs label %s bpm (off %s%%)":
         "⚡ Темп: измерено ~%s против метки %s bpm (отклонение %s%%)",
     "label": "метка",
@@ -6050,13 +6025,13 @@ CATALOG = {
     "which takes long on a whole drive or an external disk,\n"
     "so pick the folder that holds your dance music.\n\n"
     "Found: %s\n\n"
-    "You can change it at any time under ⚙ Settings → 📁 Paths.":
+    "You can change it at any time under ⚙ Settings → 📚 Library.":
         "При каждом запуске читаются MP3-файлы в этой папке и во всех\n"
         "вложенных папках. Первый запуск читает каждый файл один раз,\n"
         "что долго на целом диске или внешнем диске,\n"
         "поэтому выберите папку с вашей танцевальной музыкой.\n\n"
         "Найдено: %s\n\n"
-        "Изменить это можно в любой момент в ⚙ Настройки → 📁 Пути.",
+        "Изменить это можно в любой момент в ⚙ Настройки → 📚 Библиотека.",
     "Name the folder for the bundle on “%s”:":
         "Имя папки для пакета на «%s»:",
     "Make a folder named after the tournament in “%s”?":
@@ -6199,16 +6174,20 @@ CATALOG = {
         "Выбор пасодобля для %s в ⚙ Настройки → 🎛 Наборы воспроизведения\n(целиком — то же, что 3-я кульминация). Изменение здесь\nдействует только для этого списка.",
     "🐂 Paso Doble → each round's own pick":
         "🐂 Пасодобль → снова выбор каждого раунда",
-    "Advanced: duck and fade times":
-        "Дополнительно: приглушение и время затухания",
-    "How far the duck goes and how fast, and the fade times of every\nkind of fade. The defaults suit most evenings.":
-        "Насколько и как быстро приглушается музыка, и время каждого\nвида затухания. Значения по умолчанию подходят для большинства вечеров.",
+    "Advanced: duck, fades and celebration":
+        "Дополнительно: приглушение, затухание и торжество",
+    "🔉  Duck and mute":
+        "🔉  Приглушение и отключение звука",
+    "🌅  Fading titles in and out":
+        "🌅  Плавное начало и конец трека",
+    "How far the duck goes and how fast, the fade times of every\nkind of fade and how a final's music plays on.\nThe defaults suit most evenings.":
+        "Насколько и как быстро приглушается музыка, время каждого вида\nзатухания и как продолжает звучать музыка финала.\nЗначения по умолчанию подходят для большинства вечеров.",
     "\n🔁 Loop is off in the queue: it plays once":
         "\n🔁 В очереди повтор выключен: звучит один раз",
-    "➕  Volume − / + buttons beside the player's and the cartwall's slider":
-        "➕  Кнопки − / + рядом с регулятором плеера и Cartwall",
-    "Step the music or the cartwall volume by 2 % a click; held, they glide.\nDouble-click the % readout to type a level instead.":
-        "Меняет громкость музыки или Cartwall на 2 % за щелчок; при удержании — плавно.\nДважды щёлкните по значению %, чтобы ввести уровень.",
+    "➕  − / + buttons beside the volume and tempo sliders":
+        "➕  Кнопки − / + рядом с регуляторами громкости и темпа",
+    "Step the music or the cartwall volume by 2 % a click, the tempo by 0.1 %;\nheld, they glide. Double-click the % readout to type a level instead.":
+        "Меняет громкость музыки или Cartwall на 2 % за щелчок, темп — на 0,1 %;\nпри удержании — плавно. Дважды щёлкните по значению %, чтобы ввести уровень.",
     "Mute the cartwall, again to bring it back":
         "Выключить звук Cartwall, повторный щелчок вернёт его",
     "🔌 %d titles are no longer on %s: found on %s, they play from there.":
@@ -6548,10 +6527,10 @@ CATALOG = {
         'Оставить %d %%',
     '⚠ Loud music on a headset (%d %%): can damage your hearing':
         '⚠ Громкая музыка в наушниках (%d %%): может повредить слух',
-    "Level, dip and times: 🔊 Sound & player.":
-        "Уровень, спад и время: 🔊 Звук и плеер.",
-    "🥇 Celebration — the music plays on":
-        "🥇 Торжество — музыка продолжается",
+    "Level, dip and times: ▶ Player → ▸ Advanced.":
+        "Уровень, спад и время: ▶ Плеер → ▸ Дополнительно.",
+    "🥇  Celebration — the music plays on":
+        "🥇  Торжество — музыка продолжается",
     "🥇  Celebration: music plays on":
         "🥇  Торжество: музыка продолжается",
     "After the play length has faded a title out, it can come back up\nas background while the couples celebrate. Which titles do:\nthe 🥇 switch on the ▶ panel, and for the 🏆 tournament set's\nfinals ⚙ Settings → 🎛 Playsets.":
@@ -6821,8 +6800,8 @@ CATALOG = {
         '🎧 Предпрослушивание',
     'The pre-listen plays on the music\'s output ("Same as the music"):\nthe music\'s EQ is what is heard there.':
         'Предпрослушивание играет на выходе музыки («Как музыка»):\nтам слышен эквалайзер музыки.',
-    'Only with the FFmpeg engine: ⚙ Settings → 🔊 Sound & player → Audio backend.':
-        'Только с движком FFmpeg: ⚙ Настройки → 🔊 Звук и плеер → Аудиодвижок.',
+    "Only with the FFmpeg engine: ⚙ Settings → 🔊 Sound → Audio backend.":
+        "Только с движком FFmpeg: ⚙ Настройки → 🔊 Звук → Аудиодвижок.",
     'Tempo check':
         'Проверка темпа',
     '♪ Tempo check  ·  🎚 Equalizer':
@@ -6833,8 +6812,6 @@ CATALOG = {
         '🎚 Эквалайзер предпрослушивания',
     '<b>🎚 Equalizer</b> — fit the music, the announcements and the pre-listen to the room and its speakers:':
         '<b>🎚 Эквалайзер</b> — подстроить музыку, объявления и предпрослушивание под зал и его колонки:',
-    'Only with the FFmpeg engine: choose it under Audio backend above.':
-        'Только с движком FFmpeg: выберите его выше в пункте Аудиодвижок.',
     'Keep these four gains as a preset of your own, for every tab.':
         'Сохранить эти четыре усиления как свой пресет, для всех вкладок.',
     'Delete this preset of your own.':
@@ -7277,4 +7254,24 @@ CATALOG = {
         "🧒  Треки детских туров",
     "🧑  Titles on the Jugend decks":
         "🧑  Треки юношеских туров",
+    "Target deck: %s":
+        "Целевой Deck: %s",
+    "Index details (analyzed / total)":
+        "Подробности индексов (проанализировано / всего)",
+    "analysis incomplete":
+        "анализ не завершён",
+    "all analysed ✓":
+        "всё проанализировано ✓",
+    "Rounds":
+        "Туры",
+    "Music source":
+        "Источник музыки",
+    "∅ orange tab: the earlier editions had no list of this competition":
+        "∅ оранжевая вкладка: в прошлые годы списка этого турнира не было",
+    "On: a double-click in a deck puts the title on the speakers at\nonce — what a party wants.\nOff: it is only CUED on the player (loaded, shown, silent) and ⏯\nstarts it — what a heat wants, where the music begins when the\ncouples are on the floor and not a moment earlier.":
+        "Вкл.: двойной щелчок в деке сразу выводит трек в колонки\n— то, что нужно вечеринке.\nВыкл.: трек лишь ГОТОВИТСЯ в плеере (загружен, показан, тихо), а ⏯\nзапускает его — то, что нужно заходу, где музыка начинается, когда\nпары на паркете, и ни мгновением раньше.",
+    "Tempo":
+        "Темп",
+    "🔎  Similar to a file…":
+        "🔎  Похожие треки для файла…",
 }

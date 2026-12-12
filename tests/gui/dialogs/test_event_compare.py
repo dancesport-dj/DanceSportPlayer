@@ -159,6 +159,11 @@ class EventCompareTest(EventFixture, unittest.TestCase):
         self.assertTrue(orange(1))
         self.assertFalse(orange(0))
 
+    def test_the_legend_explains_the_orange_tab(self):
+        """Critique 2026-12-11: the orange tab was explained only on hover."""
+        dlg = self.open()                   # SEN I S STD: no list at DC
+        self.assertIn("∅ orange tab", dlg.status.text())
+
     def test_the_window_opens_wide_enough_for_every_variant(self):
         """Marcel: the default width must show all 4 tables."""
         dlg = self.open(profiles=event_plan.PROFILE_ORDER)

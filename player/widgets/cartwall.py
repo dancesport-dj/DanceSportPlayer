@@ -368,7 +368,7 @@ class CartwallWidget(CartPadEditMixin, CartPagesMixin, QWidget):
         return b
 
     def set_vol_buttons_shown(self, on: bool) -> None:
-        """➕ The − / + from ⚙ Sound & player, the same switch as the card's."""
+        """➕ The − / + from ⚙ ▶ Player, the same switch as the card's."""
         self.vol_buttons = on
         self._fit_tools()
 

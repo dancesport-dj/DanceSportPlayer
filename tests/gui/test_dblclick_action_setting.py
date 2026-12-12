@@ -54,29 +54,30 @@ class SoundTabTest(unittest.TestCase):
                          ["nothing", "external", "tags"])
         self.assertEqual(combo.itemText(2), "Edit tags")
 
-    def test_it_stands_last_on_the_tab_and_says_it_is_for_the_library(self):
+    def test_it_sits_on_the_library_tab_and_says_it_is_for_the_library(self):
         """Marcel: "the double click on a title … should be at the botton
-        since it is only for library, make it clearer"."""
+        since it is only for library, make it clearer" — and on 2026-12-12
+        the library got its own tab: "do the move of library to … a own
+        tab library"."""
         from PySide6.QtCore import QPoint
         from PySide6.QtWidgets import QTabWidget
 
         from planner.i18n.lang_de import CATALOG
         dlg = self._dlg({})
         tabs = dlg.findChild(QTabWidget)
-        tabs.setCurrentIndex(tabs.indexOf(
-            next(tabs.widget(i) for i in range(tabs.count())
-                 if tabs.widget(i).isAncestorOf(dlg.dblclick_combo))))
+        page = next(tabs.widget(i) for i in range(tabs.count())
+                    if tabs.widget(i).isAncestorOf(dlg.dblclick_combo))
+        self.assertEqual(tabs.tabText(tabs.indexOf(page)), "📚 Library")
+        tabs.setCurrentWidget(page)
         dlg.show()
         self.app.processEvents()
 
         def y(w):
             return w.mapTo(dlg, QPoint(0, 0)).y()
 
-        self.assertGreater(y(dlg.dblclick_combo), y(dlg.player_layout_combo))
+        self.assertGreater(y(dlg.dblclick_combo), y(dlg.hidden_edit))
         self.assertGreater(y(dlg.dblclick_note), y(dlg.dblclick_combo))
-        for text in (dlg.dblclick_head.text(), dlg.dblclick_note.text()):
-            with self.subTest(text=text):
-                self.assertIn(text, CATALOG)
+        self.assertIn(dlg.dblclick_note.text(), CATALOG)
 
     def test_a_stored_choice_is_shown_and_saved(self):
         dlg = self._dlg({"dblclick_action": "tags"})

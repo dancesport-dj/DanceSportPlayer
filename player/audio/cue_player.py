@@ -3,7 +3,7 @@
 The deck's player is the hall's music — in Playing mode, and in Planning mode
 too while a title runs on — so a title heard from the library pane, the 🏆
 pane, the Similar window or the event plan must not take it over. With a
-pre-listen output chosen in ⚙ Settings → 🔊 Sound & player, those go to this
+pre-listen output chosen in ⚙ Settings → 🔊 Sound, those go to this
 player instead — the operator's headphones on a second card (or the second
 output pair of one) — and the music keeps running.
 """

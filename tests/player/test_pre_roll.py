@@ -16,7 +16,7 @@ from PySide6.QtWidgets import QApplication
 
 from shared.audio.playback import pre_roll_secs
 from tests.player.test_resume_mark import TRACK, _FakeWindow, _player_mixin
-from tests.qt_test_support import reap_widget
+from tests.qt_test_support import own_tooltip, reap_widget
 
 
 class PreRollSettingTest(unittest.TestCase):
@@ -120,7 +120,7 @@ class PreRollSettingDialogTest(unittest.TestCase):
     def test_its_text_is_translated(self):
         from planner.i18n.lang_de import CATALOG
         dlg = self._dialog({})
-        for text in (dlg.pre_roll_spin.toolTip(),
+        for text in (own_tooltip(dlg.pre_roll_spin),
                      dlg.pre_roll_spin.specialValueText(),
                      "⏩  Start each title this far in:"):
             with self.subTest(text=text[:20]):

@@ -25,8 +25,7 @@ Beim ersten Start öffnet die App mit einem Layout für die Halle:
 - eine leere **Party**-Liste, bereit für eine `.m3u`, die du darauf ziehst;
 - die 📚 Bibliothek offen;
 - die 🎛 Cartwall geschlossen;
-- das **🎉 Party-Set** an: volle Länge, automatisch weiter, keine Pause,
-  angeglichene Lautstärke. Siehe [Abspiel-Sets](04-playing.md#abspiel-sets).
+- das **🎉 Party-Set** an: volle Länge, automatisch weiter, keine Pause. Siehe [Abspiel-Sets](04-playing.md#abspiel-sets).
 
 Das passiert nur einmal. Ab dem zweiten Start öffnet die App so, wie du sie
 verlassen hast.
@@ -39,7 +38,8 @@ Laufwerk: Jeder Start liest die MP3-Dateien darunter, und der erste Start
 liest jede einmal, was auf einer externen Platte lange dauert.
 
 Um ihn später zu ändern, öffne ⚙ **Einstellungen**. Der Knopf sitzt unten im
-Wiedergabe-Bereich. Der Reiter **📁 Pfade** hält die Ordner:
+Wiedergabe-Bereich. Der Reiter **📚 Bibliothek** hält die
+Favoriten-Bibliothek, **📁 Pfade** die übrigen Ordner:
 
 ![Einstellungen, Reiter Pfade](../img/settings-paths.png)
 

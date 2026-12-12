@@ -1,4 +1,5 @@
-"""📅 The day plan dialog: at least one row stays, and OK checks the round patterns.
+"""📅 The day plan dialog: at least one row stays, ✖ can be undone, and OK
+checks the round patterns.
 
 Run:  py -m unittest tests.gui.dialogs.test_tournament_day_dialog -v
 
@@ -75,6 +76,21 @@ class TournamentDayDialogTest(unittest.TestCase):
         self.assertIn("'abc'", text)
         self.assertNotEqual(self.dlg.result(), self.dlg.DialogCode.Accepted)
 
+    def test_undo_brings_the_removed_row_back_in_its_place(self):
+        self.add_row()
+        self.add_row()
+        self.type_pattern(0, "2-1")
+        self.type_pattern(1, "3-1")
+        self.type_pattern(2, "4-1")
+        self.click(self.remove_button(1))
+        self.click(self.dlg.undo_btn)
+        self.assertEqual(self.patterns(), ["2-1", "3-1", "4-1"])
+        self.assertTrue(self.dlg.rows[1][0].isVisible())
+
+    def test_the_intro_is_short_and_the_deck_sharing_moves_to_its_tooltip(self):
+        self.assertNotIn("\n", self.dlg.intro.text())
+        self.assertIn("8", self.dlg.intro.toolTip())
+
     def test_the_invalid_field_gets_the_focus(self):
         self.add_row()
         bad = self.type_pattern(1, "abc")
@@ -90,6 +106,26 @@ class TournamentDayDialogTest(unittest.TestCase):
         self.type_pattern(1, "3-1")
         self.click(self.remove_button(0))
         self.assertEqual(self.patterns(), ["3-1"])
+
+    def test_undo_walks_back_several_removals(self):
+        self.add_row()
+        self.add_row()
+        self.type_pattern(0, "2-1")
+        self.type_pattern(1, "3-1")
+        self.type_pattern(2, "4-1")
+        self.click(self.remove_button(2))
+        self.click(self.remove_button(0))
+        self.click(self.dlg.undo_btn)
+        self.click(self.dlg.undo_btn)
+        self.assertEqual(self.patterns(), ["2-1", "3-1", "4-1"])
+
+    def test_undo_is_off_until_a_row_is_removed_and_after_the_last_undo(self):
+        self.assertFalse(self.dlg.undo_btn.isEnabled())
+        self.add_row()
+        self.click(self.remove_button(1))
+        self.assertTrue(self.dlg.undo_btn.isEnabled())
+        self.click(self.dlg.undo_btn)
+        self.assertFalse(self.dlg.undo_btn.isEnabled())
 
     def test_the_first_invalid_row_is_the_one_named(self):
         self.add_row()

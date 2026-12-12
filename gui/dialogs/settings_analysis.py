@@ -1,20 +1,31 @@
 """The 🔬 Analysis tab of SettingsDialog: the light and the heavy runs,
-the ffmpeg-based rows, and what their buttons start.
+the ffmpeg-based rows, and what their buttons start; and the 🗄 Database tab:
+the backup, the data between PCs and the upkeep.
 
 Split off gui.dialogs.settings_dialog as a mixin of SettingsDialog.
 """
+import html
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QComboBox, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
 
 import planner.config
 from gui.dialogs.settings_look import DialogHost
+from gui.index_gaps import mark_index_gaps, paint_index_gaps
 from planner import i18n
 from planner.music.analysis import HAS_LIBROSA
 
 if TYPE_CHECKING:
     from gui.dialogs.settings_dialog import SettingsCallbacks
+
+# The indexes a player build can build, in the order its 🧱 runs them.
+PLAYER_INDEXES = (("🔗 Fingerprints: %s", "audiofp"),
+                  ("📊 Loudness: %s", "loudness"),
+                  ("🔇 Silences: %s", "silences"),
+                  ("🐂 PD highlights: %s", "pd"),
+                  ("📝 Lyrics: %s", "lyrics"))
 
 
 class AnalysisTabMixin(DialogHost):
@@ -61,7 +72,100 @@ class AnalysisTabMixin(DialogHost):
         self.all_btn.clicked.connect(self._on_all_clicked)
         self.all_btn.setEnabled(cb.all_cb is not None)
         alyt.addWidget(self.all_btn)
+        self.index_stats_lbl = self._player_index_stats(summ)
+        alyt.addWidget(self.index_stats_lbl)
 
+        alyt.addStretch()
+        tabs.addTab(ana_tab, "⚗ Analysis")
+
+    def _setup_database_tab(self, cb: SettingsCallbacks, tabs):
+        """🗄 Database: the daily backup, the data between PCs and the
+        upkeep. Rarely touched, so they left ⚗ Analysis, which runs often."""
+        db_tab = QWidget()
+        dlyt = QVBoxLayout(db_tab)
+        dlyt.setSpacing(8)
+        self._add_backup_box(dlyt, cb)
+        self._add_between_pcs_box(dlyt, cb)
+        self._add_upkeep_box(dlyt, cb)
+        dlyt.addStretch()
+        tabs.addTab(db_tab, "🗄 Database")
+
+    def _add_backup_box(self, dlyt, cb: SettingsCallbacks):
+        """💾 Where the daily backup goes, and the way back from it."""
+        box = QGroupBox("💾 Daily backup")
+        blyt = QVBoxLayout(box)
+        # The 🎯 PD marks, the in-app tag edits and the play log go into a dated backup at
+        # every first start of a day: backups/ next to the database, or the
+        # folder set here (one subfolder per PC, so a shared Dropbox folder
+        # keeps every PC's own).
+        blyt.addWidget(QLabel(
+            "<b>Backup folder</b> — where the daily backup of your own data goes"
+            " (e.g. a Dropbox folder). Empty: next to the database."))
+        self.backup_edit = QLineEdit(self.settings_in.get("backup_dir", ""))
+        blyt.addLayout(self._path_row(self.backup_edit))
+        rrow = QHBoxLayout()
+        self.backup_restore_btn = QPushButton("♻  Restore user data backup…")
+        self.backup_restore_btn.setToolTip(
+            "Merge a daily backup of your tag edits, hand-set Paso Doble\n"
+            "highlights and play log back in. The app keeps one per day for the last 7 days.\n"
+            "Everything else in the database is left as it is.")
+        self.backup_restore_btn.clicked.connect(lambda: self._run_and_close(cb.backup_restore_cb))
+        self.backup_restore_btn.setEnabled(cb.backup_restore_cb is not None)
+        rrow.addWidget(self.backup_restore_btn)
+        rrow.addStretch(1)
+        blyt.addLayout(rrow)
+        dlyt.addWidget(box)
+
+    def _add_between_pcs_box(self, dlyt, cb: SettingsCallbacks):
+        """🔀 The whole database to and from another PC, and the 🎯 marks alone."""
+        box = QGroupBox("🔀 Between PCs")
+        plyt = QVBoxLayout(box)
+        xrow = QHBoxLayout()
+        self.merge_db_btn = QPushButton("🔀  Merge another database…")
+        self.merge_db_btn.setToolTip(
+            "Bring in what another PC has (e.g. a Mac): its analysis, PD marks and\n"
+            "kid flags set by hand, tag edits and play log; you tick which. Tracks\n"
+            "are matched by the music itself, not the path. What this PC measured\n"
+            "is kept; where both hold a different value of your own, you are asked.")
+        self.merge_db_btn.clicked.connect(lambda: self._run_and_close(cb.merge_db_cb))
+        self.merge_db_btn.setEnabled(cb.merge_db_cb is not None)
+        xrow.addWidget(self.merge_db_btn)
+        self.export_db_btn = QPushButton("📤  Export database…")
+        self.export_db_btn.setToolTip(
+            "Write the whole database (analysis and your own data) to one file,\n"
+            "e.g. into Dropbox. On another PC, 🔀 Merge another database brings it in.")
+        self.export_db_btn.clicked.connect(lambda: self._run_and_close(cb.export_db_cb))
+        self.export_db_btn.setEnabled(cb.export_db_cb is not None)
+        xrow.addWidget(self.export_db_btn)
+        xrow.addStretch(1)
+        plyt.addLayout(xrow)
+        # 🎯 hand-set highlights are the one thing here no detection gets back —
+        # carried to another PC as a file.
+        mrow = QHBoxLayout()
+        self.pd_export_btn = QPushButton("📤  Export manual PD marks…")
+        self.pd_export_btn.setToolTip(
+            "Save the Paso Doble highlights you set by hand (🎯) to a file,\n"
+            "to take them to another PC. Detected highlights are not included —\n"
+            "🐂 finds those again by itself.")
+        self.pd_export_btn.clicked.connect(lambda: self._run_and_close(cb.pd_export_cb))
+        self.pd_export_btn.setEnabled(cb.pd_export_cb is not None)
+        mrow.addWidget(self.pd_export_btn)
+        self.pd_import_btn = QPushButton("📥  Import manual PD marks…")
+        self.pd_import_btn.setToolTip(
+            "Load hand-set Paso Doble highlights exported on another PC.\n"
+            "They are matched by the music itself, not by the file path, and\n"
+            "replace what this PC has for those tracks.")
+        self.pd_import_btn.clicked.connect(lambda: self._run_and_close(cb.pd_import_cb))
+        self.pd_import_btn.setEnabled(cb.pd_import_cb is not None)
+        mrow.addWidget(self.pd_import_btn)
+        mrow.addStretch(1)
+        plyt.addLayout(mrow)
+        dlyt.addWidget(box)
+
+    def _add_upkeep_box(self, dlyt, cb: SettingsCallbacks):
+        """🧹 Clean up and 🗑 reset: the database itself."""
+        box = QGroupBox("🧹 Upkeep")
+        urow = QHBoxLayout(box)
         self.maint_btn = QPushButton("🧹  Clean up database…")
         self.maint_btn.setToolTip(
             "Remove cached rows for music files that no longer exist (features,\n"
@@ -70,7 +174,7 @@ class AnalysisTabMixin(DialogHost):
             "unmounted so cached analysis can't be wiped by accident.")
         self.maint_btn.clicked.connect(self._on_maintenance_clicked)
         self.maint_btn.setEnabled(cb.maintenance_cb is not None)
-        alyt.addWidget(self.maint_btn)
+        urow.addWidget(self.maint_btn)
 
         self.reset_btn = QPushButton("🗑  Reset database…")
         self.reset_btn.setToolTip(
@@ -79,10 +183,10 @@ class AnalysisTabMixin(DialogHost):
             "data is backed up first, and the app restarts afterwards.")
         self.reset_btn.clicked.connect(self._on_reset_clicked)
         self.reset_btn.setEnabled(self.reset_cb is not None)
-        alyt.addWidget(self.reset_btn)
+        urow.addWidget(self.reset_btn)
 
-        alyt.addStretch()
-        tabs.addTab(ana_tab, "⚗ Analysis")
+        urow.addStretch(1)
+        dlyt.addWidget(box)
 
     def _add_light_box(self, alyt, summ, n_unanalyzed, cb: SettingsCallbacks):
         """⚡ The light analyses: librosa where the build has it, and ffmpeg."""
@@ -144,7 +248,7 @@ class AnalysisTabMixin(DialogHost):
         alyt.addWidget(light_box)
 
     def _add_ffmpeg_rows(self, llyt, summ, cb: SettingsCallbacks):
-        """📊 The ffmpeg trio, the 🎯 PD marks and the backup, with their coverage."""
+        """📊 The ffmpeg trio and 📝 the lyrics, with their coverage."""
         lrow = QHBoxLayout()
         self.loudness_btn = QPushButton("📊  Analyze loudness (R128)…")
         self.loudness_btn.setToolTip(
@@ -184,69 +288,18 @@ class AnalysisTabMixin(DialogHost):
         yrow.addWidget(self.lyrics_btn)
         yrow.addStretch(1)
         llyt.addLayout(yrow)
-        # 🎯 hand-set highlights are the one thing here no detection gets back —
-        # carried to another PC as a file.
-        mrow = QHBoxLayout()
-        self.pd_export_btn = QPushButton("📤  Export manual PD marks…")
-        self.pd_export_btn.setToolTip(
-            "Save the Paso Doble highlights you set by hand (🎯) to a file,\n"
-            "to take them to another PC. Detected highlights are not included —\n"
-            "🐂 finds those again by itself.")
-        self.pd_export_btn.clicked.connect(lambda: self._run_and_close(cb.pd_export_cb))
-        self.pd_export_btn.setEnabled(cb.pd_export_cb is not None)
-        mrow.addWidget(self.pd_export_btn)
-        self.pd_import_btn = QPushButton("📥  Import manual PD marks…")
-        self.pd_import_btn.setToolTip(
-            "Load hand-set Paso Doble highlights exported on another PC.\n"
-            "They are matched by the music itself, not by the file path, and\n"
-            "replace what this PC has for those tracks.")
-        self.pd_import_btn.clicked.connect(lambda: self._run_and_close(cb.pd_import_cb))
-        self.pd_import_btn.setEnabled(cb.pd_import_cb is not None)
-        mrow.addWidget(self.pd_import_btn)
-        llyt.addLayout(mrow)
-        # The same marks and the in-app tag edits go into a dated backup at
-        # every first start of a day: backups/ next to the database, or the
-        # folder set here (one subfolder per PC, so a shared Dropbox folder
-        # keeps every PC's own).
-        llyt.addWidget(QLabel(
-            "<b>Backup folder</b> — where the daily backup of your own data goes"
-            " (e.g. a Dropbox folder). Empty: next to the database."))
-        self.backup_edit = QLineEdit(self.settings_in.get("backup_dir", ""))
-        llyt.addLayout(self._path_row(self.backup_edit))
-        brow = QHBoxLayout()
-        self.backup_restore_btn = QPushButton("♻  Restore user data backup…")
-        self.backup_restore_btn.setToolTip(
-            "Merge a daily backup of your tag edits, hand-set Paso Doble\n"
-            "highlights and play log back in. The app keeps one per day for the last 7 days.\n"
-            "Everything else in the database is left as it is.")
-        self.backup_restore_btn.clicked.connect(lambda: self._run_and_close(cb.backup_restore_cb))
-        self.backup_restore_btn.setEnabled(cb.backup_restore_cb is not None)
-        brow.addWidget(self.backup_restore_btn)
-        self.merge_db_btn = QPushButton("🔀  Merge another database…")
-        self.merge_db_btn.setToolTip(
-            "Bring in what another PC has (e.g. a Mac): its analysis, PD marks and\n"
-            "kid flags set by hand, tag edits and play log; you tick which. Tracks\n"
-            "are matched by the music itself, not the path. What this PC measured\n"
-            "is kept; where both hold a different value of your own, you are asked.")
-        self.merge_db_btn.clicked.connect(lambda: self._run_and_close(cb.merge_db_cb))
-        self.merge_db_btn.setEnabled(cb.merge_db_cb is not None)
-        brow.addWidget(self.merge_db_btn)
-        self.export_db_btn = QPushButton("📤  Export database…")
-        self.export_db_btn.setToolTip(
-            "Write the whole database (analysis and your own data) to one file,\n"
-            "e.g. into Dropbox. On another PC, 🔀 Merge another database brings it in.")
-        self.export_db_btn.clicked.connect(lambda: self._run_and_close(cb.export_db_cb))
-        self.export_db_btn.setEnabled(cb.export_db_cb is not None)
-        brow.addWidget(self.export_db_btn)
-        brow.addStretch(1)
-        llyt.addLayout(brow)
         # …and what each of the three has actually done so far. Without these the
         # tab showed a coverage line for every librosa/AI index and none at all
         # for the ffmpeg ones, so "is my loudness done?" had no answer here.
-        llyt.addWidget(self._index_label("📊  Loudness measured", summ.get("loudness")))
-        llyt.addWidget(self._index_label("🐂  PD highlights detected", summ.get("pd")))
-        llyt.addWidget(self._index_label("🔇  Silences probed", summ.get("silences")))
-        llyt.addWidget(self._index_label("📝  Lyrics transcribed", summ.get("lyrics")))
+        # The player build counts them in one table beside 🧱 instead.
+        player = planner.config.player_build()
+        for prefix, key in (("📊  Loudness measured", "loudness"),
+                            ("🐂  PD highlights detected", "pd"),
+                            ("🔇  Silences probed", "silences"),
+                            ("📝  Lyrics transcribed", "lyrics")):
+            lbl = self._index_label(prefix, summ.get(key))
+            llyt.addWidget(lbl)
+            lbl.setVisible(not player)
 
     def _add_heavy_box(self, alyt, summ, cb: SettingsCallbacks):
         """🐘 The AI analyses, where the build or a dev install has them."""
@@ -304,10 +357,32 @@ class AnalysisTabMixin(DialogHost):
             alyt.addWidget(heavy_box)
 
     @staticmethod
+    def _player_index_stats(summ) -> QLabel:
+        """📊 What a player build can build and how far it got, as a table.
+
+        Only the player build shows it: it ships no librosa, MERT or Chroma,
+        so its 🧱 builds the fingerprints and the ffmpeg caches, and the
+        lyrics on request. Marcel, 2026-12-12: "a smaller statistic is enough".
+        """
+        lines = [i18n.t("— Indexes (analyzed / total) —")]
+        lines += [i18n.t(caption) % (summ.get(key) or "—")
+                  for caption, key in PLAYER_INDEXES]
+        lbl = QLabel(mark_index_gaps("\n".join(lines)))
+        lbl.setWordWrap(True)
+        lbl.setStyleSheet("color:#777; font-size:11px; margin-left:2px;")
+        lbl.setVisible(planner.config.player_build())
+        return lbl
+
+    @staticmethod
     def _index_label(prefix: str, coverage) -> QLabel:
-        """Small grey caption stating which library is indexed for this model."""
-        text = coverage if coverage else "—"
-        lbl = QLabel(f"{i18n.t(prefix)}:  {text}")
+        """Small grey caption stating which library is indexed for this model.
+
+        A short count is amber, as in the planner panel's table (Marcel,
+        2026-12-12: "in the full build i dont have the orange markins").
+        """
+        text = paint_index_gaps(coverage if coverage else "—")
+        lbl = QLabel(f"{html.escape(i18n.t(prefix))}:  {text}")
+        lbl.setTextFormat(Qt.TextFormat.RichText)
         lbl.setWordWrap(True)
         lbl.setStyleSheet("color:#777; font-size:11px; margin-left:2px;")
         return lbl

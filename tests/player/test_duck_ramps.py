@@ -27,7 +27,7 @@ from player.audio.mix import (
     duck_ramp_ms,
 )
 from player.window.main_audio import AudioLevelMixin
-from tests.qt_test_support import reap_widget
+from tests.qt_test_support import own_tooltip, reap_widget
 
 
 class SettingTest(unittest.TestCase):
@@ -136,7 +136,7 @@ class DialogTest(unittest.TestCase):
         from planner.i18n.lang_de import CATALOG
         dlg = self._dialog({})
         for text in (dlg.duck_down_lbl.text(), dlg.duck_up_lbl.text(),
-                     dlg.duck_down_spin.toolTip()):
+                     own_tooltip(dlg.duck_down_spin)):
             with self.subTest(text=text[:20]):
                 self.assertIn(text, CATALOG)
 

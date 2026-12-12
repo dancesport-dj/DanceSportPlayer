@@ -307,9 +307,6 @@ class _Win:
     def _refresh_library_status(self, enable_generate=False):
         self.log.append(f"library status (generate={enable_generate})")
 
-    def _sync_loudness_available(self):
-        self.log.append("loudness available")
-
 
 class WindowFlowTest(unittest.TestCase):
     @classmethod

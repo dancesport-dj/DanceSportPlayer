@@ -179,7 +179,7 @@ class LibraryDirQuestion(QMessageBox):
             "which takes long on a whole drive or an external disk,\n"
             "so pick the folder that holds your dance music.\n\n"
             "Found: %s\n\n"
-            "You can change it at any time under ⚙ Settings → 📁 Paths.") % guess)
+            "You can change it at any time under ⚙ Settings → 📚 Library.") % guess)
         self.keep_btn = self.addButton("Use this folder",
                                        QMessageBox.ButtonRole.AcceptRole)
         self.pick_btn = self.addButton("Choose another folder…",

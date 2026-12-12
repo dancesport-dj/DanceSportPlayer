@@ -34,7 +34,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_libstatus_i18n_"))
 
-from gui.config_panel import mark_index_gaps
+from gui.index_gaps import mark_index_gaps
 from gui.window import main_global as glb
 from planner import i18n
 from planner.models import MusicEntry
@@ -78,9 +78,13 @@ class _Cfg:
 
     def __init__(self):
         self.msg = None
+        self.line = None
 
-    def set_library_status(self, msg, **kw):
-        self.msg = msg
+    def set_library_status(self, msg, details="", **kw):
+        # The block under ▸ is what these tests read; `msg` is its one-line
+        # summary since the 2026-12-11 critique.
+        self.line = msg
+        self.msg = details
 
 
 class _Win:
@@ -122,6 +126,7 @@ class LibraryStatusI18nTest(unittest.TestCase):
                    cache=kw.pop("cache", None) or _Cache(measured={"A.mp3"}),
                    **kw)
         win._refresh_library_status()
+        self.last_line = win.cfg.line
         return win.cfg.msg
 
     # ── English must not move ────────────────────────────────────────────
@@ -150,6 +155,10 @@ class LibraryStatusI18nTest(unittest.TestCase):
                       self.status("de"))
         self.assertIn("🌐  Suchmodus: Global — gesamtes Repository",
                       self.status("de", global_search=True))
+
+    def test_the_one_line_summary_speaks_german(self):
+        self.status("de")
+        self.assertEqual(self.last_line, "🎯  Bibliothek: 2 Dateien · Analyse unvollständig")
 
     def test_the_counts_speak_german(self):
         msg = self.status("de")

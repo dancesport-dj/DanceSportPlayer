@@ -18,8 +18,8 @@ from planner.settings_defaults import DEFAULTS, setting
 ANNOUNCE_DUCK = 0.3     # the music and the 🎶 beds while the announcement runs
 CART_DUCK_PCT = DEFAULTS["cart_duck_pct"]  # …and while a 🎛 cartwall pad plays: ≈ −20 dB, not −10
 CART_DUCK = CART_DUCK_PCT / 100
-DUCK_DOWN_MS = 2000      # how long the music takes to get out of the way…
-DUCK_UP_MS = 2000        # …and how long it takes to come back, unhurried
+DUCK_DOWN_MS = DEFAULTS["duck_down_ms"]  # how long the music takes to get out of the way…
+DUCK_UP_MS = DEFAULTS["duck_up_ms"]  # …and how long it takes to come back, unhurried
 DUCK_RAMP_MAX_MS = 5000  # ⚙ either set longer is no duck, it is a fade
 DESK_DUCK_PCT = DEFAULTS["duck_pct"]  # 🔉 what the desk's duck button pulls everything to…
 DESK_DUCK = DESK_DUCK_PCT / 100
@@ -65,7 +65,7 @@ def _bounded_int(settings: dict, key: str, default: int, top: int) -> int:
 
 
 def desk_duck_pct(settings: dict) -> int:
-    """🔉 The duck level set under ⚙ Settings ▸ Sound & player, in percent.
+    """🔉 The duck level set under ⚙ Settings ▸ ▶ Player, in percent.
     A broken value falls back to the default rather than to silence."""
     return _bounded_int(settings, "duck_pct", DESK_DUCK_PCT, DESK_DUCK_MAX_PCT)
 
@@ -76,8 +76,8 @@ def desk_duck_level(settings: dict) -> float:
 
 
 def cart_duck_pct(settings: dict) -> int:
-    """🎛 How far a pad pulls the music down, set under ⚙ Settings ▸ Sound &
-    player, in percent. Bounded like the desk duck, for the same reasons."""
+    """🎛 How far a pad pulls the music down, set under ⚙ Settings ▸ 🎛 Cartwall,
+    in percent. Bounded like the desk duck, for the same reasons."""
     return _bounded_int(settings, "cart_duck_pct", CART_DUCK_PCT, DESK_DUCK_MAX_PCT)
 
 
@@ -99,7 +99,7 @@ def cart_pad_duck_level(settings: dict) -> float:
 
 def fade_in_secs(settings: dict) -> float:
     """🌅 How long the big player fades each title in from silence, set under
-    ⚙ Settings ▸ Sound & player; 0 = off. A broken value counts as off."""
+    ⚙ Settings ▸ ▶ Player; 0 = off. A broken value counts as off."""
     try:
         secs = float(setting(settings, "fade_in_secs") or 0)
     except (TypeError, ValueError):
@@ -109,7 +109,7 @@ def fade_in_secs(settings: dict) -> float:
 
 def resume_fade_secs(settings: dict) -> float:
     """↩ How long a title picked up at its time marker fades in, set under
-    ⚙ Settings ▸ Sound & player; 0 = off. A broken value is the default."""
+    ⚙ Settings ▸ ▶ Player; 0 = off. A broken value is the default."""
     try:
         secs = float(setting(settings, "resume_fade_secs"))
     except (TypeError, ValueError):
@@ -119,7 +119,7 @@ def resume_fade_secs(settings: dict) -> float:
 
 def hand_fade_secs(settings: dict, list_fade: float) -> float:
     """🔉↓ 🛑 ⏹ ✕ How long a fade started by hand runs, set under ⚙ Settings
-    ▸ Sound & player. 0 — or a broken value — is the playlist's own fade-out,
+    ▸ ▶ Player. 0 — or a broken value — is the playlist's own fade-out,
     as before the setting existed."""
     try:
         secs = float(setting(settings, "hand_fade_secs") or 0)
@@ -137,7 +137,7 @@ HARD_END_FADE_MAX_SECS = 5.0
 
 def hard_end_fade_secs(settings: dict) -> float:
     """✂️ How long a title that stops in full sound is faded out before its
-    last note, set under ⚙ Settings ▸ Sound & player. A broken value is the
+    last note, set under ⚙ Settings ▸ ▶ Player. A broken value is the
     default; the range keeps it a fade, never a jump or a missing ending.
     0 (or less) is off: 0.0, the title is left as its file ends."""
     try:
@@ -155,14 +155,14 @@ DESK_FADE_MAX_MS = 2000
 
 def desk_fade_ms(settings: dict) -> int:
     """🔇 How long the desk duck, the desk mute and the cartwall's 🔊 take to
-    get there, set under ⚙ Settings ▸ Sound & player. 0 is the old instant cut;
+    get there, set under ⚙ Settings ▸ ▶ Player. 0 is the old instant cut;
     a broken value is the default."""
     return _bounded_int(settings, "desk_fade_ms", DESK_FADE_DEFAULT_MS, DESK_FADE_MAX_MS)
 
 
 def duck_ramp_ms(settings: dict) -> tuple[int, int]:
     """🔈 How long the music takes to get out of the way of a voice or a 🎛
-    pad, and to come back, set under ⚙ Settings ▸ Sound & player. At least one
+    pad, and to come back, set under ⚙ Settings ▸ ▶ Player. At least one
     ramp step: anything shorter is a jump. A broken value is its default."""
     def read(key: str, default: int) -> int:
         try:

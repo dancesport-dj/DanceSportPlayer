@@ -134,6 +134,15 @@ class VolumeStepButtonsTest(_QtCase):
         self.w.set_vol_buttons_shown(True)
         self.assertFalse(self.w.vol_up_btn.isHidden())
 
+    def test_the_setting_hides_the_tempo_ones_too(self):
+        """Marcel, 2026-12-12: the one − / + switch is for the tempo fader too."""
+        self.w.set_vol_buttons_shown(False)
+        self.assertTrue(self.w.tempo_up_btn.isHidden())
+        self.assertTrue(self.w.tempo_down_btn.isHidden())
+        self.w.set_vol_buttons_shown(True)
+        self.assertFalse(self.w.tempo_up_btn.isHidden())
+        self.assertFalse(self.w.tempo_down_btn.isHidden())
+
 
 class PanicButtonPlaceTest(_QtCase):
     """Marcel: with − / + on, 🛑 Fade out and hold goes up beside 🔉↓ Fade

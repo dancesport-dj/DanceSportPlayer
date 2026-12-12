@@ -141,6 +141,8 @@ class DeckLayoutMixin(LibraryPaneMixin, FoldMixin, WishlistMixin, DeckTabsMixin,
         if hdr is not None:
             active = self.deck(table).active
             hdr.setText(self._deck_header_text(table, active))
+        if table is self._deckset.table:
+            self._show_generate_target(table)
         # The title is part of the saved session. Generate/Import set it AFTER the
         # content autosave already ran, so persist it here too (skipped mid-restore).
         if not getattr(self, "restoring", False):
@@ -515,12 +517,17 @@ class DeckLayoutMixin(LibraryPaneMixin, FoldMixin, WishlistMixin, DeckTabsMixin,
                 # still resets the combos — that's _blank_deck.)
                 deck.ctx = self.focused_ctx().carried_over(self.cfg.get_mode())
             self._deckset.table = table
+            self._show_generate_target(table)
             self._ensure_deck_tab_visible(table)   # 8-mode: front its tab page
             if not fresh:
                 self._show_deck_ctx(table)         # this deck's context on the combos
             self.cfg.save_btn.setEnabled(bool(table.row_meta))
         elif table in self._deckset.wishlists or table is self._deckset.warmup_table:
             self.cfg.save_btn.setEnabled(bool(table.row_meta))
+
+    def _show_generate_target(self, table: PlaylistTable):
+        deck = self.deck(table)
+        self.cfg.show_target(deck.letter, deck.name or deck.default_name)
 
     def focused_ctx(self) -> DeckContext:
         """The focused deck's generation context: what `self._style` and the

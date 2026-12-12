@@ -178,33 +178,6 @@ class ActiveLookTest(unittest.TestCase):
         theme.apply_app(app)
         self.assertIn(looks.LOOKS["paper"].tokens.window, app.styleSheet())
 
-    def test_the_rounds_parse_button_is_never_clipped(self):
-        """It sat at a fixed 55 px: enough for "Parse" in the classic sheet,
-        not for "Einlesen" once a look pads its buttons."""
-        from PySide6.QtWidgets import QPushButton
-
-        from gui.config_panel import ConfigPanel
-        from planner import i18n
-
-        theme.install_stylesheet_hook()
-        app = QApplication.instance()
-        self.addCleanup(theme.raw_app_set_stylesheet, app, app.styleSheet())
-        self.addCleanup(app.setFont, app.font())
-        self.addCleanup(app.setPalette, app.palette())
-        self.addCleanup(i18n.set_active, i18n.DEFAULT_LANGUAGE)
-        self.addCleanup(i18n._restore_text_hook)
-        i18n.set_active("de")
-        i18n.install_text_hook()
-        for key in ("light", "console", "win11_light"):
-            with self.subTest(key=key):
-                theme.set_active(key, theme.ACCENT_DEFAULT)
-                theme.apply_app(app)
-                panel = ConfigPanel()
-                self.addCleanup(reap_widget, panel)
-                btn = next(b for b in panel.findChildren(QPushButton)
-                           if b.text() == "Einlesen")
-                self.assertGreaterEqual(btn.width(), btn.sizeHint().width())
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

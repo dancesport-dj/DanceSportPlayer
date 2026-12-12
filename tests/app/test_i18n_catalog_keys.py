@@ -24,6 +24,7 @@ SOURCES = ("gui", "player", "planner", "shared")
 
 SAME_IN_GERMAN = frozenset({
     "%g LUFS",
+    "▶ Player",
     "Standard %s",
     "%s Standard",
     "Standard",
@@ -34,6 +35,8 @@ SAME_IN_GERMAN = frozenset({
     "🧠 MERT: %s",
     " (%s)",
     "Album",
+    "Tempo",
+    "▶ Player",
     "Album:",
     "Custom:",
     "Frame",
@@ -47,6 +50,7 @@ SAME_IN_GERMAN = frozenset({
     "Pause",
     "🎛 Cartwall",
     "Equalizer",
+    "🎚 Equalizer",
 })
 
 

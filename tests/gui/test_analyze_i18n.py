@@ -233,9 +233,6 @@ class _Win(QWidget):
     def _apply_analysis_results(self, ok):
         pass
 
-    def _sync_loudness_available(self):
-        pass
-
     def _repaint_silence_flags(self, paths):
         pass
 

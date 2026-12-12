@@ -26,7 +26,7 @@ ready*: some titles will not play, or a sound output is not connected.
 | 🐂 Paso Doble highlights | Every Paso Doble knows its highlights. |
 | 🔁 Duplicates | No title is in two lists. |
 | 🎶 Playlists | There is something to play at all. |
-| 🔈 Sound outputs | Every output chosen in ⚙ Settings → 🔊 Sound & player is plugged in. A missing card for the music, the cartwall or the announcements is red: that source plays on the system default instead. A missing 🎧 Pre-listen card is yellow, and so is a pre-listen that would land on the music's own output, because every preview would be refused. Pre-listen left on *Same as the music* is yellow too, because the hall hears every preview. With one output only there is no other to choose, so nothing is flagged. The [🎧 Rehearsal audio profile](06-settings.md#-audio-profiles) left on is red too: everything is on the headphones and the hall hears nothing. On Rehearsal the pre-listen may share the music's output, so that is not flagged there. |
+| 🔈 Sound outputs | Every output chosen in ⚙ Settings → 🔊 Sound is plugged in. A missing card for the music, the cartwall or the announcements is red: that source plays on the system default instead. A missing 🎧 Pre-listen card is yellow, and so is a pre-listen that would land on the music's own output, because every preview would be refused. Pre-listen left on *Same as the music* is yellow too, because the hall hears every preview. With one output only there is no other to choose, so nothing is flagged. The [🎧 Rehearsal audio profile](06-settings.md#-audio-profiles) left on is red too: everything is on the headphones and the hall hears nothing. On Rehearsal the pre-listen may share the music's output, so that is not flagged there. |
 | 🎛 Controller | The chosen hardware controller is connected. Not every evening needs one, so this line is yellow at worst, and it is left out while no controller is set up. |
 | ☀ Screen and sleep | ☀ Keep the screen awake is on, so the screen, the beamer and the computer stay awake while music plays or the presenter screen is up. |
 | 🔋 Power | The computer runs on mains power. On battery the line is yellow and says how full it is. Windows only: elsewhere the line is left out. |
@@ -50,7 +50,8 @@ structure.
   list that is playing.
 - **Double-click** a row either starts it at once, or only *cues* it: it is
   loaded and shown, silent, and ⏯ starts it. The switch for this is
-  **▶️ Double-click starts the title** in the Playing panel, see below.
+  **▶️ Double-click starts the title** in
+  [⚙ Settings ▸ ▶ Player](06-settings.md#player).
   While a title is playing, the double-click asks first (**Stop the playing
   title?**), and **No** keeps the music on. Whether it asks is set per play
   set, with **❓ Ask before a double-click stops the title** in
@@ -112,7 +113,7 @@ and ends them at once. Such a title is opened once more from a repaired copy
 in the temp folder, so it plays; the original file is never written. A title
 that still ends within 5 s of its start counts as one that won't play: the row
 turns red, the next title starts, and at the end of the round a message names
-it and suggests ⚙ Settings ▸ 🔊 Sound & player ▸ **🔊 Audio backend** ▸
+it and suggests ⚙ Settings ▸ 🔊 Sound ▸ **🔊 Audio backend** ▸
 *Windows*, which reads these files correctly.
 
 The first time in a session a title plays from such a copy, a short message
@@ -158,13 +159,13 @@ the time left.
 | **☕** | Fades the title out over the 🔉↓ ramp, the card blinking orange meanwhile, then starts the pause. A title held with ⏯ goes straight in. Only there while **Pause between songs** is on. |
 | extend button | Adds another pause length when the heat change takes longer. |
 | **⏭** (next dance) | Only during the pause. Cuts the wait short but keeps the call: the pause music fades out (the card blinks orange meanwhile), the dance is called, then the title starts. Once the call has been spoken, with announcements off, under ✋ Manual or with the pause held by ⏯, it goes on at once. |
-| **⊗** | Panic: fades the music out and *holds* it. Nothing ends and nothing advances. **⏯** resumes at exactly that spot and fades in like a title picked up at its ↩ time marker (⚙ Settings ▸ 🔊 Sound & player); a Paso Doble comes back on the beat. With the volume − / + buttons on, it moves up beside the fade button and shows only while a title plays. |
-| **🔊** | Three steps: the first click ducks to 10 %, the second mutes, the third brings the music back to full. Each step fades over a short span (0.3 s out of the box, ⚙ Settings ▸ 🔊 Sound & player), so the music does not click. The icon follows each step, and the readout under the slider says **mute** in red while muted. The pause music comes down too. The duck level is set under ⚙ Settings ▸ 🔊 Sound & player ▸ ▸ Advanced ▸ **🔉 Duck to**, and the button's tooltip names it. |
+| **⊗** | Panic: fades the music out and *holds* it. Nothing ends and nothing advances. **⏯** resumes at exactly that spot and fades in like a title picked up at its ↩ time marker (⚙ Settings ▸ ▶ Player); a Paso Doble comes back on the beat. With the volume − / + buttons on, it moves up beside the fade button and shows only while a title plays. |
+| **🔊** | Three steps: the first click ducks to 10 %, the second mutes, the third brings the music back to full. Each step fades over a short span (0.3 s out of the box, ⚙ Settings ▸ ▶ Player), so the music does not click. The icon follows each step, and the readout under the slider says **mute** in red while muted. The pause music comes down too. The duck level is set under ⚙ Settings ▸ ▶ Player ▸ ▸ Advanced ▸ **🔉 Duck to**, and the button's tooltip names it. |
 | volume slider | Master volume. During a duck or a mute it comes down with the music and shows what is heard; moving it ends the duck at that level. |
-| **− / +** beside it | Step the volume by 2 % a click; held, they glide. Double-click the % under the slider to type a level. On by default; ⚙ Settings ▸ 🔊 Sound & player ▸ **➕ Volume − / + buttons** hides them. |
+| **− / +** beside it | Step the volume by 2 % a click; held, they glide. Double-click the % under the slider to type a level. On by default; ⚙ Settings ▸ ▶ Player ▸ **➕ − / + buttons beside the volume and tempo sliders** hides them, and the tempo fader's too. |
 
 The time readouts of a title longer than an hour, such as a long mix, read
-**1:04:00** or **64:00**, as ⚙ Settings ▸ 🔊 Sound & player ▸ **⏱ Titles over
+**1:04:00** or **64:00**, as ⚙ Settings ▸ ▶ Player ▸ **⏱ Titles over
 an hour read** says.
 
 ### ⏹ Stop all: silence at once
@@ -206,11 +207,11 @@ the 🥇 celebration.
 - The waveform replaces the seek bar, which covers the same stretch: you
   see one or the other, never both. To get the seek bar back, switch
   **〰 Show waveform** off in
-  [⚙ Settings ▸ 🔊 Sound & player](06-settings.md#sound-and-player).
+  [⚙ Settings ▸ ▶ Player](06-settings.md#player).
 
 The tempo row under it:
 
-- **Tempo fader**: −16 % to +16 % without changing the pitch (time stretch),
+- **Tempo fader** (labelled *Tempo*): −16 % to +16 % without changing the pitch (time stretch),
   for example to pull a title onto the tempo the tournament needs. **− / +**
   step it, hold them to glide. A run of clicks on **− / +** counts as one
   change, applied 750 ms after the last click; the wheel and the keys apply
@@ -253,7 +254,7 @@ The tempo row under it:
     switching an EQ on or off leaves a short gap. The 🎚 on the pre-listen
     mini player opens the same card on the 🎧 Cue tab. A click elsewhere
     closes it. Only with the FFmpeg backend; more in
-    [⚙ Settings](06-settings.md#sound-and-player).
+    [⚙ Settings](06-settings.md#equalizer).
 
 ## The Playing panel
 
@@ -272,7 +273,7 @@ The tempo row under it:
 
 Once the analysis has measured it, silence at the start and end of a title
 is skipped. A title whose file breaks off in full sound is faded out over
-its last 3 s; ⚙ Settings ▸ 🔊 Sound & player sets that time, or switches it
+its last 3 s; ⚙ Settings ▸ ▶ Player sets that time, or switches it
 off.
 
 ### 🐂 Paso Doble
@@ -409,13 +410,13 @@ With the switch off, a Paso Doble is an ordinary title.
   [waveform](#-the-waveform) marks where the title went over with a gold
   line, and the gold line under the digits reads *Plays on after its
   length*. Level, dip and times are in
-  [⚙ Settings ▸ 🔊 Sound & player ▸ 🥇 Celebration](06-settings.md#-celebration-the-music-plays-on).
+  [⚙ Settings ▸ ▶ Player ▸ Advanced ▸ 🥇 Celebration](06-settings.md#-celebration-the-music-plays-on).
 
 ### 🔈 Announce next dance
 
 The app says the next dance out loud. Out of the box it names just the
 dance, "Langsamer Walzer"; **📣 Say "Next dance" before the dance** in
-⚙ Settings ▸ 🔊 Sound & player puts the lead-in back, "Nächster Tanz:
+⚙ Settings ▸ ▶ Player puts the lead-in back, "Nächster Tanz:
 Langsamer Walzer". **🔢 Only the heat** says just "Gruppe 1" instead, for a
 practice evening.
 
@@ -428,12 +429,12 @@ practice evening.
   left on at a party would never name a dance.
 - Without a pause, the dance is named as the title starts: **over the first
   bars** (the music is ducked under the voice) or **before the music starts**
-  (the music follows the call), as ⚙ Settings ▸ 🔊 Sound & player has it.
+  (the music follows the call), as ⚙ Settings ▸ ▶ Player has it.
 - With 🔀 Crossfade, the dance is named once the crossover is through, over
   the music, whatever the setting says. A 🐂 Paso Doble with a start
   wait is named once, at the head of its wait.
 - The voice, the heat number and the over/before choice are set in
-  ⚙ Settings ▸ 🔊 Sound & player (see [Settings](06-settings.md)). While the
+  ⚙ Settings ▸ ▶ Player (see [Settings](06-settings.md)). While the
   switch is on, a line under it names the choice in short, such as *Mixed
   voices · with heat · over the music*. Under a crossfade the last part is
   left out. A dance that was never recorded is not announced.
@@ -441,27 +442,6 @@ practice evening.
   **Keep the German dance and round names** ticked. Otherwise it is English
   ("Next dance: Slow Waltz" with the lead-in on); a clip missing from the English recordings is
   played from the German ones.
-
-### Sound and display
-
-- **🔊 Equalize volume**: levels the loudness between titles. It needs
-  the loudness analysis.
-  It also keeps every title's true peak at −1 dBTP or below: a quiet
-  title that would clip when raised is raised less, and one mastered
-  over the ceiling comes down. A title measured by an older version is
-  measured again in the background.
-  🎶 Background pads of the cartwall are levelled the same way, so the
-  pause music does not jump against the title before it; jingles keep
-  their own level.
-- **▶️ Double-click starts the title**: on, a double-click plays at once. Off,
-  it only cues the title and ⏯ starts it. That is what a heat wants, and
-  every play set starts that way.
-- **↩ Remember where a title stopped**: a title you left starts again at that
-  spot, coming up over a second instead of at full level (a Paso Doble starts
-  abruptly; the time is in [⚙ Settings ▸ 🔊 Sound & player](06-settings.md#sound-and-player)).
-  The row shows **↩ mm:ss**, in a deck, a party list or a wishlist. The marks
-  are forgotten when the app closes. A title heard for less than 10 s, or
-  stopped in its last 10 s, gets no mark: there is nothing to come back to.
 
 ### Play sets
 
@@ -472,13 +452,12 @@ A click goes over to the next set (🏆, 🎉, 🏃, and round again), and puts 
 brings back one button per set.
 
 - **🏆 Tournament set**: 1:45 play length, then a 3 s fade-out after it, no
-  pause, no crossfade, no auto-advance, no announcement, equalized volume.
+  pause, no crossfade, no auto-advance, no announcement.
   It also puts the 🐂 Paso Doble on the set's values: out of the box a
   stop after the 2nd highlight and Start after 0 s. It is lit gold while the panel is on those
   values.
 - **🎉 Party set**: every title at full length with a 3 s fade-out within it,
-  no 🔀 crossfade, auto-advance, no pause, no announcement and equalized
-  volume. The 🐂 Paso Doble stops after its 2nd highlight and starts
+  no 🔀 crossfade, auto-advance, no pause and no announcement. The 🐂 Paso Doble stops after its 2nd highlight and starts
   after 1 s. It is applied by itself when you play
   from the 🤸 Party panel, and switched back when a tournament deck takes
   over.
@@ -544,7 +523,7 @@ so the screen stays on between titles.
 
 With a second output, for example headphones on the desk, you can listen to
 a title while the hall hears the music. Pick that output in
-[⚙ Settings ▸ 🔊 Sound & player ▸ 🔈 Outputs ▸ 🎧 Pre-listen](06-settings.md#-outputs).
+[⚙ Settings ▸ 🔊 Sound ▸ 🔈 Outputs ▸ 🎧 Pre-listen](06-settings.md#-outputs).
 
 - **▶** in the 📚 Library and in the 🏆 Tournaments pane then plays on the
   pre-listen output. The music keeps running.

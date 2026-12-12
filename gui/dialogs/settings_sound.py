@@ -1,5 +1,5 @@
-"""🔊 The Settings dialog's Sound & player tab: the audio engine, the
-outputs, and the player's own rows.
+"""🔊 The Settings dialog's Sound tab (the audio engine, the outputs and the
+tempo engine), its 🎚 Equalizer tab and its ▶ Player tab (the player's own rows).
 
 Split off gui/dialogs/settings_dialog.py: building the tab, the voice
 test, and reading its settings back for SettingsDialog.values().
@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QRadioButton,
     QSpinBox,
+    QStyle,
     QTabWidget,
     QToolButton,
     QVBoxLayout,
@@ -34,6 +35,7 @@ from gui.dialogs import (
     media_backend_of,
     tempo_engine_of,
 )
+from gui.dialogs.default_marks import Default, put
 from gui.dialogs.settings_look import add_reset_footer
 from gui.dialogs.settings_outputs import OutputRowsMixin
 from planner import i18n
@@ -78,20 +80,83 @@ def kept_if_untouched(numbers: dict, shown: dict, stored: dict) -> dict:
     return kept
 
 
+def add_check_with_note(lyt: QVBoxLayout, check: QCheckBox, note: str) -> None:
+    """`check` with a grey note under it that wraps, its text in line with the
+    checkbox's text. A QCheckBox never wraps, so a long explanation in its
+    own text made the whole tab scroll sideways (German, Russian)."""
+    label = QLabel(note)
+    label.setWordWrap(True)
+    label.setStyleSheet("color:#666; font-size:11px;")
+    style = check.style()
+    label.setContentsMargins(
+        style.pixelMetric(QStyle.PixelMetric.PM_IndicatorWidth)
+        + style.pixelMetric(QStyle.PixelMetric.PM_CheckBoxLabelSpacing), 0, 0, 0)
+    pair = QVBoxLayout()
+    pair.setSpacing(2)
+    pair.addWidget(check)
+    pair.addWidget(label)
+    lyt.addLayout(pair)
+
+
 class SoundTabMixin(OutputRowsMixin):
-    """The 🔊 Sound & player tab of SettingsDialog."""
+    """The 🔊 Sound and ▶ Player tabs of SettingsDialog."""
 
     announce_test_cb: Callable[[AnnounceStyle], None] | None
     eq_live_cb: Callable[[dict], None] | None
     profiles_cb: Callable[[dict], None] | None
     settings_in: dict   # the stored settings, set by SettingsDialog
+    dblclick_combo: QComboBox   # built by the 📚 Library tab
 
     def _setup_sound_tab(self, settings, tabs):
-        """🔊 Sound & player: the audio engine, what reaches the PA and the
-        player's own rows."""
+        """🔊 Sound: the audio engine and what reaches the PA, set once per
+        venue. Split from ▶ Player on 2026-12-12, when one tab of both had
+        grown to 31 inputs."""
         sound_tab = QWidget()
         plyt = QVBoxLayout(sound_tab)
         plyt.setSpacing(10)
+
+        # Sorted by how often a row changes: the outputs go with the venue
+        # (🚦 Ready? opens this tab for them), the backend is set once.
+        self._add_output_rows(settings, plyt)
+
+        plyt.addWidget(hsep())
+        self._add_loudness_target_row(settings, plyt)
+
+        plyt.addWidget(hsep())
+        # ── Give the sound card back between titles ──
+        self.release_audio_chk = QCheckBox(
+            "🔇  Release the sound card between titles")
+        self.release_audio_chk.setChecked(
+            bool(setting(settings, "release_audio_idle")))
+        self.release_audio_chk.setToolTip(
+            i18n.t("An onboard sound card un-mutes its output stage the moment an app\n"
+                   "opens it, and the amplifier carries that hiss across the hall — you\n"
+                   "hear it start with the app and stop when it closes, whether or not\n"
+                   "anything is playing.\n\n"
+                   "Handing the device back after %.0f s of silence takes it "
+                   "away. The cost is the soft click the card makes re-opening it\n"
+                   "for the next title, so only switch this on if you hear the hiss.")
+            % AUDIO_IDLE_S)
+        add_check_with_note(
+            plyt, self.release_audio_chk,
+            "Takes away the hiss an onboard output puts on the PA while the app "
+            "holds it open.")
+
+        # ── Keep the operating system's own sounds off the PA ──
+        self.mute_sys_chk = QCheckBox(
+            "🔕  Mute system sounds while the evening runs")
+        self.mute_sys_chk.setChecked(
+            bool(setting(settings, "mute_system_sounds")))
+        self.mute_sys_chk.setToolTip(
+            i18n.t("The music and the computer share the one sound card, so every\n"
+                   "sound the system makes goes out over the PA too.\n\n"
+                   "Muted all through Playing mode and whenever something plays,\n"
+                   "put back when you return to planning or close the app.\n"
+                   "Windows: the System Sounds slider of the volume mixer.\n"
+                   "macOS: the alert volume. Linux (GNOME): event sounds."))
+        add_check_with_note(
+            plyt, self.mute_sys_chk,
+            "No error ding or notification chime over the speakers.")
 
         # ── Audio backend ──
         plyt.addWidget(QLabel(
@@ -115,51 +180,20 @@ class SoundTabMixin(OutputRowsMixin):
         backend_note.setStyleSheet("color:#666; font-size:11px;")
         plyt.addWidget(backend_note)
 
-        # ── Give the sound card back between titles ──
-        self.release_audio_chk = QCheckBox(
-            "🔇  Release the sound card between titles — takes away the hiss an "
-            "onboard output puts on the PA while the app holds it open")
-        self.release_audio_chk.setChecked(
-            bool(setting(settings, "release_audio_idle")))
-        self.release_audio_chk.setToolTip(
-            i18n.t("An onboard sound card un-mutes its output stage the moment an app\n"
-                   "opens it, and the amplifier carries that hiss across the hall — you\n"
-                   "hear it start with the app and stop when it closes, whether or not\n"
-                   "anything is playing.\n\n"
-                   "Handing the device back after %.0f s of silence takes it "
-                   "away. The cost is the soft click the card makes re-opening it\n"
-                   "for the next title, so only switch this on if you hear the hiss.")
-            % AUDIO_IDLE_S)
-        plyt.addWidget(self.release_audio_chk)
-
-        # ── Keep the operating system's own sounds off the PA ──
-        self.mute_sys_chk = QCheckBox(
-            "🔕  Mute system sounds while the evening runs — no error ding or "
-            "notification chime over the speakers")
-        self.mute_sys_chk.setChecked(
-            bool(setting(settings, "mute_system_sounds")))
-        self.mute_sys_chk.setToolTip(
-            i18n.t("The music and the computer share the one sound card, so every\n"
-                   "sound the system makes goes out over the PA too.\n\n"
-                   "Muted all through Playing mode and whenever something plays,\n"
-                   "put back when you return to planning or close the app.\n"
-                   "Windows: the System Sounds slider of the volume mixer.\n"
-                   "macOS: the alert volume. Linux (GNOME): event sounds."))
-        plyt.addWidget(self.mute_sys_chk)
-        self._add_loudness_target_row(settings, plyt)
-
+        # Last: tapped tempo.
         plyt.addWidget(hsep())
-        self._add_output_rows(settings, plyt)
+        self._add_tempo_engine_rows(settings, plyt)
+        plyt.addStretch(1)
+        return tabs.addTab(sound_tab, "🔊 Sound")
 
-        plyt.addWidget(hsep())
+    def _setup_player_tab(self, settings, tabs):
+        """▶ Player: how the player behaves, its card and ▸ Advanced."""
+        player_tab = QWidget()
+        plyt = QVBoxLayout(player_tab)
+        plyt.setSpacing(10)
         self._add_player_rows(settings, plyt)
 
         plyt.addWidget(hsep())
-        self._add_dblclick_rows(settings, plyt)
-
-        # Last, below where the player stands: tapped tempo and the equalizer.
-        plyt.addWidget(hsep())
-        self._add_tempo_engine_rows(settings, plyt)
 
         self.sound_reset_btn = QPushButton("↺ Reset to defaults")
         self.sound_reset_btn.setToolTip(
@@ -167,13 +201,36 @@ class SoundTabMixin(OutputRowsMixin):
             " the program ships with. Nothing is saved until you press OK.")
         self.sound_reset_btn.clicked.connect(self._reset_sound)
         add_reset_footer(plyt, self.sound_reset_btn)
+        # After every spin exists: the numbers as opened, for #78.
         self.sound_shown = self._sound_numbers()
-        return tabs.addTab(sound_tab, "🔊 Sound && player")
+        return tabs.addTab(player_tab, "▶ Player")
+
+    def _setup_announce_tab(self, settings, tabs):
+        """🔈 Announcements: the voice that calls the dance, and how it calls
+        it. Its own tab since the tabs became a list with room for more."""
+        announce_tab = QWidget()
+        alyt = QVBoxLayout(announce_tab)
+        alyt.setSpacing(10)
+        self._add_voice_rows(settings, alyt)
+        alyt.addStretch(1)
+        return tabs.addTab(announce_tab, "🔈 Announcements")
 
     def _add_loudness_target_row(self, settings, plyt):
-        """📊 The level 🔊 Equalize volume brings every title to."""
+        """🔊 Equalize volume, and 📊 the level it brings every title to.
+
+        One switch for the whole app since 2026-12-11: it was on the ▶ Playing
+        panel and in every play set, and nobody changes it between lists."""
+        self.loudness_chk = QCheckBox("🔊  Equalize volume")
+        self.loudness_chk.setToolTip(
+            "Compensate loudness differences between tracks on playback:\n"
+            "each song's measured EBU R128 loudness is pulled towards a common\n"
+            "target, so quiet old recordings and loud modern masters play at\n"
+            "a similar level. Needs 📊 Analyze loudness (⚙ Settings) first.")
+        self.loudness_chk.setChecked(bool(setting(settings, "loudness_eq")))
+        plyt.addWidget(self.loudness_chk)
         row = QHBoxLayout()
-        row.addWidget(QLabel("📊  Equalize volume to:"))
+        self.loudness_target_lbl = QLabel("📊  Equalize volume to:")
+        row.addWidget(self.loudness_target_lbl)
         self.loudness_target_combo = QComboBox()
         for lufs in LOUDNESS_TARGETS:
             self.loudness_target_combo.addItem(i18n.t("%g LUFS") % lufs, lufs)
@@ -193,6 +250,13 @@ class SoundTabMixin(OutputRowsMixin):
         row.addWidget(self.loudness_target_combo)
         row.addStretch(1)
         plyt.addLayout(row)
+        # With equalize off the level does nothing, so it is not shown; its
+        # value is still saved. Marcel, 2026-12-12: "only show volume level
+        # if equlaize volume is ticked".
+        self.loudness_chk.toggled.connect(self.loudness_target_lbl.setVisible)
+        self.loudness_chk.toggled.connect(self.loudness_target_combo.setVisible)
+        self.loudness_target_lbl.setVisible(self.loudness_chk.isChecked())
+        self.loudness_target_combo.setVisible(self.loudness_chk.isChecked())
 
     def _add_tempo_engine_rows(self, settings, plyt):
         """⏩ The music's tempo (player.audio.stretch_engines), for every
@@ -226,7 +290,16 @@ class SoundTabMixin(OutputRowsMixin):
         tempo_note.setWordWrap(True)
         tempo_note.setStyleSheet("color:#666; font-size:11px;")
         plyt.addWidget(tempo_note)
-        self._add_eq_rows(settings, plyt)
+
+    def _setup_eq_tab(self, settings, tabs):
+        """🎚 Equalizer: its own tab since 2026-12-12 (Marcel: "put
+        equilizer in its own menu entry"), the last rows of 🔊 Sound before."""
+        eq_tab = QWidget()
+        elyt = QVBoxLayout(eq_tab)
+        elyt.setSpacing(10)
+        self._add_eq_rows(settings, elyt)
+        elyt.addStretch(1)
+        return tabs.addTab(eq_tab, "🎚 Equalizer")
 
     def _add_eq_rows(self, settings, plyt):
         """🎚 One shared.audio.eq_panel.EqPanel per source, the same as the
@@ -253,7 +326,7 @@ class SoundTabMixin(OutputRowsMixin):
         plyt.addWidget(self.eq_tabs)
         if not eq_available():
             self.eq_tabs.setEnabled(False)
-            eq_note = QLabel("Only with the FFmpeg engine: choose it under Audio backend above.")
+            eq_note = QLabel("Only with the FFmpeg engine: ⚙ Settings → 🔊 Sound → Audio backend.")
             eq_note.setWordWrap(True)
             eq_note.setStyleSheet("color:#666; font-size:11px;")
             plyt.addWidget(eq_note)
@@ -284,28 +357,49 @@ class SoundTabMixin(OutputRowsMixin):
             panel.refill_presets()
 
     def _add_player_rows(self, settings, plyt):
-        """The player's own rows, on the 🔊 Sound & player tab: the mini
-        player, the announcement voice, ▸ Advanced and where the master
-        player stands."""
+        """The player's own rows, on the ▶ Player tab: the mini
+        player, ▸ Advanced and where the master player stands."""
+        self._add_play_switches(settings, plyt)
         self._add_card_rows(settings, plyt)
-        self._add_celebrate_rows(settings, plyt)
-        self._add_voice_rows(settings, plyt)
         self._add_advanced_rows(settings, plyt)
         self._add_position_rows(settings, plyt)
+
+    def _add_play_switches(self, settings, plyt):
+        """▶️ What a double-click in a deck does and ↩ whether a title picks
+        up where it stopped: on the ▶ Playing panel until 2026-12-11, here
+        now, one switch each for every list."""
+        self.dblclick_plays_chk = QCheckBox("▶️  Double-click starts the title")
+        self.dblclick_plays_chk.setToolTip(
+            "On: a double-click in a deck puts the title on the speakers at\n"
+            "once — what a party wants.\n"
+            "Off: it is only CUED on the player (loaded, shown, silent) and ⏯\n"
+            "starts it — what a heat wants, where the music begins when the\n"
+            "couples are on the floor and not a moment earlier.")
+        self.dblclick_plays_chk.setChecked(bool(setting(settings, "dblclick_plays")))
+        plyt.addWidget(self.dblclick_plays_chk)
+        self.remember_chk = QCheckBox("↩  Remember where a title stopped")
+        self.remember_chk.setToolTip(
+            "There is one player for every deck, so leaving a title to hear\n"
+            "another one loses your place in it. On: the spot a title stopped\n"
+            "at is kept and it starts there again — marked by a tick on the\n"
+            "seek bar and by ↩ mm:ss on its row.\n\n"
+            "A title played to its end keeps no mark, and the marks are\n"
+            "forgotten when the app closes.")
+        self.remember_chk.setChecked(bool(setting(settings, "remember_pos")))
+        plyt.addWidget(self.remember_chk)
 
     def _add_celebrate_rows(self, settings, plyt):
         """🥇 How the final's music plays on: how loud it comes back, how low
         the play-length fade takes it first, and the times. Which titles do it
         is decided on 🎛 Playsets (the final) and by the 🥇 switch on the ▶
-        panel."""
-        plyt.addWidget(hsep())
-        head = QLabel(i18n.t("🥇 Celebration — the music plays on"))
-        head.setToolTip(i18n.t(
+        panel. In ▸ Advanced since 2026-12-12: it is a fade too (Marcel)."""
+        box = QGroupBox("🥇  Celebration — the music plays on")
+        box.setToolTip(i18n.t(
             "After the play length has faded a title out, it can come back up\n"
             "as background while the couples celebrate. Which titles do:\n"
             "the 🥇 switch on the ▶ panel, and for the 🏆 tournament set's\n"
             "finals ⚙ Settings → 🎛 Playsets."))
-        plyt.addWidget(head)
+        blyt = QVBoxLayout(box)
         row = QHBoxLayout()
         self.celebrate_pct = QSpinBox()
         self.celebrate_pct.setRange(CELEBRATE_PCT_MIN, 100)
@@ -326,6 +420,11 @@ class SoundTabMixin(OutputRowsMixin):
         row.addSpacing(12)
         row.addWidget(QLabel("Dip to:"))
         row.addWidget(self.celebrate_dip)
+        row.addStretch(1)
+        blyt.addLayout(row)
+        # The three times on a row of their own: on one row with the levels
+        # the section was wider than the dialog.
+        row = QHBoxLayout()
         spins = []
         for caption, value, tip in (
                 ("Down over:", celebrate_down_secs(settings),
@@ -335,7 +434,8 @@ class SoundTabMixin(OutputRowsMixin):
                  "0 = it comes up at once."),
                 ("Up over:", celebrate_up_secs(settings),
                  "How long it takes to come back up. 0 = at once.")):
-            row.addSpacing(12)
+            if spins:
+                row.addSpacing(12)
             row.addWidget(QLabel(caption))
             spin = QDoubleSpinBox()
             spin.setRange(0.0, CELEBRATE_MAX_SECS)
@@ -348,27 +448,39 @@ class SoundTabMixin(OutputRowsMixin):
             spins.append(spin)
         self.celebrate_down, self.celebrate_hold, self.celebrate_up = spins
         row.addStretch(1)
-        plyt.addLayout(row)
+        blyt.addLayout(row)
+        plyt.addWidget(box)
 
     def _add_advanced_rows(self, settings, plyt):
-        """⚙ The duck and the fade times, folded away below ▸ Advanced: most
-        evenings run on their defaults, so they stay out of the way."""
+        """⚙ The duck, the fade times and the 🥇 celebration, folded away below
+        ▸ Advanced: most evenings run on their defaults, so they stay out of
+        the way. One titled box per thing the rows act on, as 🎛 Cartwall has
+        (Marcel, 2026-12-12: "style it more like on cartwall page")."""
         self.advanced_btn = QToolButton()
         self.advanced_btn.setCheckable(True)
         self.advanced_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
         self.advanced_btn.setToolTip(
-            "How far the duck goes and how fast, and the fade times of every\n"
-            "kind of fade. The defaults suit most evenings.")
+            "How far the duck goes and how fast, the fade times of every\n"
+            "kind of fade and how a final's music plays on.\n"
+            "The defaults suit most evenings.")
         self.advanced_box = QWidget()
         box = QVBoxLayout(self.advanced_box)
         box.setContentsMargins(16, 0, 0, 0)
         box.setSpacing(10)
-        self._add_duck_rows(settings, box)
-        self._add_start_rows(settings, box)
+        duck_box = QGroupBox("🔉  Duck and mute")
+        duck = QVBoxLayout(duck_box)
+        self._add_duck_rows(settings, duck)
+        self._add_desk_fade_row(settings, duck)
+        box.addWidget(duck_box)
+        fade_box = QGroupBox("🌅  Fading titles in and out")
+        self._add_start_rows(settings, QVBoxLayout(fade_box))
+        box.addWidget(fade_box)
+        self._add_celebrate_rows(settings, box)
 
         def fold(opened):
             self.advanced_btn.setText(
-                ("▾  " if opened else "▸  ") + i18n.t("Advanced: duck and fade times"))
+                ("▾  " if opened else "▸  ")
+                + i18n.t("Advanced: duck, fades and celebration"))
             self.advanced_box.setVisible(opened)
         self.advanced_btn.toggled.connect(fold)
         opened = bool(setting(settings, "sound_advanced_open"))
@@ -380,40 +492,41 @@ class SoundTabMixin(OutputRowsMixin):
     def _add_card_rows(self, settings, plyt):
         """🎧 The mini player, 🖼 the cover and 〰 the waveform."""
         # ── Preview player overlay ──
-        self.preview_chk = QCheckBox(
-            "🎧  Preview player — float a mini player (seek / skip / volume) over "
-            "the deck when a ▶ button is clicked")
+        self.preview_chk = QCheckBox("🎧  Preview player")
         self.preview_chk.setChecked(bool(setting(settings, "preview_player")))
-        plyt.addWidget(self.preview_chk)
+        add_check_with_note(
+            plyt, self.preview_chk,
+            "Floats a mini player (seek / skip / volume) over the deck when a ▶ "
+            "button is clicked.")
 
         # ── 🖼 Cover art on the player card ──
-        self.artwork_chk = QCheckBox(
-            "🖼  Show artwork — a cover next to the title on the player card")
+        self.artwork_chk = QCheckBox("🖼  Show artwork")
         self.artwork_chk.setToolTip(
             "Show a cover picture next to the title on the player.\n"
             "The playlist's own image is used when it has one (an #EXTIMG line\n"
             "in the .m3u or a cover file beside it), otherwise the track's\n"
             "embedded artwork, otherwise a plain ♪ tile.")
         self.artwork_chk.setChecked(bool(setting(settings, "show_artwork")))
-        plyt.addWidget(self.artwork_chk)
+        add_check_with_note(plyt, self.artwork_chk,
+                            "A cover next to the title on the player card.")
 
         # ── 〰 The title's waveform in place of the seek bar ──
-        self.waveform_chk = QCheckBox(
-            "〰  Show waveform — the title's waveform in place of the player "
-            "card's seek bar")
+        self.waveform_chk = QCheckBox("〰  Show waveform")
         self.waveform_chk.setToolTip(
             "Draw the playing title's waveform in place of the seek bar: quiet\n"
             "passages, the skipped silence, the Paso Doble highlights and\n"
             "where the fade-out of a timed cut begins. Click it to jump.")
         self.waveform_chk.setChecked(bool(setting(settings, "show_waveform")))
-        plyt.addWidget(self.waveform_chk)
+        add_check_with_note(
+            plyt, self.waveform_chk,
+            "The title's waveform in place of the player card's seek bar.")
 
-        # ── − / + beside the player card's and the cartwall's volume slider ──
+        # ── − / + beside the volume sliders and the player card's tempo fader ──
         self.vol_buttons_chk = QCheckBox(
-            "➕  Volume − / + buttons beside the player's and the cartwall's slider")
+            "➕  − / + buttons beside the volume and tempo sliders")
         self.vol_buttons_chk.setToolTip(
-            "Step the music or the cartwall volume by 2 % a click; held, they glide.\n"
-            "Double-click the % readout to type a level instead.")
+            "Step the music or the cartwall volume by 2 % a click, the tempo by 0.1 %;\n"
+            "held, they glide. Double-click the % readout to type a level instead.")
         self.vol_buttons_chk.setChecked(setting(settings, "vol_buttons") is not False)
         plyt.addWidget(self.vol_buttons_chk)
 
@@ -427,7 +540,7 @@ class SoundTabMixin(OutputRowsMixin):
             "How the player and the mini player show the times of a title\n"
             "longer than 59 minutes, such as a long mix.")
         self.time_format_combo.setCurrentIndex(max(0, self.time_format_combo.findData(
-            settings.get("time_format", "hours"))))
+            setting(settings, "time_format"))))
         time_row.addWidget(self.time_format_combo)
         time_row.addStretch(1)
         plyt.addLayout(time_row)
@@ -472,8 +585,8 @@ class SoundTabMixin(OutputRowsMixin):
         plyt.addWidget(self.duck_note)
 
         # ── 🔈 How fast a voice or a pad ducks the music, and lets it back ──
-        # 2000 and 2000 are player.audio.mix's DUCK_DOWN_MS and DUCK_UP_MS,
-        # 5000 its _DUCK_RAMP_MAX_MS. Shown in seconds like the fade rows; the
+        # The defaults are DEFAULTS' duck_down_ms and duck_up_ms; 5000 is
+        # player.audio.mix's DUCK_RAMP_MAX_MS. Shown in seconds like the fade rows; the
         # settings file keeps milliseconds.
         ramp_tip = (
             "How fast the music gets out of the way when the announcer speaks\n"
@@ -486,8 +599,9 @@ class SoundTabMixin(OutputRowsMixin):
         ramp_row.addWidget(self.duck_down_lbl)
         self.duck_down_spin = QDoubleSpinBox()
         self.duck_up_spin = QDoubleSpinBox()
-        for spin, key, default in ((self.duck_down_spin, "duck_down_ms", 2000),
-                                   (self.duck_up_spin, "duck_up_ms", 2000)):
+        for spin, key in ((self.duck_down_spin, "duck_down_ms"),
+                          (self.duck_up_spin, "duck_up_ms")):
+            default = DEFAULTS[key]
             spin.setRange(0.1, 5.0)
             spin.setSingleStep(0.1)
             spin.setDecimals(1)
@@ -506,7 +620,7 @@ class SoundTabMixin(OutputRowsMixin):
 
     def _add_start_rows(self, settings, plyt):
         """🌅 The fade-in and ⏩ the pre-roll every title starts with, 🔉↓ the
-        time of the fades started by hand and ⏸ that of the pause music."""
+        time of the fades started by hand and ✂️ that of an abrupt end."""
         # ── 🌅 Every title fades in from silence ──
         # An edge case, so it lives here and not on the ▶ Playing panel. 10 s
         # is player.audio.mix's FADE_IN_MAX_SECS.
@@ -608,6 +722,29 @@ class SoundTabMixin(OutputRowsMixin):
         hard_end_row.addStretch(1)
         plyt.addLayout(hard_end_row)
 
+        # ── ⏩ Every title starts a few seconds in ──
+        # The same edge case; 30 s is shared.audio.playback's PRE_ROLL_MAX_SECS.
+        pre_roll_row = QHBoxLayout()
+        pre_roll_row.addWidget(QLabel("⏩  Start each title this far in:"))
+        self.pre_roll_spin = QSpinBox()
+        self.pre_roll_spin.setRange(0, 30)
+        self.pre_roll_spin.setSuffix(" s")
+        self.pre_roll_spin.setSpecialValueText("off")
+        self.pre_roll_spin.setToolTip(
+            "The big player skips the first seconds of every title. They do\n"
+            "not count against the play length. A title picked up where it\n"
+            "was left starts there instead, and a silent intro is still\n"
+            "skipped on top. Cuts the same seconds from every title. 0 = off.")
+        try:
+            self.pre_roll_spin.setValue(int(setting(settings, "pre_roll_secs") or 0))
+        except (TypeError, ValueError):
+            self.pre_roll_spin.setValue(0)
+        pre_roll_row.addWidget(self.pre_roll_spin)
+        pre_roll_row.addStretch(1)
+        plyt.addLayout(pre_roll_row)
+
+    def _add_desk_fade_row(self, settings, plyt):
+        """🔇 How fast the duck and the mute buttons go down and come back."""
         # ── 🔇 The duck and the mute buttons ──
         # 0–2 s is player.audio.mix's DESK_FADE_MAX_MS; 0 is the instant cut.
         desk_fade_row = QHBoxLayout()
@@ -631,34 +768,8 @@ class SoundTabMixin(OutputRowsMixin):
         desk_fade_row.addStretch(1)
         plyt.addLayout(desk_fade_row)
 
-        # ── ⏩ Every title starts a few seconds in ──
-        # The same edge case; 30 s is shared.audio.playback's PRE_ROLL_MAX_SECS.
-        pre_roll_row = QHBoxLayout()
-        pre_roll_row.addWidget(QLabel("⏩  Start each title this far in:"))
-        self.pre_roll_spin = QSpinBox()
-        self.pre_roll_spin.setRange(0, 30)
-        self.pre_roll_spin.setSuffix(" s")
-        self.pre_roll_spin.setSpecialValueText("off")
-        self.pre_roll_spin.setToolTip(
-            "The big player skips the first seconds of every title. They do\n"
-            "not count against the play length. A title picked up where it\n"
-            "was left starts there instead, and a silent intro is still\n"
-            "skipped on top. Cuts the same seconds from every title. 0 = off.")
-        try:
-            self.pre_roll_spin.setValue(int(setting(settings, "pre_roll_secs") or 0))
-        except (TypeError, ValueError):
-            self.pre_roll_spin.setValue(0)
-        pre_roll_row.addWidget(self.pre_roll_spin)
-        pre_roll_row.addStretch(1)
-        plyt.addLayout(pre_roll_row)
-
     def _add_voice_rows(self, settings, plyt):
         """🎙 The announcement voice and 🗣 where the call sits."""
-        # One box for the four settings that shape the same call, so they
-        # read as parts of one thing.
-        outer = plyt
-        group = QGroupBox(i18n.t("🔈  Announcements"))
-        plyt = QVBoxLayout(group)
         # ── 🎙 How 🔈 Announce next dance sounds ──
         # Set once per venue, not on the night: the ▶ Playing panel only
         # names the choice under its 🔈 switch.
@@ -747,7 +858,6 @@ class SoundTabMixin(OutputRowsMixin):
         self.lead_over_radio.setChecked(not wait)
         lead_row.addStretch(1)
         plyt.addLayout(lead_row)
-        outer.addWidget(group)
 
     def _add_position_rows(self, settings, plyt):
         """▶ Where the master player stands in Playing mode."""
@@ -765,41 +875,6 @@ class SoundTabMixin(OutputRowsMixin):
             max(0, self.player_layout_combo.findData(
                 player_layout_of(settings))))
         plyt.addWidget(self.player_layout_combo)
-
-    def _add_dblclick_rows(self, settings, plyt):
-        """📂 What a double-click on a title does while planning: last on the
-        tab, since it is about 📚 the library, not the player."""
-        self.dblclick_head = QLabel("<b>📚 Library</b>")
-        plyt.addWidget(self.dblclick_head)
-        # The keys are gui.common.DBLCLICK_ACTIONS.
-        dbl_row = QHBoxLayout()
-        dbl_row.addWidget(QLabel("📂  Double-click on a title in 📚 the library:"))
-        self.dblclick_combo = QComboBox()
-        self.dblclick_combo.setToolTip(
-            "What a double-click on a title does in 📚 the library and the 🏆\n"
-            "tournament lists.\n\n"
-            "Nothing: the title stays as it is; ▶ plays it.\n"
-            "Open external player: the program your system plays music with\n"
-            "(on a Mac, Music) — in the decks and the dialogs too.\n"
-            "Edit tags: the 🏷 Tags editor, where you choose what Save\n"
-            "writes into the file and what stays in the app.\n\n"
-            "Right-click still offers all of it, and in Playing mode a\n"
-            "double-click always plays or cues the title.")
-        for label, key in (("Nothing", "nothing"),
-                           ("Open external player", "external"),
-                           ("Edit tags", "tags")):
-            self.dblclick_combo.addItem(label, key)
-        self.dblclick_combo.setCurrentIndex(
-            max(0, self.dblclick_combo.findData(settings.get("dblclick_action"))))
-        dbl_row.addWidget(self.dblclick_combo)
-        dbl_row.addStretch(1)
-        plyt.addLayout(dbl_row)
-        self.dblclick_note = QLabel(
-            "Only for 📚 the library and the 🏆 lists while planning. In ▶ "
-            "Playing mode a double-click always plays or cues the title.")
-        self.dblclick_note.setWordWrap(True)
-        self.dblclick_note.setStyleSheet("color:#666; font-size:11px;")
-        plyt.addWidget(self.dblclick_note)
 
     def _sync_heat_only(self, on: bool):
         """🔢 Heat only says neither "Next dance" nor the dance: grey both."""
@@ -838,25 +913,32 @@ class SoundTabMixin(OutputRowsMixin):
     def _reset_sound_numbers(self) -> None:
         """↺ The duck, the fades, the pre-roll and the player's dock back on
         what ships."""
-        self.duck_spin.setValue(10)
-        self.fade_in_spin.setValue(0.0)
-        self.resume_fade_spin.setValue(2.0)
-        self.hand_fade_spin.setValue(0.0)
-        self.hard_end_fade_spin.setValue(DEFAULTS["hard_end_fade_secs"])
-        self.desk_fade_spin.setValue(0.3)
-        self.duck_down_spin.setValue(2.0)
-        self.duck_up_spin.setValue(2.0)
-        self.pre_roll_spin.setValue(0)
-        # ▶ …and the player back beside the playlists, where it ships.
-        self.player_layout_combo.setCurrentIndex(
-            max(0, self.player_layout_combo.findData(DEFAULT_PLAYER_LAYOUT)))
-        self.celebrate_pct.setValue(CELEBRATE_PCT)
-        self.celebrate_dip.setValue(CELEBRATE_DIP_PCT)
-        self.celebrate_hold.setValue(CELEBRATE_HOLD_SECS)
-        self.celebrate_up.setValue(CELEBRATE_UP_SECS)
-        self.celebrate_down.setValue(CELEBRATE_DOWN_SECS)
+        for default in self._sound_defaults():
+            put(default)
         # Nothing stored is "kept" any more (#78): the spins now say what ships.
         self.sound_shown = {}
+
+    def _sound_defaults(self) -> list[Default]:
+        """What ↺ puts back: each widget with the default it ships on, in the
+        widget's own unit (seconds where the settings file keeps ms)."""
+        return [
+            Default(self.duck_spin, DEFAULTS["duck_pct"]),
+            Default(self.fade_in_spin, DEFAULTS["fade_in_secs"]),
+            Default(self.resume_fade_spin, DEFAULTS["resume_fade_secs"]),
+            Default(self.hand_fade_spin, DEFAULTS["hand_fade_secs"]),
+            Default(self.hard_end_fade_spin, DEFAULTS["hard_end_fade_secs"]),
+            Default(self.desk_fade_spin, DEFAULTS["desk_fade_ms"] / 1000),
+            Default(self.duck_down_spin, DEFAULTS["duck_down_ms"] / 1000),
+            Default(self.duck_up_spin, DEFAULTS["duck_up_ms"] / 1000),
+            Default(self.pre_roll_spin, DEFAULTS["pre_roll_secs"]),
+            # ▶ …and the player back beside the playlists, where it ships.
+            Default(self.player_layout_combo, DEFAULT_PLAYER_LAYOUT),
+            Default(self.celebrate_pct, CELEBRATE_PCT),
+            Default(self.celebrate_dip, CELEBRATE_DIP_PCT),
+            Default(self.celebrate_hold, CELEBRATE_HOLD_SECS),
+            Default(self.celebrate_up, CELEBRATE_UP_SECS),
+            Default(self.celebrate_down, CELEBRATE_DOWN_SECS),
+        ]
 
     def _sound_values(self) -> dict:
         """The tab's settings, for values(). A number the spin clamped on
@@ -870,6 +952,9 @@ class SoundTabMixin(OutputRowsMixin):
             "audio_outputs": self._output_values(),
             **self._profile_values(),
             "preview_player": self.preview_chk.isChecked(),
+            "loudness_eq": self.loudness_chk.isChecked(),
+            "dblclick_plays": self.dblclick_plays_chk.isChecked(),
+            "remember_pos": self.remember_chk.isChecked(),
             "sound_advanced_open": self.advanced_btn.isChecked(),
             "dblclick_action": self.dblclick_combo.currentData(),
             "show_artwork": self.artwork_chk.isChecked(),

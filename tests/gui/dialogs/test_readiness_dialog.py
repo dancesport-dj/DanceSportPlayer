@@ -226,7 +226,7 @@ class DeskLinesTest(_ReadyBase):
 
         with mock.patch.object(SettingsDialog, "exec", look):
             dlg.fix_buttons["outputs"].click()
-        self.assertEqual(shown, ["🔊 Sound && player"])
+        self.assertEqual(shown, ["🔊 Sound"])
 
     def test_a_controller_left_at_home_is_only_yellow(self):
         self.load(self.entry("Valse"))

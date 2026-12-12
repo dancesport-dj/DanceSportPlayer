@@ -57,7 +57,7 @@ from tests.qt_test_support import reap_widget
 # set, the way an operator's hand leaves it.
 HAND_PICKED = {"secs": 90, "fade": 3.0, "fade_inside": True,
                 "advance": False, "pause_off": False,
-                "loudness": False, "announce": True, "dblclick": False,
+                "announce": True,
                 "xfade": 4.0, "xfade_on": False, "xfade_curve": "equal"}
 
 
@@ -162,23 +162,16 @@ class PartySetTsoTest(unittest.TestCase):
         self.desk = _Desk()
         self.addCleanup(reap_widget, self.desk)
 
-    def test_the_party_set_equalizes_the_volume(self):
-        """Party songs come off all sorts of CDs — they must not jump in level."""
-        self.assertIs(PARTY_SET["loudness"], True)
-
-    def test_a_double_click_only_cues_at_a_party_too(self):
-        """Off in every preset: a stray double-click must not start the music.
-        Whoever wants it switches it on, and the set keeps that."""
-        self.assertIs(PARTY_SET["dblclick"], False)
-
-    def test_a_double_click_only_cues_at_a_tournament(self):
-        """A heat starts on ⏯, when the couples stand — not the moment the
-        operator picks the next title out of the deck."""
-        self.assertIs(TOURNAMENT_SET["dblclick"], False)
-
-    def test_a_wishlist_only_cues_too(self):
+    def test_no_set_carries_the_volume_or_the_double_click(self):
+        """🔊 Equalize volume and ▶️ Double-click starts the title are one
+        switch each in ⚙ Settings → 🔊 Sound & player since 2026-12-11, not a
+        value a set or a list carries (Marcel: rarely changed)."""
         from player.window.main_play_values import WISHLIST_VALS
-        self.assertIs(WISHLIST_VALS["dblclick"], False)
+        for name, values in (("party", PARTY_SET), ("tournament", TOURNAMENT_SET),
+                             ("wishlist", WISHLIST_VALS)):
+            with self.subTest(name):
+                self.assertNotIn("loudness", values)
+                self.assertNotIn("dblclick", values)
 
     def test_both_sets_ask_before_a_double_click_stops_a_title(self):
         """❓ On by default in both: a stray double-click must not cut the
@@ -186,12 +179,14 @@ class PartySetTsoTest(unittest.TestCase):
         self.assertIs(dblclick_ask_of({}, "party"), True)
         self.assertIs(dblclick_ask_of({}, "tournament"), True)
 
-    def test_the_two_sets_switch_it_over(self):
-        self.desk._settings["party_set"] = {"dblclick": True}
+    def test_a_set_saved_with_a_double_click_switch_moves_nothing(self):
+        """A party set stored before 2026-12-11 still says "dblclick": the
+        set no longer carries it, so pressing 🎉 neither fails nor puts it on
+        the panel — ⚙ Settings → 🔊 Sound & player holds the one switch."""
+        self.desk._settings["party_set"] = {"dblclick": True, "loudness": False}
         self.desk._set_party_mode(True)
-        self.assertIs(self.desk.play_panel.play_set()["dblclick"], True)
-        self.desk._apply_tournament_set()
-        self.assertIs(self.desk.play_panel.play_set()["dblclick"], False)
+        self.assertNotIn("dblclick", self.desk.play_panel.play_set())
+        self.assertNotIn("loudness", self.desk.play_panel.play_set())
 
     def test_switching_the_party_set_on_switches_tso_off(self):
         self.desk._set_party_mode(True)
@@ -545,7 +540,7 @@ class PlaySetDefaultsTest(unittest.TestCase):
         got = play_set_of({"party_set": {"secs": 30}}, "party")
         self.assertEqual(got["secs"], 30)
         self.assertIs(got["advance"], PARTY_SET["advance"])
-        self.assertIs(got["loudness"], PARTY_SET["loudness"])
+        self.assertIs(got["announce"], PARTY_SET["announce"])
 
     def test_a_broken_value_falls_back_instead_of_raising(self):
         got = play_set_of({"party_set": {"secs": "hilfe"}}, "party")
@@ -611,8 +606,7 @@ class PartyPanelNoBreakTest(unittest.TestCase):
     def test_the_tournament_pause_is_only_switched_off_not_forgotten(self):
         """The spin box keeps the configured seconds so the way back is one click."""
         self.assertEqual(self.panel.pause_setting_secs(), 15)
-        self.panel.apply_play_set(PlaySet(secs=90, advance=False, pause_off=False,
-                                  loudness=False))
+        self.panel.apply_play_set(PlaySet(secs=90, advance=False, pause_off=False))
         self.assertEqual(self.panel.pause_secs(), 15)
 
     def test_the_button_itself_drives_the_switch(self):

@@ -578,11 +578,11 @@ class BigPlayerWidget(BigPlayerSetupMixin, TempoPitchMixin, PlayerLayoutMixin, P
             b.setIconSize(QSize(px, px))
 
     def set_vol_buttons_shown(self, on: bool):
-        """The − / + beside the volume slider, from ⚙ Sound & player. They
-        crowd the volume row, so with them 🛑 Fade out and hold moves up
-        beside 🔉↓ Fade out now."""
-        self.vol_down_btn.setVisible(on)
-        self.vol_up_btn.setVisible(on)
+        """The − / + beside the volume and the tempo slider, from ⚙ ▶ Player. They crowd the volume row, so with them 🛑 Fade out and hold
+        moves up beside 🔉↓ Fade out now."""
+        for btn in (self.vol_down_btn, self.vol_up_btn,
+                    self.tempo_down_btn, self.tempo_up_btn):
+            btn.setVisible(on)
         if on != self.panic_up:
             self.panic_up = on
             if on:

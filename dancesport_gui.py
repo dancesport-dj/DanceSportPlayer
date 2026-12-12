@@ -536,7 +536,6 @@ class MainWindow(MenusMixin, KeysMixin, AppModeMixin, ToolbarMixin, SoundOutMixi
         self.play_panel.trainingSetToggled.connect(self._set_training_mode)
         self.play_panel.celebrateToggled.connect(self._on_celebrate_toggled)
         self.play_panel.tournamentSetRequested.connect(self._apply_tournament_set)
-        self.play_panel.rememberToggled.connect(self._set_remember_pos)
         self.play_panel.announceDanceWanted.connect(self._say_the_dance_too)
         self.play_panel.stopRuleChanged.connect(self._refresh_next_up)
         # 🖼 〰 Cover art and waveform on the player card, as ⚙ Settings left them.
@@ -708,19 +707,6 @@ class MainWindow(MenusMixin, KeysMixin, AppModeMixin, ToolbarMixin, SoundOutMixi
     # (Samba's old ×0.75 slip excuse was dropped once the analyzer gained a
     # dance-seeded tempo prior — see planner.music.analysis._tempo_prior.)
     TEMPO_RATIOS = (1.0, 2.0, 0.5, 3.0, 1 / 3, 4.0, 0.25, 1.5, 2 / 3)
-    # Check-music length thresholds — DEFAULTS only; the live values come from
-    # Settings → 🎵 Checks (check_min_play_secs / check_max_play_secs).
-    # Shortest a competition cut may run and still cover the 1:30–1:45 play time
-    # (TSO heat length). At or below this (no margin at all) the song would fade
-    # out / loop mid-heat.
-    MIN_PLAY_SECS = 105   # 1:45
-    # Longest a cut should run — past this it drags and wastes floor time
-    # (mirrors the Java checkIfLongLength threshold of 4:00).
-    MAX_PLAY_SECS = 240   # 4:00
-    # 🔇 Loudest noise floor a track may have before it counts as hissy. Over
-    # 150 random library tracks the median floor is −78 dB and only ~3 % stay
-    # above −50 dB — old medleys and anthem rips (Settings → 🎵 Checks).
-    _NOISE_FLOOR_DB = -50.0
 
 
     def closeEvent(self, event):

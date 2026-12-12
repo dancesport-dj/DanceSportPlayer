@@ -848,7 +848,7 @@ class PlaySetsTabTest(_Qt):
         """Round trip: what is in the file comes up in the tab and out again."""
         mine = {"secs": 105, "fade": 2.5, "fade_inside": False, "advance": True,
                 "pause_off": False,
-                "announce": True, "loudness": False, "dblclick": True,
+                "announce": True,
                 "dblclick_ask": False, "xfade": 2.5, "xfade_on": True, "xfade_curve": "scurve",
                 "tso": False, "pd_stop": True, "pd_n": 3, "pd_delay": 5}
         self.assertEqual(self._dlg({"tournament_set": mine}).values()["tournament_set"],

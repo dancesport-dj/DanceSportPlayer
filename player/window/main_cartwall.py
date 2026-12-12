@@ -473,7 +473,7 @@ class CartwallMixin(MainWindowHost):
         if voices is None:
             return
         path = Path(key)
-        if not self._pv("loudness"):
+        if not self._loudness_eq():
             voices.set_gain(key, 1.0)
             return
         cache = self.library.cache

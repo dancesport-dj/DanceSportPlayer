@@ -87,7 +87,7 @@ class HelpersTest(_CliTest):
 class RoundsTest(_CliTest):
 
     def test_heats_name_the_rounds_and_set_their_strategy(self):
-        rounds, text = self.run_cli(["abc", "0-2", "6-3-2-1", "", "5", "", "9"],
+        rounds, text = self.run_cli(["abc", "0-2", "6-3-2-1", "", "4", "", "9"],  # 4 = Mostly Proven
                                     cli.ask_rounds_with_heats)
         self.assertEqual(text.count("Please enter positive integers"), 2)
         self.assertEqual([(rc.name, rc.heats, rc.tier, rc.prefer_fresh, rc.strategy)

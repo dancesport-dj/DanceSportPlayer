@@ -172,14 +172,21 @@ class DropZone(QFrame):
         super().mousePressEvent(e)
 
     def _browse(self):
-        exts = " ".join(f"*{x}" for x in AUDIO_EXTS)
-        path = ask.open_file(
-            self, "Select a music file", music_browse_dir(),
-            f"Audio files ({exts});;All files (*)",
-        )
+        path = pick_audio_file(self)
         if path:
-            remember_browse_dir(path)
             self.fileDropped.emit(path)
+
+
+def pick_audio_file(parent: QWidget) -> str:
+    """One music file from a file dialog in the last browsed folder, or ""."""
+    exts = " ".join(f"*{x}" for x in AUDIO_EXTS)
+    path = ask.open_file(
+        parent, "Select a music file", music_browse_dir(),
+        f"Audio files ({exts});;All files (*)",
+    )
+    if path:
+        remember_browse_dir(path)
+    return path
 
 
 class PathListWidget(QListWidget):

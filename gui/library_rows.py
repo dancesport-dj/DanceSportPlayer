@@ -197,6 +197,12 @@ class LibraryRowsMixin(PreviewColumnMixin, WidgetHost):
             i18n.t("🧱  Build all caches for %d tracks…") % len(edit_paths)
             if len(edit_paths) > 1 else i18n.t("🧱  Build all caches for this track…"))
         lyrics_act = menu.addAction(with_key("📝  Show lyrics…", "Ctrl+L"))
+        # A file from anywhere, not this row: it replaced the drop box under
+        # the Planning panel (Marcel, 2026-12-12).
+        similar_act = None
+        if self._window_call("similar_to_file_offered"):
+            menu.addSeparator()
+            similar_act = menu.addAction("🔎  Similar to a file…")
         chosen = menu.exec(event.globalPos())
         if chosen is copy_act:
             QApplication.clipboard().setText(str(path))
@@ -213,6 +219,8 @@ class LibraryRowsMixin(PreviewColumnMixin, WidgetHost):
             self._window_call("_build_caches_for", [Path(p) for p in sorted(edit_paths)])
         elif chosen is lyrics_act:
             self._show_lyrics_of(row)
+        elif chosen is not None and chosen is similar_act:
+            self._window_call("find_similar_to_picked_file")
 
     def _shown_selected_rows(self) -> set[int]:
         """The selected rows a filter has not hidden."""

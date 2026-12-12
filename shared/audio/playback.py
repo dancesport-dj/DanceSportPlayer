@@ -191,7 +191,7 @@ PRE_ROLL_MAX_SECS = 30
 
 def pre_roll_secs(settings: dict) -> int:
     """⏩ How far into each title the big player starts, set under ⚙ Settings
-    ▸ Sound & player; 0 = off. A broken value counts as off."""
+    ▸ ▶ Player; 0 = off. A broken value counts as off."""
     try:
         secs = int(setting(settings, "pre_roll_secs") or 0)
     except (TypeError, ValueError):

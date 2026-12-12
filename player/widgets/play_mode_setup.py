@@ -529,8 +529,8 @@ class PlayModeSetupMixin(PlayModePanelHost):
             "Say the next dance out loud shortly before the pause ends\n"
             "(\"Nächster Tanz: Langsamer Walzer\"). Without a pause the dance\n"
             "is named as the title starts instead (\"Langsamer Walzer\") —\n"
-            "over the first bars or before them, as ⚙ Settings → 🔊 Sound &\n"
-            "player has it.")
+            "over the first bars or before them, as ⚙ Settings → ▶ Player\n"
+            "has it.")
         self.announce_check.setChecked(bool(setting(settings, "announce_next")))
         # What ✋ Manual switched off, so ⏭ Auto can put it back. Deliberately
         # not persisted: a session that ends in Manual starts in Manual, and
@@ -559,51 +559,9 @@ class PlayModeSetupMixin(PlayModePanelHost):
         self.announce_style_lbl.setToolTip(
             i18n.t("The voice, the heat number and whether the dance is\n"
                    "named over the music or before it are set in\n"
-                   "⚙ Settings → 🔊 Sound & player."))
+                   "⚙ Settings → ▶ Player."))
         self.announce_sub_box.add(self.announce_style_lbl)
         self._refresh_announce_style()
-
-        lyt.addWidget(hsep())
-
-    def _setup_play_options(self, lyt, settings):
-        """Loudness, cover art, double-click and pick-up-where-left."""
-        # ── Loudness equalization (EBU R128) ──
-        self.loudness_check = Toggle("🔊  Equalize volume")
-        self.loudness_check.setToolTip(
-            "Compensate loudness differences between tracks on playback:\n"
-            "each song's measured EBU R128 loudness is pulled towards a common\n"
-            "target, so quiet old recordings and loud modern masters play at\n"
-            "a similar level. Needs 📊 Analyze loudness (⚙ Settings) first.")
-        self.loudness_check.setChecked(bool(setting(settings, "loudness_eq")))
-        # The box stays clickable so the user can always toggle their intent; whether
-        # equalization is ACTUALLY applied is gated separately on `_loudness_available`
-        # (set once measured loudness exists). Disabling it would trap a checked box.
-        self.loudness_available = False
-        lyt.addWidget(self.loudness_check)
-
-        # ── ▶️ What a double-click on a title in the deck does ──
-        self.dblclick_check = Toggle("▶️  Double-click starts the title")
-        self.dblclick_check.setToolTip(
-            "On: a double-click in a deck puts the title on the speakers at\n"
-            "once — what a party wants.\n"
-            "Off: it is only CUED on the player (loaded, shown, silent) and ⏯\n"
-            "starts it — what a heat wants, where the music begins when the\n"
-            "couples are on the floor and not a moment earlier.\n\n"
-            "Part of the play sets: off in every one of them until you switch it on.")
-        self.dblclick_check.setChecked(bool(setting(settings, "dblclick_plays")))
-        lyt.addWidget(self.dblclick_check)
-
-        # ── ↩ Pick a title up where it was left ──
-        self.remember_check = Toggle("↩  Remember where a title stopped")
-        self.remember_check.setToolTip(
-            "There is one player for every deck, so leaving a title to hear\n"
-            "another one loses your place in it. On: the spot a title stopped\n"
-            "at is kept and it starts there again — marked by a tick on the\n"
-            "seek bar and by ↩ mm:ss on its row.\n\n"
-            "A title played to its end keeps no mark, and the marks are\n"
-            "forgotten when the app closes.")
-        self.remember_check.setChecked(bool(setting(settings, "remember_pos")))
-        lyt.addWidget(self.remember_check)
 
         lyt.addWidget(hsep())
 
@@ -915,11 +873,7 @@ class PlayModeSetupMixin(PlayModePanelHost):
         self.announce_check.toggled.connect(self.announce_sub_box.setVisible)
         self.announce_check.clicked.connect(self.warn_heat_only)
         self.announce_check.toggled.connect(lambda _: self.settingsChanged.emit())
-        self.loudness_check.toggled.connect(lambda _: self.settingsChanged.emit())
         self.awake_check.toggled.connect(lambda _: self.settingsChanged.emit())
-        self.dblclick_check.toggled.connect(lambda _: self.settingsChanged.emit())
-        self.remember_check.toggled.connect(self.rememberToggled.emit)
-        self.remember_check.toggled.connect(lambda _: self.settingsChanged.emit())
         self._refresh_len_lbl()
         self._sync_pause_row()
         self._sync_pause_tip()

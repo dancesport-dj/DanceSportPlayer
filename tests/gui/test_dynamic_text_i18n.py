@@ -71,14 +71,15 @@ MARKER = "# i18n: data"
 # catalog may not map them to themselves, so they are listed here instead.
 SAME_IN_GERMAN = {
     "Chromaprint",
+    "▶ Player",
     "%g LUFS",
     "DanceSport Planner & Player",
     "Cartwall", "🎛  Cartwall", "🎛 Cartwall", "🏷  Tags", "Slot %d", "Pool", "TSO",
-    "Equalizer", "Name:", "⏭  Auto", "🔈  Test", "♪ Takt", "≈ Takt", "— Standard —",
+    "Equalizer", "🎚 Equalizer", "Name:", "⏭  Auto", "🔈  Test", "♪ Takt", "≈ Takt", "— Standard —",
     "🎻 Instrumental", "🎚️ librosa: %s", "🎼 Chroma: %s", "🧠 MERT: %s",
     "Social Modetänze (Discofox, Salsa, Bachata, WCS, …)", "Tags", "Frame",
     "Custom:", "Version", "Looks (*.json)", "A  ·  Playlist 1",
-    "B  ·  Playlist 2", "Standard", "cloudflared", "Cloudflare",
+    "B  ·  Playlist 2", "Standard", "cloudflared", "Cloudflare", "Tempo",
 }
 TAG = re.compile(r"<[^>]*>|&\w+;|\w*_\w*")   # tags, entities, file_name_parts
 WORD = re.compile(r"[A-Za-z]{3,}")

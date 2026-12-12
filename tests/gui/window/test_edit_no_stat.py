@@ -17,7 +17,6 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from gui.window.main_analyze import AnalysisMixin
 from gui.window.main_decks import DeckLayoutMixin
 from gui.window.main_dupes import DuplicateCheckMixin
 from gui.window.main_music import MusicCheckMixin
@@ -102,13 +101,6 @@ class EditHooksTest(_ScratchCache):
             deck_dedup_index=lambda: (set(), {"some other fp"}),
             _check_min_secs=lambda: 105)
         return win, entries
-
-    def test_the_loudness_gate_does_not_stat(self):
-        win, _ = self.window()
-        calls = self.stats()
-        AnalysisMixin._sync_loudness_available(win)
-        win.play_panel.set_loudness_available.assert_called_once_with(True, 0)
-        self.assertEqual(calls, [])
 
     def test_the_live_marks_lookups_do_not_stat(self):
         win, entries = self.window()

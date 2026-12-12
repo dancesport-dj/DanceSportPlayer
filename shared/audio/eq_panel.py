@@ -1,5 +1,5 @@
 """🎚 One source's equalizer as controls: the 🎚 EQ card (player) and
-⚙ Settings → 🔊 Sound & player (gui) both show it, one per source.
+⚙ Settings → 🔊 Sound (gui) both show it, one per source.
 
 On / Bypass, a preset (💾 / 🗑 the operator's own), the four gains as vertical sliders (a double-click
 sets one back to 0 dB; each readout a double-click-to-type field), the low cut on or off, and behind "Advanced"

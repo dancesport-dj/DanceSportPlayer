@@ -293,7 +293,7 @@ def load_settings() -> dict:
         # 📐 Auto / Normal / Compact — see gui.screen_mode.
         "screen_mode": "auto",
         "preview_player": DEFAULTS["preview_player"],
-        # ▸ Advanced on the 🔊 Sound & player tab: left open or folded.
+        # ▸ Advanced on the ▶ Player tab: left open or folded.
         "sound_advanced_open": DEFAULTS["sound_advanced_open"],
         # Where the master player is docked — see PLAYER_LAYOUT_CHOICES.
         "player_layout": "panel",

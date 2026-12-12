@@ -63,9 +63,10 @@ class _Screen(unittest.TestCase):
                     if c.text().startswith("🎚"))
 
     @staticmethod
-    def band_label(dlg):
+    def band_row(dlg):
+        """The 🎚 pitch-target row of a dance: its text is its tooltip."""
         return next(lbl for lbl in dlg.findChildren(QLabel)
-                    if lbl.text().startswith("<b>🎚"))
+                    if lbl.text().startswith("🎚"))
 
 
 class RulesNameTest(_Screen):
@@ -97,35 +98,31 @@ class SettingsTest(_Screen):
         self.assertEqual(self.tso_check(dlg).text(),
                          "🎚  WDSF CR pitch to the heat tempo")
         self.assertIn("WDSF CR range", self.tso_check(dlg).toolTip())
-        self.assertTrue(self.band_label(dlg).text().startswith(
+        self.assertTrue(self.band_row(dlg).toolTip().startswith(
             "<b>🎚 WDSF CR pitch target</b>"))
-        self.assertNotIn("TSO", self.band_label(dlg).text())
+        self.assertNotIn("TSO", self.band_row(dlg).toolTip())
 
     def test_german_settings_keep_tso(self):
         self.screen("de")
         dlg = self.settings()
         self.assertIn("TSO", self.tso_check(dlg).text())
-        self.assertIn("TSO", self.band_label(dlg).text())
-        self.assertNotIn("WDSF", self.band_label(dlg).text())
+        self.assertIn("TSO", self.band_row(dlg).toolTip())
+        self.assertNotIn("WDSF", self.band_row(dlg).toolTip())
 
     def test_spanish_settings_say_wdsf_cr(self):
         self.screen("es")
         dlg = self.settings()
         self.assertIn("WDSF CR", self.tso_check(dlg).text())
-        self.assertNotIn("TSO", self.band_label(dlg).text())
+        self.assertIn("WDSF CR", self.band_row(dlg).toolTip())
+        self.assertNotIn("TSO", self.band_row(dlg).toolTip())
 
-    def test_the_pitch_target_sits_right_under_the_tournament_set(self):
+    def test_the_pitch_target_sits_in_the_tournament_set(self):
+        """💃 Per dance: the pitch target is a 🏆 value of the dance."""
         self.screen("en")
         dlg = self.settings()
-        label = self.band_label(dlg)
-        lyt = label.parentWidget().layout()
-        order = [lyt.itemAt(i).widget() for i in range(lyt.count())]
-        boxes = [w for w in order if isinstance(w, QGroupBox)]
-        tournament, party = boxes[0], boxes[1]
-        self.assertIn("Tournament", tournament.title())
-        self.assertIn("Party", party.title())
-        self.assertLess(order.index(tournament), order.index(label))
-        self.assertLess(order.index(label), order.index(party))
+        box = self.band_row(dlg).parentWidget()
+        self.assertIsInstance(box, QGroupBox)
+        self.assertIn("Tournament", box.title())
 
 
 class PlayerCardTest(_Screen):

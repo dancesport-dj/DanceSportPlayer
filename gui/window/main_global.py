@@ -35,6 +35,7 @@ from gui.common import (
 )
 from gui.dialogs import (  # auto-resolved
     SimilarTracksDialog,
+    app_mode_of,
     forget_offline,
     keep_autosave_copy,
     media_backend_of,
@@ -43,6 +44,7 @@ from gui.dialogs import (  # auto-resolved
 )
 from gui.dialogs.settings_cartwall import CART_WALL_KEYS
 from gui.dialogs.settings_dialog import SettingsCallbacks, SettingsDialog
+from gui.drop_widgets import pick_audio_file
 from gui.index_summary import index_summary
 from gui.window.library_service import Wait
 from gui.window.main_allcache import (
@@ -73,6 +75,7 @@ from planner.music.vocals import (
     learn_instrumental_probs,
 )
 from planner.playing.announce_style import AnnounceStyle
+from planner.settings_defaults import setting
 from shared import error_reports
 from shared.appearance import theme
 from shared.stores import (
@@ -215,11 +218,9 @@ class GlobalIndexMixin(AnalysisMixin, EmbeddingIndexMixin, AllCacheMixin, Librar
             ("📚  Filling the library browser…",
              lambda: (self.lib_browser.set_entries(lib.entries),
                       self.tourney_tree.set_entries(lib.entries))),
-            # Counting what is indexed reads the DB, and 🔊 Equalize volume
-            # only becomes selectable once loudness data is known to exist.
+            # Counting what is indexed reads the DB.
             ("🔬  Counting what is analyzed…",
-             lambda: (self._refresh_library_status(enable_generate=True),
-                      self._sync_loudness_available())),
+             lambda: self._refresh_library_status(enable_generate=True)),
         ]
 
         def run(i: int = 0):
@@ -266,8 +267,8 @@ class GlobalIndexMixin(AnalysisMixin, EmbeddingIndexMixin, AllCacheMixin, Librar
         unanalyzed = n - cached
         # Every line takes its numbers through a placeholder: the assembled
         # block is unique on each refresh and would match no catalog key.
-        status = "\n".join((self._mode_line(),
-                            i18n.t("Library: %d files") % n,
+        library_line = i18n.t("Library: %d files") % n
+        status = "\n".join((self._mode_line(), library_line,
                             i18n.t("Favorites: %d") % comp))
         # Always show the global-index state, regardless of the active search mode.
         status += "\n" + self._global_index_line()
@@ -286,9 +287,14 @@ class GlobalIndexMixin(AnalysisMixin, EmbeddingIndexMixin, AllCacheMixin, Librar
         if self.library.cache is not None and self.library.cache.vocal_share_count():
             status += "\n" + i18n.t("🎙️ Demucs vocals: %s measured") % (
                 f"{self.library.cache.vocal_share_count():,}")
-        self.cfg.set_library_status(status, enable_generate=enable_generate,
+        needs_build = bool(summ.get("favorites_gap"))
+        state = (i18n.t("analysis incomplete") if needs_build or unanalyzed
+                 else i18n.t("all analysed ✓"))
+        scope = "🌐" if self._settings.get("global_search") else "🎯"
+        self.cfg.set_library_status(f"{scope}  {library_line} · {state}",
+                                     enable_generate=enable_generate,
                                      n_unanalyzed=unanalyzed,
-                                     needs_build=bool(summ.get("favorites_gap")))
+                                     needs_build=needs_build, details=status)
 
     def _index_summary(self) -> dict:
         return index_summary(self.library.cache, self._embedding_store(),
@@ -324,7 +330,20 @@ class GlobalIndexMixin(AnalysisMixin, EmbeddingIndexMixin, AllCacheMixin, Librar
         self.statusBar().showMessage(i18n.t("Library error: %s") % msg)
         ask.error(self, "Library Load Error", msg)
 
-    def _on_file_dropped(self, path: str):
+    def similar_to_file_offered(self) -> bool:
+        """🔎 Similar to a file… is planning work: a player-only install
+        has no use for it, as for the decks' Find similar."""
+        return app_mode_of(self._settings) != "player"
+
+    def find_similar_to_picked_file(self):
+        """🔎 The library menu's Similar to a file…: a music file from
+        anywhere, which need not be in the library (it took the place of
+        the drop box under the Planning panel, Marcel 2026-12-12)."""
+        path = pick_audio_file(self)
+        if path:
+            self._find_similar_for_file(path)
+
+    def _find_similar_for_file(self, path: str):
         if self._library_still_loading():
             return
         if not self.library.lib or not self.library.cache:
@@ -789,6 +808,8 @@ class GlobalIndexMixin(AnalysisMixin, EmbeddingIndexMixin, AllCacheMixin, Librar
         self._sync_dance_len()      # 🏆 per-dance lengths edited: the panel shows them
         self._sync_big_player_limit()
         self._set_artwork_shown(bool(new.get("show_artwork", True)))
+        # ↩ Switched off in ⚙ Settings: the marks it left go with it.
+        self._set_remember_pos(bool(setting(new, "remember_pos")))
         self._set_waveform_shown(bool(new.get("show_waveform", True)))
         self._set_time_format(new.get("time_format"))
         self._set_vol_buttons_shown(new.get("vol_buttons", True) is not False)

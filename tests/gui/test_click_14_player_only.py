@@ -62,7 +62,6 @@ class PlayerOnlyClickTest(ClickThrough):
             self.assertEqual(play._secs, 0, "the party set plays a cut length")
             self.assertTrue(play.advance_check.isChecked(), "no auto-advance")
             self.assertFalse(play.pause_check.isChecked(), "a pause between songs")
-            self.assertTrue(play.loudness_check.isChecked(), "volume not equalized")
             # An .m3u dropped on the Party list plays from its first title.
             mime = QMimeData()
             mime.setUrls([QUrl.fromLocalFile(str(m3u))])

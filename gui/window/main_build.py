@@ -56,7 +56,6 @@ class WindowBuildMixin(MainWindowHost):
         self.cfg.replay_competition_changed.connect(self._on_replay_competition_changed)
         self.cfg.schedule_parsed.connect(self._on_schedule_parsed)
         self.cfg.timbre_check.toggled.connect(self._on_timbre_toggled)
-        self.cfg.drop_zone.fileDropped.connect(self._on_file_dropped)
 
     def _build_left_column(self):
         """📝/▶ The left column: the mode switch over the two stacked panels."""
@@ -105,6 +104,7 @@ class WindowBuildMixin(MainWindowHost):
         self.cfg_scroll.setWidgetResizable(True)
         self.cfg_scroll.setFrameShape(QFrame.Shape.NoFrame)
         self.cfg_scroll.setWidget(self.cfg)
+        self.cfg.watch_room(self.cfg_scroll.viewport())
         self.left_stack.addWidget(self.cfg_scroll)
         # Index 1 — playing, behind a scroll area rather than straight in the
         # stack. The panel wants ~900 px; on a screen with less than that the

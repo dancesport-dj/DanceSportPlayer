@@ -1,12 +1,14 @@
-"""🎛 The Settings dialog's Play sets tab: the 🏆 and 🎉 sets, the TSO
-pitch target and the lengths per dance and per round.
+"""🎛 The Settings dialog's Play sets tab: the 🏆, 🎉 and 🏃 sets, and under
+💃 Per dance every dance's own values: its length, its length per round, its
+TSO pitch target and its relaxed top tempo.
 
 Split off gui/dialogs/settings_dialog.py: building the tab, and reading
 its settings back for SettingsDialog.values().
 """
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from PySide6.QtCore import QSignalBlocker
+from PySide6.QtCore import QSignalBlocker, Qt
+from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -21,10 +23,13 @@ from PySide6.QtWidgets import (
     QSpinBox,
     QStackedWidget,
     QTabWidget,
+    QTreeWidget,
+    QTreeWidgetItem,
     QVBoxLayout,
     QWidget,
 )
 
+from gui.dialogs.default_marks import ChangedMarks, Default, at_default, changed_signal
 from gui.dialogs.settings_look import DialogHost, add_reset_footer
 from planner import i18n
 from planner.dances import TOURNAMENT_ORDER, Dance
@@ -55,14 +60,48 @@ from planner.playing.play_sets import (
 from planner.settings_defaults import setting
 from planner.terms import dance_name, round_name, rules_name
 from shared import ask
+from shared.appearance import theme
 from shared.widgets import guard_wheel, hsep
 from shared.xfade_view import CrossfadeCurveButton, CrossfadeView
+
+ROUND_HEADS: dict[str, str] = dict(zip(ROUND_KINDS, ("Vorrunde", "Zwischenrunde", "Semifinale",
+                                     "Finale"), strict=True))
+DANCE_LIST_WIDTH = 330   # a dance's name and what is set for it, unclipped
+# The texts that stood above the grids: now the tooltips of their rows.
+PER_DANCE_TIP = (
+    "<b>⏱ Per dance</b> — a dance given a length of its own is cut "
+    "there instead, as long as a list plays this set's length. The ▶ "
+    "Playing panel names the dance under its length.")
+PER_ROUND_TIP = (
+    "<b>⏱ Per round</b> — the lengths of one kind of round, every "
+    "heat of it alike, on top of the per-dance ones. Left on “— the "
+    "dance's length”, a dance runs its per-dance length in that "
+    "round. One setting covers every intermediate round.")
+TSO_BAND_TIP = (
+    "<b>🎚 TSO pitch target</b> — which takt the 🎚 button pitches a "
+    "heat to. <i>Middle of the round</i> puts the round on one takt: "
+    "the takt most of its titles are on where a step of one gets the "
+    "rest there cheaply (T30+T31+T31 Cha-Chas → 31), the middle of "
+    "its takte where it does not (T24+T25+T25 Rumbas → 24.5, "
+    "T50+T52+T52 Quicksteps → 51). Nothing moves more than a takt. A fixed takt "
+    "puts every title of that dance on the same tempo instead — worth "
+    "setting on the slow dances, where one takt out of 24 is twice "
+    "the pitch shift one takt out of 50 is.")
+TOP_TEMPO_TIP = (
+    "<b>🛋 Relaxed top tempo</b> — what the 🛋 button holds a dance "
+    "to at a party: a title recorded faster is slowed down to it "
+    "(Jive T41 instead of T43), a slower one is left alone. "
+    "<i>No limit</i> leaves the dance as it was recorded.")
 
 
 class PlaySetsTabMixin(DialogHost):
     """The 🎛 Playsets tab of SettingsDialog."""
 
     tabs: QTabWidget  # set by SettingsDialog, which builds the tab bar
+    marks: ChangedMarks  # set by SettingsDialog once every tab is built
+
+    if TYPE_CHECKING:
+        def _marked_defaults(self) -> list[Default]: ...
 
     def _setup_play_sets_tab(self, settings, tabs):
         """🎛 Playsets: what the two buttons on the ▶ panel apply."""
@@ -80,6 +119,9 @@ class PlaySetsTabMixin(DialogHost):
         tlyt.addWidget(self.single_set_chk)
 
         self.set_widgets = {}
+        # One place for the three sets, a tab each: three boxes repeated the
+        # same rows (Marcel, 2026-12-12: mock P2). 🔎 opens the tab of a match.
+        self.set_tabs = QTabWidget()
         for which, caption, blurb in (
                 ("tournament", "🏆  Tournament set",
                  "The values a heat is run with — pressed to get back to them "
@@ -90,10 +132,10 @@ class PlaySetsTabMixin(DialogHost):
                 ("training", "🏃  Training set",
                  "A party's way of playing with a pause between the titles to "
                  "talk and take position, and a short wait before a Paso Doble.")):
-            self._add_play_set_box(tlyt, settings, which, caption, blurb)
-            # 🎚 The pitch target belongs to the heat: right under 🏆.
-            if which == "tournament":
-                self._add_tso_band_grid(tlyt, settings)
+            self._add_play_set_box(self.set_tabs, settings, which, caption, blurb)
+        tlyt.addWidget(self.set_tabs)
+        self._tint_the_set_tabs()
+        self._add_per_dance(tlyt, settings)
 
         pd_note = QLabel(
             "🐂 Each set carries its own Paso Doble values. Under 🏆 the "
@@ -145,14 +187,81 @@ class PlaySetsTabMixin(DialogHost):
         guard_wheel(fresh)   # the dialog guarded only the widgets it opened with
         self.play_sets_page = fresh
         scratch.deleteLater()
+        self.marks.watch(self._marked_defaults())
 
-    def _add_play_set_box(self, tlyt, settings, which, caption, blurb):
-        """🏆/🎉 One play set's box: length, fades, crossfade and switches."""
+    def _play_set_defaults(self) -> list[Default]:
+        """The sets' boxes and the per-dance inputs, each with the value the
+        program ships. Left out: the 🔀 curve button, an icon with no text to
+        colour, and the 🐂 per-dance pick, which mirrors the 🏆 set's stop."""
+        marked = [d for which in self.set_widgets for d in self._set_defaults(which)]
+        return marked + self._per_dance_defaults()
+
+    def _set_defaults(self, which: str) -> list[Default]:
+        """One set's boxes, each with the value the program ships."""
+        w = self.set_widgets[which]
+        shipped = self._shipped_set(which)
+        marked = [Default(w["length"], shipped["secs"], read=lambda: self._play_set_secs(w))]
+        marked += [Default(w[key], shipped[key]) for key in ("fade", "xfade", "xfade_on")]
+        marked += [Default(box, shipped[key]) for key, box in w["boxes"].items()]
+        if "pause" in w:
+            marked.append(Default(w["pause"], shipped["pause_secs"]))
+        marked += [Default(widget, shipped[key])
+                   for widget, key in zip(w["pd"], ("pd_stop", "pd_n", "pd_delay"), strict=True)]
+        return marked
+
+    def _tint_the_set_tabs(self) -> None:
+        """A set holding a value off its default shows its tab in the marks'
+        blue: the other sets' values are out of sight."""
+        for index, which in enumerate(self.set_widgets):
+            defaults = self._set_defaults(which)
+
+            def tint(*_, i=index, ds=defaults):
+                self._tint_set_tab(i, ds)
+            for default in defaults:
+                changed_signal(default.widget).connect(tint)
+                if isinstance(default.widget, QComboBox) and default.widget.isEditable():
+                    default.widget.editTextChanged.connect(tint)
+            tint()
+
+    def _tint_set_tab(self, index: int, defaults: list[Default]) -> None:
+        changed = not all(at_default(d) for d in defaults)
+        ink = theme.qcolor(ChangedMarks.CHANGED_INK, "ink") if changed else QColor()
+        self.set_tabs.tabBar().setTabTextColor(index, ink)
+
+    @staticmethod
+    def _shipped_set(which: str) -> dict:
+        """Every value of one set as the program ships it, as the box reads them."""
+        shipped = dict(play_set_of({}, which), tso=tso_of({}, which),
+                       dblclick_ask=dblclick_ask_of({}, which), **pd_of({}, which))
+        if which == "party":
+            shipped["gemuetlich"] = gemuetlich_of({}, which)
+        return shipped
+
+    def _per_dance_defaults(self) -> list[Default]:
+        def length(combo, opened, value):
+            return Default(combo, value,
+                           read=lambda: self._dance_len_secs(combo, opened))
+        shipped_lens = dance_secs_of({})
+        shipped_rounds = round_dance_secs_of({})
+        marked = [length(combo, opened, shipped_lens.get(dance))
+                  for dance, (combo, opened) in self.dance_len_combos.items()
+                  if dance != Dance.PD]
+        marked += [length(combo, opened, shipped_rounds.get(kind, {}).get(dance))
+                   for (kind, dance), (combo, opened) in self.round_len_combos.items()]
+        marked += [Default(combo, round_pd_n_of({}).get(kind))
+                   for kind, combo in self.round_pd_combos.items()]
+        marked += [Default(combo, TsoBand.of(None)) for combo in self.band_combos.values()]
+        marked += [Default(spin, gemuetlich_max_of({}, dance) or 0.0)
+                   for dance, spin in self.gem_spins.items()]
+        return marked
+
+    def _add_play_set_box(self, set_tabs, settings, which, caption, blurb):
+        """🏆/🎉 One play set's tab: length, fades, crossfade and switches."""
         cur = dict(play_set_of(settings, which), tso=tso_of(settings, which),
                    dblclick_ask=dblclick_ask_of(settings, which))
         if which == "party":
             cur["gemuetlich"] = gemuetlich_of(settings, which)
-        box = QGroupBox(caption)
+        box = QWidget()
         blyt = QVBoxLayout(box)
         hint = QLabel(blurb)
         hint.setWordWrap(True)
@@ -199,10 +308,14 @@ class PlaySetsTabMixin(DialogHost):
             "Ticked: the fade-out ends at the play length.\n"
             "Unticked: the title plays its full length, then fades out.")
         row.addWidget(fade_inside)
-        row.addSpacing(12)
-        xfade_on, xfade, curves = self._add_crossfade_controls(row, cur)
         row.addStretch(1)
         blyt.addLayout(row)
+        # 🔀 A row of its own: beside the length and the fade the line
+        # was 963 px wide in English, and the tab scrolled sideways.
+        xrow = QHBoxLayout()
+        xfade_on, xfade, curves = self._add_crossfade_controls(xrow, cur)
+        xrow.addStretch(1)
+        blyt.addLayout(xrow)
 
         boxes = self._add_play_set_checks(blyt, cur)
         boxes["fade_inside"] = fade_inside
@@ -228,14 +341,10 @@ class PlaySetsTabMixin(DialogHost):
             no_pause.toggled.connect(lambda off, s=pause: s.setEnabled(not off))
             pause.setEnabled(not no_pause.isChecked())
         if which == "tournament":
-            self._add_dance_len_grid(blyt, settings)
             # 🥇 Only a competition has a final to play on after.
             self._add_celebrate_box(blyt, settings)
-        # 🛋 The top tempo belongs to the party: inside its border, so it
-        # reads as part of the 🎉 set and not as a section of its own.
-        if which == "party":
-            self._add_gemuetlich_grid(blyt, settings)
-        tlyt.addWidget(box)
+        blyt.addStretch(1)   # 🏆 with its 🥇 box sets the height; the others top-aligned
+        set_tabs.addTab(box, caption)
 
     def _add_celebrate_box(self, set_lyt, settings):
         """🥇 The final plays on: which of its titles come back up after the
@@ -269,7 +378,7 @@ class PlaySetsTabMixin(DialogHost):
         row.addStretch(1)
         blyt.addLayout(row)
         blyt.addWidget(QLabel(i18n.t(
-            "Level, dip and times: 🔊 Sound & player.")))
+            "Level, dip and times: ▶ Player → ▸ Advanced.")))
         set_lyt.addWidget(box)
 
     def _add_pd_row(self, blyt, settings, which):
@@ -353,18 +462,12 @@ class PlaySetsTabMixin(DialogHost):
         return xfade_on, xfade, curves
 
     def _add_play_set_checks(self, blyt, cur):
-        """A play set's switches (⏭ ⏸ 🔈 🔊 ▶️ ❓ 🎚), keyed by setting."""
+        """A play set's switches (⏭ ⏸ 🔈 ❓ 🎚), keyed by setting."""
         boxes = {}
         for key, label, tip in (
                 ("advance", "⏭  Auto-advance to next song", ""),
                 ("pause_off", "⏸  No pause between songs", ""),
                 ("announce", "🔈  Announce next dance", ""),
-                ("loudness", "🔊  Equalize volume", ""),
-                ("dblclick", "▶️  Double-click starts the title",
-                 "On: a double-click in a deck plays the title at once.\n"
-                 "Off: it is only cued on the player (loaded, shown,\n"
-                 "silent) and ⏯ starts it — the heat begins when the\n"
-                 "couples stand."),
                 ("dblclick_ask", "❓  Ask before a double-click stops the title",
                  "On: a double-click on another title while one is playing\n"
                  "asks first — No keeps the music on the floor.\n"
@@ -389,35 +492,81 @@ class PlaySetsTabMixin(DialogHost):
             boxes[key] = chk
         return boxes
 
-    def _add_dance_len_grid(self, blyt, settings):
-        """⏱ The 🏆 set's own play length per dance — a heat is timed per
-        dance, a Viennese Waltz shorter than a Waltz — and a dance's length
-        in one kind of round on top of it: equal in every heat of a round,
-        free to change between rounds — a final Waltz at 2:00 — but nothing
-        set is no change. A selector above picks which of the lists shows;
-        every one of them counts, shown or not."""
-        self._add_len_selector(blyt)
-        self.dance_len_lbl = QLabel(
-            "<b>⏱ Per dance</b> — a dance given a length of its own is cut "
-            "there instead, as long as a list plays this set's length. The ▶ "
-            "Playing panel names the dance under its length.")
-        self.round_len_lbl = QLabel(
-            "<b>⏱ Per round</b> — the lengths of one kind of round, every "
-            "heat of it alike, on top of the per-dance ones. Left on “— the "
-            "dance's length”, a dance runs its per-dance length in that "
-            "round. One setting covers every intermediate round.")
-        for lbl in (self.dance_len_lbl, self.round_len_lbl):
-            lbl.setWordWrap(True)
-            blyt.addWidget(lbl)
+    def _add_per_dance(self, tlyt, settings):
+        """💃 Every dance's own values in one place: the dances as a list,
+        what differs from the default beside each, and the one picked with
+        its 🏆 and 🎉 values to the right. A party dance has only 🎉."""
+        tlyt.addWidget(hsep())
+        head = QLabel(
+            "<b>💃 Per dance</b> — pick a dance: its length, its rounds, its "
+            "pitch target and its relaxed top tempo. The list names what "
+            "differs from the default.")
+        head.setWordWrap(True)
+        tlyt.addWidget(head)
+        self._add_dance_widgets(settings)
+        self.dance_list = QTreeWidget()
+        self.dance_list.setHeaderHidden(True)
+        self.dance_list.setRootIsDecorated(False)
+        self.dance_list.setColumnCount(2)
+        self.dance_list.setFixedWidth(DANCE_LIST_WIDTH)
+        self.dance_list.setStyleSheet("QTreeView::item { padding: 3px 0px; }")
+        self.dance_pages = QStackedWidget()
+        self.dance_items: dict[str, QTreeWidgetItem] = {}
+        for dance in self._listed_dances():
+            if dance not in self.dance_len_combos and dance == self._first_party_dance():
+                self._add_party_heading()
+            item = QTreeWidgetItem(self.dance_list, [dance_name(dance, dance), ""])
+            item.setData(0, Qt.ItemDataRole.UserRole, self.dance_pages.count())
+            self.dance_pages.addWidget(self._dance_page(dance))
+            self.dance_items[dance] = item
+            for widget in self._widgets_of(dance):
+                changed_signal(widget).connect(lambda *_, d=dance: self._sum_up(d))
+                if isinstance(widget, QComboBox) and widget.isEditable():
+                    widget.editTextChanged.connect(lambda *_, d=dance: self._sum_up(d))
+            self._sum_up(dance)
+        self.dance_list.resizeColumnToContents(0)
+        rows = self.dance_list.topLevelItemCount()
+        self.dance_list.setMinimumHeight(self.dance_list.sizeHintForRow(0) * rows + 6)
+        self.dance_list.currentItemChanged.connect(self._show_dance)
+        if (first := self.dance_list.topLevelItem(0)) is not None:
+            self.dance_list.setCurrentItem(first)
+        row = QHBoxLayout()
+        row.addWidget(self.dance_list, alignment=Qt.AlignmentFlag.AlignTop)
+        row.addWidget(self.dance_pages, stretch=1, alignment=Qt.AlignmentFlag.AlignTop)
+        tlyt.addLayout(row)
+
+    def _listed_dances(self) -> list[str]:
+        """The tournament dances in their order, then the party dances."""
+        return list(self.dance_len_combos) + [
+            d for d in GEMUETLICH_DANCES if d not in self.dance_len_combos]
+
+    def _first_party_dance(self) -> str:
+        return next(d for d in GEMUETLICH_DANCES if d not in self.dance_len_combos)
+
+    def _add_party_heading(self) -> None:
+        """A row that is no dance: it heads the dances only a party has."""
+        heading = QTreeWidgetItem(self.dance_list, [i18n.t("🎉 Party dances"), ""])
+        heading.setFlags(Qt.ItemFlag.NoItemFlags)
+        font = heading.font(0)
+        font.setItalic(True)
+        heading.setFont(0, font)
+
+    def _add_dance_widgets(self, settings) -> None:
+        """Every dance's inputs, before any is laid out: its length, its
+        length per kind of round, its pitch target and its top tempo."""
         dances = [d for d in TOURNAMENT_ORDER if d in TEMPO_RANGES]
-        # Page 0 is the per-dance list, then one page per kind of round in
-        # the order of the round combo.
-        self.len_stack = QStackedWidget()
-        page, self.dance_len_combos = self._len_page(
-            dances, "— the set's length", dance_secs_of(settings),
-            self._pd_len_combo(self.set_widgets["tournament"]["pd"]))
-        self.len_stack.addWidget(page)
-        stored = round_dance_secs_of(settings)
+        stored = dance_secs_of(settings)
+        self.dance_len_combos: dict[str, tuple[QComboBox, int | None]] = {}
+        for dance in dances:
+            if dance == Dance.PD:
+                # 🐂 Full or a highlight, never a time: tied to the 🏆 set's stop.
+                combo = self._pd_len_combo(self.set_widgets["tournament"]["pd"])
+                self.dance_len_combos[dance] = (combo, None)
+            else:
+                secs = stored.get(dance)
+                self.dance_len_combos[dance] = (
+                    self._len_combo("— the set's length", secs), secs)
+        by_round = round_dance_secs_of(settings)
         stored_pd = round_pd_n_of(settings)
         self.round_len_combos: dict[tuple[str, str],
                                      tuple[QComboBox, int | None]] = {}
@@ -425,77 +574,143 @@ class PlaySetsTabMixin(DialogHost):
         for kind in ROUND_KINDS:
             self.round_pd_combos[kind] = self._pd_round_combo(
                 "— the dance's length", stored_pd.get(kind))
-            page, combos = self._len_page(dances, "— the dance's length",
-                                          stored.get(kind, {}),
-                                          self.round_pd_combos[kind])
-            # The Paso Doble's pick is a highlight, not a length.
-            combos.pop("PD", None)
-            self.round_len_combos.update(
-                {(kind, d): c for d, c in combos.items()})
-            self.len_stack.addWidget(page)
-        blyt.addWidget(self.len_stack)
-        self._show_len_page()
+            for dance in dances:
+                if dance != Dance.PD:
+                    secs = by_round.get(kind, {}).get(dance)
+                    self.round_len_combos[(kind, dance)] = (
+                        self._len_combo("— the dance's length", secs), secs)
+        bands = settings.get("tso_band") or {}
+        self.band_combos: dict[str, QComboBox] = {d: self._band_combo(d, bands.get(d)) for d in dances}
+        self.gem_spins = {d: self._top_tempo_spin(settings, d) for d in GEMUETLICH_DANCES}
 
-    def _add_len_selector(self, blyt):
-        """⏱ Per dance or per round, and which round: the list the grid
-        below shows."""
-        row = QHBoxLayout()
-        self.len_scope_lbl = QLabel("⏱  Lengths:")
-        row.addWidget(self.len_scope_lbl)
-        self.len_scope_combo = QComboBox()
-        self.len_scope_combo.addItem("Per dance — the standard", "dance")
-        self.len_scope_combo.addItem("Per round — overrides it", "round")
-        self.len_scope_combo.setToolTip(
-            "Which lengths the list below shows. The per-dance ones are the "
-            "standard; a round's own lengths override them in that kind of "
-            "round. Both count, whichever is on screen.")
-        row.addWidget(self.len_scope_combo)
-        self.len_round_combo = QComboBox()
-        heads = dict(zip(ROUND_KINDS, ("Vorrunde", "Zwischenrunde",
-                                       "Semifinale", "Finale"), strict=True))
-        for kind in ROUND_KINDS:
-            self.len_round_combo.addItem(round_name(heads[kind]), kind)
-        self.len_round_combo.setToolTip(
-            "The kind of round whose lengths the list shows. Every "
-            "intermediate round shares one.")
-        row.addWidget(self.len_round_combo)
-        row.addStretch(1)
-        blyt.addLayout(row)
-        self.len_scope_combo.currentIndexChanged.connect(self._show_len_page)
-        self.len_round_combo.currentIndexChanged.connect(self._show_len_page)
+    def _widgets_of(self, dance: str) -> list[QWidget]:
+        """The inputs of one dance, in the order its page shows them."""
+        widgets: list[QWidget] = []
+        if dance in self.dance_len_combos:
+            widgets.append(self.dance_len_combos[dance][0])
+            widgets.extend(self._round_combo(kind, dance) for kind in ROUND_KINDS)
+            widgets.append(self.band_combos[dance])
+        if dance in self.gem_spins:
+            widgets.append(self.gem_spins[dance])
+        return widgets
 
-    def _show_len_page(self, *_):
-        """Show the list and the text the selector picks."""
-        per_round = self.len_scope_combo.currentData() == "round"
-        self.len_round_combo.setVisible(per_round)
-        self.dance_len_lbl.setVisible(not per_round)
-        self.round_len_lbl.setVisible(per_round)
-        self.len_stack.setCurrentIndex(
-            1 + self.len_round_combo.currentIndex() if per_round else 0)
+    def _round_combo(self, kind: str, dance: str) -> QComboBox:
+        """🐂 The Paso Doble's pick in a round is a highlight, not a length."""
+        if dance == Dance.PD:
+            return self.round_pd_combos[kind]
+        return self.round_len_combos[(kind, dance)][0]
 
-    def _len_page(self, dances, unset, stored, pd_combo):
-        """One list of the length grid: a length pick per dance, opened on
-        `stored`, in two columns of five. The Paso Doble's is `pd_combo`:
-        full or a highlight, never a time."""
+    def _dance_page(self, dance: str) -> QWidget:
+        """One dance's values: 🏆 its lengths and pitch target, 🎉 its top
+        tempo. Each row's tooltip says what it does."""
         page = QWidget()
-        grid = QGridLayout(page)
-        grid.setContentsMargins(0, 0, 0, 0)
+        lyt = QVBoxLayout(page)
+        lyt.setContentsMargins(0, 0, 0, 0)
+        lyt.addWidget(QLabel(f"<b>{dance_name(dance, dance)}</b>"))
+        if dance in self.dance_len_combos:
+            rows: list[tuple[str, QWidget, str]] = [
+                ("⏱  Length:", self.dance_len_combos[dance][0], PER_DANCE_TIP)]
+            rows += [(f"{round_name(ROUND_HEADS[kind])}:", self._round_combo(kind, dance),
+                      PER_ROUND_TIP) for kind in ROUND_KINDS]
+            rows.append(("🎚  Pitch to:", self.band_combos[dance], TSO_BAND_TIP))
+            lyt.addWidget(self._dance_box("🏆  Tournament set", rows))
+        if dance in self.gem_spins:
+            lyt.addWidget(self._dance_box(
+                "🎉  Party set", [("🛋  Top tempo:", self.gem_spins[dance], TOP_TEMPO_TIP)]))
+        lyt.addStretch(1)
+        return page
+
+    @staticmethod
+    def _dance_box(title: str, rows: list[tuple[str, QWidget, str]]) -> QGroupBox:
+        box = QGroupBox(title)
+        grid = QGridLayout(box)
         grid.setHorizontalSpacing(14)
-        combos: dict[str, tuple[QComboBox, int | None]] = {}
-        for i, dance in enumerate(dances):
-            secs = stored.get(dance)
+        for n, (caption, widget, tip) in enumerate(rows):
+            label = QLabel(caption)
+            label.setToolTip(rules_name(i18n.t(tip)))
+            grid.addWidget(label, n, 0)
+            # Each as wide as its own value, not as the column's widest.
+            grid.addWidget(widget, n, 1, alignment=Qt.AlignmentFlag.AlignLeft)
+        # Spare width to an empty column: a stretched combo stood 400 px wide.
+        grid.setColumnStretch(2, 1)
+        return box
+
+    def _show_dance(self, item: QTreeWidgetItem | None, _previous=None) -> None:
+        if item is not None:
+            self.dance_pages.setCurrentIndex(item.data(0, Qt.ItemDataRole.UserRole))
+
+    def _sum_up(self, dance: str) -> None:
+        """The dance's row names what differs from the default, in blue."""
+        summary = self._summary_of(dance)
+        item = self.dance_items[dance]
+        item.setText(1, summary)
+        ink = QBrush(theme.qcolor(ChangedMarks.CHANGED_INK, "ink")) if summary else QBrush()
+        item.setForeground(0, ink)
+        item.setForeground(1, ink)
+
+    def _summary_of(self, dance: str) -> str:
+        """E.g. "1:45 · Finale 2:00 · 🎚 T52 · 🛋 T46": the values off their
+        default, short. Empty when the dance runs on the defaults."""
+        parts = []
+        if dance in self.dance_len_combos:
+            combo, opened = self.dance_len_combos[dance]
             if dance == Dance.PD:
-                combo, secs = pd_combo, None
-            else:
-                combo = self._len_combo(unset, secs)
-            combos[dance] = (combo, secs)
-            row, col = i % 5, (i // 5) * 2
-            grid.addWidget(QLabel(f"{dance_name(dance, dance)}:"), row, col)
-            grid.addWidget(combo, row, col + 1)
-        # The spare width goes to an empty column on the right: a stretched
-        # combo stood 400 px wide for a length of four characters.
-        grid.setColumnStretch(4, 1)
-        return page, combos
+                pd = pd_of({}, "tournament")
+                if combo.currentIndex() != (pd["pd_n"] if pd["pd_stop"] else 0):
+                    parts.append(combo.currentText())
+            elif (secs := self._dance_len_secs(combo, opened)) != dance_secs_of({}).get(dance):
+                parts.append(combo.currentText() if secs is None else self._short_length(secs))
+            rounds = ((kind, self._round_value(kind, dance)) for kind in ROUND_KINDS)
+            parts.extend(f"{round_name(ROUND_HEADS[kind])} {value}"
+                         for kind, value in rounds if value is not None)
+            band = self.band_combos[dance]
+            if band.currentData() != TsoBand.MEAN:
+                parts.append("🎚 " + band.currentText().split("— ")[-1])
+        if dance in self.gem_spins:
+            spin = self.gem_spins[dance]
+            if spin.value() != (gemuetlich_max_of({}, dance) or 0.0):
+                parts.append("🛋 " + spin.text())
+        return " · ".join(parts)
+
+    def _round_value(self, kind: str, dance: str) -> str | None:
+        """A round's own pick for the dance, as the summary shows it."""
+        if dance == Dance.PD:
+            combo = self.round_pd_combos[kind]
+            return combo.currentText() if combo.currentData() is not None else None
+        combo, opened = self.round_len_combos[(kind, dance)]
+        secs = self._dance_len_secs(combo, opened)
+        return None if secs is None else self._short_length(secs)
+
+    @staticmethod
+    def _short_length(secs: int) -> str:
+        return i18n.t("full") if secs == 0 else f"{secs // 60}:{secs % 60:02d}"
+
+    @staticmethod
+    def _band_combo(dance: str, stored) -> QComboBox:
+        """🎚 Which takt of its TSO band the dance is pitched to."""
+        lo, hi = TEMPO_RANGES[dance]["S"]
+        combo = QComboBox()
+        combo.addItem("Middle of the round", TsoBand.MEAN)
+        combo.addItem(i18n.t("Lower — T%s") % f"{lo:g}", TsoBand.LOWER)
+        combo.addItem(i18n.t("Middle — T%s") % f"{(lo + hi) / 2:g}", TsoBand.MIDDLE)
+        combo.addItem(i18n.t("Upper — T%s") % f"{hi:g}", TsoBand.UPPER)
+        combo.setCurrentIndex(max(0, combo.findData(TsoBand.of(stored))))
+        # A Mac draws the popup button's frame past its size hint: at
+        # exactly the hint its right edge was cut off.
+        combo.setMinimumWidth(combo.sizeHint().width() + 10)
+        return combo
+
+    @staticmethod
+    def _top_tempo_spin(settings, dance: str) -> QDoubleSpinBox:
+        """🛋 The top takt the dance is held to when relaxed is on."""
+        spin = QDoubleSpinBox()
+        spin.setDecimals(0)   # a takt is typed whole: T50, no comma
+        spin.setSingleStep(1.0)
+        spin.setRange(0.0, 80.0)
+        spin.setSpecialValueText(i18n.t("No limit"))
+        spin.setPrefix("T")
+        spin.setValue(gemuetlich_max_of(settings, dance) or 0.0)
+        return spin
 
     @staticmethod
     def _len_combo(unset: str, secs: int | None) -> QComboBox:
@@ -585,79 +800,6 @@ class PlaySetsTabMixin(DialogHost):
             return combo.itemData(idx)
         secs = parse_play_length(combo.currentText())
         return secs if secs is not None else opened
-
-    def _add_tso_band_grid(self, tlyt, settings):
-        """🎚 Which takt of its TSO band each dance is pitched to."""
-        # ── 🎚 Where in its TSO band each dance is pitched ──
-        tlyt.addWidget(hsep())
-        band_lbl = QLabel(rules_name(i18n.t(
-            "<b>🎚 TSO pitch target</b> — which takt the 🎚 button pitches a "
-            "heat to. <i>Middle of the round</i> puts the round on one takt: "
-            "the takt most of its titles are on where a step of one gets the "
-            "rest there cheaply (T30+T31+T31 Cha-Chas → 31), the middle of "
-            "its takte where it does not (T24+T25+T25 Rumbas → 24.5, "
-            "T50+T52+T52 Quicksteps → 51). Nothing moves more than a takt. A fixed takt "
-            "puts every title of that dance on the same tempo instead — worth "
-            "setting on the slow dances, where one takt out of 24 is twice "
-            "the pitch shift one takt out of 50 is.")))
-        band_lbl.setWordWrap(True)
-        tlyt.addWidget(band_lbl)
-
-        stored_bands = settings.get("tso_band") or {}
-        band_grid = QGridLayout()
-        band_grid.setHorizontalSpacing(14)
-        self.band_combos: dict[str, QComboBox] = {}
-        dances = [d for d in TOURNAMENT_ORDER if d in TEMPO_RANGES]
-        for i, dance in enumerate(dances):
-            lo, hi = TEMPO_RANGES[dance]["S"]
-            combo = QComboBox()
-            combo.addItem("Middle of the round", TsoBand.MEAN)
-            combo.addItem(i18n.t("Lower — T%s") % f"{lo:g}", TsoBand.LOWER)
-            combo.addItem(i18n.t("Middle — T%s") % f"{(lo + hi) / 2:g}",
-                          TsoBand.MIDDLE)
-            combo.addItem(i18n.t("Upper — T%s") % f"{hi:g}", TsoBand.UPPER)
-            idx = combo.findData(TsoBand.of(stored_bands.get(dance)))
-            combo.setCurrentIndex(max(0, idx))
-            # A Mac draws the popup button's frame past its size hint: at
-            # exactly the hint its right edge was cut off.
-            combo.setMinimumWidth(combo.sizeHint().width() + 10)
-            self.band_combos[dance] = combo
-            row, col = i % 5, (i // 5) * 2
-            band_grid.addWidget(
-                QLabel(f"{dance_name(dance, dance)}:"), row, col)
-            band_grid.addWidget(combo, row, col + 1)
-        # Spare width to an empty column, as in the per-dance lengths.
-        band_grid.setColumnStretch(4, 1)
-        tlyt.addLayout(band_grid)
-
-    def _add_gemuetlich_grid(self, tlyt, settings):
-        """🛋 The top takt each dance is danced at when gemütlich is on."""
-        tlyt.addWidget(hsep())
-        lbl = QLabel(i18n.t(
-            "<b>🛋 Relaxed top tempo</b> — what the 🛋 button holds a dance "
-            "to at a party: a title recorded faster is slowed down to it "
-            "(Jive T41 instead of T43), a slower one is left alone. "
-            "<i>No limit</i> leaves the dance as it was recorded."))
-        lbl.setWordWrap(True)
-        tlyt.addWidget(lbl)
-        grid = QGridLayout()
-        grid.setHorizontalSpacing(14)
-        self.gem_spins: dict[str, QDoubleSpinBox] = {}
-        for i, dance in enumerate(GEMUETLICH_DANCES):
-            spin = QDoubleSpinBox()
-            spin.setDecimals(0)   # a takt is typed whole: T50, no comma
-            spin.setSingleStep(1.0)
-            spin.setRange(0.0, 80.0)
-            spin.setSpecialValueText(i18n.t("No limit"))
-            spin.setPrefix("T")
-            spin.setValue(gemuetlich_max_of(settings, dance) or 0.0)
-            self.gem_spins[dance] = spin
-            row, col = i % 7, (i // 7) * 2
-            grid.addWidget(QLabel(f"{dance_name(dance, dance)}:"), row, col)
-            grid.addWidget(spin, row, col + 1)
-        # Spare width to an empty column after the last pair (three of them).
-        grid.setColumnStretch(6, 1)
-        tlyt.addLayout(grid)
 
     def _play_sets_values(self) -> dict:
         """The tab's settings, for values(): the pitch targets, the lengths

@@ -26,7 +26,7 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_celebrate_"))
 
 from PySide6.QtMultimedia import QMediaPlayer
-from PySide6.QtWidgets import QApplication, QGroupBox
+from PySide6.QtWidgets import QApplication
 
 from gui.decks.running_order import Row
 from planner.playing.celebration import (
@@ -54,7 +54,7 @@ from player.window.main_load import TrackLoadMixin
 from player.window.main_pause import PauseMusicMixin
 from player.window.main_player import PlayerControlMixin
 from tests.gui.test_dance_play_secs import _WindowCase
-from tests.qt_test_support import reap_widget
+from tests.qt_test_support import own_tooltip, reap_widget
 
 
 class SettingTest(unittest.TestCase):
@@ -767,18 +767,16 @@ class DialogTest(unittest.TestCase):
         """F20: the final plays on in a competition; the 🎉 party set has no
         final, so the box belongs under 🏆 and nowhere near 🎉."""
         dlg = self._dialog({})
-        holder = dlg.celebrate_box.parentWidget()
-        while holder is not None and not isinstance(holder, QGroupBox):
-            holder = holder.parentWidget()
-        self.assertIsNotNone(holder)
-        self.assertEqual(holder.title(), "🏆  Tournament set")
+        # Each set is a tab of 🎛 Playsets (mock P2), the 🏆 one first.
+        self.assertTrue(dlg.set_tabs.widget(0).isAncestorOf(dlg.celebrate_box))
+        self.assertEqual(dlg.set_tabs.tabText(0), "🏆  Tournament set")
 
     def test_its_text_is_translated(self):
         from planner.i18n.lang_de import CATALOG
         dlg = self._dialog({})
         texts = [dlg.celebrate_box.title(), dlg.celebrate_hint.text(),
-                 dlg.celebrate_mode.toolTip(),
-                 "Level, dip and times: 🔊 Sound & player."]
+                 own_tooltip(dlg.celebrate_mode),
+                 "Level, dip and times: ▶ Player → ▸ Advanced."]
         texts += [dlg.celebrate_mode.itemText(i)
                   for i in range(dlg.celebrate_mode.count())]
         for text in texts:
@@ -831,17 +829,17 @@ class SoundTabTest(unittest.TestCase):
     def test_its_text_is_translated(self):
         from planner.i18n.lang_de import CATALOG
         for text in ("Level:", "Dip to:", "Hold:", "Up over:", "Down over:",
-                     "🥇 Celebration — the music plays on"):
+                     "🥇  Celebration — the music plays on"):
             with self.subTest(text=text[:20]):
                 self.assertIn(text, CATALOG)
 
     def test_its_heading_is_plain_text_not_bold(self):
-        from PySide6.QtWidgets import QLabel
+        from PySide6.QtWidgets import QGroupBox
         dlg = self._dialog({})
-        heads = [lbl for lbl in dlg.findChildren(QLabel)
-                 if "Celebration" in lbl.text() and "plays on" in lbl.text()]
+        heads = [box for box in dlg.findChildren(QGroupBox)
+                 if "Celebration" in box.title() and "plays on" in box.title()]
         self.assertEqual(len(heads), 1)
-        self.assertNotIn("<b>", heads[0].text())
+        self.assertNotIn("<b>", heads[0].title())
 
 
 if __name__ == "__main__":

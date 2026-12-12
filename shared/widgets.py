@@ -168,6 +168,18 @@ def hsep() -> QFrame:
     return f
 
 
+def section_heading(text: str) -> QLabel:
+    """A bold group title in a side panel, with air above it: names a group
+    of fields where a bare separator line only divided them."""
+    heading = QLabel(text)
+    heading.setObjectName("sectionHeading")
+    font = heading.font()
+    font.setBold(True)
+    heading.setFont(font)
+    heading.setContentsMargins(0, 6, 0, 0)
+    return heading
+
+
 class _WheelGuard(QObject):
     """See guard_wheel: an unfocused input hands the wheel to the page."""
 

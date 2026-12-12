@@ -537,6 +537,10 @@ class EventCompareDialog(QDialog):
                             "🟧 rarely played  ⬜ library  "
                             "↺ replaces last year's title  ↻ a replacement is offered  "
                             "✋ the AI wanted another"))
+        # The orange tabs explained without a hover (critique 2026-12-11).
+        if any(not self._has_history(i) for i in range(len(self.cands))):
+            lines.append(i18n.t("∅ orange tab: the earlier editions had no "
+                                "list of this competition"))
         lines.append(i18n.t("Drag a title onto the same dance in another "
                             "variant to take it over there, within its variant "
                             "to swap the two"))

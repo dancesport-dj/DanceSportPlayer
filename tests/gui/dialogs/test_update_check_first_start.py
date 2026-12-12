@@ -32,7 +32,7 @@ from gui.dialogs.first_run import (
     ensure_update_check_choice,
 )
 from shared import error_reports, update_check
-from tests.qt_test_support import reap_widget
+from tests.qt_test_support import own_tooltip, reap_widget
 
 LANGS = ("de", "es", "nl", "ru")
 
@@ -162,7 +162,7 @@ class QuestionWidgetsTest(unittest.TestCase):
                  "You are running %s. The download page lists what changed.",
                  "Open download page", "Later"]
         dlg = self._own(settings_dialog.SettingsDialog(dict(dialogs.load_settings())))
-        texts += [dlg.update_check_chk.text(), dlg.update_check_chk.toolTip()]
+        texts += [dlg.update_check_chk.text(), own_tooltip(dlg.update_check_chk)]
         for lang in LANGS:
             catalog = __import__(f"planner.i18n.lang_{lang}", fromlist=["CATALOG"]).CATALOG
             for text in texts:

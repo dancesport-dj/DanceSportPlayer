@@ -28,7 +28,7 @@ from player.audio.fade_now import FadeNow
 from player.audio.mix import OutputMix, fade_in_secs, resume_fade_secs
 from player.audio.playback_state import PlaybackState
 from player.window.main_player import PlayerControlMixin
-from tests.qt_test_support import reap_widget
+from tests.qt_test_support import own_tooltip, reap_widget
 
 TRACK = Path(r"C:\music\WW.mp3")
 
@@ -353,10 +353,10 @@ class FadeInSettingDialogTest(unittest.TestCase):
         # call, so test_i18n_catalog_keys never sees it.
         from planner.i18n.lang_de import CATALOG
         dlg = self._dialog({})
-        for text in (dlg.fade_in_spin.toolTip(),
+        for text in (own_tooltip(dlg.fade_in_spin),
                      dlg.fade_in_spin.specialValueText(),
                      "🌅  Fade each title in over:",
-                     dlg.resume_fade_spin.toolTip(),
+                     own_tooltip(dlg.resume_fade_spin),
                      dlg.resume_fade_spin.specialValueText(),
                      "↩  Fade in at a time marker over:"):
             with self.subTest(text=text[:20]):

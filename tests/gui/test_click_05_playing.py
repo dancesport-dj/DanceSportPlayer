@@ -19,7 +19,7 @@ from unittest import mock
 import shiboken6
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QAbstractButton, QApplication, QDialogButtonBox, QFileDialog, QMessageBox, QTabWidget
+from PySide6.QtWidgets import QAbstractButton, QApplication, QDialogButtonBox, QFileDialog, QMessageBox
 
 from shared.audio.playback import device_id
 from shared.columns import COL_PLAY
@@ -791,12 +791,14 @@ class PlayingClickTest(ClickThrough):
         with self.clicking() as op:
             self.generate(rounds="1")
 
-            # ⚙ Settings → 🔊 Sound & player: the dance is named before the music.
+            # ⚙ Settings → ▶ Player: the dance is named before the music.
             def wait_first(dlg):
-                bar = dlg.findChild(QTabWidget).tabBar()
-                sound = next(i for i in range(bar.count()) if "Sound" in bar.tabText(i))
-                QTest.mouseClick(bar, Qt.MouseButton.LeftButton,
-                                 Qt.KeyboardModifier.NoModifier, bar.tabRect(sound).center())
+                tree = dlg.tree
+                player = next(tree.topLevelItem(n) for n in range(tree.topLevelItemCount())
+                              if "Player" in tree.topLevelItem(n).text(0))
+                QTest.mouseClick(tree.viewport(), Qt.MouseButton.LeftButton,
+                                 Qt.KeyboardModifier.NoModifier,
+                                 tree.visualItemRect(player).center())
                 self.click(dlg.lead_wait_radio)
                 self.click(dlg.findChild(QDialogButtonBox).button(
                     QDialogButtonBox.StandardButton.Ok))

@@ -23,10 +23,8 @@ class PlaySet:
     secs: int
     advance: bool
     pause_off: bool
-    loudness: bool | None = None
     announce: bool | None = None
     fade: float | None = None
-    dblclick: bool | None = None
     xfade: float | None = None
     xfade_on: bool | None = None
     xfade_curve: str | None = None
@@ -34,18 +32,15 @@ class PlaySet:
     pause_secs: int | None = None
 
 # 🎉 What a party needs, as opposed to a tournament heat: every title to its
-# own end, one after the other, with nothing in between — and all of them at
-# the same level, since a party set spans decades of mastering. Nothing spoken:
-# without a pause the announcement would land on top of the music. A
-# double-click only cues, as in every preset: whoever wants it to play at once
-# switches that on, and the set keeps it. The 🔀
+# own end, one after the other, with nothing in between. Nothing spoken:
+# without a pause the announcement would land on top of the music. The 🔀
 # crossfade stands ready at 4 s, the length UltraMixer starts on, but is off:
 # Marcel's party runs title after title, each faded within its length.
 # `fade_inside`: the fade-out ends AT the play length (1:45 is silent at 1:45);
 # off, the title plays its full length and fades after it.
 PARTY_SET = {"secs": 0, "fade": 3.0, "fade_inside": True, "advance": True,
               "pause_off": True, "pause_secs": 3,
-              "loudness": True, "announce": False, "dblclick": False,
+              "announce": False,
               "xfade": 4.0, "xfade_on": False, "xfade_curve": "equal"}
 
 # 🔀 The crossfade has a switch of its own, and its seconds stay where they are
@@ -63,13 +58,12 @@ XFADE_CURVES = ("equal", "linear", "scurve")
 # 3 s ramp AFTER it (Marcel found 1.5 s too abrupt on the floor; the full
 # length is danced, then faded) —
 # and every title started by the operator: no advancing, no pause running on by
-# itself, no voice, and a double-click that only CUES the title — the music
-# starts when the couples stand, on ⏯. The Paso Doble has values of its own
+# itself and no voice. The Paso Doble has values of its own
 # in this set, see `_TOURNAMENT_PD`.
 TOURNAMENT_SET = {"secs": 105, "fade": 3, "fade_inside": False,
                    "advance": False,
-                   "pause_off": True, "loudness": True, "announce": False,
-                   "dblclick": False, "xfade": XFADE_DEFAULT_SECS,
+                   "pause_off": True, "announce": False,
+                   "xfade": XFADE_DEFAULT_SECS,
                    "xfade_on": False, "xfade_curve": "equal"}
 
 # 🏃 …and a training: the party's way of playing, but with a pause of 25 s
@@ -203,6 +197,13 @@ PLAY_VALUE_DEFAULTS = {**PARTY_SET, "tso": False, "gemuetlich": False,
                        "dblclick_ask": True, "celebrate": None, ROUND_PD_OWN_KEY: {}}
 OFF_PANEL_BOOLS = ("tso", "gemuetlich", "dblclick_ask")
 
+# 🔊 Equalize volume and ▶️ Double-click starts the title were list values
+# until 2026-12-11. They are ⚙ Settings → 🔊 Sound and ▶ Player now, one for the
+# whole app (Marcel: they "are normally not changed regularly"). A list saved
+# before still carries them: they are dropped on load, or a `PlaySet(**vals)`
+# built from it would fail on the unknown key.
+RETIRED_PLAY_KEYS = ("loudness", "dblclick")
+
 
 def clean_off_panel_value(key: str, value, fallback):
     """One of a list's values the panel does not show, typed like its readers
@@ -258,7 +259,8 @@ class PlayValues(Mapping):
 
     def update(self, values: Mapping) -> None:
         for key, value in dict(values).items():
-            self.set(key, value)
+            if key not in RETIRED_PLAY_KEYS:
+                self.set(key, value)
 
     def pop(self, key: str, default=None):
         return self.by_key.pop(key, default)

@@ -52,18 +52,6 @@ class SoundTabTest(unittest.TestCase):
         self.assertEqual(vals["announce_voice"], "female")
         self.assertIs(vals["announce_heat"], False)
 
-    def test_it_sits_between_the_waveform_and_the_player_position(self):
-        from PySide6.QtCore import QPoint
-        dlg = self._dlg({}, open_tab="sound")
-        dlg.show()
-        self.app.processEvents()
-
-        def y(w):
-            return w.mapTo(dlg, QPoint(0, 0)).y()
-
-        self.assertLess(y(dlg.waveform_chk), y(dlg.voice_combo))
-        self.assertLess(y(dlg.voice_combo), y(dlg.player_layout_combo))
-
     def test_the_old_show_hide_switch_is_gone(self):
         dlg = self._dlg({})
         self.assertFalse(hasattr(dlg, "_voice_adv_chk"))
@@ -140,7 +128,8 @@ class SoundTabTest(unittest.TestCase):
 
     def test_the_pair_sits_under_the_voice(self):
         from PySide6.QtCore import QPoint
-        dlg = self._dlg({}, open_tab="sound")
+        dlg = self._dlg({})
+        dlg.tabs.setCurrentIndex(dlg.tree.tab_of(dlg.voice_combo))
         dlg.show()
         self.app.processEvents()
 
@@ -149,7 +138,6 @@ class SoundTabTest(unittest.TestCase):
 
         self.assertLess(y(dlg.voice_combo), y(dlg.lead_over_radio))
         self.assertEqual(y(dlg.lead_over_radio), y(dlg.lead_wait_radio))
-        self.assertLess(y(dlg.lead_over_radio), y(dlg.player_layout_combo))
 
 
 class PanelCaptionTest(unittest.TestCase):

@@ -50,47 +50,18 @@ class _PanelTest(unittest.TestCase):
         return p
 
 
-class DoubleClickOptionTest(_PanelTest):
-    """The ▶️ box sits with the other desk toggles, below the player."""
+class MovedToSettingsTest(_PanelTest):
+    """🔊 ▶️ ↩ are ⚙ Settings → 🔊 Sound & player since 2026-12-11; the
+    settings side is tests/gui/test_play_switches_setting.py."""
 
-    def test_it_starts_out_cueing(self):
-        self.assertFalse(self.panel().dblclick_plays())
-
-    def test_a_settings_file_that_says_so_starts_it_playing(self):
-        self.assertTrue(self.panel(dblclick_plays=True).dblclick_plays())
-
-    def test_it_is_part_of_a_play_set(self):
+    def test_the_panel_has_no_switch_for_them(self):
         p = self.panel()
-        self.assertIn("dblclick", p.play_set())
+        for name in ("loudness_check", "dblclick_check", "remember_check"):
+            self.assertFalse(hasattr(p, name), name)
 
-    def test_a_set_switches_it_over_and_says_so(self):
-        p = self.panel()
-        changed = p.apply_play_set(PlaySet(secs=0, advance=True, pause_off=True,
-                                   dblclick=True))
-        self.assertTrue(p.dblclick_plays())
-        self.assertTrue(any("double-click" in c for c in changed))
-
-    def test_a_set_stored_before_it_existed_leaves_it_alone(self):
-        p = self.panel(dblclick_plays=True)
-        p.apply_play_set(PlaySet(secs=0, advance=True, pause_off=True))
-        self.assertTrue(p.dblclick_plays())
-
-    def test_changing_it_is_reported_for_saving(self):
-        p = self.panel()
-        seen = []
-        p.settingsChanged.connect(lambda: seen.append(p.dblclick_plays()))
-        p.dblclick_check.setChecked(True)
-        self.assertEqual(seen, [True])
-
-
-class EqualizeLabelTest(_PanelTest):
-    """5.4: the switch says what it does, the tooltip how."""
-
-    def test_the_label_leaves_the_norm_out(self):
-        self.assertNotIn("R128", self.panel().loudness_check.text())
-
-    def test_the_tooltip_keeps_it(self):
-        self.assertIn("R128", self.panel().loudness_check.toolTip())
+    def test_they_are_no_play_values(self):
+        self.assertNotIn("loudness", self.panel().play_set())
+        self.assertNotIn("dblclick", self.panel().play_set())
 
 
 class NoDoubleClickAskSwitchTest(_PanelTest):
@@ -335,9 +306,7 @@ class ToggleButtonTest(_PanelTest):
     """The desk's options are switches, not tick boxes — a trial run, so what
     matters is that the swap changed nothing but the look."""
 
-    NAMES = ("pd_check", "advance_check", "pause_check", "announce_check",
-              "loudness_check",
-              "dblclick_check")
+    NAMES = ("pd_check", "advance_check", "pause_check", "announce_check")
 
     def test_every_option_is_a_switch(self):
         p = self.panel()
@@ -347,40 +316,38 @@ class ToggleButtonTest(_PanelTest):
             self.assertTrue(w.isCheckable(), name)
 
     def test_a_switch_still_carries_its_setting(self):
-        p = self.panel(dblclick_plays=True, loudness_eq=False)
-        self.assertTrue(p.dblclick_check.isChecked())
-        self.assertFalse(p.loudness_check.isChecked())
+        self.assertTrue(self.panel(pause_enabled=True).pause_check.isChecked())
+        self.assertFalse(self.panel(pause_enabled=False).pause_check.isChecked())
 
     def test_it_still_toggles_and_still_tells(self):
-        p = self.panel(loudness_eq=False)
+        p = self.panel(pause_enabled=False)
         seen = []
-        p.loudness_check.toggled.connect(seen.append)
-        p.loudness_check.setChecked(True)
+        p.pause_check.toggled.connect(seen.append)
+        p.pause_check.setChecked(True)
         self.assertEqual(seen, [True])
 
     def test_the_space_bar_belongs_to_the_transport(self):
         """A focused button would swallow it; the desk plays and pauses with it."""
         p = self.panel()
-        self.assertEqual(p.dblclick_check.focusPolicy(),
+        self.assertEqual(p.advance_check.focusPolicy(),
                          Qt.FocusPolicy.NoFocus)
 
     def test_the_knob_sits_where_the_state_says(self):
         """Built already-on, the switch must not slide itself on the way in."""
-        p = self.panel(loudness_eq=True, dblclick_plays=False)
-        self.assertEqual(p.loudness_check.slide, 1.0)
-        self.assertEqual(p.dblclick_check.slide, 0.0)
+        self.assertEqual(self.panel(pause_enabled=True).pause_check.slide, 1.0)
+        self.assertEqual(self.panel(pause_enabled=False).pause_check.slide, 0.0)
 
     def test_flipping_it_on_screen_slides_the_knob(self):
-        p = self.panel(loudness_eq=False)
-        p.loudness_check.setChecked(True)
-        self.assertEqual(p.loudness_check.anim.endValue(), 1.0)
-        p.loudness_check._settle()
-        self.assertEqual(p.loudness_check.slide, 1.0)
+        p = self.panel(pause_enabled=False)
+        p.pause_check.setChecked(True)
+        self.assertEqual(p.pause_check.anim.endValue(), 1.0)
+        p.pause_check._settle()
+        self.assertEqual(p.pause_check.slide, 1.0)
 
     def test_the_pill_survives_a_narrow_column(self):
         """A squeezed desk elides the caption; the switch itself stays whole."""
         p = self.panel()
-        w = p.dblclick_check
+        w = p.advance_check
         self.assertGreater(w.minimumSizeHint().width(), w.TRACK_W)
         w.resize(w.TRACK_W + 12, w.sizeHint().height())
         w.render(w.grab())          # must paint, not divide by a negative width
@@ -390,9 +357,9 @@ class FreshInstallDefaultsTest(_PanelTest):
     """What the panel looks like before anyone has saved a setting.
 
     An install with no gui_settings.json yet is what a new user sees first, so
-    these are a decision, not an accident: songs run back to back and the
-    levels are pulled together. (The player card's cover is a ⚙ Settings
-    row now, tests/gui/test_card_display_setting.py.)
+    these are a decision, not an accident: songs run back to back. (The
+    player card's cover and 🔊 Equalize volume are ⚙ Settings rows now,
+    tests/gui/test_card_display_setting.py, test_play_switches_setting.py.)
     """
 
     def test_the_break_between_songs_starts_off(self):
@@ -404,13 +371,9 @@ class FreshInstallDefaultsTest(_PanelTest):
         """Off is not zero — the box keeps a time for switching back on."""
         self.assertEqual(self.panel().pause_spin.value(), 15)
 
-    def test_the_levels_are_equalized(self):
-        self.assertTrue(self.panel().loudness_check.isChecked())
-
     def test_a_saved_setting_still_wins(self):
-        p = self.panel(pause_enabled=True, loudness_eq=False)
+        p = self.panel(pause_enabled=True)
         self.assertTrue(p.pause_check.isChecked())
-        self.assertFalse(p.loudness_check.isChecked())
 
 
 class KeepAwakeOptionTest(_PanelTest):

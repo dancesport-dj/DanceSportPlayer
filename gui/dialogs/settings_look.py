@@ -128,7 +128,7 @@ class LookTabMixin(DialogHost):
             "Off: Slow Waltz, Round 1, Standard round 1, Practice … — the "
             "playlists and exports keep the German dance and round names "
             "either way.")
-        self.german_terms_chk.setChecked(bool(settings.get("german_dance_terms")))
+        self.german_terms_chk.setChecked(bool(setting(settings, "german_dance_terms")))
         llyt.addWidget(self.german_terms_chk)
 
         # 🔠 Bigger for a desk read from a step back, or a touch screen.

@@ -11,6 +11,7 @@ own, least of all in the modes that hide the checkboxes.
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 # Offscreen BEFORE any QApplication exists, state files into a temp dir.
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -19,7 +20,8 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 
 from PySide6.QtWidgets import QApplication, QPushButton
 
-from gui.config_panel import ConfigPanel, mark_index_gaps
+from gui.config_panel import ConfigPanel
+from gui.index_gaps import mark_index_gaps
 from tests.qt_test_support import reap_widget
 
 
@@ -54,6 +56,36 @@ class DanceSelectionTest(unittest.TestCase):
         panel = self._panel()
         panel.apply_config(mode="Theme", style="Latin", cls="S", dances=[])
         self.assertEqual(self._dances(panel), ["SA", "CC", "RB", "PD", "JI"])
+
+    def test_the_strategies_run_from_new_to_most_played(self):
+        # Critique 2026-12-11, issue 4: six names in no order.
+        panel = self._panel()
+        combo = next(iter(panel.strategy_combos.values()))
+        self.assertEqual([combo.itemText(i) for i in range(combo.count())],
+                         ["Fresh", "Rarely played", "Even Mix",
+                          "Mostly Proven", "Proven", "Top Proven"])
+
+    def test_the_round_defaults_are_kept_after_the_reorder(self):
+        panel = self._panel()
+        picks = {name: c.currentText() for name, c in panel.strategy_combos.items()}
+        self.assertEqual(picks, {"Vorrunde": "Even Mix",
+                                 "1. Zwischenrunde": "Mostly Proven",
+                                 "Semifinale": "Proven", "Finale": "Top Proven"})
+
+    def test_the_competition_comes_before_rounds_and_source(self):
+        # Critique 2026-12-11, issue 3: the pool came before the competition.
+        panel = self._panel()
+        order = [panel.layout().indexOf(w)
+                 for w in (panel.comp, panel.rounds_box, panel.source_box)]
+        self.assertEqual(order, sorted(order))
+        self.assertNotIn(-1, order)
+
+    def test_the_source_follows_the_competition_out_of_theme_mode(self):
+        panel = self._panel()
+        panel.apply_config(mode="Theme")
+        self.assertFalse(panel.source_box.isVisibleTo(panel))
+        panel.apply_config(mode="Favorites")
+        self.assertTrue(panel.source_box.isVisibleTo(panel))
 
     def test_the_dance_box_is_hidden_in_theme_mode(self):
         # The reason an empty set may not be taken at face value: nobody could
@@ -108,6 +140,30 @@ class DanceSelectionTest(unittest.TestCase):
         panel = self._panel()
         panel.apply_config(style="Standard", cls="S", dances=["ZZ", "YY"])
         self.assertEqual(self._dances(panel), ["LW", "TG", "WW", "SF", "QS"])
+
+
+class StrategyRowTest(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def test_every_strategy_combo_fits_the_narrowest_panel(self):
+        """Marcel, 2026-12-12: "the dropdown boxes show not the arrow
+        completly" — a fixed label and a fixed combo wanted more room than
+        the panel's narrowest width, so the box cut the arrow off."""
+        panel = ConfigPanel()
+        self.addCleanup(reap_widget, panel)
+        panel.rounds_edit.setText("24-12-6-1")
+        panel.parse_rounds()
+        panel.resize(panel.minimumWidth(), 900)
+        panel.show()
+        QApplication.processEvents()
+        box = panel.strategy_group
+        for name, combo in panel.strategy_combos.items():
+            right = combo.mapTo(box, combo.rect().topRight()).x()
+            with self.subTest(round=name):
+                self.assertLessEqual(right, box.contentsRect().right())
 
 
 class AiLogButtonTest(unittest.TestCase):
@@ -242,13 +298,29 @@ class IndexGapMarkingTest(unittest.TestCase):
 
     def test_every_pair_on_a_line_is_judged_on_its_own(self):
         got = mark_index_gaps("librosa: Favorites 3/3 · Repository 1/9")
-        self.assertIn("Favorites 3/3", got)
+        self.assertIn('<td nowrap align="right">3/3</td>', got)
         self.assertIn('<span style="color:#c77700">1</span>/9', got)
 
     def test_the_lines_survive_as_rich_text(self):
         got = mark_index_gaps("Library: 10 files\nFavorites: 10")
-        self.assertIn("<br>", got)
+        self.assertEqual(got.count("<tr>"), 2)
         self.assertNotIn("\n", got)
+
+    def test_each_index_is_a_row_with_a_column_per_library(self):
+        """Marcel, 2026-12-12: the breaks were not nicely formatted, a pair
+        wrapped as 'Repository' / '41,203/41,210' on the narrow panel."""
+        got = mark_index_gaps("— Indexes (analyzed / total) —\n"
+                              "librosa: Favorites 3/3 · Repository 1/9")
+        self.assertIn(">Favorites</th>", got)
+        self.assertIn(">Repository</th>", got)
+        self.assertIn('<td nowrap align="right">3/3</td>', got)
+        self.assertNotIn("Favorites 3/3", got)
+
+    def test_a_line_without_counts_spans_the_library_columns(self):
+        got = mark_index_gaps("— Indexes —\nlibrosa: Favorites 3/3 · Repository 1/9\n"
+                              "Search mode: Favorites library only")
+        self.assertIn('colspan="2"', got)
+        self.assertIn("Favorites library only", got)
 
     def test_library_text_can_never_smuggle_in_markup(self):
         """The block quotes folder names — a stray < would eat the rest."""
@@ -264,6 +336,7 @@ class IndexGapMarkingTest(unittest.TestCase):
         """Every file has a librosa vector, but e.g. loudness is behind."""
         panel = self._panel()
         panel.show()
+        panel.actions_box.show()   # the window pins it under the scroll area
         panel.set_library_status("Loudness: Favorites 3/9", n_unanalyzed=0,
                                  needs_build=True)
         self.assertTrue(panel.build_all_btn.isVisible())
@@ -272,6 +345,7 @@ class IndexGapMarkingTest(unittest.TestCase):
     def test_the_build_button_appears_with_unanalyzed_files(self):
         panel = self._panel()
         panel.show()
+        panel.actions_box.show()   # the window pins it under the scroll area
         panel.set_library_status("Library: 10 files", n_unanalyzed=4)
         self.assertTrue(panel.build_all_btn.isVisible())
         self.assertIn("4", panel.build_all_btn.toolTip())
@@ -283,10 +357,49 @@ class IndexGapMarkingTest(unittest.TestCase):
         panel.build_all_btn.click()
         self.assertEqual(seen, [True])
 
-    def test_the_status_text_reaches_the_label_coloured(self):
+    def test_the_index_counts_reach_the_details_coloured(self):
         panel = self._panel()
-        panel.set_library_status("librosa: Favorites 1/9", n_unanalyzed=8)
+        panel.set_library_status("Library: 9 files", n_unanalyzed=8,
+                                 details="librosa: Favorites 1/9")
+        self.assertIn("#c77700", panel.details_lbl.text())
+
+    def test_the_counts_are_open_and_the_arrow_folds_them(self):
+        # Critique 2026-12-11 put them behind ▸; Marcel, 2026-12-12:
+        # "normally i want to see all stats there", with a way to fold them.
+        panel = self._panel()
+        panel.show()
+        panel.actions_box.show()   # the window pins it under the scroll area
+        panel.set_library_status("Library: 9 files · all analysed",
+                                 details="— Indexes —\nlibrosa: Favorites 9/9")
+        self.assertNotIn("Indexes", panel.status_lbl.text())
+        self.assertTrue(panel.details_lbl.isVisible())
+        panel.details_btn.click()
+        self.assertFalse(panel.details_lbl.isVisible())
+
+    def test_compact_starts_with_the_counts_folded(self):
+        # Pinned under the buttons, the open table takes room from the setup
+        # fields on a 13" laptop (Marcel, 2026-12-12: "do it").
+        with mock.patch("gui.screen_mode.compact", return_value=True):
+            panel = self._panel()
+        self.assertFalse(panel.details_btn.isChecked())
+        panel.details_btn.click()
+        self.assertTrue(panel.details_btn.isChecked())
+
+    def test_the_library_counts_come_last_under_generate(self):
+        # Marcel, 2026-12-12: "should the library statistic not better be at
+        # end? and generate playlist etc above?"
+        panel = self._panel()
+        lay = panel.actions_box.layout()
+        self.assertEqual(lay.indexOf(panel.details_lbl), lay.count() - 1)
+        self.assertLess(lay.indexOf(panel.generate_btn), lay.indexOf(panel.details_lbl))
+        self.assertTrue(panel.actions_box.isAncestorOf(panel.status_lbl))
+
+    def test_a_short_library_turns_the_line_amber(self):
+        panel = self._panel()
+        panel.set_library_status("Library: 9 files", needs_build=True)
         self.assertIn("#c77700", panel.status_lbl.text())
+        panel.set_library_status("Library: 9 files")
+        self.assertNotIn("#c77700", panel.status_lbl.text())
 
 
 class SkipPlannedTickTest(unittest.TestCase):

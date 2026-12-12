@@ -31,7 +31,7 @@ SAME_IN_LANGUAGE = {
         "— Latin —", "📝  Planning", "🗜  Compact", "Later", "Heat", "  (%s pads)", "Amber",
         "Frame:", "🧠  MERT (deep embedding)", "label", "genre", "album", "groove top %d %%",
         "MERT top %d %%", "AI: %s", "Variant:", "Log", "🎛  Controller", "Presets ▾", "Inbox",
-        "🤖 AI", "drugs",
+        "🤖 AI", "drugs", "🗄 Database",
     }),
     "ru": frozenset({"▼  Slow Waltz"}),
 }

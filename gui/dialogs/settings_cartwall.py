@@ -21,10 +21,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from gui.dialogs.default_marks import Default, put
 from gui.dialogs.settings_look import DialogHost, add_reset_footer
 from planner import i18n
 from planner.playing import cartwall as pc
-from planner.settings_defaults import setting
+from planner.settings_defaults import DEFAULTS, setting
 from shared import ask
 from shared.audio.playback import duck_db_text
 
@@ -329,24 +330,31 @@ class CartwallTabMixin(DialogHost):
 
     def _reset_cartwall_values(self) -> None:
         """↺ Every field of the tab on what the program ships with."""
+        for default in self._cartwall_defaults():
+            put(default)
+
+    def _cartwall_defaults(self) -> list[Default]:
+        """What ↺ puts back, in each widget's own unit (seconds where the
+        settings file keeps ms). The loop mode comes before the crossover,
+        whose default follows the mode."""
         none: dict = {}
-        self.cart_duck_spin.setValue(10)
-        self.cart_pad_duck_spin.setValue(10)
-        self.cart_loop_mode_combo.setCurrentIndex(
-            self.cart_loop_mode_combo.findData(pc.loop_mode(none)))
-        self.cart_cross_spin.setValue(
-            pc.default_cross_ms(self.cart_loop_mode_combo.currentData()) / 1000)
-        self.cart_fade_spin.setValue(pc.DEFAULT_FADE_MS / 1000)
-        self.cart_colour_combo.setCurrentIndex(
-            max(0, self.cart_colour_combo.findData(pc.DEFAULT_PAD_COLOUR)))
-        self.cart_bg_vol_spin.setValue(round(pc.background_volume(none) * 100))
-        self.cart_bg_fire_spin.setValue(pc.background_fire_fade_ms(none) / 1000)
-        self.cart_bg_combo.setCurrentIndex(1 if pc.background_pauses(none) else 0)
-        self.cart_bg_out_spin.setValue(pc.background_fade_out_ms(none) / 1000)
-        self.cart_bg_overlap_check.setChecked(pc.background_overlaps(none))
-        self.cart_bg_hold_spin.setValue(pc.background_hold_ms(none) / 1000)
-        self.cart_bg_fade_spin.setValue(pc.background_fade_in_ms(none) / 1000)
-        self.cart_bg_pd_check.setChecked(pc.background_quiet_in_pd_wait(none))
+        loop_mode = pc.loop_mode(none)
+        return [
+            Default(self.cart_duck_spin, DEFAULTS["cart_duck_pct"]),
+            Default(self.cart_pad_duck_spin, DEFAULTS["cart_pad_duck_pct"]),
+            Default(self.cart_loop_mode_combo, loop_mode),
+            Default(self.cart_cross_spin, pc.default_cross_ms(loop_mode) / 1000),
+            Default(self.cart_fade_spin, pc.DEFAULT_FADE_MS / 1000),
+            Default(self.cart_colour_combo, pc.DEFAULT_PAD_COLOUR),
+            Default(self.cart_bg_vol_spin, round(pc.background_volume(none) * 100)),
+            Default(self.cart_bg_fire_spin, pc.background_fire_fade_ms(none) / 1000),
+            Default(self.cart_bg_combo, "pause" if pc.background_pauses(none) else "mute"),
+            Default(self.cart_bg_out_spin, pc.background_fade_out_ms(none) / 1000),
+            Default(self.cart_bg_overlap_check, pc.background_overlaps(none)),
+            Default(self.cart_bg_hold_spin, pc.background_hold_ms(none) / 1000),
+            Default(self.cart_bg_fade_spin, pc.background_fade_in_ms(none) / 1000),
+            Default(self.cart_bg_pd_check, pc.background_quiet_in_pd_wait(none)),
+        ]
 
     def _add_wall_rows(self, settings, clyt):
         """⏱ The fade-out and 🖌 the colour every pad follows by default —

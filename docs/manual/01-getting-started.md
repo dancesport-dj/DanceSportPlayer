@@ -25,8 +25,7 @@ On the first start the app opens on a layout for the venue:
 - an empty **Party** list, ready for an `.m3u` to be dropped on it;
 - the 📚 library open;
 - the 🎛 cartwall closed;
-- the **🎉 Party set** on: full length, auto-advance, no pause, equalized
-  volume. See [Play sets](04-playing.md#play-sets).
+- the **🎉 Party set** on: full length, auto-advance, no pause. See [Play sets](04-playing.md#play-sets).
 
 This happens only once. From the second start on, the app opens as you left
 it.
@@ -39,9 +38,10 @@ every start reads the MP3 files below it, and the first start reads each one
 once, which takes long on an external disk.
 
 To change it later, open ⚙ **Settings**. The button is at the bottom of the
-Playing panel. The first tab holds the folders:
+Playing panel. The **📚 Library** tab holds the Favorites library,
+**📁 Paths** the other folders:
 
-![Settings, Paths & search tab](img/settings-paths.png)
+![Settings, Paths tab](img/settings-paths.png)
 
 | Field | What it is for |
 |---|---|

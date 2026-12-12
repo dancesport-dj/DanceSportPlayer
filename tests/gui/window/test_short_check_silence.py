@@ -33,8 +33,7 @@ def _window(spans):
     class Win(MusicCheckMixin):
         BEATS_PER_BAR = {}
         TEMPO_RATIOS = (1.0,)
-        MIN_PLAY_SECS, MAX_PLAY_SECS, _NOISE_FLOOR_DB = 90, 300, -50.0
-        _settings = {}
+        _settings = {"check_min_play_secs": 90, "check_max_play_secs": 300}
         library = SimpleNamespace(cache=_Cache(spans), drop_probes=DropProbes())
         _check_noise = False
     return Win()

@@ -168,10 +168,12 @@ def prefer_late_rounds(pool: list, tier: RoundTier | str) -> list:
 #   all        – widest in-tempo pool, no proven/fresh preference at all
 # Under proven / top_proven the FINAL and the SEMIFINAL additionally prefer the
 # titles that have been in that round before — see `prefer_late_rounds`.
-# The five, in the order the combos list them. `Strategy.DEFAULT` ("") is not
-# one of them: it means "nothing chosen", not "a sixth pick".
-STRATEGIES = (Strategy.PROVEN, Strategy.TOP_PROVEN, Strategy.FRESH,
-              Strategy.RARELY, Strategy.MIXED, Strategy.ALL)
+# The six, in the order the combos list them: one scale from new to most
+# played, so a neighbour in the list is a neighbour in effect (critique
+# 2026-12-11). Everything stores the key, never the position. `Strategy.DEFAULT`
+# ("") is not one of them: it means "nothing chosen", not "a seventh pick".
+STRATEGIES = (Strategy.FRESH, Strategy.RARELY, Strategy.ALL,
+              Strategy.MIXED, Strategy.PROVEN, Strategy.TOP_PROVEN)
 
 
 STRATEGY_LABELS = {

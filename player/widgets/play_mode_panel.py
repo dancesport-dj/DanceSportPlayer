@@ -103,7 +103,6 @@ class PlayModePanel(PlayModeSetupMixin, PdRowsMixin, LengthRowMixin, QWidget):
     tournamentSetRequested = Signal()    # 🏆 back to the competition values
     celebrateToggled = Signal(bool)       # 🥇 the playing title's switch
     trainingSetToggled = Signal(bool)    # 🏃 training play set on/off
-    rememberToggled = Signal(bool)       # ↩ remembering where a title stopped on/off
     settingsRequested = Signal()         # ⚙ — only shown in a player-only install
     stopRuleChanged = Signal()           # ⏹ the stop rule was set, counted down or spent
     announceDanceWanted = Signal(bool)   # 🔈 the call should name the dance (True: with its heat)
@@ -128,7 +127,6 @@ class PlayModePanel(PlayModeSetupMixin, PdRowsMixin, LengthRowMixin, QWidget):
         self._setup_paso_doble(lyt, settings)
         self._setup_auto_advance(lyt, settings)
         self._setup_announce(lyt, settings)
-        self._setup_play_options(lyt, settings)
         self._setup_play_set_buttons(lyt, settings)
         self._setup_presenter(lyt, settings)
         self._setup_awake_and_countdown(lyt, settings)
@@ -491,17 +489,15 @@ class PlayModePanel(PlayModeSetupMixin, PdRowsMixin, LengthRowMixin, QWidget):
                 "fade_inside": self.fade_inside(),
                 "advance": self.advance_check.isChecked(),
                 "pause_off": not self.pause_check.isChecked(),
-                "loudness": self.loudness_check.isChecked(),
                 "announce": self.announce_check.isChecked(),
-                "dblclick": self.dblclick_check.isChecked(),
                 "xfade": self.xfade_setting_secs(),
                 "xfade_on": self.xfade_on(),
                 "xfade_curve": self.xfade_curve()}
 
     def apply_play_set(self, play_set: PlaySet) -> list[str]:
         """Put them onto the given values and report what really changed,
-        phrased for a toast ("play length → full"). `loudness`, `announce`,
-        `fade`, `dblclick` and the crossfade's are optional: a list stored
+        phrased for a toast ("play length → full"). `announce`,
+        `fade` and the crossfade's are optional: a list stored
         before they joined the set doesn't carry them, and must then leave
         those controls alone."""
         ps = play_set
@@ -511,14 +507,9 @@ class PlayModePanel(PlayModeSetupMixin, PdRowsMixin, LengthRowMixin, QWidget):
             *self._switch(self.advance_check, ps.advance,
                           i18n.t("auto-advance → on"), i18n.t("auto-advance → off")),
             *self._apply_pause(ps),
-            *self._switch(self.loudness_check, ps.loudness,
-                          i18n.t("equalize volume → on"), i18n.t("equalize volume → off")),
             *self._switch(self.announce_check, ps.announce,
                           i18n.t("announce next dance → on"),
                           i18n.t("announce next dance → off")),
-            *self._switch(self.dblclick_check, ps.dblclick,
-                          i18n.t("double-click → starts the title"),
-                          i18n.t("double-click → cues it")),
             *self._apply_xfade(ps),
         ]
         if changed:
@@ -898,48 +889,6 @@ class PlayModePanel(PlayModeSetupMixin, PdRowsMixin, LengthRowMixin, QWidget):
     def announce_voice(self) -> str:
         """'female', 'male' or 'random' — which recorded voice to announce in."""
         return self.announce_style.voice
-
-    def dblclick_plays(self) -> bool:
-        """True where a double-click in a deck starts the title, False where it
-        only cues it on the player."""
-        return self.dblclick_check.isChecked()
-
-    def remember_pos(self) -> bool:
-        """True where the spot a title stopped at is kept and played from again.
-
-        The marks themselves live only as long as the app does — this is the
-        switch, not the marks."""
-        return self.remember_check.isChecked()
-
-    def loudness_eq(self) -> bool:
-        """User's stored intent (persisted), independent of whether loudness
-        data is available yet — so the preference survives a restart."""
-        return self.loudness_check.isChecked()
-
-    def set_loudness_available(self, available: bool, missing: int = 0):
-        """Equalize-volume is only offerable when every playlist track has a
-        measured loudness (`missing` = unanalyzed count, -1 = no data at all) —
-        a partially equalized playlist would jump in level between songs."""
-        # Per-track equalization: the box always works (measured tracks are pulled
-        # to the target, unmeasured ones play untouched), so this only updates the
-        # tooltip to flag how many open-playlist tracks aren't measured yet.
-        self.loudness_available = available
-        base = ("Compensate loudness differences between tracks on playback:\n"
-                "each song's measured EBU R128 loudness is pulled towards a\n"
-                "common target, so quiet old recordings and loud modern\n"
-                "masters play at a similar level.")
-        if available:
-            self.loudness_check.setToolTip(base)
-        elif missing < 0:
-            self.loudness_check.setToolTip(
-                i18n.t(base) + "\n\n" + i18n.t("ℹ No loudness measured yet — tracks play at their\n"
-                                                 "original volume. Run 📊 Analyze loudness (⚙ Settings)\n"
-                                                 "to equalize them."))
-        else:
-            self.loudness_check.setToolTip(
-                i18n.t(base) + "\n\n"
-                + (i18n.t("ℹ %d open-playlist track not measured yet — it plays at original volume.\nRun 📊 Analyze loudness (⚙ Settings) to equalize it too.") if missing == 1
-                   else i18n.t("ℹ %d open-playlist tracks not measured yet — they play at original volume.\nRun 📊 Analyze loudness (⚙ Settings) to equalize them too.")) % missing)
 
     def set_countdown(self, text: str):
         # Fit-to-width: start at the full 22px clock font and only step down

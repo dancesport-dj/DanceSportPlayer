@@ -32,15 +32,11 @@ class _Desk(AudioLevelMixin):
     """The audio half of the window, reduced to what the gain is worked out from."""
 
     def __init__(self, lufs, active: bool = True, tp=None, settings=None):
-        self.loudness = active
-        self._settings = settings or {}
+        # 🔊 Equalize volume is ⚙ Settings → 🔊 Sound & player's one switch.
+        self._settings = {"loudness_eq": active, **(settings or {})}
         self.library = SimpleNamespace(
             cache=SimpleNamespace(get_lufs=lambda _p, touch_disk=True: lufs,
                                   get_tp=lambda _p, touch_disk=True: tp))
-
-    def _pv(self, key):
-        # The playing list's own values — only the 📊 switch is asked here.
-        return {"loudness": self.loudness}[key]
 
 
 def _gain(lufs, **kw) -> float:

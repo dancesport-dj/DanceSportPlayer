@@ -129,7 +129,7 @@ class EqCard(FloatingCard):
 
     def _show_note(self, available: bool):
         text = "" if available else i18n.t(
-            "Only with the FFmpeg engine: ⚙ Settings → 🔊 Sound & player → Audio backend.")
+            "Only with the FFmpeg engine: ⚙ Settings → 🔊 Sound → Audio backend.")
         self.note.setText(text)
         self.note.setVisible(bool(text))
 

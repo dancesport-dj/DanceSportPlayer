@@ -111,9 +111,6 @@ class _Win:
     def _refresh_library_status(self, *a, **kw):
         pass
 
-    def _sync_loudness_available(self):
-        pass
-
     def _allcache_advance(self):
         pass
 

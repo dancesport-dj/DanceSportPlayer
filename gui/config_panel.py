@@ -4,9 +4,9 @@ Extracted from dancesport_gui.py (view split).
 """
 import html
 import logging
-import re
 
 from PySide6.QtCore import (
+    QEvent,
     Qt,
     Signal,
 )
@@ -20,13 +20,14 @@ from PySide6.QtWidgets import (
     QPlainTextEdit,
     QPushButton,
     QSpinBox,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
 from gui import screen_mode
 from gui.common import lbl
-from gui.drop_widgets import DropZone
+from gui.index_gaps import mark_index_gaps
 from gui.pool_source import Source
 from planner import i18n, terms
 from planner.event.competition import CompetitionSpec, parse_competition_schedule
@@ -47,31 +48,10 @@ from shared import ask
 from shared.plain_text import plain_label
 from shared.widgets import (
     hsep,
+    section_heading,
 )
 
 log = logging.getLogger("dancesport.gui.config_panel")
-
-# "1,234/3,638" — an "analyzed / total" count in the status block.
-COUNT_PAIR = re.compile(r"(\d[\d,]*)/(\d[\d,]*)")
-
-
-def mark_index_gaps(msg: str) -> str:
-    """The library status as rich text, with every short count marked amber.
-
-    The block prints six index lines of 'analyzed/total' pairs in one flat
-    grey — so the only number that asks for an action, an index that is not
-    finished yet, reads exactly like the five that are. Only that number is
-    coloured: a finished index stays grey, and the total it is measured
-    against never changes colour either.
-    """
-    def paint(m):
-        done, total = (int(g.replace(",", "")) for g in m.groups())
-        if done >= total:
-            return m.group(0)
-        return f'<span style="color:#c77700">{m.group(1)}</span>/{m.group(2)}'
-
-    return COUNT_PAIR.sub(paint, html.escape(msg)).replace("\n", "<br>")
-
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Config Panel (left side)
@@ -105,6 +85,12 @@ class ConfigPanel(QWidget):
         self.rounds_valid = True   # False while the rounds text does not parse (#76)
         # Will be populated in _update_dances
         self.dance_checks: dict[str, QCheckBox] = {}
+        # The scroll area's viewport the setup fields fit in (`watch_room`);
+        # whether the operator folded or opened the counts by hand; and the
+        # viewport height at which they last folded by themselves.
+        self.room: QWidget | None = None
+        self.details_chosen = False
+        self.folded_at = 0
 
         layout = QVBoxLayout(self)
         self.apply_density()
@@ -121,12 +107,15 @@ class ConfigPanel(QWidget):
         layout.addWidget(self.mode_combo)
         layout.addWidget(hsep())
 
-        self._build_favorites_box(layout)
+        # The order a competition is thought through: which one, its rounds,
+        # then where the music comes from (critique 2026-12-11, issue 3).
+        self._build_competition_box(layout)
         self._build_rounds_box()
         self._build_replay_box()
         # Order: replay box sits ABOVE the shared rounds/strategy box
         layout.addWidget(self.replay_box)
         layout.addWidget(self.rounds_box)
+        self._build_source_box(layout)
 
         self._build_theme_box(layout)
 
@@ -141,16 +130,14 @@ class ConfigPanel(QWidget):
         actions.setSpacing(5)
         actions.addWidget(hsep())
         self._build_actions(actions)
+        # The library status comes last, under the buttons it feeds. Marcel,
+        # 2026-12-12: "should the library statistic not better be at end? and
+        # generate playlist etc above?"
+        actions.addWidget(hsep())
+        self._build_status_row(actions)
         self.actions_box.hide()
 
-        # ── Drop zone: find similar from an external file ──
-        self.drop_zone = DropZone()
-        layout.addWidget(self.drop_zone)
-
         layout.addStretch()
-        layout.addWidget(hsep())
-
-        self._build_status_row(layout)
 
         # Connect signals after all widgets exist
         self.style_combo.currentTextChanged.connect(self._update_dances)
@@ -173,14 +160,14 @@ class ConfigPanel(QWidget):
             layout.setContentsMargins(8, 8, 8, 8)
             layout.setSpacing(5)
 
-    def _build_favorites_box(self, layout):
-        """Source, style, age, class and the dance checkboxes (Favorites mode)."""
-        # ── Favorites config (hidden in Theme mode) ──
-        self.comp = QWidget()
-        clyt = QVBoxLayout(self.comp)
+    def _build_source_box(self, layout):
+        """Where ⚡ Generate draws from (Favorites mode, like the competition)."""
+        self.source_box = QWidget()
+        clyt = QVBoxLayout(self.source_box)
         clyt.setContentsMargins(0, 0, 0, 0)
         clyt.setSpacing(5)
-        layout.addWidget(self.comp)
+        layout.addWidget(self.source_box)
+        clyt.addWidget(section_heading("Music source"))
 
         # ── Where the titles come from ──
         # Default: the scored Favorites library. The other two draw from a
@@ -232,6 +219,16 @@ class ConfigPanel(QWidget):
             "run fills does not count: its content is being replaced.")
         clyt.addWidget(self.skip_planned_cb)
 
+    def _build_competition_box(self, layout):
+        """Style, age, class and the dance checkboxes (Favorites mode)."""
+        # ── Favorites config (hidden in Theme mode) ──
+        self.comp = QWidget()
+        clyt = QVBoxLayout(self.comp)
+        clyt.setContentsMargins(0, 0, 0, 0)
+        clyt.setSpacing(5)
+        layout.addWidget(self.comp)
+        clyt.addWidget(section_heading("Competition"))
+
         # ── Dance style ──
         clyt.addWidget(lbl("Dance Style:"))
         self.style_combo = QComboBox()
@@ -257,8 +254,6 @@ class ConfigPanel(QWidget):
         self.class_combo.setCurrentText("S")
         clyt.addWidget(self.class_combo)
 
-        clyt.addWidget(hsep())
-
         # ── Dances ──
         clyt.addWidget(lbl("Dances:"))
         self.dances_box = QWidget()
@@ -277,17 +272,18 @@ class ConfigPanel(QWidget):
         rlyt.setSpacing(5)
 
         # ── Rounds ──
-        rlyt.addWidget(lbl("Rounds  (e.g. 6-3-2-1):"))
+        rlyt.addWidget(section_heading("Rounds"))
+        rlyt.addWidget(lbl("Heats per round  (e.g. 6-3-2-1):"))
         row_w = QWidget()
         row_hl = QHBoxLayout(row_w)
         row_hl.setContentsMargins(0, 0, 0, 0)
         self.rounds_edit = QLineEdit("6-3-2-1")
         row_hl.addWidget(self.rounds_edit)
-        parse_btn = QPushButton("Parse")
-        parse_btn.setMinimumWidth(55)
-        parse_btn.clicked.connect(self.parse_rounds)
-        row_hl.addWidget(parse_btn)
         rlyt.addWidget(row_w)
+        # The rounds follow the typing; leaving the field judges what is left.
+        # textEdited, not textChanged: a deck's own rounds set in code rebuild
+        # with that deck's strategies, and must not inherit the last deck's.
+        self.rounds_edit.textEdited.connect(self._parse_rounds_while_typing)
         self.rounds_edit.editingFinished.connect(self.parse_rounds)
 
         # ── Round strategy ──
@@ -389,6 +385,12 @@ class ConfigPanel(QWidget):
     def _build_actions(self, layout):
         """Generate, Save, Import and the AI playlist row."""
         # ── Action buttons ──
+        # Generate replaces the focused deck; with four on screen, say which.
+        self.target_lbl = QLabel()
+        self.target_lbl.setObjectName("generateTarget")
+        self.target_lbl.setWordWrap(True)
+        layout.addWidget(self.target_lbl)
+
         self.generate_btn = QPushButton("⚡  Generate Playlist")
         self.generate_btn.setEnabled(False)
         self.generate_btn.setMinimumHeight(32)
@@ -463,9 +465,19 @@ class ConfigPanel(QWidget):
         # ── Library status (+ settings gear) ──
         status_row = QHBoxLayout()
         status_row.setContentsMargins(0, 0, 0, 0)
+        # The one line, and the per-index counts under it: open by default,
+        # since Marcel wants to "see all stats there"; ▾ folds them.
+        self.details_btn = QToolButton()
+        self.details_btn.setArrowType(Qt.ArrowType.RightArrow)
+        self.details_btn.setAutoRaise(True)
+        self.details_btn.setCheckable(True)
+        self.details_btn.setToolTip("Index details (analyzed / total)")
+        self.details_btn.toggled.connect(self._toggle_index_details)
+        self.details_btn.clicked.connect(self._on_details_chosen)
+        status_row.addWidget(self.details_btn, alignment=Qt.AlignmentFlag.AlignTop)
         self.status_lbl = QLabel("Library: loading…")
         self.status_lbl.setWordWrap(True)
-        self.status_lbl.setTextFormat(Qt.TextFormat.RichText)   # coloured count pairs
+        self.status_lbl.setTextFormat(Qt.TextFormat.RichText)   # amber when short
         self.status_lbl.setStyleSheet("color: #555; font-size: 11px;")
         status_row.addWidget(self.status_lbl, stretch=1)
         # Straight from the amber counts to the job that fixes them — the same
@@ -481,6 +493,72 @@ class ConfigPanel(QWidget):
         self.settings_btn.clicked.connect(self.settings_requested)
         status_row.addWidget(self.settings_btn, alignment=Qt.AlignmentFlag.AlignTop)
         layout.addLayout(status_row)
+        self.details_lbl = QLabel()
+        self.details_lbl.setWordWrap(True)
+        self.details_lbl.setTextFormat(Qt.TextFormat.RichText)   # coloured count pairs
+        self.details_lbl.setStyleSheet("color: #555; font-size: 11px;")
+        layout.addWidget(self.details_lbl)
+        # Open, except under 📐 Compact: pinned under the buttons, the table
+        # would take its rows from the setup fields of a 13" laptop. A start-up
+        # choice, so a screen change never undoes the operator's own fold.
+        self.details_btn.setChecked(not screen_mode.compact())
+
+    def watch_room(self, viewport: QWidget):
+        """Fold the counts while the setup fields would not fit beside them.
+
+        `viewport` is the planning scroll area's: the counts are pinned under
+        the buttons below it, so open they take their height from it. Marcel,
+        2026-12-12: "keep statistic collaped even if not in compact mode if
+        heigh not enough in planning to show it without scrolling".
+        """
+        self.room = viewport
+        viewport.installEventFilter(self)
+
+    def eventFilter(self, obj, event):
+        if obj is self.room and event.type() == QEvent.Type.Resize:
+            self._fit_index_details()
+        return super().eventFilter(obj, event)
+
+    def _on_details_chosen(self, _checked: bool):
+        self.details_chosen = True
+
+    def _fit_index_details(self):
+        """Open the counts only where the setup fields still fit without a
+        scrollbar; leave them alone once the operator chose, and folded
+        under 📐 Compact."""
+        if self.room is None or self.details_chosen or screen_mode.compact():
+            return
+        room = self.room.height()
+        needed = self.minimumSizeHint().height()
+        if self.details_btn.isChecked():
+            if self.details_lbl.isVisible() and room < needed:
+                self.folded_at = room
+                self.details_btn.setChecked(False)
+            return
+        # Reopen only once the column grew past where the counts folded: an
+        # estimate that is a few pixels short would otherwise open and fold
+        # them on every resize at the border.
+        if room > self.folded_at and room - self._details_height() >= needed:
+            self.details_btn.setChecked(True)
+
+    def _details_height(self) -> int:
+        """How much the open counts take from the viewport above them."""
+        if not self.details_lbl.text():
+            return 0
+        lay = self.actions_box.layout()
+        if lay is None:
+            return 0
+        margins = lay.contentsMargins()
+        width = self.actions_box.width() - margins.left() - margins.right()
+        height = (self.details_lbl.heightForWidth(width) if width > 0
+                  else self.details_lbl.sizeHint().height())
+        return height + lay.spacing()
+
+    def _toggle_index_details(self, shown: bool):
+        self.details_btn.setArrowType(
+            Qt.ArrowType.DownArrow if shown else Qt.ArrowType.RightArrow)
+        # Before the library is loaded there is nothing to show yet.
+        self.details_lbl.setVisible(shown and bool(self.details_lbl.text()))
 
     # ── Internal helpers ──────────────────────────────────────────────────────
 
@@ -490,6 +568,7 @@ class ConfigPanel(QWidget):
         is_replay = (mode == "Past Competitions")
         # style/age/class/dances only make sense in Favorites mode
         self.comp.setVisible(not is_theme and not is_replay)
+        self.source_box.setVisible(not is_theme and not is_replay)
         # rounds + strategy combos shared by Favorites & Past Competitions
         self.rounds_box.setVisible(not is_theme)
         self.replay_box.setVisible(is_replay)
@@ -572,6 +651,22 @@ class ConfigPanel(QWidget):
         self.rounds_edit.setStyleSheet("" if ok else "border:1px solid #c0392b;")
         self.rounds_edit.setToolTip("" if ok else i18n.t("Not a round pattern — fix it (e.g. 6-3-2-1)."))
 
+    def _parse_rounds_while_typing(self, text: str):
+        """Rebuild on every valid pattern, keeping the strategy a round still
+        present had (by name), without a re-roll. A half-typed pattern waits
+        for editingFinished to be flagged."""
+        if not rounds_from_pattern(text.strip()):
+            return
+        picked = {name: combo.currentData()
+                  for name, combo in self.strategy_combos.items()}
+        self.parse_rounds()
+        for name, combo in self.strategy_combos.items():
+            if name in picked:
+                combo.blockSignals(True)   # a carried pick is not a user change
+                combo.setCurrentIndex(combo.findData(picked[name]))
+                combo.blockSignals(False)
+                combo.setToolTip(STRATEGY_HELP[combo.currentData()])
+
     def parse_rounds(self):
         raw = self.rounds_edit.text().strip()
         if raw == self.last_parsed_rounds:
@@ -606,6 +701,10 @@ class ConfigPanel(QWidget):
             return (Strategy.TOP_PROVEN if tier in (RoundTier.FINAL, RoundTier.SEMI)
                     else Strategy.PROVEN)
 
+        # As wide as the longest name of these rounds, so every combo lines
+        # up in one column and keeps the rest of a narrow panel.
+        name_width = max(self.fontMetrics().horizontalAdvance(
+            terms.round_name(rc.name)[:20]) for rc in cfgs) + 8
         for i, rc in enumerate(cfgs):
             rw = QWidget()
             rhl = QHBoxLayout(rw)
@@ -615,7 +714,7 @@ class ConfigPanel(QWidget):
             # Fixed (not just minimum) width so long names like "2. Zwischenrunde"
             # don't shove their combo further right than short rows ("Finale") —
             # every round's combo then lines up in one clean column.
-            lbl.setFixedWidth(135)
+            lbl.setFixedWidth(name_width)
             rhl.addWidget(lbl)
             combo = QComboBox()
             for j, key in enumerate(STRATEGIES):
@@ -647,9 +746,12 @@ class ConfigPanel(QWidget):
                 lambda _i, rn=rc.name, c=combo:
                     self.round_strategy_changed.emit(rn, c.currentData() or ""))
             # Uniform native sizing: a CSS stylesheet (padding) drops Windows combos off
-            # native rendering and makes their heights inconsistent — use a fixed size
-            # instead so every round's combo is identical.
-            combo.setFixedSize(110 if is_replay else 130, 26)
+            # native rendering and makes their heights inconsistent — use a fixed height
+            # instead so every round's combo is identical. The width may shrink: at a
+            # fixed width a narrow panel cut the arrow off.
+            combo.setFixedHeight(26)
+            combo.setMinimumWidth(80)
+            combo.setMaximumWidth(110 if is_replay else 130)
             self.strategy_combos[rc.name] = combo
             rhl.addWidget(combo)
 
@@ -710,6 +812,11 @@ class ConfigPanel(QWidget):
                 rc.prefer_fresh = (rc.strategy in FRESH_STRATEGIES)   # keep legacy flag in sync
         use_timbre = self.timbre_check.isChecked()
         return style, age, cls, dances, self.round_cfgs, use_timbre
+
+    def show_target(self, letter: str, name: str):
+        """Name the deck ⚡ Generate will fill: its badge and its title."""
+        deck = " ".join(part for part in (letter, name) if part)
+        self.target_lbl.setText(i18n.t("Target deck: %s") % deck)
 
     def apply_config(self, mode=None, style=None, age=None, cls=None, dances=None,
                      replay_idx=None):
@@ -855,12 +962,21 @@ class ConfigPanel(QWidget):
         return spec, self.round_cfgs, self.timbre_check.isChecked()
 
     def set_library_status(self, msg: str, enable_generate: bool = False,
-                           n_unanalyzed: int = 0, needs_build: bool = False):
-        """`needs_build`: any index of the FAVORITES library is still short (see
-        `_index_summary`) — the 🧱 shortcut only offers to fix that scope, so a
-        half-built repository index must not put a button on screen."""
-        self.status_lbl.setText(mark_index_gaps(msg))
+                           n_unanalyzed: int = 0, needs_build: bool = False,
+                           details: str = ""):
+        """`msg` is the one line on show, `details` the per-index counts under
+        ▸. `needs_build`: any index of the FAVORITES library is still short
+        (see `_index_summary`) — the 🧱 shortcut only offers to fix that scope,
+        so a half-built repository index must not put a button on screen."""
         show_build = needs_build or n_unanalyzed > 0
+        line = html.escape(msg).replace("\n", "<br>")
+        if show_build:
+            line = f'<span style="color:#c77700">{line}</span>'
+        self.status_lbl.setText(line)
+        self.details_lbl.setText(mark_index_gaps(details) if details else "")
+        self.details_btn.setVisible(bool(details))
+        self._toggle_index_details(self.details_btn.isChecked())
+        self._fit_index_details()
         self.build_all_btn.setVisible(show_build)
         if show_build:
             missing = (i18n.t("%s file(s) in the favorites library have no\n"

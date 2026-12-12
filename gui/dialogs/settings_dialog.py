@@ -4,7 +4,7 @@ index builds, playback, the look and the app mode, one tab each.
 Split out of gui/dialogs/__init__.py, which keeps the settings persistence
 (load_settings, the path fallbacks, the choice tables) this dialog reads.
 The 🎨 Look tab is a mixin of its own, in gui/dialogs/settings_look.py,
-and so are 🔊 Sound & player, 🎛 Playsets and 🤖 AI, in settings_sound.py,
+and so are 🔊 Sound, ▶ Player, 🎛 Playsets and 🤖 AI, in settings_sound.py,
 settings_play_sets.py and settings_ai.py.
 """
 import logging
@@ -43,27 +43,38 @@ from gui.dialogs import (
     APP_MODE_CHOICES,
     M3U_FORMAT_CHOICES,
     app_mode_of,
+    media_backend_of,
+    tempo_engine_of,
 )
+from gui.dialogs.default_marks import ChangedMarks, Default
 from gui.dialogs.settings_ai import AiTabMixin
 from gui.dialogs.settings_analysis import AnalysisTabMixin
 from gui.dialogs.settings_cartwall import CartwallTabMixin
+from gui.dialogs.settings_library import LibraryTabMixin, wrapped_label
 from gui.dialogs.settings_look import LookTabMixin
 from gui.dialogs.settings_play_sets import PlaySetsTabMixin
+from gui.dialogs.settings_search import SettingsSearch
 from gui.dialogs.settings_sound import SoundTabMixin, kept_if_untouched
+from gui.dialogs.settings_tree import SettingsTree
+from gui.screen_mode import screen_mode_of
 from planner import i18n
 from planner.models import ceremony_words_of
 from planner.music.paths import parse_remap_paths
+from planner.settings_defaults import DEFAULTS, clock_mode, setting
 from shared import ask, error_reports, update_check
+from shared.appearance import theme
 from shared.appearance.icons import DANGER
 from shared.audio.audio_files import (
     music_browse_dir,
 )
+from shared.audio.playback import loudness_target
 from shared.widgets import (
     guard_wheel,
     hsep,
 )
 
 log = logging.getLogger("dancesport.gui")
+NAV_WIDTH = 260    # the tree and 🔎 Find a setting above it, as in mockup S1
 
 
 def _int_setting(settings: dict, key: str, default: int) -> int:
@@ -73,6 +84,11 @@ def _int_setting(settings: dict, key: str, default: int) -> int:
         return int(settings.get(key, default))
     except (TypeError, ValueError):
         return default
+
+
+def mmss(secs: int) -> QTime:
+    """Seconds as the m:ss time a 🎵 Checks length field holds."""
+    return QTime(0, secs // 60, secs % 60)
 
 
 @dataclass
@@ -112,7 +128,7 @@ class SettingsCallbacks:
     eq_live_cb: Callable | None = None
 
 
-class SettingsDialog(LookTabMixin, SoundTabMixin, CartwallTabMixin,
+class SettingsDialog(LibraryTabMixin, LookTabMixin, SoundTabMixin, CartwallTabMixin,
                      PlaySetsTabMixin, AiTabMixin, AnalysisTabMixin, QDialog):
     """Configure the library paths + global search (tab 1) and run every
     analysis / index build, grouped light vs heavy (tab 2)."""
@@ -124,7 +140,7 @@ class SettingsDialog(LookTabMixin, SoundTabMixin, CartwallTabMixin,
                  callbacks: SettingsCallbacks | None = None,
                  index_summary=None, n_unanalyzed: int = 0,
                  open_tab: str = ""):
-        """`open_tab` "sound" or "cartwall" opens on that tab."""
+        """`open_tab` "sound", "player" or "cartwall" opens on that tab."""
         cb = callbacks or SettingsCallbacks()
         super().__init__(parent)
         self.setWindowTitle("⚙  Settings")
@@ -161,29 +177,123 @@ class SettingsDialog(LookTabMixin, SoundTabMixin, CartwallTabMixin,
         summ = index_summary or {}
         lyt = QVBoxLayout(self)
         tabs = QTabWidget()
-        lyt.addWidget(tabs)
+        body = QHBoxLayout()
+        body.addWidget(tabs)
+        lyt.addLayout(body)
         self._setup_general_tab(settings, tabs)
+        self._setup_library_tab(settings, tabs)
         self._setup_paths_tab(cb.relearn_cb, settings, tabs)
         self._setup_look_tab(settings, tabs)
         sound_idx = self._setup_sound_tab(settings, tabs)
+        self._setup_eq_tab(settings, tabs)
+        player_idx = self._setup_player_tab(settings, tabs)
         cart_idx = self._setup_cartwall_tab(settings, tabs)
+        announce_idx = self._setup_announce_tab(settings, tabs)
         self._setup_analysis_tab(cb, n_unanalyzed, summ, tabs)
+        self._setup_database_tab(cb, tabs)
         sets_idx = self._setup_play_sets_tab(settings, tabs)
         chk_idx = self._setup_checks_tab(cb.gaps_cb, settings, tabs)
         ai_idx = self._setup_ai_tab(tabs)
         self._setup_venue_tab(tabs)
-        self._setup_tab_visibility(chk_idx, lyt, sets_idx, cart_idx, ai_idx, tabs)
+        self._setup_tab_visibility(lyt, tabs, planning_tabs=(chk_idx, ai_idx),
+                                   playing_tabs=(sets_idx, cart_idx, announce_idx))
         self._scroll_the_pages(tabs)
         self.tabs = tabs
+        self._replace_the_tab_bar_by_a_tree(body)
+        # A value off its default is blue, wherever it sits; the legend says so.
+        self.marks = ChangedMarks(self._marked_defaults())
+        legend = QLabel(i18n.t("<span style=\"color:%s\">Blue</span>: changed from the default")
+                        % theme.qcolor(ChangedMarks.CHANGED_INK, "ink").name())
+        legend.setStyleSheet("color:#666; font-size:11px;")
+        self.bottom_row.insertWidget(0, legend)
         last = SettingsDialog.last_tab
         # The tab the last Settings closed on — unless the app mode hides it.
         if last is not None and tabs.isTabVisible(last):
             tabs.setCurrentIndex(last)
         # 🚦 Check → choose outputs: they are picked on "sound";
         # 🎛 the pad's right-click → the wall's settings on "cartwall".
-        opened = {"sound": sound_idx, "cartwall": cart_idx}.get(open_tab)
+        opened = {"sound": sound_idx, "player": player_idx,
+                  "cartwall": cart_idx}.get(open_tab)
         if opened is not None:
             tabs.setCurrentIndex(opened)
+
+    def _replace_the_tab_bar_by_a_tree(self, body: QHBoxLayout) -> None:
+        """🌳 The tabs as a list on the left, 🔎 Find a setting above it; the
+        open tab's name heads the page. The dialog widens by the list, as far
+        as the screen allows."""
+        self.tabs.tabBar().hide()
+        self.tree = SettingsTree(self.tabs, {self.advanced_box: self.advanced_btn})
+        self.app_mode_combo.currentIndexChanged.connect(self.tree.rebuild)
+        # 🔎 A setting is found by its text, wherever it sits.
+        self.search = SettingsSearch(self.tree, self)
+        nav = QWidget()
+        nav.setFixedWidth(NAV_WIDTH)
+        nav_lyt = QVBoxLayout(nav)
+        nav_lyt.setContentsMargins(0, 0, 0, 0)
+        nav_lyt.addWidget(self.search.field)
+        nav_lyt.addWidget(self.search.count)
+        nav_lyt.addWidget(self.tree, stretch=1)
+        body.insertWidget(0, nav)
+        self.page_title = QLabel()
+        self.page_title.setStyleSheet("font-size:16px; font-weight:600;")
+        self.tabs.currentChanged.connect(
+            lambda i: self.page_title.setText(self.tabs.tabText(i)))
+        self.page_title.setText(self.tabs.tabText(self.tabs.currentIndex()))
+        page_lyt = QVBoxLayout()
+        page_lyt.addWidget(self.page_title)
+        page_lyt.addWidget(self.tabs, stretch=1)
+        body.removeWidget(self.tabs)
+        body.addLayout(page_lyt, stretch=1)
+        avail = self.screen().availableGeometry().width() * 0.9
+        self.resize(int(min(self.width() + NAV_WIDTH, avail)), self.height())
+
+    def _marked_defaults(self) -> list[Default]:
+        """Every widget ChangedMarks watches. Left out: what ships without
+        a default of its own (app mode, language, outputs, EQ bands, the AI
+        model)."""
+        none: dict = {}
+        computed = [
+            Default(self.font_scale_combo, theme.font_scale_of(none)),
+            Default(self.screen_mode_combo, screen_mode_of(none)),
+            Default(self.fullscreen_clock_combo, clock_mode(none)),
+            Default(self.loudness_target_combo, loudness_target(none)),
+            Default(self.backend_combo, media_backend_of(none)),
+            Default(self.tempo_engine_combo, tempo_engine_of(none)),
+            Default(self.min_time, mmss(DEFAULTS["check_min_play_secs"])),
+            Default(self.max_time, mmss(DEFAULTS["check_max_play_secs"])),
+        ]
+        opt_in = [] if self.error_reports_chk is None else [
+            Default(self.error_reports_chk, DEFAULTS["error_reports"])]
+        keyed = (
+            (self.global_chk, "global_search"),
+            (self.exclude_no_class_chk, "exclude_no_class"),
+            (self.update_check_chk, update_check.SETTING),
+            (self.m3u_format_combo, "m3u_format"),
+            (self.german_terms_chk, "german_dance_terms"),
+            (self.time_format_combo, "time_format"),
+            (self.dblclick_combo, "dblclick_action"),
+            (self.noise_spin, "check_noise_floor_db"),
+            (self.heat_chk, "announce_heat"),
+            (self.heat_only_chk, "announce_heat_only"),
+            (self.lead_chk, "announce_lead"),
+            (self.dblclick_plays_chk, "dblclick_plays"),
+            (self.loudness_chk, "loudness_eq"),
+            (self.mute_sys_chk, "mute_system_sounds"),
+            (self.preview_chk, "preview_player"),
+            (self.release_audio_chk, "release_audio_idle"),
+            (self.remember_chk, "remember_pos"),
+            (self.artwork_chk, "show_artwork"),
+            (self.waveform_chk, "show_waveform"),
+            (self.single_set_chk, "single_set_button"),
+            (self.vol_buttons_chk, "vol_buttons"),
+            (self.dev_spin, "check_tempo_dev_pct"),
+            (self.voice_combo, "announce_voice"),
+            (self.presenter_theme_combo, "presenter_theme"),
+            (self.celebrate_mode, "celebrate_mode"),
+        )
+        return (self._sound_defaults() + self._cartwall_defaults()
+                + self._play_set_defaults() + computed + opt_in + [
+            Default(widget, DEFAULTS[key]) for widget, key in keyed])
 
     def done(self, result):
         """OK, Cancel or ✕: the next Settings of this session opens on the
@@ -196,8 +306,7 @@ class SettingsDialog(LookTabMixin, SoundTabMixin, CartwallTabMixin,
         super().done(result)
 
     def _setup_general_tab(self, settings, tabs):
-        """⚙ General: app mode, the 📱 phone remote, global search and error
-        reports."""
+        """⚙ General: app mode, the 📱 phone remote and error reports."""
         gen_tab = QWidget()
         plyt = QVBoxLayout(gen_tab)
         plyt.setSpacing(10)
@@ -208,21 +317,6 @@ class SettingsDialog(LookTabMixin, SoundTabMixin, CartwallTabMixin,
 
         self._add_controller_box(plyt)
 
-        # ── Global search opt-in ──
-        self.global_chk = QCheckBox(
-            "🌐  Global search — match dropped files against the whole repository "
-            "(default: favorites library only)")
-        self.global_chk.setChecked(bool(settings.get("global_search", False)))
-        plyt.addWidget(self.global_chk)
-
-        note = QLabel(
-            "Global search needs the repo's audio analyzed once (⚗ Analysis tab). "
-            "Analysis only <i>reads</i> your files — it never modifies them. "
-            "Results are cached, so repeat searches are fast.")
-        note.setWordWrap(True)
-        note.setStyleSheet("color:#666; font-size:11px;")
-        plyt.addWidget(note)
-
         # ── 🏷 Untagged titles out of generation, opt-in ──
         self.exclude_no_class_chk = QCheckBox(
             "🏷  Leave titles without a class out of generated playlists")
@@ -231,7 +325,7 @@ class SettingsDialog(LookTabMixin, SoundTabMixin, CartwallTabMixin,
             "under the '🏷 No class' library category either way. Ticked, they\n"
             "also stay out of the generated playlists, the warm-up and the AI search.")
         self.exclude_no_class_chk.setChecked(
-            bool(settings.get("exclude_no_class", False)))
+            bool(setting(settings, "exclude_no_class")))
         plyt.addWidget(self.exclude_no_class_chk)
 
         # ── 🐞 Opt-in error reports, only where the build can send them ──
@@ -241,7 +335,7 @@ class SettingsDialog(LookTabMixin, SoundTabMixin, CartwallTabMixin,
                 "🐞  Send error reports — when the app hits an error, send its "
                 "technical details to the developer")
             self.error_reports_chk.setChecked(
-                bool(settings.get("error_reports", False)))
+                bool(setting(settings, "error_reports")))
             self.error_reports_chk.setToolTip(
                 "Goes to the developer's GlitchTip project (app.glitchtip.com),\n"
                 "which also sees the IP address a report comes from.\n\n"
@@ -258,7 +352,7 @@ class SettingsDialog(LookTabMixin, SoundTabMixin, CartwallTabMixin,
             "🔔  Check for new versions — once per start, ask GitHub whether a "
             "newer release is out")
         self.update_check_chk.setChecked(
-            bool(settings.get(update_check.SETTING, False)))
+            bool(setting(settings, update_check.SETTING)))
         self.update_check_chk.setToolTip(
             "Asks api.github.com for the latest release. The request carries\n"
             "nothing about you or your music; GitHub sees the IP address it\n"
@@ -399,46 +493,27 @@ class SettingsDialog(LookTabMixin, SoundTabMixin, CartwallTabMixin,
         plyt.setSpacing(10)
         self._add_library_path_rows(relearn_cb, settings, plyt)
         self._add_fix_path_rows(settings, plyt)
-        plyt.addStretch()
+        # Stretch 1: the folder lists' rows hold a stretch too, and with
+        # a 0 here they took the spare height, each list far below its Add….
+        plyt.addStretch(1)
         tabs.addTab(paths_tab, "📁 Paths")
 
     def _add_library_path_rows(self, relearn_cb, settings, plyt):
         """The folders the app reads and writes, and the playlist file format."""
-        # ── Favorites library path ──
-        plyt.addWidget(QLabel(
-            "<b>Favorites library</b> — scanned on start (your tanzcds folder):"))
-        self.lib_edit = QLineEdit(settings.get("library_dir", ""))
-        plyt.addLayout(self._path_row(self.lib_edit))
-
-        # ── Whole-repo path ──
-        plyt.addWidget(QLabel(
-            "<b>Whole music repository</b> — used by global search (e.g. F:\\my music):"))
-        self.glob_edit = QLineEdit(settings.get("global_dir", ""))
-        plyt.addLayout(self._path_row(self.glob_edit))
-        self.rescan_btn = QPushButton("🔄  Scan repository for new titles")
-        self.rescan_btn.setToolTip(
-            "Walk the whole music repository folder and read the tags of new and\n"
-            "changed files, so 🌐 Whole library in the library pane and the global\n"
-            "search know every title. No audio analysis; the scan runs in the\n"
-            "background, its progress in the status bar.")
-        self.rescan_btn.clicked.connect(self._on_rescan_clicked)
-        self.rescan_btn.setEnabled(self.rescan_cb is not None)
-        plyt.addWidget(self.rescan_btn)
-
         # ── Save-as default folder ──
-        plyt.addWidget(QLabel(
+        plyt.addWidget(wrapped_label(
             "<b>Save-as folder</b> — where 'Save as M3U…' starts (e.g. D:\\Playlists):"))
         self.save_edit = QLineEdit(settings.get("save_dir", ""))
         plyt.addLayout(self._path_row(self.save_edit))
 
         # ── Playlist file format (every M3U export) ──
-        plyt.addWidget(QLabel(
+        plyt.addWidget(wrapped_label(
             "<b>Playlist file format</b> — what 'Save as M3U' and the exports write:"))
         self.m3u_format_combo = QComboBox()
         for key, caption in M3U_FORMAT_CHOICES:
             self.m3u_format_combo.addItem(caption, key)
         self.m3u_format_combo.setCurrentIndex(
-            max(0, self.m3u_format_combo.findData(settings.get("m3u_format", "utf-8"))))
+            max(0, self.m3u_format_combo.findData(setting(settings, "m3u_format"))))
         self.m3u_format_combo.setToolTip(
             "UTF-8 keeps every umlaut and is what current players read.\n"
             "Pick the BOM variant only if an older Windows tool shows 'Ã¼' instead\n"
@@ -446,7 +521,7 @@ class SettingsDialog(LookTabMixin, SoundTabMixin, CartwallTabMixin,
         plyt.addWidget(self.m3u_format_combo)
 
         # ── Tournament playlists folder (popularity learning) ──
-        plyt.addWidget(QLabel(
+        plyt.addWidget(wrapped_label(
             "<b>Tournament playlists</b> — learned for popularity: .m3u files "
             "and/or tournament folders with copied music (e.g. "
             "H:\\DM Latein 2026):"))
@@ -465,9 +540,9 @@ class SettingsDialog(LookTabMixin, SoundTabMixin, CartwallTabMixin,
         plyt.addWidget(self.relearn_btn)
 
     def _add_fix_path_rows(self, settings, plyt):
-        """Where 🧭 Fix paths looks for a moved track, and the excluded folders."""
+        """Where 🧭 Fix paths looks for a moved track, and the 🏅 background music."""
         # ── Reference path (Fix paths) ──
-        plyt.addWidget(QLabel(
+        plyt.addWidget(wrapped_label(
             "<b>Reference path</b> — base folder the playlist files live in on THIS PC; "
             "🧭 Fix paths re-roots broken references here (e.g. "
             "C:\\Users\\…\\my music\\tanzcds):"))
@@ -475,7 +550,7 @@ class SettingsDialog(LookTabMixin, SoundTabMixin, CartwallTabMixin,
         plyt.addLayout(self._path_row(self.ref_edit))
 
         # ── Extra search folders (Fix paths) ──
-        plyt.addWidget(QLabel(
+        plyt.addWidget(wrapped_label(
             "<b>Search folders</b> — where else to look for a track when a playlist "
             "was written on another PC, one folder per line (e.g. F:\\my music and "
             "C:\\Users\\…\\Documents\\datein\\my music):"))
@@ -499,32 +574,8 @@ class SettingsDialog(LookTabMixin, SoundTabMixin, CartwallTabMixin,
         remap_row.addLayout(remap_col)
         plyt.addLayout(remap_row)
 
-        # ── Excluded folders (both libraries) ──
-        plyt.addWidget(QLabel(
-            "<b>Excluded folders</b> — titles in these folders and below stay out "
-            "of the library, one folder per line:"))
-        self.hidden_edit = QPlainTextEdit(
-            "\n".join(parse_remap_paths(settings.get("hidden_folders"))))
-        self.hidden_edit.setPlaceholderText("F:\\my music\\Party\nF:\\my music\\Hörbücher")  # i18n: data
-        self.hidden_edit.setFixedHeight(66)
-        self.hidden_edit.setToolTip(
-            "Left out of ⭐ Favorites and 🌐 Whole library alike: not shown, not\n"
-            "searched, never suggested. Nothing on disk changes, and the tags\n"
-            "read so far stay cached, so a folder taken off the list is back\n"
-            "after a restart.")
-        hidden_row = QHBoxLayout()
-        hidden_row.addWidget(self.hidden_edit, stretch=1)
-        hidden_add = QPushButton("Add…")
-        hidden_add.clicked.connect(lambda: self._append_folder(
-            self.hidden_edit, "Hide a folder from the library"))
-        hidden_col = QVBoxLayout()
-        hidden_col.addWidget(hidden_add)
-        hidden_col.addStretch(1)
-        hidden_row.addLayout(hidden_col)
-        plyt.addLayout(hidden_row)
-
         # ── 🏅 Entrance and award music (a library category) ──
-        plyt.addWidget(QLabel(
+        plyt.addWidget(wrapped_label(
             "<b>🏅 Background: entrance & awards</b> — a title with one of these "
             "words in its file or folder name, title or comment, comma-separated:"))
         self.ceremony_words_edit = QLineEdit(", ".join(ceremony_words_of(settings)))
@@ -534,7 +585,7 @@ class SettingsDialog(LookTabMixin, SoundTabMixin, CartwallTabMixin,
             "🏅 in the library's category filter and kept out of generated\n"
             "playlists. Leave it empty to go by the folders below only.")
         plyt.addWidget(self.ceremony_words_edit)
-        plyt.addWidget(QLabel(
+        plyt.addWidget(wrapped_label(
             "…and every title in these folders and below, one folder per line:"))
         self.ceremony_edit = QPlainTextEdit(
             "\n".join(parse_remap_paths(settings.get("ceremony_folders"))))
@@ -575,17 +626,17 @@ class SettingsDialog(LookTabMixin, SoundTabMixin, CartwallTabMixin,
         def mmss_edit(secs: int, lo: int, hi: int) -> QTimeEdit:
             e = QTimeEdit()
             e.setDisplayFormat("m:ss")
-            e.setTimeRange(QTime(0, lo // 60, lo % 60), QTime(0, hi // 60, hi % 60))
-            e.setTime(QTime(0, secs // 60, secs % 60))
+            e.setTimeRange(mmss(lo), mmss(hi))
+            e.setTime(mmss(secs))
             return e
 
         self.min_time = mmss_edit(
-            _int_setting(settings, "check_min_play_secs", 105), 30, 600)
+            _int_setting(settings, "check_min_play_secs", DEFAULTS["check_min_play_secs"]), 30, 600)
         spin_row("⏱  Too short — at or below:", self.min_time,
                  "The cut must cover the 1:30–1:45 TSO play time; default 1:45.")
 
         self.max_time = mmss_edit(
-            _int_setting(settings, "check_max_play_secs", 240), 60, 900)
+            _int_setting(settings, "check_max_play_secs", DEFAULTS["check_max_play_secs"]), 60, 900)
         spin_row("⏳  Too long — above:", self.max_time,
                  "Only flagged when the ⏳ checkbox in the Music-check window is "
                  "on (Practice playlists); default 4:00.")
@@ -607,7 +658,7 @@ class SettingsDialog(LookTabMixin, SoundTabMixin, CartwallTabMixin,
         self.noise_spin = QSpinBox()
         self.noise_spin.setRange(-90, -20)
         self.noise_spin.setSuffix(" dB")
-        self.noise_spin.setValue(_int_setting(settings, "check_noise_floor_db", -50))
+        self.noise_spin.setValue(_int_setting(settings, "check_noise_floor_db", DEFAULTS["check_noise_floor_db"]))
         spin_row("🔇  Hiss — noise floor above:", self.noise_spin,
                  "How quiet a track must get somewhere. A clean file reaches its "
                  "lead-in silence, a tape rip never gets below its own hiss; "
@@ -665,20 +716,20 @@ class SettingsDialog(LookTabMixin, SoundTabMixin, CartwallTabMixin,
         vlyt.addStretch()
         return tabs.addTab(venue_tab, "📦 Venue pack")
 
-    def _setup_tab_visibility(self, chk_idx, lyt, sets_idx, cart_idx, ai_idx, tabs):
+    def _setup_tab_visibility(self, lyt, tabs, planning_tabs, playing_tabs):
         """Tabs that follow the app mode, and the OK/Cancel buttons."""
         # A player-only install never runs the planning checks — and the tab
         # follows the combo above right away, so the dialog stays consistent
         # with what the user just picked.
         # …and the mirror image: a planner-only install has no Playing panel, so
-        # the two buttons the play sets configure are nowhere to be pressed, and
-        # there is no 🎛 cartwall either.
+        # the two buttons the play sets configure are nowhere to be pressed,
+        # there is no 🎛 cartwall, and no dance is announced.
         def _sync_checks_tab():
             mode = self.app_mode_combo.currentData()
-            tabs.setTabVisible(chk_idx, mode != "player")
-            tabs.setTabVisible(ai_idx, mode != "player")
-            tabs.setTabVisible(sets_idx, mode != "planner")
-            tabs.setTabVisible(cart_idx, mode != "planner")
+            for index in planning_tabs:
+                tabs.setTabVisible(index, mode != "player")
+            for index in playing_tabs:
+                tabs.setTabVisible(index, mode != "planner")
         _sync_checks_tab()
         self.app_mode_combo.currentIndexChanged.connect(_sync_checks_tab)
 
@@ -686,7 +737,11 @@ class SettingsDialog(LookTabMixin, SoundTabMixin, CartwallTabMixin,
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)
-        lyt.addWidget(bb)
+        # The legend of the blue marks joins it on the left.
+        self.bottom_row = QHBoxLayout()
+        self.bottom_row.addStretch(1)
+        self.bottom_row.addWidget(bb)
+        lyt.addLayout(self.bottom_row)
 
     def _scroll_the_pages(self, tabs):
         """Each page in a scroll area of its own: on a screen shorter than the
@@ -753,6 +808,7 @@ class SettingsDialog(LookTabMixin, SoundTabMixin, CartwallTabMixin,
         bar was noise. An empty field means the folder in use, `in_use`."""
         note = QLabel("📁 This folder is not there — no playlist history is learned.")
         note.setObjectName("missingFolderNote")
+        note.setWordWrap(True)
         note.setStyleSheet(f"color:{DANGER};")
         lyt.addWidget(note)   # first: shown without a parent it is a window
 

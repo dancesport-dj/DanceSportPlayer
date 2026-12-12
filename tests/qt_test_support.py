@@ -25,6 +25,12 @@ def char_widths(widget, count: float) -> int:
     return round(count * widget.fontMetrics().averageCharWidth())
 
 
+def own_tooltip(widget) -> str:
+    """A settings widget's tooltip without the line ⚙ Settings adds that
+    names its default (gui/dialogs/default_marks.py)."""
+    return widget.toolTip().split("\n\nDefault: ")[0]
+
+
 def settle_wall_checks(wall, timeout=3.0):
     """Let the cartwall's background file check finish and deliver its answer
     (#127: a pad's file is looked for off the GUI thread)."""

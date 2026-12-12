@@ -308,8 +308,7 @@ class AnalysisMixin(MainWindowHost):
         self.loudness_worker = LoudnessAnalyzer(self.library.cache, paths, ffmpeg, self)
         return self._run_library_pass(self.loudness_worker,
                                "Measuring loudness (EBU R128)…", "📊",
-                               "Loudness analysis", "tracks measured",
-                               after=lambda _ok: self._sync_loudness_available())
+                               "Loudness analysis", "tracks measured")
 
     def _analyze_silences(self):
         """🔇 in ⚙ Settings: probe every library track that has no cached silence
@@ -352,24 +351,6 @@ class AnalysisMixin(MainWindowHost):
         spans said then — for a freshly probed library, nothing at all."""
         for table in self._deckset.all_tables:
             table.refresh_paths(paths)
-
-    def _sync_loudness_available(self):
-        """Enable the 🔊 equalize checkbox only when EVERY track currently in
-        the visible playlists has a measured loudness — a half-equalized round
-        would jump in level between songs."""
-        if self.library.cache is None or self.library.cache.lufs_count() == 0:
-            self.play_panel.set_loudness_available(False, -1)
-            return
-        missing = 0
-        seen = set()
-        for t in self._visible_deck_tables():
-            for e in t.row_meta.entries():
-                if str(e.path) in seen:
-                    continue
-                seen.add(str(e.path))
-                if self.library.cache.get_lufs(e.path, touch_disk=False) is None:
-                    missing += 1
-        self.play_panel.set_loudness_available(missing == 0, missing)
 
     def _analyze_vocals(self):
         """🎙️ in ⚙ Settings: measure the Demucs vocal-stem share of every

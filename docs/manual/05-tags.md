@@ -24,7 +24,7 @@ selection, the entry reads **🏷 Edit tags of n tracks…** and edits them all
 at once. The window is called **🏷 Tags**.
 
 A double-click on a title in 📚 the library or a 🏆 tournament list opens it
-too, when ⚙ Settings ▸ 🔊 Sound & player ▸ **📂 Double-click on a title in
+too, when ⚙ Settings ▸ 📚 Library ▸ **📂 Double-click on a title in
 📚 the library** is set to **Edit tags**. It then opens on the field of the
 column you double-clicked, framed in the accent colour with its text
 selected, so you can type straight over it: **Title**, **Artist**,

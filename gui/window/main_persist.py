@@ -425,7 +425,6 @@ class PersistenceMixin(ExportMixin, UndoMixin, RestoreMixin):
         ↶ Undo step. Returns (snapshot, whether it is worth writing); no
         snapshot while a restore is in flight or when it failed."""
         self._update_wish_counts()
-        self._sync_loudness_available()   # playlist content changed → re-gate 🔊
         # Keep the library's 🆕 Unplanned filter in sync with deck contents.
         if getattr(self, "lib_browser", None) is not None:
             self.lib_browser.planned_set_changed()

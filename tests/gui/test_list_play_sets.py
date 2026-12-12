@@ -389,10 +389,15 @@ class EngineTest(_WindowCase):
         self.assertEqual(self.win._pv("fade"), 1.5)
         self.assertTrue(self.win._pv("announce"))
 
-    def test_a_double_click_answers_for_its_own_list(self):
-        self.vals(self.b).set("dblclick", False)
+    def test_a_double_click_follows_the_one_setting_on_every_list(self):
+        """▶️ Since 2026-12-11 one switch in ⚙ Settings → 🔊 Sound & player,
+        not a list value: an old list that still carries one is not asked."""
         self.vals(self.party).set("dblclick", True)
+        self.win._settings["dblclick_plays"] = False
         self.assertFalse(self.b.dblclick_plays())
+        self.assertFalse(self.party.dblclick_plays())
+        self.win._settings["dblclick_plays"] = True
+        self.assertTrue(self.b.dblclick_plays())
         self.assertTrue(self.party.dblclick_plays())
 
     def test_each_deck_flags_short_tracks_against_its_own_length(self):

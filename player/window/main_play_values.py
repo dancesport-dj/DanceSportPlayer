@@ -51,10 +51,10 @@ log = logging.getLogger("dancesport.gui.player")
 # ⭐ A wishlist takes neither set: it holds requests and background music, so
 # each title plays to its own end and nothing starts by itself — the next one
 # is picked by hand. No voice and no TSO pitch either: these are songs, not a
-# heat. A double-click only cues, as in every preset.
+# heat.
 WISHLIST_VALS = {"secs": 0, "fade": 3.0, "fade_inside": True,
                   "advance": False, "pause_off": True,
-                  "loudness": True, "announce": False, "dblclick": False,
+                  "announce": False,
                   "dblclick_ask": True, "xfade": XFADE_DEFAULT_SECS, "xfade_on": False,
                   "xfade_curve": "equal", "tso": False}
 

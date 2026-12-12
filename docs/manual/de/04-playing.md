@@ -27,7 +27,7 @@ ist nicht angeschlossen.
 | 🐂 Paso-Doble-Highlights | Jeder Paso Doble kennt seine Höhepunkte. |
 | 🔁 Doppelte | Kein Titel steht in zwei Listen. |
 | 🎶 Wiedergabelisten | Es gibt überhaupt etwas zu spielen. |
-| 🔈 Audioausgänge | Jeder Ausgang, der in ⚙ Einstellungen → 🔊 Ton & Player gewählt ist, ist angeschlossen. Fehlt die Karte für die Musik, die Cartwall oder die Ansagen, ist die Zeile rot: Diese Quelle spielt dann auf dem Systemstandard. Fehlt die Karte fürs 🎧 Vorhören, ist sie gelb, ebenso wenn das Vorhören auf dem Ausgang der Musik läge, denn dann würde jedes Vorhören abgelehnt. Steht das Vorhören auf *Wie die Musik*, ist sie auch gelb, denn der Saal hört jedes Vorhören mit. Mit nur einem Ausgang gibt es keinen anderen zur Wahl, dann meldet die Zeile nichts. Ein liegengebliebenes [🎧 Übungsprofil Rehearsal](06-settings.md#-audio-profile) ist ebenfalls rot: Alles liegt auf dem Kopfhörer, und der Saal hört nichts. Auf Rehearsal darf das Vorhören auf dem Ausgang der Musik liegen, das wird dort nicht gemeldet. |
+| 🔈 Audioausgänge | Jeder Ausgang, der in ⚙ Einstellungen → 🔊 Ton gewählt ist, ist angeschlossen. Fehlt die Karte für die Musik, die Cartwall oder die Ansagen, ist die Zeile rot: Diese Quelle spielt dann auf dem Systemstandard. Fehlt die Karte fürs 🎧 Vorhören, ist sie gelb, ebenso wenn das Vorhören auf dem Ausgang der Musik läge, denn dann würde jedes Vorhören abgelehnt. Steht das Vorhören auf *Wie die Musik*, ist sie auch gelb, denn der Saal hört jedes Vorhören mit. Mit nur einem Ausgang gibt es keinen anderen zur Wahl, dann meldet die Zeile nichts. Ein liegengebliebenes [🎧 Übungsprofil Rehearsal](06-settings.md#-audio-profile) ist ebenfalls rot: Alles liegt auf dem Kopfhörer, und der Saal hört nichts. Auf Rehearsal darf das Vorhören auf dem Ausgang der Musik liegen, das wird dort nicht gemeldet. |
 | 🎛 Controller | Der gewählte Hardware-Controller ist verbunden. Nicht jeder Abend braucht einen, darum ist diese Zeile höchstens gelb, und sie fehlt, solange kein Controller eingerichtet ist. |
 | ☀ Bildschirm und Ruhezustand | ☀ Bildschirm wach halten ist an, also bleiben Bildschirm, Beamer und Computer wach, solange Musik läuft oder der Präsentationsbildschirm offen ist. |
 | 🔋 Stromversorgung | Der Computer hängt am Stromnetz. Im Akkubetrieb ist die Zeile gelb und nennt den Ladestand. Nur unter Windows, sonst fehlt die Zeile. |
@@ -52,8 +52,8 @@ Zeile 🎵 Musikprüfung für Tempo, Länge und den Aufbau der Runden.
   Liste, die gerade spielt.
 - Ein **Doppelklick** auf eine Zeile startet sie entweder sofort oder legt sie
   nur *bereit*: sie wird geladen und angezeigt, stumm, und ⏯ startet sie. Der
-  Schalter dafür ist **▶️ Doppelklick startet den Titel** im
-  Wiedergabe-Bereich, siehe unten.
+  Schalter dafür ist **▶️ Doppelklick startet den Titel** unter
+  [⚙ Einstellungen ▸ ▶ Player](06-settings.md#player).
   Während ein Titel läuft, fragt der Doppelklick erst nach (**Laufenden Titel
   anhalten?**), und **Nein** lässt die Musik an. Ob er fragt, legt jedes
   Spiel-Set fest, mit **❓ Fragen, bevor ein Doppelklick den Titel anhält**
@@ -120,7 +120,7 @@ reparierten Kopie im Temp-Ordner geöffnet und spielt dann; die Originaldatei
 wird nie beschrieben. Endet ein Titel trotzdem innerhalb von 5 s nach seinem
 Start, zählt er als einer, der nicht spielt: Die Zeile wird rot, der nächste
 Titel startet, und am Ende der Runde nennt eine Meldung ihn und schlägt
-⚙ Einstellungen ▸ 🔊 Ton & Player ▸ **🔊 Audio-Backend** ▸ *Windows* vor, das
+⚙ Einstellungen ▸ 🔊 Ton ▸ **🔊 Audio-Backend** ▸ *Windows* vor, das
 diese Dateien richtig liest.
 
 Spielt ein Titel in einer Sitzung zum ersten Mal aus so einer Kopie, nennt
@@ -169,13 +169,13 @@ die Restzeit.
 | **☕** | Blendet den Titel über die 🔉↓-Rampe aus, die Karte blinkt dabei orange, und startet dann die Pause. Ein mit ⏯ angehaltener Titel geht direkt hinein. Nur da, solange **Pause zwischen den Titeln** an ist. |
 | Verlängern-Knopf | Hängt eine weitere Pausenlänge an, wenn der Gruppenwechsel länger dauert. |
 | **⏭** (nächster Tanz) | Nur während der Pause. Verkürzt das Warten, behält aber die Ansage: Die Pausenmusik blendet aus (die Karte blinkt dabei orange), der Tanz wird angesagt, dann startet der Titel. Ist die Ansage schon gesprochen, sind die Ansagen aus, steht ✋ Manuell oder hält ⏯ die Pause an, geht es sofort weiter. |
-| **⊗** | Notfall: blendet die Musik aus und *hält* sie an. Nichts endet und nichts geht weiter. **⏯** setzt genau an dieser Stelle fort und blendet ein wie ein Titel, der an seiner ↩ Zeitmarke weiterläuft (⚙ Einstellungen ▸ 🔊 Ton & Player); ein Paso Doble setzt auf den Schlag wieder ein. Mit den Lautstärke-Knöpfen − / + rückt er neben den Ausblend-Knopf und erscheint nur, solange ein Titel läuft. |
-| **🔊** | Drei Stufen: der erste Klick senkt auf 10 %, der zweite schaltet stumm, der dritte holt die Musik wieder auf voll. Jede Stufe blendet über eine kurze Zeit (ab Werk 0,3 s, ⚙ Einstellungen ▸ 🔊 Ton & Player), damit die Musik nicht knackt. Das Symbol folgt jeder Stufe, und die Anzeige unter dem Regler sagt rot **stumm**, solange stumm ist. Die Pausenmusik geht mit herunter. Wie weit abgesenkt wird, stellst du unter ⚙ Einstellungen ▸ 🔊 Ton & Player ▸ ▸ Erweitert ▸ **🔉 Absenken auf** ein; der Tooltip des Knopfs nennt es. |
+| **⊗** | Notfall: blendet die Musik aus und *hält* sie an. Nichts endet und nichts geht weiter. **⏯** setzt genau an dieser Stelle fort und blendet ein wie ein Titel, der an seiner ↩ Zeitmarke weiterläuft (⚙ Einstellungen ▸ ▶ Player); ein Paso Doble setzt auf den Schlag wieder ein. Mit den Lautstärke-Knöpfen − / + rückt er neben den Ausblend-Knopf und erscheint nur, solange ein Titel läuft. |
+| **🔊** | Drei Stufen: der erste Klick senkt auf 10 %, der zweite schaltet stumm, der dritte holt die Musik wieder auf voll. Jede Stufe blendet über eine kurze Zeit (ab Werk 0,3 s, ⚙ Einstellungen ▸ ▶ Player), damit die Musik nicht knackt. Das Symbol folgt jeder Stufe, und die Anzeige unter dem Regler sagt rot **stumm**, solange stumm ist. Die Pausenmusik geht mit herunter. Wie weit abgesenkt wird, stellst du unter ⚙ Einstellungen ▸ ▶ Player ▸ ▸ Erweitert ▸ **🔉 Absenken auf** ein; der Tooltip des Knopfs nennt es. |
 | Lautstärkeregler | Gesamtlautstärke. Beim Absenken und Stummschalten geht er mit der Musik herunter und zeigt, was zu hören ist; bewegst du ihn, endet das Absenken auf dieser Lautstärke. |
-| **− / +** daneben | Ändern die Lautstärke um 2 % je Klick, gedrückt gehalten gleiten sie. Ein Doppelklick auf die % unter dem Regler lässt dich einen Wert eintippen. Von Haus aus an; ⚙ Einstellungen ▸ 🔊 Ton & Player ▸ **➕ Lautstärke − / +** blendet sie aus. |
+| **− / +** daneben | Ändern die Lautstärke um 2 % je Klick, gedrückt gehalten gleiten sie. Ein Doppelklick auf die % unter dem Regler lässt dich einen Wert eintippen. Von Haus aus an; ⚙ Einstellungen ▸ ▶ Player ▸ **➕ − / + neben den Reglern für Lautstärke und Tempo** blendet sie aus, die des Tempo-Reglers mit. |
 
 Die Zeiten eines Titels über einer Stunde, etwa eines langen Mixes, lauten
-**1:04:00** oder **64:00**, wie es ⚙ Einstellungen ▸ 🔊 Ton & Player ▸
+**1:04:00** oder **64:00**, wie es ⚙ Einstellungen ▸ ▶ Player ▸
 **⏱ Titel über einer Stunde** sagt.
 
 ### ⏹ Alles stopp: sofort Stille
@@ -220,11 +220,11 @@ Eine **goldene Linie**, die Farbe des Pokals, markiert, wo ein Titel in die
 - Die Wellenform ersetzt den Suchbalken, der dieselbe Strecke abdeckt: Man
   sieht das eine oder das andere, nie beides. Den Suchbalken bringt
   **〰 Wellenform anzeigen** zurück, ausgeschaltet unter
-  [⚙ Einstellungen ▸ 🔊 Ton und Player](06-settings.md#ton-und-player).
+  [⚙ Einstellungen ▸ ▶ Player](06-settings.md#player).
 
 Die Tempo-Zeile darunter:
 
-- **Tempo-Regler**: −16 % bis +16 %, ohne die Tonhöhe zu ändern (Time
+- **Tempo-Regler** (beschriftet mit *Tempo*): −16 % bis +16 %, ohne die Tonhöhe zu ändern (Time
   Stretch), zum Beispiel um einen Titel auf das Tempo zu ziehen, das das
   Turnier braucht. **− / +** gehen in Schritten, gedrückt gehalten gleiten
   sie. Eine Folge von Klicks auf **− / +** zählt als eine Änderung und wird
@@ -268,7 +268,7 @@ Die Tempo-Zeile darunter:
     hören und wird gespeichert; ein EQ schaltet nach einer kurzen Lücke ein
     oder aus. Das 🎚 am Vorhör-Mini-Player öffnet dieselbe Karte auf dem
     Reiter 🎧 Vorhören. Ein Klick daneben schließt sie. Nur mit dem
-    FFmpeg-Backend; mehr unter [⚙ Einstellungen](06-settings.md#ton-und-player).
+    FFmpeg-Backend; mehr unter [⚙ Einstellungen](06-settings.md#equalizer).
 
 ## Der Wiedergabe-Bereich
 
@@ -288,7 +288,7 @@ Die Tempo-Zeile darunter:
 
 Sobald die Analyse sie gemessen hat, wird Stille am Anfang und Ende eines
 Titels übersprungen. Ein Titel, dessen Datei in voller Lautstärke abbricht,
-wird über seine letzten 3 s ausgeblendet; ⚙ Einstellungen ▸ 🔊 Ton & Player
+wird über seine letzten 3 s ausgeblendet; ⚙ Einstellungen ▸ ▶ Player
 stellt diese Zeit ein oder schaltet es aus.
 
 ### 🐂 Paso Doble
@@ -439,13 +439,13 @@ Mit ausgeschaltetem Schalter ist ein Paso Doble ein gewöhnlicher Titel.
   Titel in die Feier überging, und die goldene Zeile unter den Ziffern
   sagt *Spielt nach der Länge weiter*. Lautstärke, Absenken und Zeiten
   stehen in
-  [⚙ Einstellungen ▸ 🔊 Ton & Player ▸ 🥇 Feier](06-settings.md#-feier-die-musik-spielt-weiter).
+  [⚙ Einstellungen ▸ ▶ Player ▸ Erweitert ▸ 🥇 Feier](06-settings.md#-feier-die-musik-spielt-weiter).
 
 ### 🔈 Nächsten Tanz ansagen
 
 Die App sagt den nächsten Tanz laut an. Ab Werk nennt sie nur den Tanz,
 „Langsamer Walzer“; **📣 „Nächster Tanz“ vor dem Tanz sagen** in
-⚙ Einstellungen ▸ 🔊 Ton & Player schaltet die Einleitung wieder ein,
+⚙ Einstellungen ▸ ▶ Player schaltet die Einleitung wieder ein,
 „Nächster Tanz: Langsamer Walzer“. **🔢 Nur die Gruppe** sagt stattdessen nur
 „Gruppe 1“, für einen Trainingsabend.
 
@@ -459,12 +459,12 @@ Die App sagt den nächsten Tanz laut an. Ab Werk nennt sie nur den Tanz,
 - Ohne Pause wird der Tanz genannt, wenn der Titel startet: **über den ersten
   Takten** (die Musik wird unter der Stimme leiser) oder **vor dem
   Musikstart** (die Musik folgt der Ansage), je nach ⚙ Einstellungen ▸
-  🔊 Ton & Player.
+  ▶ Player.
 - Mit 🔀 Überblenden wird der Tanz genannt, sobald die Überblendung durch
   ist, über der Musik, egal was eingestellt ist. Ein 🐂 Paso Doble mit
   Wartezeit vor dem Start wird nur einmal genannt, zu Beginn der Wartezeit.
 - Stimme, Gruppennummer und über/vor der Musik werden unter ⚙ Einstellungen
-  ▸ 🔊 Ton & Player eingestellt (siehe [Einstellungen](06-settings.md)).
+  ▸ ▶ Player eingestellt (siehe [Einstellungen](06-settings.md)).
   Solange der Schalter an ist, nennt eine Zeile darunter die Wahl kurz, etwa
   *Gemischte Stimmen · mit Gruppe · über der Musik*. Beim Überblenden fehlt
   der letzte Teil. Ein Tanz, der nie aufgenommen wurde, wird nicht angesagt.
@@ -472,30 +472,6 @@ Die App sagt den nächsten Tanz laut an. Ab Werk nennt sie nur den Tanz,
   **Deutsche Tanz- und Rundennamen auch in einer anderssprachigen Oberfläche**
   angehakt ist. Sonst ist sie englisch („Slow Waltz“, mit Einleitung „Next dance: Slow Waltz“); eine
   Aufnahme, die bei den englischen fehlt, kommt aus den deutschen.
-
-### Klang und Anzeige
-
-- **🔊 Pegel angleichen**: gleicht die Lautheit zwischen den
-  Titeln an. Braucht die Lautheitsanalyse.
-  Dabei bleibt der True Peak jedes Titels bei höchstens −1 dBTP: ein
-  leiser Titel, der beim Anheben übersteuern würde, wird weniger
-  angehoben, und einer, der über die Grenze gemastert ist, wird leiser.
-  Ein Titel, den eine ältere Version gemessen hat, wird im Hintergrund
-  neu gemessen.
-  🎶 Hintergrund-Pads der Cartwall werden genauso angeglichen, damit die
-  Pausenmusik nicht lauter oder leiser einsetzt als der Titel davor;
-  Jingles behalten ihren eigenen Pegel.
-- **▶️ Doppelklick startet den Titel**: an, spielt ein Doppelklick sofort. Aus,
-  legt er den Titel nur bereit, und ⏯ startet ihn. Das ist es, was eine Gruppe
-  braucht, und jedes Spiel-Set beginnt so.
-- **↩ Titelposition merken**: ein Titel, den du verlassen
-  hast, startet wieder an dieser Stelle und kommt dabei über eine Sekunde hoch,
-  statt mit voller Lautstärke einzusetzen (ein Paso Doble setzt abrupt ein; die
-  Zeit steht unter [⚙ Einstellungen ▸ 🔊 Ton & Player](06-settings.md#ton-und-player)).
-  Die Zeile zeigt **↩ mm:ss**, in einem Deck, einer Party-Liste oder einer
-  Wunschliste. Die Marken werden vergessen, wenn die App schließt. Ein Titel,
-  der kürzer als 10 s lief oder in seinen letzten 10 s angehalten wurde,
-  bekommt keine Marke: Dort gibt es nichts, wohin man zurückkehren könnte.
 
 ### Abspiel-Sets
 
@@ -507,12 +483,12 @@ schaltet das 🏆 Set an, wenn keins an ist. Ein Haken in
 Knopf je Set zurück.
 
 - **🏆 Turnier-Set**: 1:45 Spieldauer, danach 3 s Ausblenden, keine Pause,
-  kein Überblenden, kein automatisches Weiterschalten, keine Ansage, angeglichene Lautstärke.
+  kein Überblenden, kein automatisches Weiterschalten, keine Ansage.
   Es stellt auch den 🐂 Paso Doble auf die Werte des Sets: von Haus aus
   Stopp nach dem 2. Highlight und Start nach auf 0 s. Es leuchtet golden, solange der Bereich
   auf diesen Werten steht.
 - **🎉 Party-Set**: jeder Titel in voller Länge mit 3 s Ausblenden darin,
-  kein 🔀 Überblenden, automatisch weiter, keine Pause, keine Ansage und angeglichene Lautstärke.
+  kein 🔀 Überblenden, automatisch weiter, keine Pause und keine Ansage.
   Der 🐂 Paso Doble stoppt nach seinem 2. Highlight und startet nach 1 s.
   Es wird von selbst angewandt, wenn du aus dem 🤸 Party-Bereich spielst, und
   zurückgeschaltet, wenn ein Turnier-Deck übernimmt.
@@ -583,7 +559,7 @@ Bildschirm zwischen den Titeln an bleibt.
 
 Mit einem zweiten Ausgang, zum Beispiel Kopfhörern am Pult, hörst du einen
 Titel vor, während der Saal die Musik hört. Wähl diesen Ausgang unter
-[⚙ Einstellungen ▸ 🔊 Ton & Player ▸ 🔈 Ausgänge ▸ 🎧 Vorhören](06-settings.md#-ausgänge).
+[⚙ Einstellungen ▸ 🔊 Ton ▸ 🔈 Ausgänge ▸ 🎧 Vorhören](06-settings.md#-ausgänge).
 
 - **▶** in der 📚 Bibliothek und im Bereich 🏆 Turniere spielt dann auf dem
   Vorhör-Ausgang. Die Musik läuft weiter.

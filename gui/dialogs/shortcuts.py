@@ -89,7 +89,7 @@ def shortcut_rows(desk_keys=None):
                                           "mini player"),
         ("Double-click a 📚 library row", "Open the track in your external "
                                           "audio player — when ⚙ Settings → "
-                                          "🔊 Sound & player allow it"),
+                                          "▶ Player allows it"),
         ("▶ / ■ in a row", "Play / stop exactly that song"),
         ("Click a star in the ★ column", "Rate the title; click the star the "
                                          "rating ends on to clear it"),

@@ -27,7 +27,6 @@ CATALOG = {
     "Replace": "Reemplazar",
     "Reset": "Restablecer",
     "Generate": "Generar",
-    "Parse": "Leer",
     "Colour": "Color",
     "Label": "Etiqueta",
     "Heading": "Encabezado",
@@ -900,16 +899,16 @@ CATALOG = {
         "<b>⏱ Por baile</b> — un baile con duración propia se corta ahí, mientras una lista suene con la duración de este set. El panel ▶ Reproducción nombra el baile bajo su duración.",
     "— the set's length":
         "— la duración del set",
-    "⏱  Lengths:":
-        "⏱  Duraciones:",
-    "Per dance — the standard":
-        "Por baile — el estándar",
-    "Per round — overrides it":
-        "Por ronda — lo sustituye",
-    "Which lengths the list below shows. The per-dance ones are the standard; a round's own lengths override them in that kind of round. Both count, whichever is on screen.":
-        "Qué duraciones muestra la lista de abajo. Las de cada baile son el estándar; las propias de una ronda las sustituyen en ese tipo de ronda. Ambas cuentan, se vea la que se vea.",
-    "The kind of round whose lengths the list shows. Every intermediate round shares one.":
-        "El tipo de ronda cuyas duraciones muestra la lista. Todas las rondas intermedias comparten una.",
+    "<b>💃 Per dance</b> — pick a dance: its length, its rounds, its pitch target and its relaxed top tempo. The list names what differs from the default.":
+        "<b>💃 Por baile</b> — elige un baile: su duración, sus rondas, su compás objetivo y su tempo máximo tranquilo. La lista indica lo que difiere del valor predeterminado.",
+    "🎉 Party dances":
+        "🎉 Bailes de fiesta",
+    "⏱  Length:":
+        "⏱  Duración:",
+    "🎚  Pitch to:":
+        "🎚  Ajustar a:",
+    "🛋  Top tempo:":
+        "🛋  Tempo máximo:",
     "<b>⏱ Per round</b> — the lengths of one kind of round, every heat of it alike, on top of the per-dance ones. Left on “— the dance's length”, a dance runs its per-dance length in that round. One setting covers every intermediate round.":
         "<b>⏱ Por ronda</b> — las duraciones de un tipo de ronda, iguales en cada una de sus series, por encima de las de cada baile. Dejado en «— la duración del baile», un baile usa en esa ronda su duración por baile. Un mismo ajuste vale para cada ronda intermedia.",
     "after highlight %d":
@@ -956,9 +955,21 @@ CATALOG = {
     "— Latin —": "— Latino —",
     "⚙  Settings": "⚙  Ajustes",
     "⚗ Analysis": "⚗ Análisis",
+    "Default: %s": "Predeterminado: %s",
+    "<span style=\"color:%s\">Blue</span>: changed from the default":
+        "<span style=\"color:%s\">Azul</span>: distinto del predeterminado",
+    "🔎 Find a setting…": "🔎 Buscar un ajuste…",
+    "Enter: the next match. Esc: empty the field.": "Intro: la siguiente coincidencia. Esc: vaciar el campo.",
+    "No match": "Sin coincidencias",
+    "🗄 Database": "🗄 Base de datos",
+    "💾 Daily backup": "💾 Copia de seguridad diaria",
+    "🔀 Between PCs": "🔀 Entre PCs",
+    "🧹 Upkeep": "🧹 Mantenimiento",
     "🎨 Look": "🎨 Aspecto",
     "📁 Paths": "📁 Rutas",
-    "🔊 Sound && player": "🔊 Sonido && reproductor",
+    "🔊 Sound": "🔊 Sonido",
+    "🎚 Equalizer": "🎚 Ecualizador",
+    "▶ Player": "▶ Reproductor",
     "📁  New folder…": "📁  Nueva carpeta…",
     "⌨  Shortcuts…": "⌨  Atajos…",
     "⚙  Cartwall settings…": "⚙  Ajustes de la Cartwall…",
@@ -1676,12 +1687,14 @@ CATALOG = {
         "Medir la sonoridad EBU R128 de cada tema de la biblioteca\n"
         "de música (con ffmpeg; los temas ya medidos se omiten,\n"
         "los resultados se guardan en caché). Activa 🔊 Igualar volumen en el modo Reproducción.",
-    "One row per competition — each fills its own 📅 day deck on the\n"
-    "Tournament-day tab; more than 8 competitions share decks (labeled\n"
-    "round headers). All competitions share one no-repeat pool for the day (Paso Doble may repeat).":
-        "Una fila por competición — cada una llena su propio 📅 deck del día en la\n"
-        "pestaña Día de torneo; con más de 8 competiciones comparten decks (con\n"
-        "cabeceras de ronda rotuladas). Todas las competiciones comparten un fondo sin repeticiones para el día (el Paso Doble puede repetirse).",
+    "One row per competition, each in its own 📅 day deck. No title plays twice that day (Paso Doble may).":
+        "Una fila por competición, cada una en su propio 📅 deck del día. Ningún título suena dos veces ese día (el Paso Doble sí).",
+    "More than 8 competitions share decks, with labeled round headers.":
+        "Con más de 8 competiciones se comparten decks, con cabeceras de ronda rotuladas.",
+    "↶ Undo remove":
+        "↶ Restaurar",
+    "Bring back the competition removed last":
+        "Recupera la última competición quitada",
     "Only change this if the sound gives you trouble: a title that\n"
     "won't play, or the short gap a pitch change costs — the two\n"
     "engines handle that differently. Takes effect on the next start.":
@@ -1761,14 +1774,20 @@ CATALOG = {
         "⚠️  <b>ffmpeg no está instalado en este ordenador.</b>",
     "🌐  Global search — match dropped files against the whole repository (default: favorites library only)":
         "🌐  Búsqueda global — comparar los archivos soltados con todo el repositorio (predeterminado: solo la biblioteca de favoritos)",
-    "🎧  Preview player — float a mini player (seek / skip / volume) over the deck when a ▶ button is clicked":
-        "🎧  Reproductor de vista previa — mostrar un mini reproductor (avance / salto / volumen) sobre el deck al pulsar un botón ▶",
+    "🎧  Preview player":
+        "🎧  Reproductor de vista previa",
+    "Floats a mini player (seek / skip / volume) over the deck when a ▶ button is clicked.":
+        "Muestra un mini reproductor (avance / salto / volumen) sobre el deck al pulsar un botón ▶.",
     "🐘 Heavy — AI models, needs the FULL build (or the requirements-full.txt extras)":
         "🐘 Pesado — modelos de IA, necesita la versión COMPLETA (o los extras de requirements-full.txt)",
-    "🔇  Release the sound card between titles — takes away the hiss an onboard output puts on the PA while the app holds it open":
-        "🔇  Liberar la tarjeta de sonido entre títulos — quita el siseo que una salida integrada mete en el equipo de sonido mientras la app la mantiene abierta",
-    "🔕  Mute system sounds while the evening runs — no error ding or notification chime over the speakers":
-        "🔕  Silenciar los sonidos del sistema durante la velada — ningún aviso de error ni de notificación por los altavoces",
+    "🔇  Release the sound card between titles":
+        "🔇  Liberar la tarjeta de sonido entre títulos",
+    "Takes away the hiss an onboard output puts on the PA while the app holds it open.":
+        "Quita el siseo que una salida integrada mete en el equipo de sonido mientras la app la mantiene abierta.",
+    "🔕  Mute system sounds while the evening runs":
+        "🔕  Silenciar los sonidos del sistema durante la velada",
+    "No error ding or notification chime over the speakers.":
+        "Ningún aviso de error ni de notificación por los altavoces.",
     "⚠️ The settings could not be saved — is the settings folder writable and the disk not full?":
         "⚠️ No se pudieron guardar los ajustes: ¿se puede escribir en la carpeta de ajustes y el disco no está lleno?",
     "🔧 “%s” is damaged and plays from a repaired copy — replace the file at its source.":
@@ -2474,28 +2493,6 @@ CATALOG = {
         "🔈 La pausa está apagada porque se anuncia el siguiente baile: el\n"
         "anuncio llega con la canción y no necesita hueco. Vuelve a activar\n"
         "la pausa para tener ambos.",
-    "On: a double-click in a deck puts the title on the speakers at\n"
-    "once — what a party wants.\n"
-    "Off: it is only CUED on the player (loaded, shown, silent) and ⏯\n"
-    "starts it — what a heat wants, where the music begins when the\n"
-    "couples are on the floor and not a moment earlier.\n"
-    "\n"
-    "Part of the play sets: off in every one of them until you switch it on.":
-        "Encendido: un doble clic en un deck pone el título en los altavoces\n"
-        "al instante — lo que pide una fiesta.\n"
-        "Apagado: solo se PREPARA en el reproductor (cargado, visible, en silencio) y ⏯\n"
-        "lo inicia — lo que pide un grupo, donde la música empieza cuando las\n"
-        "parejas están en la pista y ni un momento antes.\n"
-        "\n"
-        "Parte de los conjuntos de reproducción: apagado en todos hasta que lo enciendas.",
-    "On: a double-click in a deck plays the title at once.\n"
-    "Off: it is only cued on the player (loaded, shown,\n"
-    "silent) and ⏯ starts it — the heat begins when the\n"
-    "couples stand.":
-        "Encendido: un doble clic en un deck reproduce el título al instante.\n"
-        "Apagado: solo se prepara en el reproductor (cargado, visible,\n"
-        "en silencio) y ⏯ lo inicia — el grupo empieza cuando las\n"
-        "parejas están en su sitio.",
     "Pitch every title to the mean tempo of its dance in the\n"
     "current round, kept inside the TSO range — what a heat is\n"
     "danced to. Wrong for a party, where the next song is a\n"
@@ -2549,13 +2546,13 @@ CATALOG = {
     "Say the next dance out loud shortly before the pause ends\n"
     "(\"Nächster Tanz: Langsamer Walzer\"). Without a pause the dance\n"
     "is named as the title starts instead (\"Langsamer Walzer\") —\n"
-    "over the first bars or before them, as ⚙ Settings → 🔊 Sound &\n"
-    "player has it.":
+    "over the first bars or before them, as ⚙ Settings → ▶ Player\n"
+    "has it.":
         "Decir en voz alta el siguiente baile poco antes de que acabe la pausa\n"
         "(«Nächster Tanz: Langsamer Walzer»). Sin pausa, el baile\n"
         "se nombra al empezar el título («Langsamer Walzer») —\n"
         "sobre los primeros compases o antes de ellos, según esté en\n"
-        "⚙ Ajustes → 🔊 Sonido & reproductor.",
+        "⚙ Ajustes → ▶ Reproductor.",
     "The dance is named while the music is already running, ducked\n"
     "under the voice — the hall hears both at once and the title\n"
     "loses none of its first bars.\n"
@@ -2910,7 +2907,7 @@ CATALOG = {
     "Age Class:": "Categoría de edad:",
     "Start Class:": "Clase de inicio:",
     "Dances:": "Bailes:",
-    "Rounds  (e.g. 6-3-2-1):": "Rondas  (p. ej. 6-3-2-1):",
+    "Heats per round  (e.g. 6-3-2-1):": "Grupos por ronda  (p. ej. 6-3-2-1):",
     "Paste competition schedule:": "Pegar el horario de la competición:",
     "Competition:": "Competición:",
     "Seeds the grid from songs you played at this\n"
@@ -3190,10 +3187,14 @@ CATALOG = {
         "no pasará al siguiente.\n\n"
         "¿Desactivar la repetición infinita?",
     "🔊  Equalize volume": "🔊  Igualar volumen",
-    "🖼  Show artwork — a cover next to the title on the player card":
-        "🖼  Mostrar carátula — una portada junto al título en la tarjeta del reproductor",
-    "〰  Show waveform — the title's waveform in place of the player card's seek bar":
-        "〰  Mostrar forma de onda — la forma de onda del título en lugar de la barra de posición de la tarjeta del reproductor",
+    "🖼  Show artwork":
+        "🖼  Mostrar carátula",
+    "A cover next to the title on the player card.":
+        "Una portada junto al título en la tarjeta del reproductor.",
+    "〰  Show waveform":
+        "〰  Mostrar forma de onda",
+    "The title's waveform in place of the player card's seek bar.":
+        "La forma de onda del título en lugar de la barra de posición de la tarjeta del reproductor.",
     "Draw the playing title's waveform in place of the seek bar: quiet\n"
     "passages, the skipped silence, the Paso Doble highlights and\n"
     "where the fade-out of a timed cut begins. Click it to jump.":
@@ -3336,12 +3337,12 @@ CATALOG = {
         "Escuchar ese tema en el minirreproductor",
     "Double-click a 📚 library row":
         "Doble clic en una fila de la 📚 biblioteca",
-    "Open the track in your external audio player — when ⚙ Settings → 🔊 Sound & player allow it":
-        "Abrir el tema en tu reproductor de audio externo — cuando ⚙ Ajustes → 🔊 Sonido & reproductor lo permitan",
+    "Open the track in your external audio player — when ⚙ Settings → ▶ Player allows it":
+        "Abrir el tema en tu reproductor de audio externo — cuando ⚙ Ajustes → ▶ Reproductor lo permita",
     "📂  Double-click on a title in 📚 the library:":
         "📂  Doble clic en un título en 📚 la biblioteca:",
-    "<b>📚 Library</b>":
-        "<b>📚 Biblioteca</b>",
+    "📚 Library":
+        "📚 Biblioteca",
     "Only for 📚 the library and the 🏆 lists while planning. In ▶ Playing mode a double-click always plays or cues the title.":
         "Solo para 📚 la biblioteca y las listas 🏆 al planificar. En el modo ▶ Reproducir, un doble clic siempre reproduce o prepara el título.",
     "Nothing":
@@ -3421,7 +3422,8 @@ CATALOG = {
     "Mixed": "Mixto",
     # ── 🎙 the voice line under 🔈 Announce next dance ──
     "🎙  Announcement voice:": "🎙  Voz de los anuncios:",
-    "The voice, the heat number and whether the dance is\nnamed over the music or before it are set in\n⚙ Settings → 🔊 Sound & player.": "La voz, el número de grupo y si el baile se nombra sobre la música\no antes de ella se ajustan en\n⚙ Ajustes → 🔊 Sonido & reproductor.",
+    "The voice, the heat number and whether the dance is\nnamed over the music or before it are set in\n⚙ Settings → ▶ Player.":
+        "La voz, el número de grupo y si el baile se nombra sobre la música\no antes de ella se ajustan en\n⚙ Ajustes → ▶ Reproductor.",
     "Female voice": "Voz femenina",
     "Male voice": "Voz masculina",
     "Mixed voices": "Voces mixtas",
@@ -3535,15 +3537,14 @@ CATALOG = {
     "Filename": "Nombre de archivo",
     # …and the one with the ID3 album tag.
     "Album": "Álbum",
-    # ⚙ Settings → 🔊 Sound & player: an output per source.
+    # ⚙ Settings → 🔊 Sound: an output per source.
     "<b>🔈 Outputs</b> — where each part of the evening is heard:":
         "<b>🔈 Salidas</b> — dónde se oye cada parte de la velada:",
     "🎵  Music:":
         "🎵  Música:",
     "🔈  Announcements:":
         "🔈  Anuncios:",
-    "🔈  Announcements":
-        "🔈  Anuncios",
+    "🔈 Announcements": "🔈 Anuncios",
     "System default (follows the OS)":
         "Predeterminado del sistema (sigue al sistema)",
     "Same as the music":
@@ -3566,7 +3567,7 @@ CATALOG = {
         "Corta la música, cada pad y la preescucha al instante, sin fundido.",
     "🔈 %s is not connected — playing on the system default until it is back.":
         "🔈 %s no está conectado — suena en el predeterminado del sistema hasta que vuelva.",
-    # ⚙ Settings → 🔊 Sound & player: 🎧 pre-listen.
+    # ⚙ Settings → 🔊 Sound: 🎧 pre-listen.
     "🎧  Pre-listen:":
         "🎧  Preescucha:",
     "▶ in the library pane, the 🏆 pane, the Similar window and the\n"
@@ -4149,12 +4150,8 @@ CATALOG = {
     "pause between songs → on": "pausa entre temas → activada",
     "pause between songs → off (no break music)":
         "pausa entre temas → desactivada (sin música de pausa)",
-    "equalize volume → on": "igualar volumen → activado",
-    "equalize volume → off": "igualar volumen → desactivado",
     "announce next dance → on": "anunciar el siguiente baile → activado",
     "announce next dance → off": "anunciar el siguiente baile → desactivado",
-    "double-click → starts the title": "doble clic → inicia el título",
-    "double-click → cues it": "doble clic → solo lo prepara",
     "🐂 Paso Doble highlight stop → on":
         "🐂 Parada en el momento culminante del Paso Doble → activada",
     "🐂 Paso Doble highlight stop → off":
@@ -5220,28 +5217,6 @@ CATALOG = {
     "Entrance and award music folder":
         "Carpeta de música de entrada y premios",
     "Delete the highlight at %s s": "Borrar el momento culminante en %s s",
-    "Compensate loudness differences between tracks on playback:\n"
-    "each song's measured EBU R128 loudness is pulled towards a\n"
-    "common target, so quiet old recordings and loud modern\n"
-    "masters play at a similar level.":
-        "Compensa al reproducir las diferencias de sonoridad entre temas:\n"
-        "la sonoridad EBU R128 medida de cada tema se lleva hacia un\n"
-        "objetivo común, para que las grabaciones antiguas flojas y los\n"
-        "másteres modernos fuertes suenen a un nivel parecido.",
-    "ℹ No loudness measured yet — tracks play at their\n"
-    "original volume. Run 📊 Analyze loudness (⚙ Settings)\n"
-    "to equalize them.":
-        "ℹ Aún no se ha medido la sonoridad — los temas suenan a su\n"
-        "volumen original. Ejecuta 📊 Analizar sonoridad (⚙ Ajustes)\n"
-        "para igualarlos.",
-    "ℹ %d open-playlist track not measured yet — it plays at original volume.\n"
-    "Run 📊 Analyze loudness (⚙ Settings) to equalize it too.":
-        "ℹ %d tema de las listas abiertas aún no está medido — suena a volumen original.\n"
-        "Ejecuta 📊 Analizar sonoridad (⚙ Ajustes) para igualarlo también.",
-    "ℹ %d open-playlist tracks not measured yet — they play at original volume.\n"
-    "Run 📊 Analyze loudness (⚙ Settings) to equalize them too.":
-        "ℹ %d temas de las listas abiertas aún no están medidos — suenan a volumen original.\n"
-        "Ejecuta 📊 Analizar sonoridad (⚙ Ajustes) para igualarlos también.",
     "⚡ Tempo: measured ~%s vs label %s bpm (off %s%%)":
         "⚡ Tempo: medido ~%s frente a %s bpm indicado (desvío %s%%)",
     "label": "indicado",
@@ -6114,13 +6089,13 @@ CATALOG = {
     "which takes long on a whole drive or an external disk,\n"
     "so pick the folder that holds your dance music.\n\n"
     "Found: %s\n\n"
-    "You can change it at any time under ⚙ Settings → 📁 Paths.":
+    "You can change it at any time under ⚙ Settings → 📚 Library.":
         "Cada inicio lee los archivos MP3 de esta carpeta y de todas\n"
         "las carpetas que contiene. El primer inicio lee cada archivo una vez,\n"
         "lo que tarda mucho en una unidad entera o un disco externo,\n"
         "así que elige la carpeta que contiene tu música de baile.\n\n"
         "Encontrada: %s\n\n"
-        "Puedes cambiarlo en cualquier momento en ⚙ Ajustes → 📁 Rutas.",
+        "Puedes cambiarlo en cualquier momento en ⚙ Ajustes → 📚 Biblioteca.",
     "Name the folder for the bundle on “%s”:":
         "Nombre de la carpeta del paquete en «%s»:",
     "Make a folder named after the tournament in “%s”?":
@@ -6265,16 +6240,20 @@ CATALOG = {
         "La elección de Paso Doble para %s en ⚙ Ajustes → 🎛 Sets de reproducción\n(completo cuenta como el 3.er highlight). Un cambio aquí\nvale solo para esta lista.",
     "🐂 Paso Doble → each round's own pick":
         "🐂 Paso Doble → la elección propia de cada ronda",
-    "Advanced: duck and fade times":
-        "Avanzado: atenuación y tiempos de fundido",
-    "How far the duck goes and how fast, and the fade times of every\nkind of fade. The defaults suit most evenings.":
-        "Cuánto y con qué rapidez se atenúa, y los tiempos de cada\ntipo de fundido. Los valores por defecto sirven para casi todas las veladas.",
+    "Advanced: duck, fades and celebration":
+        "Avanzado: atenuación, fundidos y celebración",
+    "🔉  Duck and mute":
+        "🔉  Atenuar y silenciar",
+    "🌅  Fading titles in and out":
+        "🌅  Fundido de entrada y salida de los títulos",
+    "How far the duck goes and how fast, the fade times of every\nkind of fade and how a final's music plays on.\nThe defaults suit most evenings.":
+        "Cuánto y con qué rapidez se atenúa, los tiempos de cada tipo\nde fundido y cómo sigue sonando la música de una final.\nLos valores por defecto sirven para casi todas las veladas.",
     "\n🔁 Loop is off in the queue: it plays once":
         "\n🔁 El bucle está desactivado en la cola: suena una vez",
-    "➕  Volume − / + buttons beside the player's and the cartwall's slider":
-        "➕  Botones − / + junto al control del reproductor y de la cartwall",
-    "Step the music or the cartwall volume by 2 % a click; held, they glide.\nDouble-click the % readout to type a level instead.":
-        "Cambia el volumen de la música o de la cartwall un 2 % por clic; mantenidos, se deslizan.\nHaz doble clic en el valor % para escribir un nivel.",
+    "➕  − / + buttons beside the volume and tempo sliders":
+        "➕  Botones − / + junto a los controles de volumen y tempo",
+    "Step the music or the cartwall volume by 2 % a click, the tempo by 0.1 %;\nheld, they glide. Double-click the % readout to type a level instead.":
+        "Cambia el volumen de la música o de la cartwall un 2 % por clic, el tempo un 0,1 %;\nmantenidos, se deslizan. Haz doble clic en el valor % para escribir un nivel.",
     "Mute the cartwall, again to bring it back":
         "Silenciar la cartwall; otro clic la recupera",
     "🔌 %d titles are no longer on %s: found on %s, they play from there.":
@@ -6616,10 +6595,10 @@ CATALOG = {
         'Mantener %d %%',
     '⚠ Loud music on a headset (%d %%): can damage your hearing':
         '⚠ Música alta en auriculares (%d %%): puede dañar el oído',
-    "Level, dip and times: 🔊 Sound & player.":
-        "Nivel, descenso y tiempos: 🔊 Sonido y reproductor.",
-    "🥇 Celebration — the music plays on":
-        "🥇 Celebración — la música sigue",
+    "Level, dip and times: ▶ Player → ▸ Advanced.":
+        "Nivel, descenso y tiempos: ▶ Reproductor → ▸ Avanzado.",
+    "🥇  Celebration — the music plays on":
+        "🥇  Celebración — la música sigue",
     "🥇  Celebration: music plays on":
         "🥇  Celebración: la música sigue",
     "After the play length has faded a title out, it can come back up\nas background while the couples celebrate. Which titles do:\nthe 🥇 switch on the ▶ panel, and for the 🏆 tournament set's\nfinals ⚙ Settings → 🎛 Playsets.":
@@ -6889,8 +6868,8 @@ CATALOG = {
         '🎧 Preescucha',
     'The pre-listen plays on the music\'s output ("Same as the music"):\nthe music\'s EQ is what is heard there.':
         'La preescucha suena en la salida de la música ("Igual que la música"):\nallí se oye el ecualizador de la música.',
-    'Only with the FFmpeg engine: ⚙ Settings → 🔊 Sound & player → Audio backend.':
-        'Solo con el motor FFmpeg: ⚙ Ajustes → 🔊 Sonido y reproductor → Motor de audio.',
+    "Only with the FFmpeg engine: ⚙ Settings → 🔊 Sound → Audio backend.":
+        "Solo con el motor FFmpeg: ⚙ Ajustes → 🔊 Sonido → Motor de audio.",
     'Tempo check':
         'Control de tempo',
     '♪ Tempo check  ·  🎚 Equalizer':
@@ -6901,8 +6880,6 @@ CATALOG = {
         '🎚 El ecualizador de la preescucha',
     '<b>🎚 Equalizer</b> — fit the music, the announcements and the pre-listen to the room and its speakers:':
         '<b>🎚 Ecualizador</b> — adaptar la música, los anuncios y la preescucha a la sala y sus altavoces:',
-    'Only with the FFmpeg engine: choose it under Audio backend above.':
-        'Solo con el motor FFmpeg: elíjalo arriba en Motor de audio.',
     'Keep these four gains as a preset of your own, for every tab.':
         'Guardar estas cuatro ganancias como un preajuste propio, para todas las pestañas.',
     'Delete this preset of your own.':
@@ -7345,4 +7322,22 @@ CATALOG = {
         "🧒  Títulos de las rondas infantiles",
     "🧑  Titles on the Jugend decks":
         "🧑  Títulos de las rondas juveniles",
+    "Target deck: %s":
+        "Deck de destino: %s",
+    "Index details (analyzed / total)":
+        "Detalles de los índices (analizados / total)",
+    "analysis incomplete":
+        "análisis incompleto",
+    "all analysed ✓":
+        "todo analizado ✓",
+    "Rounds":
+        "Rondas",
+    "Music source":
+        "Origen de la música",
+    "∅ orange tab: the earlier editions had no list of this competition":
+        "∅ pestaña naranja: las ediciones anteriores no tenían lista de esta competición",
+    "On: a double-click in a deck puts the title on the speakers at\nonce — what a party wants.\nOff: it is only CUED on the player (loaded, shown, silent) and ⏯\nstarts it — what a heat wants, where the music begins when the\ncouples are on the floor and not a moment earlier.":
+        "Encendido: un doble clic en un deck pone el título en los altavoces\nal instante — lo que pide una fiesta.\nApagado: solo se PREPARA en el reproductor (cargado, visible, en silencio) y ⏯\nlo inicia — lo que pide un grupo, donde la música empieza cuando las\nparejas están en la pista y ni un momento antes.",
+    "🔎  Similar to a file…":
+        "🔎  Pistas similares a un archivo…",
 }

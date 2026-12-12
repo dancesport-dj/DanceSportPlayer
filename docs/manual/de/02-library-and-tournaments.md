@@ -20,7 +20,7 @@ schaltet zurück.
 
 Dieser Index ist nur so aktuell wie der letzte Durchlauf durch den Ordner.
 Fehlen Titel, geht **🔄** neben 🌐 (oder **🔄 Musikbestand nach neuen Titeln
-durchsuchen** unter ⚙ Einstellungen → 📁 Pfade) ihn erneut durch. Gelesen
+durchsuchen** unter ⚙ Einstellungen → 📚 Bibliothek) ihn erneut durch. Gelesen
 werden nur die Tags neuer und geänderter Dateien, ohne Audio-Analyse, und das
 im Hintergrund: Fortschritt, ⏸ Pause und ⏹ Stopp stehen in der Statusleiste,
 wie beim Scan beim Start.
@@ -74,7 +74,7 @@ Bibliothek** bleibt nicht an: Die App startet immer mit ⭐ Favoriten.
 - **Titel** zeigt das Titel-Tag der MP3; eine Datei ohne zeigt ihren
   bereinigten Dateinamen. **BPM** ist das Tempo in Takten pro Minute, siehe
   [Kapitel 3](03-playlists.md).
-- Ein **Doppelklick** auf eine Zeile tut, was ⚙ Einstellungen ▸ 🔊 Ton & Player ▸
+- Ein **Doppelklick** auf eine Zeile tut, was ⚙ Einstellungen ▸ 📚 Bibliothek ▸
   **📂 Doppelklick auf einen Titel in 📚 der Bibliothek** sagt: nichts (ab
   Werk), die Datei im Musikprogramm deines Systems öffnen, oder den
   [🏷 Tags-Editor](05-tags.md#den-editor-öffnen) auf dem doppelgeklickten

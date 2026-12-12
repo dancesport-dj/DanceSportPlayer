@@ -25,7 +25,7 @@ klickst du in die Markierung, heißt der Eintrag
 Fenster heißt **🏷 Tags**.
 
 Ein Doppelklick auf einen Titel in 📚 der Bibliothek oder einer 🏆
-Turnierliste öffnet es auch, wenn ⚙ Einstellungen ▸ 🔊 Ton & Player ▸
+Turnierliste öffnet es auch, wenn ⚙ Einstellungen ▸ 📚 Bibliothek ▸
 **📂 Doppelklick auf einen Titel in 📚 der Bibliothek** auf
 **Tags bearbeiten** steht. Es öffnet dann auf dem Feld der Spalte, auf die
 du doppelgeklickt hast, in der Akzentfarbe umrahmt und mit markiertem Text,

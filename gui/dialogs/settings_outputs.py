@@ -1,4 +1,4 @@
-"""The output rows of the Sound & player tab: the sound card and output pair
+"""The output rows of the 🔊 Sound tab: the sound card and output pair
 each player plays on, and the saved output profiles that switch them
 together.
 
@@ -27,7 +27,7 @@ def _pair_text(name, pair):
 
 
 class OutputRowsMixin(DialogHost):
-    """🔀 Outputs and output profiles on the 🔊 Sound & player tab."""
+    """🔀 Outputs and output profiles on the 🔊 Sound tab."""
 
     profiles_cb: Callable[[dict], None] | None
 

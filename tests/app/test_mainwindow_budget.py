@@ -34,7 +34,9 @@ REPO = Path(__file__).resolve().parents[2]
 # window alive and bump the module-level play counts once per window.
 # 228: notepad_dock, the 📝 notepad; the dock owns its sheet, toggle, timer
 # and write (gui.window.main_notepad.NotepadDock).
-BUDGET = 228
+# 225: MIN_PLAY_SECS, MAX_PLAY_SECS and _NOISE_FLOOR_DB gone; the checks read
+# their thresholds through planner.settings_defaults.setting().
+BUDGET = 225
 
 
 def ownClasses() -> list[tuple[type, Path]]:
