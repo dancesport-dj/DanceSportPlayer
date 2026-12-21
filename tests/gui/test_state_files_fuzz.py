@@ -34,7 +34,7 @@ from gui import tournament_tree as tree
 from gui.window.session_env import ALL_DECK_KEYS, WISH_KEYS
 from planner.playing import cartwall, play_session
 from player.presenter import timetable
-from player.window.main_load import TrackLoadMixin
+from player.window.main_load import TrackLoadWindowMixin
 from shared import ask, stores
 from shared.appearance import looks, user_looks
 from tests.fuzz_support import fuzz, json_docs, mutated, perturbed
@@ -204,7 +204,7 @@ class LoaderFuzzTest(unittest.TestCase):
 
         def offer():
             note = stores.ON_AIR.read()
-            return TrackLoadMixin._on_air_row(desk, note) if isinstance(note, dict) else None
+            return TrackLoadWindowMixin._on_air_row(desk, note) if isinstance(note, dict) else None
         self.assertIsNone(self.read_back("on_air.json", data, offer))
 
 
@@ -230,7 +230,7 @@ class WindowStartFuzzTest(LoadedWindow):
                 if not (cls.desk or {}).get("deck_a"):
                     raise AssertionError(f"Generate left no deck to start from: {cls.desk!r}")
             finally:
-                win._playback.token += 1
+                win.desks[0]._playback.token += 1
                 from tests.qt_test_support import reap_widget
                 reap_widget(win)
 

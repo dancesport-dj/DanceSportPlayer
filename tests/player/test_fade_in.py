@@ -27,7 +27,7 @@ from player.audio.between_dances import BetweenDances
 from player.audio.fade_now import FadeNow
 from player.audio.mix import OutputMix, fade_in_secs, resume_fade_secs
 from player.audio.playback_state import PlaybackState
-from player.window.main_player import PlayerControlMixin
+from tests.player.desk_support import windowAsDesk
 from tests.qt_test_support import own_tooltip, reap_widget
 
 TRACK = Path(r"C:\music\WW.mp3")
@@ -57,7 +57,7 @@ class _Bar:
         pass
 
 
-class _Desk(PlayerControlMixin, QWidget):
+class _Desk(windowAsDesk(), QWidget):
     """The fade-in on its own: no backend, no countdown, no timed end."""
 
     def __init__(self, secs=4.0, playing_mode=True):

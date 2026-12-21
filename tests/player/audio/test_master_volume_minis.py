@@ -8,7 +8,7 @@ music fader (and the 🔉 desk duck) like the deck. The cartwall keeps its fader
 import unittest
 
 from player.audio.mix import OutputMix
-from player.window.main_audio import AudioLevelMixin
+from player.window.main_audio import AudioLevelMixin, AudioLevelWindowMixin
 
 
 class _Out:
@@ -23,8 +23,12 @@ class _Cue:
     def __init__(self):
         self.audio_output = _Out()
 
+    def set_volume(self, v):   # CuePlayer.set_volume, with no quit fade running
+        self.audio_output.setVolume(v)
 
-class _Desk(AudioLevelMixin):
+
+class _Desk(AudioLevelMixin, AudioLevelWindowMixin):
+    win = property(lambda self: self)
     def __init__(self):
         self._mix = OutputMix(base=0.8)
         self.player = None

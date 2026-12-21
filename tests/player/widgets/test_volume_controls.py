@@ -27,7 +27,7 @@ from player.audio.mix import OutputMix
 from player.widgets.cartwall import CartwallWidget
 from player.widgets.player import BigPlayerWidget
 from player.widgets.player_parts import VOL_STEP
-from player.window.main_audio import AudioLevelMixin
+from player.window.main_audio import AudioLevelWindowMixin
 from player.window.main_player import PlayerControlMixin
 from tests.qt_test_support import reap_widget
 
@@ -273,9 +273,9 @@ class CartMuteMixTest(unittest.TestCase):
 
     def test_the_window_applies_it(self):
         applied = []
-        win = SimpleNamespace(_mix=OutputMix(), _apply_volume=lambda: applied.append(1),
+        win = SimpleNamespace(_mix=OutputMix(), _apply_every_volume=lambda: applied.append(1),
                               _start_mix_ramp=lambda: None)
-        AudioLevelMixin._set_cart_muted(win, True)
+        AudioLevelWindowMixin._set_cart_muted(win, True)
         self.assertTrue(win._mix.cart_muted)
         self.assertEqual(applied, [1])
 
@@ -290,15 +290,17 @@ class VolumeStepWindowTest(unittest.TestCase):
         win = SimpleNamespace(
             _big_player=SimpleNamespace(set_vol_buttons_shown=seen.append),
             cartwall=SimpleNamespace(set_vol_buttons_shown=wall.append))
+        win.desks = [win]
         PlayerControlMixin._set_vol_buttons_shown(win, True)
         PlayerControlMixin._set_vol_buttons_shown(win, False)
         self.assertEqual(seen, [True, False])
         self.assertEqual(wall, [True, False])
 
     def test_no_card_no_harm(self):
-        PlayerControlMixin._set_vol_buttons_shown(SimpleNamespace(_big_player=None), True)
         PlayerControlMixin._set_vol_buttons_shown(
-            SimpleNamespace(_big_player=None, cartwall=None), True)
+            SimpleNamespace(desks=[SimpleNamespace(_big_player=None)]), True)
+        PlayerControlMixin._set_vol_buttons_shown(
+            SimpleNamespace(desks=[SimpleNamespace(_big_player=None)], cartwall=None), True)
 
 
 class VolumeStepDialogTest(_QtCase):

@@ -85,42 +85,42 @@ class EqEveningTest(unittest.TestCase):
         self.assertIsNone(player.audioBufferOutput())
 
     def deck(self):
-        return self.win.player, self.win.audio_out
+        return self.win.desks[0].player, self.win.desks[0].audio_out
 
     def spare(self):
-        xf = self.win._between.xfade
+        xf = self.win.desks[0]._between.xfade
         return xf.player, xf.out
 
     # ===== Acceptance criteria =====
 
     def test_the_deck_starts_on_the_eq_path(self):
         self.assert_filtered(*self.deck())
-        self.assertTrue(self.win._big_player.tools_btn.property("lit"))
+        self.assertTrue(self.win.desks[0]._big_player.tools_btn.property("lit"))
 
     def test_a_crossfade_keeps_both_titles_filtered(self):
         """The new title comes in filtered, the old one fades out filtered:
         no jump in the sound halfway through the crossfade."""
-        self.win._spare_deck()
-        self.win._swap_decks()
+        self.win.desks[0]._spare_deck()
+        self.win.desks[0]._swap_decks()
         self.assert_filtered(*self.deck())
         self.assert_filtered(*self.spare())
-        self.win._swap_decks()
+        self.win.desks[0]._swap_decks()
         self.assert_filtered(*self.deck())
         self.assert_filtered(*self.spare())
 
     def test_the_idle_hand_back_and_the_next_title_keep_the_eq(self):
         # The spare gets the EQ when it becomes the deck (swap_deck).
-        self.win._spare_deck()
-        self.win._swap_decks()
+        self.win.desks[0]._spare_deck()
+        self.win.desks[0]._swap_decks()
         self.device.release()
-        self.assertIsNone(self.win.player.audioOutput())
+        self.assertIsNone(self.win.desks[0].player.audioOutput())
         self.device.ensure()
         self.assert_filtered(*self.deck())
         self.assert_filtered(*self.spare())
 
     def test_switching_the_eq_off_mid_evening_hands_both_decks_to_qt(self):
-        self.win._spare_deck()
-        self.win._swap_decks()
+        self.win.desks[0]._spare_deck()
+        self.win.desks[0]._swap_decks()
         self.set_eq(on=False)
         self.assert_qts_own(*self.deck())
         self.assert_qts_own(*self.spare())
@@ -137,7 +137,7 @@ class EqEveningTest(unittest.TestCase):
     # ===== Core behavior =====
 
     def test_on_again_after_off_filters_both_decks_again(self):
-        self.win._spare_deck()
+        self.win.desks[0]._spare_deck()
         self.set_eq(on=False)
         self.set_eq(on=True)
         self.assert_filtered(*self.deck())
@@ -148,7 +148,7 @@ class EqEveningTest(unittest.TestCase):
         self.assert_filtered(*self.deck(), bands=())
 
     def test_new_bands_reach_the_deck_and_the_spare(self):
-        self.win._spare_deck()
+        self.win.desks[0]._spare_deck()
         self.set_eq(gain=-6.0)
         bands = eq.bands_for(self.win._settings, "music")
         self.assertTrue(any(abs(b.gain + 6.0) < 1e-9 for b in bands))
@@ -157,16 +157,28 @@ class EqEveningTest(unittest.TestCase):
 
     def test_a_controller_knob_is_heard_on_the_deck_and_the_spare(self):
         """🎛 A knob bound to the bass (planner.playing.controller EQ_BANDS)."""
-        self.win._spare_deck()
+        self.win.desks[0]._spare_deck()
         self.win._run_controller_action("eq_bass", 0.0)
         bands = eq.bands_for(self.win._settings, "music")
         self.assertTrue(any(abs(b.gain + 12.0) < 1e-9 for b in bands))
         self.assert_filtered(*self.deck(), bands=bands)
         self.assert_filtered(*self.spare(), bands=bands)
 
+    def test_an_open_settings_dialog_follows_the_knob(self):
+        """Tester's report, 2026-12-21: the knob's EQ did not show in ⚙
+        Settings. Its 🎚 tab follows now, and OK keeps the knob's gain."""
+        from gui.dialogs.settings_dialog import SettingsDialog
+        dlg = SettingsDialog(dict(self.win._settings), self.win)
+        self.addCleanup(reap_widget, dlg)
+        self.win.settings_dlg = dlg
+        self.addCleanup(setattr, self.win, "settings_dlg", None)
+        self.win._run_controller_action("eq_bass", 0.0)
+        self.assertEqual(dlg.eq_panels["music"].cfg()["bands"][1]["gain"], -12.0)
+        self.assertEqual(dlg.values()["equalizer"]["music"]["bands"][1]["gain"], -12.0)
+
     def test_an_edit_in_settings_is_heard_on_the_title_playing(self):
         """⚙ Settings sends every EQ edit (SettingsDialog eq_live_cb)."""
-        self.win._spare_deck()
+        self.win.desks[0]._spare_deck()
         heard = {"equalizer": {"music": _music_eq(gain=-6.0)}, eqs.PITCH_OK_KEY: True}
         self.win._hear_eq(heard)
         bands = eq.bands_for(heard, "music")
@@ -190,9 +202,9 @@ class EqEveningTest(unittest.TestCase):
         self.assert_filtered(*self.deck(), bands=eq.bands_for(self.win._settings, "music"))
 
     def test_a_crossfade_after_the_eq_went_off_stays_on_qt(self):
-        self.win._spare_deck()
+        self.win.desks[0]._spare_deck()
         self.set_eq(on=False)
-        self.win._swap_decks()
+        self.win.desks[0]._swap_decks()
         self.assert_qts_own(*self.deck())
         self.assert_qts_own(*self.spare())
 

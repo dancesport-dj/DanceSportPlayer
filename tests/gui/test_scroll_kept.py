@@ -29,8 +29,8 @@ from gui.table.playlist_table import PlaylistTable
 from gui.table.table_play_start import SCROLL_MS
 from planner.models import MusicEntry
 from player.audio.playback_state import PlaybackState
-from player.window.main_player import PlayerControlMixin
 from shared.columns import COL_TITLE
+from tests.player.desk_support import windowAsDesk
 from tests.qt_test_support import reap_widget
 
 
@@ -102,7 +102,7 @@ class FreeOrderScrollTest(_ScrollTest):
         self.assertLessEqual(bar.value(), bar.maximum())
 
 
-class _Desk(PlayerControlMixin):
+class _Desk(windowAsDesk()):
     """The player desk down to the cue decision; `_play_or_stop` only records."""
 
     def __init__(self, playing: Path, tables):

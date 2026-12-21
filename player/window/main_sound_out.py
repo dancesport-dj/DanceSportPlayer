@@ -27,12 +27,10 @@ from planner.playing import controller as pctl
 from planner.settings_defaults import setting
 from player.audio.audio_device import AudioDevice
 from player.audio.cue_player import CuePlayer
-from player.audio.gated_player import GatedMediaPlayer
 from player.audio.mix import OutputMix, desk_fade_ms, duck_ramp_ms
-from player.audio.playback_state import PlaybackState
 from player.audio.system_sounds import SystemSoundGuard
 from shared.audio import profiles
-from shared.audio.playback import plain_output_name, prime_disconnect_notify, quiet_ffmpeg_log
+from shared.audio.playback import plain_output_name
 from shared.plain_text import plain_tip
 from shared.stores import (
     save_settings,
@@ -53,9 +51,7 @@ class SoundOutMixin(MainWindowHost):
     def _setup_media_player(self):
         """🎵 The media player, its voices and the volume around them."""
         # ── Media player ──
-        # 🎵 The loaded title, its dance, the load token and the silence skipped
-        # on it — read across the player, pause, Paso Doble and loudness parts.
-        self._playback = PlaybackState()
+        desk = self.desks[0]
         # 🔊 Every output level, and the factors behind it — see player.audio.mix. Held
         # apart from each other so they never fight: the user's slider, the
         # per-track loudness gain, the fade-out ramp and the two ducks.
@@ -79,27 +75,15 @@ class SoundOutMixin(MainWindowHost):
             if _leftover is not None:   # a device still unplugged
                 self._settings["system_sounds_muted"] = _leftover
             save_settings(self._settings)
-        if HAS_MULTIMEDIA:
-            quiet_ffmpeg_log()
-            self.player = GatedMediaPlayer(self)
-            self.player.gate = self._play_gate
-            self.audio_out = QAudioOutput(self)
-            self.player.setAudioOutput(self.audio_out)
-            prime_disconnect_notify(self.player, self.audio_out)
-            self._apply_volume()
-            self.player.mediaStatusChanged.connect(self._on_media_status)
-            self.player.errorOccurred.connect(self._on_player_error)
-        else:
-            self.player = None
-            self.audio_out = None
+        desk.setup_player()
         # 🎧 Pre-listen on an output of its own (prehear), with a mini
         # player of its own: the shared one runs the hall's music.
-        cue = CuePlayer(self) if self.player is not None else None
+        cue = CuePlayer(self) if desk.player is not None else None
         if cue is not None:
             cue.view = PreviewOverlay(
                 cue.media_player, cue.audio_output, duck=False,
                 get_vol=lambda: self._mix.base,
-                set_vol=self._set_base_volume)
+                set_vol=lambda v: self._acting_desk()._set_base_volume(v))
             cue.view.closeRequested.connect(cue.stop)
             cue.view.disableRequested.connect(self._disable_preview)
             cue.view.prevRequested.connect(lambda: self._cue_skip(-1))
@@ -109,22 +93,22 @@ class SoundOutMixin(MainWindowHost):
         # 🔊 The sound card: follows the Windows default, is handed back while
         # nothing plays, keeps the OS's own sounds off the PA.
         self.audio_device = AudioDevice(
-            self.player, self.audio_out,
+            desk.player, desk.audio_out,
             mix=self._mix,
             settings=lambda: self._settings,
             cart_voices=lambda: self.cart_voices,
             is_playing_mode=self._is_playing_mode,
-            apply_volume=self._apply_volume,
+            apply_volume=desk._apply_volume,
             system_sounds=_system_sounds,
-            announcer=lambda: getattr(self, "announcer", None),
+            announcer=lambda: getattr(desk, "announcer", None),
             warn=lambda text: show_toast(self, text, 4000, error=True),
             cue=cue,
             # Asked for while the outputs are set up, before _between is.
-            spare_deck=lambda: ((self._between.xfade.player,
-                                 self._between.xfade.out)
-                                if hasattr(self, "_between") else (None, None)))
-        if self.player is not None:
-            self._follow_audio_devices(self.player)
+            spare_deck=lambda: ((desk._between.xfade.player,
+                                 desk._between.xfade.out)
+                                if hasattr(desk, "_between") else (None, None)))
+        if desk.player is not None:
+            self._follow_audio_devices(desk.player)
 
     def _follow_audio_devices(self, player):
         """🔊 Wire the sound card's watchers to the player and the OS."""
@@ -156,8 +140,8 @@ class SoundOutMixin(MainWindowHost):
         # loud: lowered, and the operator asked. Connected after the card's own
         # handler, so the music is on its new output when this looks.
         self.media_devices.audioOutputsChanged.connect(
-            lambda: QTimer.singleShot(0, self, self._guard_headset_volume))
-        QTimer.singleShot(1500, self, self._guard_headset_volume)
+            lambda: QTimer.singleShot(0, self, self._guard_every_headset_volume))
+        QTimer.singleShot(1500, self, self._guard_every_headset_volume)
         # 🔇 The silence after the start counts too, once the window stands.
         QTimer.singleShot(0, self, self.audio_device.on_activity)
 
@@ -254,7 +238,7 @@ class SoundOutMixin(MainWindowHost):
             action.triggered.connect(lambda _checked=False, n=name: self._switch_audio_profile(n))
             if name == other:
                 menu.setDefaultAction(action)
-        if self.player is not None:
+        if any(desk.player is not None for desk in self.desks):
             menu.addSeparator()
             button = QPushButton(i18n.t("⏹ Stop all music"))
             button.setStyleSheet("QPushButton { background:#c62828; color:white; "
@@ -283,6 +267,6 @@ class SoundOutMixin(MainWindowHost):
         if not self.audio_device.switch_profile(name):
             return
         self.audio_device.on_activity()   # 🔇🔕 as after a settings change
-        self._guard_headset_volume()       # 🎧 a headset on the new output: not too loud
+        self._guard_every_headset_volume()   # 🎧 a headset on the new output: not too loud
         self._sync_sound_badge()
         show_toast(self, i18n.t("🎧 Audio profile: %s") % name, 2500)

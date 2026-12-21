@@ -210,13 +210,13 @@ class TakeBackTest(_IdleTest):
         start must ask, as a cartwall pad does."""
         from unittest import mock
 
-        from player.window.main_audio import AudioLevelMixin
+        from player.window.main_audio import AudioLevelWindowMixin
 
         window = mock.Mock()
-        AudioLevelMixin._on_announcer_speaking(window, True)
+        AudioLevelWindowMixin._on_announcer_speaking(window, True)
         window.audio_device.ensure.assert_called_once_with()
         window.reset_mock()
-        AudioLevelMixin._on_announcer_speaking(window, False)
+        AudioLevelWindowMixin._on_announcer_speaking(window, False)
         window.audio_device.ensure.assert_not_called()
 
     def test_stopping_does_not_take_it_back(self):

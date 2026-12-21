@@ -169,11 +169,14 @@ def raise_process_priority() -> None:
     kernel32.SetPriorityClass(kernel32.GetCurrentProcess(), ABOVE_NORMAL_PRIORITY_CLASS)
 
 
+
 # Lowest, but not idle or background mode: the scan's Python code shares a lock
 # with the GUI's, and a thread starved of CPU while holding it would stall the GUI.
 LOWEST = -2               # Windows THREAD_PRIORITY_LOWEST
 NICE = 15                 # Linux: a thread's own niceness
 QOS_CLASS_UTILITY = 0x11   # macOS: long work the user follows by a progress bar
+NORMAL = 0                # Windows THREAD_PRIORITY_NORMAL, Linux niceness 0
+QOS_CLASS_DEFAULT = 0x15   # macOS: a thread with no class of its own
 
 
 def lower_thread_priority() -> None:
@@ -181,17 +184,27 @@ def lower_thread_priority() -> None:
     library scan and its read-ahead: when the CPU is short, they wait, not the
     music. It changes no Python lock — the scan's Python code still takes
     turns with the GUI's. A system that refuses leaves the thread as it was."""
+    _set_thread_priority(LOWEST, NICE, QOS_CLASS_UTILITY)
+
+
+def normal_thread_priority() -> None:
+    """🐇 The calling thread back at normal, for lowered work that must now
+    end soon. A system that refuses (Linux within RLIMIT_NICE) leaves it low."""
+    _set_thread_priority(NORMAL, NORMAL, QOS_CLASS_DEFAULT)
+
+
+def _set_thread_priority(windows: int, nice: int, qos_class: int) -> None:
     try:
         if sys.platform == "win32":
             kernel32 = ctypes.WinDLL("kernel32")
             kernel32.GetCurrentThread.restype = ctypes.c_void_p
             kernel32.SetThreadPriority.argtypes = [ctypes.c_void_p, ctypes.c_int]
-            kernel32.SetThreadPriority(kernel32.GetCurrentThread(), LOWEST)
+            kernel32.SetThreadPriority(kernel32.GetCurrentThread(), windows)
         elif sys.platform == "darwin":
-            ctypes.CDLL(None).pthread_set_qos_class_self_np(QOS_CLASS_UTILITY, 0)
+            ctypes.CDLL(None).pthread_set_qos_class_self_np(qos_class, 0)
         else:
             # On Linux the niceness is per thread, under the thread's own id.
-            os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), NICE)
+            os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), nice)
     except (OSError, AttributeError):
         pass
 

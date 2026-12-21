@@ -366,8 +366,10 @@ class Tunnel:
         if proc is None or proc.poll() is not None:
             return
         proc.terminate()
-        # Not a daemon: at exit Python waits for it, so cloudflared is never
-        # left running; the GUI thread doesn't wait out STOP_SECS.
+        # The GUI thread doesn't wait out STOP_SECS. At quit the app leaves
+        # through os._exit, which waits for no thread, so this kill never
+        # comes there: SIGTERM alone makes cloudflared take no new request and
+        # end within its grace period; on Windows the job ends it anyway.
         threading.Thread(target=_reap, args=(proc,), name="tunnel-stop").start()
 
     def _read(self, proc: subprocess.Popen) -> None:

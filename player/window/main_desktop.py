@@ -40,19 +40,14 @@ QUIT_FADE_MARGIN_MS = 200
 class DesktopMixin(MainWindowHost):
     """✕ quit fade, wake lock and taskbar button."""
 
-    def _is_player_running(self) -> bool:
-        """Whether music is coming out right now — the ⏯ glyph follows it."""
-        return bool(self.player) and (
-            self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState)
-
     def _may_quit(self) -> bool:
         """Closing stops the music on the floor: with it playing, ask first.
 
         Paused or stopped closes at once, and so does a window that never got
         a player."""
-        player = getattr(self, "player", None)
-        if (player is None
-                or player.playbackState() != QMediaPlayer.PlaybackState.PlayingState):
+        playing = QMediaPlayer.PlaybackState.PlayingState
+        players = (getattr(desk, "player", None) for desk in self.desks)
+        if not any(p is not None and p.playbackState() == playing for p in players):
             return True
         answer = ask.confirm(self, i18n.t("Music is playing"),
             i18n.t("Music is playing. Quit anyway and stop it?"), default=False)
@@ -62,12 +57,12 @@ class DesktopMixin(MainWindowHost):
         """✕ with music sounding: fade it out first (`_fade_out_to_quit`) and
         close once it is silent. True while the close waits; the window then
         closes itself, and that close — or a second ✕ meanwhile — goes at once."""
-        if self._fade_now.quitting:
+        if self.closing.quitting:
             return False
         ms = self._fade_out_to_quit()
         if ms <= 0:
             return False
-        self._fade_now.quitting = True
+        self.closing.quitting = True
         log.info("🔉 Fading out before quitting\n"
                  "fade: %.1fs", ms / 1000)
         QTimer.singleShot(ms + QUIT_FADE_MARGIN_MS, self, self.close)
@@ -82,22 +77,17 @@ class DesktopMixin(MainWindowHost):
     def _fade_out_to_quit(self) -> int:
         """Marcel: "if i close the window and a music from cartwall or main
         player is still playing fade it out with the configured intervall".
-        The title over its list's fade time, HELD at silence — a fade ending
-        like a timed cut would start the next title on the way out — and every
-        sounding pad over its own fade or the wall's. Returns how long the
+        Every desk's title over its list's fade time, held at silence (see
+        Desk.fade_out_to_quit), and every sounding pad over its own fade or
+        the wall's. Returns how long the
         longest runs, in ms; 0 when nothing sounds."""
-        ms = 0
-        if (self.player is not None and self._playback.path is not None
-                and self.player.playbackState()
-                == QMediaPlayer.PlaybackState.PlayingState):
-            if not self._fade_now.running:
-                self._fade_now.start(
-                    hand_fade_secs(self._settings, self._pv("fade")),
-                    level=self._mix.fade)
-                self._set_fade_indicator(True)
-                self._fade_timer.start()
-            self._fade_now.hold = True
-            ms = round(self._fade_now.remaining() * 1000)
+        ms = max((desk.fade_out_to_quit() for desk in self.desks), default=0)
+        cue = self._cue_player()
+        if cue is not None and cue.sounding():   # 🎧 the library's ▶ plays there
+            # The panel's fade, which every desk has: a list saved by an older
+            # version holds no "fade" of its own, and `_pv` raised in closeEvent.
+            panel_fade = self._acting_desk().play_panel.fade_secs()
+            ms = max(ms, cue.fade_out_to_quit(hand_fade_secs(self._settings, panel_fade)))
         voices = getattr(self, "cart_voices", None)
         if voices is not None:
             self.cartwall.end_queue_run()   # a faded pad hands nothing on
@@ -113,17 +103,20 @@ class DesktopMixin(MainWindowHost):
         2026-12-06)."""
         voices = getattr(self, "cart_voices", None)
         pads = bool(voices is not None and voices.playing_keys())
-        return bool(self.play_panel.keep_awake()
-                    and (self._is_player_running() or pads
-                         or self.presenter is not None))
+        running = any(desk._is_player_running() for desk in self.desks)
+        return bool(self._keep_awake_on()
+                    and (running or pads or self.presenter is not None))
+
+    def _keep_awake_on(self) -> bool:
+        """☀ The ▶ panel's keep-awake switch, on any desk."""
+        return any(desk.play_panel.keep_awake() for desk in self.desks)
 
     def _refresh_wake_lock(self):
         """Put the machine's idle timers where the current state wants them.
 
         Called from every edge that can change the answer — playback state, the
         presenter opening or closing, the setting itself."""
-        self._wake_hold.follow(self._wake_lock_wanted(),
-                               self.play_panel.keep_awake())
+        self._wake_hold.follow(self._wake_lock_wanted(), self._keep_awake_on())
 
     def _init_taskbar(self):
         """🪟 Hook the window's taskbar button up as a third control surface.
@@ -136,14 +129,27 @@ class DesktopMixin(MainWindowHost):
         if not self.taskbar.attach(self):
             self.taskbar = None
             return
-        self.taskbar.prevClicked.connect(lambda: self._preview_skip(-1))
+        self.taskbar.prevClicked.connect(self._taskbar_prev)
         self.taskbar.playPauseClicked.connect(self._presenter_play_pause)
-        self.taskbar.nextClicked.connect(self._on_player_next)
-        if self.player:
-            # State changes only. positionChanged fires ten times a second, and
-            # nothing up there moves that fast — the ⏯ glyph is all that follows
-            # the player.
-            self.player.playbackStateChanged.connect(self._on_taskbar_state)
+        self.taskbar.nextClicked.connect(self._taskbar_next)
+        for desk in self.desks:
+            if desk.player:
+                # State changes only. positionChanged fires ten times a second,
+                # and nothing up there moves that fast — the ⏯ glyph is all
+                # that follows the player.
+                desk.player.playbackStateChanged.connect(self._on_taskbar_state)
+
+    # The window is covered when the thumbnail is used: a ↩ question would
+    # open where nobody sees it, and the skip it holds back is dropped later.
+    def _taskbar_prev(self):
+        desk = self._acting_desk()
+        desk._forget_skip_marker(-1)
+        desk._preview_skip(-1)
+
+    def _taskbar_next(self):
+        desk = self._acting_desk()
+        desk._forget_skip_marker(+1)
+        desk._on_player_next()
 
     def _on_taskbar_state(self, state):
         if self.taskbar is None:
@@ -168,13 +174,14 @@ class DesktopMixin(MainWindowHost):
         it costs nothing on the tick."""
         if self.taskbar is None:
             return
-        if self._playback.path is None:
+        desk = self._acting_desk()
+        if desk._playback.path is None:
             self.taskbar.set_title("")     # nothing loaded: the window's name
             return
-        dance = dance_name(self._playback.dance, self._playback.dance)
-        stem = self._playback.path.stem
-        playing = (self.player is not None
-                   and self.player.playbackState()
+        dance = dance_name(desk._playback.dance, desk._playback.dance)
+        stem = desk._playback.path.stem
+        playing = (desk.player is not None
+                   and desk.player.playbackState()
                    == QMediaPlayer.PlaybackState.PlayingState)
         self.taskbar.set_title(("" if playing else "⏸  ")
                                 + (f"{stem}  ·  {dance}" if dance else stem))

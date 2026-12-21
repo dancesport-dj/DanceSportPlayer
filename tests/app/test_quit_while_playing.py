@@ -20,6 +20,8 @@ from PySide6.QtWidgets import QApplication, QMainWindow, QMessageBox
 
 import dancesport_gui as dg
 from player.audio.fade_now import FadeNow
+from player.window.closing import Closing
+from player.window.desk import Desk
 
 YES = QMessageBox.StandardButton.Yes
 NO = QMessageBox.StandardButton.No
@@ -34,10 +36,12 @@ class _QuitCase(unittest.TestCase):
     def _window(self, state=None):
         # A bare window: only what closeEvent touches, no library load.
         win = dg.MainWindow.__new__(dg.MainWindow)
+        win.closing = Closing()   # set by __init__
         QMainWindow.__init__(win)
+        win.desks = [Desk(win)]
         self.addCleanup(win.deleteLater)
         win._save_on_quit = mock.Mock(return_value=True)
-        win.announcer = mock.Mock()
+        win.desks[0].announcer = mock.Mock()
         win._cartwall_shutdown = mock.Mock()
         win._taskbar_shutdown = mock.Mock()
         win._stop_remote = mock.Mock()
@@ -47,8 +51,8 @@ class _QuitCase(unittest.TestCase):
         win._fade_now = FadeNow()
         win._quit_after_fade = mock.Mock(return_value=False)   # nothing to fade
         if state is not None:
-            win.player = mock.Mock()
-            win.player.playbackState.return_value = state
+            win.desks[0].player = mock.Mock()
+            win.desks[0].player.playbackState.return_value = state
         return win
 
     def _close(self, win, answer=None):
@@ -85,7 +89,7 @@ class QuitWhilePlayingTest(_QuitCase):
 
     def test_the_close_after_the_fade_does_not_ask_again(self):
         win = self._window(QMediaPlayer.PlaybackState.PlayingState)
-        win._fade_now.quitting = True
+        win.closing.quitting = True
         event, ask = self._close(win)
         ask.assert_not_called()
         self.assertTrue(event.isAccepted())
@@ -113,8 +117,8 @@ class RestartWhilePlayingTest(_QuitCase):
 
     def _offer(self, win, fades):
         def fade():
-            if fades and not win._fade_now.quitting:
-                win._fade_now.quitting = True
+            if fades and not win.closing.quitting:
+                win.closing.quitting = True
                 return True
             return False
         win._quit_after_fade = mock.Mock(side_effect=fade)
@@ -182,8 +186,8 @@ class InstallUpdateTest(_QuitCase):
         win = self._window(QMediaPlayer.PlaybackState.PlayingState)
 
         def fade():
-            if not win._fade_now.quitting:
-                win._fade_now.quitting = True
+            if not win.closing.quitting:
+                win.closing.quitting = True
                 return True
             return False
         win._quit_after_fade = mock.Mock(side_effect=fade)
@@ -204,8 +208,8 @@ class InstallUpdateTest(_QuitCase):
                 mock.patch.object(QMessageBox, "question", return_value=NO):
             win.install_update(self.SETUP)
         start.assert_not_called()
-        self.assertIsNone(win._fade_now.restart_command)
-        self.assertIsNone(win._fade_now.restart)
+        self.assertIsNone(win.closing.restart_command)
+        self.assertIsNone(win.closing.restart)
 
 
 if __name__ == "__main__":

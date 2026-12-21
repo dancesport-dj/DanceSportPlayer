@@ -157,7 +157,7 @@ class ReplayTabsTest(Case):
         h = _host("_clear_replay_grid")
         h._deckset.table.current_play_row = 3
         h._clear_replay_grid()
-        h._play_or_stop.assert_called_once_with(None)
+        h._play_on_desk.assert_called_once_with(None)
         h._deckset.table.clear_rows.assert_called_once_with()
         h.cfg.save_btn.setEnabled.assert_called_once_with(False)
         h._show_hints.assert_called_once_with([])
@@ -166,7 +166,7 @@ class ReplayTabsTest(Case):
     def test_clearing_an_idle_grid_stops_nothing(self):
         h = _host("_clear_replay_grid")
         h._clear_replay_grid()
-        h._play_or_stop.assert_not_called()
+        h._play_on_desk.assert_not_called()
 
     def test_stale_tooltip_sources_are_dropped_from_every_entry(self):
         entries = [SimpleNamespace(replay_sources=["a"]), SimpleNamespace(replay_sources=["b"])]
@@ -185,7 +185,7 @@ class BlankDeckTest(Case):
         table.current_play_row = 2
         h.deck.return_value.default_name = "Playlist 1"
         h._blank_deck(table)
-        h._play_or_stop.assert_called_once_with(None)
+        h._play_on_desk.assert_called_once_with(None)
         table.clear_rows.assert_called_once_with()
         self.assertEqual((table.dynamic, table._style, table.m3u_path), (False, "", None))
         h.set_deck_name.assert_called_once_with(table, "Playlist 1")
@@ -196,7 +196,7 @@ class BlankDeckTest(Case):
         h = _host("_blank_deck")
         h._deckset.table.current_play_row = 2
         h._blank_deck(h._deckset.table, keep_playing=True)
-        h._play_or_stop.assert_not_called()
+        h._play_on_desk.assert_not_called()
 
     def test_another_deck_loses_its_context_but_not_the_panel(self):
         h = _host("_blank_deck")
@@ -809,7 +809,7 @@ class StrategyTest(Case):
         used, pd_used = h.suggester.regenerate_round.call_args.args[3:5]
         self.assertEqual(pd_used, {str(_e("Pd", PD).path)})
         self.assertTrue(used)
-        h._play_or_stop.assert_called_once_with(None)
+        h._play_on_desk.assert_called_once_with(None)
         h._deckset.table.load.assert_called_once()
         self.assertIn("re-rolled", _status(h))
 
@@ -871,7 +871,7 @@ class StrategyTest(Case):
         h._deckset.table.current_play_row = 0
         h._on_replay_strategy_changed("R1", "proven")
         self.assertEqual(h.suggester.regenerate_round.call_args.kwargs["candidates"], "P1")
-        h._play_or_stop.assert_called_once_with(None)
+        h._play_on_desk.assert_called_once_with(None)
         h._deckset.table.load.assert_called_once()
         self.assertIn("this comp", _status(h))
 
@@ -927,7 +927,7 @@ class ThemeTest(Case):
     def test_no_matches_empties_the_deck_and_says_what_to_tag(self):
         self.h._deckset.table.current_play_row = 0
         self.run_theme([])
-        self.h._play_or_stop.assert_called_once_with(None)
+        self.h._play_on_desk.assert_called_once_with(None)
         self.h._deckset.table.clear_rows.assert_called_once_with()
         self.h.cfg.save_btn.setEnabled.assert_called_with(False)
         self.assertIn("No tracks matched theme 'Christmas'", self.box.information.call_args.args[2])

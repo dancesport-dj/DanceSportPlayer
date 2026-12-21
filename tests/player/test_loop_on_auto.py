@@ -25,19 +25,20 @@ from PySide6.QtWidgets import QApplication, QMessageBox, QWidget
 from planner.playing.play_sets import PlayValues
 from player.widgets.play_mode_panel import PlayModePanel
 from player.widgets.player import BigPlayerWidget
-from player.window.main_play_values import PlayValuesMixin
-from player.window.main_player import PlayerControlMixin
+from player.window.main_advance import AutoAdvanceMixin
+from player.window.main_play_values import PlayValuesMixin, PlayValuesWindowMixin
 from tests.qt_test_support import reap_widget
 
 
 class _Desk(QWidget):
     """The real switches and the real question, on a window of one list."""
 
+    win = property(lambda self: self)   # desk and window in one fake
     _wire_advance_switch = PlayValuesMixin._wire_advance_switch
     _set_deck_advance = PlayValuesMixin._set_deck_advance
     _offer_loop_off = PlayValuesMixin._offer_loop_off
-    _engine_list = PlayValuesMixin._engine_list
-    _looping = PlayerControlMixin._looping
+    _engine_list = PlayValuesWindowMixin._engine_list
+    _looping = AutoAdvanceMixin._looping
 
     def __init__(self):
         super().__init__()

@@ -288,7 +288,7 @@ class SuggestPreviewTest(unittest.TestCase):
 
         dlg = AiSuggestDialog(None)
         self.addCleanup(reap_widget, dlg)
-        with mock.patch("gui.workers.match_suggestions_to_library", match):
+        with mock.patch("gui.ai_workers.match_suggestions_to_library", match):
             dlg._on_reply('[{"artist": "a", "title": "t"}]')
             end = time.monotonic() + 5
             while dlg.table.rowCount() == 0 and time.monotonic() < end:
@@ -310,7 +310,7 @@ class SuggestPreviewTest(unittest.TestCase):
         if typed is not None:
             dlg.key_edit.setText(typed)
         with mock.patch.object(mod, "save_openrouter_config") as save, \
-                mock.patch.object(mod, "OpenRouterChatWorker"):
+                mock.patch.object(mod, "TieredChatWorker"):
             dlg._get()
         self.assertEqual(save.call_count, 1)
         return save.call_args.args[0]
@@ -330,7 +330,7 @@ class SuggestPreviewTest(unittest.TestCase):
         dlg = AiSuggestDialog(None)
         self.addCleanup(reap_widget, dlg)
         dlg.key_edit.setText("sk-or-new")
-        with mock.patch.object(mod, "save_openrouter_config", return_value=landed),                 mock.patch.object(mod, "OpenRouterChatWorker") as worker,                 mock.patch.object(ask, "warn") as box:
+        with mock.patch.object(mod, "save_openrouter_config", return_value=landed),                 mock.patch.object(mod, "TieredChatWorker") as worker,                 mock.patch.object(ask, "warn") as box:
             dlg._get()
         return box, worker
 
@@ -342,6 +342,66 @@ class SuggestPreviewTest(unittest.TestCase):
     def test_a_saved_config_shows_no_warning(self):
         box, _worker = self._get_with_save_result(True)
         box.assert_not_called()
+
+    def test_no_key_still_asks_since_the_cli_may_answer(self):
+        from gui.dialogs import ai_dialogs as mod
+        with mock.patch.object(mod, "load_openrouter_config",
+                               return_value={"api_key": "", "model": "m", "base_url": ""}):
+            dlg = AiSuggestDialog(None, cli_model="sonnet", config_dir="C:/login")
+        self.addCleanup(reap_widget, dlg)
+        with mock.patch.object(mod, "save_openrouter_config", return_value=True), \
+                mock.patch.object(mod, "TieredChatWorker") as worker, \
+                mock.patch.object(ask, "warn") as box:
+            dlg._get()
+        box.assert_not_called()
+        worker.assert_called_once()
+        self.assertEqual(worker.call_args.kwargs["model"], "sonnet")
+        self.assertEqual(worker.call_args.kwargs["config_dir"], "C:/login")
+
+    def test_a_failed_save_still_asks_with_what_was_typed(self):
+        """The config could not be written: _ask must not read the old key,
+        host and model back from it."""
+        from gui import ai_workers
+        from gui.dialogs import ai_dialogs as mod
+        from planner.generate import ai as ai_mod
+        dlg = AiSuggestDialog(None)
+        self.addCleanup(reap_widget, dlg)
+        dlg.key_edit.setText("sk-typed")
+        dlg.model_combo.setCurrentText("typed/model")
+        dlg.base_edit.setCurrentText("https://api.mammouth.ai/v1")
+        chat = mock.Mock(return_value="[]")
+        with mock.patch.object(mod, "save_openrouter_config", return_value=False), \
+                mock.patch.object(ai_workers.TieredChatWorker, "start"), \
+                mock.patch.object(ask, "warn"):
+            dlg._get()
+        worker = dlg.chat       # never started: its run() goes here, patched
+        with mock.patch.object(ai_mod, "load_openrouter_config",
+                               return_value={"api_key": "old", "model": "old/m",
+                                             "base_url": "https://openrouter.ai/api/v1",
+                                             "ask_first": True}), \
+                mock.patch.object(ai_mod, "openrouter_chat", chat), \
+                mock.patch.object(ai_workers.llm, "call_claude_cli"):
+            worker.run()
+        self.assertEqual(chat.call_args.args[:2], ("sk-typed", "typed/model"))
+        self.assertEqual(chat.call_args.kwargs["base_url"], "https://api.mammouth.ai/v1")
+
+    def test_the_answer_goes_through_the_backend_order_of_the_settings(self):
+        from gui import ai_workers
+        seen = []
+
+        def ask(system, user, **kw):
+            seen.append(kw)
+            return "[]", "claude -p (sonnet)"
+        worker = ai_workers.TieredChatWorker("sys", "usr", model="sonnet",
+                                             config_dir="C:/login")
+        self.addCleanup(worker.deleteLater)
+        replies = []
+        worker.done.connect(replies.append)
+        with mock.patch.object(ai_workers.llm, "_ask", ask):
+            worker.run()
+        self.assertEqual(replies, ["[]"])
+        self.assertEqual(seen[0]["model"], "sonnet")
+        self.assertEqual(seen[0]["config_dir"], "C:/login")
 
     def test_new_suggestions_stop_the_preview_and_their_play_plays(self):
         # BUG_REVIEW B4.7: the old playing row stayed current, so the new
@@ -406,17 +466,17 @@ class SuggestWorkerLifetimeTest(unittest.TestCase):
         from gui.dialogs import ai_dialogs as mod
         dlg.key_edit.setText("sk-or-key")
         with mock.patch.object(mod, "save_openrouter_config", return_value=True):
-            self.patch("gui.workers.openrouter_chat", held)
+            self.patch("gui.ai_workers.llm._ask", held)
             dlg._get()
         return dlg.chat
 
     def _start_models(self, dlg, held):
-        self.patch("gui.workers.openrouter_free_models", held)
+        self.patch("gui.ai_workers.openrouter_free_models", held)
         dlg._load_models()
         return dlg.models
 
     def _start_match(self, dlg, held):
-        self.patch("gui.workers.match_suggestions_to_library", held)
+        self.patch("gui.ai_workers.match_suggestions_to_library", held)
         dlg._on_reply('[{"artist": "a", "title": "t"}]')
         return dlg.matcher
 

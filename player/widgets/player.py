@@ -97,6 +97,9 @@ class BigPlayerWidget(BigPlayerSetupMixin, TempoPitchMixin, PlayerLayoutMixin, P
     # books what the 🔇 skip jumped over and the tempo's history. None: the
     # position at the current rate.
     floor_secs_at: Callable[[int], float] | None = None
+    # ↩ The file second the title was started from: the elapsed clock and
+    # the ⏳ label count on from it. None: from 00:00.
+    start_ms: Callable[[], int] | None = None
     eq_on = False   # 🎚 the music's EQ is on (set_eq_on)
 
     def __init__(self, player: QMediaPlayer, audio_out=None,
@@ -649,6 +652,13 @@ class BigPlayerWidget(BigPlayerSetupMixin, TempoPitchMixin, PlayerLayoutMixin, P
             return round(self.floor_secs_at(pos) * 1000)
         return round(pos / self._rate())
 
+    def _clock_ms(self, pos: int) -> int:
+        """Floor time at `pos`, counted on from the second the title was
+        started at (↩): picked up at 0:30, the clock reads 0:30 → 1:45."""
+        start = (self.start_ms() if self.start_ms is not None
+                 and self.player is self.tempo_player else 0)
+        return self._floor_ms(pos) + start
+
     def _rate(self) -> float:
         return max(0.01, float(self.player.playbackRate() or 1.0))
 
@@ -670,12 +680,12 @@ class BigPlayerWidget(BigPlayerSetupMixin, TempoPitchMixin, PlayerLayoutMixin, P
                     if self.limit_then else "")
             self.limit_lbl.setText(
                 f"{icon_html(self.limit_glyph, 11, WARN)} "
-                f"{fmt_ms(self._floor_ms(self.limit_ms))}"
-                f"{then} / {fmt_ms(self._floor_ms(self.dur))}")
+                f"{fmt_ms(self._clock_ms(self.limit_ms))}"
+                f"{then} / {fmt_ms(self._clock_ms(self.dur))}")
         elif self.limit_to_end and self.dur > 0:
             # Stop armed but it lands on the track's own end → "plays through".
             self.limit_lbl.setText(f"{icon_html(self.limit_glyph, 11, WARN)} "
-                                    f"⟶ {fmt_ms(self._floor_ms(self.dur))}")
+                                    f"⟶ {fmt_ms(self._clock_ms(self.dur))}")
         else:
             self.limit_lbl.setText("")
 
@@ -821,7 +831,7 @@ class BigPlayerWidget(BigPlayerSetupMixin, TempoPitchMixin, PlayerLayoutMixin, P
         dur = self.slider.maximum()
         # Floor time: from here to the end the deck plays at today's rate.
         remaining = round(max(0, dur - pos) / self._rate())
-        self.elapsed.setText(fmt_ms(self._floor_ms(pos)))
+        self.elapsed.setText(fmt_ms(self._clock_ms(pos)))
         self.remaining.setText(f"-{fmt_ms(remaining)}")
         self._update_end_flash(remaining, dur)
 

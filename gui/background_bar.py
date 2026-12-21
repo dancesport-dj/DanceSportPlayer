@@ -49,22 +49,32 @@ class BackgroundAnalysisBar(QWidget):
         self.stop_btn.setEnabled(False)
         self.stop_requested.emit()
 
-    def start(self, total: int) -> None:
+    def start(self, total: int, name: str = "") -> None:
+        """`name`: the file, when the run has only one title to analyze."""
         self.stop_btn.setEnabled(True)
         self.progress.setRange(0, total)
         self.progress.setValue(0)
-        self.label.setText(i18n.t("🔬 Analyzing new titles…") + f" {total}")
+        if total == 1 and name:
+            self.label.setText(self._one_title(name))
+        else:
+            self.label.setText(i18n.t("🔬 Analyzing new titles…") + f" {total}")
         self.show()
 
-    def set_progress(self, done: int, total: int, errors: int, _name: str, eta: float) -> None:
+    def set_progress(self, done: int, total: int, errors: int, name: str, eta: float) -> None:
         self.progress.setRange(0, total)
         self.progress.setValue(done)
-        text = i18n.t("🔬 Analyzing new titles…") + f" {done}/{total}"
+        # One file to decode says which one: "0/1" tells nobody anything.
+        text = (self._one_title(name) if total == 1
+                else i18n.t("🔬 Analyzing new titles…") + f" {done}/{total}")
         if eta >= 0:
             text += i18n.t("  ~%s left") % fmt_duration(eta)
         if errors:
             text += "  " + i18n.t("(%s errors)") % errors
         self.label.setText(text)
+
+    @staticmethod
+    def _one_title(name: str) -> str:
+        return i18n.t("🔬 Analyzing new title: %s") % name
 
     def finish(self, *_args) -> None:
         self.hide()

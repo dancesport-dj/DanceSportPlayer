@@ -69,6 +69,27 @@ class ChipNudgeTest(unittest.TestCase):
         self.assertEqual(self.nudges, [(44.3, -0.1), (44.3, 0.1)])
 
 
+class TwoChipsTest(unittest.TestCase):
+    """Owner's request, 2026-12-20: with three marks the edit row was crowded,
+    and the 3rd highlight is the title's end anyway: the row shows two."""
+
+    def setUp(self):
+        self.panel = PlayModePanel({"pd_highlight_stop": True})
+        self.addCleanup(self.panel.deleteLater)
+
+    def _chips(self):
+        return [b.text() for b in self.panel.pd_marks_box.findChildren(QToolButton)
+                if b.text().endswith("✕")]
+
+    def test_three_marks_show_the_first_two(self):
+        self.panel.set_pd_marks([44.3, 90.0, 150.0])
+        self.assertEqual(self._chips(), ["0:44.3  ✕", "1:30.0  ✕"])
+
+    def test_two_marks_show_both(self):
+        self.panel.set_pd_marks([44.3, 90.0])
+        self.assertEqual(self._chips(), ["0:44.3  ✕", "1:30.0  ✕"])
+
+
 class DeskNudgeTest(unittest.TestCase):
 
     def setUp(self):

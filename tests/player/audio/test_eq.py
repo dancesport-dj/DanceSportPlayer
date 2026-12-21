@@ -39,11 +39,12 @@ def _rms(frames: np.ndarray) -> float:
     return float(np.sqrt(np.mean(frames[:, 0].astype(np.float64) ** 2)))
 
 
-def _gain_at(bands, freq: float) -> float:
-    """What the filter really does to a steady sine at `freq`, in dB."""
+def _gain_at(bands, freq: float, amp: float = 0.1) -> float:
+    """What the filter really does to a steady sine at `freq`, in dB (quiet
+    enough by default that the limiter has nothing to do)."""
     filt = EqFilter()
     filt.set_bands(bands, RATE)
-    tone = _sine(freq, 1.0)
+    tone = _sine(freq, 1.0, amp)
     out = _in_pieces(filt, tone)
     settled = slice(RATE // 2, None)   # past the start-up and the fade-in
     return db(_rms(out[settled]) / _rms(tone[settled]))
@@ -60,10 +61,18 @@ class EqFilterTest(unittest.TestCase):
         self.assertTrue(np.array_equal(_in_pieces(filt, noise), noise))
 
     def test_a_peak_band_changes_its_frequency_by_its_gain(self):
-        # +6 dB at 1 kHz, minus the 6 dB headroom: 0 dB there, −6 dB far away.
         bands = [Band("peak", 1000, 6.0)]
-        self.assertAlmostEqual(_gain_at(bands, 1000), 0.0, delta=0.1)
-        self.assertAlmostEqual(_gain_at(bands, 100), -6.0, delta=0.3)
+        self.assertAlmostEqual(_gain_at(bands, 1000), 6.0, delta=0.1)
+        self.assertAlmostEqual(_gain_at(bands, 100), 0.0, delta=0.3)
+
+    def test_a_bass_boost_leaves_the_rest_as_loud_as_before(self):
+        """Tester's report, 2026-12-21: the bass knob at +12 dB made the music
+        quieter and duller, the bass no louder. The whole output was turned
+        down by the boost; a limiter now catches only the peaks."""
+        bands = [Band("lowshelf", 100, 12.0)]
+        self.assertAlmostEqual(_gain_at(bands, 40), 12.0, delta=0.5)
+        self.assertAlmostEqual(_gain_at(bands, 1000), 0.0, delta=0.3)
+        self.assertAlmostEqual(_gain_at(bands, 10000), 0.0, delta=0.1)
 
     def test_a_cut_needs_no_headroom(self):
         bands = [Band("peak", 250, -6.0)]
@@ -77,7 +86,19 @@ class EqFilterTest(unittest.TestCase):
             filt = EqFilter()   # each tone on its own: no jump from the one before
             filt.set_bands(bands, RATE)
             out = _in_pieces(filt, _sine(freq, 0.5, amp=1.0))
-            self.assertLessEqual(float(np.max(np.abs(out))), 1.02, freq)
+            self.assertLessEqual(float(np.max(np.abs(out))), 1.0, freq)
+
+    def test_the_limiter_turns_down_only_while_it_must(self):
+        """A loud boosted bass is held under full scale, then the music comes
+        back to its own level: no lasting turn-down."""
+        bands = [Band("lowshelf", 100, 12.0)]
+        filt = EqFilter()
+        filt.set_bands(bands, RATE)
+        loud = _in_pieces(filt, _sine(50, 1.0, amp=0.9))
+        self.assertLessEqual(float(np.max(np.abs(loud))), 1.0)
+        after = _in_pieces(filt, _sine(1000, 2.0, amp=0.1))
+        self.assertAlmostEqual(db(_rms(after[RATE:]) / _rms(_sine(1000, 1.0, 0.1))), 0.0,
+                               delta=0.1)
 
     def test_pieces_join_without_a_seam(self):
         bands = [Band("lowcut", 30), Band("peak", 250, -4.0), Band("highshelf", 10000, 3.0)]
@@ -168,14 +189,6 @@ class EqFilterTest(unittest.TestCase):
         filt.set_bands(bands, 48000)
         self.assertIsNot(filt.kernel, kernel)
         self.assertAlmostEqual(_gain_at(bands, 1000), -6.0, delta=0.1)
-
-    def test_headroom_is_the_top_of_the_combined_curve(self):
-        alone = [Band("peak", 2500, 4.5)]
-        self.assertAlmostEqual(eq.headroom_db(alone), 4.5, delta=0.05)
-        # A shelf adds to a peak below its corner: more than either band alone.
-        stacked = alone + [Band("highshelf", 4000, 4.5)]
-        self.assertGreater(eq.headroom_db(stacked), 5.0)
-        self.assertEqual(eq.headroom_db([Band("peak", 250, -3.0)]), 0.0)
 
     # ===== Coverage and null checks =====
 

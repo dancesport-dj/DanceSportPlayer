@@ -52,6 +52,7 @@ ASSEMBLY = (
     "gui/window/main_deck_box.py",
     "gui/window/main_deck_tabs.py",
     "gui/window/main_decks.py",
+    "player/window/main_desks.py",
     "player/window/main_desktop.py",
     "gui/window/main_drives.py",
     "gui/window/main_dupes.py",
@@ -63,7 +64,6 @@ ASSEMBLY = (
     "gui/window/main_generate.py",
     "gui/window/main_global.py",
     "player/window/main_guest.py",
-    "player/window/main_heat_tempo.py",
     "gui/window/main_import.py",
     "gui/window/main_keys.py",
     "gui/window/main_kids_check.py",
@@ -77,7 +77,6 @@ ASSEMBLY = (
     "player/window/main_pause.py",
     "player/window/main_pd.py",
     "gui/window/main_persist.py",
-    "player/window/main_play_tick.py",
     "player/window/main_play_values.py",
     "player/window/main_player.py",
     "player/window/main_presenter.py",
@@ -88,8 +87,6 @@ ASSEMBLY = (
     "gui/window/main_restore.py",
     "player/window/main_sound_out.py",
     "gui/window/main_tags.py",
-    "player/window/main_title_end.py",
-    "player/window/main_title_limit.py",
     "gui/window/main_toolbar.py",
     "gui/window/main_undo.py",
     "gui/window/main_upkeep.py",
@@ -102,12 +99,16 @@ REPO = pathlib.Path(__file__).resolve().parents[2]
 
 
 def _assembly_classes():
-    """(file, ClassDef) for MainWindow and every *Mixin in the assembly."""
+    """(file, ClassDef) for MainWindow and every *Mixin in the assembly.
+
+    A file split for item 31 also holds the desk half, a DeskHost: that is
+    the Desk's, not the window's, and its methods must not count as owned."""
     for name in ASSEMBLY:
         tree = ast.parse((REPO / name).read_text(encoding="utf-8"))
         for node in tree.body:
             if isinstance(node, ast.ClassDef) and (
-                    node.name == "MainWindow" or node.name.endswith("Mixin")):
+                    node.name == "MainWindow" or node.name.endswith("Mixin")) and not any(
+                    isinstance(b, ast.Name) and b.id == "DeskHost" for b in node.bases):
                 yield name, node
 
 
@@ -340,10 +341,11 @@ class MainWindowSmokeTest(unittest.TestCase):
         self.win.activateWindow()
         self.assertTrue(QTest.qWaitForWindowActive(self.win))
         card = mock.Mock()
-        for name, value in (("_is_playing_mode", mock.Mock(return_value=True)),
-                            ("_big_player", card),
-                            ("_engine_list", mock.Mock(return_value=engine))):
-            patcher = mock.patch.object(self.win, name, value)
+        for owner, name, value in (
+                (self.win, "_is_playing_mode", mock.Mock(return_value=True)),
+                (self.win.desks[0], "_big_player", card),
+                (self.win, "_engine_list", mock.Mock(return_value=engine))):
+            patcher = mock.patch.object(owner, name, value)
             patcher.start()
             self.addCleanup(patcher.stop)
         return card

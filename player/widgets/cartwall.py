@@ -41,6 +41,7 @@ from player.widgets.cart_pad import EDIT_ACCENT, PICK_GUARD_S, CartPadButton, le
 from player.widgets.cart_pages import REVEAL_MS, CartPagesMixin
 from player.widgets.player_parts import VOL_STEP, ClickSlider
 from shared.appearance import icons
+from shared.audio.playback import CUT_TAKE_BACK_DB
 from shared.widgets import ClickableLabel, FlowLayout, TypedValue
 
 log = logging.getLogger("dancesport.gui.cartwall")
@@ -69,6 +70,7 @@ class CartwallWidget(CartPadEditMixin, CartPagesMixin, QWidget):
     padCleared = Signal(object)            # key — its pad was cleared: stop the voice
     keysRequested = Signal()               # ⌨ the Keys window, on the wall's tab
     settingsRequested = Signal()           # ⚙ Settings, on its 🎛 Cartwall tab
+    louderAtTop = Signal()                 # + at 100 %: a 🎶 bed's cut back
     levelChanged = Signal(float)           # 🔊 the wall's own fader, 0…1
     muteChanged = Signal(bool)             # 🔇 a click on the 🔊: the wall silent
 
@@ -93,6 +95,7 @@ class CartwallWidget(CartPadEditMixin, CartPagesMixin, QWidget):
         self.seen = {}         # path -> (when, there): spares a dead share a stat per turn (#127)
         self.unasked = set()   # paths whose answer is missing or stale: the worker asks
         self.checking = False  # the worker thread is running
+        self.check_round = 0   # raised by set_file_check: older answers are dropped
         self.lengths_new = False   # the worker read a pad length not shown yet
         self.check_lock = threading.Lock()
         self.filesChecked.connect(self._onFilesChecked)
@@ -358,14 +361,23 @@ class CartwallWidget(CartPadEditMixin, CartPagesMixin, QWidget):
         b.setText(text)
         b.setAutoRaise(True)
         b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        b.setToolTip(i18n.t("Volume %s %s — hold to glide") % (f"{VOL_STEP} %", word))
+        tip = i18n.t("Volume %s %s — hold to glide") % (f"{VOL_STEP} %", word)
+        if delta > 0:
+            tip += "\n" + i18n.t("At 100 %%: each click takes back %g dB of the cut 🔊 "
+                                  "Equalize volume put on a 🎶 background pad") % CUT_TAKE_BACK_DB
+        b.setToolTip(tip)
         b.setAutoRepeat(True)
         b.setAutoRepeatDelay(400)
         b.setAutoRepeatInterval(110)
         b.setStyleSheet("QToolButton { font-weight:bold; padding:0 3px; }")
-        b.clicked.connect(
-            lambda _checked=False, d=delta: self._level.setValue(self._level.value() + d))
+        b.clicked.connect(lambda _checked=False, d=delta: self._step_level(d))
         return b
+
+    def _step_level(self, delta: int) -> None:
+        if delta > 0 and self._level.value() >= self._level.maximum():
+            self.louderAtTop.emit()   # as the card's +: nothing left but the cut
+            return
+        self._level.setValue(self._level.value() + delta)
 
     def set_vol_buttons_shown(self, on: bool) -> None:
         """➕ The − / + from ⚙ ▶ Player, the same switch as the card's."""
@@ -553,8 +565,9 @@ class CartwallWidget(CartPadEditMixin, CartPagesMixin, QWidget):
         """How the wall asks whether a pad's file is there: the window's
         resolver, which also finds it under the Reference path and the search
         folders. A pad found there is not red; it fires that copy."""
-        self.exists = exists
         with self.check_lock:
+            self.exists = exists
+            self.check_round += 1
             self.seen.clear()
             self.unasked.clear()
 
@@ -580,7 +593,6 @@ class CartwallWidget(CartPadEditMixin, CartPagesMixin, QWidget):
                          daemon=True).start()
 
     def _checkRun(self) -> None:
-        exists = self.exists
         answered = []
         while True:
             with self.check_lock:
@@ -602,6 +614,7 @@ class CartwallWidget(CartPadEditMixin, CartPagesMixin, QWidget):
                         self.filesChecked.emit()
                     return
                 path = self.unasked.pop()
+                exists, asked_in = self.exists, self.check_round
             try:
                 there = bool(exists(path))
             except Exception:
@@ -615,6 +628,11 @@ class CartwallWidget(CartPadEditMixin, CartPagesMixin, QWidget):
             # Under the lock: the GUI thread walks `_seen` on a fresh refresh,
             # and a write landing mid-walk raises there.
             with self.check_lock:
+                if asked_in != self.check_round:
+                    # Asked the way the wall looked before set_file_check: a
+                    # pad the resolver finds stayed red. Ask again.
+                    self.unasked.add(path)
+                    continue
                 self.seen[path] = (time.monotonic(), there)
                 self.lengths_new = self.lengths_new or learned
             answered.append(path)

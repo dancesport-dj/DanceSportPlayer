@@ -102,8 +102,10 @@ UNKNOWN_PRIOR = 2.0
 # as "proven" / played. Fewer than this → treated as fresh. This is a numeric safety
 # net on top of the name-based `_is_superseded_playlist` filter: we can't name every
 # dump / holding-bin list, so a song surfacing in only one or two of them (popularity
-# 1–4) is still treated as never-really-played rather than 'proven'.
-PROVEN_MIN_POP = 5
+# 1–9) is still treated as never-really-played rather than 'proven'. One number for
+# the generator and the views (gui.common.PROVEN_MIN_PLAYS): a handful of plays is a
+# title still being tried out, ten says the floor has really danced it.
+PROVEN_MIN_POP = 10
 
 
 # A final is not simply "the most-played tracks". A title can lead the library on

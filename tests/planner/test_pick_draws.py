@@ -49,7 +49,11 @@ SIMS[str(POOL[8].path)] = 0.9      # tied with song 1
 def _draws(strategy: Strategy, anchored: bool, timbre_first: bool) -> list:
     sugg = PlaylistSuggester(None, seed=7)
     query = PoolQuery("TG", "S", "Final", strategy)
+    # The pool was built around the proven line of 5; the line itself is not
+    # what these pin, so they keep it.
     with mock.patch.object(PlaylistSuggester, "_get_pool", return_value=POOL), \
+            mock.patch("planner.generate.suggester.PROVEN_MIN_POP", 5), \
+            mock.patch("planner.generate.scoring.PROVEN_MIN_POP", 5), \
             mock.patch("planner.generate.suggester.timbre_similarity",
                        return_value=dict(SIMS)), \
             mock.patch("planner.generate.suggester.timbre_measured",

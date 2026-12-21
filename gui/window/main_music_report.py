@@ -59,7 +59,7 @@ class MusicReportMixin(MainWindowHost):
         # Stop any track left playing by the previous body, then clear the body.
         st = dlg.play_state
         if st["row"] >= 0:
-            self._play_or_stop(None)
+            self._play_on_desk(None)
             st["row"] = -1
         body_lyt = dlg.body_lyt
         while body_lyt.count():
@@ -160,16 +160,16 @@ class MusicReportMixin(MainWindowHost):
 
         # Ctrl+←/→ seek the player ∓30 s while the (non-modal) report is focused.
         sk_back = QShortcut(QKeySequence("Ctrl+Left"), dlg)
-        sk_back.activated.connect(lambda: self._seek(-30000))
+        sk_back.activated.connect(lambda: self._seek_on_desk(-30000))
         sk_fwd = QShortcut(QKeySequence("Ctrl+Right"), dlg)
-        sk_fwd.activated.connect(lambda: self._seek(30000))
+        sk_fwd.activated.connect(lambda: self._seek_on_desk(30000))
 
         def on_finished(_result=0):
             st = getattr(dlg, "play_state", None)
             if st and st["row"] >= 0:
-                self._play_or_stop(None)
+                self._play_on_desk(None)
             if getattr(self, "drop_play_btn", None) is not None:
-                self._play_or_stop(None)
+                self._play_on_desk(None)
                 self.drop_play_btn = None
             if getattr(self, "bpm_dlg", None) is dlg:
                 self.bpm_dlg = None
@@ -256,20 +256,20 @@ class MusicReportMixin(MainWindowHost):
         def on_play(row: int, path: Path):
             if state["row"] == row:
                 reset_play_marker()
-                self._play_or_stop(None)
+                self._play_on_desk(None)
                 return
             reset_play_marker()
             for tb in self._deckset.all_tables:
                 tb.on_playback_stopped()
             self.lib_browser.on_playback_stopped()
-            self._play_or_stop(path)
+            self._play_on_desk(path)
             play_btns[row].setText("■")
             state["row"] = row
 
         def mark_done(row: int, note: str, new_title: str = ""):
             if state["row"] == row:   # the handled song was playing — stop it
                 reset_play_marker()
-                self._play_or_stop(None)
+                self._play_on_desk(None)
             for col in (0, 7):
                 w = t.cellWidget(row, col)
                 if w is not None:

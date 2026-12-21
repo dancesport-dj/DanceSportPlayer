@@ -49,7 +49,7 @@ class GapStatsTest(unittest.TestCase):
     def test_pool_tempo_and_class_filters(self):
         lib = FakePlaylistLib()
         lib.entries.extend([
-            _lw("In Tempo", bpm=29, popularity=6),
+            _lw("In Tempo", bpm=29, popularity=12),
             _lw("Too Fast", bpm=40),               # outside 28-30 → not in pool
             _lw("No Takt", bpm=None),              # unknown tempo → stays in pool
             _lw("D Only", bpm=29, classes_ok=["D"]),   # excluded from S pool
@@ -60,7 +60,7 @@ class GapStatsTest(unittest.TestCase):
         self.assertEqual(s["tempo_known"], 3)
         self.assertEqual(s["tempo_ok"], 2)     # In Tempo + D Only
         self.assertEqual(s["pool"], 2)         # In Tempo + No Takt (D Only class-cut)
-        self.assertEqual(s["proven"], 1)       # popularity 6 ≥ 5
+        self.assertEqual(s["proven"], 1)       # popularity 12 ≥ 10
         self.assertEqual(s["fresh"], 1)
         d = _row(rows, "Standard", "D", "LW")
         self.assertEqual(d["pool"], 3)         # D Only allowed again in D class
@@ -72,9 +72,9 @@ class GapStatsTest(unittest.TestCase):
             "Undated Hit": {r"D:\Turniere\SomeEvent\HGR_S_STD.m3u"},
         })
         lib.entries.extend([
-            _lw("Old Hit", popularity=6),
-            _lw("Recent Hit", popularity=6),
-            _lw("Undated Hit", popularity=6),
+            _lw("Old Hit", popularity=12),
+            _lw("Recent Hit", popularity=12),
+            _lw("Undated Hit", popularity=12),
             _lw("Never Played", popularity=0),
         ])
         rows = gap_stats(lib, stale_years=3, today_year=2026)
@@ -95,7 +95,7 @@ class GapStatsTest(unittest.TestCase):
     def test_gap_reasons_and_shopping_list(self):
         lib = FakePlaylistLib()
         lib.entries.extend(
-            [_lw(f"Song {i}", popularity=6) for i in range(20)])
+            [_lw(f"Song {i}", popularity=12) for i in range(20)])
         rows = gap_stats(lib, today_year=2026)
         s = _row(rows, "Standard", "S", "LW")
         self.assertEqual(gap_reasons(s), [])   # 20 in pool, 20 proven → healthy

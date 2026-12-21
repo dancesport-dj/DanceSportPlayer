@@ -63,7 +63,40 @@ class BedLoudnessVoicesTest(unittest.TestCase):
         self.v.set_gain(pad.path, 0.5)
         self.assertAlmostEqual(self._volume(), 0.4)
 
+    def test_plus_at_full_gives_back_a_db_of_a_playing_beds_cut(self):
+        """Owner's request, 2026-12-20: + on the wall at 100 % works like the
+        player card's, taking back 1 dB of the cut 📊 put on a bed."""
+        pad = _pad(background=True)
+        self.v.set_gain(pad.path, 0.5)
+        self.v.fire(KEY, pad)
+        self.assertTrue(self.v.take_back_cut())
+        self.assertAlmostEqual(self._volume(), 0.5 * 10 ** (1 / 20))
+
+    def test_the_cut_comes_back_no_further_than_the_file_level(self):
+        pad = _pad(background=True)
+        self.v.set_gain(pad.path, 0.95)
+        self.v.fire(KEY, pad)
+        self.assertTrue(self.v.take_back_cut())
+        self.assertAlmostEqual(self._volume(), 1.0)
+        self.assertFalse(self.v.take_back_cut())
+
     # ===== Core behavior =====
+
+    def test_nothing_to_give_back_without_a_cut_bed(self):
+        jingle = _pad(volume=0.8)
+        self.v.set_gain(jingle.path, 0.5)
+        self.v.fire(KEY, jingle)
+        self.assertFalse(self.v.take_back_cut())
+        self.assertAlmostEqual(self._volume(), 0.8)
+
+    def test_a_bed_fired_anew_starts_from_its_whole_cut(self):
+        pad = _pad(background=True)
+        self.v.set_gain(pad.path, 0.5)
+        self.v.fire(KEY, pad)
+        self.v.take_back_cut()
+        self.v.stop_all()
+        self.v.fire((0, 0, 1), pad)
+        self.assertAlmostEqual(self.v._voice_for((0, 0, 1)).out.volume(), 0.5)
 
     def test_a_jingle_keeps_its_own_level(self):
         pad = _pad(volume=0.8)
@@ -96,9 +129,37 @@ class BedLoudnessVoicesTest(unittest.TestCase):
         self.assertEqual(self.asked, [])
 
 
+class PlusAtFullTest(unittest.TestCase):
+    """The wall's + beside its fader, as on the player card."""
+
+    def setUp(self):
+        from player.widgets import cartwall as gc
+        from tests.qt_test_support import reap_widget
+        self.w = gc.CartwallWidget()
+        self.addCleanup(reap_widget, self.w)
+        self.asked = []
+        self.w.louderAtTop.connect(lambda: self.asked.append(True))
+
+    def test_plus_at_full_asks_for_the_cut_back(self):
+        self.w.level_up_btn.click()
+        self.assertEqual((self.asked, self.w._level.value()), ([True], 100))
+
+    def test_plus_below_full_only_moves_the_fader(self):
+        self.w._level.setValue(50)
+        self.w.level_up_btn.click()
+        self.assertEqual(self.asked, [])
+        self.assertGreater(self.w._level.value(), 50)
+
+    def test_the_window_hands_it_to_the_pool(self):
+        import inspect
+        src = inspect.getsource(main_cartwall)
+        self.assertIn("louderAtTop.connect(self.cart_voices.take_back_cut)", src)
+
+
 def _window(loudness=True, lufs=None):
     host = mock.Mock()
     host.lufs_failed = set()
+    host._acting_desk.return_value = host   # the window and its one desk in one
     host._loudness_eq.return_value = loudness
     host.library.cache.get_lufs.return_value = lufs
     host._loudness_gain.return_value = 0.5

@@ -15,15 +15,18 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from types import MethodType, SimpleNamespace
 from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_sameaudio_"))
 
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QObject, QTimer
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
+from gui.dialogs.drop_duplicates_dialog import ADD, REMOVE_HELD, REMOVE_NEW, LateTwinsDialog
 from gui.table.playlist_table import PlaylistTable
 from planner.models import MusicEntry, RoundConfig
 from planner.music import audio_cache, cache_writer
@@ -262,9 +265,9 @@ class AddIsRefusedTest(_ScratchDbTest):
         self.assertEqual(t._insert_warmup_files([other], t.rowCount()), 1)
 
 
-class ChromaOnDropTest(_ScratchDbTest):
-    """A drop reads the Chromaprints silently: a cut or re-encoded copy whose name
-    shares nothing with the planned title still counts as that title."""
+class _FakeFpcalcTest(_ScratchDbTest):
+    """fpcalc stood in for: `words` holds what each file name reads as, and
+    `fingerprinted` what was read, in order."""
 
     RNG = __import__("numpy").random.default_rng(7)
     SONG = RNG.integers(0, 2 ** 32, 600, dtype="uint64").astype("uint32")
@@ -293,6 +296,11 @@ class ChromaOnDropTest(_ScratchDbTest):
         self.words[c.name] = self.SONG
         self.words[f.name] = self.SONG[60:540]      # starts 7 s late, ends early
         return c, f
+
+
+class ChromaOnDropTest(_FakeFpcalcTest):
+    """A drop reads the Chromaprints silently: a cut or re-encoded copy whose name
+    shares nothing with the planned title still counts as that title."""
 
     def test_a_drop_reads_the_fingerprints_without_asking(self):
         c, f = self.twin_files()
@@ -345,6 +353,23 @@ class ChromaOnDropTest(_ScratchDbTest):
         pairs = ask.call_args.args[0]
         self.assertEqual([(str(p[1].path), p[2]) for p in pairs], [(str(c), False)])
         self.assertEqual(self.songs(t), [str(f)])
+
+    def test_a_drop_on_an_empty_wishlist_reads_no_fingerprint(self):
+        """Marcel, 2026-12-17: "if list is empty we dont need to check before"."""
+        _c, f = self.twin_files()
+        t = self.table()
+        t.load_wishlist([], play_cb=None, suggester=None)
+        t._resolve_drop_entries = lambda files: [self.entry(Path(p)) for p in files]
+        self.assertEqual(t.insert_drop_files([f], 0), 1)
+        self.assertEqual(self.fingerprinted, [])
+
+    def test_a_drop_on_an_empty_player_list_reads_no_fingerprint(self):
+        _c, f = self.twin_files()
+        t = self.table()
+        t.load_player_list([], "Order", play_cb=None)
+        t._resolve_drop_entries = lambda files: [self.entry(Path(p)) for p in files]
+        self.assertEqual(t._insert_warmup_files([f], 0), 1)
+        self.assertEqual(self.fingerprinted, [])
 
     def test_a_cut_version_by_name_is_caught_in_free_order_without_chroma(self):
         """'... Cut Version' is no '_cut' the title key strips, but the Check
@@ -507,6 +532,220 @@ class ChromaOnDropTest(_ScratchDbTest):
             t._prime_chroma([self.entry(f), self.entry(c)])
         self.assertEqual(self.fingerprinted, [])
         self.assertIsNone(t._find_duplicate(self.entry(f)))
+
+
+class LateRecordingCheckTest(_FakeFpcalcTest):
+    """In the main window a drop does not wait for fpcalc (Marcel, 2026-12-17):
+    the titles go in at once, the Chromaprints are read in the background, and
+    a recording twin found then is reported, with an offer to remove one."""
+
+    def setUp(self):
+        super().setUp()
+        self.reads = []
+
+    def with_background(self, t):
+        """The table stands in for its window (a bare table is its own)."""
+        t.can_read_chroma_later = lambda: True
+        t.read_chroma_later = lambda paths, done: self.reads.append((list(paths), done))
+        return t
+
+    def read_in_background(self):
+        """What the window's reader does: fpcalc, put on record, `done()`."""
+        for paths, done in self.reads:
+            for path in paths:
+                words = self.words.get(Path(path).name)
+                if words is not None:
+                    self.cache.put_chroma(Path(path), words, 150.0)
+            cache_writer.CACHE_WRITER.flush()
+            done()
+
+    def wishlist_with_cut(self, offered):
+        """[C] in a wishlist, F (a cut of C under another name) dropped on it."""
+        c, f = self.twin_files()
+        t = self.with_background(self.table())
+        t.load_wishlist([self.entry(c)], play_cb=None, suggester=None)
+        t._resolve_drop_entries = lambda files: [self.entry(Path(p)) for p in files]
+        t._offer_late_twins = offered.append
+        return t, c, f
+
+    # ===== Acceptance criteria =====
+
+    def test_the_drop_adds_at_once_without_reading_a_fingerprint(self):
+        offered = []
+        t, c, f = self.wishlist_with_cut(offered)
+        self.assertEqual(t.insert_drop_files([f], t.rowCount()), 1)
+        self.assertEqual(self.songs(t), [str(c), str(f)])
+        self.assertEqual(self.fingerprinted, [])
+        self.assertEqual(sorted(Path(p).name for p in self.reads[0][0]),
+                         sorted([c.name, f.name]))
+
+    def test_a_recording_twin_found_afterwards_is_offered(self):
+        offered = []
+        t, c, f = self.wishlist_with_cut(offered)
+        t.insert_drop_files([f], t.rowCount())
+        self.read_in_background()
+        self.assertEqual([(str(a.path), str(b.path)) for a, b, _s in offered[0]],
+                         [(str(f), str(c))])
+
+    def test_remove_the_new_one_takes_the_dropped_title_out(self):
+        offered = []
+        t, c, f = self.wishlist_with_cut(offered)
+        t.insert_drop_files([f], t.rowCount())
+        self.read_in_background()
+        t._apply_late_twins(offered[0], [REMOVE_NEW])
+        self.assertEqual(self.songs(t), [str(c)])
+
+    def test_remove_the_one_in_the_list_keeps_the_dropped_title(self):
+        offered = []
+        t, c, f = self.wishlist_with_cut(offered)
+        t.insert_drop_files([f], t.rowCount())
+        self.read_in_background()
+        t._apply_late_twins(offered[0], [REMOVE_HELD])
+        self.assertEqual(self.songs(t), [str(f)])
+
+    # ===== Core behavior =====
+
+    def test_keep_both_is_the_default(self):
+        c, f = self.twin_files()
+        dlg = LateTwinsDialog(None, [(self.entry(f), self.entry(c), False)])
+        self.addCleanup(reap_widget, dlg)
+        self.assertEqual(dlg.choices(), [ADD])
+
+    def test_a_title_twin_asked_about_at_the_drop_is_not_offered_again(self):
+        """Same title, so the drop asked; "Keep both" there is the answer."""
+        c, _f = self.twin_files()
+        g = self.file("G", "Friends and Lovers (LW 1)", AUDIO[1::2] * 2)
+        self.words[g.name] = self.SONG[60:540]
+        offered = []
+        t = self.with_background(self.table())
+        t.load_wishlist([self.entry(c)], play_cb=None, suggester=None)
+        t._resolve_drop_entries = lambda files: [self.entry(Path(p)) for p in files]
+        t._offer_late_twins = offered.append
+        with mock.patch.object(PlaylistTable, "_ask_drop_duplicates",
+                               return_value=["add"]) as ask:
+            self.assertEqual(t.insert_drop_files([g], t.rowCount()), 1)
+        ask.assert_called_once()
+        self.read_in_background()
+        self.assertEqual(offered, [])
+
+    def test_the_report_waits_while_a_question_is_open(self):
+        offered = []
+        t, _c, f = self.wishlist_with_cut(offered)
+        t.LATE_CHECK_WAIT_MS = 10
+        t.insert_drop_files([f], t.rowCount())
+        with mock.patch.object(QApplication, "activeModalWidget", return_value=t):
+            self.read_in_background()
+            QTest.qWait(50)
+            self.assertEqual(offered, [])
+        QTest.qWait(50)
+        self.assertEqual(len(offered), 1)
+
+    def test_another_song_is_not_offered(self):
+        c, _f = self.twin_files()
+        g = self.file("F", "Moon River (LW 2)", AUDIO[::-1])
+        self.words[g.name] = self.OTHER
+        offered = []
+        t = self.with_background(self.table())
+        t.load_wishlist([self.entry(c)], play_cb=None, suggester=None)
+        t._resolve_drop_entries = lambda files: [self.entry(Path(p)) for p in files]
+        t._offer_late_twins = offered.append
+        t.insert_drop_files([g], t.rowCount())
+        self.read_in_background()
+        self.assertEqual(offered, [])
+
+    def test_the_window_reads_in_the_background_and_stores_the_result(self):
+        from gui.window import main_dupes
+        from gui.window.drop_probes import DropProbes
+        c, _f = self.twin_files()
+
+        class _Win(QObject):
+            pass
+        win = _Win()
+        self.addCleanup(win.deleteLater)
+        win.library = SimpleNamespace(cache=self.cache, drop_chroma=DropProbes())
+        win._store_chroma = MethodType(main_dupes.DuplicateCheckMixin._store_chroma, win)
+        win._read_chroma_on = MethodType(main_dupes.DuplicateCheckMixin._read_chroma_on, win)
+        done = []
+        with mock.patch.object(main_dupes, "find_fpcalc", lambda: "fpcalc"), \
+                mock.patch.object(main_dupes, "fingerprint_file",
+                                  lambda _fp, path, on_proc=None: Chroma(150.0, self.words[path.name])):
+            main_dupes.DuplicateCheckMixin.read_chroma_later(win, [c], lambda: done.append(1))
+            deadline = time.monotonic() + 5
+            while not done and time.monotonic() < deadline:
+                QTest.qWait(20)
+        self.assertEqual(done, [1])
+        self.assertIsNotNone(self.cache.get_chroma(c))
+
+    def prefill_window(self):
+        """A stand-in window with the prefill of main_dupes, fpcalc faked, and
+        one shared prefill thread shut down after the test."""
+        from gui.window import main_dupes
+        from gui.window.drop_probes import DropProbes
+
+        class _Win(QObject):
+            pass
+        win = _Win()
+        self.addCleanup(win.deleteLater)
+        win.library = SimpleNamespace(cache=self.cache, drop_chroma=DropProbes(),
+                                      chroma_prefill=None)
+        self.addCleanup(lambda: win.library.chroma_prefill
+                        and win.library.chroma_prefill.shutdown(wait=True))
+        win.can_read_chroma_later = lambda: True
+        for name in ("_store_chroma", "_read_chroma_on", "_prefill_batch", "_prefill_chroma"):
+            setattr(win, name, MethodType(getattr(main_dupes.DuplicateCheckMixin, name), win))
+        read = []
+
+        def fake(_fp, path, on_proc=None):
+            read.append(path.name)
+            return Chroma(150.0, self.words[path.name])
+        # One title a batch, so the second rides the chain of batches.
+        for name, value in (("find_fpcalc", lambda: "fpcalc"),
+                            ("fingerprint_file", fake),
+                            ("PREFILL_BATCH", 1)):
+            patcher = mock.patch.object(main_dupes, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        return win, read
+
+    def run_prefill(self, win, paths):
+        """Load a list holding `paths` into `win` and wait until every one is
+        on record or 5 s passed."""
+        table = SimpleNamespace(row_meta=SimpleNamespace(
+            entries=lambda: [None] + [SimpleNamespace(path=p) for p in paths]))
+        win._prefill_chroma(table)
+        deadline = time.monotonic() + 5
+        while (any(self.cache.get_chroma(p) is None for p in paths)
+               and time.monotonic() < deadline):
+            QTest.qWait(20)
+
+    def test_a_loaded_list_gets_the_chromaprints_it_lacks(self):
+        c, f = self.twin_files()
+        win, read = self.prefill_window()
+        self.run_prefill(win, [c, f])
+        self.assertIsNotNone(self.cache.get_chroma(c))
+        self.assertIsNotNone(self.cache.get_chroma(f))
+        self.assertEqual(sorted(read), sorted([c.name, f.name]))
+
+    def test_the_prefill_never_waits_for_the_writer(self):
+        # Nothing reads its results at once, and a flush blocks the GUI
+        # thread up to 2 s a batch while the writer lags, as in a scan (and
+        # in a full suite run, where the second batch missed the wait).
+        c, f = self.twin_files()
+        win, _read = self.prefill_window()
+        writer = cache_writer.CACHE_WRITER
+        with mock.patch.object(writer, "flush", wraps=writer.flush) as flush:
+            self.run_prefill(win, [c, f])
+        flush.assert_not_called()
+        self.assertIsNotNone(self.cache.get_chroma(f))
+
+    def test_a_title_already_on_record_is_not_read_again(self):
+        c, f = self.twin_files()
+        self.cache.put_chroma(c, self.SONG, 150.0)
+        cache_writer.CACHE_WRITER.flush(2.0)
+        win, read = self.prefill_window()
+        self.run_prefill(win, [c, f])
+        self.assertIsNotNone(self.cache.get_chroma(f))
+        self.assertEqual(read, [f.name])
 
 
 class CleanupTest(_ScratchDbTest):

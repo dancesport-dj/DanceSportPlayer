@@ -6,15 +6,21 @@
 # truststore: makes model downloads use the OS (Windows) certificate store, so they
 # work behind a corporate / antivirus TLS proxy that re-signs HTTPS with a private CA
 # (otherwise huggingface.co / dl.fbaipublicfiles.com fail with CERTIFICATE_VERIFY_FAILED).
-truststore==0.10.4
+truststore==0.10.5
 
 # Demucs – measured vocal/instrumental detection ("🎙️ Analyze vocals"):
 # separates the vocal stem from each track (~7 s/track, cached in the DB).
 # Downloads the htdemucs weights (~80 MB) on first use.
-torch==2.14.0
+torch==2.15.0
 demucs==4.1.0
 
 # MERT – perceptual "sounds-alike" similarity (🧠 in Similar tracks and ⚙ Settings):
 # m-a-p's self-supervised music model, on the same torch as Demucs above.
 # Downloads the MERT-v1-95M weights (~380 MB) on first use.
-transformers==5.15.0
+# HELD at 5.15.x: from 5.16.0 on (tried up to 5.27.1, 2026-12-16) MERT returns
+# hidden_states=None and every 🧠 embedding fails. HubertEncoder.forward stopped
+# collecting the layers; HubertModel.forward gathers them through @capture_outputs
+# now, and MERT's own remote MERTModel.forward (the pinned revision) overrides it.
+# The MERT tests fake transformers, so only a real run catches this: embed a file
+# with planner.music.embeddings._MertBackend before moving this pin.
+transformers==5.15.1

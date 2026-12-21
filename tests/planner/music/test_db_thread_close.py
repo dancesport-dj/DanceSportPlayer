@@ -55,7 +55,11 @@ class ThreadConnectionCloseTest(unittest.TestCase):
 
     def test_the_main_threads_connection_stays_open(self):
         conn = pdb.db()
-        threading.Thread(target=lambda: pdb.db()).start()
+        # Joined: left running, the thread opened whatever file the next test
+        # module had pointed AUDIO_DB_FILE at, and locked it mid-migration.
+        other = threading.Thread(target=pdb.db)
+        other.start()
+        other.join()
         self.assertIs(pdb.db(), conn)
         self.assertFalse(_is_closed(conn))
 

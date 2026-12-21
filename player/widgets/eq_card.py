@@ -15,7 +15,6 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QTabWidget, QToolButton, QVBo
 
 from planner import i18n
 from planner.playing import equalizer as eqs
-from player.audio import eq
 from player.widgets.floating_card import ACCENT, CARD_QSS, DIM, INK, FloatingCard
 from shared.appearance.icons import button as icon_button
 from shared.appearance.icons import pixmap as icon_pixmap
@@ -48,12 +47,6 @@ EQ_QSS = (
     " selection-background-color:%(accent)s; }"
     % {"ink": INK, "dim": DIM, "accent": ACCENT}
 )
-
-
-def headroom_of(cfg: dict) -> float:
-    """What `cfg`'s boosts turn the output down by, as if it were on."""
-    bands = eqs.audible_bands({**cfg, "on": True, "bypass": False})
-    return eq.headroom_db(tuple(eq.Band(*b) for b in bands))
 
 
 class EqCard(FloatingCard):
@@ -89,7 +82,6 @@ class EqCard(FloatingCard):
         for source, caption in EQ_TABS:
             panel = EqPanel(
                 source, eqs.eq_of(settings() or {}, source), settings=settings,
-                headroom=headroom_of,
                 # The window, not the card: a child takes the card's dark style.
                 confirm_on=(lambda: confirm_music_eq(self._settings(), self.window()))
                 if source == "music" else None)

@@ -16,6 +16,7 @@ that was generated (see gui.decks.deck_snapshot) and stays on the window.
 """
 import logging
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from enum import Enum
 from typing import TYPE_CHECKING, Protocol
 
@@ -122,6 +123,17 @@ class LibraryService(QObject):
         self.whole_scan: GlobalLibraryLoader | None = None
         self.stand_in: MusicLibrary | None = None
         self.drop_probes = DropProbes()
+        # The Chromaprints a drop left to the background (read_chroma_later).
+        self.drop_chroma = DropProbes()
+        # The one thread that reads the Chromaprints a loaded list lacks
+        # (_prefill_chroma); made at the first load that needs it.
+        self.chroma_prefill: ThreadPoolExecutor | None = None
+
+    def stop_prefill(self) -> None:
+        """Quit: drop the Chromaprints a loaded list still has queued instead
+        of waiting for a whole list's fpcalc. The one running finishes."""
+        if self.chroma_prefill is not None:
+            self.chroma_prefill.shutdown(wait=False, cancel_futures=True)
 
     @property
     def ui(self) -> WholeLibraryUi:

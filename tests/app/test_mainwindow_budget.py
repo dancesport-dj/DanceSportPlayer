@@ -34,9 +34,16 @@ REPO = Path(__file__).resolve().parents[2]
 # window alive and bump the module-level play counts once per window.
 # 228: notepad_dock, the 📝 notepad; the dock owns its sheet, toggle, timer
 # and write (gui.window.main_notepad.NotepadDock).
+# 201: item 31's Desk (player.window.desk) holds the 28 names of desk state;
+# the window keeps only `desks`. Its forwarders are counted down by
+# tests.app.test_desk_forwarding, not here.
+# 200: one more name went with the desk moves (caught 2026-12-11).
+# 201: closing (player.window.closing), the quit and restart flags that rode
+# on desk 1's FadeNow: one window closes, however many desks fade.
 # 225: MIN_PLAY_SECS, MAX_PLAY_SECS and _NOISE_FLOOR_DB gone; the checks read
 # their thresholds through planner.settings_defaults.setting().
-BUDGET = 225
+# 198: both of the above (merge of main into item 31's P1, 2026-12-13).
+BUDGET = 198
 
 
 def ownClasses() -> list[tuple[type, Path]]:

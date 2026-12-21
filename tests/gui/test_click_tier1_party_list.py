@@ -52,7 +52,7 @@ class PartyListTierOneTest(ClickThrough):
             held = [self.entry_at(r, panel) for r in self.song_rows(panel)]
             outside = next(e for e in self.win.library.lib.entries
                            if e.dance and e.path not in {h.path for h in held})
-            wish.load_wishlist([held[0], held[1], outside], self.win._play_or_stop, None)
+            wish.load_wishlist([held[0], held[1], outside], self.win._play_on_desk, None)
             self.assertEqual(self.win._clean_wishlist_against_playlists(wish), 2)
             self.assertEqual(len(self.titles(wish)), 1)
 

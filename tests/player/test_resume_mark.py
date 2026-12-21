@@ -34,8 +34,8 @@ def _player_mixin():
     # time, so import at TEST time and give a standalone run a temp dir.
     os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                           tempfile.mkdtemp(prefix="dp_resume_"))
-    from player.window.main_player import PlayerControlMixin
-    return PlayerControlMixin
+    from tests.player.desk_support import windowAsDesk
+    return windowAsDesk()
 
 
 class _FakePlayer:
@@ -289,6 +289,22 @@ class ResumeMarkTest(unittest.TestCase):
         w.resume_seek_ms = 63_000
         w._on_media_status(QMediaPlayer.MediaStatus.LoadedMedia)
         self.assertEqual(synced, [63_000])
+
+    def test_the_load_notes_where_the_title_starts(self):
+        """The card's clock counts on from the ↩ second, not from 00:00."""
+        w = self.Win()
+        w.resume.at[str(TRACK)] = 63_000
+        self.assertEqual(w._start_seek_for(TRACK), 63_000)
+        self.assertEqual(w._playback.start_ms, 63_000)
+        self.assertIsNone(w._start_seek_for(OTHER))
+        self.assertEqual(w._playback.start_ms, 0)
+
+    def test_back_to_start_counts_from_zero_again(self):
+        w = self.Win()
+        w._playback.start_ms = 63_000
+        w._sync_big_player_limit = lambda: None
+        w._on_back_to_start()
+        self.assertEqual(w._playback.start_ms, 0)
 
     def test_the_floating_overlay_never_picks_a_title_up(self):
         """A pre-listen starts at the top and leaves the mark where it is."""

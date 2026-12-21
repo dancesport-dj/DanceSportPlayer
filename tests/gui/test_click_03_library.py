@@ -279,7 +279,7 @@ class LibraryClickTest(ClickThrough):
         with self.clicking():
             self.generate(rounds="1")
             titles = self.titles()
-            self.win._playback.token += 1
+            self.win.desks[0]._playback.token += 1
             self.win.close()
             reap_widget(self.win)
             # A cache of its own: the class's is full from the earlier starts.

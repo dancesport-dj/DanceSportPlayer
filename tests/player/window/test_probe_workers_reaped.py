@@ -94,34 +94,34 @@ class ProbeWorkersReapedTest(unittest.TestCase):
     # ===== Acceptance criteria =====
     def test_a_finished_silence_probe_is_deleted(self):
         from shared.audio.audio_probes import SilenceWorker
-        self.win._ensure_silences(self.title)
-        self.settle(self.win.silence_worker)
+        self.win.desks[0]._ensure_silences(self.title)
+        self.settle(self.win.desks[0].silence_worker)
         self.assertEqual(self.win.silences[str(self.title)], [[0.0, 2.5]])
         self.assertEqual(self.workers_left(SilenceWorker), [])
 
     def test_a_finished_loudness_measurement_is_deleted(self):
         from shared.audio.audio_probes import LoudnessWorker
-        self.win._await_loudness(self.title, False)
-        self.settle(self.win.lufs_worker)
+        self.win.desks[0]._await_loudness(self.title, False)
+        self.settle(self.win.desks[0].lufs_worker)
         self.assertEqual(self.workers_left(LoudnessWorker), [])
 
     # ===== Core behavior =====
     def test_the_next_title_is_probed_after_the_last_one_was_deleted(self):
         from shared.audio.audio_probes import SilenceWorker
-        self.win._ensure_silences(self.title)
-        self.settle(self.win.silence_worker)
+        self.win.desks[0]._ensure_silences(self.title)
+        self.settle(self.win.desks[0].silence_worker)
         nxt = Path(r"C:\music\LW\Next (LW 29).mp3")
-        self.win._ensure_silences(nxt)   # must not touch the deleted worker
-        self.settle(self.win.silence_worker)
+        self.win.desks[0]._ensure_silences(nxt)   # must not touch the deleted worker
+        self.settle(self.win.desks[0].silence_worker)
         self.assertIn(str(nxt), self.win.silences)
         self.assertEqual(self.workers_left(SilenceWorker), [])
 
     def test_a_true_peak_after_a_deleted_measurement_still_starts(self):
         from shared.audio.audio_probes import LoudnessWorker
-        self.win._await_loudness(self.title, False)
-        self.settle(self.win.lufs_worker)
-        self.win._measure_peak(Path(r"C:\music\LW\Other (LW 29).mp3"))
-        self.settle(self.win.lufs_worker)
+        self.win.desks[0]._await_loudness(self.title, False)
+        self.settle(self.win.desks[0].lufs_worker)
+        self.win.desks[0]._measure_peak(Path(r"C:\music\LW\Other (LW 29).mp3"))
+        self.settle(self.win.desks[0].lufs_worker)
         self.assertEqual(self.workers_left(LoudnessWorker), [])
 
 

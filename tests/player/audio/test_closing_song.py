@@ -21,7 +21,7 @@ from player.audio.between_dances import BetweenDances
 from player.audio.fade_now import FadeNow
 from player.audio.playback_state import PlaybackState
 from player.widgets.play_mode_panel import PlayModePanel
-from player.window.main_load import TrackLoadMixin
+from player.window.main_load import TrackLoadMixin, TrackLoadWindowMixin
 from tests.player.audio.test_repeat_list import _Fixture
 from tests.qt_test_support import reap_widget
 
@@ -185,9 +185,9 @@ class ClosingTickTest(unittest.TestCase):
     """The play tick while the song is on the deck."""
 
     def desk(self, song: Path):
-        from player.window.main_player import PlayerControlMixin
+        from tests.player.desk_support import windowAsDesk
 
-        class Desk(PlayerControlMixin):
+        class Desk(windowAsDesk()):
             def __init__(self):
                 self.player = _TickPlayer()
                 self._playback = PlaybackState(path=song, closing=song)
@@ -239,7 +239,8 @@ class ClosingAdoptTest(unittest.TestCase):
     """The deck takes the song on: no dance, so no call, length or Paso stop."""
 
     def desk(self):
-        class Desk(TrackLoadMixin):
+        class Desk(TrackLoadMixin, TrackLoadWindowMixin):
+            win = property(lambda self: self)
             def __init__(self):
                 self._playback = PlaybackState()
                 self._between = BetweenDances()

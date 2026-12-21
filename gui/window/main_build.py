@@ -115,7 +115,7 @@ class WindowBuildMixin(MainWindowHost):
         self.play_scroll = QScrollArea()
         self.play_scroll.setWidgetResizable(True)   # …but still fill a tall screen
         self.play_scroll.setFrameShape(QFrame.Shape.NoFrame)
-        self.play_scroll.setWidget(self.play_panel)
+        self.play_scroll.setWidget(self.desks[0].play_panel)
         self.left_stack.addWidget(self.play_scroll)
         ll.addWidget(self.left_stack, stretch=1)
         # ⚡ Generate, 💾 Save, 📂 Import and 🤖 AI under the planning scroll
@@ -182,6 +182,10 @@ class WindowBuildMixin(MainWindowHost):
         # panel — without stretch factors the splitter grows both proportionally.
         splitter.setStretchFactor(0, 0)
         splitter.setStretchFactor(1, 1)
+        # The decks never fold to nothing: a deck column at width 0 (dragged
+        # shut, or a window briefly too narrow for both) was saved with the
+        # layout and came back on every start as a window without playlists.
+        splitter.setCollapsible(1, False)
 
         # Every draggable divider whose position we persist across sessions, so the
         # user's layout (wishlist height, deck column widths, config-panel width, …)

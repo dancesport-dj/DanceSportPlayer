@@ -672,7 +672,7 @@ class LoadedWindow(unittest.TestCase):
         # A ▶ leaves a 2 s playback watchdog behind (a bare singleShot that
         # outlives the window). A new token makes it no-op, as it does when the
         # operator moves on; else it fires in the next test on a dead player.
-        self.win._playback.token += 1
+        self.win.desks[0]._playback.token += 1
         reap_widget(self.win)
         for w in left_open:
             reap_widget(w)
@@ -885,7 +885,8 @@ class ClickThrough(LoadedWindow):
         runs in between, where main() does its work before the first window
         (it puts a staged venue pack in place there)."""
         old = self.win
-        old._playback.token += 1
+        for desk in old.desks:
+            desk._playback.token += 1
         old.close()
         reap_widget(old)
         if at_start is not None:

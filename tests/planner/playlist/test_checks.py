@@ -238,6 +238,7 @@ class MixinWrapperTest(unittest.TestCase):
             _NOISE_FLOOR_DB = -50.0
             library = SimpleNamespace(cache=None)
             _settings = {"check_min_play_secs": 200}
+            desks = ()   # nothing played, so nothing failed
 
         cls.win = Win()
 

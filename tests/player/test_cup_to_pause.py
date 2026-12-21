@@ -39,6 +39,7 @@ class _Bar:
 
 class _Desk:
     _on_to_pause = PauseMusicMixin._on_to_pause
+    win = property(lambda self: self)   # the desk's own window: the fake plays both
 
     def __init__(self, state=QMediaPlayer.PlaybackState.PlayingState):
         self._between = BetweenDances()

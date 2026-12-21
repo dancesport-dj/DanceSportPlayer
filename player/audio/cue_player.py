@@ -11,9 +11,10 @@ import logging
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QObject, QUrl, Signal
+from PySide6.QtCore import QObject, QTimer, QUrl, Signal
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 
+from player.audio.fade_now import FadeNow
 from player.audio.pair_route import PairRoute
 from shared.audio.playback import device_id, pair_label, prime_disconnect_notify, quiet_ffmpeg_log
 
@@ -21,6 +22,9 @@ if TYPE_CHECKING:
     from player.widgets.player import PreviewOverlay
 
 log = logging.getLogger("dancesport.gui.audio")
+
+# How often the ✕ quit fade steps the volume down.
+FADE_STEP_MS = 50
 
 
 class CuePlayer(QObject):
@@ -42,6 +46,13 @@ class CuePlayer(QObject):
         self._path: Path | None = None
         # Its own mini player (a PreviewOverlay), set by the window.
         self.view: PreviewOverlay | None = None
+        # The mix's volume for this output (the music fader, the desk duck);
+        # the ✕ quit fade's ramp is multiplied in.
+        self.volume = 1.0
+        self.fade = FadeNow()
+        self.fade_timer = QTimer(self)
+        self.fade_timer.setInterval(FADE_STEP_MS)
+        self.fade_timer.timeout.connect(self._on_fade_tick)
 
     @property
     def path(self) -> Path | None:
@@ -72,6 +83,38 @@ class CuePlayer(QObject):
                  "channels: %s", self._path.stem, device.description(),
                  pair_label(pair) if pair else "the whole device")
 
+    def set_volume(self, volume: float) -> None:
+        """The mix's volume for the pre-listen; a running quit fade stays
+        under it."""
+        self.volume = volume
+        self._apply_volume()
+
+    def sounding(self) -> bool:
+        """A title is pre-listening right now, not paused."""
+        return (self._path is not None and self.player.playbackState()
+                == QMediaPlayer.PlaybackState.PlayingState)
+
+    def fade_out_to_quit(self, secs: float) -> int:
+        """✕ with the pre-listen sounding: ramp it to silence over `secs`, as
+        the deck's title does (Desk.fade_out_to_quit). How long it runs, in
+        ms; 0 when nothing plays here."""
+        if not self.sounding():
+            return 0
+        if not self.fade.running:
+            self.fade.start(secs)
+            self.fade_timer.start()
+        return round(self.fade.remaining() * 1000)
+
+    def _on_fade_tick(self) -> None:
+        if self.fade.remaining() <= 0:
+            self.stop()
+            return
+        self._apply_volume()
+
+    def _apply_volume(self) -> None:
+        level = self.fade.level(self.fade.remaining()) if self.fade.running else 1.0
+        self.out.setVolume(self.volume * level)
+
     def set_eq(self, bands) -> None:
         """🎚 The pre-listen output's EQ (see PairRoute.set_eq)."""
         self.route.set_eq(bands)
@@ -88,6 +131,9 @@ class CuePlayer(QObject):
         if self._path is None:
             return
         self._path = None
+        self.fade_timer.stop()
+        self.fade.cancel()
+        self._apply_volume()   # a quit backed out of: the next title at full
         self.player.stop()
         # Let go of the file and of the card: nothing is left open on it.
         self.player.setSource(QUrl())

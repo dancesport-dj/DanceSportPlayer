@@ -64,23 +64,23 @@ class WindowTest(unittest.TestCase):
         self.addCleanup(reap_widget, self.win)
 
     def test_the_panel_has_neither_switch_any_more(self):
-        panel = self.win.play_panel
+        panel = self.win.desks[0].play_panel
         self.assertFalse(hasattr(panel, "artwork_check"))
         self.assertFalse(hasattr(panel, "waveform_check"))
 
     def test_the_card_starts_as_the_setting_says(self):
-        card = self.win._big_player
+        card = self.win.desks[0]._big_player
         self.assertFalse(card.art_on)
         self.assertTrue(card.wave_on)
 
     def test_a_saved_change_reaches_the_card_at_once(self):
         self._save_settings({"show_artwork": True, "show_waveform": False})
-        self.assertTrue(self.win._big_player.art_on)
-        self.assertFalse(self.win._big_player.wave_on)
+        self.assertTrue(self.win.desks[0]._big_player.art_on)
+        self.assertFalse(self.win.desks[0]._big_player.wave_on)
 
     def test_a_panel_save_does_not_overwrite_it(self):
         self.win._settings["show_waveform"] = False
-        self.win._save_play_settings()
+        self.win.desks[0]._save_play_settings()
         self.assertIs(self.win._settings["show_waveform"], False)
 
     def _save_settings(self, change):

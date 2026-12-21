@@ -78,6 +78,18 @@ class CardFloorTimeTest(unittest.TestCase):
         self.assertIn("01:30 / 03:20", card.limit_lbl.text())
         self.assertEqual(card.elapsed.text(), "00:30")
 
+    def test_a_title_picked_up_at_its_marker_counts_on_from_there(self):
+        # ↩ Started at 0:30 with a 1:15 play length: the clock reads the
+        # title's own second, 0:30 → 1:45, and the cut still comes after
+        # 1:15 of music (the window books the 30 s as skipped).
+        card = self._card(1.0, 30_000)
+        card.floor_secs_at = lambda pos: (pos - 30_000) / 1000
+        card.start_ms = lambda: 30_000
+        card.set_limit(105_000)
+        self.assertEqual(card.elapsed.text(), "00:30")
+        self.assertIn("01:45 / 03:20", card.limit_lbl.text())
+        self.assertEqual(card.remaining.text(), "-01:15")
+
 
 if __name__ == "__main__":
     unittest.main()

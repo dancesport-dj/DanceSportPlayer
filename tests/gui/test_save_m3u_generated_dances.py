@@ -61,7 +61,7 @@ class SaveM3uGeneratedDancesTest(unittest.TestCase):
         from planner.models import RoundConfig
         win._deckset.table.load(
             win.playlist, list(dances), [RoundConfig(name="Final", heats=1, tier="final")],
-            cls, play_cb=win._play_or_stop, suggester=None, use_timbre=False,
+            cls, play_cb=win._play_on_desk, suggester=None, use_timbre=False,
             grid=HeatGrid(dynamic=True, capacity=[1]))
 
         checks[extra].setChecked(True)

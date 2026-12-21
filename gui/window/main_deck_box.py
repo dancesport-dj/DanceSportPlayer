@@ -308,9 +308,7 @@ class DeckBoxMixin(MainWindowHost):
                 clear.setEnabled(table.rowCount() > 0)
                 # With 1–4 playlists there is no tab bar to right-click.
                 new_day = self._add_new_day_action(menu)
-                gp = (e.globalPosition().toPoint() if hasattr(e, "globalPosition")
-                      else e.globalPos())
-                chosen = menu.exec(gp)
+                chosen = menu.exec(e.globalPosition().toPoint())
                 if chosen is ren:
                     self._begin_inline_rename(table)
                 elif chosen is reveal and m3u is not None:
@@ -348,9 +346,7 @@ class DeckBoxMixin(MainWindowHost):
                 expand = menu.addAction(caption) if caption else None
                 if expand is not None:
                     expand.setText(platform_keys(expand.text()))
-                gp = (e.globalPosition().toPoint() if hasattr(e, "globalPosition")
-                      else e.globalPos())
-                chosen = menu.exec(gp)
+                chosen = menu.exec(e.globalPosition().toPoint())
                 if chosen is ren:
                     self._begin_inline_rename(table)
                 elif chosen is reveal and m3u is not None:

@@ -23,8 +23,10 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QWidget
 
 from player.widgets.player import BigPlayerWidget
-from player.window.main_play_values import PlayValuesMixin
-from player.window.main_player import PlayerControlMixin
+from player.window.main_advance import AutoAdvanceMixin
+from player.window.main_play_tick import PlayTickMixin
+from player.window.main_play_values import PlayValuesMixin, PlayValuesWindowMixin
+from player.window.main_title_limit import TitleLimitMixin
 from tests.qt_test_support import reap_widget
 
 
@@ -42,10 +44,11 @@ class _Card:
         return self.cut
 
 
-class _Desk(PlayValuesMixin):
+class _Desk(PlayValuesMixin, PlayValuesWindowMixin):
     """What the loop handler and `_play_limit_secs` read, nothing else."""
 
-    _loop_runs_full = PlayerControlMixin._loop_runs_full
+    win = property(lambda self: self)   # desk and window in one fake
+    _loop_runs_full = AutoAdvanceMixin._loop_runs_full
 
     def __init__(self, secs=105, closing=False, pd_run=False):
         self._secs = secs
@@ -184,9 +187,11 @@ class _Mix:
 class _TickDesk(_Desk):
     """…with a title at `pos_s` of a 200 s file, for the run to its end."""
 
-    _floor_secs_at = PlayerControlMixin._floor_secs_at
-    _tick_to_its_end = PlayerControlMixin._tick_to_its_end
-    _secs_to_its_end = PlayerControlMixin._secs_to_its_end
+    _floor_secs_at = TitleLimitMixin._floor_secs_at
+    _tick_to_its_end = PlayTickMixin._tick_to_its_end
+    _secs_to_its_end = PlayTickMixin._secs_to_its_end
+    # The desk's own window: one fake plays both, desk and window.
+    win = property(lambda self: self)
 
     def __init__(self, pos_s, fade=5, **kw):
         super().__init__(**kw)
@@ -322,7 +327,7 @@ class LoopBoxTest(unittest.TestCase):
         host = QWidget()
         self.addCleanup(reap_widget, host)
         QTimer.singleShot(0, operate)
-        result = PlayValuesMixin._ask_loop_full(host, 105)
+        result = PlayValuesWindowMixin._ask_loop_full(host, 105)
         return result, seen[0]
 
     @staticmethod

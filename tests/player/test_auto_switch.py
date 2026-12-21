@@ -35,7 +35,7 @@ from PySide6.QtWidgets import QApplication
 from gui.decks.deck_set import DeckSet
 from planner.playing.play_sets import PlaySet
 from player.widgets.play_mode_panel import PlayModePanel
-from player.window.main_player import PlayerControlMixin
+from tests.player.desk_support import windowAsDesk
 
 
 class _Table:
@@ -48,7 +48,7 @@ class _Table:
         pass
 
 
-class _Desk(PlayerControlMixin):
+class _Desk(windowAsDesk()):
     """A MainWindow as far as the corner switch reaches into one."""
 
     def __init__(self, panel):

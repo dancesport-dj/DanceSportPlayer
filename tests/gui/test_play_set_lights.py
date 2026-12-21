@@ -41,14 +41,14 @@ class PlaySetLightsTest(unittest.TestCase):
         self.win = self.gui.MainWindow()
         self.win.loading_dlg.accept()   # closeEvent blocks a plain close()
         self.addCleanup(reap_widget, self.win)
-        self.panel = self.win.play_panel
+        self.panel = self.win.desks[0].play_panel
 
     def lights(self):
         return (self.panel.party_btn.isChecked(),
                 self.panel.tournament_btn.isChecked())
 
     def test_a_spin_box_moved_by_hand_puts_the_gold_light_out(self):
-        self.win._apply_tournament_set()
+        self.win.desks[0]._apply_tournament_set()
         self.assertEqual(self.lights(), (False, True))
         self.panel.fade_spin.setValue(TOURNAMENT_SET["fade"] + 1.0)
         self.app.processEvents()
@@ -56,14 +56,14 @@ class PlaySetLightsTest(unittest.TestCase):
                          "the panel no longer stands on the tournament set")
 
     def test_putting_the_value_back_lights_it_again(self):
-        self.win._apply_tournament_set()
+        self.win.desks[0]._apply_tournament_set()
         self.panel.fade_spin.setValue(TOURNAMENT_SET["fade"] + 1.0)
         self.panel.fade_spin.setValue(TOURNAMENT_SET["fade"])
         self.app.processEvents()
         self.assertEqual(self.lights(), (False, True))
 
     def test_the_party_light_goes_out_the_same_way(self):
-        self.win._set_party_mode(True)
+        self.win.desks[0]._set_party_mode(True)
         self.assertEqual(self.lights(), (True, False))
         self.panel.fade_spin.setValue(self.panel.fade_secs() + 1.0)
         self.app.processEvents()
@@ -72,7 +72,7 @@ class PlaySetLightsTest(unittest.TestCase):
     def test_a_light_going_out_does_not_switch_anything(self):
         """`set_party_on` blocks the button’s signals, so the refresh cannot
         loop back into the switch it is reporting on."""
-        self.win._apply_tournament_set()
+        self.win.desks[0]._apply_tournament_set()
         secs = self.panel.play_set()["secs"]
         self.panel.fade_spin.setValue(TOURNAMENT_SET["fade"] + 1.0)
         self.app.processEvents()

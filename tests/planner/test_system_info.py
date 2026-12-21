@@ -166,5 +166,49 @@ class LowerThreadPriorityTest(unittest.TestCase):
         setpriority.assert_called_once()
 
 
+class NormalThreadPriorityTest(unittest.TestCase):
+    """🐇 A lowered thread back at normal, for work that must end now: a
+    cancelled lyrics pass that the quit waits for."""
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows thread priorities")
+    def test_windows_brings_a_lowered_thread_back_to_normal(self):
+        kernel32 = ctypes.WinDLL("kernel32")
+        kernel32.GetCurrentThread.restype = ctypes.c_void_p
+        kernel32.GetThreadPriority.argtypes = [ctypes.c_void_p]
+        seen = {}
+
+        def pass_thread():
+            system_info.lower_thread_priority()
+            system_info.normal_thread_priority()
+            seen["pass"] = kernel32.GetThreadPriority(kernel32.GetCurrentThread())
+
+        t = threading.Thread(target=pass_thread)
+        t.start()
+        t.join()
+        self.assertEqual(seen["pass"], 0)      # THREAD_PRIORITY_NORMAL
+
+    def test_linux_niceness_back_to_zero(self):
+        with mock.patch.object(system_info.sys, "platform", "linux"), \
+                mock.patch.object(system_info.os, "PRIO_PROCESS", 0, create=True), \
+                mock.patch.object(system_info.os, "setpriority", create=True) as nice:
+            system_info.normal_thread_priority()
+        nice.assert_called_once_with(0, threading.get_native_id(), 0)
+
+    def test_macos_default_class(self):
+        with mock.patch.object(system_info.sys, "platform", "darwin"), \
+                mock.patch.object(system_info.ctypes, "CDLL") as libc:
+            system_info.normal_thread_priority()
+        libc.return_value.pthread_set_qos_class_self_np.assert_called_once_with(0x15, 0)
+
+    def test_a_system_that_refuses_keeps_going(self):
+        # Linux lets an ordinary user lower a niceness only within RLIMIT_NICE.
+        with mock.patch.object(system_info.sys, "platform", "linux"), \
+                mock.patch.object(system_info.os, "PRIO_PROCESS", 0, create=True), \
+                mock.patch.object(system_info.os, "setpriority", create=True,
+                                  side_effect=PermissionError) as setpriority:
+            system_info.normal_thread_priority()
+        setpriority.assert_called_once()
+
+
 if __name__ == "__main__":
     unittest.main()

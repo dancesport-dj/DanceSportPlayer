@@ -271,6 +271,7 @@ class CartVoices(CartLevelsMixin, QObject):
         self.ends: dict[str, int] = {}    # file → where its music stops, ms
         self.edges_asked: set[str] = set()
         self.gains: dict[str, float] = {}   # 🎶 file → its 📊 equalizing factor
+        self.cut_back: dict[str, float] = {}   # 🎶 file → dB of it given back by +
         self.loudness_asked: set[str] = set()
         self.bg_pauses = False  # a starting title pauses 🎶 pads instead of muting them
         self.bg_up_ms = pc.DEFAULT_BG_FADE_IN_MS  # 🎶 pads coming back once the music stops
@@ -344,6 +345,8 @@ class CartVoices(CartLevelsMixin, QObject):
         if tapped and now - self.last_fire.get(key, 0.0) < FIRE_GAP_MS / 1000.0:
             return None         # a double-click is one tap
         self.last_fire[key] = now
+        if pad.background and not self.is_playing(key):
+            self.cut_back.pop(str(pad.path), None)   # fired anew: its whole cut
         if pad.stops_others:
             self._stop_others(key)
         if pad.background and tapped and self.music_paused:
@@ -820,7 +823,7 @@ class CartVoices(CartLevelsMixin, QObject):
         rise = crossfade_levels(voice.rise)[1] if voice.blend_in else voice.rise
         vol = self._level * voice.pad.volume * fade * rise * voice.dip
         if voice.pad.background:
-            vol *= self.bg * self.bed_duck * self.gains.get(str(voice.pad.path), 1.0)
+            vol *= self.bg * self.bed_duck * self._bed_gain(str(voice.pad.path))
         if not self._pulls_pads(voice):
             vol *= self.pad_duck
         if self._muted:

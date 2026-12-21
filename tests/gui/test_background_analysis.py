@@ -66,6 +66,7 @@ class _Host(QMainWindow, ma.AnalysisMixin):
         self.library.cache = mock.Mock()
         self._settings = {"app_mode": mode}
         self.player = mock.Mock(**{"isPlaying.return_value": playing})
+        self.desks = [self]   # the window and its one desk in one
         self.analyzer = None
         self.index_analyzer = None
         self.applied = []
@@ -301,33 +302,33 @@ class WindowTest(unittest.TestCase):
             self.win._analyze_audio()
 
     def test_the_music_starting_stops_it(self):
-        self.win._on_playback_state(QMediaPlayer.PlaybackState.PlayingState)
+        self.win.desks[0]._on_playback_state(QMediaPlayer.PlaybackState.PlayingState)
         self.worker.cancel.assert_called_once()
 
     def test_asking_for_a_title_stops_it_before_the_music_plays(self):
         # Not at the PlayingState that follows: the load of the title comes first.
         order = []
         self.worker.cancel.side_effect = lambda: order.append("cancel")
-        with mock.patch.object(self.win, "player") as player,                 mock.patch.object(self.win, "_sync_big_player_limit"):
+        with mock.patch.object(self.win.desks[0], "player") as player,                 mock.patch.object(self.win.desks[0], "_sync_big_player_limit"):
             player.stop.side_effect = lambda: order.append("stop")
-            self.win._load_track(Path("D:/Musik/a.mp3"), True)
+            self.win.desks[0]._load_track(Path("D:/Musik/a.mp3"), True)
         self.worker.cancel.assert_called_once()
         self.assertEqual(order[:1], ["cancel"])
 
     def test_cueing_a_title_or_stopping_leaves_it_running(self):
-        with mock.patch.object(self.win, "player"),                 mock.patch.object(self.win, "_sync_big_player_limit"):
-            self.win._load_track(Path("D:/Musik/a.mp3"), False)
-            self.win._load_track(None, True)
+        with mock.patch.object(self.win.desks[0], "player"),                 mock.patch.object(self.win.desks[0], "_sync_big_player_limit"):
+            self.win.desks[0]._load_track(Path("D:/Musik/a.mp3"), False)
+            self.win.desks[0]._load_track(None, True)
         self.worker.cancel.assert_not_called()
 
     def test_the_music_stopping_leaves_it_running(self):
-        self.win._on_playback_state(QMediaPlayer.PlaybackState.StoppedState)
+        self.win.desks[0]._on_playback_state(QMediaPlayer.PlaybackState.StoppedState)
         self.worker.cancel.assert_not_called()
 
     def test_the_music_leaves_a_run_of_the_button_alone(self):
         manual = self.win.analyzer = mock.Mock(
             spec=analysis_workers.AudioAnalyzer, **{"isRunning.return_value": True})
-        self.win._on_playback_state(QMediaPlayer.PlaybackState.PlayingState)
+        self.win.desks[0]._on_playback_state(QMediaPlayer.PlaybackState.PlayingState)
         manual.cancel.assert_not_called()
 
     def test_the_analyze_button_takes_over(self):
@@ -343,8 +344,8 @@ class ProgressBarTest(unittest.TestCase):
     """The run shows in the status bar, as the library scan does: a count, the
     time left and a bar, with nothing modal in a show's way."""
 
-    def start(self):
-        self.host = _Host(_entries(3))
+    def start(self, missing=3):
+        self.host = _Host(_entries(missing))
         self.addCleanup(self.host.deleteLater)
         with mock.patch.object(ma, "BackgroundAnalyzer") as worker_cls:
             worker_cls.return_value = _running()
@@ -359,6 +360,18 @@ class ProgressBarTest(unittest.TestCase):
         self.start()
         self.assertFalse(self.bar.isHidden())
         self.assertIn("3", self.bar.label.text())
+
+    def test_one_title_says_which_one_from_the_start(self):
+        self.start(missing=1)
+        self.assertIn("0.mp3", self.bar.label.text())
+
+    def test_one_file_to_decode_says_which_one_while_it_runs(self):
+        # Three new titles, but byte-identical copies: the run decodes one file.
+        self.start()
+        self.emit("progress", 0, 1, 0, "waltz.m4a", 13.0)
+        self.assertIn("waltz.m4a", self.bar.label.text())
+        self.assertNotIn("0/1", self.bar.label.text())
+        self.assertIn("13s", self.bar.label.text())
 
     def test_progress_shows_count_time_left_and_the_bar(self):
         self.start()

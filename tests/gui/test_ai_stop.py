@@ -54,7 +54,7 @@ class AiStopTest(unittest.TestCase):
         self.assertFalse(dlg.stop_btn.isVisible())
 
     def _run_worker(self, ask):
-        from gui.workers import AiPlaylistWorker
+        from gui.ai_workers import AiPlaylistWorker
         w = AiPlaylistWorker("rules", "task", [], "opus", "")
         got = {"cancelled": 0, "error": [], "done": []}
         w.cancelled.connect(lambda: got.__setitem__("cancelled", got["cancelled"] + 1))

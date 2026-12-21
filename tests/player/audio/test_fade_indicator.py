@@ -34,7 +34,7 @@ from player.audio.mix import OutputMix
 from player.audio.playback_state import PlaybackState
 from player.audio.resume_marks import ResumeMarks
 from player.widgets.player import BigPlayerWidget
-from player.window.main_player import PlayerControlMixin
+from tests.player.desk_support import windowAsDesk
 from tests.qt_test_support import reap_widget
 
 ORANGE = "#fb8c00"
@@ -228,7 +228,7 @@ class _TimerStub:
         return self.running
 
 
-class _Desk(PlayerControlMixin, QWidget):
+class _Desk(windowAsDesk(), QWidget):
     """The fade engine with the media backend, the pause music and the timed
     end stubbed out — all of which have tests of their own."""
 

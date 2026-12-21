@@ -7,6 +7,7 @@ Mixin of PlaylistTable, split off gui/table/playlist_table.py.
 import dataclasses
 import logging
 from collections import Counter
+from itertools import accumulate
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
@@ -545,13 +546,14 @@ class TableLoadMixin(PlaylistTableHost):
         so inserting or dropping one flips the colour of everything under it —
         but only the colour, which is 500 brushes rather than 500 rebuilt rows.
         A row painted red by a live 🎵 issue, light red for a missing file or
-        orange by a replace mark keeps what fill_song_row gave it."""
+        orange by a replace mark (or lavender by a 📨 wish) keeps what fill_song_row
+        gave it."""
         for i, (row, meta) in enumerate(self.row_meta.numbered()):
             if row < from_row:
                 continue
             path = meta.path_str
             if path and (meta.issue_key() in self.issue_slots or path in self.marked_paths
-                         or path in self.pinned_paths):
+                         or path in self.pinned_paths or path in self.wish_marks):
                 continue
             title = self.item(row, COL_TITLE)
             if title is not None and title.background().color() == C_MISSING_BG:
@@ -618,7 +620,11 @@ class TableLoadMixin(PlaylistTableHost):
             labels = [name for name, seg in cut for _ in seg]
         else:
             return
-        keys = [(lbl, m.dance) for lbl, (_, m) in zip(labels, rows, strict=True)]
+        # Counted within one run of rows under a strip: a title whose round
+        # stands far off (moved to the end by a guest request) is not a second
+        # heat of that round.
+        runs = list(accumulate(int(i > 0 and lbl != labels[i - 1]) for i, lbl in enumerate(labels)))
+        keys = [(run, m.dance) for run, (_, m) in zip(runs, rows, strict=True)]
         total = Counter(keys)
         seen: Counter = Counter()
         for key, (row, _) in zip(keys, rows, strict=True):

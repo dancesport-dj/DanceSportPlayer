@@ -20,7 +20,7 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_pd_kept_"))
 
 from player.audio.playback_state import PlaybackState
-from player.window.main_pd import PdStopMixin
+from player.window.main_pd import PdStopMixin, PdStopWindowMixin
 
 PATH = Path(r"C:\music\espana.mp3")
 
@@ -78,8 +78,10 @@ class _Status:
         pass
 
 
-class _Desk(PdStopMixin):
+class _Desk(PdStopMixin, PdStopWindowMixin):
     """Just enough MainWindow for a hand mark and a detection result."""
+
+    win = property(lambda self: self)   # desk and window in one fake
 
     def __init__(self):
         self._playback = PlaybackState()

@@ -149,7 +149,11 @@ def scrub(event: dict) -> dict:
             return tuple(walk(v) for v in value)
         return value
 
-    out = walk(event)
+    # The installed packages carry only versions, and a four-part one
+    # (6.12.1.140) reads exactly like a public address.
+    out = walk({k: v for k, v in event.items() if k != "modules"})
+    if "modules" in event:
+        out["modules"] = event["modules"]
     out.pop("server_name", None)
     return out
 
@@ -202,13 +206,16 @@ def apply_settings(settings: dict) -> bool:  # slop-mop noqa: ambiguity-mine - t
             dsn=dsn(),
             environment=config.build_flavor(),
             release=app_version(),
-            send_default_pii=False,
-            include_local_variables=False,
+            # sentry-sdk 3 collects the user and the values of local variables
+            # unless told not to.
+            data_collection={"user_info": False, "stack_frame_variables": False},
             server_name="",
             auto_enabling_integrations=False,
             # Log lines become breadcrumbs only; the uncaught exception is
-            # the report, not every handled error that was logged.
-            integrations=[LoggingIntegration(level=logging.INFO, event_level=None)],
+            # the report, not every handled error that was logged. level=None:
+            # no Sentry logs, which skip before_send and so the scrub.
+            integrations=[LoggingIntegration(level=None, event_level=None,
+                                             breadcrumb_level=logging.INFO)],
             before_send=_before_send,
             before_breadcrumb=_before_breadcrumb,
             transport=_systemTrustTransport(),

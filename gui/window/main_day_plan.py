@@ -209,7 +209,7 @@ class DayPlanMixin(MainWindowHost):
             self._deckset.table.load(
                 first["playlist"], first["dances"], first["rounds"],
                 first["cls"],
-                play_cb=self._play_or_stop,
+                play_cb=self._play_on_desk,
                 suggester=first["suggester"],
                 use_timbre=use_timbre,
                 style=first["style"],
@@ -225,7 +225,7 @@ class DayPlanMixin(MainWindowHost):
             self.playlist = merged
             self._deckset.table.load(
                 merged, union, mrounds, first["cls"],
-                play_cb=self._play_or_stop,
+                play_cb=self._play_on_desk,
                 suggester=first["suggester"],
                 use_timbre=use_timbre,
                 style=first["style"],

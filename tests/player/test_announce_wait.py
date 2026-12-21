@@ -39,7 +39,7 @@ from player.audio.between_dances import BetweenDances
 from player.audio.playback_state import PlaybackState
 from player.audio.resume_marks import ResumeMarks
 from player.widgets.play_mode_panel import PlayModePanel
-from player.window.main_player import PlayerControlMixin
+from tests.player.desk_support import windowAsDesk
 from tests.qt_test_support import reap_widget
 
 
@@ -85,7 +85,7 @@ class _Entry:
     bpm = 29
 
 
-class _Desk(QObject, PlayerControlMixin):
+class _Desk(QObject, windowAsDesk()):
     """A MainWindow as far as the start call reaches into one. A QObject like
     the real one: the playback watchdog is tied to it."""
 

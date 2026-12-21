@@ -9,11 +9,11 @@ from typing import TYPE_CHECKING, Any
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QDialog
 
+from gui.ai_workers import AiPlaylistWorker
 from gui.dialogs import AiPlaylistDialog, AiSuggestDialog, AiTranscriptDialog
-from gui.workers import AiPlaylistWorker
 from planner import i18n
 from planner.event import event_plan
-from planner.generate import llm, llm_catalog, llm_reply
+from planner.generate import llm, llm_backend, llm_catalog, llm_reply
 from planner.generate.suggester import PlaylistSuggester
 from shared import ask
 from shared.stores import save_settings
@@ -261,7 +261,7 @@ class AiPlaylistMixin(MainWindowHost):
             self.theme_entries = []
             self._deckset.table.load(
                 grid, dances, rounds, ctx["dance_class"],
-                play_cb=self._play_or_stop,
+                play_cb=self._play_on_desk,
                 suggester=self.suggester,
                 use_timbre=ctx["use_timbre"],
                 style=ctx["style"],
@@ -321,7 +321,7 @@ class AiPlaylistMixin(MainWindowHost):
         self.theme_label = label
         self.set_deck_name(self._deckset.table, label)
         self._deckset.table.load_theme(entries, label,
-                               play_cb=self._play_or_stop,
+                               play_cb=self._play_on_desk,
                                suggester=self.suggester)
         # A flat list is a running order, not a draw — so hand the deck over
         # in ✋ free order: every row can be dragged anywhere, and a title
@@ -347,8 +347,11 @@ class AiPlaylistMixin(MainWindowHost):
             _, theme, _ = self.cfg.get_theme_config()
             dance = None
         dlg = AiSuggestDialog(
-            self.library.lib, self, play_cb=self._play_or_stop,
+            self.library.lib, self, play_cb=self._play_on_desk,
             dance=dance, theme=theme,
+            cli_model=self._settings.get("ai_model") or llm_backend.CLAUDE_MODEL,
+            config_dir=(self._settings.get("ai_claude_config_dir")
+                        or llm_backend.default_claude_config_dir()),
         )
         dlg.exec()
         dlg.deleteLater()     # a child of the window, holding the library

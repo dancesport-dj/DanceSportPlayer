@@ -19,6 +19,7 @@ from shared.remote import remote_server as rs
 
 def _host(pads=None, page=0, live=()):
     host = mock.Mock()
+    host._acting_desk.return_value = host   # the window and its one desk
     host.presenter_state.return_value = (
         "Slow Waltz", "Moon", ("▶  01:39", "−  00:38", False, 0.7),
         [("Tango", "Tango One")], ("", ""))

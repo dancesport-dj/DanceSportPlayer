@@ -17,20 +17,20 @@
 # PINNED — see requirements.txt for the long version: 6.11.1's Windows Media
 # Foundation plugin cuts a track a second in and only plays it on the second
 # try. A player build is exactly where that would hurt most.
-PySide6==6.12.0
-numpy==2.5.3
+PySide6==6.12.1
+numpy==2.5.5
 mutagen==1.48.1
 # The log: loguru is the sink behind stdlib logging (shared/app_logging.py).
-loguru==0.7.3
+loguru==0.8.0
 # Opt-in error reports (shared.error_reports); without it they stay off.
-sentry-sdk==2.71.0
+sentry-sdk==3.1.0
 # The QR code in the 📱 phone remote's window (pure Python, no dependencies);
 # without it the window shows the address only.
 segno==1.6.6
 # 🎛 HID DJ controllers (a Traktor in its native mode); MIDI needs nothing, it
 # goes through what the system ships (winmm, CoreMIDI, the ALSA sequencer).
 # Without it the 🎛 window lists MIDI only.
-hidapi==0.15.0
+hidapi==0.16.0
 # 📝 The lyrics analysis, for the library search (planner/lyrics): Whisper
 # small on the CPU, in a process of its own. The player build downloads the
 # model after asking. See requirements.txt for the PyAV pin; a Mac runs

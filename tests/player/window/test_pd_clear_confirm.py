@@ -19,13 +19,16 @@ class ClearPdHighlightTest(unittest.TestCase):
 
     def host(self):
         cache = mock.Mock()
-        return SimpleNamespace(
+        host = SimpleNamespace(
             _playback=SimpleNamespace(path=Path("a.mp3"), dance="PD"),
             library=SimpleNamespace(cache=cache),
             pd_highlights={"a.mp3": [1.0]}, pd_stop_at=3.0,
             _refresh_pd_chips=mock.Mock(), statusBar=mock.Mock(),
             _pd_highlight=lambda: (None,), _ensure_pd_highlights=mock.Mock(),
-            _sync_big_player_limit=mock.Mock()), cache
+            _start_pd_detection=mock.Mock(),
+            _sync_big_player_limit=mock.Mock())
+        host.win = host   # desk and window in one fake
+        return host, cache
 
     def run_clear(self, host, answer):
         with mock.patch("shared.ask.QMessageBox.question",

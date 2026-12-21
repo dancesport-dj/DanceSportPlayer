@@ -102,7 +102,7 @@ class GenerateMixin(EventPlanMixin, AiPlaylistMixin, AskAiMixin, WarmupMixin, Da
     def _clear_replay_grid(self):
         """Blank the table when switching to a competition with no saved work yet."""
         if self._deckset.table.current_play_row >= 0:
-            self._play_or_stop(None)
+            self._play_on_desk(None)
         self._deckset.table.clear_rows()
         self.playlist = None
         self.replay_active = False
@@ -119,7 +119,7 @@ class GenerateMixin(EventPlanMixin, AiPlaylistMixin, AskAiMixin, WarmupMixin, Da
         # Flush any half-typed inline rename so it can't resurrect a stale title.
         self._commit_inline_rename()
         if table.current_play_row >= 0 and not keep_playing:
-            self._play_or_stop(None)
+            self._play_on_desk(None)
         table.clear_rows()
         table.current_play_row = -1
         table.playlist = None
@@ -345,7 +345,7 @@ class GenerateMixin(EventPlanMixin, AiPlaylistMixin, AskAiMixin, WarmupMixin, Da
         try:
             self._deckset.table.load(
                 self.playlist, dances, rounds, cls,
-                play_cb=self._play_or_stop,
+                play_cb=self._play_on_desk,
                 suggester=self.suggester,
                 use_timbre=use_timbre,
                 style=style,
@@ -450,7 +450,7 @@ class GenerateMixin(EventPlanMixin, AiPlaylistMixin, AskAiMixin, WarmupMixin, Da
 
             self._deckset.table.load(
                 self.playlist, spec.dances, rounds, spec.dance_class,
-                play_cb=self._play_or_stop,
+                play_cb=self._play_on_desk,
                 suggester=self.suggester,
                 use_timbre=use_timbre,
                 style=spec.style,
@@ -575,7 +575,7 @@ class GenerateMixin(EventPlanMixin, AiPlaylistMixin, AskAiMixin, WarmupMixin, Da
                         mark_used(used, e)
 
         if self._deckset.table.current_play_row >= 0:
-            self._play_or_stop(None)
+            self._play_on_desk(None)
 
         use_timbre = self.cfg.timbre_check.isChecked()
         try:
@@ -590,7 +590,7 @@ class GenerateMixin(EventPlanMixin, AiPlaylistMixin, AskAiMixin, WarmupMixin, Da
         table = self._deckset.table
         table.load(
             self.playlist, self.dances, self.cfg.round_cfgs, self.dance_class,
-            play_cb=self._play_or_stop,
+            play_cb=self._play_on_desk,
             suggester=self.suggester,
             use_timbre=use_timbre,
             style=self._style,
@@ -667,7 +667,7 @@ class GenerateMixin(EventPlanMixin, AiPlaylistMixin, AskAiMixin, WarmupMixin, Da
 
         # Stop playback if a row in this round is currently playing.
         if self._deckset.table.current_play_row >= 0:
-            self._play_or_stop(None)
+            self._play_on_desk(None)
 
         try:
             self.playlist[round_name] = self.suggester.regenerate_round(
@@ -682,7 +682,7 @@ class GenerateMixin(EventPlanMixin, AiPlaylistMixin, AskAiMixin, WarmupMixin, Da
         table = self._deckset.table
         table.load(
             self.playlist, self.dances, self.replay_rounds, self.dance_class,
-            play_cb=self._play_or_stop,
+            play_cb=self._play_on_desk,
             suggester=self.suggester,
             use_timbre=self.replay_use_timbre,
             style=self._style,
@@ -728,7 +728,7 @@ class GenerateMixin(EventPlanMixin, AiPlaylistMixin, AskAiMixin, WarmupMixin, Da
             # The rows AND what they stand for: Ctrl+S and the autosave read the
             # rows' meta, so a deck that only looked empty still saved the old list.
             if self._deckset.table.current_play_row >= 0:
-                self._play_or_stop(None)
+                self._play_on_desk(None)
             self._deckset.table.clear_rows()
             self.cfg.save_btn.setEnabled(False)
             ask.inform(
@@ -748,7 +748,7 @@ class GenerateMixin(EventPlanMixin, AiPlaylistMixin, AskAiMixin, WarmupMixin, Da
         self.playlist = None
         self._deckset.table.load_theme(
             entries, theme_label,
-            play_cb=self._play_or_stop,
+            play_cb=self._play_on_desk,
             suggester=self.suggester,
         )
         self._reveal_deck(self._deckset.table)   # never fill a deck the view is hiding
@@ -858,7 +858,7 @@ class GenerateMixin(EventPlanMixin, AiPlaylistMixin, AskAiMixin, WarmupMixin, Da
             # Building the rows is the other half of the wait on a long list.
             tick(len(entries), len(entries), "building the list…")
             sections = self._player_round_sections(m3u_path, entries)
-            table.load_player_list(entries, label, play_cb=self._play_or_stop,
+            table.load_player_list(entries, label, play_cb=self._play_on_desk,
                                    suggester=PlaylistSuggester(self.library.lib),
                                    sections=sections)
             table.m3u_path = Path(m3u_path)

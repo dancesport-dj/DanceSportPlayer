@@ -79,7 +79,7 @@ SAME_IN_GERMAN = {
     "🎻 Instrumental", "🎚️ librosa: %s", "🎼 Chroma: %s", "🧠 MERT: %s",
     "Social Modetänze (Discofox, Salsa, Bachata, WCS, …)", "Tags", "Frame",
     "Custom:", "Version", "Looks (*.json)", "A  ·  Playlist 1",
-    "B  ·  Playlist 2", "Standard", "cloudflared", "Cloudflare", "Tempo",
+    "B  ·  Playlist 2", "Standard", "cloudflared", "Cloudflare", "Tempo", "CLI:",
 }
 TAG = re.compile(r"<[^>]*>|&\w+;|\w*_\w*")   # tags, entities, file_name_parts
 WORD = re.compile(r"[A-Za-z]{3,}")

@@ -15,7 +15,7 @@ from unittest import mock
 
 import certifi
 
-from shared import path_lookup
+from planner import path_lookup
 from shared.remote import tunnel
 
 # What cloudflared prints on the way up, shortened from a real run.

@@ -246,10 +246,10 @@ class DeckSetupMixin(MainWindowHost):
     def _wire_deck_tables(self):
         """Every table's callbacks and signals into this window."""
         for t in self._deckset.all_tables:
-            t.seek_cb = self._seek   # Ctrl+←/→ seeks ∓30 s
-            t.short_secs_cb = lambda dance, rnd="", t=t: self._configured_play_secs(t, dance, rnd)   # orange ⏱ on short tracks
+            t.seek_cb = self._seek_on_desk   # Ctrl+←/→ seeks ∓30 s
+            t.short_secs_cb = lambda dance, rnd="", t=t: self._acting_desk()._configured_play_secs(t, dance, rnd)   # orange ⏱ on short tracks
             # 🏆 The panel's length follows the picked row's dance.
-            t.currentCellChanged.connect(lambda *_a: self._sync_dance_len())
+            t.currentCellChanged.connect(lambda *_a: self._acting_desk()._sync_dance_len())
             t.play_secs_cb = self._track_play_secs   # ⏱ tooltip: real play time
             t.edge_silence_cb = self._track_edge_silence   # red ⏱ past 5 s
             t.set_change_callback(self._autosave_after_edit)
@@ -261,8 +261,9 @@ class DeckSetupMixin(MainWindowHost):
             t.cleared.connect(self._on_table_cleared)
             # Order matters: the stop clears the playing title, which is what
             # then lets the cue put the new list's first track on the player.
-            t.loaded.connect(self._stop_if_playing_from)
-            t.loaded.connect(self._cue_first_track)
+            t.loaded.connect(lambda t: self._acting_desk()._stop_if_playing_from(t))
+            t.loaded.connect(lambda t: self._acting_desk()._cue_first_track(t))
+            t.loaded.connect(self._prefill_chroma)
             t.dynamicChanged.connect(self._on_deck_dynamic_changed)
             t.set_columns_callback(self._on_columns_changed)
             t.set_widths_callback(self._on_column_widths_changed)
@@ -270,12 +271,12 @@ class DeckSetupMixin(MainWindowHost):
             t.set_dance_names_callback(self._on_dance_names_changed)
             t.set_rating_callback(self._set_entry_rating)
             t.set_play_counts_callback(self._reset_play_counts)
-            t.set_played_reset_callback(self._reset_played_titles)
+            t.set_played_reset_callback(lambda: self._acting_desk()._reset_played_titles())
             # ⏭/✋ in the deck's bottom-right corner — THIS deck's auto-advance
             # answer, within reach while a round runs. The panel's switch is
             # what it falls back to (see _deck_advance).
-            t.set_advance_toggle(lambda t=t: self._deck_advance(t),
-                                 lambda on, t=t: self._set_deck_advance(t, on))
+            t.set_advance_toggle(lambda t=t: self._acting_desk()._deck_advance(t),
+                                 lambda on, t=t: self._acting_desk()._set_deck_advance(t, on))
             t.setToolTip(
                 "Space: play / stop the selected song\n"
                 "Ctrl + ← / → : seek 30 s back / forward\n"
@@ -892,7 +893,8 @@ class DeckSetupMixin(MainWindowHost):
         self._apply_deck_view()   # hides decks B/C/D for _deck_count == 1
         self.focused_table = self._deckset.tableA   # Ctrl+S target, updated on focus
         # The list whose own play values the panel shows and edits.
-        self.panel_table = self.focused_table
+        for desk in self.desks:
+            desk.panel_table = self.focused_table
         self.set_active_table(self._deckset.tableA)
 
     def _apply_library_min_height(self):

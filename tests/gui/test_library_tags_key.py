@@ -40,6 +40,9 @@ class LibraryTagsKeyTest(unittest.TestCase):
     def setUp(self):
         self.b = LibraryBrowser()
         self.addCleanup(reap_widget, self.b)
+        # QTest.keyClick with Ctrl leaves QApplication.keyboardModifiers() at
+        # Ctrl; a later test's selection then acts as a Ctrl-click.
+        self.addCleanup(QTest.keyRelease, self.b.table, Qt.Key.Key_Control)
         self.b.resize(900, 300)
         self.b.show()
         self.b.set_entries(_entries())

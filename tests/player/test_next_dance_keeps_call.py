@@ -27,15 +27,16 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_next_keeps_call_"))
 
 from player.audio.between_dances import BetweenDances
+from player.window.main_advance import AutoAdvanceMixin
 from player.window.main_pause import PauseMusicMixin
-from player.window.main_player import PlayerControlMixin
 
 LEAD = 3.0
 
 
 class _Desk:
-    _on_player_next = PlayerControlMixin._on_player_next
+    _on_player_next = AutoAdvanceMixin._on_player_next
     _skip_to_call = PauseMusicMixin._skip_to_call
+    win = property(lambda self: self)   # the desk's own window: the fake plays both
 
     def __init__(self, announce=True):
         self._between = BetweenDances()

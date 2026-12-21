@@ -53,8 +53,7 @@ class WishlistMixin(MainWindowHost):
         """Record the press origin (so a real drag can be told apart from a click),
         then fall through to the normal header click (focus / right-click menu)."""
         if e.button() == Qt.MouseButton.LeftButton:
-            self.wish_drag_origin = (e.position().toPoint()
-                                      if hasattr(e, "position") else e.pos())
+            self.wish_drag_origin = e.position().toPoint()
         else:
             self.wish_drag_origin = None
         self._on_header_press(e, table)
@@ -64,7 +63,7 @@ class WishlistMixin(MainWindowHost):
         if not (e.buttons() & Qt.MouseButton.LeftButton):
             return
         origin = getattr(self, "wish_drag_origin", None)
-        pos = e.position().toPoint() if hasattr(e, "position") else e.pos()
+        pos = e.position().toPoint()
         if origin is None or (pos - origin).manhattanLength() < QApplication.startDragDistance():
             return
         self.wish_drag_origin = None
@@ -137,7 +136,7 @@ class WishlistMixin(MainWindowHost):
             return
         sug = self.suggester or (PlaylistSuggester(self.library.lib) if self.library.lib else None)
         if sug is not None:
-            table.load_wishlist([], play_cb=self._play_or_stop, suggester=sug)
+            table.load_wishlist([], play_cb=self._play_on_desk, suggester=sug)
 
     def _wish_label(self) -> str:
         """Cycle-button caption for the current wishlist state (count, or 2×2 at grid)."""

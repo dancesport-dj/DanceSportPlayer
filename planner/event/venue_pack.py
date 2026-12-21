@@ -27,7 +27,7 @@ from dataclasses import dataclass, field
 from pathlib import Path, PurePath, PureWindowsPath
 from typing import Any
 
-from planner.config import write_json_atomic
+from planner.config import PICTURE_EXTS, PRESENTER_PICTURE_DIR, write_json_atomic
 from planner.music.parsing import AUDIO_EXTS  # the tracks a pack may bring
 from planner.music.paths import (
     PathRemapper,
@@ -53,12 +53,16 @@ MAX_TRACKS = 50_000
 # The only documents a pack may bring: the names come from the pack itself,
 # and the app folder also holds the AI key and the planner config.
 PACK_FILES = (SETTINGS_FILE, "autosave_playlist.json", "cartwall.json", "notepad.json")
+# 🖼 The presenter's picture travels with the settings that name it, music or not.
+PICTURE_SETTING = "presenter_picture"
+PICTURE_FOLDER = "picture"
 
 # Who may reach this desk from a phone: the remote PIN and whether the remote
-# and the guest page are on. A pack never carries them, and one that does
+# and the guest page are on, and whether a guest's title goes into the party
+# list by itself (📨 auto mode). A pack never carries them, and one that does
 # (written before they were left out) cannot switch them on here.
 ACCESS_KEYS = ("remote_pin", "remote_mode", "remote_port",
-               "guest_mode", "guest_port")
+               "guest_mode", "guest_port", "guest_auto_queue")
 
 # What a pack must not decide for the machine it lands on: where the folders
 # are (`paths_offline` re-points them and lets a share count as the user's
@@ -97,7 +101,7 @@ PACK_KEYS = frozenset({
     "ai_event_use_class", "ai_event_use_event", "ai_event_variants",
     "ai_event_variants_offered", "ai_flat_count", "ai_flat_kind", "ai_flat_prompts",
     "ai_mode_prompts", "ai_rules", "ai_wishes", "announce_advanced", "announce_heat",
-    "announce_heat_only", "announce_lead", "announce_next", "announce_takt",
+    "announce_heat_only", "announce_lead", "announce_next",
     "announce_voice", "announce_wait", "app_mode", "ask_ai_history", "ask_ai_rules",
     "auto_advance", "button_scale", "cart_bg_fade_in_ms", "cart_bg_fade_out_ms",
     "cart_bg_fire_fade_ms", "cart_bg_hold_ms", "cart_bg_mode", "cart_bg_overlap",
@@ -119,14 +123,14 @@ PACK_KEYS = frozenset({
     "library_short_dances", "loudness_eq", "loudness_target", "m3u_format",
     "master_volume", "mute_system_sounds", "party_on", "party_prev",
     "party_round_presets", "party_set", "party_shuffle_dialog", "pause_enabled",
-    "pause_fade_secs", "pause_music", "pause_music_vol", "pause_secs",
-    "pause_to_title", "pd_call_voice", "pd_highlight_n", "pd_highlight_stop",
-    "pd_start_delay", "play_mode", "play_panel_folded", "play_secs",
+    "pause_secs", "pd_call_voice", "pd_highlight_n", "pd_highlight_stop",
+    "pd_start_delay", "play_mode", "play_secs",
     "play_sets_version", "player_layout", "pre_roll_secs", "presenter_controls",
-    "presenter_last_played", "presenter_theme", "preview_player", "release_audio_idle",
-    "remember_pos", "repeat_list", "resume_fade_secs", "screen_mode", "short_dances",
+    "presenter_last_played", "presenter_picture", "presenter_picture_style",
+    "presenter_theme", "presenter_theme_carried", "preview_player", "release_audio_idle",
+    "remember_pos", "remove_played", "repeat_list", "resume_fade_secs", "screen_mode", "short_dances",
     "show_artwork", "show_waveform", "single_set_button", "sound_advanced_open",
-    "stop_all_button", "stop_at_mode", "tapped_tempo_engine", "tempo_reset_per_track",
+    "stop_at_mode", "tapped_tempo_engine", "tempo_reset_per_track",
     "theme", "time_format", "timed_enabled", "totals_by_dance",
     "tournament_dance_secs", "tournament_on", "tournament_round_dance_secs",
     "tournament_round_pd_n", "tournament_set", "training_set", "tso_band",
@@ -295,13 +299,14 @@ def write_pack(dest: Path, docs: dict, include_music: bool,
         docs = {**docs, SETTINGS_FILE: pack_settings(docs[SETTINGS_FILE])}
     res = PackResult()
     music: dict[str, str] = {}
+    picture: dict[str, str] = {}
     tracks = track_paths(*docs.values()) if include_music else []
     present: list[str] = []
     for t in tracks:
         (present if Path(t).is_file() else res.missing).append(t)
     manifest = {"format": FORMAT, "version": VERSION,
                 "created": time.strftime("%Y-%m-%d %H:%M:%S"),
-                "files": sorted(docs), "music": music,
+                "files": sorted(docs), "music": music, "picture": picture,
                 "missing": res.missing}
     fd, tmp = tempfile.mkstemp(prefix=dest.name + ".", suffix=".tmp",
                                dir=dest.parent)
@@ -326,6 +331,7 @@ def write_pack(dest: Path, docs: dict, include_music: bool,
                     res.tracks += 1
                 if progress:
                     progress(i, len(present))
+            _write_picture(z, _settings_picture(docs), picture, res)
             if cancelled and cancelled():
                 raise VenuePackCancelled()
             z.writestr(MANIFEST, json.dumps(manifest, indent=2, ensure_ascii=False))
@@ -338,6 +344,30 @@ def write_pack(dest: Path, docs: dict, include_music: bool,
              "tracks: %d\n"
              "missing: %d", dest, res.tracks, len(res.missing))
     return res
+
+
+def _settings_picture(docs: dict) -> str:
+    settings = docs.get(SETTINGS_FILE)
+    picture = settings.get(PICTURE_SETTING) if isinstance(settings, dict) else None
+    return picture if isinstance(picture, str) else ""
+
+
+def _write_picture(z: zipfile.ZipFile, picture: str, packed: dict,
+                   res: PackResult) -> None:
+    """The presenter's picture as picture/<name>: on the venue PC the
+    setting alone would name a file that is not there."""
+    if not picture:
+        return
+    if not Path(picture).is_file():
+        res.missing.append(picture)
+        return
+    arc = f"{PICTURE_FOLDER}/{_pure(picture).name}"
+    try:
+        z.write(picture, arc)
+    except OSError:
+        res.missing.append(picture)
+    else:
+        packed[picture] = arc
 
 
 # ── Reading ──────────────────────────────────────────────────────────────────
@@ -382,6 +412,11 @@ def _manifest(z: zipfile.ZipFile) -> dict:
         raise VenuePackError("damaged music list")
     if music and len(music) > MAX_TRACKS:
         raise VenuePackError("too many tracks")
+    picture = m.get("picture")
+    if picture is not None and not (isinstance(picture, dict) and len(picture) <= 1
+                                    and all(isinstance(k, str) and isinstance(v, str)
+                                            for k, v in picture.items())):
+        raise VenuePackError("damaged picture entry")
     return m
 
 
@@ -505,6 +540,46 @@ def extract_music(src: Path, dest_dir: Path, progress=None, cancelled=None) -> d
     return mapping
 
 
+def _picture_name(arc: str) -> str | None:
+    """The file name of a packed picture, or None for anything but one plain
+    picture name right under picture/: the name comes from the pack itself."""
+    parts = PurePath(arc).parts
+    if len(parts) != 2 or parts[0] != PICTURE_FOLDER:
+        return None
+    name = parts[1]
+    if ":" in name or name in (".", "..") or not name.lower().endswith(PICTURE_EXTS):
+        return None
+    return name
+
+
+def extract_picture(src: Path, dest_dir: Path) -> dict:
+    """Unpack the presenter's picture into `dest_dir`; original path -> new
+    path. The same picture already there is reused (see `_landing`)."""
+    dest_dir = Path(dest_dir)
+    mapping = {}
+    try:
+        with zipfile.ZipFile(src) as z:
+            for orig, arc in (_manifest(z).get("picture") or {}).items():
+                name = _picture_name(arc)
+                if name is None:
+                    continue
+                try:
+                    info = z.getinfo(arc)
+                except KeyError as exc:
+                    raise VenuePackError(f"damaged entry: {arc}") from exc
+                if info.file_size > MAX_DOC_BYTES:
+                    raise VenuePackError(f"entry too large: {arc}")
+                target = _landing(dest_dir / name, info)
+                if not target.is_file():
+                    dest_dir.mkdir(parents=True, exist_ok=True)
+                    with _open_member(z, info) as fsrc, open(target, "wb") as fdst:
+                        shutil.copyfileobj(fsrc, fdst, 1 << 20)
+                mapping[orig] = str(target)
+    except UNREADABLE_ZIP as err:
+        raise VenuePackError(f"damaged pack: {err}") from err
+    return mapping
+
+
 # ── Staged import, applied at the next start ─────────────────────────────────
 
 def has_pending(state_dir: Path) -> bool:
@@ -512,10 +587,13 @@ def has_pending(state_dir: Path) -> bool:
 
 
 def stage_import(src: Path, state_dir: Path, music_dir: Path | None,
-                 progress=None, cancelled=None, only=None) -> Pack:
+                 progress=None, cancelled=None, only=None,
+                 picture_dir: Path | None = None) -> Pack:
     """Read the pack, unpack its music into `music_dir` (None: leave it), point
     the documents at it and park them for apply_pending(). `only` names the
-    documents to take over (None: all of them); the rest of the pack is left."""
+    documents to take over (None: all of them); the rest of the pack is left.
+    Taken settings bring the presenter's picture into `picture_dir` (None:
+    the app's own picture folder)."""
     pack = read_pack(src)
     docs = pack.docs
     if only is not None:
@@ -525,6 +603,9 @@ def stage_import(src: Path, state_dir: Path, music_dir: Path | None,
     if music_dir is not None and pack.music:
         mapping = extract_music(src, music_dir, progress, cancelled)
         docs = {name: remap(obj, mapping) for name, obj in docs.items()}
+    if SETTINGS_FILE in docs:
+        pictures = extract_picture(src, picture_dir or PRESENTER_PICTURE_DIR)
+        docs = {**docs, SETTINGS_FILE: remap(docs[SETTINGS_FILE], pictures)}
     stage = Path(state_dir) / STAGE_DIR
     # Built next to the old stage and swapped in once complete: a crash or a
     # full disk half way must not take an import that is still waiting with it.

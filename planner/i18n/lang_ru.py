@@ -604,7 +604,7 @@ CATALOG = {
         "Бледный текст: подсказка, заполнитель.",
     "Welcome to DanceSport Planner & Player":
         "Добро пожаловать в DanceSport Planner & Player",
-    "AI Song Suggestions (OpenRouter)": "ИИ-подсказки треков (OpenRouter)",
+    "AI Song Suggestions": "ИИ-подсказки треков",
     "Previous session crashed": "Предыдущий сеанс завершился сбоем",
     "Previous session logged an error": "Предыдущий сеанс записал ошибку",
     "⚠  Last session hit an error it did not handle; the app may have kept running.\n"
@@ -888,16 +888,14 @@ CATALOG = {
     "Put the shipped rule set back.": "Вернуть поставляемый свод правил.",
     "Put the whole transcript on the clipboard.":
         "Скопировать весь диалог в буфер обмена.",
-    "Esc closes  ·  double-click leaves full screen":
-        "Esc закрывает  ·  двойной щелчок выходит из полноэкранного режима",
     "Pick a length or type one: m:ss, seconds, or 'full'":
         "Выберите длительность или введите: м:сс, секунды или 'полностью'",
     "%s — its own length":
         "%s — своя длительность",
     "This dance has its own play length in the 🏆 tournament set\n(⚙ Settings → 🎛 Playsets). − / + and typing change it there.":
         "У этого танца своя длительность в 🏆 турнирном наборе\n(⚙ Настройки → 🎛 Наборы воспроизведения). − / + и ввод меняют её там.",
-    "<b>⏱ Per dance</b> — a dance given a length of its own is cut there instead, as long as a list plays this set's length. The ▶ Playing panel names the dance under its length.":
-        "<b>⏱ По танцам</b> — танец со своей длительностью обрезается на ней, пока список играет длительность этого набора. Панель ▶ Воспроизведение называет танец под его длительностью.",
+    "<b>⏱ Per dance</b> — a dance given a length of its own is cut there instead, as long as a list plays this set's length and is not on ⏭ Auto with no pause. The ▶ Playing panel names the dance under its length.":
+        "<b>⏱ По танцам</b> — танец со своей длительностью обрезается на ней, пока список играет длительность этого набора и не идёт на ⏭ Авто без паузы. Панель ▶ Воспроизведение называет танец под его длительностью.",
     "— the set's length":
         "— длительность набора",
     "<b>💃 Per dance</b> — pick a dance: its length, its rounds, its pitch target and its relaxed top tempo. The list names what differs from the default.":
@@ -967,6 +965,7 @@ CATALOG = {
     "🔀 Between PCs": "🔀 Между ПК",
     "🧹 Upkeep": "🧹 Обслуживание",
     "🎨 Look": "🎨 Внешний вид",
+    "🖥 Presenter": "🖥 Презентация",
     "⚙ General": "⚙ Общие",
     "📁 Paths": "📁 Пути",
     "🔊 Sound": "🔊 Звук",
@@ -1436,13 +1435,10 @@ CATALOG = {
         "\n"
         "Журнал сбоя того сеанса — в разделе «Показать подробности…» (он перезаписывается при каждом запуске).",
     "AI Error": "Ошибка ИИ",
-    "API key needed": "Нужен ключ API",
     "CLAUDE_CONFIG_DIR — which claude login the CLI uses.\n"
     "Empty leaves it to the CLI (~/.claude).":
         "CLAUDE_CONFIG_DIR — какой вход claude использует CLI.\n"
         "Пусто — решает сама CLI (~/.claude).",
-    "Enter a free OpenRouter API key (openrouter.ai/keys).":
-        "Введите бесплатный ключ API OpenRouter (openrouter.ai/keys).",
     "Free text. The tempo table, the track catalog and the answer\n"
     "format are added automatically — describe only what makes a\n"
     "playlist good in your eyes.":
@@ -1598,6 +1594,136 @@ CATALOG = {
         "Меню, кнопки и диалоги переводятся. Названия треков, танцев и всё, что прочитано из ваших файлов, остаются как есть.",
     "<b>🖥 Presenter screen</b> — the colours it wears:":
         "<b>🖥 Презентация</b> — её цвета:",
+    "🖼 From a picture": "🖼 Из картинки",
+    "🖼 Choose picture…": "🖼 Выбрать картинку…",
+    "A picture behind the presenter screen: a flyer, a screenshot or a\n"
+    "photo (JPEG, PNG, JFIF). It fills the screen under a veil, and the\n"
+    "text takes colours that read on it. A copy is kept with the app.":
+        "Картинка за экраном презентации: флаер, скриншот или\n"
+        "фото (JPEG, PNG, JFIF). Она заполняет экран под вуалью, а\n"
+        "текст получает цвета, которые на ней хорошо читаются. Приложение хранит копию.",
+    "No picture chosen": "Картинка не выбрана",
+    "Picture for the presenter screen": "Картинка для экрана презентации",
+    "🤖 Colours and font by AI":
+        "🤖 Цвета и шрифт от ИИ",
+    "Shows the picture to the AI of ⚙ Settings → 🤖 AI (the chosen CLI\nand the host, in the order set there) and takes its colours and font\nfor the presenter screen. The model must be able to see pictures.\nThe veil stays, so the text reads.":
+        "Показывает картинку ИИ из ⚙ Настройки → 🤖 ИИ (выбранному CLI\nи провайдеру, в заданном там порядке) и берёт её цвета и шрифт\nдля экрана презентации. Модель должна уметь видеть картинки.\nВуаль остаётся, чтобы текст читался.",
+    "🤖 Asking…":
+        "🤖 Спрашиваю…",
+    "Colours and font by AI":
+        "Цвета и шрифт от ИИ",
+    "The picture cannot be read.":
+        "Картинку не удаётся прочитать.",
+    "The AI sent no colours:":
+        "ИИ не прислал цвета:",
+    "The AI did not answer:":
+        "ИИ не ответил:",
+    "🤖 Landscape without text by AI":
+        "🤖 Пейзаж без текста от ИИ",
+    "Makes the picture a wide background for the beamer, without its\ntext (date, prices), in the order of ⚙ Settings → 🤖 AI: the chosen\nCLI edits a copy with a script, an image model on OpenRouter paints\nit anew for a few cents. The result becomes the picture; every try\nturns out differently.":
+        "Делает из картинки широкий фон для проектора, без её текста\n(даты, цены), в порядке из ⚙ Настройки → 🤖 ИИ: выбранный CLI правит\nкопию скриптом, модель изображений на OpenRouter рисует её заново\nза несколько центов. Результат становится картинкой; каждая\nпопытка выходит по-разному.",
+    "🤖 Painting…":
+        "🤖 Рисуется…",
+    "Landscape without text by AI":
+        "Пейзаж без текста от ИИ",
+    "＋  Save as new theme…":
+        "＋  Сохранить как новую тему…",
+    "Keeps the theme picked above under a name of your own: with a\npicture, the picture and its colours and font too. Its colours\ncan be changed by hand before saving.":
+        "Сохраняет выбранную выше тему под своим именем: с картинкой —\nи картинку с её цветами и шрифтом. Цвета можно\nизменить вручную перед сохранением.",
+    "✎  Edit colours…":
+        "✎  Изменить цвета…",
+    "Change the colours and the font of a theme of your own by hand.":
+        "Изменить вручную цвета и шрифт своей темы.",
+    "Only a theme of your own can be edited. Pick one in the list,\nor first keep this one with ＋ Save as new theme…":
+        "Редактировать можно только свою тему. Выберите её в списке\nили сначала сохраните эту через ＋ Сохранить как новую тему…",
+    "Delete presenter theme":
+        "Удалить тему презентации",
+    "Delete the presenter theme “%s”? This cannot be undone.":
+        "Удалить тему презентации «%s»? Это нельзя отменить.",
+    "Presenter theme not saved":
+        "Тема презентации не сохранена",
+    "The presenter themes file could not be written. The log names the reason.":
+        "Не удалось записать файл тем презентации. Причина указана в журнале.",
+    "🖥  Presenter theme":
+        "🖥  Тема презентации",
+    "Ground":
+        "Фон",
+    "Dance now":
+        "Танец сейчас",
+    "Titles":
+        "Названия",
+    "Time left":
+        "Осталось времени",
+    "Last seconds":
+        "Последние секунды",
+    "Bar track":
+        "Полоса, впереди",
+    "Bar fill":
+        "Полоса, сыграно",
+    "The dance":
+        "Танец",
+    "Font of the dance:":
+        "Шрифт танца:",
+    "✓ Every line reads clearly against its ground.":
+        "✓ Каждая строка хорошо читается на своём фоне.",
+    "Saved themes are kept on this computer. An open presenter screen takes the change when ⚙ Settings is saved.":
+        "Сохранённые темы остаются на этом компьютере. Открытый экран презентации примет изменение, когда ⚙ Настройки будут сохранены.",
+    "The whole screen.":
+        "Весь экран.",
+    "The running dance, and the queue rows behind the next.":
+        "Текущий танец и строки очереди после следующего.",
+    "Song titles, headers and the elapsed time.":
+        "Названия песен, заголовки и прошедшее время.",
+    "The dance that comes next: the accent.":
+        "Танец, который идёт следующим: акцентный цвет.",
+    "The remaining time.":
+        "Оставшееся время.",
+    "The time left blinks in this over the last seconds.":
+        "Этим цветом мигает оставшееся время в последние секунды.",
+    "The title the evening has already spent.":
+        "Песня, которую вечер уже оставил позади.",
+    "The lines between the queue rows, and the foot hint.":
+        "Линии между строками очереди и подсказка внизу.",
+    "The part of the progress bar still to come.":
+        "Часть полосы прогресса, которая ещё впереди.",
+    "The part of the progress bar already played.":
+        "Часть полосы прогресса, которая уже сыграна.",
+    "How the presenter screen looks in this theme.":
+        "Так выглядит экран презентации в этой теме.",
+    'Command:':
+        'Команда:',
+    'Run with:':
+        'Запускать через:',
+    'e.g. ollama run llama3':
+        'напр. ollama run llama3',
+    "Claude login":
+        'Вход в Claude',
+    "Fills in the line for another Claude Code login on this PC (a\n~/.claude-… folder): claude then answers with that login's account.":
+        'Подставляет строку для другого входа в Claude Code на этом ПК (папка\n~/.claude-…): тогда claude отвечает с учётной записью этого входа.',
+    'own command':
+        'своя команда',
+    'Program directly':
+        'Программа напрямую',
+    'A program of your own that answers: the question goes in on its\ninput (stdin), the answer is what it prints. It runs with your\nrights. Kept on this PC only, never in a venue pack.':
+        'Собственная программа, которая отвечает: вопрос поступает на её\nвход (stdin), ответ — то, что она выводит. Она работает с вашими\nправами. Хранится только на этом ПК, никогда не попадает в пакет площадки.',
+    "How the line is started: as a program, or read by a shell. A\nPowerShell script that reads $input gets umlauts in the console's\ncode page; a program it starts gets them unchanged.":
+        'Как запускается строка: как программа или через оболочку. Скрипт\nPowerShell, читающий $input, получает умляуты в кодовой странице\nконсоли; запущенная им программа получает их без изменений.',
+    "Add a presenter theme someone exported.":
+        "Добавить тему презентации, которую кто-то экспортировал.",
+    "Save the selected theme of your own as a file, its picture\ninside, to give it to another PC or person.":
+        "Сохранить выбранную свою тему в файл вместе с картинкой,\nчтобы передать её на другой ПК или другому человеку.",
+    "Import a presenter theme":
+        "Импортировать тему презентации",
+    "Presenter themes (*.json)":
+        "Темы презентации (*.json)",
+    "Presenter theme not imported":
+        "Тема презентации не импортирована",
+    "This file holds no presenter theme the app can use:\n%s":
+        "В этом файле нет темы презентации, которую приложение может использовать:\n%s",
+    "Export the presenter theme":
+        "Экспортировать тему презентации",
+    "Presenter theme not exported":
+        "Тема презентации не экспортирована",
     "<b>🎚 Accent colour</b> — the blue the buttons, sliders and the ▶ player panel are built around:":
         "<b>🎚 Акцентный цвет</b> — синий, вокруг которого построены кнопки, ползунки и панель плеера ▶:",
     "<b>🎚 TSO pitch target</b> — which takt the 🎚 button pitches a heat to. <i>Middle of the round</i> puts the round on one takt: the takt most of its titles are on where a step of one gets the rest there cheaply (T30+T31+T31 Cha-Chas → 31), the middle of its takte where it does not (T24+T25+T25 Rumbas → 24.5, T50+T52+T52 Quicksteps → 51). Nothing moves more than a takt. A fixed takt puts every title of that dance on the same tempo instead — worth setting on the slow dances, where one takt out of 24 is twice the pitch shift one takt out of 50 is.":
@@ -2440,10 +2566,10 @@ CATALOG = {
         "измеренная громкость EBU R128 каждого трека подтягивается к общей\n"
         "цели, чтобы тихие старые записи и громкие современные мастеры звучали\n"
         "примерно одинаково. Сначала нужен 📊 Анализ громкости (⚙ Настройки).",
-    "Forget the current track's learned highlights\n"
-    "(falls back to 🐂 auto-detection on the next play).":
-        "Забыть выученные кульминации текущего трека\n"
-        "(при следующем воспроизведении снова работает 🐂 автоопределение).",
+    "Forget this title's highlights and let 🐂 auto-detection\n"
+    "find them again now. Your own marks are lost.":
+        "Забыть кульминации этого трека и сразу заново найти их\n"
+        "🐂 автоопределением. Ваши собственные отметки будут потеряны.",
     "Hold a Paso Doble back this long before the music starts, so the\n"
     "couples reach their position after the dance is called. Applies\n"
     "to every way a PD is started — ▶, a double-click, auto-advance.\n"
@@ -3130,6 +3256,10 @@ CATALOG = {
     "before the music starts": "до начала музыки",
     "⏸  No pause between songs": "⏸  Без паузы между треками",
     "🔁  Start again at the end": "🔁  В конце начать сначала",
+    "🗑  Remove played titles from the list":
+        "🗑  Убирать сыгранные треки из списка",
+    "A title that ran to its end leaves its list, so the list only\nholds what is still to come. ⏭ or starting another title does\nnot count as played. ↶ Undo brings a title back.\n\nWhile it is on, 🔁 Start again at the end is off: an emptied\nlist has nothing to start again with.":
+        "Трек, доигравший до конца, уходит из своего списка, и в нём\nостаётся только то, что ещё впереди. ⏭ или запуск другого\nтрека не считается проигрыванием. ↶ Отменить возвращает трек.\n\nПока это включено, 🔁 В конце начать сначала выключено:\nопустевшему списку не с чего начинать заново.",
     "⏹  Stop:":
         "⏹  Стоп:",
     "Never":
@@ -3251,6 +3381,7 @@ CATALOG = {
     "Previous title": "Предыдущий трек",
     "Play / pause": "Воспроизведение / пауза",
     "Next title": "Следующий трек",
+    "Position in the title": "Позиция в треке",
     "Over to the break music": "Перейти к музыке паузы",
     "Time": "Время",
     "Until": "До",
@@ -4988,6 +5119,8 @@ CATALOG = {
         "🔇 С %s только тишина — трек закончен.",
     "Stop the analysis of the new titles; the title in work still ends":
         "Остановить анализ новых треков; текущий трек будет дообработан",
+    "🔬 Analyzing new title: %s":
+        "🔬 Анализ нового трека: %s",
     "🔬 Analyzing new titles…":
         "🔬 Анализ новых треков…",
     "📊 Measuring loudness…":
@@ -5586,8 +5719,8 @@ CATALOG = {
     "📱  Stop Server": "📱  Остановить сервер",
     "Stops the phone remote's server — connected phones lose the remote.":
         "Останавливает сервер пульта с телефона — подключённые телефоны теряют пульт.",
-    "The phone remote's server is running — click for its window.":
-        "Сервер пульта с телефона работает — щёлкните, чтобы открыть его окно.",
+    "The phone remote's server is running — click to open or close its window.":
+        "Сервер пульта на телефоне запущен — нажмите, чтобы открыть или закрыть его окно.",
     "The hardware controller is connected — click for its window.":
         "Аппаратный контроллер подключён — щёлкните, чтобы открыть его окно.",
     "Starts the server and opens its window — stop it there again.\n"
@@ -5878,8 +6011,24 @@ CATALOG = {
         "Поставить заказанный трек в первый ⭐ список пожеланий.",
     "✕  Dismiss":
         "✕  Отклонить",
-    "Take the request out of the inbox.":
-        "Убрать заявку из входящих.",
+    "Take the request out of the inbox. The guest who asked reads the\nreason picked under \"Your requests\".":
+        "Убрать заявку из входящих. Тот, кто её прислал, увидит выбранную\nпричину в разделе «Ваши заявки».",
+    "Other…":
+        "Другая причина…",
+    "No reason":
+        "Без причины",
+    "Dismiss":
+        "Отклонить",
+    "What the guest reads:":
+        "Это увидит гость:",
+    "Not suitable for this event":
+        "Не подходит для этого вечера",
+    "Wrong dance or tempo for now":
+        "Сейчас не тот танец или темп",
+    "Already played tonight":
+        "Уже звучала сегодня",
+    "Not in the library":
+        "Нет в библиотеке",
     "Inbox":
         "Входящие",
     "○ Closed":
@@ -5900,8 +6049,8 @@ CATALOG = {
         "✖ %(ip)s пришёл со старым кодом",
     "⛔ %(ip)s sent too many requests":
         "⛔ %(ip)s отправил слишком много заявок",
-    "Guest requests — click for the inbox.":
-        "Заявки гостей — щёлкните, чтобы открыть входящие.",
+    "Guest requests — click to open or close the inbox.":
+        "Заявки гостей — нажмите, чтобы открыть или закрыть входящие.",
     "⭐ On the wishlist: %s":
         "⭐ В списке пожеланий: %s",
     "⭐ Already on the wishlist: %s":
@@ -6004,12 +6153,75 @@ CATALOG = {
         "⚠ Туннель завершён (код выхода %(detail)s) — телефон подключается к пульту только по Wi-Fi",
     "⚠ cloudflared not found — the phone reaches the desk on the Wi-Fi only":
         "⚠ cloudflared не найден — телефон подключается к пульту только по Wi-Fi",
-    "Song request? Scan here":
-        "Заказать песню? Сканируйте",
+    "Song request?":
+        "Заказать песню?",
     "🖥  Show the QR code on the presenter screen":
         "🖥  Показывать QR-код на экране ведущего",
     "While guest requests are open, the presenter screen shows the code in\nits corner — guests scan it from the floor.":
         "Пока приём заявок открыт, экран ведущего показывает код\nв углу — гости сканируют его с танцпола.",
+    "🎉  Put requested titles into the party list by themselves":
+        "🎉  Ставить заказанные треки в список вечеринки автоматически",
+    "A requested title takes the place of a planned title of its dance in the\nnext round that has one (a social dance: the next social round), one\nrequest per round, guests in turn. ↶ Undo takes it back.\nEach guest's phone can ask for %d titles; New code or ↺ Reset counts\nstarts again. One network address gets three phones' worth at most.\nWishes in words, and titles the list has no place for, stay in the inbox.":
+        "Заказанный трек занимает место запланированного трека того же танца\nв следующем раунде с этим танцем (социальный танец — в следующем социальном раунде),\nодна заявка на раунд, гости по очереди. ↶ Отменить возвращает всё назад.\nС телефона каждого гостя можно заказать треков: %d; «Новый код» или ↺ «Сбросить счётчики»\nначинают заново. Один сетевой адрес получает не больше, чем три телефона.\nПожелания словами и треки, которым нет места в списке, остаются во входящих.",
+    "Set aside for guest requests": "Отложено из-за пожеланий гостей",
+    "🎉 Guest request into the party list: %s":
+        "🎉 Заявка гостя в списке вечеринки: %s",
+    "⛔ %(ip)s asked for more titles than one guest may tonight":
+        "⛔ %(ip)s заказал больше треков, чем можно одному гостю за вечер",
+    "↺  Reset counts":
+        "↺  Сбросить счётчики",
+    "Every guest may ask for titles again — the code stays, so the QR code\nand its photos keep working.":
+        "Каждый гость снова может заказывать треки — код остаётся прежним, поэтому QR-код\nи его фотографии продолжают работать.",
+    "↺ Every guest's count starts again":
+        "↺ Счёт каждого гостя начинается заново",
+    "🎉 %(detail)s — into the party list":
+        "🎉 %(detail)s — в список вечеринки",
+    "🎉 %(detail)s — in the party list already":
+        "🎉 %(detail)s — уже в списке вечеринки",
+    "🎉 %(detail)s — waits for a free round":
+        "🎉 %(detail)s — ждёт свободного раунда",
+    "That is all the songs one guest can request tonight":
+        "Больше треков один гость сегодня заказать не может",
+    "Your requests":
+        "Ваши заявки",
+    "Your name (optional) — the DJ sees it with your requests":
+        "Ваше имя (необязательно) — диджей увидит его рядом с вашими заявками",
+    "Coming up in about {n} songs":
+        "Прозвучит примерно через {n} треков",
+    "Already planned — in about {n} songs":
+        "Уже запланирован — примерно через {n} треков",
+    "Waiting for a free spot":
+        "Ждёт свободного места",
+    "Sent to the DJ":
+        "Отправлено диджею",
+    "Show more ({n} left)":
+        "Показать ещё (осталось {n})",
+    "You have requested {n} titles tonight, the most one phone can. A wish written below still reaches the DJ.":
+        "С этого телефона сегодня уже заказано {n} треков — это максимум для одного телефона. Пожелание, написанное ниже, всё равно дойдёт до диджея.",
+    "The phones on this network have used their titles for tonight ({n} each). A wish written below still reaches the DJ.":
+        "Телефоны в этой сети уже использовали свои треки на сегодня (по {n} на каждый). Пожелание, написанное ниже, всё равно дойдёт до диджея.",
+    "Take back":
+        "Отозвать",
+    "Taken back":
+        "Отозвано",
+    "Too late — the DJ has placed or answered it already":
+        "Слишком поздно — диджей уже поставил его в план или ответил",
+    "↩ %(ip)s took back %(detail)s":
+        "↩ %(ip)s отзывает %(detail)s",
+    "With the DJ":
+        "У диджея",
+    "On the DJ's wishlist":
+        "В списке пожеланий диджея",
+    "On the DJ's playlist":
+        "В плейлисте диджея",
+    "On the DJ's playlist — in about {n} songs":
+        "В плейлисте диджея — примерно через {n} песен",
+    "Not this time":
+        "В этот раз нет",
+    "Playing now":
+        "Играет сейчас",
+    "Played":
+        "Уже прозвучал",
     "refused":
         "отклонено",
     "Music folder":
@@ -6222,6 +6434,20 @@ CATALOG = {
         "Насколько затухание по длительности опускает его, прежде чем\nон снова поднимется, в % от уровня музыки. 0 = до тишины.\nНе выше уровня, на котором он возвращается.",
     "Already in this list":
         "Уже в этом списке",
+    "Same recording found":
+        "Найдена та же запись",
+    "These titles you just added are the same recording as titles already in the list. What should happen to each?":
+        "Только что добавленные треки — та же запись, что и треки, уже стоящие в списке. Что сделать с каждым?",
+    "Tab moves through the titles · K = keep both · N = remove the new one · L = remove the one in the list":
+        "Tab переходит между треками · K = оставить оба · N = убрать новый · L = убрать тот, что в списке",
+    "Remove the new one":
+        "Убрать новый",
+    "Remove the one in the list":
+        "Убрать тот, что в списке",
+    "🗑  Removed %d title of the same recording":
+        "🗑  Убран %d трек той же записи",
+    "🗑  Removed %d titles of the same recording":
+        "🗑  Убрано треков той же записи: %d",
     "“%s” is already in this list.":
         "«%s» уже есть в этом списке.",
     "Replace: it moves here and “%s” leaves the list.":
@@ -6293,18 +6519,26 @@ CATALOG = {
         "🎉 Список практики / вечеринки (треков: %d)",
     "🤖 AI":
         "🤖 ИИ",
-    "The 🤖 AI Playlist runs on the claude CLI. OpenRouter is the second way to reach a model: any model in its list, on your own key.":
-        "🤖 ИИ-плейлист работает через claude CLI. OpenRouter — второй путь к модели: любая модель из его списка с вашим ключом.",
+    "Every AI button asks two ways: a CLI on this PC (claude, codex, opencode or a command of your own) and an OpenRouter connection, any model in its list on your own key. The other one steps in when the first fails.":
+        "Каждая кнопка ИИ спрашивает двумя путями: через CLI на этом ПК (claude, codex, opencode или своя команда) и через подключение к OpenRouter — любая модель из его списка с вашим ключом. Если первый путь не сработал, вступает второй.",
+    "🖥  Which AI answers":
+        "🖥  Какой ИИ отвечает",
+    "Order:":
+        "Порядок:",
+    "CLI first, OpenRouter as fallback":
+        "Сначала CLI, OpenRouter в запасе",
+    "OpenRouter first, CLI as fallback":
+        "Сначала OpenRouter, CLI в запасе",
+    "Not found on this PC.":
+        "На этом ПК не найдено.",
+    "Not a model name this CLI accepts, the old one stays:":
+        "Эта CLI не принимает такое имя модели, остаётся прежнее:",
     "API key:":
         "Ключ API:",
     "From openrouter.ai/keys. Kept on this PC only, never in a venue pack.":
         "С openrouter.ai/keys. Хранится только на этом ПК, никогда не попадает в пакет площадки.",
     "The exact model ID. Load models fills this list from the host;\ntype any part of a name to find it.":
         "Точный ID модели. Кнопка загрузки заполняет этот список с сервера;\nвведите часть названия, чтобы найти её.",
-    "Ask this model first — the claude CLI becomes the fallback":
-        "Сначала спрашивать эту модель — claude CLI становится резервом",
-    "Off: the claude CLI answers, this model steps in when that fails.\nOn: this model answers, the CLI steps in when it fails.":
-        "Выкл.: отвечает claude CLI, эта модель подключается при сбое.\nВкл.: отвечает эта модель, CLI подключается при сбое.",
     "Check transcribed lyrics for kids with Jev (OpenRouter keys only)":
         "Проверять распознанные тексты песен через Jev на пригодность для детей (только ключи OpenRouter)",
     "The lyrics analysis sends each transcript's text and title to\nOpenRouter, where TypeSafe's Jev model judges whether it suits\nchildren. Only those leave this PC, never a folder path.":
@@ -6335,8 +6569,10 @@ CATALOG = {
         "Сеанс не сохранён",
     "The session could not be saved: the autosave file could not be written. Quit anyway and lose the latest changes?":
         "Не удалось сохранить сеанс: файл автосохранения не удалось записать. Всё равно выйти и потерять последние изменения?",
-    "Asks %s on %s first, the claude CLI after that. ⚙ Settings → 🤖 AI changes it.":
-        "Сначала спрашивает %s на %s, затем claude CLI. Меняется в ⚙ Настройки → 🤖 ИИ.",
+    "Asks %s on %s first, the %s CLI after that. ⚙ Settings → 🤖 AI changes it.":
+        "Сначала спрашивает %s на %s, затем %s CLI. Меняется в ⚙ Настройки → 🤖 ИИ.",
+    "Runs through the %s CLI set in ⚙ Settings → 🤖 AI, OpenRouter after that. The model and login here only apply to claude.":
+        "Работает через %s CLI из ⚙ Настройки → 🤖 ИИ, затем через OpenRouter. Модель и вход здесь касаются только claude.",
     "🎉  Party list":
         "🎉  Список для вечеринки",
     "🤸  Warm-up list":
@@ -6768,8 +7004,6 @@ CATALOG = {
         'Двойной щелчок: обратно на 0 дБ',
     'Custom':
         'Своя',
-    'Turned down %.1f dB so no boost can clip.':
-        'Тише на %.1f дБ, чтобы подъём не перегружал.',
     'Low cut':
         'Срез низов',
     'Bass':
@@ -7274,4 +7508,24 @@ CATALOG = {
         "Темп",
     "🔎  Similar to a file…":
         "🔎  Похожие треки для файла…",
+    '🤖 Colours and font chosen.':
+        '🤖 Цвета и шрифт выбраны.',
+    '🖼 Landscape painted.':
+        '🖼 Пейзаж нарисован.',
+    'The picture and the question':
+        'Изображение и вопрос',
+    'The picture to paint again':
+        'Изображение для перерисовки',
+    'Requested':
+        'Заказан',
+    "On the DJ's playlist — up next":
+        'В плейлисте диджея — следующая',
+    '≈ {m} min':
+        '≈ {m} мин',
+    'You have already asked for this title':
+        'Вы уже заказали эту песню',
+    '⛔ %(ip)s asked a second time for the same title':
+        '⛔ Повторный заказ той же песни от %(ip)s',
+    "At 100 %%: each click takes back %g dB of the cut 🔊 Equalize volume put on a 🎶 background pad":
+        "На 100 %%: каждый щелчок возвращает %g дБ снижения, которое 🔊 Выравнивать громкость применило к 🎶 фоновому пэду",
 }

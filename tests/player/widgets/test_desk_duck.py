@@ -32,7 +32,7 @@ from player.audio.mix import DESK_DUCK_PCT, OutputMix, desk_duck_level
 from player.presenter.presenter import PresenterWindow
 from player.widgets.player import BigPlayerWidget, PreviewOverlay
 from player.widgets.player_parts import VOL_STEP
-from player.window.main_audio import AudioLevelMixin
+from player.window.main_audio import AudioLevelMixin, AudioLevelWindowMixin
 from player.window.main_player import DESK_DUCK
 from tests.qt_test_support import reap_widget
 
@@ -72,12 +72,13 @@ class DuckLevelSettingTest(unittest.TestCase):
 class _Desk:
     """`_set_desk_duck` with its window around it stubbed."""
 
+    win = property(lambda self: self)
     _set_desk_duck = AudioLevelMixin._set_desk_duck
     _set_desk_mute = AudioLevelMixin._set_desk_mute
     _cycle_desk_duck = AudioLevelMixin._cycle_desk_duck
     _show_desk_duck = AudioLevelMixin._show_desk_duck
     apply_duck_level = AudioLevelMixin.apply_duck_level
-    _start_mix_ramp = AudioLevelMixin._start_mix_ramp
+    _start_mix_ramp = AudioLevelWindowMixin._start_mix_ramp
 
     def __init__(self, pct):
         self._settings = {"duck_pct": pct, "desk_fade_ms": 0}
@@ -308,6 +309,7 @@ class _WiredDesk:
     """The real `_set_base_volume` and duck path, with a real card and overlay
     wired the way `MainWindow` wires them."""
 
+    win = property(lambda self: self)
     _set_desk_duck = AudioLevelMixin._set_desk_duck
     _set_desk_mute = AudioLevelMixin._set_desk_mute
     _cycle_desk_duck = AudioLevelMixin._cycle_desk_duck
@@ -315,7 +317,7 @@ class _WiredDesk:
     _show_desk_duck = AudioLevelMixin._show_desk_duck
     _set_base_volume = AudioLevelMixin._set_base_volume
     apply_duck_level = AudioLevelMixin.apply_duck_level
-    _start_mix_ramp = AudioLevelMixin._start_mix_ramp
+    _start_mix_ramp = AudioLevelWindowMixin._start_mix_ramp
     _show_pull = AudioLevelMixin._show_pull
 
     def __init__(self, pct=10, base=0.8):
@@ -490,12 +492,14 @@ class DuckMovesTheSliderTest(unittest.TestCase):
 
 
 class DuckLiftedWiringTest(unittest.TestCase):
-    """The window itself has to listen, not only the host above."""
+    """The desk itself has to listen, not only the host above: the window
+    wires the preview, the desk its own big player."""
 
     def test_both_players_are_connected(self):
-        source = Path(dancesport_gui.__file__).read_text(encoding="utf-8")
-        self.assertIn("self.preview.duckLifted.connect(self._lift_desk_duck)", source)
-        self.assertIn("self._big_player.duckLifted.connect(self._lift_desk_duck)", source)
+        window = Path(dancesport_gui.__file__).read_text(encoding="utf-8")
+        desk = (Path(dancesport_gui.__file__).parent / "player/window/desk.py").read_text(encoding="utf-8")
+        self.assertIn("self.preview.duckLifted.connect(desk._lift_desk_duck)", window)
+        self.assertIn("card.duckLifted.connect(self._lift_desk_duck)", desk)
 
 
 class PresenterDuckTest(unittest.TestCase):
@@ -536,7 +540,7 @@ class _PullDesk(_WiredDesk):
     sliders the way it does in the window."""
 
     _step_volume_ramp = AudioLevelMixin._step_volume_ramp
-    _set_duck_reason = AudioLevelMixin._set_duck_reason
+    _set_duck_reason = AudioLevelWindowMixin._set_duck_reason
     _show_pull = AudioLevelMixin._show_pull
 
     def _step_fade_out(self):

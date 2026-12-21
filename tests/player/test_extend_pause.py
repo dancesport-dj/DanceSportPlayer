@@ -22,6 +22,7 @@ class _Win:
     _extend_pause = PauseMusicMixin._extend_pause
 
     def __init__(self):
+        self.win = self   # the desk's own window: the fake plays both
         self._between = BetweenDances()
         self._between.pending = (None, 0, None)
         self._engine_pause_secs = lambda: 20
@@ -41,9 +42,9 @@ class ExtendPauseTest(unittest.TestCase):
         """Planning holds the pause at the seconds it had left, and each tick
         sets the deadline from those again — so ⏱➕ has to add to them too."""
         w = _Win()
-        from player.window.main_player import PlayerControlMixin
+        from player.window.main_play_tick import PlayTickMixin
         w = _Win()
-        w._between_tick = PlayerControlMixin._between_tick.__get__(w)
+        w._between_tick = PlayTickMixin._between_tick.__get__(w)
         w._deck_advance = lambda _deck: True
         w._looping = lambda: False
         w._is_playing_mode = lambda: False     # ✏️ planning is open

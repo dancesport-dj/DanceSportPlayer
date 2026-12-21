@@ -149,22 +149,24 @@ class LibraryPaneMixin(MainWindowHost):
         self._settings["tso_equalize"] = bool(on)
         save_settings(self._settings)
         # …and it is the value of the list the card is serving.
-        t = getattr(self, "tso_list", None) or self._engine_list()
+        desk = self._acting_desk()
+        t = getattr(desk, "tso_list", None) or self._engine_list()
         if t is not None:
-            self._list_vals(t).set("tso", on)
+            desk._list_vals(t).set("tso", on)
             self._autosave_playlist()
         if on:
-            self._equalize_heat_tempo(auto=True)
+            desk._equalize_heat_tempo(auto=True)
 
     def _on_gemuetlich_mode(self, on: bool):
         """🛋 toggle flipped: it is the value of the list the card is serving,
         and a title playing over the top tempo is slowed down at once."""
+        desk = self._acting_desk()
         t = self._engine_list()
         if t is not None:
-            self._list_vals(t).set("gemuetlich", on)
+            desk._list_vals(t).set("gemuetlich", on)
             self._autosave_playlist()
         if on:
-            self._hold_gemuetlich(auto=True)
+            desk._hold_gemuetlich(auto=True)
 
     def _on_lib_tab_changed(self, index: int):
         """The fold clamps the whole pane, so a folded library would leave the

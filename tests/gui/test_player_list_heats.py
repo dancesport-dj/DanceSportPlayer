@@ -65,6 +65,18 @@ class PlayerListHeatsTest(unittest.TestCase):
         # One heat per dance: nothing to tell apart.
         self.assertEqual(heats["Finale-LW1"], "")
 
+    def test_a_title_far_from_its_round_counts_on_its_own(self):
+        """Owner's report, 2026-12-20: a party list's quickstep played as
+        "Gruppe 1" — another quickstep of its round stood at the very end of
+        the list (a title a guest request moved there), so the round seemed to
+        hold two. Heats count within one run of rows under a strip."""
+        t = self.table(_round("Vorrunde", ["LW", "TG", "QS"], 1)
+                       + _round("Finale", ["LW", "TG"], 1)
+                       + [("Vorrunde", _e("moved QS", "QS"))])
+        heats = self.heats(t)
+        self.assertEqual(heats["Vorrunde-QS1"], "")
+        self.assertEqual(heats["moved QS"], "")
+
     def test_a_training_list_with_a_heat_plan_shows_its_heats(self):
         """A competition training list (m3u with '# == Round (3 Heats) ==' markers)
         heads its strips '(3 heats, 6 songs)' from the plan — and left the Heat

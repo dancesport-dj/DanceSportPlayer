@@ -24,8 +24,8 @@ from PySide6.QtMultimedia import QMediaPlayer
 
 from planner.models import MusicEntry
 from player.audio.playback_state import PlaybackState
-from player.window.main_pd import PdStopMixin
-from player.window.main_player import PlayerControlMixin
+from player.window.main_pd import PdStopMixin, PdStopWindowMixin
+from player.window.main_title_end import TitleEndMixin
 
 BEFORE = Path(r"C:\music\WW\Moon River.mp3")
 PD = Path(r"C:\music\PD\Espana Cani.mp3")
@@ -42,7 +42,9 @@ class _Player:
         return self.ms
 
 
-class _Win(PdStopMixin):
+class _Win(PdStopMixin, PdStopWindowMixin):
+    win = property(lambda self: self)   # desk and window in one fake
+
     def __init__(self, source, ms):
         self.player = _Player(source, ms)
         self._playback = PlaybackState()
@@ -91,12 +93,12 @@ class RearmOnLoadTest(unittest.TestCase):
 
     def test_a_pd_is_rearmed_when_it_has_loaded(self):
         win = self._win("PD")
-        PlayerControlMixin._on_media_status(win, QMediaPlayer.MediaStatus.LoadedMedia)
+        TitleEndMixin._on_media_status(win, QMediaPlayer.MediaStatus.LoadedMedia)
         self.assertEqual(win.armed, [PD])
 
     def test_another_dance_is_left_alone(self):
         win = self._win("SA")
-        PlayerControlMixin._on_media_status(win, QMediaPlayer.MediaStatus.LoadedMedia)
+        TitleEndMixin._on_media_status(win, QMediaPlayer.MediaStatus.LoadedMedia)
         self.assertEqual(win.armed, [])
 
 

@@ -472,6 +472,7 @@ class FailedTitleIssueTest(unittest.TestCase):
             _NOISE_FLOOR_DB = -50.0
             library = SimpleNamespace(cache=None)
             _settings = {}
+            desks = property(lambda self: [self])   # the window and its desk in one
 
         win = Win()
         win._playback = PlaybackState(failed=failed)

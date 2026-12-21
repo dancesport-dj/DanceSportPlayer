@@ -58,35 +58,35 @@ class PdRowDanceTest(unittest.TestCase):
         self.table.current_play_row = 0
         self.win._resolve_entry = lambda _p: MusicEntry(
             path=self.path, title="Espana Cani", dance=resolved_dance)
-        self.win._adopt_track(self.path)
+        self.win.desks[0]._adopt_track(self.path)
 
     def test_the_rows_dance_wins_over_the_resolved_entry(self):
         self.start("PD", None)
-        self.assertEqual(self.win._playback.dance, "PD")
+        self.assertEqual(self.win.desks[0]._playback.dance, "PD")
 
     def test_the_highlight_stop_runs_for_it(self):
-        self.win.play_panel.set_pd_highlight_stop(True)
+        self.win.desks[0].play_panel.set_pd_highlight_stop(True)
         self.start("PD", None)
-        self.assertTrue(self.win._pd_runs_to_its_highlight())
+        self.assertTrue(self.win.desks[0]._pd_runs_to_its_highlight())
 
     def test_a_row_of_another_title_does_not_name_this_ones_dance(self):
         """The marked row may still be the title before — a drop onto the
         card cues without one. Then the entry's own dance stands."""
         self.start("PD", "SA")
         self.table.row_meta.at(0).entry.path = Path("C:/music/other.mp3")
-        self.win._adopt_track(self.path)
-        self.assertEqual(self.win._playback.dance, "SA")
+        self.win.desks[0]._adopt_track(self.path)
+        self.assertEqual(self.win.desks[0]._playback.dance, "SA")
 
     def test_without_a_playing_row_the_entry_decides(self):
         self.start("PD", "SA")
         self.table.current_play_row = -1
-        self.win._adopt_track(self.path)
-        self.assertEqual(self.win._playback.dance, "SA")
+        self.win.desks[0]._adopt_track(self.path)
+        self.assertEqual(self.win.desks[0]._playback.dance, "SA")
 
     def test_the_mark_tools_work_only_on_a_paso_doble(self):
         """F16: 🎯 ✖ ✏️ act on the title on the deck, and only a Paso Doble
         has highlights to mark."""
-        panel = self.win.play_panel
+        panel = self.win.desks[0].play_panel
         tools = (panel.pd_learn_btn, panel.pd_clear_btn, panel.pd_edit_btn)
 
         def shown():
@@ -96,10 +96,10 @@ class PdRowDanceTest(unittest.TestCase):
         self.assertTrue(all(shown()))
         self.start("PD", "SA")
         self.table.current_play_row = -1
-        self.win._adopt_track(self.path)
+        self.win.desks[0]._adopt_track(self.path)
         self.assertFalse(any(shown()), "a samba")
         self.start("PD", None)
-        self.win._unload_track(self.win.player)
+        self.win.desks[0]._unload_track(self.win.desks[0].player)
         self.assertFalse(any(shown()), "unloaded")
 
 

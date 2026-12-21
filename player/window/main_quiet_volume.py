@@ -3,6 +3,10 @@
 The rule is player.audio.quiet_guard. It works like the 🎧 headset check
 (player.window.main_audio): the gate holds the play back, the question comes
 a moment later, and its answer starts the music.
+
+A desk mixin (item 31): player.window.desk.Desk inherits QuietVolumeMixin. The
+output mix and the wishlist on air it reads on `self.win`, which also parents
+its question.
 """
 import os
 from typing import TYPE_CHECKING
@@ -15,12 +19,12 @@ from planner import i18n
 from player.audio.quiet_guard import LOUDER, QuietGuard
 
 if TYPE_CHECKING:
-    from gui.window.hosts import MainWindowHost
+    from gui.window.hosts import DeskHost
 else:
-    MainWindowHost = object
+    DeskHost = object
 
 
-class QuietVolumeMixin(MainWindowHost):
+class QuietVolumeMixin(DeskHost):
     """The 🔈 question in front of play()."""
 
     def _quiet_play_gate(self) -> bool:
@@ -36,14 +40,14 @@ class QuietVolumeMixin(MainWindowHost):
         player = self.player
         if player is not None and player.playbackState() == QMediaPlayer.PlaybackState.PausedState:
             return False
-        if self._between.xfade.fading or self._wishlist_on_air():
+        if self._between.xfade.fading or self.win._wishlist_on_air():
             return False
         guard = vars(self).setdefault("_quiet_guard", QuietGuard())
-        if not guard.asks(self._mix.base):
+        if not guard.asks(self.win._mix.base):
             return False
         if not vars(self).get("_quiet_asking"):
             vars(self)["_quiet_asking"] = True
-            QTimer.singleShot(0, self, self._ask_quiet_volume)
+            QTimer.singleShot(0, self.win, self._ask_quiet_volume)
         return True
 
     def _ask_quiet_volume(self) -> None:
@@ -52,12 +56,12 @@ class QuietVolumeMixin(MainWindowHost):
         vars(self)["_quiet_asking"] = False
         if self.player is None:
             return
-        before = self._mix.base
+        before = self.win._mix.base
         guard = vars(self).setdefault("_quiet_guard", QuietGuard())
         vars(self)["_quiet_dialog"] = True
         vars(self)["_quiet_held_token"] = token = self._playback.token
         try:
-            box = QMessageBox(self)
+            box = QMessageBox(self.win)
             box.setWindowTitle(i18n.t("🔈 Music volume"))
             box.setIcon(QMessageBox.Icon.NoIcon)   # no Windows alert sound on the hall's output
             box.setTextFormat(Qt.TextFormat.RichText)

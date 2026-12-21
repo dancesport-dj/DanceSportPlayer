@@ -19,7 +19,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_multi_m3u_"))
 
-from PySide6.QtCore import QMimeData, QPoint, QPointF, Qt, QUrl
+from PySide6.QtCore import QMimeData, QPointF, Qt, QUrl
 from PySide6.QtGui import QDragEnterEvent, QDragMoveEvent, QDropEvent
 from PySide6.QtWidgets import QApplication, QVBoxLayout, QWidget
 
@@ -79,7 +79,7 @@ class DeckDropTest(unittest.TestCase):
         mime = QMimeData()
         mime.setUrls([QUrl.fromLocalFile(str(p)) for p in (self.t1, self.t2)])
         for cls in (QDragEnterEvent, QDragMoveEvent):
-            event = cls(QPoint(5, 5), Qt.DropAction.CopyAction, mime,
+            event = cls(QPointF(5, 5), Qt.DropAction.CopyAction, mime,
                         Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
             event.ignore()
             (self.win.deck.dragEnterEvent if cls is QDragEnterEvent

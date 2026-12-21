@@ -127,8 +127,12 @@ class MusicCheckMixin(MusicReportMixin, TagEditMixin, KidsCheckMixin):
             in_final=in_final,
         )
         # A title that would not play this session (see _playback_failed).
-        playback = getattr(self, "_playback", None)
-        failed = playback.failed.get(str(e.path)) if playback is not None else None
+        failed = None
+        for desk in self.desks:
+            playback = getattr(desk, "_playback", None)
+            if playback is not None and str(e.path) in playback.failed:
+                failed = playback.failed[str(e.path)]
+                break
         if failed is not None:
             issues.append(i18n.t("🔇 would not play: %s") % failed)
         return issues
@@ -545,7 +549,7 @@ class MusicCheckMixin(MusicReportMixin, TagEditMixin, KidsCheckMixin):
         ctl = readiness.controller_finding(self.controller_config()["device"], connected)
         if ctl is not None:
             out.append(ctl)
-        out.append(readiness.awake_finding(self.play_panel.keep_awake()))
+        out.append(readiness.awake_finding(self._keep_awake_on()))
         power = readiness.power_finding(power_status())
         if power is not None:
             out.append(power)
@@ -554,7 +558,8 @@ class MusicCheckMixin(MusicReportMixin, TagEditMixin, KidsCheckMixin):
     def _ready_keep_awake(self):
         """🚦's ☀ fix: tick ☀ Keep the screen awake (it saves and takes the
         lock itself) and grade again, since nothing runs in the background."""
-        self.play_panel.awake_check.setChecked(True)
+        for desk in self.desks:
+            desk.play_panel.awake_check.setChecked(True)
         dlg = getattr(self, "ready_dlg", None)
         if dlg is not None:
             dlg.refresh()
@@ -638,7 +643,7 @@ class MusicCheckMixin(MusicReportMixin, TagEditMixin, KidsCheckMixin):
         tracks of dragged-in .m3u playlists (or loose audio files). Read-only — ▶ to
         listen; the open-deck remove / replace actions don't apply here."""
         if getattr(self, "drop_play_btn", None) is not None:
-            self._play_or_stop(None)
+            self._play_on_desk(None)
             self.drop_play_btn = None
         box = QWidget()
         v = QVBoxLayout(box)
@@ -693,7 +698,7 @@ class MusicCheckMixin(MusicReportMixin, TagEditMixin, KidsCheckMixin):
         def on_play(p, btn):
             cur = getattr(self, "drop_play_btn", None)
             if cur is btn:                          # same row → stop
-                self._play_or_stop(None)
+                self._play_on_desk(None)
                 btn.setText("▶")
                 self.drop_play_btn = None
                 return
@@ -702,7 +707,7 @@ class MusicCheckMixin(MusicReportMixin, TagEditMixin, KidsCheckMixin):
             for tb in self._deckset.all_tables:
                 tb.on_playback_stopped()
             self.lib_browser.on_playback_stopped()
-            self._play_or_stop(p)
+            self._play_on_desk(p)
             btn.setText("■")
             self.drop_play_btn = btn
 

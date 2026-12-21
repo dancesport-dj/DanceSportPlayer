@@ -24,6 +24,9 @@ from planner import i18n
 
 REPLACE, ADD, SKIP = "replace", "add", "skip"
 KEYS = {Qt.Key.Key_S: SKIP, Qt.Key.Key_R: REPLACE, Qt.Key.Key_E: ADD, Qt.Key.Key_B: ADD}
+# After the add (LateTwinsDialog): which of the two goes again.
+REMOVE_NEW, REMOVE_HELD = "remove new", "remove held"
+LATE_KEYS = {Qt.Key.Key_K: ADD, Qt.Key.Key_N: REMOVE_NEW, Qt.Key.Key_L: REMOVE_HELD}
 
 
 def _entry_name(entry) -> str:
@@ -38,19 +41,26 @@ def _html(text: str) -> str:
 class DropDuplicatesDialog(QDialog):
     """`pairs`: [(dropped entry, entry already in the list, same_audio), …]."""
 
+    title = "Already in this list"
+    head = "These dropped titles are in the list already. What should happen to each?"
+    hint = "Tab moves through the titles · S = skip · R = replace · E / B = keep both"
+    # (label, answer) in the order the choice lists them; the first is the default.
+    items = (("⏭  ", "Skip", SKIP), ("🔁  ", "Replace", REPLACE), ("➕  ", "Keep both", ADD))
+    row_keys = KEYS
+    choice_width = 150
+
     def __init__(self, parent, pairs: list):
         super().__init__(parent)
-        self.setWindowTitle(i18n.t("Already in this list"))
+        self.setWindowTitle(i18n.t(self.title))
         self.setMinimumWidth(640)
         self.pairs = pairs
-        self.keys = RowKeys(self, KEYS)
+        self.keys = RowKeys(self, self.row_keys)
         self.combos: list[QComboBox] = []
         outer = QVBoxLayout(self)
-        head = QLabel(i18n.t("These dropped titles are in the list already. "
-                             "What should happen to each?"))
+        head = QLabel(i18n.t(self.head))
         head.setWordWrap(True)
         outer.addWidget(head)
-        hint = QLabel(i18n.t("Tab moves through the titles · S = skip · R = replace · E / B = keep both"))
+        hint = QLabel(i18n.t(self.hint))
         hint.setStyleSheet("color:#666; font-size:11px;")
         outer.addWidget(hint)
         body = QWidget()
@@ -85,10 +95,9 @@ class DropDuplicatesDialog(QDialog):
         info.setStyleSheet("font-size:11px;")
         row.addWidget(info, stretch=2)
         combo = QComboBox()
-        combo.addItem("⏭  " + i18n.t("Skip"), SKIP)
-        combo.addItem("🔁  " + i18n.t("Replace"), REPLACE)
-        combo.addItem("➕  " + i18n.t("Keep both"), ADD)
-        combo.setFixedWidth(150)
+        for icon, label, answer in self.items:
+            combo.addItem(icon + i18n.t(label), answer)
+        combo.setFixedWidth(self.choice_width)
         row.addWidget(combo, 0, Qt.AlignmentFlag.AlignVCenter)
         self.keys.add(combo, box)
         self.combos.append(combo)
@@ -97,3 +106,19 @@ class DropDuplicatesDialog(QDialog):
     def choices(self) -> list[str]:
         """One of REPLACE / ADD / SKIP per pair, in the order given."""
         return [c.currentData() for c in self.combos]
+
+
+class LateTwinsDialog(DropDuplicatesDialog):
+    """The titles a drop added before their Chromaprints were read, which
+    turned out to be a recording the list held already. They are in the list
+    by now: keeping both is the default, Cancel keeps both too."""
+
+    title = "Same recording found"
+    head = ("These titles you just added are the same recording as titles "
+            "already in the list. What should happen to each?")
+    hint = ("Tab moves through the titles · K = keep both · N = remove the new one"
+            " · L = remove the one in the list")
+    items = (("➕  ", "Keep both", ADD), ("🗑  ", "Remove the new one", REMOVE_NEW),
+             ("🗑  ", "Remove the one in the list", REMOVE_HELD))
+    row_keys = LATE_KEYS
+    choice_width = 230

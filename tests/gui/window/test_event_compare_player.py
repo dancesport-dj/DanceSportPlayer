@@ -33,17 +33,19 @@ from planner.event import event_plan, event_refine, event_slots
 from planner.event.competition import parse_competition_schedule
 from player.widgets.player import PreviewOverlay
 from player.window.main_player import PlayerControlMixin
+from player.window.main_player_desk import PlayerDeskMixin
 from tests.planner.event.test_event_variants import EventFixture
 
 
 class _Main(QWidget):
     """The main window as far as the event plan's player glue reaches."""
 
+    win = property(lambda self: self)
     _show_event_compare = GenerateMixin._show_event_compare
     _on_event_prehear = GenerateMixin._on_event_prehear
     _rehome_preview = GenerateMixin._rehome_preview
     _reset_aux_play_markers = DeckLayoutMixin._reset_aux_play_markers
-    _preview_skip = PlayerControlMixin._preview_skip
+    _preview_skip = PlayerDeskMixin._preview_skip
     prehear = PlayerControlMixin.prehear
     prehear_seek = PlayerControlMixin.prehear_seek
     _cue_player = PlayerControlMixin._cue_player
@@ -61,11 +63,11 @@ class _Main(QWidget):
         self._playback = mock.Mock(path=None)   # nothing loaded: no skip line to log
         self._continue_event_plan = mock.Mock()
         self._apply_event_plan = mock.Mock()
-        self._seek = mock.Mock()
+        self._seek_on_desk = mock.Mock()
         self.calls = []
         self.now = None
 
-    def _play_or_stop(self, path):
+    def _play_on_desk(self, path):
         self.calls.append(path)
         self.now = path
 
@@ -133,7 +135,7 @@ class EventComparePlayerTest(EventFixture, unittest.TestCase):
         picker = self.dlg._slot_picker(0, 0, 1)
         self.addCleanup(picker.deleteLater)
         QTest.keyClick(picker.table(), Qt.Key.Key_Right, Qt.KeyboardModifier.ControlModifier)
-        self.main._seek.assert_called_once_with(30000)
+        self.main._seek_on_desk.assert_called_once_with(30000)
 
     def test_skip_walks_the_column_that_plays(self):
         self.dlg._prehear_cell(0, 3, 1)

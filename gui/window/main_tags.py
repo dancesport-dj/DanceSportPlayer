@@ -188,13 +188,16 @@ class TagEditMixin(MainWindowHost):
         if lib is None or cache is None:
             return
         paths = []
-        form = dlg.form_changes()
+        # ↺ Back to the file's tags forgets what was typed before it too:
+        # nothing goes into the MP3.
+        reset = dlg.reset_requested
+        form = {} if reset else dlg.form_changes()
         # The MP3s whose tags the editor read; one it could not read is skipped.
         readable = {id(e) for e in dlg.form_mp3s()}
         form_to = readable if form else set()
         # Asked before anything is stored: a half-ticked class reads the
         # track's own classes, which a write changes.
-        todo = [] if dlg.reset_requested else [
+        todo = [] if reset else [
             (e, c) for e in entries if (c := dlg.changes_for(e))]
         mapped = custom_field.writable()   # the old ID3v1 comment is read only
         writable = [f for f in APP_TAG_FIELDS if mapped or f != "custom"]
@@ -203,7 +206,7 @@ class TagEditMixin(MainWindowHost):
                    and (mp3 := {k: v for k, v in c.items() if k in writable})]
         app = {id(e): c for e, c in on_disk} if dlg.write_app_to_mp3() else {}
         for e in entries:
-            raw = dlg.raw_edits(e)
+            raw = None if reset else dlg.raw_edits(e)
             f = with_filename_title(form, e.path) if id(e) in form_to else None
             a = app.get(id(e))
             if raw or f or a:
@@ -211,7 +214,7 @@ class TagEditMixin(MainWindowHost):
                     e, lambda p, r=raw, f=f, a=a: id3_frames.write_tags(p, r, f, a),
                     _write_summary(raw, f, a))
         try:
-            if dlg.reset_requested:
+            if reset:
                 for e in entries:
                     paths += lib.reset_tag_edits(self._copies_of(e), cache)
             for e, changes in todo:
@@ -326,7 +329,7 @@ class TagEditMixin(MainWindowHost):
         lib, cache = self.library.lib, self.library.cache
         if lib is None or cache is None:
             return []
-        player = self.player if self._player_has_loaded(p) else None
+        player = self._player_holding(p)
         if player is not None and player.playbackState() != QMediaPlayer.PlaybackState.StoppedState:
             show_toast(self, i18n.t("🏷  %s is in the player — stop it to write "
                                      "its MP3 tags") % p.name, WARN_TOAST_MS, error=True)
@@ -355,11 +358,13 @@ class TagEditMixin(MainWindowHost):
                  "%s", p.name, what)
         return [p]
 
-    def _player_has_loaded(self, path: Path) -> bool:
-        """Whether the main player has `path` loaded — playing, paused or cued."""
-        player = getattr(self, "player", None)
-        if not player:
-            return False
-        src = player.source().toLocalFile()
-        return bool(src) and (os.path.normcase(os.path.abspath(src))
-                              == os.path.normcase(os.path.abspath(str(path))))
+    def _player_holding(self, path: Path) -> QMediaPlayer | None:
+        """The player of the desk that has `path` loaded — playing, paused or
+        cued — or None. The refusal and the reload after the write both go to
+        that desk's player, not to the one the user works with."""
+        want = os.path.normcase(os.path.abspath(str(path)))
+        for desk in self.desks:
+            src = desk.player.source().toLocalFile() if desk.player else ""
+            if src and os.path.normcase(os.path.abspath(src)) == want:
+                return desk.player
+        return None

@@ -51,7 +51,7 @@ class DefaultPlaybackPathTest(unittest.TestCase):
         self.assertEqual(self.device.routes, {}, "a music route was built")
         self.assertIsNone(self.device.music_eq)
         self.assertIsNone(pair_route._thread, "the audio thread was started")
-        self.assertIs(self.win.player.audioOutput(), self.win.audio_out)
+        self.assertIs(self.win.desks[0].player.audioOutput(), self.win.desks[0].audio_out)
         cue = self.device.cue
         if cue is not None:
             self.assertFalse(cue.route.tapped, "the pre-listen is tapped")
@@ -71,12 +71,12 @@ class DefaultPlaybackPathTest(unittest.TestCase):
         self.assert_mains_path()
 
     def test_a_crossfade_taps_neither_deck(self):
-        self.win._spare_deck()
-        self.win._swap_decks()
+        self.win.desks[0]._spare_deck()
+        self.win.desks[0]._swap_decks()
         self.assert_mains_path()
-        spare = self.win._between.xfade
+        spare = self.win.desks[0]._between.xfade
         self.assertIs(spare.player.audioOutput(), spare.out)
-        self.win._swap_decks()
+        self.win.desks[0]._swap_decks()
         self.assert_mains_path()
 
     # ===== Core behavior =====
@@ -87,7 +87,7 @@ class DefaultPlaybackPathTest(unittest.TestCase):
 
     def test_a_tempo_change_goes_to_the_player_alone(self):
         """As on main: the rate reaches Qt, no stretch of the app's is made."""
-        self.win.player.setPlaybackRate(1.08)
+        self.win.desks[0].player.setPlaybackRate(1.08)
         self.device.sync()
         self.assert_mains_path()
 

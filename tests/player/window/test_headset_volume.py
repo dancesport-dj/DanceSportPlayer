@@ -9,11 +9,12 @@ from unittest import mock
 
 from player.audio.headset_guard import LOWER, LOWER_FULL, SAFE, SAFE_FULL
 from player.window import main_audio
-from player.window.main_audio import AudioLevelMixin
+from player.window.main_audio import AudioLevelMixin, AudioLevelWindowMixin
 
 
 def _host(output="Headphones (Realtek)", base=1.0, master=1.0, form=None):
     host = mock.Mock()
+    host.win = host
     host.audio_device.music_output_state.return_value = (master, form)
     host.audio_device.music_output_name.return_value = output
     host._mix.base = base
@@ -21,7 +22,7 @@ def _host(output="Headphones (Realtek)", base=1.0, master=1.0, form=None):
     def set_base(v):
         host._mix.base = v
     host._set_base_volume.side_effect = set_base
-    host._warn_loud_headset.side_effect = lambda n, m: AudioLevelMixin._warn_loud_headset(host, n, m)
+    host._warn_loud_headset.side_effect = lambda n, m: AudioLevelWindowMixin._warn_loud_headset(host, n, m)
     return host
 
 
@@ -325,15 +326,15 @@ class TriggerTest(unittest.TestCase):
     """The check is not only for start-up: play and a settled fader run it too."""
 
     def test_the_deck_player_has_the_gate(self):
-        with open("player/window/main_sound_out.py", encoding="utf-8") as fh:
+        with open("player/window/desk.py", encoding="utf-8") as fh:
             src = fh.read()
-        self.assertIn("self.player = GatedMediaPlayer(self)", src)
+        self.assertIn("self.player = GatedMediaPlayer(win)", src)
         self.assertIn("self.player.gate = self._play_gate", src)
 
     def test_a_settled_fader_runs_the_check(self):
         with open("dancesport_gui.py", encoding="utf-8") as fh:
             src = fh.read()
-        self.assertIn("vol_save_timer.timeout.connect(self._guard_headset_volume)", src)
+        self.assertIn("vol_save_timer.timeout.connect(desk._guard_headset_volume)", src)
 
 
 if __name__ == "__main__":

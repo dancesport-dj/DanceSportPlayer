@@ -7,11 +7,16 @@ Split off planner.generate.llm, which asks this backend and OpenRouter in turn.
 import logging
 import os
 import re
+import shlex
 import shutil
 import ssl
 import subprocess
 import tempfile
 import time
+from collections.abc import Sequence
+from pathlib import Path
+
+from planner.path_lookup import which_outside_cwd
 
 log = logging.getLogger("dancesport.llm")
 
@@ -44,9 +49,10 @@ def resolve_claude_bin() -> str | None:
     override = os.environ.get("CLAUDE_BIN", "").strip()
     if override and os.path.isfile(override):
         return override
-    found = shutil.which("claude")
-    # Never one in the current folder: Windows' lookup tries that first.
-    if found and os.path.realpath(os.path.dirname(found)) != os.path.realpath(os.getcwd()):
+    # Never one in the current folder (Windows' lookup tries that first), and
+    # one there must not hide the real one further down PATH.
+    found = which_outside_cwd("claude")
+    if found:
         return found
     for candidate in CLAUDE_BIN_FALLBACKS:
         path = os.path.expanduser(candidate)
@@ -147,8 +153,7 @@ def call_claude_cli(prompt: str, model: str = CLAUDE_MODEL,
     `cancel` (a threading.Event) set while the CLI thinks kills it within a
     second and raises Cancelled.
     """
-    if not MODEL_NAME.fullmatch(model or ""):
-        raise ValueError(f"not a model name for the claude CLI: {str(model)[:60]!r}")
+    check_cli_model("claude", model)
     binary = resolve_claude_bin()
     if not binary:
         raise RuntimeError(
@@ -156,15 +161,7 @@ def call_claude_cli(prompt: str, model: str = CLAUDE_MODEL,
             + ", ".join(CLAUDE_BIN_FALLBACKS)
             + ".\nSet the CLAUDE_BIN environment variable to its full path.")
 
-    # CLAUDECODE must go or a nested invocation refuses to start.
-    env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
-    if config_dir:
-        env["CLAUDE_CONFIG_DIR"] = config_dir
-    # The temp folder sits under the user's home, so the CLI walks up to the
-    # login's own CLAUDE.md and sends it along with every pick. This switch drops
-    # only those files; --bare would also drop the OAuth login, and
-    # --setting-sources "" the profile's settings.json (env routing, apiKeyHelper).
-    env["CLAUDE_CODE_DISABLE_CLAUDE_MDS"] = "1"
+    env = _claude_env(config_dir)
 
     log.info("🤖 asking claude -p\n"
              "model: %s\n"
@@ -179,36 +176,411 @@ def call_claude_cli(prompt: str, model: str = CLAUDE_MODEL,
            "--mcp-config", '{"mcpServers": {}}', "--no-session-persistence"]
     # A node the CLI left behind may still hold a file in there: the answer
     # is in by then, and a temp folder left over must not fail the run.
-    with tempfile.TemporaryDirectory(prefix="dp_claude_", ignore_cleanup_errors=True) as cwd:
-        proc = subprocess.Popen(
-            cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE, text=True, encoding="utf-8",
-            errors="replace", env=env, cwd=cwd,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-        )
-        # Waited on a second at a time so a stop gets through; the input goes
-        # with the first wait only (communicate refuses it on a later one).
-        deadline = time.monotonic() + timeout
-        pending = prompt
-        while True:
-            try:
-                stdout, stderr = proc.communicate(pending, timeout=1)
-                break
-            except subprocess.TimeoutExpired:
-                pending = None
-                stopped = cancel is not None and cancel.is_set()
-                if stopped or time.monotonic() >= deadline:
-                    _kill_cli(proc)
-                    if stopped:
-                        raise Cancelled() from None
-                    raise subprocess.TimeoutExpired(cmd, timeout) from None
+    return _run_cli(cmd, prompt, label="claude -p", env=env,
+                    timeout=timeout, cancel=cancel)
+
+
+def _claude_env(config_dir: str) -> dict:
+    # CLAUDECODE must go or a nested invocation refuses to start.
+    env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
+    if config_dir:
+        env["CLAUDE_CONFIG_DIR"] = config_dir
+    # The temp folder sits under the user's home, so the CLI walks up to the
+    # login's own CLAUDE.md and sends it along with every pick. This switch drops
+    # only those files; --bare would also drop the OAuth login, and
+    # --setting-sources "" the profile's settings.json (env routing, apiKeyHelper).
+    env["CLAUDE_CODE_DISABLE_CLAUDE_MDS"] = "1"
+    return env
+
+
+# ── claude on a picture: the presenter's ✨ colours and 🖼 landscape ──────────
+# The picture goes into a temp folder of its own as flyer<ext>; a painted one
+# comes back as out.png in the same folder.
+PICTURE_STEM = "flyer"
+PICTURE_OUT = "out.png"
+JPEG_SUFFIXES = (".jpg", ".jpeg", ".jfif", ".jpe")
+# Reading the picture is all the colours need. Painting needs a script: the
+# file tools are held to the folder by the allow rules, but a script run by
+# Python can reach whatever the user can (spec 040).
+LOOK_TOOLS = ("Read",)
+LOOK_RULES = ("Read(./**)",)
+PAINT_TOOLS = ("Read", "Write", "Edit", "Bash")
+PAINT_RULES = ("Read(./**)", "Edit(./**)", "Write(./**)", "Bash(python *)", "Bash(py *)")
+
+
+def call_claude_on_picture(prompt: str, picture: str, *, paint: bool = False,
+                           model: str = CLAUDE_MODEL, timeout: int = 600,
+                           config_dir: str = "", cancel=None) -> tuple[str, bytes | None]:
+    """Run `claude -p` in a temp folder holding only a copy of `picture`.
+
+    Returns (what it said, the bytes of the out.png it painted or None). With
+    `paint` it may run Python scripts there; without, it may only read. Every
+    other tool call is refused without a prompt. A painted out.png counts even
+    when the CLI fails after writing it (a host that runs out of credit on the
+    closing sentence)."""
+    check_cli_model("claude", model)
+    binary = resolve_claude_bin()
+    if not binary:
+        raise RuntimeError("claude CLI not found — not on PATH. Set the CLAUDE_BIN "
+                           "environment variable to its full path.")
+    tools, rules = (PAINT_TOOLS, PAINT_RULES) if paint else (LOOK_TOOLS, LOOK_RULES)
+    cmd = [binary, "-p", "--output-format", "text", "--model", model,
+           "--tools", ",".join(tools), "--allowedTools", *rules,
+           "--permission-mode", "dontAsk", "--permission-prompts", "none",
+           "--strict-mcp-config", "--mcp-config", '{"mcpServers": {}}',
+           "--no-session-persistence"]
+    log.info("🤖 asking claude -p about a picture\n"
+             "model: %s\n"
+             "tools: %s\n"
+             "timeout: %ds", model, ",".join(tools), timeout)
+    return _on_picture_copy(picture, paint, "claude -p", lambda folder, _name: _run_cli(
+        cmd, prompt, label="claude -p", env=_claude_env(config_dir),
+        timeout=timeout, cancel=cancel, cwd=folder))
+
+
+def _on_picture_copy(picture: str, paint: bool, label: str, run) -> tuple[str, bytes | None]:
+    """Call `run(folder, name)` in a temp folder holding only a copy of
+    `picture` as `name`. Returns (what it said, the out.png it painted or
+    None); a painted out.png counts even when the run failed after it."""
+    with tempfile.TemporaryDirectory(prefix="dp_pic_", ignore_cleanup_errors=True) as folder:
+        name = picture_file_name(picture)
+        shutil.copyfile(picture, os.path.join(folder, name))
+        out = os.path.join(folder, PICTURE_OUT)
+        try:
+            said = run(folder, name)
+        except RuntimeError as exc:
+            if not (paint and os.path.isfile(out)):
+                raise
+            log.warning("⚠️ %s failed after painting the picture, keeping it\n"
+                        "error: %s", label, exc)
+            said = ""
+        painted = None
+        if paint and os.path.isfile(out):
+            with open(out, "rb") as fh:
+                painted = fh.read()
+    return said, painted
+
+
+def call_cli_on_picture(cli: str, prompt: str, picture: str, *, paint: bool = False,
+                        model: str = "", timeout: int = 600, config_dir: str = "",
+                        cancel=None, **extra) -> tuple[str, bytes | None]:
+    """The chosen CLI on a copy of `picture`, in a folder of its own; the
+    prompt names the file. claude gets its tools by rule; codex sees the
+    picture and may write only in the folder when painting; opencode sees
+    it with every tool off, so it cannot paint; an own command decides its
+    tools itself. Returns as call_claude_on_picture."""
+    if cli == "claude":
+        return call_claude_on_picture(prompt, picture, paint=paint, model=model,
+                                      timeout=timeout, config_dir=config_dir, cancel=cancel)
+    if cli == "opencode" and paint:
+        raise RuntimeError("opencode runs with every tool off here, so it cannot "
+                           "edit the picture")
+    runner = {"codex": call_codex_cli, "opencode": call_opencode_cli, "own": call_own_cli}[cli]
+
+    def run(folder: str, name: str) -> str:
+        attach = {"codex": {"images": [name], "sandbox": "workspace-write" if paint else "read-only"},
+                  "opencode": {"files": [name]}}.get(cli, {})
+        return runner(prompt, model=model, timeout=timeout, cancel=cancel, cwd=folder,
+                      **attach, **extra)
+
+    return _on_picture_copy(picture, paint, CLI_LABELS[cli], run)
+
+
+def picture_file_name(picture: str) -> str:
+    """The name the copy of `picture` has in claude's folder. A JPEG is
+    always .jpg: claude's Read takes a .jfif for text and never sees it."""
+    suffix = Path(picture).suffix.lower()
+    return PICTURE_STEM + (".jpg" if suffix in JPEG_SUFFIXES else suffix)
+
+
+def _run_cli(cmd: list[str] | str, prompt: str, *, label: str, env: dict,
+             timeout: int, cancel, cwd: str = "") -> str:
+    """Run one CLI with the prompt on stdin, in an empty temp folder (or in
+    `cwd`, a folder the caller made and cleans up), and return what it
+    printed. A stop or the timeout kills it and its children; a non-zero exit
+    raises with what it said."""
+    if cwd:
+        return _run_cli_in(cmd, prompt, label=label, env=env, timeout=timeout,
+                           cancel=cancel, cwd=cwd)
+    with tempfile.TemporaryDirectory(prefix="dp_cli_", ignore_cleanup_errors=True) as empty:
+        return _run_cli_in(cmd, prompt, label=label, env=env, timeout=timeout,
+                           cancel=cancel, cwd=empty)
+
+
+def _run_cli_in(cmd: list[str] | str, prompt: str, *, label: str, env: dict,
+                timeout: int, cancel, cwd: str) -> str:
+    proc = subprocess.Popen(
+        cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE, text=True, encoding="utf-8",
+        errors="replace", env=env, cwd=cwd,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    )
+    # Waited on a second at a time so a stop gets through; the input goes
+    # with the first wait only (communicate refuses it on a later one).
+    deadline = time.monotonic() + timeout
+    pending = prompt
+    while True:
+        try:
+            stdout, stderr = proc.communicate(pending, timeout=1)
+            break
+        except subprocess.TimeoutExpired:
+            pending = None
+            stopped = cancel is not None and cancel.is_set()
+            if stopped or time.monotonic() >= deadline:
+                _kill_cli(proc)
+                if stopped:
+                    raise Cancelled() from None
+                # The label, not the line: an own command may carry a key.
+                raise subprocess.TimeoutExpired(label, timeout) from None
     if proc.returncode != 0:
         # The CLI explains itself on stdout, not stderr — a bad model, an expired
         # login and a hit usage limit all exit 1 with stderr empty.
         detail = ((stdout or "").strip() or (stderr or "").strip()
                   or "no output on either stream")
-        raise RuntimeError(f"claude -p exited {proc.returncode}: {detail[:400]}")
+        raise RuntimeError(f"{label} exited {proc.returncode}: {detail[:400]}")
     return stdout
+
+
+# ── Backend 1, other programs: codex, opencode and an own command ────────────
+# ⚙ Settings → 🤖 AI names which CLI is tier 1; claude stays the default.
+CLI_NAMES = ("claude", "codex", "opencode", "own")
+CLI_LABELS = {"claude": "claude -p", "codex": "codex exec", "opencode": "opencode run",
+              "own": "own command"}
+
+# How an own command is started: as a program, or by a shell that reads the
+# line. cmd and PowerShell exist on Windows only.
+OWN_SHELLS = ("program", "powershell", "cmd", "bash") if os.name == "nt" else ("program", "bash")
+# Git Bash, not the WSL launcher that System32 also calls bash.exe.
+GIT_BASH = ("~/AppData/Local/Programs/Git/bin/bash.exe", "C:/Program Files/Git/bin/bash.exe",
+            "C:/Program Files (x86)/Git/bin/bash.exe")
+
+# Each CLI's model names, as strict as MODEL_NAME and for the same reason
+# (a Windows .cmd shim hands the argument to cmd.exe). Empty = the CLI's own.
+CODEX_MODEL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,99}")
+# opencode wants provider/model, optionally #variant.
+OPENCODE_MODEL_NAME = re.compile(
+    r"(?=.{3,120}$)[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._:/-]*(?:#[A-Za-z0-9._-]+)?")
+CLI_MODEL_NAMES = {"claude": MODEL_NAME, "codex": CODEX_MODEL_NAME,
+                   "opencode": OPENCODE_MODEL_NAME}
+
+CLI_BIN_FALLBACKS = {
+    "codex": ("~/AppData/Roaming/npm/codex.cmd", "/usr/local/bin/codex",
+              "/opt/homebrew/bin/codex"),
+    "opencode": ("~/.opencode/bin/opencode.exe", "~/.opencode/bin/opencode",
+                 "~/AppData/Roaming/npm/opencode.cmd", "/usr/local/bin/opencode",
+                 "/opt/homebrew/bin/opencode"),
+}
+
+# opencode has no switch that turns its tools off; an inline config that
+# denies every permission does (catch-all rule "*": "deny").
+OPENCODE_NO_TOOLS = '{"permission": "deny"}'
+
+ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+
+
+def resolve_cli_bin(name: str) -> str | None:
+    """Absolute path to codex or opencode, or None. CODEX_BIN / OPENCODE_BIN
+    win over PATH; one in the current folder never counts."""
+    if name == "claude":
+        return resolve_claude_bin()
+    override = os.environ.get(f"{name.upper()}_BIN", "").strip()
+    if override and os.path.isfile(override):
+        return override
+    found = which_outside_cwd(name)
+    if found:
+        return found
+    for candidate in CLI_BIN_FALLBACKS.get(name, ()):
+        path = os.path.expanduser(candidate)
+        if os.path.isfile(path):
+            return path
+    return None
+
+
+def check_cli_model(name: str, model: str) -> None:
+    """Raise ValueError for a model name the CLI must not be handed. Empty is
+    fine for codex and opencode: each then takes its own default. An own
+    command has no model: its line says what it needs."""
+    if name == "own" or (not model and name != "claude"):
+        return
+    if not CLI_MODEL_NAMES[name].fullmatch(model or ""):
+        raise ValueError(f"not a model name for the {name} CLI: {str(model)[:60]!r}")
+
+
+def _cli_binary(name: str) -> str:
+    binary = resolve_cli_bin(name)
+    if not binary:
+        raise RuntimeError(
+            f"{name} CLI not found — not on PATH. Set the {name.upper()}_BIN "
+            "environment variable to its full path.")
+    return binary
+
+
+def call_codex_cli(prompt: str, model: str = "", timeout: int = 600,
+                   cancel=None, cwd: str = "", images: Sequence[str] = (),
+                   sandbox: str = "read-only", **_ignored) -> str:
+    """Run `codex exec` with the prompt on stdin and return its last message.
+
+    Read-only sandbox (workspace-write: only `cwd` may change), no session
+    kept, outside any git repository; `images` go along with the prompt.
+    The answer comes from the file -o writes, so its progress lines stay out."""
+    check_cli_model("codex", model)
+    binary = _cli_binary("codex")
+    env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
+    log.info("🤖 asking codex exec\n"
+             "model: %s\n"
+             "prompt: %d chars\n"
+             "timeout: %ds", model or "default", len(prompt), timeout)
+    # The answer file sits apart, so the folder the CLI works in stays empty.
+    with tempfile.TemporaryDirectory(prefix="dp_codex_out_", ignore_cleanup_errors=True) as out_dir:
+        answer = os.path.join(out_dir, "answer.txt")
+        cmd = [binary, "exec", "--skip-git-repo-check", "--ephemeral",
+               "--sandbox", sandbox, "-o", answer]
+        if model:
+            cmd += ["-m", model]
+        for image in images:
+            cmd += ["--image", image]
+        cmd.append("-")
+        _run_cli(cmd, prompt, label="codex exec", env=env, timeout=timeout, cancel=cancel,
+                 cwd=cwd)
+        try:
+            with open(answer, encoding="utf-8", errors="replace") as fh:
+                text = fh.read().strip()
+        except OSError:
+            text = ""
+    if not text:
+        raise RuntimeError("codex exec gave no answer")
+    return text
+
+
+def call_opencode_cli(prompt: str, model: str = "", timeout: int = 600,
+                      cancel=None, cwd: str = "", files: Sequence[str] = (),
+                      **_ignored) -> str:
+    """Run `opencode run` with the prompt on stdin and return its answer.
+
+    Every tool permission is denied by an inline config, and the project
+    config of whatever folder it sits in is not read."""
+    check_cli_model("opencode", model)
+    binary = _cli_binary("opencode")
+    env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
+    env["OPENCODE_CONFIG_CONTENT"] = OPENCODE_NO_TOOLS
+    env["OPENCODE_DISABLE_PROJECT_CONFIG"] = "1"
+    log.info("🤖 asking opencode run\n"
+             "model: %s\n"
+             "prompt: %d chars\n"
+             "timeout: %ds", model or "default", len(prompt), timeout)
+    cmd = [binary, "run"]
+    if model:
+        cmd += ["-m", model]
+    for name in files:   # attached to the message: seen without a tool
+        cmd += ["--file", name]
+    out = _run_cli(cmd, prompt, label="opencode run", env=env, timeout=timeout, cancel=cancel,
+                   cwd=cwd)
+    text = ANSI_ESCAPE.sub("", out).strip()
+    if not text:
+        raise RuntimeError("opencode run gave no answer")
+    return text
+
+
+def resolve_bash() -> str | None:
+    """The bash an own command runs in: Git Bash on Windows, never WSL's."""
+    if os.name != "nt":
+        return shutil.which("bash")
+    for candidate in GIT_BASH:
+        path = os.path.expanduser(candidate)
+        if os.path.isfile(path):
+            return path
+    found = which_outside_cwd("bash")
+    if found and "system32" not in found.lower():
+        return found
+    return None
+
+
+def own_program(command: str) -> str:
+    """The program an own command line starts, by name only: the rest of the
+    line may hold a key, so logs and labels show this much."""
+    try:
+        first = shlex.split(command, posix=os.name != "nt")[0]
+    except (ValueError, IndexError):
+        return ""
+    return os.path.basename(first.strip('"'))
+
+
+def own_where(command: str, shell: str) -> str | None:
+    """Where the program or shell of an own command is, or None."""
+    if shell == "powershell":
+        return shutil.which("powershell")
+    if shell == "cmd":
+        return os.environ.get("COMSPEC") or shutil.which("cmd")
+    if shell == "bash":
+        return resolve_bash()
+    try:
+        first = shlex.split(command, posix=os.name != "nt")[0].strip('"')
+    except (ValueError, IndexError):
+        return None
+    return first if os.path.isfile(first) else which_outside_cwd(first)
+
+
+# A Claude Code login folder name that goes into a shell line unquoted-safe.
+LOGIN_FOLDER = re.compile(r"\.claude-[A-Za-z0-9._-]+")
+
+
+def claude_logins(home: Path | None = None) -> list[tuple[str, str, str]]:
+    """Each extra Claude Code login on this PC (a `~/.claude-<name>` folder
+    `claude_config_dirs` finds) as (folder name, own command line, shell).
+    The line points claude at that folder through CLAUDE_CONFIG_DIR, so it
+    answers with that login's account; plain ~/.claude is the claude CLI's
+    own default and needs no line."""
+    logins = []
+    for path in claude_config_dirs(str(home) if home is not None else ""):
+        folder = Path(path)
+        if not LOGIN_FOLDER.fullmatch(folder.name):
+            continue
+        if os.name == "nt":
+            line = f'$env:CLAUDE_CONFIG_DIR = "$HOME\\{folder.name}"; claude -p'
+            logins.append((folder.name, line, "powershell"))
+        else:
+            logins.append((folder.name, f'CLAUDE_CONFIG_DIR="$HOME/{folder.name}" claude -p', "bash"))
+    return logins
+
+
+def own_argv(command: str, shell: str):
+    """What Popen starts for an own command. A Windows program line goes as
+    it stands: splitting it would keep its quotes inside the parts."""
+    if shell == "powershell":
+        # PowerShell writes its own text (a cmdlet's output, its errors) in
+        # the console's code page; the answer is read as UTF-8.
+        return [shutil.which("powershell") or "powershell", "-NoProfile", "-NonInteractive",
+                "-Command", "[Console]::OutputEncoding = [Text.Encoding]::UTF8; " + command]
+    if shell == "cmd":
+        return f'"{os.environ.get("COMSPEC") or "cmd.exe"}" /d /s /c "{command}"'
+    if shell == "bash":
+        bash = resolve_bash()
+        if not bash:
+            raise RuntimeError("own command: no bash found (Git Bash on Windows)")
+        return [bash, "-c", command]
+    return command if os.name == "nt" else shlex.split(command)
+
+
+def call_own_cli(prompt: str, command: str = "", shell: str = "program",
+                 timeout: int = 600, cancel=None, cwd: str = "", **_ignored) -> str:
+    """Run the own command of ⚙ Settings → 🤖 AI with the prompt on stdin and
+    return what it printed. Only the program's name goes into the log."""
+    if not command.strip():
+        raise RuntimeError("no own command set in ⚙ Settings → 🤖 AI")
+    if shell not in OWN_SHELLS:
+        raise RuntimeError(f"own command: cannot run it with {shell!r} here")
+    env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
+    log.info("🤖 asking an own command\n"
+             "program: %s\n"
+             "run with: %s\n"
+             "prompt: %d chars\n"
+             "timeout: %ds", own_program(command), shell, len(prompt), timeout)
+    out = _run_cli(own_argv(command, shell), prompt, label="own command", env=env,
+                   timeout=timeout, cancel=cancel, cwd=cwd)
+    text = ANSI_ESCAPE.sub("", out).strip()
+    if not text:
+        raise RuntimeError("own command gave no answer")
+    return text
 
 
 TRANSIENT_RE = re.compile(

@@ -74,6 +74,9 @@ class _Win(QWidget):
         self.running = True
         self.stopped = False
 
+    def _acting_desk(self):
+        return self   # the window and its one desk in one fake
+
     def _is_player_running(self) -> bool:
         return self.running
 
@@ -276,9 +279,18 @@ class _MixinTest(unittest.TestCase):
     def setUpClass(cls):
         from PySide6.QtMultimedia import QMediaPlayer
 
+        from player.window.main_advance import AutoAdvanceMixin
+        from player.window.main_audio import AudioLevelMixin
         from player.window.main_player import PlayerControlMixin
+        from player.window.main_player_desk import PlayerDeskMixin
+        from player.window.main_xfade import CrossfadeMixin
         cls.states = QMediaPlayer.PlaybackState
         cls.Mixin = PlayerControlMixin
+        cls.DeskMixin = PlayerDeskMixin
+        cls.closing_on_air = AutoAdvanceMixin._closing_on_air
+        cls.xfade_follow = CrossfadeMixin._xfade_follow
+        cls.refresh_loudness_gain = AudioLevelMixin._refresh_loudness_gain
+        cls.title_gain = AudioLevelMixin._title_gain
 
     def desk(self):
         seen = []
@@ -294,13 +306,19 @@ class _MixinTest(unittest.TestCase):
         tables = DeckSet()
         tables.all_tables = (_Table(),)
 
-        class _Desk(self.Mixin):
+        class _Desk(self.DeskMixin, self.Mixin):
+            win = property(lambda self: self)
+            desks = property(lambda self: [self])
             _deckset = tables
             _fade_timer = _Timer()
             _playback = PlaybackState(dance="WW")
             _big_player = None
             _mix = OutputMix()
             _between = BetweenDances()   # no 🔀 crossfade running
+            _closing_on_air = type(self).closing_on_air   # 🌙 none here
+            _xfade_follow = type(self).xfade_follow   # 🔀 follows no fade here
+            _refresh_loudness_gain = type(self).refresh_loudness_gain
+            _title_gain = type(self).title_gain
             _fade_now = FadeNow()        # no 🔉↓ fade either
             # ☀ The wake lock rides on the same state signal. Nothing here
             # wants the screen held, so it never reaches the OS.

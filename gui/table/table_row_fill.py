@@ -76,6 +76,11 @@ C_PIN_BG = QColor(231, 214, 247)
 C_PIN_FG = QColor(122, 63, 176)
 
 
+# 📨 A title a guest asked for: a lavender ground under its row, a bluer lila
+# than 📌's (owner's pick, 2026-12-20).
+C_WISH_BG = QColor(221, 216, 251)
+
+
 # Live Check-Music mark: a row whose track (play length / takt) or round
 # (heat-tempo spread) has an issue stays RED until the issue is resolved.
 C_ISSUE_BG = QColor(255, 183, 183)
@@ -120,6 +125,8 @@ class RowFillMixin(PlaylistTableHost):
             bg = C_ISSUE_BG
         elif marked and not missing:
             bg = C_MARK_BG
+        elif entry is not None and str(entry.path) in self.wish_marks:
+            bg = C_WISH_BG
         elif pinned:
             bg = C_PIN_BG
 
@@ -147,6 +154,9 @@ class RowFillMixin(PlaylistTableHost):
                      else C_NEW_FG if is_backup else C_DEFAULT))
             # Hover the title → same rich track description as the Similar-Tracks window.
             title_it = self.item(row, COL_TITLE)
+            if (title_it is not None and self.wish_icon is not None
+                    and str(entry.path) in self.wish_marks):
+                title_it.setIcon(self.wish_icon)      # 📨 a guest asked for it
             if title_it is not None:
                 if missing:
                     title_it.setToolTip(plain_tip(

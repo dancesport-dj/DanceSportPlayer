@@ -17,12 +17,14 @@ class SamePathProbeTest(unittest.TestCase):
         worker.isRunning.return_value = True
         worker.path = running_path
         worker.key = str(running_path)   # the title it reports under
-        return SimpleNamespace(
+        dlg = SimpleNamespace(
             lufs_pending=None, lufs_token=None, pending=PendingWork(), lufs_worker=worker, lufs_failed=set(),
             _loudness_eq=lambda: True,
             library=SimpleNamespace(cache=SimpleNamespace(get_lufs=lambda _p: None)),
             _playback=SimpleNamespace(token=7),
             _resume_after_loudness=mock.Mock())
+        dlg.win = dlg
+        return dlg
 
     def run_await(self, dlg, path, start):
         with (mock.patch.object(main_audio, "find_ffmpeg", return_value="ffmpeg"),
@@ -82,6 +84,7 @@ class StoredLoudnessUnreadableTest(unittest.TestCase):
             lufs_pending=None, pending=PendingWork(), lufs_failed=set(),
             _loudness_eq=lambda: True,
             library=SimpleNamespace(cache=SimpleNamespace(get_lufs=locked)))
+        dlg.win = dlg
         with self.assertLogs("dancesport.gui.audio", "WARNING") as logs:
             stand_down = AudioLevelMixin._await_loudness(dlg, Path("a.mp3"), True)
         self.assertFalse(stand_down)

@@ -120,7 +120,7 @@ class SettingsClickTest(ClickThrough):
 
     def test_the_play_sets_are_what_the_play_set_button_applies(self):
         from shared.stores import SETTINGS
-        win, panel = self.win, self.win.play_panel
+        win, panel = self.win, self.win.desks[0].play_panel
 
         def sets(dlg):
             t = dlg.set_widgets["tournament"]
@@ -166,7 +166,7 @@ class SettingsClickTest(ClickThrough):
             row = next(r for r in self.song_rows() if self.entry_at(r).dance == "CC")
             self.assertEqual(self.entry_at(row).bpm, 30)
             self.play_row(row)
-            card = win._big_player
+            card = win.desks[0]._big_player
             if not card.tso_btn.isChecked():
                 self.click(card.tso_btn)
             # T30 → T32, the top of the 30–32 band: +6.7 %, 67 fader steps.
@@ -174,7 +174,7 @@ class SettingsClickTest(ClickThrough):
             self.assertTrue(self.wait_until(lambda: card.tempo.value() == 67),
                             card.tempo.value())
             table = win._deckset.table
-            win._on_stop_btn()
+            win.desks[0]._on_stop_btn()
             self.assertTrue(self.wait_until(lambda: table.current_play_row < 0),
                             "■ did not stop the pitched title")
 
@@ -277,14 +277,14 @@ class SettingsClickTest(ClickThrough):
                             f"not played from the unpacked music: {printable(paths[:3])}")
             self.play_row(self.song_rows()[0])
             self.assertTrue(self.wait_until(
-                lambda: self.win.player.playbackState()
+                lambda: self.win.desks[0].player.playbackState()
                 == QMediaPlayer.PlaybackState.PlayingState), "the first title did not play")
-            self.win._on_stop_btn()
+            self.win.desks[0]._on_stop_btn()
 
     def test_settings_switch_the_mode_at_once_and_the_language_after_a_restart(self):
         from planner import i18n
         from shared.stores import SETTINGS
-        win, play = self.win, self.win.play_panel
+        win, play = self.win, self.win.desks[0].play_panel
         asked = []
 
         def later(_parent, title, *_a, **_kw):
@@ -348,7 +348,7 @@ class SettingsClickTest(ClickThrough):
             self.click(win.mode_play_btn)
             row = self.song_rows()[0]
             self.play_row(row)
-            win._on_stop_btn()
+            win.desks[0]._on_stop_btn()
             self.assertTrue(self.wait_until(lambda: win._deckset.table.current_play_row < 0),
                             "the title kept playing")
             self.click(win.mode_plan_btn)

@@ -33,7 +33,7 @@ from PySide6.QtWidgets import QApplication, QHBoxLayout, QLabel, QWidget
 from gui.decks.deck_set import DeckSet
 from gui.table.playlist_table import PlaylistTable
 from gui.window.main_decks import DeckLayoutMixin
-from player.window.main_player import PlayerControlMixin
+from tests.player.desk_support import windowAsDesk
 from tests.qt_test_support import reap_widget
 
 
@@ -199,7 +199,7 @@ class _Panel:
         return True
 
 
-class _Window(PlayerControlMixin):
+class _Window(windowAsDesk()):
 
     deck = DeckLayoutMixin.deck
 

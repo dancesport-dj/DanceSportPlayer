@@ -81,6 +81,7 @@ class TellTheDamagedFileTest(unittest.TestCase):
     def _host(self):
         from player.window import main_load
         host = SimpleNamespace(_playback=SimpleNamespace(repaired={}), _settings={})
+        host.win = host
         host._keep_repaired = lambda path, copy: main_load.TrackLoadMixin._keep_repaired(
             host, path, copy)
         return host, main_load

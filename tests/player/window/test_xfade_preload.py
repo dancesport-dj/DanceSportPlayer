@@ -30,6 +30,8 @@ class _Spare:
 
 
 class _Desk(CrossfadeMixin):
+    win = property(lambda self: self)   # desk and window in one fake
+
     def __init__(self):
         self.spare = _Spare()
         self._between = BetweenDances()

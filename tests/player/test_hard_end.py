@@ -33,7 +33,6 @@ from player.audio.fade_now import FadeNow
 from player.audio.mix import OutputMix
 from player.audio.playback_state import PlaybackState
 from player.window import main_audio
-from player.window.main_player import PlayerControlMixin
 from shared.audio import audio_probes
 from shared.audio.audio_probes import (
     HardEndWorker,
@@ -43,6 +42,7 @@ from shared.audio.audio_probes import (
     find_ffmpeg,
     parse_hard_end,
 )
+from tests.player.desk_support import windowAsDesk
 from tests.qt_test_support import reap_widget
 
 TRACK = Path(r"C:\music\Warum.mp3")
@@ -162,7 +162,7 @@ class _Panel:
         return False
 
 
-class _Desk(PlayerControlMixin, QWidget):
+class _Desk(windowAsDesk(), QWidget):
     """The play tick on its own: the rest of the evening has tests of its own."""
 
     def __init__(self, limit=0.0, fade=3.0, looping=False):

@@ -157,9 +157,10 @@ class _StartupCase(unittest.TestCase):
         # The real one pushes the app icon onto a taskbar button that no
         # headless window has, and the vocal learning wants real features.
         for name in ("apply_taskbar_icon", "learn_instrumental_probs",
-                     "apply_vocal_shares"):
+                     "apply_vocal_shares", "after_first_paint"):
             self.addCleanup(setattr, gmg, name, getattr(gmg, name))
         gmg.apply_taskbar_icon = lambda _win: None
+        gmg.after_first_paint = lambda _win, then, latest_ms: None   # no QObject to watch
         gmg.learn_instrumental_probs = lambda entries: self.win.log.append(
             "learned vocals")
         gmg.apply_vocal_shares = lambda entries, cache: None

@@ -14,11 +14,12 @@ ARE and what a click means, and does nothing at all off Windows.
 import logging
 import sys
 
-from PySide6.QtCore import QAbstractNativeEventFilter, QObject, Signal
+from PySide6.QtCore import QObject, Signal
 from PySide6.QtGui import QGuiApplication, QImage, Qt
 from PySide6.QtWidgets import QApplication
 
 from player.widgets import sf_icons as sf
+from shared import native_events
 
 # Thumb button ids. They travel to the shell and come back in a WM_COMMAND, so
 # they only have to be stable within one run — but 0 is not usable as an id.
@@ -65,7 +66,7 @@ def load_win32():
     return taskbar_win32
 
 
-class TaskbarPlayer(QObject, QAbstractNativeEventFilter):
+class TaskbarPlayer(QObject):
     """⏮ ⏯ ⏭ under one window's taskbar thumbnail."""
 
     prevClicked = Signal()
@@ -74,7 +75,6 @@ class TaskbarPlayer(QObject, QAbstractNativeEventFilter):
 
     def __init__(self, parent=None):
         QObject.__init__(self, parent)
-        QAbstractNativeEventFilter.__init__(self)
         self.w32 = load_win32()
         self.tb: int | None = None
         self.hwnd: int | None = None
@@ -98,7 +98,7 @@ class TaskbarPlayer(QObject, QAbstractNativeEventFilter):
         app = QApplication.instance()
         if app is None:
             return False
-        app.installNativeEventFilter(self)
+        native_events.listen(self)   # not a filter itself: see native_events
         return True
 
     def _icon(self, name: str) -> int | None:
@@ -225,9 +225,7 @@ class TaskbarPlayer(QObject, QAbstractNativeEventFilter):
 
     # ── giving it all back ──────────────────────────────────────────────
     def shutdown(self) -> None:
-        app = QApplication.instance()
-        if app is not None:
-            app.removeNativeEventFilter(self)
+        native_events.stop_listening(self)
         if self.w32 is None:
             return
         for icon in self.icons.values():

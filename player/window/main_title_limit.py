@@ -1,8 +1,9 @@
 """⏱ Where the big player stops a title: its play length, the 🐂 PD stop,
 the trailing silence, and how a tempo change moves that limit.
 
-Split off player.window.main_player as a MainWindow mixin;
-PlayerControlMixin inherits it, so MainWindow keeps importing that one name.
+The first of the window's player mixins that moved onto the desk (item 31):
+player.window.desk.Desk inherits it. The window's own `silences` and
+`pd_highlights` it reads on `self.win`.
 """
 from typing import TYPE_CHECKING
 
@@ -11,12 +12,12 @@ from planner.playlist.checks import trailing_silence_secs
 from shared.audio.playback import audible_played_secs, note_tempo_change, rewind_tempo_history
 
 if TYPE_CHECKING:
-    from gui.window.hosts import MainWindowHost
+    from gui.window.hosts import DeskHost
 else:
-    MainWindowHost = object
+    DeskHost = object
 
 
-class TitleLimitMixin(MainWindowHost):
+class TitleLimitMixin(DeskHost):
     """⏱ The limit the big player runs a title to."""
 
     def _silence_stop_ms(self) -> int | None:
@@ -25,7 +26,7 @@ class TitleLimitMixin(MainWindowHost):
         (or hasn't run yet)."""
         if self._playback.path is None:
             return None
-        spans = self.silences.get(str(self._playback.path))
+        spans = self.win.silences.get(str(self._playback.path))
         if not spans:
             return None
         start = trailing_silence_secs(self._track_duration(self._playback.path),
@@ -94,7 +95,7 @@ class TitleLimitMixin(MainWindowHost):
             self._big_player.set_pd_marks(self._unarmed_pd_marks())
         elif end.reason == "highlight":
             # Auto-detection leaves None where a highlight wasn't found.
-            hl = [t for t in (self.pd_highlights.get(str(self._playback.path))
+            hl = [t for t in (self.win.pd_highlights.get(str(self._playback.path))
                               or []) if t] \
                 if self._playback.path is not None else []
             # A stop standing in for an undetected highlight isn't in that list
@@ -126,7 +127,7 @@ class TitleLimitMixin(MainWindowHost):
             fade = float(self._pv("fade"))
             if end.cut_ms is not None and fade > 0:
                 fade_at = int(end.cut_ms - fade * max(0.01, rate) * 1000)
-        spans = (self.silences.get(str(self._playback.path))
+        spans = (self.win.silences.get(str(self._playback.path))
                  if self._playback.path is not None else None)
         # ⏩ Where the title starts: what was skipped, and a pre-roll still
         # owed until the media is open. 🌅 Its fade-in runs on from there,

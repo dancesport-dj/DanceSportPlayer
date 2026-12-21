@@ -607,8 +607,7 @@ CATALOG = {
         "Texto atenuado: una pista, un marcador de posición.",
     "Welcome to DanceSport Planner & Player":
         "Bienvenido a DanceSport Planner & Player",
-    "AI Song Suggestions (OpenRouter)":
-        "Sugerencias de temas por IA (OpenRouter)",
+    "AI Song Suggestions": "Sugerencias de temas por IA",
     "Previous session crashed": "La sesión anterior se cerró inesperadamente",
     "Previous session logged an error": "La sesión anterior registró un error",
     "⚠  Last session hit an error it did not handle; the app may have kept running.\n"
@@ -887,16 +886,14 @@ CATALOG = {
     "Put the shipped rule set back.": "Restaurar el reglamento incluido.",
     "Put the whole transcript on the clipboard.":
         "Copiar toda la conversación al portapapeles.",
-    "Esc closes  ·  double-click leaves full screen":
-        "Esc cierra  ·  doble clic sale de pantalla completa",
     "Pick a length or type one: m:ss, seconds, or 'full'":
         "Elige una duración o escríbela: m:ss, segundos o 'completo'",
     "%s — its own length":
         "%s — duración propia",
     "This dance has its own play length in the 🏆 tournament set\n(⚙ Settings → 🎛 Playsets). − / + and typing change it there.":
         "Este baile tiene su propia duración en el set 🏆 de torneo\n(⚙ Ajustes → 🎛 Sets de reproducción). − / + y escribir la cambian allí.",
-    "<b>⏱ Per dance</b> — a dance given a length of its own is cut there instead, as long as a list plays this set's length. The ▶ Playing panel names the dance under its length.":
-        "<b>⏱ Por baile</b> — un baile con duración propia se corta ahí, mientras una lista suene con la duración de este set. El panel ▶ Reproducción nombra el baile bajo su duración.",
+    "<b>⏱ Per dance</b> — a dance given a length of its own is cut there instead, as long as a list plays this set's length and is not on ⏭ Auto with no pause. The ▶ Playing panel names the dance under its length.":
+        "<b>⏱ Por baile</b> — un baile con duración propia se corta ahí, mientras una lista suene con la duración de este set y no vaya en ⏭ Auto sin pausa. El panel ▶ Reproducción nombra el baile bajo su duración.",
     "— the set's length":
         "— la duración del set",
     "<b>💃 Per dance</b> — pick a dance: its length, its rounds, its pitch target and its relaxed top tempo. The list names what differs from the default.":
@@ -966,6 +963,7 @@ CATALOG = {
     "🔀 Between PCs": "🔀 Entre PCs",
     "🧹 Upkeep": "🧹 Mantenimiento",
     "🎨 Look": "🎨 Aspecto",
+    "🖥 Presenter": "🖥 Presentación",
     "📁 Paths": "📁 Rutas",
     "🔊 Sound": "🔊 Sonido",
     "🎚 Equalizer": "🎚 Ecualizador",
@@ -1437,13 +1435,10 @@ CATALOG = {
         "\n"
         "El registro del fallo de esa sesión está en 'Mostrar detalles…' (se sobrescribe en cada inicio).",
     "AI Error": "Error de IA",
-    "API key needed": "Se necesita una clave de API",
     "CLAUDE_CONFIG_DIR — which claude login the CLI uses.\n"
     "Empty leaves it to the CLI (~/.claude).":
         "CLAUDE_CONFIG_DIR — qué inicio de sesión de claude usa la CLI.\n"
         "Vacío lo deja a la CLI (~/.claude).",
-    "Enter a free OpenRouter API key (openrouter.ai/keys).":
-        "Introduce una clave de API gratuita de OpenRouter (openrouter.ai/keys).",
     "Free text. The tempo table, the track catalog and the answer\n"
     "format are added automatically — describe only what makes a\n"
     "playlist good in your eyes.":
@@ -1599,6 +1594,136 @@ CATALOG = {
         "Los menús, botones y diálogos se traducen. Los nombres de los temas, de los bailes y todo lo que se lee de tus archivos se queda como está.",
     "<b>🖥 Presenter screen</b> — the colours it wears:":
         "<b>🖥 Presentación</b> — los colores que lleva:",
+    "🖼 From a picture": "🖼 A partir de una imagen",
+    "🖼 Choose picture…": "🖼 Elegir imagen…",
+    "A picture behind the presenter screen: a flyer, a screenshot or a\n"
+    "photo (JPEG, PNG, JFIF). It fills the screen under a veil, and the\n"
+    "text takes colours that read on it. A copy is kept with the app.":
+        "Una imagen detrás de la pantalla del presentador: un folleto, una captura o una\n"
+        "foto (JPEG, PNG, JFIF). Llena la pantalla bajo un velo, y el\n"
+        "texto toma colores que se leen bien sobre ella. La app guarda una copia.",
+    "No picture chosen": "Ninguna imagen elegida",
+    "Picture for the presenter screen": "Imagen para la pantalla del presentador",
+    "🤖 Colours and font by AI":
+        "🤖 Colores y fuente por IA",
+    "Shows the picture to the AI of ⚙ Settings → 🤖 AI (the chosen CLI\nand the host, in the order set there) and takes its colours and font\nfor the presenter screen. The model must be able to see pictures.\nThe veil stays, so the text reads.":
+        "Muestra la imagen a la IA de ⚙ Ajustes → 🤖 IA (la CLI elegida\ny el proveedor, en el orden fijado allí) y toma sus colores y su fuente\npara la pantalla del presentador. El modelo debe poder ver imágenes.\nEl velo se mantiene, así el texto se lee bien.",
+    "🤖 Asking…":
+        "🤖 Preguntando…",
+    "Colours and font by AI":
+        "Colores y fuente por IA",
+    "The picture cannot be read.":
+        "No se puede leer la imagen.",
+    "The AI sent no colours:":
+        "La IA no envió colores:",
+    "The AI did not answer:":
+        "La IA no respondió:",
+    "🤖 Landscape without text by AI":
+        "🤖 Paisaje sin texto por IA",
+    "Makes the picture a wide background for the beamer, without its\ntext (date, prices), in the order of ⚙ Settings → 🤖 AI: the chosen\nCLI edits a copy with a script, an image model on OpenRouter paints\nit anew for a few cents. The result becomes the picture; every try\nturns out differently.":
+        "Convierte la imagen en un fondo ancho para el proyector, sin su\ntexto (fecha, precios), en el orden de ⚙ Ajustes → 🤖 IA: la CLI\nelegida edita una copia con un script, un modelo de imagen de OpenRouter\nla pinta de nuevo por unos céntimos. El resultado pasa a ser la imagen;\ncada intento sale distinto.",
+    "🤖 Painting…":
+        "🤖 Pintando…",
+    "Landscape without text by AI":
+        "Paisaje sin texto por IA",
+    "＋  Save as new theme…":
+        "＋  Guardar como tema nuevo…",
+    "Keeps the theme picked above under a name of your own: with a\npicture, the picture and its colours and font too. Its colours\ncan be changed by hand before saving.":
+        "Guarda el tema elegido arriba con un nombre propio: con una\nimagen, también la imagen con sus colores y su fuente. Los colores\nse pueden cambiar a mano antes de guardar.",
+    "✎  Edit colours…":
+        "✎  Editar colores…",
+    "Change the colours and the font of a theme of your own by hand.":
+        "Cambia a mano los colores y la fuente de un tema propio.",
+    "Only a theme of your own can be edited. Pick one in the list,\nor first keep this one with ＋ Save as new theme…":
+        "Solo se puede editar un tema propio. Elige uno de la lista\no guarda antes este con ＋ Guardar como tema nuevo…",
+    "Delete presenter theme":
+        "Eliminar tema de presentación",
+    "Delete the presenter theme “%s”? This cannot be undone.":
+        "¿Eliminar el tema de presentación «%s»? No se puede deshacer.",
+    "Presenter theme not saved":
+        "Tema de presentación no guardado",
+    "The presenter themes file could not be written. The log names the reason.":
+        "No se pudo escribir el archivo de temas de presentación. El registro indica el motivo.",
+    "🖥  Presenter theme":
+        "🖥  Tema de presentación",
+    "Ground":
+        "Fondo",
+    "Dance now":
+        "Baile actual",
+    "Titles":
+        "Títulos",
+    "Time left":
+        "Tiempo restante",
+    "Last seconds":
+        "Últimos segundos",
+    "Bar track":
+        "Barra, por venir",
+    "Bar fill":
+        "Barra, reproducida",
+    "The dance":
+        "El baile",
+    "Font of the dance:":
+        "Fuente del baile:",
+    "✓ Every line reads clearly against its ground.":
+        "✓ Cada línea se lee bien sobre su fondo.",
+    "Saved themes are kept on this computer. An open presenter screen takes the change when ⚙ Settings is saved.":
+        "Los temas guardados se quedan en este ordenador. Una pantalla de presentación abierta toma el cambio al guardar ⚙ Ajustes.",
+    "The whole screen.":
+        "Toda la pantalla.",
+    "The running dance, and the queue rows behind the next.":
+        "El baile en curso y las filas de la cola detrás del siguiente.",
+    "Song titles, headers and the elapsed time.":
+        "Títulos de canciones, encabezados y el tiempo transcurrido.",
+    "The dance that comes next: the accent.":
+        "El baile que viene después: el color de acento.",
+    "The remaining time.":
+        "El tiempo que queda.",
+    "The time left blinks in this over the last seconds.":
+        "En este color parpadea el tiempo restante en los últimos segundos.",
+    "The title the evening has already spent.":
+        "El título que la velada ya ha dejado atrás.",
+    "The lines between the queue rows, and the foot hint.":
+        "Las líneas entre las filas de la cola y la nota del pie.",
+    "The part of the progress bar still to come.":
+        "La parte de la barra de progreso que aún falta.",
+    "The part of the progress bar already played.":
+        "La parte de la barra de progreso ya reproducida.",
+    "How the presenter screen looks in this theme.":
+        "Así se ve la pantalla de presentación con este tema.",
+    'Command:':
+        'Comando:',
+    'Run with:':
+        'Ejecutar con:',
+    'e.g. ollama run llama3':
+        'p. ej. ollama run llama3',
+    "Claude login":
+        'Inicio de sesión de Claude',
+    "Fills in the line for another Claude Code login on this PC (a\n~/.claude-… folder): claude then answers with that login's account.":
+        'Rellena la línea para otro inicio de sesión de Claude Code en este PC (una\ncarpeta ~/.claude-…): claude responde entonces con la cuenta de ese inicio de sesión.',
+    'own command':
+        'comando propio',
+    'Program directly':
+        'Programa directamente',
+    'A program of your own that answers: the question goes in on its\ninput (stdin), the answer is what it prints. It runs with your\nrights. Kept on this PC only, never in a venue pack.':
+        'Un programa propio que responde: la pregunta entra por su\nentrada (stdin) y la respuesta es lo que imprime. Se ejecuta con tus\npermisos. Solo se guarda en este PC, nunca en un paquete de sede.',
+    "How the line is started: as a program, or read by a shell. A\nPowerShell script that reads $input gets umlauts in the console's\ncode page; a program it starts gets them unchanged.":
+        'Cómo se inicia la línea: como programa o leída por un shell. Un\nscript de PowerShell que lee $input recibe las diéresis en la página\nde códigos de la consola; un programa que inicie las recibe intactas.',
+    "Add a presenter theme someone exported.":
+        "Añadir un tema de presentación que alguien exportó.",
+    "Save the selected theme of your own as a file, its picture\ninside, to give it to another PC or person.":
+        "Guarda el tema propio elegido como archivo, con la imagen\ndentro, para pasarlo a otro PC o a otra persona.",
+    "Import a presenter theme":
+        "Importar un tema de presentación",
+    "Presenter themes (*.json)":
+        "Temas de presentación (*.json)",
+    "Presenter theme not imported":
+        "Tema de presentación no importado",
+    "This file holds no presenter theme the app can use:\n%s":
+        "Este archivo no contiene ningún tema de presentación que la app pueda usar:\n%s",
+    "Export the presenter theme":
+        "Exportar el tema de presentación",
+    "Presenter theme not exported":
+        "Tema de presentación no exportado",
     "<b>🎚 Accent colour</b> — the blue the buttons, sliders and the ▶ player panel are built around:":
         "<b>🎚 Color de acento</b> — el azul en torno al que se construyen los botones, los deslizadores y el panel ▶ del reproductor:",
     "<b>🎚 TSO pitch target</b> — which takt the 🎚 button pitches a heat to. <i>Middle of the round</i> puts the round on one takt: the takt most of its titles are on where a step of one gets the rest there cheaply (T30+T31+T31 Cha-Chas → 31), the middle of its takte where it does not (T24+T25+T25 Rumbas → 24.5, T50+T52+T52 Quicksteps → 51). Nothing moves more than a takt. A fixed takt puts every title of that dance on the same tempo instead — worth setting on the slow dances, where one takt out of 24 is twice the pitch shift one takt out of 50 is.":
@@ -2441,10 +2566,10 @@ CATALOG = {
         "la sonoridad EBU R128 medida de cada canción se lleva hacia un objetivo\n"
         "común, así las grabaciones antiguas flojas y los masters modernos fuertes suenan a\n"
         "un nivel parecido. Necesita antes 📊 Analizar sonoridad (⚙ Ajustes).",
-    "Forget the current track's learned highlights\n"
-    "(falls back to 🐂 auto-detection on the next play).":
-        "Olvidar los momentos culminantes aprendidos del tema actual\n"
-        "(vuelve a la 🐂 detección automática en la siguiente reproducción).",
+    "Forget this title's highlights and let 🐂 auto-detection\n"
+    "find them again now. Your own marks are lost.":
+        "Olvidar los clímax de este título y dejar que la 🐂 detección\n"
+        "automática los vuelva a buscar ahora. Tus propias marcas se pierden.",
     "Hold a Paso Doble back this long before the music starts, so the\n"
     "couples reach their position after the dance is called. Applies\n"
     "to every way a PD is started — ▶, a double-click, auto-advance.\n"
@@ -3121,6 +3246,10 @@ CATALOG = {
     "before the music starts": "antes de que empiece la música",
     "⏸  No pause between songs": "⏸  Sin pausa entre temas",
     "🔁  Start again at the end": "🔁  Volver a empezar al final",
+    "🗑  Remove played titles from the list":
+        "🗑  Quitar de la lista los títulos reproducidos",
+    "A title that ran to its end leaves its list, so the list only\nholds what is still to come. ⏭ or starting another title does\nnot count as played. ↶ Undo brings a title back.\n\nWhile it is on, 🔁 Start again at the end is off: an emptied\nlist has nothing to start again with.":
+        "Un título que sonó hasta el final sale de su lista, así la lista\nsolo contiene lo que aún queda. ⏭ o empezar otro título no\ncuenta como reproducido. ↶ Deshacer recupera un título.\n\nMientras está activo, 🔁 Volver a empezar al final queda\ndesactivado: una lista vacía no tiene con qué volver a empezar.",
     "⏹  Stop:":
         "⏹  Parar:",
     "Never":
@@ -3242,6 +3371,7 @@ CATALOG = {
     "Previous title": "Tema anterior",
     "Play / pause": "Reproducir / pausa",
     "Next title": "Tema siguiente",
+    "Position in the title": "Posición en el tema",
     "Over to the break music": "Pasar a la música de pausa",
     "Time": "Hora",
     "Until": "Hasta",
@@ -5052,6 +5182,8 @@ CATALOG = {
         "🔇 Solo silencio a partir de %s — tema terminado.",
     "Stop the analysis of the new titles; the title in work still ends":
         "Detener el análisis de los títulos nuevos; el título en curso termina",
+    "🔬 Analyzing new title: %s":
+        "🔬 Analizando título nuevo: %s",
     "🔬 Analyzing new titles…":
         "🔬 Analizando títulos nuevos…",
     "📊 Measuring loudness…":
@@ -5653,8 +5785,8 @@ CATALOG = {
     "📱  Stop Server": "📱  Detener servidor",
     "Stops the phone remote's server — connected phones lose the remote.":
         "Detiene el servidor del mando del móvil — los móviles conectados pierden el mando.",
-    "The phone remote's server is running — click for its window.":
-        "El servidor del mando del móvil está en marcha — haz clic para ver su ventana.",
+    "The phone remote's server is running — click to open or close its window.":
+        "El servidor del mando del móvil está en marcha — haz clic para abrir o cerrar su ventana.",
     "The hardware controller is connected — click for its window.":
         "El controlador de hardware está conectado — haz clic para ver su ventana.",
     "Starts the server and opens its window — stop it there again.\n"
@@ -5942,8 +6074,24 @@ CATALOG = {
         "Poner el título pedido en la primera ⭐ lista de deseos.",
     "✕  Dismiss":
         "✕  Descartar",
-    "Take the request out of the inbox.":
-        "Quitar la petición de la bandeja de entrada.",
+    "Take the request out of the inbox. The guest who asked reads the\nreason picked under \"Your requests\".":
+        "Quitar la petición de la bandeja de entrada. Quien la pidió lee el\nmotivo elegido en «Tus peticiones».",
+    "Other…":
+        "Otro motivo…",
+    "No reason":
+        "Sin motivo",
+    "Dismiss":
+        "Descartar",
+    "What the guest reads:":
+        "Lo que lee el invitado:",
+    "Not suitable for this event":
+        "No encaja en este evento",
+    "Wrong dance or tempo for now":
+        "Ahora no toca este baile o este tempo",
+    "Already played tonight":
+        "Ya ha sonado esta noche",
+    "Not in the library":
+        "No está en la biblioteca",
     "Inbox":
         "Bandeja de entrada",
     "○ Closed":
@@ -5964,8 +6112,8 @@ CATALOG = {
         "✖ %(ip)s llegó con un código antiguo",
     "⛔ %(ip)s sent too many requests":
         "⛔ %(ip)s envió demasiadas peticiones",
-    "Guest requests — click for the inbox.":
-        "Peticiones de invitados — haz clic para la bandeja de entrada.",
+    "Guest requests — click to open or close the inbox.":
+        "Peticiones de invitados — haz clic para abrir o cerrar la bandeja de entrada.",
     "⭐ On the wishlist: %s":
         "⭐ En la lista de deseos: %s",
     "⭐ Already on the wishlist: %s":
@@ -6068,12 +6216,75 @@ CATALOG = {
         "⚠ El túnel terminó (código de salida %(detail)s) — el móvil llega a la mesa solo por Wi-Fi",
     "⚠ cloudflared not found — the phone reaches the desk on the Wi-Fi only":
         "⚠ cloudflared no encontrado — el móvil llega a la mesa solo por Wi-Fi",
-    "Song request? Scan here":
-        "¿Peticiones? Escanea aquí",
+    "Song request?":
+        "¿Peticiones?",
     "🖥  Show the QR code on the presenter screen":
         "🖥  Mostrar el código QR en la pantalla del presentador",
     "While guest requests are open, the presenter screen shows the code in\nits corner — guests scan it from the floor.":
         "Mientras las peticiones están abiertas, la pantalla del presentador\nmuestra el código en su esquina — los invitados lo escanean desde la pista.",
+    "🎉  Put requested titles into the party list by themselves":
+        "🎉  Poner los temas pedidos en la lista de fiesta automáticamente",
+    "A requested title takes the place of a planned title of its dance in the\nnext round that has one (a social dance: the next social round), one\nrequest per round, guests in turn. ↶ Undo takes it back.\nEach guest's phone can ask for %d titles; New code or ↺ Reset counts\nstarts again. One network address gets three phones' worth at most.\nWishes in words, and titles the list has no place for, stay in the inbox.":
+        "Un tema pedido ocupa el lugar de un tema previsto de su baile en la\nsiguiente ronda que lo tenga (un baile social: la siguiente ronda social),\nuna petición por ronda, los invitados por turnos. ↶ Deshacer lo revierte.\nEl móvil de cada invitado puede pedir %d temas; «Código nuevo» o ↺ «Reiniciar contadores»\nempiezan de nuevo. Una dirección de red recibe como máximo lo de tres móviles.\nLos deseos escritos y los temas sin sitio en la lista se quedan en la bandeja de entrada.",
+    "Set aside for guest requests": "Apartado por peticiones de invitados",
+    "🎉 Guest request into the party list: %s":
+        "🎉 Petición de invitado en la lista de fiesta: %s",
+    "⛔ %(ip)s asked for more titles than one guest may tonight":
+        "⛔ %(ip)s pidió más temas de los que un invitado puede pedir esta noche",
+    "↺  Reset counts":
+        "↺  Reiniciar contadores",
+    "Every guest may ask for titles again — the code stays, so the QR code\nand its photos keep working.":
+        "Cada invitado puede volver a pedir temas; el código no cambia, así que el código QR\ny sus fotos siguen funcionando.",
+    "↺ Every guest's count starts again":
+        "↺ El recuento de cada invitado empieza de nuevo",
+    "🎉 %(detail)s — into the party list":
+        "🎉 %(detail)s — a la lista de fiesta",
+    "🎉 %(detail)s — in the party list already":
+        "🎉 %(detail)s — ya está en la lista de fiesta",
+    "🎉 %(detail)s — waits for a free round":
+        "🎉 %(detail)s — espera una ronda libre",
+    "That is all the songs one guest can request tonight":
+        "Un invitado no puede pedir más temas esta noche",
+    "Your requests":
+        "Tus peticiones",
+    "Your name (optional) — the DJ sees it with your requests":
+        "Tu nombre (opcional): el DJ lo ve junto a tus peticiones",
+    "Coming up in about {n} songs":
+        "Suena dentro de unos {n} temas",
+    "Already planned — in about {n} songs":
+        "Ya previsto — dentro de unos {n} temas",
+    "Waiting for a free spot":
+        "Esperando un hueco libre",
+    "Sent to the DJ":
+        "Enviada al DJ",
+    "Show more ({n} left)":
+        "Ver más (quedan {n})",
+    "You have requested {n} titles tonight, the most one phone can. A wish written below still reaches the DJ.":
+        "Esta noche ya has pedido {n} canciones, el máximo por teléfono. Un deseo que escribas abajo sí le llega al DJ.",
+    "The phones on this network have used their titles for tonight ({n} each). A wish written below still reaches the DJ.":
+        "Los teléfonos de esta red ya han usado sus canciones de esta noche ({n} cada uno). Un deseo que escribas abajo sí le llega al DJ.",
+    "Take back":
+        "Retirar",
+    "Taken back":
+        "Retirada",
+    "Too late — the DJ has placed or answered it already":
+        "Demasiado tarde: el DJ ya la ha programado o respondido",
+    "↩ %(ip)s took back %(detail)s":
+        "↩ %(ip)s retira %(detail)s",
+    "With the DJ":
+        "Con el DJ",
+    "On the DJ's wishlist":
+        "En la lista de deseos del DJ",
+    "On the DJ's playlist":
+        "En la lista de reproducción del DJ",
+    "On the DJ's playlist — in about {n} songs":
+        "En la lista de reproducción del DJ — dentro de unas {n} canciones",
+    "Not this time":
+        "Esta vez no",
+    "Playing now":
+        "Sonando ahora",
+    "Played":
+        "Ya sonó",
     "refused":
         "rechazado",
     "Music folder":
@@ -6288,6 +6499,20 @@ CATALOG = {
         "Hasta dónde lo baja el fundido de la duración antes de que\nvuelva a subir, en % del nivel de la música. 0 = hasta el silencio.\nComo mucho el nivel al que vuelve.",
     "Already in this list":
         "Ya está en esta lista",
+    "Same recording found":
+        "Misma grabación encontrada",
+    "These titles you just added are the same recording as titles already in the list. What should happen to each?":
+        "Estos títulos que acabas de añadir son la misma grabación que títulos que ya están en la lista. ¿Qué debe pasar con cada uno?",
+    "Tab moves through the titles · K = keep both · N = remove the new one · L = remove the one in the list":
+        "Tab pasa de un título a otro · K = conservar ambos · N = quitar el nuevo · L = quitar el de la lista",
+    "Remove the new one":
+        "Quitar el nuevo",
+    "Remove the one in the list":
+        "Quitar el de la lista",
+    "🗑  Removed %d title of the same recording":
+        "🗑  Quitado %d título de la misma grabación",
+    "🗑  Removed %d titles of the same recording":
+        "🗑  Quitados %d títulos de la misma grabación",
     "“%s” is already in this list.":
         "«%s» ya está en esta lista.",
     "Replace: it moves here and “%s” leaves the list.":
@@ -6363,18 +6588,26 @@ CATALOG = {
         "🎉 Lista de práctica / fiesta (%d títulos)",
     "🤖 AI":
         "🤖 IA",
-    "The 🤖 AI Playlist runs on the claude CLI. OpenRouter is the second way to reach a model: any model in its list, on your own key.":
-        "La lista 🤖 IA funciona con la CLI de claude. OpenRouter es la segunda vía hacia un modelo: cualquier modelo de su lista, con tu propia clave.",
+    "Every AI button asks two ways: a CLI on this PC (claude, codex, opencode or a command of your own) and an OpenRouter connection, any model in its list on your own key. The other one steps in when the first fails.":
+        "Cada botón de IA pregunta por dos vías: una CLI en este PC (claude, codex, opencode o un comando propio) y una conexión con OpenRouter, cualquier modelo de su lista con tu propia clave. Si la primera falla, entra la otra.",
+    "🖥  Which AI answers":
+        "🖥  Qué IA responde",
+    "Order:":
+        "Orden:",
+    "CLI first, OpenRouter as fallback":
+        "Primero la CLI, OpenRouter como reserva",
+    "OpenRouter first, CLI as fallback":
+        "Primero OpenRouter, la CLI como reserva",
+    "Not found on this PC.":
+        "No se encuentra en este PC.",
+    "Not a model name this CLI accepts, the old one stays:":
+        "Esta CLI no acepta ese nombre de modelo; se queda el anterior:",
     "API key:":
         "Clave API:",
     "From openrouter.ai/keys. Kept on this PC only, never in a venue pack.":
         "De openrouter.ai/keys. Se queda solo en este PC, nunca en un paquete de sede.",
     "The exact model ID. Load models fills this list from the host;\ntype any part of a name to find it.":
         "El ID exacto del modelo. Cargar modelos llena esta lista desde el proveedor;\nescribe parte de un nombre para encontrarlo.",
-    "Ask this model first — the claude CLI becomes the fallback":
-        "Preguntar primero a este modelo: la CLI de claude queda de reserva",
-    "Off: the claude CLI answers, this model steps in when that fails.\nOn: this model answers, the CLI steps in when it fails.":
-        "Desactivado: responde la CLI de claude y este modelo entra si falla.\nActivado: responde este modelo y la CLI entra si falla.",
     "Check transcribed lyrics for kids with Jev (OpenRouter keys only)":
         "Comprobar con Jev si las letras transcritas son aptas para niños (solo claves de OpenRouter)",
     "The lyrics analysis sends each transcript's text and title to\nOpenRouter, where TypeSafe's Jev model judges whether it suits\nchildren. Only those leave this PC, never a folder path.":
@@ -6403,8 +6636,10 @@ CATALOG = {
         "Sesión sin guardar",
     "The session could not be saved: the autosave file could not be written. Quit anyway and lose the latest changes?":
         "No se pudo guardar la sesión: no se pudo escribir el archivo de autoguardado. ¿Salir de todos modos y perder los últimos cambios?",
-    "Asks %s on %s first, the claude CLI after that. ⚙ Settings → 🤖 AI changes it.":
-        "Pregunta primero a %s en %s y después a la CLI de claude. Se cambia en ⚙ Ajustes → 🤖 IA.",
+    "Asks %s on %s first, the %s CLI after that. ⚙ Settings → 🤖 AI changes it.":
+        "Pregunta primero a %s en %s y después a la CLI de %s. Se cambia en ⚙ Ajustes → 🤖 IA.",
+    "Runs through the %s CLI set in ⚙ Settings → 🤖 AI, OpenRouter after that. The model and login here only apply to claude.":
+        "Funciona con la CLI de %s elegida en ⚙ Ajustes → 🤖 IA y después con OpenRouter. El modelo y el inicio de sesión de aquí solo valen para claude.",
     "🎉  Party list":
         "🎉  Lista de fiesta",
     "🤸  Warm-up list":
@@ -6836,8 +7071,6 @@ CATALOG = {
         'Doble clic: vuelve a 0 dB',
     'Custom':
         'Personalizado',
-    'Turned down %.1f dB so no boost can clip.':
-        'Bajado %.1f dB para que ningún realce sature.',
     'Low cut':
         'Corte de graves',
     'Bass':
@@ -7340,4 +7573,22 @@ CATALOG = {
         "Encendido: un doble clic en un deck pone el título en los altavoces\nal instante — lo que pide una fiesta.\nApagado: solo se PREPARA en el reproductor (cargado, visible, en silencio) y ⏯\nlo inicia — lo que pide un grupo, donde la música empieza cuando las\nparejas están en la pista y ni un momento antes.",
     "🔎  Similar to a file…":
         "🔎  Pistas similares a un archivo…",
+    '🤖 Colours and font chosen.':
+        '🤖 Colores y fuente elegidos.',
+    '🖼 Landscape painted.':
+        '🖼 Paisaje pintado.',
+    'The picture and the question':
+        'La imagen y la pregunta',
+    'The picture to paint again':
+        'La imagen para pintar de nuevo',
+    'Requested':
+        'Pedido',
+    "On the DJ's playlist — up next":
+        'En la lista de reproducción del DJ — la siguiente',
+    'You have already asked for this title':
+        'Ya has pedido esta canción',
+    '⛔ %(ip)s asked a second time for the same title':
+        '⛔ %(ip)s pidió la misma canción por segunda vez',
+    "At 100 %%: each click takes back %g dB of the cut 🔊 Equalize volume put on a 🎶 background pad":
+        "Al 100 %%: cada clic devuelve %g dB del recorte que 🔊 Igualar volumen aplicó a un pad de fondo 🎶",
 }

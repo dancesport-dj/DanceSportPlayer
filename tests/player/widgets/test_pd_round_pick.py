@@ -124,9 +124,10 @@ class _List:
 
 
 def _win(on_set_length=True, picks=None):
-    from player.window.main_play_values import PlayValuesMixin
+    from player.window.main_play_values import PlayValuesMixin, PlayValuesWindowMixin
 
-    class Win(PlayValuesMixin):
+    class Win(PlayValuesMixin, PlayValuesWindowMixin):
+        win = property(lambda self: self)   # desk and window in one fake
         def _on_tournament_length(self, _table):
             return on_set_length
 

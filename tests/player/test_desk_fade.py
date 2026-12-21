@@ -148,14 +148,18 @@ class WindowTest(unittest.TestCase):
     """The buttons start the ramp that walks the level, and it stops on arrival."""
 
     def desk(self):
-        from player.window.main_audio import AudioLevelMixin
+        from player.window.main_audio import AudioLevelMixin, AudioLevelWindowMixin
+        from player.window.main_desks import DesksMixin
 
         class Desk:
+            win = property(lambda self: self)
+            desks = property(lambda self: [self])
+            _apply_every_volume = DesksMixin._apply_every_volume
             _set_desk_mute = AudioLevelMixin._set_desk_mute
             _set_desk_duck = AudioLevelMixin._set_desk_duck
-            _set_cart_muted = AudioLevelMixin._set_cart_muted
+            _set_cart_muted = AudioLevelWindowMixin._set_cart_muted
             _show_desk_duck = AudioLevelMixin._show_desk_duck
-            _start_mix_ramp = AudioLevelMixin._start_mix_ramp
+            _start_mix_ramp = AudioLevelWindowMixin._start_mix_ramp
             _step_volume_ramp = AudioLevelMixin._step_volume_ramp
             _show_pull = AudioLevelMixin._show_pull
 

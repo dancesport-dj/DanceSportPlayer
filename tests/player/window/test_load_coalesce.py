@@ -29,10 +29,10 @@ from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication
 
 from player.window.main_load import LOAD_MIN_GAP_MS
-from player.window.main_player import PlayerControlMixin
+from tests.player.desk_support import windowAsDesk
 
 
-class _Desk(PlayerControlMixin):
+class _Desk(windowAsDesk()):
     """A player desk stripped to the load gate: same attributes MainWindow sets
     up, and a `_load_track` that records instead of touching the backend."""
 

@@ -43,6 +43,9 @@ class _Desk(QWidget, ControllerMixin):
         self.device = _Device()
         self.eq = EqCardController(self, self.device, lambda: self._settings)
 
+    def _acting_desk(self):
+        return self   # the window and its one desk in one fake
+
 
 def _on(**cfg) -> dict:
     return eqs.with_eq({}, "music", {**eqs.default_eq("music"), "on": True, **cfg})

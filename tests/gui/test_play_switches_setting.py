@@ -129,7 +129,7 @@ class WindowTest(unittest.TestCase):
     # ===== Acceptance criteria =====
 
     def test_the_panel_has_none_of_the_three_switches(self):
-        panel = self.win.play_panel
+        panel = self.win.desks[0].play_panel
         for name in ("loudness_check", "dblclick_check", "remember_check"):
             self.assertFalse(hasattr(panel, name), name)
         self.assertNotIn("loudness", panel.play_set())
@@ -151,7 +151,7 @@ class WindowTest(unittest.TestCase):
 
     def test_a_panel_save_does_not_overwrite_them(self):
         self.win._settings.update(loudness_eq=False, dblclick_plays=True)
-        self.win._save_play_settings()
+        self.win.desks[0]._save_play_settings()
         self.assertIs(self.win._settings["loudness_eq"], False)
         self.assertIs(self.win._settings["dblclick_plays"], True)
 

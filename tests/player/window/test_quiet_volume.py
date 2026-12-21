@@ -22,6 +22,7 @@ GUARD_ON = {"DANCEPLAYLIST_NO_QUIET_GUARD": ""}
 
 def _host(base=0.2, paused=False, fading=False, wishlist=False):
     host = mock.Mock()
+    host.win = host
     host._mix.base = base
     host._playback.token = 1
     host.player.playbackState.return_value = (

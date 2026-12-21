@@ -10,13 +10,15 @@ from player.window.main_presenter import PresenterMixin
 
 
 def _desk(pos_ms=60_000, dur_ms=240_000, limit=120, silence_ms=None, celebrating=False):
-    return SimpleNamespace(
+    desk = SimpleNamespace(
         player=SimpleNamespace(playbackRate=lambda: 1.0, position=lambda: pos_ms,
                                 duration=lambda: dur_ms),
         _playback=SimpleNamespace(path=Path("a.mp3"), offset_ms=0, tempo_shift_secs=0.0),
         _title_end=lambda: title_end(
             EndRules(celebrating=celebrating, play_end_secs=float(limit),
                      silence_stop_ms=silence_ms), TitleClock()))
+    desk._presenter_desk = lambda: desk   # the window and its one desk in one
+    return desk
 
 
 class SpanTest(unittest.TestCase):

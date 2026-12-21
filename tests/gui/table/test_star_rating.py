@@ -116,7 +116,7 @@ class RatingClickTest(unittest.TestCase):
     def _load(self, table, entry):
         table.load({"Runde 1": [[entry, self.rum]]}, ["CC", "RB"],
                    [RoundConfig(name="Runde 1", heats=1, tier="final")], "S",
-                   play_cb=self.win._play_or_stop,
+                   play_cb=self.win._play_on_desk,
                    suggester=PlaylistSuggester(self.win.library.lib),
                    use_timbre=False, style="Latin", grid=HeatGrid(dynamic=True, capacity=[1]))
 

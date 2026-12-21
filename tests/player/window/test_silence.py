@@ -132,8 +132,8 @@ class _FakeStatusBar:
 def _player_mixin():
     os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                           tempfile.mkdtemp(prefix="dp_silence_"))
-    from player.window.main_player import PlayerControlMixin
-    return PlayerControlMixin
+    from tests.player.desk_support import windowAsDesk
+    return windowAsDesk()
 
 
 class _FakeWindow:

@@ -60,7 +60,7 @@ class AudioEventsTest(unittest.TestCase):
         self.win.loading_dlg.accept()
         self.addCleanup(reap_widget, self.win)
         self.device = self.win.audio_device
-        if self.win.player is None:
+        if self.win.desks[0].player is None:
             self.skipTest("no Qt Multimedia")
 
     def _clock_reset(self):

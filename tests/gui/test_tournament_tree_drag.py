@@ -64,7 +64,7 @@ class _FakeDrag:
             rect = tree.visualItemRect(item)
             pos = QPoint(rect.center().x(), rect.top() + int(rect.height() * frac))
         acts = Qt.DropAction.CopyAction | Qt.DropAction.MoveAction
-        args = (pos, acts, self.mime, Qt.MouseButton.LeftButton,
+        args = (QPointF(pos), acts, self.mime, Qt.MouseButton.LeftButton,
                 Qt.KeyboardModifier.NoModifier)
         tree.dragEnterEvent(QDragEnterEvent(*args))
         move = QDragMoveEvent(*args)

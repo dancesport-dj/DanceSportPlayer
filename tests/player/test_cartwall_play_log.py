@@ -12,6 +12,8 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
+from PySide6.QtWidgets import QApplication
+
 from planner.playing import play_log
 from planner.playing.cartwall import CartPad
 from player.window.main_cartwall import CartwallMixin
@@ -23,12 +25,20 @@ class _Desk(CartwallMixin):
         self.playing = playing
         self.library = SimpleNamespace(cache=object() if with_db else None)
         self.PLAYED_AFTER_MS = 10_000
+        self.counted = []
 
     def _is_playing_mode(self):
         return self.playing
 
+    def _count_play(self, path, started):
+        self.counted.append((path, started))
+
 
 class PadPlayLogTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp(prefix="dp_pad_log_"))
         self.addCleanup(shutil.rmtree, self.dir, ignore_errors=True)
@@ -37,12 +47,20 @@ class PadPlayLogTest(unittest.TestCase):
     def logged(self):
         return [p for e in play_log.evenings() for p in play_log.plays(e)]
 
+    def play(self, desk, pad, heard):
+        """The pad ends; its play is carried out and the window told."""
+        desk._on_cart_pad_played(pad, heard)
+        writer = getattr(desk, "play_log_writer", None)
+        if writer is not None:
+            self.assertTrue(writer.drain())
+        QApplication.processEvents()
+
     def pad(self, label="Happy Birthday"):
         return CartPad(path="/samples/birthday.mp3", label=label)
 
     def test_a_pad_heard_for_ten_seconds_is_logged_as_cartwall(self):
         before = dt.datetime.now()
-        _Desk()._on_cart_pad_played(self.pad(), 31.0)
+        self.play(_Desk(), self.pad(), 31.0)
         after = dt.datetime.now()
         (p,) = self.logged()
         self.assertEqual((p.title, p.list_name, p.length, p.dance),
@@ -52,20 +70,27 @@ class PadPlayLogTest(unittest.TestCase):
         self.assertLessEqual(before - gap - dt.timedelta(seconds=1), p.started_at)
         self.assertLessEqual(p.started_at, after - gap)
 
+    def test_a_logged_pad_counts_in_the_plays_column_at_once(self):
+        # Spec review 2026-12-18: the count came only after a restart, when
+        # play_counts.load read the pad's row back.
+        desk = _Desk()
+        self.play(desk, self.pad(), 31.0)
+        self.assertEqual([Path(p) for p, _ in desk.counted], [Path("/samples/birthday.mp3")])
+
     def test_a_pad_without_a_label_is_named_after_its_file(self):
-        _Desk()._on_cart_pad_played(self.pad(label=""), 20.0)
+        self.play(_Desk(), self.pad(label=""), 20.0)
         self.assertEqual(self.logged()[0].title, "birthday")
 
     def test_a_short_pad_is_not_logged(self):
-        _Desk()._on_cart_pad_played(self.pad(), 9.9)
+        self.play(_Desk(), self.pad(), 9.9)
         self.assertEqual(self.logged(), [])
 
     def test_planning_mode_logs_nothing(self):
-        _Desk(playing=False)._on_cart_pad_played(self.pad(), 31.0)
+        self.play(_Desk(playing=False), self.pad(), 31.0)
         self.assertEqual(self.logged(), [])
 
     def test_a_desk_without_a_database_logs_nothing(self):
-        _Desk(with_db=False)._on_cart_pad_played(self.pad(), 31.0)
+        self.play(_Desk(with_db=False), self.pad(), 31.0)
         self.assertEqual(self.logged(), [])
 
 

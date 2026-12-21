@@ -9,6 +9,9 @@ import os
 from time import monotonic
 
 from PySide6.QtCore import (
+    QByteArray,
+    QDataStream,
+    QIODevice,
     QObject,
     QRect,
     QSettings,
@@ -94,6 +97,23 @@ def layout_settings() -> QSettings:
     return QSettings("danceplaylist_ai", "planner")
 
 
+def saved_splitter_sizes(state) -> list[int]:
+    """The pane sizes in a QSplitter.saveState(), or [] when it isn't one.
+    Its layout: int32 magic 0xff, int32 version, then the sizes as a list."""
+    stream = QDataStream(QByteArray(state), QIODevice.OpenModeFlag.ReadOnly)
+    if stream.readInt32() != 0xff:
+        return []
+    stream.readInt32()
+    return [stream.readInt32() for _ in range(max(0, stream.readInt32()))]
+
+
+def shuts_a_fixed_pane(split, state) -> bool:
+    """Whether `state` would put a pane `split` keeps open at width 0: restored,
+    Qt widens it only to its minimum and hands the rest to its neighbour."""
+    return any(size == 0 and not split.isCollapsible(i)
+               for i, size in enumerate(saved_splitter_sizes(state)[:split.count()]))
+
+
 FIRST_WINDOW = (1500, 900)
 
 
@@ -163,7 +183,7 @@ class PersistenceMixin(ExportMixin, UndoMixin, RestoreMixin):
         if chosen["wishes"]:
             for t in chosen["wishes"]:
                 if t.current_play_row >= 0:
-                    self._play_or_stop(None)
+                    self._play_on_desk(None)
                 t.render_flat_entries([])
                 t.host.reset_wishlist_name()
             if self.wish_state:   # a hidden ⭐ area stays hidden
@@ -183,7 +203,7 @@ class PersistenceMixin(ExportMixin, UndoMixin, RestoreMixin):
         """Empty the 🤸 party / competition list and hide its panel."""
         t = self._deckset.warmup_table
         if t.current_play_row >= 0:
-            self._play_or_stop(None)
+            self._play_on_desk(None)
         t.warmup = False
         t.clear_rows()
         self.warmup_folded = False
@@ -247,7 +267,7 @@ class PersistenceMixin(ExportMixin, UndoMixin, RestoreMixin):
 
         self._deckset.table.load(
             playlist, dances, rounds, self.dance_class,
-            play_cb=self._play_or_stop, suggester=self.suggester,
+            play_cb=self._play_on_desk, suggester=self.suggester,
             use_timbre=self.replay_use_timbre, style=self._style,
             carry=DeckCarry(
                 round_pools=self._effective_replay_pools(),
@@ -355,8 +375,9 @@ class PersistenceMixin(ExportMixin, UndoMixin, RestoreMixin):
             # The play values of every list that has been given some (see
             # `_list_vals`) — the 🤸 panel too, under its own key. A list not
             # listed is seeded afresh on its first use after the restart.
+            desk = self._acting_desk()
             env["list_play"] = {
-                key: self._list_vals(t).as_dict()
+                key: desk._list_vals(t).as_dict()
                 for key, t in zip(ALL_DECK_KEYS + WISH_KEYS + ("warmup",),
                                   self._deckset.decks + self._deckset.day_decks
                                   + self._deckset.wishlists + [self._deckset.warmup_table], strict=True)
@@ -566,7 +587,10 @@ class PersistenceMixin(ExportMixin, UndoMixin, RestoreMixin):
         self._apply_deck_view()
         for name, sp in self.persist_splitters.items():
             st = s.value(f"split/{name}")
-            if st is not None:
+            if st is not None and shuts_a_fixed_pane(sp, st):
+                log.info("📐 Stored divider layout left out, it shut a pane\n"
+                         "splitter: %s", name)
+            elif st is not None:
                 try:
                     sp.restoreState(st)
                 except Exception as exc:

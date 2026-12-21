@@ -575,11 +575,11 @@ class UndoKeepsPlayingTest(_WindowCase):
         self.env = win._build_env()
         # Cha Two plays from deck A; then deck B gets the edit that is undone.
         self.playing = Path("/music/CC/Cha Two.mp3")
-        win._playback.path = self.playing
+        win.desks[0]._playback.path = self.playing
         self.a.current_play_row = self._row_of(self.a, "Cha Two")
         self.b.load_player_list([_song("Samba", "SA")], "Next", play_cb=None)
         self.calls = []
-        win._play_or_stop = lambda path, *a, **kw: self.calls.append(path)
+        win._play_on_desk = lambda path, *a, **kw: self.calls.append(path)
 
     @staticmethod
     def _row_of(table, title):
@@ -610,7 +610,7 @@ class UndoKeepsPlayingTest(_WindowCase):
         wl.load_wishlist([_song("Jive", "JV")], play_cb=None, suggester=None)
         env = win._build_env()
         # Jive now plays from the wishlist: the player is on it, deck A is idle.
-        win._playback.path = Path("/music/JV/Jive.mp3")
+        win.desks[0]._playback.path = Path("/music/JV/Jive.mp3")
         self.a.current_play_row = -1
         wl.current_play_row = self._row_of(wl, "Jive")
         win._apply_env(env)
@@ -625,7 +625,7 @@ class UndoKeepsPlayingTest(_WindowCase):
         one, two = win._deckset.wishlists[:2]
         one.load_wishlist([_song("Jive", "JV")], play_cb=None, suggester=None)
         two.load_wishlist([_song("Samba", "SA")], play_cb=None, suggester=None)
-        win._playback.path = Path("/music/JV/Jive.mp3")
+        win.desks[0]._playback.path = Path("/music/JV/Jive.mp3")
         self.a.current_play_row = -1
         one.current_play_row = self._row_of(one, "Jive")
         win._swap_wishlists(one, two)

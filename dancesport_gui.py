@@ -11,7 +11,6 @@ import os
 import sys
 import threading
 import time
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 # 📝 A frozen build starts itself again as the lyrics transcriber
@@ -22,6 +21,10 @@ from typing import TYPE_CHECKING
 if __name__ == "__main__" and sys.argv[1:2] == ["--lyrics-worker"]:   # worker.SWITCH
     from planner.lyrics import worker
     sys.exit(worker.main())
+# 📝 The same for the transcripts derived again (planner.lyrics.rederive).
+if __name__ == "__main__" and sys.argv[1:2] == ["--lyrics-rederive"]:   # rederive.SWITCH
+    from planner.lyrics import rederive
+    sys.exit(rederive.main(sys.argv[2:]))
 
 # The log goes to stdout with emoji in it. A Windows console is cp1252, so switch
 # it to UTF-8; a windowed build has no stdout at all (sys.stdout is None).
@@ -65,7 +68,7 @@ else:
 # what the app ran on for months; on 6.11.1 its plugin cuts the first play of a
 # freshly loaded track after about a second and resets it, which is why
 # requirements.txt pins the version rather than trusting the backend choice
-# alone (6.12.0 there now, its WMF not yet heard). Even working, WMF re-emits LoadedMedia mid-playback,
+# alone (6.12.1 there now, its WMF not yet heard). Even working, WMF re-emits LoadedMedia mid-playback,
 # never reports EndOfMedia for a clip that runs to its own end (see
 # player/audio/announce.py), reports position 0 at a pause, and is the backend the ⏭
 # access violation was seen on. So the default is ffmpeg on merit, not as a
@@ -170,7 +173,7 @@ from gui.library_parts import (  # noqa: F401  (facade re-export)
 # Each standalone widget class lives in its own gui_* module; the names are
 # re-imported here so MainWindow and the smoke scripts keep using them unchanged.
 # === split re-exports ===
-from gui.table.playlist_table import (  # facade re-export
+from gui.table.playlist_table import (  # noqa: F401  (facade re-export)
     PlaylistTable,
 )
 from gui.tournament_store import (  # noqa: F401  (facade re-export)
@@ -209,8 +212,6 @@ from player.audio.announce import (  # noqa: F401  (facade re-export)
     DanceAnnouncer,
     announce_text,
 )
-from player.audio.between_dances import BetweenDances
-from player.audio.fade_now import FadeNow
 from player.audio.mix import desk_duck_pct
 from player.audio.mp3_repair import prune_copies
 from player.audio.on_air_note import NOTE
@@ -221,7 +222,7 @@ from player.dialogs.play_log_dialog import PlayLogDialog
 from player.presenter.presenter import (  # facade re-export
     PresenterWindow,
 )
-from player.widgets.play_mode_panel import (  # facade re-export
+from player.widgets.play_mode_panel import (  # noqa: F401  (facade re-export)
     PlayModePanel,
 )
 from player.widgets.player import (  # noqa: F401  (facade re-export)
@@ -236,6 +237,8 @@ from player.widgets.player_parts import (  # noqa: F401  (facade re-export)
 from player.widgets.taskbar import (  # facade re-export
     TaskbarPlayer,
 )
+from player.window.closing import Closing
+from player.window.desk import Desk
 from player.window.main_cartwall import CartwallMixin
 from player.window.main_controller import ControllerMixin
 from player.window.main_guest import GuestMixin
@@ -244,15 +247,15 @@ from player.window.main_remote import RemoteMixin
 from player.window.main_resume import EVENING
 from player.window.main_sound_out import SoundOutMixin
 from shared import app_logging, error_reports, plain_text
-from shared.appearance import look_icons, theme, user_looks
+from shared.appearance import look_icons, presenter_themes, theme, user_looks
 from shared.audio import profiles
 from shared.audio.audio_files import (
     set_browse_dir,
 )
-from shared.audio.audio_probes import LoudnessWorker, SilenceWorker
 from shared.stores import (
     SETTINGS_WRITER,
     save_settings,
+    save_settings_now,
 )
 from shared.widgets import (
     app_icon,
@@ -264,6 +267,10 @@ class MainWindow(MenusMixin, KeysMixin, AppModeMixin, ToolbarMixin, SoundOutMixi
 
     def __init__(self):
         super().__init__()
+        # 🎚 The player desks (player.window.desk): one until item 31 adds more.
+        self.desks = [Desk(self)]
+        # ✕ A close waiting for the music to fade, and the restart it is for.
+        self.closing = Closing()
         self.setWindowTitle("DanceSport Planner & Player")
         self.setAcceptDrops(True)   # a .dpvenue venue pack dropped on the window
         # Before any size was saved: 1500 × 900, fitted into the free area of
@@ -363,31 +370,19 @@ class MainWindow(MenusMixin, KeysMixin, AppModeMixin, ToolbarMixin, SoundOutMixi
 
     def _setup_timed_play(self):
         """▶ The timed-play engine's tick and the state of the running title."""
-        # Timed-play engine (▶ Playing mode): a 200 ms tick drives the countdown,
-        # the fade-out ramp and the end-of-play-length stop. Position-based, so
-        # pausing/seeking behaves naturally.
-        self._fade_timer = QTimer(self)
-        self._fade_timer.setInterval(200)
-        self._fade_timer.timeout.connect(self._on_play_tick)
+        desk = self.desks[0]
+        desk.setup_timed_play()
         # 🔉 Level changes that happen DURING a title ride their own fast timer:
         # the announcement duck and a loudness gain that only arrives once the
         # track is already running. How far each step moves is player.audio.mix's, so
         # the tick length is too.
         self.ramp_timer = QTimer(self)
         self.ramp_timer.setInterval(self._mix.step_ms)
-        self.ramp_timer.timeout.connect(self._step_volume_ramp)
-        # Skipping ⏭ ⏭ ⏭ as fast as the finger goes used to hand the backend a
-        # full media-session teardown + rebuild per press. Windows Media
-        # Foundation does not survive that reliably (the app's own reload
-        # watchdog was written for it hanging mid-switch, and it can take the
-        # process down with an access violation). So loads are coalesced: the
-        # first press goes through at once, presses inside the gap only move the
-        # target, and one load runs when the burst settles.
-        self.last_load_at = 0.0            # monotonic time of the last real load
-        self.pending_load: tuple[Path | None, bool] | None = None
+        self.ramp_timer.timeout.connect(desk._step_volume_ramp)
+        # ⏭ One load when a burst of skips settles (Desk.setup_timed_play).
         self.load_timer = QTimer(self)
         self.load_timer.setSingleShot(True)
-        self.load_timer.timeout.connect(self._flush_pending_load)
+        self.load_timer.timeout.connect(desk._flush_pending_load)
         # Volume is persisted, but a slider drag fires per 1 % step — debounce so
         # one drag is one settings write instead of a hundred.
         self.vol_save_timer = QTimer(self)
@@ -396,72 +391,36 @@ class MainWindow(MenusMixin, KeysMixin, AppModeMixin, ToolbarMixin, SoundOutMixi
         self.vol_save_timer.timeout.connect(self._save_master_volume)
         # 🎧 The fader came to rest (600 ms after the last move): a headset
         # must not be left loud, whoever moved it — slider, key or phone.
-        self.vol_save_timer.timeout.connect(self._guard_headset_volume)
-        # ⏸ Auto-advance: the pause after a song ends and the title it leads
-        # into (or, after a 🏁 round-end stop, the next round's first song).
-        self._between = BetweenDances()
-        # Spoken "next dance" cue during that pause — the engine inside is built
-        # on first use, so nothing is loaded unless the operator switches it on.
-        self.announcer = DanceAnnouncer(
-            self, self._on_announcer_speaking,
-            voice=str(setting(self._settings, "announce_voice")))
+        self.vol_save_timer.timeout.connect(desk._guard_headset_volume)
         self.audio_device.sync_eq()   # 🎚 the voice's EQ, built after the outputs
-        # Manual "fade out now" (🔉↓ on the card) and the 🛑 panic fade.
-        self._fade_now = FadeNow()
-        # 🕘 (dance, title) of the title before the running one — the presenter
-        # screen shows it when asked to; None until a second title starts.
-        self.last_played: tuple[str, str] | None = None
         # A track counts as "played" (greyed) once it has actually been heard
         # for this many ms — robust against the operator skipping rows around.
         self.PLAYED_AFTER_MS = 10_000
-        self.played_marked = False   # current track already marked played?
         # ↩ Where each title was left (player.audio.resume_marks), for this session.
         self.resume = ResumeMarks()
-        # Where the title now loading has to be put once its media is open —
-        # a seek issued before that is dropped by the backend.
-        self.resume_seek_ms: int | None = None
         # Paso Doble highlight stop: detected highlight times per path
-        # (in-memory, session-scoped) and the armed stop position (seconds) —
-        # None = play to the natural end.
+        # (in-memory, session-scoped).
         self.pd_highlights: dict = {}
-        self.pd_stop_at: float | None = None
-        # Set when ✏️ edit mode is switched off: the next time the highlight stop
-        # is reached, pause there so the fresh mark can be checked by ear.
-        self._pd_verify_stop = False
         self.pending = PendingWork()
-        # 🐂 The wait between the call and the first bar, while it runs:
-        # (play token, path, deadline) plus its countdown ticker.
-        self.pd_hold: tuple | None = None
-        self.pd_hold_timer: QTimer | None = None
-        # ⏯ Loaded but never started (start=False): the next ⏯ runs the full
-        # start — call, pitch, hold — instead of a bare play().
-        self.cued = False
         # 🔇 Stillness skip: silence spans of tracks seen this session, probed
         # in the background on first play (or read from the DB cache).
         self.silences: dict = {}
-        self.silence_worker: SilenceWorker | None = None
         # …and the ⚙ Settings bulk pass that fills the same table up front.
         self.silence_analyzer: SilenceAnalyzer | None = None
-        # 📊 Loudness of a track nobody measured yet: probed on first play, with
-        # its start held back briefly so the floor never hears the wrong level.
-        self.lufs_worker: LoudnessWorker | None = None
-        self.lufs_pending: Path | None = None   # the title waiting to start
-        self.lufs_token = 0    # the playback token that wait belongs to
         self.lufs_failed: set = set()   # ffmpeg said no — don't wait for these
 
         # Mini preview player floating over the deck (toggle in ⚙ Settings).
         self.preview: PreviewOverlay | None = None
-        self.preview_src: PlaylistTable | None = None   # deck whose ▶ started playback
-        if self.player and self.audio_out is not None:
-            self.preview = PreviewOverlay(self.player, self.audio_out,
+        if desk.player and desk.audio_out is not None:
+            self.preview = PreviewOverlay(desk.player, desk.audio_out,
                                            get_vol=lambda: self._mix.base,
-                                           set_vol=self._set_base_volume)
-            self.preview.closeRequested.connect(self._on_stop_btn)
+                                           set_vol=desk._set_base_volume)
+            self.preview.closeRequested.connect(desk._on_stop_btn)
             self.preview.disableRequested.connect(self._disable_preview)
-            self.preview.prevRequested.connect(lambda: self._preview_skip(-1))
-            self.preview.nextRequested.connect(lambda: self._preview_skip(+1))
-            self.preview.duckPressed.connect(self._cycle_desk_duck)
-            self.preview.duckLifted.connect(self._lift_desk_duck)
+            self.preview.prevRequested.connect(lambda: desk._preview_skip(-1))
+            self.preview.nextRequested.connect(lambda: desk._preview_skip(+1))
+            self.preview.duckPressed.connect(desk._cycle_desk_duck)
+            self.preview.duckLifted.connect(desk._lift_desk_duck)
             self.preview.set_duck_level(desk_duck_pct(self._settings))
 
     def _setup_left_panel(self):
@@ -485,22 +444,13 @@ class MainWindow(MenusMixin, KeysMixin, AppModeMixin, ToolbarMixin, SoundOutMixi
         # Mode switch above the panel: 📝 Planning (combos, generate, settings)
         # ⇄ ▶ Playing (timed-play controls for the tournament floor). The whole
         # left side flips via a QStackedWidget; playback keeps running across it.
-        self.play_panel = PlayModePanel(self._settings)
-        self.play_panel.settingsChanged.connect(self._save_play_settings)
-        self.play_panel.settingsChanged.connect(self._refresh_set_lights)
-        self.play_panel.settingsChanged.connect(self._sync_dance_len)
-        self.play_panel.danceLenChanged.connect(self._on_dance_len_changed)
-        self.play_panel.roundPdPicked.connect(self._on_round_pd_picked)
-        self._wire_advance_switch()
-        self.play_panel.settingsRequested.connect(self._open_settings)
+        desk = self.desks[0]
+        desk.setup_panel()
+        panel = desk.play_panel
+        panel.settingsRequested.connect(self._open_settings)
         self._setup_big_player()
         self.loudness_worker: LoudnessAnalyzer | None = None
         self.vocals_worker: VocalShareAnalyzer | None = None
-        self.play_panel.pdLearnRequested.connect(self._learn_pd_highlight)
-        self.play_panel.pdClearRequested.connect(self._clear_pd_highlight)
-        self.play_panel.pdEditToggled.connect(self._on_pd_edit_toggled)
-        self.play_panel.pdMarkDeleteRequested.connect(self._delete_pd_mark)
-        self.play_panel.pdMarkNudgeRequested.connect(self._nudge_pd_mark)
         # 🖥 Presenter screen — created on first use, closed with the app.
         self.presenter: PresenterWindow | None = None
         # 🕒 How far the running order's clock is set from this machine's, when
@@ -509,15 +459,15 @@ class MainWindow(MenusMixin, KeysMixin, AppModeMixin, ToolbarMixin, SoundOutMixi
         self.now_offset = None
         # ☀ Whether the screensaver is currently held off (see _refresh_wake_lock).
         self._wake_hold = WakeHold(self)
-        self.play_panel.presenterToggled.connect(self._toggle_presenter)
-        self.play_panel.presenterScreenChanged.connect(self._move_presenter)
+        panel.presenterToggled.connect(self._toggle_presenter)
+        panel.presenterScreenChanged.connect(self._move_presenter)
         # The monitor a presenter stands on can be unplugged mid-evening.
         self.presenter_lost: str | None = None
         app = QApplication.instance()
         if isinstance(app, QApplication):
             app.screenRemoved.connect(self._on_screen_removed)
             app.screenAdded.connect(self._on_screen_added)
-        self.play_panel.timetableRequested.connect(self._edit_timetable)
+        panel.timetableRequested.connect(self._edit_timetable)
         # 🪟 ⏮ ⏯ ⏭ under the taskbar thumbnail on hover.
         self.taskbar: TaskbarPlayer | None = None
         self._init_taskbar()
@@ -531,13 +481,7 @@ class MainWindow(MenusMixin, KeysMixin, AppModeMixin, ToolbarMixin, SoundOutMixi
         self.remote_pad_keys = []
         # 🏆/🎉 lights: read off the controls, which the settings restored
         # a moment ago — so they need no memory of their own.
-        self._refresh_set_lights()
-        self.play_panel.partySetToggled.connect(self._set_party_mode)
-        self.play_panel.trainingSetToggled.connect(self._set_training_mode)
-        self.play_panel.celebrateToggled.connect(self._on_celebrate_toggled)
-        self.play_panel.tournamentSetRequested.connect(self._apply_tournament_set)
-        self.play_panel.announceDanceWanted.connect(self._say_the_dance_too)
-        self.play_panel.stopRuleChanged.connect(self._refresh_next_up)
+        desk._refresh_set_lights()
         # 🖼 〰 Cover art and waveform on the player card, as ⚙ Settings left them.
         self._set_artwork_shown(bool(setting(self._settings, "show_artwork")))
         self._set_waveform_shown(bool(setting(self._settings, "show_waveform")))
@@ -551,54 +495,28 @@ class MainWindow(MenusMixin, KeysMixin, AppModeMixin, ToolbarMixin, SoundOutMixi
     def _setup_big_player(self):
         """▶ The big master player on the Playing panel, when there is a player."""
         # Big master player on top of the Playing-mode panel (UltraMixer-style).
-        self._big_player: BigPlayerWidget | None = None
-        if self.player:
-            self._big_player = BigPlayerWidget(
-                self.player, self.audio_out,
-                get_vol=lambda: self._mix.base,
-                set_vol=self._set_base_volume,
-                cache_of=lambda: self.library.cache)
-            self.player.playbackStateChanged.connect(self._on_playback_state)
-            self.player.playbackStateChanged.connect(self._cart_follow_deck)
-            self._big_player.prevRequested.connect(lambda: self._preview_skip(-1))
-            self._big_player.nextRequested.connect(self._on_player_next)
-            self._big_player.toStartRequested.connect(self._on_back_to_start)
-            self._big_player.extendPauseRequested.connect(self._extend_pause)
-            self._big_player.toPauseRequested.connect(self._on_to_pause)
-            self._big_player.fadeOutRequested.connect(self._fade_out_now)
-            self._big_player.louderAtTop.connect(self._take_back_cut)
-            self._big_player.panicRequested.connect(self._fade_and_hold)
-            self._big_player.duckPressed.connect(self._cycle_desk_duck)
-            self._big_player.duckLifted.connect(self._lift_desk_duck)
-            self._big_player.set_duck_level(desk_duck_pct(self._settings))
-            self._big_player.fileDropped.connect(self._on_player_drop)
-            self._big_player.resume_cb = self._resume_tap
-            self._big_player.set_pause_available(
-                self.play_panel.pause_available())
-            self._big_player.set_tempo_reset_on_track(
-                bool(setting(self._settings, "tempo_reset_per_track")))
-            self._big_player.tempoResetModeChanged.connect(
+        desk = self.desks[0]
+        desk.setup_card()
+        card = desk._big_player
+        if card and desk.player:
+            desk.player.playbackStateChanged.connect(self._cart_follow_deck)
+            card.fileDropped.connect(self._on_player_drop)
+            card.tempoResetModeChanged.connect(
                 self._on_tempo_reset_mode)
-            self._big_player.set_tso_mode(
-                bool(setting(self._settings, "tso_equalize")))
-            self._big_player.tsoModeChanged.connect(self._on_tso_mode)
-            self._big_player.gemuetlichModeChanged.connect(self._on_gemuetlich_mode)
-            self._big_player.tempoChanging.connect(self._on_tempo_changing)
-            self._big_player.floor_secs_at = self._floor_secs_at
-            self._big_player.tempoApplied.connect(self._sync_big_player_limit)
-            self._big_player.loopModeChanged.connect(self._on_loop_mode)
+            card.tsoModeChanged.connect(self._on_tso_mode)
+            card.gemuetlichModeChanged.connect(self._on_gemuetlich_mode)
             # 🎚 One card behind the player's button and the pre-listen's
             # (the desk's cue view and the planning mini player).
             from player.widgets.eq_card import EqCardController
             eq_card = EqCardController(self, self.audio_device, lambda: self._settings)
-            self._big_player.eqRequested.connect(eq_card.toggle)
-            self.audio_device.eq_lit = self._big_player.set_eq_on
+            card.eqRequested.connect(eq_card.toggle)
+            self.audio_device.eq_lit = card.set_eq_on
             self.audio_device.sync_eq()   # ♪ lit from the start when the EQ is on
             if self.audio_device.cue is not None:
                 self.audio_device.cue.view.eqRequested.connect(eq_card.toggle)
             if self.preview is not None:
                 self.preview.eqRequested.connect(eq_card.toggle)
-            self.play_panel.set_player_widget(self._big_player)
+            desk.play_panel.set_player_widget(card)
 
 
     def _setup_library_load(self):
@@ -711,7 +629,7 @@ class MainWindow(MenusMixin, KeysMixin, AppModeMixin, ToolbarMixin, SoundOutMixi
 
     def closeEvent(self, event):
         """Save the working playlist and the window layout before quitting."""
-        if not self._fade_now.quitting and not self._may_quit():
+        if not self.closing.quitting and not self._may_quit():
             event.ignore()
             return
         if self._quit_after_fade():   # 🔉 the music fades out first
@@ -724,8 +642,8 @@ class MainWindow(MenusMixin, KeysMixin, AppModeMixin, ToolbarMixin, SoundOutMixi
         # step logged it), and that loses the edits just as surely as False.
         if step(self._save_on_quit) is not True and not self._quit_unsaved_ok():
             # The window stays: no quit fade or ⚙ restart is under way any more.
-            self._fade_now.quitting = False
-            self._fade_now.restart = None
+            self.closing.quitting = False
+            self.closing.restart = None
             event.ignore()
             return
         step(NOTE.remove)   # 🆘 a clean quit: nothing to pick up next start
@@ -739,11 +657,17 @@ class MainWindow(MenusMixin, KeysMixin, AppModeMixin, ToolbarMixin, SoundOutMixi
         # Before the widgets go: the announcer's engine is a child of this
         # window and reports one last state change as it is torn down, and a
         # looping cartwall pad still holds its file open.
-        step(self.announcer.shutdown)
+        for desk in self.desks:
+            step(desk.announcer.shutdown)
         # A window of its own, so it does not follow this one down by itself.
         log_dlg = getattr(self, "ai_log", None)
         if log_dlg:
             step(log_dlg.close)
+        # 🖥 No transient either (a modal ⚙ Settings must not block it): left
+        # up, it would stand alone on the hall screen and keep the app running.
+        presenter = getattr(self, "presenter", None)
+        if presenter is not None:
+            step(presenter.close)
         step(self._cartwall_shutdown)
         step(self._notepad_shutdown)   # 📝 the last typed lines
         step(self._taskbar_shutdown)
@@ -752,6 +676,7 @@ class MainWindow(MenusMixin, KeysMixin, AppModeMixin, ToolbarMixin, SoundOutMixi
         step(self._controller_shutdown)
         step(self._drive_watch_shutdown)
         step(self.audio_device.hold_system_sounds, False)
+        step(self._prefill_shutdown)
         step(self._stop_workers)
         # 🎚 An EQ edit of the last 800 ms still waits on its save timer.
         from player.widgets.eq_card import EqCardController
@@ -883,6 +808,10 @@ def run_gui():
     startup_settings = load_settings()
     # The looks of your own first, or a stored own look reads as unknown.
     user_looks.load_looks()
+    presenter_themes.load_themes()   # 🖥 …and the presenter themes of your own
+    # …with the one a 📥 venue pack brought, taken in now that the pack is applied.
+    if presenter_themes.adopt_carried_theme(startup_settings):
+        save_settings_now(startup_settings, report=False)
     theme.apply_settings(startup_settings)
     theme.install_stylesheet_hook()
     theme.sync_shared_colors()

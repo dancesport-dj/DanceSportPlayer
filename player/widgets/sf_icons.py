@@ -346,6 +346,60 @@ def speaker_mute(px: int, color: str) -> QPixmap:
     return pm
 
 
+def _heart(px: int, cx: float, cy: float, size: float) -> QPainterPath:
+    """A heart `size` wide, centred on (cx, cy): two full lobes and a tip that
+    comes to a point slowly, not the cusp of a playing-card heart."""
+    def pt(x, y):   # from a 20 x 18 drawing grid, centred on (10, 9)
+        return QPointF((cx + (x - 10) / 20 * size) * px,
+                       (cy + (y - 9) / 20 * size) * px)
+    path = QPainterPath(pt(10, 18))
+    path.cubicTo(pt(3.4, 12.4), pt(0, 9.3), pt(0, 5.5))
+    path.cubicTo(pt(0, 2.4), pt(2.4, 0), pt(5.5, 0))
+    path.cubicTo(pt(7.2, 0), pt(8.9, 0.8), pt(10, 2.1))
+    path.cubicTo(pt(11.1, 0.8), pt(12.8, 0), pt(14.5, 0))
+    path.cubicTo(pt(17.6, 0), pt(20, 2.4), pt(20, 5.5))
+    path.cubicTo(pt(20, 9.3), pt(16.6, 12.4), pt(10, 18))
+    path.closeSubpath()
+    return path
+
+
+def envelope_heart(px: int, color: str) -> QPixmap:
+    """'envelope' with a heart for its seal — a title a guest asked for, on
+    the presenter's next rows.
+
+    The outline weight is the set's own; the heart sits where the flap's two
+    lines meet, in a gap cut out of them, the way the sliders' knobs sit in
+    their tracks, so seal and paper never smudge into each other."""
+    pm, p = _canvas(px)
+    col = QColor(color)
+    pen = QPen(col)
+    pen.setWidthF(W * px)
+    pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+    p.setPen(pen)
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    left, top, right, bot = BOX
+    p.drawRoundedRect(QRectF(left * px, top * px, (right - left) * px,
+                             (bot - top) * px), 0.075 * px, 0.075 * px)
+    flap = QPainterPath(QPointF((left + 0.04) * px, (top + 0.04) * px))
+    flap.lineTo(0.5 * px, 0.53 * px)
+    flap.lineTo((right - 0.04) * px, (top + 0.04) * px)
+    p.drawPath(flap)
+    heart = _heart(px, 0.5, 0.57, 0.36)
+    # Clear a ring of air round the seal, then set the heart into it.
+    gap = QPen(Qt.GlobalColor.black)
+    gap.setWidthF(0.09 * px)
+    gap.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+    p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Clear)
+    p.setPen(gap)
+    p.setBrush(Qt.GlobalColor.black)
+    p.drawPath(heart)
+    p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
+    _soft(p, heart, color, px, 0.012)
+    p.end()
+    return pm
+
+
 def xmark_circle(px: int, color: str) -> QPixmap:
     """'xmark.circle' — closes the screen, like the iPad app's dismiss."""
     pm, p = _canvas(px)

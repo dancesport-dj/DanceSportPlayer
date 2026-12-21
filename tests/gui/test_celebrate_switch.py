@@ -34,7 +34,7 @@ class CelebrateSwitchTest(unittest.TestCase):
         self.win = self.gui.MainWindow()
         self.win.loading_dlg.accept()
         self.addCleanup(reap_widget, self.win)
-        self.panel = self.win.play_panel
+        self.panel = self.win.desks[0].play_panel
 
     def test_it_starts_off(self):
         self.assertFalse(self.panel.celebrate_btn.isChecked())
@@ -50,14 +50,14 @@ class CelebrateSwitchTest(unittest.TestCase):
         t = self.win._panel_list()
         self.panel.advance_check.setChecked(False)   # ✋ Manual: the switch is live
         self.panel.celebrate_btn.click()
-        self.assertTrue(self.win._list_vals(t)["celebrate"])
+        self.assertTrue(self.win.desks[0]._list_vals(t)["celebrate"])
         self.panel.celebrate_btn.click()
-        self.assertFalse(self.win._list_vals(t)["celebrate"])
+        self.assertFalse(self.win.desks[0]._list_vals(t)["celebrate"])
 
     def test_a_list_saved_without_it_is_untouched(self):
         t = self.win._panel_list()
         t.play_vals = {"secs": 90}
-        self.assertIsNone(self.win._list_vals(t)["celebrate"])
+        self.assertIsNone(self.win.desks[0]._list_vals(t)["celebrate"])
 
     def test_it_is_hidden_with_a_full_length(self):
         self.panel._secs = 0

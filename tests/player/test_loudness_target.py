@@ -18,7 +18,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from player.window.main_audio import AudioLevelMixin
+from player.window.main_audio import AudioLevelMixin, AudioLevelWindowMixin
 from shared.audio.playback import TARGET_LUFS, TRUE_PEAK_CEILING
 
 
@@ -28,8 +28,9 @@ def db(gain: float) -> float:
     return 20 * math.log10(gain)
 
 
-class _Desk(AudioLevelMixin):
+class _Desk(AudioLevelMixin, AudioLevelWindowMixin):
     """The audio half of the window, reduced to what the gain is worked out from."""
+    win = property(lambda self: self)
 
     def __init__(self, lufs, active: bool = True, tp=None, settings=None):
         # 🔊 Equalize volume is ⚙ Settings → 🔊 Sound & player's one switch.

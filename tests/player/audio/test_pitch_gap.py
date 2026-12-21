@@ -35,7 +35,8 @@ from player.audio.between_dances import BetweenDances
 from player.audio.mix import OutputMix
 from player.audio.playback_state import PlaybackState
 from player.audio.resume_marks import ResumeMarks
-from player.window.main_player import PlayerControlMixin
+from player.window.main_heat_tempo import HeatTempoMixin
+from tests.player.desk_support import windowAsDesk
 from tests.qt_test_support import reap_widget
 
 MUSIC = Path(r"C:\music\tanzcds")
@@ -164,7 +165,7 @@ class _Timer:
         pass
 
 
-class _Desk(PlayerControlMixin, QWidget):
+class _Desk(windowAsDesk(), QWidget):
     """A desk reduced to the load path: the REAL `_load_track` and the REAL
     `_equalize_heat_tempo`, with everything they reach out to stubbed."""
 
@@ -247,7 +248,7 @@ class _Desk(PlayerControlMixin, QWidget):
 
     def _equalize_heat_tempo(self, auto: bool = False) -> bool:
         self.pitch_calls += 1
-        return PlayerControlMixin._equalize_heat_tempo(self, auto)
+        return HeatTempoMixin._equalize_heat_tempo(self, auto)
 
 
 def _entry(dance: str, i: int, bpm: int) -> MusicEntry:

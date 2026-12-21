@@ -55,9 +55,9 @@ class _Player:
 class VanishedFileTest(unittest.TestCase):
 
     def _win(self, path: Path):
-        from player.window.main_player import PlayerControlMixin
+        from tests.player.desk_support import windowAsDesk
 
-        class Win(PlayerControlMixin):
+        class Win(windowAsDesk()):
             pass
 
         w = Win()

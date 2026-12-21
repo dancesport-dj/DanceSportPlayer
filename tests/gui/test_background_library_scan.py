@@ -315,7 +315,7 @@ class WindowFlowTest(unittest.TestCase):
 
     def setUp(self):
         for name in ("apply_taskbar_icon", "learn_instrumental_probs",
-                     "apply_vocal_shares", "show_toast"):
+                     "apply_vocal_shares", "show_toast", "after_first_paint"):
             patcher = mock.patch.object(gmg, name, create=True)
             setattr(self, name, patcher.start())
             self.addCleanup(patcher.stop)
@@ -338,8 +338,18 @@ class WindowFlowTest(unittest.TestCase):
         self.assertLess(log.index("restore (library: False)"), log.index("WINDOW SHOWN"))
         self.assertEqual(log.index("splash closed"), log.index("WINDOW SHOWN") - 1)
         self.assertLess(log.index("WINDOW SHOWN"), log.index("bar on"))
-        self.assertEqual(log[-1], "go")   # the scan starts only now
         self.assertIs(self.table.cache, cache)
+
+    def test_the_scan_starts_after_the_first_paint(self):
+        # The scan's Python work competed with the first paint for the GIL:
+        # the shown window froze ~1.4 s, ~0.7 s with the scan after it.
+        waits = []
+        with mock.patch.object(gmg, "after_first_paint",
+                               lambda window, then, latest_ms: waits.append(then)):
+            self.win._on_cache_ready(object())
+        self.assertNotIn("go", self.win.log)
+        waits[0]()
+        self.assertEqual(self.win.log[-1], "go")
 
     def test_the_finished_scan_switches_everything_on(self):
         self.win._on_cache_ready(object())
@@ -367,6 +377,45 @@ class WindowFlowTest(unittest.TestCase):
         self.show_toast.assert_called_once()
 
 
+class AfterFirstPaintTest(unittest.TestCase):
+    """The scan's start: right after the window's first paint, and at the
+    latest after a while should the window never paint (started minimized)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        self.window = QWidget()
+        self.addCleanup(self.window.deleteLater)
+        self.calls = []
+
+    def settle(self):
+        for _ in range(20):
+            self.app.processEvents()
+
+    def test_it_runs_once_the_window_has_painted(self):
+        gmg.after_first_paint(self.window, lambda: self.calls.append("go"), 60_000)
+        self.settle()
+        self.assertEqual(self.calls, [])          # not shown, so not painted
+        self.window.show()
+        self.settle()
+        self.assertEqual(self.calls, ["go"])
+
+    def test_it_runs_at_the_latest_without_a_paint(self):
+        gmg.after_first_paint(self.window, lambda: self.calls.append("go"), 0)
+        self.settle()
+        self.assertEqual(self.calls, ["go"])
+
+    def test_it_runs_only_once(self):
+        gmg.after_first_paint(self.window, lambda: self.calls.append("go"), 0)
+        self.window.show()
+        self.settle()
+        self.window.update()
+        self.settle()
+        self.assertEqual(self.calls, ["go"])
+
+
 class _DropWin(_Win):
     """_Win with real tables and the real wiring a shown wishlist and an armed
     warm-up get."""
@@ -377,7 +426,7 @@ class _DropWin(_Win):
     def __init__(self, wishlist, warmup):
         super().__init__([wishlist, warmup])
         self._deckset.wishlists = [wishlist]
-        self._play_or_stop = mock.Mock()
+        self._play_on_desk = mock.Mock()
 
 
 class DropAfterTheScanTest(_ScratchCase):
@@ -393,7 +442,8 @@ class DropAfterTheScanTest(_ScratchCase):
         for t in (wishlist, warmup):
             self.addCleanup(reap_widget, t)
         win = _DropWin(wishlist, warmup)
-        with mock.patch.object(gmg, "apply_taskbar_icon"):
+        with mock.patch.object(gmg, "apply_taskbar_icon"), \
+                mock.patch.object(gmg, "after_first_paint"):
             win._on_cache_ready(AudioCache())
         win._wire_wishlist(wishlist)       # shown while the scan runs
         lib = MusicLibrary()

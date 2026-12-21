@@ -59,7 +59,7 @@ class _WindowCase(unittest.TestCase):
         self.win = self.gui.MainWindow()
         self.win.loading_dlg.accept()   # closeEvent blocks a plain close()
         self.addCleanup(reap_widget, self.win)
-        self.panel = self.win.play_panel
+        self.panel = self.win.desks[0].play_panel
         self.b = self.win._deckset.tableB
         # The 🏆 set pinned to a 3 s fade inside 1:45, so the sums below don't
         # move with the shipped defaults.
@@ -72,21 +72,21 @@ class _WindowCase(unittest.TestCase):
         if not len(self.b.row_meta):
             self.b.row_meta.append(Row(dance=dance))
         self.b.current_play_row = 0
-        self.win._playback.path = Path("C:/music/title.mp3")
-        self.win._playback.dance = dance
+        self.win.desks[0]._playback.path = Path("C:/music/title.mp3")
+        self.win.desks[0]._playback.dance = dance
 
     def tick_at(self, played):
         """One heartbeat with `played` seconds of music heard."""
         with mock.patch("player.window.main_audio.audible_played_secs",
                         return_value=played), \
-                mock.patch("player.window.main_player.audible_played_secs",
+                mock.patch("player.window.main_player_desk.audible_played_secs",
                            return_value=played),                 mock.patch("player.window.main_title_limit.audible_played_secs",
                            return_value=played), \
-                mock.patch.object(self.win.player, "playbackState",
+                mock.patch.object(self.win.desks[0].player, "playbackState",
                                   return_value=QMediaPlayer.PlaybackState.PlayingState), \
                 mock.patch.object(self.win, "_is_playing_mode", return_value=True), \
-                mock.patch.object(self.win, "_on_timed_end") as end:
-            self.win._on_play_tick()
+                mock.patch.object(self.win.desks[0], "_on_timed_end") as end:
+            self.win.desks[0]._on_play_tick()
         return end.called
 
 
@@ -104,12 +104,12 @@ class PanelTest(_WindowCase):
 
     def test_nothing_stored_a_heat_starts_with_it_off(self):
         del self.win._settings["tournament_set"]
-        self.win._apply_tournament_set()
+        self.win.desks[0]._apply_tournament_set()
         self.assertFalse(self.panel.fade_inside_check.isChecked())
 
     def test_unticked_it_is_the_lists_value(self):
         self.panel.fade_inside_check.setChecked(False)
-        self.assertIs(self.win._list_vals(self.b)["fade_inside"], False)
+        self.assertIs(self.win.desks[0]._list_vals(self.b)["fade_inside"], False)
         self.assertFalse(self.panel.tournament_btn.isChecked(),
                          "no longer the 🏆 set")
 
@@ -124,7 +124,7 @@ class PlaybackTest(_WindowCase):
 
     def test_inside_the_fade_ends_at_the_length(self):
         self.play()
-        self.assertEqual(self.win._play_end_secs(), 105)
+        self.assertEqual(self.win.desks[0]._play_end_secs(), 105)
         self.assertFalse(self.tick_at(103.5))
         self.assertAlmostEqual(self.win._mix.fade, 0.5)
         self.assertTrue(self.tick_at(105))
@@ -132,7 +132,7 @@ class PlaybackTest(_WindowCase):
     def test_after_the_title_plays_its_full_length_then_fades(self):
         self.panel.fade_inside_check.setChecked(False)
         self.play()
-        self.assertEqual(self.win._play_end_secs(), 108)
+        self.assertEqual(self.win.desks[0]._play_end_secs(), 108)
         self.assertFalse(self.tick_at(104))
         self.assertEqual(self.win._mix.fade, 1.0, "full volume up to 1:45")
         self.assertFalse(self.tick_at(106.5))
@@ -142,15 +142,15 @@ class PlaybackTest(_WindowCase):
     def test_a_dances_own_length_fades_after_it_too(self):
         self.win._settings[DANCE_SECS_KEY] = {"WW": 90}
         self.win._settings["tournament_set"] = {"fade": 3.0, "fade_inside": False}
-        self.win._apply_tournament_set()
+        self.win.desks[0]._apply_tournament_set()
         self.play("WW")
-        self.assertEqual(self.win._play_end_secs(), 93)
+        self.assertEqual(self.win.desks[0]._play_end_secs(), 93)
 
     def test_full_length_has_no_cut_either_way(self):
         self.panel.fade_inside_check.setChecked(False)
-        self.win._list_vals(self.b).set("secs", 0)
+        self.win.desks[0]._list_vals(self.b).set("secs", 0)
         self.play()
-        self.assertEqual(self.win._play_end_secs(), 0)
+        self.assertEqual(self.win.desks[0]._play_end_secs(), 0)
 
 
 class SettingsTabTest(unittest.TestCase):

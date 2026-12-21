@@ -11,6 +11,7 @@ put the preview on the PA.
 """
 import os
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -137,6 +138,64 @@ class CuePlayerTest(unittest.TestCase):
             player.setPosition.assert_called_with(landed)
 
 
+class CueQuitFadeTest(unittest.TestCase):
+    """✕ with only the pre-listen sounding: it fades out like the deck's
+    title, under whatever the mix asks of its volume meanwhile."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def _sounding(self, state=QMediaPlayer.PlaybackState.PlayingState):
+        cue = CuePlayer()
+        cue._path = SONG
+        patcher = mock.patch.object(cue.player, "playbackState",
+                                    return_value=state)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        cue.set_volume(0.8)
+        return cue
+
+    def _halfway(self, cue):
+        cue.fade.end = time.monotonic() + cue.fade.total / 2
+        cue._on_fade_tick()
+
+    def test_the_quit_fade_ramps_the_volume_down(self):
+        cue = self._sounding()
+        self.assertAlmostEqual(cue.fade_out_to_quit(2.0), 2000, delta=20)
+        self._halfway(cue)
+        self.assertAlmostEqual(cue.audio_output.volume(), 0.4, delta=0.02)
+
+    def test_the_mix_moving_meanwhile_stays_under_the_ramp(self):
+        cue = self._sounding()
+        cue.fade_out_to_quit(2.0)
+        self._halfway(cue)
+        cue.set_volume(0.6)   # the master slider, the desk duck
+        self.assertAlmostEqual(cue.audio_output.volume(), 0.3, delta=0.02)
+
+    def test_at_the_bottom_it_stops(self):
+        cue = self._sounding()
+        cue.fade_out_to_quit(2.0)
+        cue.fade.end = time.monotonic() - 0.1
+        cue._on_fade_tick()
+        self.assertIsNone(cue.path)
+        self.assertFalse(cue.fade_timer.isActive())
+
+    def test_a_quit_backed_out_of_leaves_the_next_title_at_full(self):
+        # The unsaved prompt can keep the window after the fade ran out.
+        cue = self._sounding()
+        cue.fade_out_to_quit(2.0)
+        self._halfway(cue)
+        cue.fade.end = time.monotonic() - 0.1
+        cue._on_fade_tick()
+        self.assertAlmostEqual(cue.audio_output.volume(), 0.8, delta=0.02)
+
+    def test_nothing_sounding_fades_nothing(self):
+        cue = self._sounding(QMediaPlayer.PlaybackState.PausedState)
+        self.assertEqual(cue.fade_out_to_quit(2.0), 0)
+        self.assertFalse(cue.fade.running)
+
+
 class _Fake:
     """A QAudioDevice the window's routing compares by id."""
 
@@ -169,6 +228,7 @@ class RoutingTest(unittest.TestCase):
         # The suite's settings file is shared: a 🎧 output saved from here
         # would pre-listen in every window the later tests open.
         for target in ("player.window.main_player.save_settings",
+                       "player.window.main_player_desk.save_settings",
                        "player.window.main_load.save_settings",
                        "player.window.main_presenter.save_settings",
                        "player.audio.audio_device.save_settings_now"):
@@ -190,7 +250,7 @@ class RoutingTest(unittest.TestCase):
         # A desk with a second card, whatever this machine has.
         mock.patch.object(dev, "single_output", lambda: False).start()
         self.play = mock.patch.object(self.win.audio_device.cue, "play").start()
-        self.deck = mock.patch.object(self.win, "_play_or_stop").start()
+        self.deck = mock.patch.object(self.win.desks[0], "_play_or_stop").start()
 
     def test_the_library_pane_pre_listens(self):
         self.win._on_lib_play(SONG, 0)
@@ -327,7 +387,7 @@ class RoutingTest(unittest.TestCase):
     def test_its_close_stops_the_pre_listen_not_the_music(self):
         cue = self._playing()
         self.win._on_lib_play(SONG, 0)
-        with mock.patch.object(self.win, "_on_stop_btn") as music_stop:
+        with mock.patch.object(self.win.desks[0], "_on_stop_btn") as music_stop:
             cue.view.closeRequested.emit()
         music_stop.assert_not_called()
         self.assertIsNone(cue.path)
@@ -336,7 +396,7 @@ class RoutingTest(unittest.TestCase):
     def test_its_skip_steps_the_pane_not_the_deck(self):
         cue = self._playing()
         self.win._on_lib_play(SONG, 0)
-        with mock.patch.object(self.win.lib_browser, "skip") as skip,                 mock.patch.object(self.win, "_preview_skip") as deck_skip:
+        with mock.patch.object(self.win.lib_browser, "skip") as skip,                 mock.patch.object(self.win.desks[0], "_preview_skip") as deck_skip:
             cue.view.nextRequested.emit()
         skip.assert_called_once_with(1)
         deck_skip.assert_not_called()
@@ -346,7 +406,7 @@ class RoutingTest(unittest.TestCase):
         watched."""
         cue = self.win.audio_device.cue
         with mock.patch.object(cue, "seek") as cue_seek, \
-                mock.patch.object(self.win, "_seek") as deck_seek:
+                mock.patch.object(self.win.desks[0], "_seek") as deck_seek:
             QTest.keyClick(table, key, Qt.KeyboardModifier.ControlModifier)
         return cue_seek, deck_seek
 
@@ -375,7 +435,7 @@ class RoutingTest(unittest.TestCase):
     def test_a_deck_keeps_seeking_the_music(self):
         """A deck plays the hall's music, pre-listen or not."""
         for t in self.win._deckset.all_tables:
-            self.assertEqual(t.seek_cb, self.win._seek)
+            self.assertEqual(t.seek_cb, self.win._seek_on_desk)
 
     def test_it_has_no_duck_button(self):
         """🔉 ducks the hall's music: nothing a headphone preview should do."""
@@ -399,7 +459,7 @@ class RoutingTest(unittest.TestCase):
     def test_without_one_the_mini_player_shows_not_the_card(self):
         cue = self._playing()
         self.win._settings["audio_outputs"] = {}
-        with mock.patch.object(self.win, "_show_big_now") as card:
+        with mock.patch.object(self.win.desks[0], "_show_big_now") as card:
             self.win._on_lib_play(SONG, 0)
         card.assert_not_called()
         self.assertFalse(cue.view.isHidden())
@@ -431,7 +491,7 @@ class RoutingTest(unittest.TestCase):
         self.win._settings["audio_outputs"] = {}
         self.win.prehear(SONG)
         self.play.assert_not_called()
-        self.deck.assert_called_once_with(SONG)
+        self.deck.assert_called_once_with(SONG, True)
 
     def test_preview_windows_see_the_pre_listen_title(self):
         """Similar / event plan stop what THEY started: they compare against

@@ -490,7 +490,7 @@ class ImportMixin(DuplicateCheckMixin, MusicCheckMixin, PathFixMixin, PrintMixin
         capacity = [int(getattr(r, "heats", 0) or 0) for r in rounds]
         self._deckset.table.load(
             playlist, dances, rounds, cls,
-            play_cb=self._play_or_stop,
+            play_cb=self._play_on_desk,
             suggester=self.suggester,
             use_timbre=use_timbre,
             style=style,

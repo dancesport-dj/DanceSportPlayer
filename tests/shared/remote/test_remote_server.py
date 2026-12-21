@@ -172,6 +172,20 @@ class ServerTest(unittest.TestCase):
         self.assertIn('cmd: "jump"', html)
         self.assertIn('"jump": "Play %s now?"', html)
 
+    def test_the_bar_is_a_slider_the_keys_move(self):
+        """Without a finger: a keyboard or a screen reader's swipe moves the
+        bar 5 % a step, and Home goes back to the start. End is left out: at
+        a live evening it would cut the title off."""
+        html = page_html({"seek": "Position im Titel"})
+        self.assertIn('id="seek" role="slider" tabindex="0"', html)
+        self.assertIn('seek.setAttribute("aria-label", L.seek)', html)
+        self.assertIn('"seek": "Position im Titel"', html)
+        self.assertIn('seek.setAttribute("aria-valuenow"', html)
+        for key in ("ArrowRight", "ArrowUp", "ArrowLeft", "ArrowDown", "Home"):
+            self.assertIn(f'"{key}"', html)
+        self.assertNotIn('"End"', html)
+        self.assertIn("SEEK_STEP = 0.05", html)
+
     def test_the_bar_can_be_dragged(self):
         html = page_html({})
         self.assertIn("pointerdown", html)
@@ -567,6 +581,28 @@ class SlowBodyTest(unittest.TestCase):
 
 
 class PageTest(unittest.TestCase):
+    def test_the_page_speaks_the_desks_language(self):
+        """A screen reader reads German words with a German voice."""
+        self.assertIn('<html lang="de">', page_html({"lang": "de"}))
+        self.assertIn('<html lang="en">', page_html({}))
+
+    def test_the_transport_buttons_are_named_in_the_desks_language(self):
+        """⏮ ▶ ⏭ are pictures: a screen reader says their names instead."""
+        html = page_html({"prev": "Vorheriger Titel", "play_pause": "Wiedergabe / Pause",
+                          "next_title": "Nächster Titel"})
+        for cmd, key, word in (("prev", "prev", "Vorheriger Titel"),
+                               ("toggle", "play_pause", "Wiedergabe / Pause"),
+                               ("next", "next_title", "Nächster Titel")):
+            self.assertIn(f'"{key}": "{word}"', html)
+            self.assertIn(f'button[data-cmd="{cmd}"]\').setAttribute("aria-label", L.{key})',
+                          html)
+        self.assertNotIn('aria-label="previous"', html)
+
+    def test_a_language_that_is_no_code_falls_back_to_english(self):
+        html = page_html({"lang": '"><script>x'})
+        self.assertIn('<html lang="en">', html)
+        self.assertNotIn("<script>x", html)
+
     def test_the_qr_codes_pin_is_taken_from_the_address(self):
         # The QR code holds http://…/#pin=1234: the page keeps the PIN and
         # wipes it from the address bar.
@@ -618,6 +654,25 @@ class SwitchesTest(unittest.TestCase):
         html = page_html({})
         for name in ("shuffle", "next", "hand"):
             self.assertIn(SVG[name][1], html, name)
+
+
+class AccessTest(unittest.TestCase):
+    """Impeccable audit 2026-12-18 of the phone remote."""
+
+    def test_fields_and_answers_have_names_a_screen_reader_reads(self):
+        html = page_html({})
+        self.assertIn('aria-labelledby="l_pin"', html)
+        self.assertIn('aria-labelledby="l_volume"', html)
+        self.assertIn('<div id="msg" role="status" aria-live="polite">', html)
+
+    def test_a_keyboard_reaches_the_next_titles(self):
+        html = page_html({})
+        self.assertIn('d.tabIndex = 0; d.setAttribute("role", "button")', html)
+        self.assertIn('e.key === "Enter"', html)
+
+    def test_a_pad_label_reads_on_the_colour_the_dj_gave_it(self):
+        html = page_html({})
+        self.assertIn("b.style.color = inkOn(p.colour)", html)
 
 
 class PinTest(unittest.TestCase):

@@ -31,6 +31,7 @@ from planner.models import (  # auto-resolved
 from planner.music.parsing import LIBRARY_EXTS, detect_dance, playlist_class_of
 from planner.music.path_text import file_name, path_stem
 from planner.music.scan_caches import (
+    MatchKeyCache,
     PlaylistIndexCache,
 )
 from planner.music.song_titles import (
@@ -540,8 +541,13 @@ class PlaylistIndexMixin:
         self.playlist_cls = getattr(other, "playlist_cls", {})
         self.track_finals = getattr(other, "track_finals", {})
         self.track_semis = getattr(other, "track_semis", {})
+        # Every title of the repository, so the stored keys of the ones gone
+        # can go too. ~5 s of regex per start without them.
+        stored = MatchKeyCache()
         for e in self.entries:
-            self.apply_popularity(e)
+            self.apply_popularity(e, stored.keys_for(e, self._match_keys))
+        stored.prune_unused()
+        stored.save()
 
     def playlists_for(self, entry: MusicEntry) -> set[str]:
         """Which past playlists this track turns up in — for anything outside
@@ -577,7 +583,7 @@ class PlaylistIndexMixin:
                 out |= pls
         return out
 
-    def apply_popularity(self, entry: MusicEntry) -> None:
+    def apply_popularity(self, entry: MusicEntry, keys: set[str] | None = None) -> None:
         """Set entry.popularity + source_info from the playlist index.
 
         popularity = number of DISTINCT (non-eintanzen) playlists this track appears
@@ -586,8 +592,12 @@ class PlaylistIndexMixin:
         re-encoded copy still count — exact-path matching missed e.g.
         'LatinEnergy\\08 1-16 El Sonador (CC 31).mp3', which lives under a
         different folder/name than its playlist entries.
+
+        `keys` are the entry's `_match_keys` when the caller has them already
+        (the stored ones, see `share_playlist_index_from`).
         """
-        keys = self._match_keys(entry)
+        if keys is None:
+            keys = self._match_keys(entry)
         pls = self._playlists_for(entry, keys)
         entry.popularity = len(pls)
         # Per-class play counts: how many of those playlists were run as which start

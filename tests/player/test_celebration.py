@@ -50,9 +50,11 @@ from player.audio.fade_now import FadeNow
 from player.audio.mix import OutputMix
 from player.audio.playback_state import PlaybackState
 from player.audio.resume_marks import ResumeMarks
-from player.window.main_load import TrackLoadMixin
-from player.window.main_pause import PauseMusicMixin
-from player.window.main_player import PlayerControlMixin
+from player.window.main_celebration import CelebrationMixin, CelebrationWindowMixin
+from player.window.main_load import TrackLoadMixin, TrackLoadWindowMixin
+from player.window.main_pause import PauseMusicWindowMixin
+from player.window.main_player_desk import PlayerDeskMixin
+from player.window.main_title_limit import TitleLimitMixin
 from tests.gui.test_dance_play_secs import _WindowCase
 from tests.qt_test_support import own_tooltip, reap_widget
 
@@ -197,21 +199,23 @@ class _Media:
 class _Desk:
     """The desk's celebration and pause paths, on stubbed players and lists."""
 
-    _begin_celebration = PlayerControlMixin._begin_celebration
-    _celebrating = PlayerControlMixin._celebrating
-    _celebration_tick = PlayerControlMixin._celebration_tick
-    _celebration_due = PlayerControlMixin._celebration_due
-    _celebration_choice = PlayerControlMixin._celebration_choice
-    _round_place = PlayerControlMixin._round_place
-    _round_place_at = PlayerControlMixin._round_place_at
-    _celebration_of = PlayerControlMixin._celebration_of
-    _cut_fade_floor = PlayerControlMixin._cut_fade_floor
-    _sync_big_player_limit = PlayerControlMixin._sync_big_player_limit
-    _title_end = PlayerControlMixin._title_end
-    _title_clock = PlayerControlMixin._title_clock
+    _begin_celebration = CelebrationMixin._begin_celebration
+    _celebrating = CelebrationMixin._celebrating
+    _celebration_tick = CelebrationMixin._celebration_tick
+    _celebration_due = CelebrationMixin._celebration_due
+    _celebration_choice = CelebrationMixin._celebration_choice
+    _round_place = CelebrationWindowMixin._round_place
+    _round_place_at = CelebrationWindowMixin._round_place_at
+    _celebration_of = CelebrationMixin._celebration_of
+    _cut_fade_floor = CelebrationMixin._cut_fade_floor
+    _sync_big_player_limit = TitleLimitMixin._sync_big_player_limit
+    _title_end = TitleLimitMixin._title_end
+    _title_clock = TitleLimitMixin._title_clock
+    # The desk's own window: one fake plays both, desk and window.
+    win = property(lambda self: self)
     pd_stop_at = None
-    _fade_out_now = PlayerControlMixin._fade_out_now
-    _playing_row = PauseMusicMixin._playing_row
+    _fade_out_now = PlayerDeskMixin._fade_out_now
+    _playing_row = PauseMusicWindowMixin._playing_row
 
     def __init__(self, settings, rounds, row, advance=False):
         self._settings = settings
@@ -329,8 +333,8 @@ class _LoadingDesk(_Desk):
 
     _adopt_track = TrackLoadMixin._adopt_track
     _start_seek_for = TrackLoadMixin._start_seek_for
-    _sync_celebrate_btn = PlayerControlMixin._sync_celebrate_btn
-    _on_celebrate_toggled = PlayerControlMixin._on_celebrate_toggled
+    _sync_celebrate_btn = CelebrationMixin._sync_celebrate_btn
+    _on_celebrate_toggled = CelebrationMixin._on_celebrate_toggled
 
     def __init__(self, settings, rounds, row):
         super().__init__(settings, rounds, row)
@@ -561,10 +565,10 @@ class _ReplayDesk(_CardDesk):
     """The card desk with the ↩ marks and the ⏮ rewind, ↩ switched on."""
 
     _remember_stop_point = TrackLoadMixin._remember_stop_point
-    _note_resume = TrackLoadMixin._note_resume
-    _clear_resume = TrackLoadMixin._clear_resume
+    _note_resume = TrackLoadWindowMixin._note_resume
+    _clear_resume = TrackLoadWindowMixin._clear_resume
     _on_back_to_start = TrackLoadMixin._on_back_to_start
-    remember_pos = TrackLoadMixin.remember_pos
+    remember_pos = TrackLoadWindowMixin.remember_pos
 
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
@@ -651,7 +655,7 @@ class PanelTest(_WindowCase):
 
     def setUp(self):
         super().setUp()
-        self.win._list_vals(self.b).set("celebrate", True)
+        self.win.desks[0]._list_vals(self.b).set("celebrate", True)
 
     def test_the_last_dance_of_the_final_plays_on(self):
         self.b.row_meta.append(Row(dance="WW", round_name="Endrunde"))
@@ -672,7 +676,7 @@ class PanelTest(_WindowCase):
         self.assertIn("then plays on", self.panel.len_dance_lbl.text())
 
     def test_a_list_with_the_switch_off_says_nothing_of_it(self):
-        self.win._list_vals(self.b).set("celebrate", False)
+        self.win.desks[0]._list_vals(self.b).set("celebrate", False)
         self.b.row_meta.append(Row(dance="WW", round_name="Endrunde"))
         self.play(self.b, "WW")
         self.assertNotIn("plays on", self.panel.len_dance_lbl.text())
@@ -701,30 +705,30 @@ class PanelTest(_WindowCase):
     def test_untouched_the_tournament_set_follows_settings_in_a_final(self):
         """Like a dance's own length: the set decides until the hand does."""
         self.win._settings["celebrate_mode"] = "last"
-        self.win._list_vals(self.b).set("celebrate", None)
+        self.win.desks[0]._list_vals(self.b).set("celebrate", None)
         places = {0: ("Endrunde", False), 1: ("Endrunde", True)}
         self.win._round_place_at = lambda t, row: places[row]
-        self.assertFalse(self.win._celebration_of(self.b, 0))
-        self.assertTrue(self.win._celebration_of(self.b, 1))
+        self.assertFalse(self.win.desks[0]._celebration_of(self.b, 0))
+        self.assertTrue(self.win.desks[0]._celebration_of(self.b, 1))
 
     def test_the_hand_overrides_the_set_either_way(self):
         self.win._settings["celebrate_mode"] = "all"
         self.win._round_place_at = lambda t, row: ("Endrunde", False)
-        self.win._list_vals(self.b).set("celebrate", None)
-        self.assertTrue(self.win._celebration_of(self.b, 0))
-        self.win._list_vals(self.b).set("celebrate", False)
-        self.assertFalse(self.win._celebration_of(self.b, 0))
-        self.win._list_vals(self.b).set("celebrate", True)
-        self.assertTrue(self.win._celebration_of(self.b, 2))
+        self.win.desks[0]._list_vals(self.b).set("celebrate", None)
+        self.assertTrue(self.win.desks[0]._celebration_of(self.b, 0))
+        self.win.desks[0]._list_vals(self.b).set("celebrate", False)
+        self.assertFalse(self.win.desks[0]._celebration_of(self.b, 0))
+        self.win.desks[0]._list_vals(self.b).set("celebrate", True)
+        self.assertTrue(self.win.desks[0]._celebration_of(self.b, 2))
 
     def test_off_the_tournament_set_only_the_switch_counts(self):
         self.win._settings["celebrate_mode"] = "all"
         self.b.row_meta.append(Row(dance="LW", round_name="Endrunde"))
-        self.win._list_vals(self.b).set("secs", 61)   # a length of its own
-        self.win._list_vals(self.b).set("celebrate", None)
-        self.assertFalse(self.win._celebration_of(self.b, 0))
-        self.win._list_vals(self.b).set("celebrate", True)
-        self.assertTrue(self.win._celebration_of(self.b, 0))
+        self.win.desks[0]._list_vals(self.b).set("secs", 61)   # a length of its own
+        self.win.desks[0]._list_vals(self.b).set("celebrate", None)
+        self.assertFalse(self.win.desks[0]._celebration_of(self.b, 0))
+        self.win.desks[0]._list_vals(self.b).set("celebrate", True)
+        self.assertTrue(self.win.desks[0]._celebration_of(self.b, 0))
 
     def test_the_switch_follows_the_list_clicked(self):
         a = self.win._deckset.tableA

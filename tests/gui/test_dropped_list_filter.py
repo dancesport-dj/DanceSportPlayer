@@ -48,7 +48,7 @@ def _drop(widget, *paths: str) -> QDropEvent:
 
 def _enter(widget, *paths: str) -> QDragEnterEvent:
     mime = _mime(*paths)
-    ev = QDragEnterEvent(widget.rect().center(), Qt.DropAction.CopyAction, mime,
+    ev = QDragEnterEvent(QPointF(widget.rect().center()), Qt.DropAction.CopyAction, mime,
                          Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
     widget.dragEnterEvent(ev)
     return ev

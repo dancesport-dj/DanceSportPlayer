@@ -14,6 +14,8 @@ import logging
 from dataclasses import dataclass
 from pathlib import Path
 
+from PySide6.QtGui import QColor
+
 log = logging.getLogger("dancesport.gui.presenter")
 
 
@@ -40,6 +42,11 @@ class Theme:
     # centred: a theme's mark. Paths are relative to the repo root, so they
     # survive being packaged. An empty tuple means the page has no mark.
     logo: tuple = ()
+    # 🖼 A picture behind the whole screen (an absolute path), and the veil
+    # laid over it so the lines read on it (#AARRGGBB). Only the theme made
+    # from a picture has them (presenter_picture.py); its `bg` is transparent.
+    picture: str = ""
+    veil: str = ""
 
 
 THEMES = {
@@ -94,12 +101,37 @@ def logo_paths(theme: Theme) -> list:
 DEFAULT_KEY = "default"
 
 
+def qcolor(spec: str) -> QColor:
+    """A theme colour as a QColor, including the `rgba(r,g,b,a)` form QColor
+    itself doesn't parse (it wants the alpha as a byte, CSS wants a fraction)."""
+    s = str(spec).strip()
+    if s.lower().startswith("rgba("):
+        parts = [p.strip() for p in s[5:s.rindex(")")].split(",")]
+        r, g, b = (int(float(p)) for p in parts[:3])
+        a = float(parts[3]) if len(parts) > 3 else 1.0
+        return QColor(r, g, b, int(round(a * 255)) if a <= 1 else int(a))
+    return QColor(s)
+
+# 🖥 The themes of your own, by key: filled from presenter_themes.json by
+# presenter_themes.load_themes(), kept apart so THEMES stays the built-in set.
+OWN: dict[str, Theme] = {}
+
+
 def theme_for(key) -> Theme:
     """The named theme, or the default one for anything unknown — a settings
     file naming a theme that no longer exists must not cost the screen."""
-    return THEMES.get(str(key or ""), THEMES[DEFAULT_KEY])
+    key = str(key or "")
+    return THEMES.get(key) or OWN.get(key) or THEMES[DEFAULT_KEY]
 
 
 def theme_choices() -> list[tuple[str, str]]:
-    """(key, label) per theme, in the order the combo should offer them."""
-    return [(t.key, t.label) for t in THEMES.values()]
+    """(key, label) per theme, in the order the combo should offer them: the
+    built-in ones, the user's own, and last the theme made from a picture."""
+    return ([(t.key, t.label) for t in (*THEMES.values(), *OWN.values())]
+            + [(PICTURE_KEY, PICTURE_LABEL)])
+
+
+# 🖼 The theme a picture makes (presenter_picture.py): not in THEMES, as its
+# colours come from the picture chosen in ⚙ Settings → 🎨 Look.
+PICTURE_KEY = "picture"
+PICTURE_LABEL = "🖼 From a picture"

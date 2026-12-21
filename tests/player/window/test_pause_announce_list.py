@@ -22,8 +22,8 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_pause_announce_list_"))
 
 from player.audio.between_dances import BetweenDances
-from player.window.main_pause import PauseMusicMixin
-from player.window.main_play_values import PlayValuesMixin
+from player.window.main_pause import PauseMusicMixin, PauseMusicWindowMixin
+from player.window.main_play_values import PlayValuesMixin, PlayValuesWindowMixin
 
 
 def _deck(announce: bool):
@@ -36,10 +36,11 @@ class _Desk:
     _skip_to_call = PauseMusicMixin._skip_to_call
     _pending_announces = PauseMusicMixin._pending_announces
     _pv = PlayValuesMixin._pv
-    _engine_list = PlayValuesMixin._engine_list
-    _panel_list = PlayValuesMixin._panel_list
+    _engine_list = PlayValuesWindowMixin._engine_list
+    _panel_list = PlayValuesWindowMixin._panel_list
     _deck_advance = PlayValuesMixin._deck_advance
-    _playing_row = PauseMusicMixin._playing_row
+    _playing_row = PauseMusicWindowMixin._playing_row
+    win = property(lambda self: self)   # the desk's own window: the fake plays both
 
     def __init__(self, armed, shown):
         self._deckset = SimpleNamespace(all_tables=[armed, shown])

@@ -76,6 +76,7 @@ class MixTest(unittest.TestCase):
 class _Desk:
     """`apply_duck_level` with its window around it stubbed."""
 
+    win = property(lambda self: self)
     _set_desk_duck = AudioLevelMixin._set_desk_duck
     _show_desk_duck = AudioLevelMixin._show_desk_duck
     apply_duck_level = AudioLevelMixin.apply_duck_level

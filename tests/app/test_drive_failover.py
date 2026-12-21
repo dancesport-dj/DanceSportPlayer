@@ -29,7 +29,7 @@ from planner.models import MusicEntry
 from planner.music import drives
 from planner.music.paths import resolve_file
 from player.audio.playback_state import PlaybackState
-from player.window.main_load import TrackLoadMixin
+from player.window.main_load import TrackLoadMixin, TrackLoadWindowMixin
 from tests.qt_test_support import reap_widget
 
 app = QApplication.instance() or QApplication(sys.argv)
@@ -98,7 +98,8 @@ class TableTest(_Base):
         self.assertFalse(self._table()._start_refused(3, self.stored))
 
 
-class _Loader(TrackLoadMixin):
+class _Loader(TrackLoadMixin, TrackLoadWindowMixin):
+    win = property(lambda self: self)
     def __init__(self):
         me: Any = self
         me._settings = {}

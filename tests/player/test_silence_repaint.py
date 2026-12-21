@@ -39,10 +39,10 @@ class ProbeWhilePlayingTest(unittest.TestCase):
     """The background probe of the track that is playing."""
 
     def _win(self):
-        from player.window.main_audio import AudioLevelMixin
+        from player.window.main_audio import AudioLevelMixin, AudioLevelWindowMixin
 
-        class Win(AudioLevelMixin):
-            pass
+        class Win(AudioLevelMixin, AudioLevelWindowMixin):
+            win = property(lambda self: self)
 
         w = Win()
         w.silences = {}

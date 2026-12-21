@@ -11,8 +11,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import numpy as np
+import shiboken6
 from PySide6.QtCore import (
     Qt,
+    QTimer,
 )
 from PySide6.QtWidgets import (
     QApplication,
@@ -21,16 +23,23 @@ from PySide6.QtWidgets import (
 )
 
 from gui.common import BusyDialog
-from gui.dialogs.drop_duplicates_dialog import DropDuplicatesDialog
+from gui.dialogs.drop_duplicates_dialog import (
+    REMOVE_HELD,
+    REMOVE_NEW,
+    DropDuplicatesDialog,
+    LateTwinsDialog,
+)
 from planner import i18n
 from planner.models import (
     ALLOW_REPEAT,
     MusicEntry,
 )
 from planner.music import cache_writer, chroma_match
+from planner.music.audio_cache import path_case_key
 from planner.music.song_titles import song_title_key, song_title_keys
 from planner.playlist.checks import title_cluster_map
 from shared.audio.chromaprint import find_fpcalc, fingerprint_file
+from shared.widgets import show_toast
 
 if TYPE_CHECKING:
     from gui.window.hosts import PlaylistTableHost
@@ -291,21 +300,29 @@ class TableDupesMixin(PlaylistTableHost):
             log.debug("🔑 No fingerprint for %s: %s", p, exc)
         return keys
 
-    def _prime_chroma(self, entries) -> None:
+    def _prime_chroma(self, entries) -> list[Path]:
         """Read the Chromaprint of every track in `entries` that has none yet, so
         a drop can tell a cut or re-encoded copy from a different song. Silent:
         no question, only a progress bar once it has run `DROP_PROGRESS_AFTER`
         seconds, however few files (one fpcalc takes 0.2-0.6 s, a sleeping disk
         more). Its Cancel skips the comparison, not the drop. Nothing happens
-        without fpcalc or a cache; a file fpcalc cannot read is left out."""
+        without fpcalc or a cache; a file fpcalc cannot read is left out.
+
+        In the main window the drop does not wait for fpcalc: the paths still
+        to read are returned, for `_check_recordings_later`, and the check
+        before the drop uses the Chromaprints on record. [] otherwise."""
         fpcalc = find_fpcalc()
         if fpcalc is None or self.cache is None:
-            return
+            return []
         bar = _ComparingProgress(self, self.DROP_PROGRESS_AFTER)
         try:
             todo = self._unprimed(entries, bar)
-            if todo and not bar.cancelled:
-                self._fingerprint_all(fpcalc, todo, bar)
+            if not todo or bar.cancelled:
+                return []
+            if self.host.can_read_chroma_later():
+                return todo
+            self._fingerprint_all(fpcalc, todo, bar)
+            return []
         finally:
             bar.finish()
 
@@ -508,6 +525,12 @@ class TableDupesMixin(PlaylistTableHost):
         """The first of `entries` that carries `entry`'s file name or title, or
         that Chromaprint says is the same recording (a cut, a re-encode). Not the
         same audio file: that is `_holds_same_audio`."""
+        hit = self._named_twin(entry, entries)
+        return hit if hit is not None else self._chroma_twin(entry, entries)
+
+    def _named_twin(self, entry: MusicEntry, entries) -> MusicEntry | None:
+        """The first of `entries` that carries `entry`'s file name or title, or
+        a title the Check duplicates rule clusters with it."""
         def name_of(e):
             return self._scoped("name", e, lambda: Path(str(e.path)).name.lower())
 
@@ -518,9 +541,7 @@ class TableDupesMixin(PlaylistTableHost):
         title = title_of(entry)
         hit = next((e for e in entries
                     if name_of(e) == fname or self._same_title(title, title_of(e))), None)
-        if hit is None:
-            hit = self._similar_title_twin(entry, entries)
-        return hit if hit is not None else self._chroma_twin(entry, entries)
+        return hit if hit is not None else self._similar_title_twin(entry, entries)
 
     def _similar_title_twin(self, entry: MusicEntry, entries) -> MusicEntry | None:
         """The first of `entries` whose title names the same song as `entry`'s by
@@ -573,7 +594,9 @@ class TableDupesMixin(PlaylistTableHost):
         recording (`_soft_twin`, Chromaprints read silently first). A bar with
         a Cancel button reports a long check; None when cancelled."""
         held = [e for e in held if e is not None and getattr(e, "path", None)]
-        self._prime_chroma(list(new_entries) + held)
+        if not held:
+            return []   # an empty list holds nothing to be a twin of
+        later = self._prime_chroma(list(new_entries) + held)
         todo = [e for e in new_entries if getattr(e, "path", None)]
         progress = _CheckProgress(self.host.dialog_parent(), len(todo),
                                   self.DROP_PROGRESS_AFTER)
@@ -592,7 +615,88 @@ class TableDupesMixin(PlaylistTableHost):
                         out.append((ent, twin, False))
         finally:
             progress.finish()
+        if later:
+            self._check_recordings_later(todo, later)
         return out
+
+    # How long the late check waits for a drop to land: a background read can
+    # end while the drop's own bars and questions are still up.
+    LATE_CHECK_TRIES = 10
+    LATE_CHECK_WAIT_MS = 300
+
+    def _check_recordings_later(self, dropped, later: list[Path]) -> None:
+        """The drop went in without the Chromaprints of `later`: read them in
+        the background, then report each dropped title that is a recording
+        the list held already (a cut, a re-encode under another name)."""
+        dropped_paths = [str(e.path) for e in dropped if getattr(e, "path", None)]
+        fresh = {path_case_key(p) for p in later}
+
+        def done():
+            if shiboken6.isValid(self):
+                self._report_late_twins(dropped_paths, fresh, self.LATE_CHECK_TRIES)
+        self.host.read_chroma_later(later, done)
+
+    def _report_late_twins(self, dropped_paths: list[str], fresh: set, tries: int) -> None:
+        """Compare once the drop has landed and no question is open; the list
+        is read as it is now, so rows moved or removed meanwhile do not count."""
+        landed = {path_case_key(p) for p in dropped_paths}
+        entries = [e for e in self._iter_deck_entries() if getattr(e, "path", None)]
+        here = [e for e in entries if path_case_key(e.path) in landed]
+        waiting = QApplication.activeModalWidget() is not None
+        if waiting or (not here and tries > 0):
+            QTimer.singleShot(self.LATE_CHECK_WAIT_MS, self, lambda: self._report_late_twins(
+                dropped_paths, fresh, tries if waiting else tries - 1))
+            return
+        held = [e for e in entries if path_case_key(e.path) not in landed]
+        pairs = self._late_twins(here, held, fresh)
+        if pairs:
+            self._offer_late_twins(pairs)
+
+    def _late_twins(self, dropped: list, held: list, fresh: set) -> list[tuple]:
+        """(dropped, held, False) for each dropped title that only its
+        Chromaprint shows the list holds. A name or title twin was asked about
+        at the drop already, an exact copy too; neither is asked again."""
+        out = []
+        with self._dup_check(dropped, held):
+            for ent in dropped:
+                new_read = path_case_key(ent.path) in fresh
+                cands = [h for h in held if new_read or path_case_key(h.path) in fresh]
+                twin = self._chroma_twin(ent, cands)
+                if (twin is None or self._named_twin(ent, [twin]) is not None
+                        or self._holds_same_audio(ent, [twin]) is not None):
+                    continue
+                out.append((ent, twin, False))
+        return out
+
+    def _offer_late_twins(self, pairs: list) -> None:
+        """Ask without taking the keyboard: the music may be playing, and the
+        deck keeps Enter and Space."""
+        log.info("🎼 Same recording found after a drop\n"
+                 "pairs: %d\n"
+                 "first: %s", len(pairs), Path(str(pairs[0][0].path)).name)
+        dlg = LateTwinsDialog(self.host.dialog_parent() or self, pairs)
+        dlg.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        dlg.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        dlg.accepted.connect(lambda: self._apply_late_twins(pairs, dlg.choices()))
+        dlg.show()
+
+    def _apply_late_twins(self, pairs: list, choices: list[str]) -> None:
+        """Take out the title each answer names, found by its file now."""
+        gone = {path_case_key((ent if c == REMOVE_NEW else held).path)
+                for (ent, held, _same), c in zip(pairs, choices, strict=True)
+                if c in (REMOVE_NEW, REMOVE_HELD)}
+        rows = []
+        for r, m in self.row_meta.numbered():
+            key = path_case_key(m.entry.path) if m.entry is not None else None
+            if key in gone:
+                rows.append(r)
+                gone.discard(key)
+        if not rows or not self.drop_title_rows(rows):
+            return
+        log.info("🗑 Same recording removed\n"
+                 "titles: %d", len(rows))
+        show_toast(self, (i18n.t("🗑  Removed %d title of the same recording") if len(rows) == 1
+                          else i18n.t("🗑  Removed %d titles of the same recording")) % len(rows))
 
     def _ask_drop_duplicates(self, pairs: list) -> list[str] | None:
         """Ask, before anything is added: Replace / Keep both / Skip for each pair.

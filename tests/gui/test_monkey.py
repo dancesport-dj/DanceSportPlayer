@@ -176,7 +176,7 @@ class _StageMonkey(Monkey):
 
     def playing(self) -> bool:
         from PySide6.QtMultimedia import QMediaPlayer
-        return self.win.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState
+        return self.win.desks[0].player.playbackState() == QMediaPlayer.PlaybackState.PlayingState
 
     def keep_playing(self):
         win = self.win
@@ -206,7 +206,7 @@ class _StageMonkey(Monkey):
         # deck that is still stopped. Wait for the music, as the operator does.
         deadline = time.monotonic() + 2
         while not self.playing() and time.monotonic() < deadline:
-            win._skip_pd_hold()   # ⏯ cuts a Paso Doble's wait, up to 60 s of it
+            win.desks[0]._skip_pd_hold()   # ⏯ cuts a Paso Doble's wait, up to 60 s of it
             settle(10)
         if self.playing():
             self.playing_steps += 1
@@ -235,7 +235,7 @@ class PlayingMonkeyTest(LoadedWindow):
                     if trap.caught:
                         break
             finally:
-                win._on_stop_btn()
+                win.desks[0]._on_stop_btn()
         # A walk the music sat out would only repeat the click monkey.
         self.assertGreater(monkey.playing_steps, STEPS // 3,
                            f"music ran in {monkey.playing_steps} of {STEPS} steps")
@@ -246,15 +246,15 @@ class PlayingMonkeyTest(LoadedWindow):
         win = self.win
         monkey = _StageMonkey(SEED, self._roots, win)
         QTest.mouseClick(win.cfg.generate_btn, Qt.MouseButton.LeftButton)
-        win.play_panel.set_pd_start_delay(60)
+        win.desks[0].play_panel.set_pd_start_delay(60)
         rows = [r for r, m in enumerate(win._deckset.table.row_meta)
                 if m and m.entry and m.entry.dance == "PD"]
         self.assertTrue(rows, "no Paso Doble in the deck")
         monkey.rng = mock.Mock(choice=lambda _rows: rows[0])
-        self.addCleanup(win._on_stop_btn)
+        self.addCleanup(win.desks[0]._on_stop_btn)
         monkey.keep_playing()
         self.assertTrue(monkey.playing())
-        self.assertIsNone(win.pd_hold)
+        self.assertIsNone(win.desks[0].pd_hold)
 
 
 class PlayerOnlyMonkeyTest(LoadedWindow):
@@ -311,7 +311,7 @@ class PlayerOnlyMonkeyTest(LoadedWindow):
                     if trap.caught:
                         break
             finally:
-                win._on_stop_btn()
+                win.desks[0]._on_stop_btn()
 
 
 if __name__ == "__main__":

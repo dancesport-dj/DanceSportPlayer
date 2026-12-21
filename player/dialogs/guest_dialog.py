@@ -5,7 +5,8 @@ The QR code holds the page's address with the event code after a "#" (see
 shared/remote/guest_page.py): scanned, the guest is in. "New code" turns every
 older link and photo of the code away. The inbox holds what guests asked for
 until the DJ puts a title on the ⭐ wishlist or dismisses it — nothing a guest
-sends is played on its own.
+sends is played on its own, unless the DJ switches on auto mode: then a
+requested title goes into the party list by itself (player/window/main_guest.py).
 """
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QFontDatabase, QPixmap
@@ -15,9 +16,11 @@ from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QListWidget,
     QListWidgetItem,
+    QMenu,
     QPlainTextEdit,
     QPushButton,
     QVBoxLayout,
@@ -25,8 +28,10 @@ from PySide6.QtWidgets import (
 
 from planner import i18n
 from player.dialogs.remote_dialog import add_reach_row, ask_cloudflared, qr_pixmap, server_program
-from player.window.main_guest import guest_qr_url, song_label
+from player.window.main_guest import TITLES_PER_GUEST, guest_qr_url, song_label
+from shared.remote import guest_server as gs
 from shared.remote import tunnel as tn
+from shared.remote.guest_page import DEFAULT_LABELS, DROP_REASONS
 
 QR_SIZE = 220
 LOG_BLOCKS = 500
@@ -46,8 +51,11 @@ def hint_text(mode: str) -> str:
 
 
 def inbox_row(item: dict) -> str:
-    """One inbox row: when, then the title (and how often asked) or the words."""
+    """One inbox row: when, then the title (and how often asked) or the
+    words, then the names the guests gave."""
     count = f"  ×{item['count']}" if item["count"] > 1 else ""
+    if item.get("names"):
+        count += "  👤 " + ", ".join(item["names"])
     entry = item.get("entry")
     if entry is not None:
         return f"{item['at']}  {song_label(entry)}{count}"
@@ -104,12 +112,23 @@ class GuestDialog(QDialog):
         self.code = QLabel()
         self.code.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.code.setStyleSheet("font-size:14px;")
+        # Room for the widest code from the start: opened closed, the window is
+        # sized for "—", and a code arriving later would be cut by the buttons.
+        self.code.ensurePolished()
+        widest = i18n.t("Event code: %s") % ("W" * gs.CODE_LENGTH)
+        self.code.setMinimumWidth(self.code.fontMetrics().horizontalAdvance(widest))
         code_row.addWidget(self.code, stretch=1)
         self.new_code_btn = QPushButton("New code")
         self.new_code_btn.setToolTip(
             "Make up a new event code — older links and photos of the QR code stop working.")
         self.new_code_btn.clicked.connect(self.desk.new_code)
         code_row.addWidget(self.new_code_btn)
+        self.reset_btn = QPushButton("↺  Reset counts")
+        self.reset_btn.setToolTip(
+            "Every guest may ask for titles again — the code stays, so the QR code\n"
+            "and its photos keep working.")
+        self.reset_btn.clicked.connect(self.desk.reset_counts)
+        code_row.addWidget(self.reset_btn)
         side.addLayout(code_row)
         self.on_presenter = QCheckBox("🖥  Show the QR code on the presenter screen")
         self.on_presenter.setToolTip(
@@ -160,6 +179,18 @@ class GuestDialog(QDialog):
 
     def _add_inbox(self, lyt):
         """The requests waiting, and the two things the DJ can do with one."""
+        self.auto = QCheckBox("🎉  Put requested titles into the party list by themselves")
+        self.auto.setToolTip(i18n.t(
+            "A requested title takes the place of a planned title of its dance in the\n"
+            "next round that has one (a social dance: the next social round), one\n"
+            "request per round, guests in turn. ↶ Undo takes it back.\n"
+            "Each guest's phone can ask for %d titles; New code or ↺ Reset counts\n"
+            "starts again. One network address gets three phones' worth at most.\n"
+            "Wishes in words, and titles the list has no place for, stay in the inbox.")
+            % TITLES_PER_GUEST)
+        self.auto.setChecked(self.desk.auto_on())
+        self.auto.toggled.connect(self.desk.set_auto)
+        lyt.addWidget(self.auto)
         lyt.addWidget(QLabel("Inbox"))
         self.inbox = QListWidget()
         self.inbox.setMinimumHeight(140)
@@ -172,8 +203,17 @@ class GuestDialog(QDialog):
         self.take_btn.clicked.connect(self._on_take)
         btns.addWidget(self.take_btn)
         self.drop_btn = QPushButton("✕  Dismiss")
-        self.drop_btn.setToolTip("Take the request out of the inbox.")
-        self.drop_btn.clicked.connect(self._on_drop)
+        self.drop_btn.setToolTip(
+            "Take the request out of the inbox. The guest who asked reads the\n"
+            "reason picked under \"Your requests\".")
+        menu = QMenu(self.drop_btn)
+        for code in DROP_REASONS:
+            menu.addAction(i18n.t(DEFAULT_LABELS["reason_" + code]),
+                           lambda code=code: self._on_drop(code))
+        menu.addAction("Other…", self._on_drop_other)
+        menu.addSeparator()
+        menu.addAction("No reason", lambda: self._on_drop(""))
+        self.drop_btn.setMenu(menu)
         btns.addWidget(self.drop_btn)
         btns.addStretch(1)
         lyt.addLayout(btns)
@@ -196,10 +236,16 @@ class GuestDialog(QDialog):
         if item is not None and item.get("entry") is not None:
             self.desk.take(item)
 
-    def _on_drop(self):
+    def _on_drop(self, reason: str, note: str = ""):
         item = self._selected()
         if item is not None:
-            self.desk.drop(item)
+            self.desk.drop(item, reason, note)
+
+    def _on_drop_other(self):
+        """✕ with the DJ's own words for the guest; Cancel keeps the request."""
+        note, ok = QInputDialog.getText(self, "Dismiss", "What the guest reads:")
+        if ok:
+            self._on_drop("other", note)
 
     def _sync_buttons(self):
         item = self._selected()
@@ -234,6 +280,7 @@ class GuestDialog(QDialog):
         self.addr.setVisible(len(st["urls"]) > 1)
         self.code.setText(i18n.t("Event code: %s") % (st["code"] or "—"))
         self.new_code_btn.setEnabled(running)
+        self.reset_btn.setEnabled(running)
         row = self.inbox.currentRow()
         self.inbox.clear()
         for item in self.desk.inbox:

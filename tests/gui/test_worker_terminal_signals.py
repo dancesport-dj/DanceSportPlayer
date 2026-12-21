@@ -51,7 +51,7 @@ class TerminalSignalTest(unittest.TestCase):
     def test_an_unexpected_error_deriving_the_lyrics_again_ends_in_done(self):
         worker = workers.LyricsRederiveWorker()
         with (mock.patch.object(workers, "lower_thread_priority"),
-              mock.patch.object(workers, "rederive_stale", side_effect=ValueError("json"))):
+              mock.patch.object(workers.rederive, "in_process", side_effect=ValueError("json"))):
             sent = self._run(worker, worker.done)
         self.assertEqual(sent, [(0,)])
 

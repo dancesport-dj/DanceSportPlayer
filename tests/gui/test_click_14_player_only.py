@@ -38,7 +38,7 @@ class PlayerOnlyClickTest(ClickThrough):
             self.addCleanup(p.stop)
         self.restart()
         win = self.win
-        panel, play = win._deckset.warmup_table, win.play_panel
+        panel, play = win._deckset.warmup_table, win.desks[0].play_panel
         music = sorted(Path(self.settings["library_dir"], "LateinCD").glob("*.mp3"))[:4]
         m3u = self.out / "Samstag Party.m3u"
         m3u.write_text("\n".join(["#EXTM3U", *map(str, music)]) + "\n",
@@ -70,11 +70,11 @@ class PlayerOnlyClickTest(ClickThrough):
                             f"loaded {printable(self.titles(panel))}")
             self.play_row(self.song_rows(panel)[0], panel)
             self.assertTrue(self.wait_until(
-                lambda: win.player.playbackState()
+                lambda: win.desks[0].player.playbackState()
                 == QMediaPlayer.PlaybackState.PlayingState
-                and Path(win._playback.path) == music[0]),
-                f"playing {win._playback.path}")
-            win._on_stop_btn()
+                and Path(win.desks[0]._playback.path) == music[0]),
+                f"playing {win.desks[0]._playback.path}")
+            win.desks[0]._on_stop_btn()
             # ⧉ stops at four decks: its list offers no eight.
             offered = []
 

@@ -235,6 +235,15 @@ class PadEndedTest(_VoiceCase):
         self._end_of_media(self._voice((0, 0, 0)))
         self.assertEqual(self.ended, [])
 
+    def test_a_queued_loop_edited_while_it_plays_still_runs_out(self):
+        key = (0, 0, 0)
+        host = mock.Mock(cart_voices=self.v)
+        host.cartwall.queue_run.return_value = (key, 1)
+        self.v.fire(key, _pad(loop=False))   # the run strips the 🔁, as _cart_run_from does
+        CartwallMixin._on_cart_pad_refreshed(host, key, _pad(loop=True, volume=0.5))
+        self._end_of_media(self._voice(key))
+        self.assertEqual(self.ended, [key])   # the queue goes on to the next pad
+
     def test_a_stopped_pad_did_not_run_out(self):
         self.v.fire((0, 0, 0), _pad())
         self.v.stop((0, 0, 0))
@@ -533,6 +542,12 @@ class _Status:
 
 class _Desk(CartwallMixin):
     """Just enough window for the wall's fire path, on a stub voice pool."""
+
+    # The window and its one desk in one.
+    desks = property(lambda self: [self])
+
+    def _acting_desk(self):
+        return self
 
     def __init__(self, wall):
         me: Any = self

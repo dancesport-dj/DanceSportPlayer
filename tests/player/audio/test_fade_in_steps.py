@@ -21,7 +21,7 @@ from PySide6.QtMultimedia import QMediaPlayer
 from PySide6.QtWidgets import QApplication
 
 from player.audio.playback_state import PlaybackState
-from player.window.main_player import PlayerControlMixin
+from player.window.main_player_desk import PlayerDeskMixin
 from tests.player.audio.test_fade_out_steps import _Clock, _Desk, _Media, _run, _Timer
 from tests.qt_test_support import reap_widget
 
@@ -147,7 +147,8 @@ class PlayStartTest(unittest.TestCase):
 
     def _win(self, fade_in_from):
         class Win:
-            _on_playback_state = PlayerControlMixin._on_playback_state
+            win = property(lambda self: self)
+            _on_playback_state = PlayerDeskMixin._on_playback_state
 
             def __init__(self):
                 self._fade_now = mock.Mock(total=0.0, remaining=lambda: 0.0)
@@ -173,13 +174,13 @@ class PlayStartTest(unittest.TestCase):
 
     def test_a_fade_in_starts_the_steps(self):
         win = self._win(0.0)
-        with mock.patch("player.window.main_player.log_song_action"):
+        with mock.patch("player.window.main_player_desk.log_song_action"):
             win._on_playback_state(QMediaPlayer.PlaybackState.PlayingState)
         self.assertTrue(win.ramp_timer.running)
 
     def test_no_fade_in_no_steps(self):
         win = self._win(None)
-        with mock.patch("player.window.main_player.log_song_action"):
+        with mock.patch("player.window.main_player_desk.log_song_action"):
             win._on_playback_state(QMediaPlayer.PlaybackState.PlayingState)
         self.assertFalse(win.ramp_timer.running)
 

@@ -86,22 +86,22 @@ class CrashResumeTest(unittest.TestCase):
         win = self.win
         win._set_play_mode(True)
         self.deck.cue_row(self.rows[song], False)
-        win._playback.path = SONGS[song].path
+        win.desks[0]._playback.path = SONGS[song].path
         player = mock.Mock()
         player.playbackState.return_value = QMediaPlayer.PlaybackState.PlayingState
         player.position.return_value = pos
         player.duration.return_value = 180_000
         player.playbackRate.return_value = 1.0
-        win.player = player
+        win.desks[0].player = player
         # Stopped again before the window goes, or its close asks to quit.
         self.addCleanup(setattr, player.playbackState, "return_value",
                         QMediaPlayer.PlaybackState.StoppedState)
         self.tick()
 
     def tick(self):
-        with mock.patch.object(self.win, "_log_play"), \
-                mock.patch.object(self.win, "_maybe_skip_silence", return_value=False):
-            self.win._on_play_tick()
+        with mock.patch.object(self.win.desks[0], "_log_play"), \
+                mock.patch.object(self.win.desks[0], "_maybe_skip_silence", return_value=False):
+            self.win.desks[0]._on_play_tick()
 
     def offer(self):
         """Run the start's offer; the box it opened, or None."""
@@ -117,13 +117,13 @@ class CrashResumeTest(unittest.TestCase):
     def test_the_note_is_written_once_a_title(self):
         with mock.patch.object(NOTE, "write") as write:
             self.play_on_air()
-            self.win.player.position.return_value = 96_000
+            self.win.desks[0].player.position.return_value = 96_000
             self.tick()
         write.assert_called_once()
 
     def test_a_stop_takes_the_note_away(self):
         self.play_on_air()
-        self.win._stop_play_timer()
+        self.win.desks[0]._stop_play_timer()
         self.assertFalse(ON_AIR.exists())
 
     def test_no_note_no_question(self):
@@ -135,10 +135,10 @@ class CrashResumeTest(unittest.TestCase):
         box = self.offer()
         self.assertIsNotNone(box)
         self.assertIn("LW3", box.text())
-        with mock.patch.object(self.win, "_load_track") as load:
+        with mock.patch.object(self.win.desks[0], "_load_track") as load:
             box.button(QMessageBox.StandardButton.Yes).click()
         load.assert_called_once_with(SONGS[2].path, False)
-        self.assertIsNone(self.win.resume_seek_ms)
+        self.assertIsNone(self.win.desks[0].resume_seek_ms)
         self.assertEqual(self.deck.current_play_row, self.rows[2])
         self.assertTrue(self.win._is_playing_mode())
         self.assertFalse(ON_AIR.exists())
@@ -147,7 +147,7 @@ class CrashResumeTest(unittest.TestCase):
         ON_AIR.write({"table": self.index, "row": self.rows[2],
                       "path": str(SONGS[2].path)})
         box = self.offer()
-        with mock.patch.object(self.win, "_load_track") as load:
+        with mock.patch.object(self.win.desks[0], "_load_track") as load:
             box.button(QMessageBox.StandardButton.No).click()
         load.assert_not_called()
         self.assertFalse(ON_AIR.exists())
@@ -156,7 +156,7 @@ class CrashResumeTest(unittest.TestCase):
         ON_AIR.write({"table": self.index, "row": 0,
                       "path": str(SONGS[2].path)})
         box = self.offer()
-        with mock.patch.object(self.win, "_load_track"):
+        with mock.patch.object(self.win.desks[0], "_load_track"):
             box.button(QMessageBox.StandardButton.Yes).click()
         self.assertEqual(self.deck.current_play_row, self.rows[2])
 
@@ -200,7 +200,7 @@ class CrashResumeTest(unittest.TestCase):
                               if b.isVisible()]), 1)
         self.assertIn("LW3", box.text())
         self.assertIn("2", box.text())
-        with mock.patch.object(self.win, "_load_track") as load:
+        with mock.patch.object(self.win.desks[0], "_load_track") as load:
             box.button(QMessageBox.StandardButton.Yes).click()
         load.assert_called_once_with(SONGS[2].path, False)
         self.assertEqual(self.deck.played_paths, {str(SONGS[0].path), str(SONGS[1].path)})
@@ -212,7 +212,7 @@ class CrashResumeTest(unittest.TestCase):
                       "path": str(SONGS[2].path)})
         box = self.offer()
         assert box is not None
-        with mock.patch.object(self.win, "_load_track"):
+        with mock.patch.object(self.win.desks[0], "_load_track"):
             box.button(QMessageBox.StandardButton.No).click()
         self.assertEqual(self.deck.played_paths, set())
         self.assertIsNone(play_session.load(datetime.now()))
@@ -225,7 +225,7 @@ class CrashResumeTest(unittest.TestCase):
         self.assertNotIn("LW", box.text())
         pick = next(b for b in box.buttons()
                     if box.buttonRole(b) == QMessageBox.ButtonRole.AcceptRole)
-        with mock.patch.object(self.win, "_load_track") as load:
+        with mock.patch.object(self.win.desks[0], "_load_track") as load:
             pick.click()
         load.assert_not_called()   # nothing cued, nothing started
         self.assertEqual(self.deck.played_paths, {str(SONGS[0].path)})

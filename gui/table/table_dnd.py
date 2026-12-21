@@ -302,12 +302,12 @@ class TableDragDropMixin(TableDropRowsMixin):
         return ans
 
     def _event_row(self, e) -> int:
-        """Row under the cursor for a drag event (Qt5/Qt6 position API safe)."""
+        """Row under the cursor for a drag event."""
         return self.rowAt(self._event_y(e))
 
     def _event_y(self, e) -> int:
-        """Vertical pixel of a drag event in the viewport (Qt5/Qt6 safe)."""
-        return e.position().toPoint().y() if hasattr(e, "position") else e.pos().y()
+        """Vertical pixel of a drag event in the viewport."""
+        return e.position().toPoint().y()
 
     def _dynamic_drop_row(self, e) -> int:
         """Target row for a dynamic-mode drop. Like _event_row, but a drop that lands
@@ -460,7 +460,7 @@ class TableDragDropMixin(TableDropRowsMixin):
         e.accept()
 
     def _drag_y(self, e) -> int:
-        return e.position().toPoint().y() if hasattr(e, "position") else e.pos().y()
+        return e.position().toPoint().y()
 
     def _drop_index(self, e) -> int:
         """Flat (Wishlist) insert position for a drop: the row GAP under the cursor.

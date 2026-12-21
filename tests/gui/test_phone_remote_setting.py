@@ -164,6 +164,23 @@ class SaveAppliesTest(unittest.TestCase):
         opened.assert_called_once_with()
         self.addCleanup(setattr, win, "remote", None)
 
+    def test_clicking_the_badge_again_closes_the_open_window(self):
+        """Marcel 2026-12-20: the badge opens the window and, while it is
+        open, closes it again."""
+        win = self.win
+        with mock.patch.object(win, "_start_remote",
+                               lambda: setattr(win, "remote", mock.Mock())):
+            win.remote_wanted = True
+            win._apply_remote()
+        self.addCleanup(setattr, win, "remote", None)
+        open_dlg = mock.Mock(**{"isVisible.return_value": True})
+        win.remote_dlg = open_dlg
+        self.addCleanup(setattr, win, "remote_dlg", None)
+        with mock.patch.object(win, "_open_remote_window") as opened:
+            win.remote_badge.click()
+        open_dlg.close.assert_called_once_with()
+        opened.assert_not_called()
+
     def test_the_closed_dialog_is_deleted_after_it_was_read(self):
         """L6: it hangs off the main window and was never deleted, so every
         opening left one more dialog alive, still following the remote hub.

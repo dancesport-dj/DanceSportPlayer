@@ -78,7 +78,7 @@ class SaveM3uBranchesTest(unittest.TestCase):
         win.playlist = {"Final": [heat or [_entry(f"song_{d}", d) for d in dances]]}
         win._deckset.table.load(
             win.playlist, list(dances), [RoundConfig(name="Final", heats=1, tier="final")],
-            "D", play_cb=win._play_or_stop, suggester=None, use_timbre=False,
+            "D", play_cb=win._play_on_desk, suggester=None, use_timbre=False,
             style="Standard", grid=HeatGrid(dynamic=True, capacity=[1]))
 
     # ===== Acceptance criteria =====
@@ -109,7 +109,7 @@ class SaveM3uBranchesTest(unittest.TestCase):
         win.theme_label = "Movie Night: 80's!"
         win.theme_entries = [_entry("theme_one"), _entry("theme_two")]
         win._deckset.table.load_theme(win.theme_entries, win.theme_label,
-                                      play_cb=win._play_or_stop, suggester=None)
+                                      play_cb=win._play_on_desk, suggester=None)
 
         win._save_m3u()
 

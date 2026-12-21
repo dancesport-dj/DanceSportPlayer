@@ -5,7 +5,6 @@ player.widgets.cartwall and cart_pad — QMainWindow comes first in MainWindow's
 delivers by virtual dispatch would never reach a mixin method.
 """
 import logging
-import sqlite3
 from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -22,6 +21,7 @@ from planner.playing import play_log
 from planner.settings_defaults import setting
 from player.audio.cart_voices import CartVoices
 from player.audio.mix import cart_duck_level, cart_pad_duck_level
+from player.audio.play_log_writer import Play, post_play
 from player.widgets.cartwall import CartwallWidget
 from player.window.main_audio import pendingWork
 from player.window.main_pause import live_target
@@ -62,6 +62,12 @@ def paso_comes_next(between) -> bool:
     return meta is not None and meta.dance == Dance.PD
 
 
+def title_follows_at_once(between) -> bool:
+    """The armed auto-advance has no pause: the next title is on its way,
+    even while it still waits a second for its loudness to be measured."""
+    return between is not None and between.pending is not None and not between.shown
+
+
 class CartwallMixin(MainWindowHost):
     """The 🎛 sample-pad wall: pads that fire over the running deck music."""
 
@@ -97,7 +103,7 @@ class CartwallMixin(MainWindowHost):
         self._wire_cart_dock()
         self.cart_dock.setVisible(self.cartwall_shown)
 
-        if self.player is not None:
+        if any(desk.player is not None for desk in self.desks):
             self.cart_voices = CartVoices(self)
             self.cart_voices.padStopped.connect(self._on_cart_pad_stopped)
             self.cart_voices.padEnded.connect(self._on_cart_pad_ended)
@@ -119,7 +125,8 @@ class CartwallMixin(MainWindowHost):
             self.cartwall.padsMoved.connect(self.cart_voices.rekey)
             self.cartwall.padCleared.connect(self.cart_voices.stop)
             self.cartwall.padSeekRequested.connect(self.cart_voices.seek)
-            self._apply_volume()      # push the desk level into the fresh pool
+            self.cartwall.louderAtTop.connect(self.cart_voices.take_back_cut)
+            self._apply_every_volume()   # push the desk level into the fresh pool
             self.apply_cart_settings()
         self._load_cartwall()
 
@@ -370,28 +377,25 @@ class CartwallMixin(MainWindowHost):
     def _on_cart_pad_played(self, pad, heard: float):
         """📜 A pad that was heard for as long as a song must be goes into the
         play log under "Cartwall", like a title — a Tusch stays out, a birthday
-        track goes in. Pre-listening in planning mode is not a play."""
+        track goes in. Pre-listening in planning mode is not a play. It goes
+        through the desks' writer: the composer read and the INSERT stay off
+        the GUI thread, and the Plays columns count it at once."""
         if (self.library.cache is None or not self._is_playing_mode()
                 or heard * 1000 < self.PLAYED_AFTER_MS):
             return
-        try:
-            play_log.record(
-                datetime.now() - timedelta(seconds=heard), pad.path, "",
-                pad.label or Path(pad.path).stem, "", play_log.CARTWALL_LIST, heard,
-                composer=play_log.composer_of(pad.path))
-        except sqlite3.Error as exc:
-            log.warning("📜 Pad not logged\n"
-                        "file: %s\n"
-                        "error: %s", pad.path, exc)
+        post_play(self, Play(
+            datetime.now() - timedelta(seconds=heard), Path(pad.path), "",
+            pad.label or Path(pad.path).stem, "", play_log.CARTWALL_LIST, heard, ""))
 
     def _on_cart_pad_stopped(self, key):
         self.cartwall.set_playing(key, False)
         # 🔁 The endless pad that held the pause is down: the queue is next, if
         # the pause is still running.
         pad = self.cartwall.pad_at(key)
-        between = getattr(self, "_between", None)
+        pausing = any(getattr(desk, "_between", None) is not None
+                      and desk._between.pending is not None for desk in self.desks)
         if (pad is not None and pad.loop and not pad.queue and not pad.background
-                and between is not None and between.pending is not None):
+                and pausing):
             self._start_pause_pads()
 
     def _arm_pad_silences(self, path: Path) -> None:
@@ -478,7 +482,7 @@ class CartwallMixin(MainWindowHost):
             return
         cache = self.library.cache
         if cache is not None and cache.get_lufs(path) is not None:
-            voices.set_gain(key, self._loudness_gain(path))
+            voices.set_gain(key, self._acting_desk()._loudness_gain(path))
             return
         ffmpeg = find_ffmpeg()
         slot = "lufs:" + key
@@ -506,7 +510,7 @@ class CartwallMixin(MainWindowHost):
                  "file: %s\n"
                  "lufs: %.1f", path.name, lufs)
         if self.cart_voices is not None:
-            self.cart_voices.set_gain(key, self._loudness_gain(path))
+            self.cart_voices.set_gain(key, self._acting_desk()._loudness_gain(path))
 
     def _on_cart_stop_all(self):
         self.cartwall.end_queue_run()
@@ -515,9 +519,12 @@ class CartwallMixin(MainWindowHost):
 
     def _on_cart_pad_refreshed(self, key, pad):
         """Volume / loop changed in the pad dialog — apply it to a live voice at
-        once, so dragging the slider on a running bed is audible."""
+        once, so dragging the slider on a running bed is audible. The pad the
+        ▶ queue plays keeps its 🔁 off, as `_cart_run_from` fired it."""
         if self.cart_voices is not None:
-            self.cart_voices.refresh_pad(key, pad)
+            run = self.cartwall.queue_run()
+            live = replace(pad, loop=False) if run and run[0] == key else pad
+            self.cart_voices.refresh_pad(key, live)
         self._ask_pad_edges([pad])   # 🔇 just ticked: probed before its first tap
         self._ask_pad_loudness([pad])
 
@@ -608,13 +615,16 @@ class CartwallMixin(MainWindowHost):
         """🎶 The big player's volume and tempo grey out while the pause
         music plays: a background or endless pad with the deck stopped. It
         follows neither (Mix.cartwall), so they would move nothing."""
-        card = getattr(self, "_big_player", None)
-        player = getattr(self, "player", None)
-        if card is None or player is None:
-            return
-        stopped = player.playbackState() == QMediaPlayer.PlaybackState.StoppedState
-        card.set_pause_music(stopped and (self._background_pad_playing()
-                                          or self._endless_pad_playing()))
+        pads = None   # asked once, and only when a card needs it
+        for desk in self.desks:
+            card = getattr(desk, "_big_player", None)
+            player = getattr(desk, "player", None)
+            if card is None or player is None:
+                continue
+            if pads is None:
+                pads = self._background_pad_playing() or self._endless_pad_playing()
+            stopped = player.playbackState() == QMediaPlayer.PlaybackState.StoppedState
+            card.set_pause_music(stopped and pads)
 
     def _on_cart_duck_changed(self, on: bool):
         self._set_duck_reason("cartwall", on)
@@ -637,21 +647,27 @@ class CartwallMixin(MainWindowHost):
         # no 'Start after': the bed rose in it and the PD started over it.
         # Likewise a Paso Doble cued for ⏯ with ⏭ Auto off. With a wait the
         # bed may come up in between — the wait dips it out again.
-        playback = getattr(self, "_playback", None)
+        # The acting desk's music decides; which desks a bed gives way to
+        # when there are several is item 31's P2.
+        desk = self._acting_desk()
+        playback = getattr(desk, "_playback", None)
         settings = getattr(self, "_settings", {})
-        before_pd = (paso_comes_next(getattr(self, "_between", None))
-                     or (getattr(self, "cued", False) and playback is not None
+        before_pd = (paso_comes_next(getattr(desk, "_between", None))
+                     or (getattr(desk, "cued", False) and playback is not None
                          and playback.dance == Dance.PD))
-        in_pd_wait = (getattr(self, "pd_hold", None) is not None
+        in_pd_wait = (getattr(desk, "pd_hold", None) is not None
                       and pc.background_quiet_in_pd_wait(settings))
         quiet_before_pd = before_pd and pc.background_quiet_before_pd(settings)
         pd_wait = in_pd_wait or quiet_before_pd
         bed_wait = playback is not None and playback.bed_wait is not None
+        # ⏭ No pause between the titles, no break for a bed: it came up in
+        # the second a new title waits for its loudness (Marcel 2026-12-18).
+        at_once = title_follows_at_once(getattr(desk, "_between", None))
         # ⏸ The paused title was taken out of its list: still the pause.
         paused_unload = playback is not None and playback.paused_unload
         playing = QMediaPlayer.PlaybackState.PlayingState
         paused = QMediaPlayer.PlaybackState.PausedState
-        player = getattr(self, "player", None)
+        player = getattr(desk, "player", None)
         # ⏯ A pause is a full stop of all music: the bed stays down in it, as
         # it does under the title. (A stop or a fade-out into the pause is
         # the other thing: that one lets it up.)
@@ -667,18 +683,19 @@ class CartwallMixin(MainWindowHost):
         if paused_unload and playing not in states:
             states.append(paused)
         only_paused = (paused in states and playing not in states
-                       and not (pd_wait or bed_wait))
+                       and not (pd_wait or bed_wait or at_once))
         # 🪵 Which rule keeps the bed down, for the log (Marcel 2026-12-04:
         # it sometimes stays silent while its pad runs on).
         reasons = [why for why, on in (
             ("Paso Doble wait", in_pd_wait),
             ("Paso Doble next", quiet_before_pd),
             ("bed fading out for a title", bed_wait),
+            ("next title without a pause", at_once),
             ("paused title taken out of its list", paused_unload),
             ("music playing", playing in states),
             ("music paused", paused in states and playing not in states)) if on]
         voices.set_music_playing(
-            pd_wait or bed_wait or any(s in (playing, paused) for s in states),
+            pd_wait or bed_wait or at_once or any(s in (playing, paused) for s in states),
             paused=only_paused, reason=", ".join(reasons) or "music stopped")
         self._sync_pause_music()
 

@@ -69,6 +69,8 @@ class FollowTest(unittest.TestCase):
 
     def desk(self, holding, settings=None):
         d: Any = CartwallMixin.__new__(CartwallMixin)
+        d.desks = [d]   # the window and its one desk in one
+        d._acting_desk = lambda: d
         d.cart_voices = _Voices()
         d.player = None
         d._settings = settings or {}
@@ -114,7 +116,7 @@ class FollowTest(unittest.TestCase):
         path = Path("C:/music/next.mp3")
         rows = [None] * 4 + [Row(entry=SimpleNamespace(path=path), dance=dance)]
         table = SimpleNamespace(row_meta=RunningOrder(rows))
-        d._between = SimpleNamespace(pending=(table, 4, path))
+        d._between = SimpleNamespace(pending=(table, 4, path), shown=True)
         return d
 
     def test_the_pause_before_a_paso_doble_keeps_it_down(self):

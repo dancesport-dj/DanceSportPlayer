@@ -1,8 +1,8 @@
 """🎚 The title's tempo for the heat: TSO pitches it to its dance's average in
 the round, 🛋 Gemütlich slows it to the dance's top tempo.
 
-Split off player.window.main_player as a MainWindow mixin;
-PlayerControlMixin inherits it, so MainWindow keeps importing that one name.
+A desk mixin (item 31): player.window.desk.Desk inherits it. The status
+bar, the decks and the settings it reads on the window, `self.win`.
 """
 import logging
 from typing import TYPE_CHECKING
@@ -30,14 +30,14 @@ from shared.widgets import (
 )
 
 if TYPE_CHECKING:
-    from gui.window.hosts import MainWindowHost
+    from gui.window.hosts import DeskHost
 else:
-    MainWindowHost = object
+    DeskHost = object
 
 log = logging.getLogger("dancesport.gui.player")
 
 
-class HeatTempoMixin(MainWindowHost):
+class HeatTempoMixin(DeskHost):
     """TSO and Gemütlich, the two tempo pitches of the ▶ player."""
 
     def _equalize_heat_tempo(self, auto: bool = False) -> bool:
@@ -51,24 +51,24 @@ class HeatTempoMixin(MainWindowHost):
         """
         if not self._big_player or self._playback.path is None:
             if not auto:
-                self.statusBar().showMessage(
+                self.win.statusBar().showMessage(
                     terms.rules_name(i18n.t(
                         "Play a title first — then TSO sets its heat tempo."),
                         short=True), 4000)
             return False
         # The deck that is actually playing (the one with a marked ▶/■ row).
-        deck = next((t for t in self._deckset.all_tables
+        deck = next((t for t in self.win._deckset.all_tables
                      if t.current_play_row >= 0), None)
         if deck is None or not (0 <= deck.current_play_row < len(deck.row_meta)):
             if not auto:
-                self.statusBar().showMessage("No playing row found.", 4000)
+                self.win.statusBar().showMessage("No playing row found.", 4000)
             return False
         meta = deck.row_meta[deck.current_play_row]
         ent = meta.entry
         own = pitch_takt(ent) if ent is not None else 0
         if ent is None or not own:
             if not auto:
-                self.statusBar().showMessage(
+                self.win.statusBar().showMessage(
                     "This title has no detected tempo — can't equalize.", 5000)
             return False
         dance = ent.dance
@@ -85,11 +85,11 @@ class HeatTempoMixin(MainWindowHost):
         hdr = round_strip(deck, row)
         counts, danced_at, target = tso_target(
             round_takte(deck, row, dance), dance, own,
-            tso_band_of(self._settings, dance), measured=not ent.bpm)
+            tso_band_of(self.win._settings, dance), measured=not ent.bpm)
         played_at = self._big_player.set_tempo_to_target(target)
         if played_at is None:
             if not auto:
-                self.statusBar().showMessage(
+                self.win.statusBar().showMessage(
                     "The fader can't reach that tempo for this title.", 5000)
             return False
         takte = "+".join(f"T{b}×{n}" for b, n in sorted(counts.items()))
@@ -115,7 +115,7 @@ class HeatTempoMixin(MainWindowHost):
                  ent.title or ent.path.name)
         src = (i18n.t("the %s %s of this round") % (takte, dance_name(dance, dance))
                if len(counts) > 1 else i18n.t("this %s") % dance_name(dance, dance))
-        self.statusBar().showMessage(
+        self.win.statusBar().showMessage(
             terms.rules_name(i18n.t("🎚 TSO tempo: %s %s → T%s (target T%s from %s)"),
                              short=True)
             % (dance, own, takt_text(played_at), takt_text(target), src), 6000)
@@ -132,7 +132,7 @@ class HeatTempoMixin(MainWindowHost):
                  "file: %s\n"
                  "measured: %s",
                  ent.title or ent.path.name, text)
-        show_toast(self, text, WARN_TOAST_MS)
+        show_toast(self.win, text, WARN_TOAST_MS)
 
     def _hold_gemuetlich(self, auto: bool = False) -> bool:
         """🛋 Gemütlich: slow the playing title to the top tempo its dance has
@@ -143,7 +143,7 @@ class HeatTempoMixin(MainWindowHost):
         whether to try again once the row is marked as playing."""
         if not self._big_player or self._playback.path is None:
             return False
-        deck = next((t for t in self._deckset.all_tables
+        deck = next((t for t in self.win._deckset.all_tables
                      if t.current_play_row >= 0), None)
         if deck is None or not (0 <= deck.current_play_row < len(deck.row_meta)):
             return False
@@ -154,7 +154,7 @@ class HeatTempoMixin(MainWindowHost):
         # A social title known by its folder only has no .dance; the row it
         # plays in has, the same one it was announced as.
         dance = ent.dance or meta.dance
-        top = gemuetlich_max_of(self._settings, dance)
+        top = gemuetlich_max_of(self.win._settings, dance)
         takt = pitch_takt(ent, dance)
         target = gemuetlich_target(takt, top)
         if target is None or top is None:
@@ -174,7 +174,7 @@ class HeatTempoMixin(MainWindowHost):
                  "file: %s",
                  dance, takt, takt_text(played_at), takt_text(top),
                  ent.title or ent.path.name)
-        self.statusBar().showMessage(
+        self.win.statusBar().showMessage(
             i18n.t("🛋 Relaxed: %s T%s → T%s")
             % (dance, takt, takt_text(played_at)), 6000)
         return True

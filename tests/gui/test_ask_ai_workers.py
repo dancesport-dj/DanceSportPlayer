@@ -46,7 +46,7 @@ class AskWorkerTest(unittest.TestCase):
 
     # ===== Acceptance criteria =====
     def test_the_plan_worker_hands_back_the_plan_and_the_conversation(self):
-        from gui.workers import AskPlanWorker
+        from gui.ai_workers import AskPlanWorker
         worker = AskPlanWorker("new LW", SETUP)
         got = collect(worker)
         reply = {"plan": [{"op": "filter", "dances": ["LW"]}], "notes": "ok"}
@@ -56,7 +56,7 @@ class AskWorkerTest(unittest.TestCase):
         self.assertEqual([s[0] for s in got["step"]], ["sent", "received"])
 
     def test_the_rate_worker_scores_the_run(self):
-        from gui.workers import AskRateWorker
+        from gui.ai_workers import AskRateWorker
         run = one_title_run()
         worker = AskRateWorker(run, "kids music", SETUP)
         got = collect(worker)
@@ -68,7 +68,7 @@ class AskWorkerTest(unittest.TestCase):
 
     # ===== Core behavior =====
     def test_a_stop_is_reported_as_cancelled_not_as_an_error(self):
-        from gui.workers import AskPlanWorker
+        from gui.ai_workers import AskPlanWorker
         worker = AskPlanWorker("new LW", SETUP)
         got = collect(worker)
         with mock.patch.object(llm, "_ask", side_effect=llm_backend.Cancelled()) as asked:
@@ -78,7 +78,7 @@ class AskWorkerTest(unittest.TestCase):
         self.assertTrue(asked.call_args.kwargs["cancel"].is_set())
 
     def test_a_failed_rating_is_reported_as_an_error(self):
-        from gui.workers import AskRateWorker
+        from gui.ai_workers import AskRateWorker
         worker = AskRateWorker(one_title_run(), "kids music", SETUP)
         got = collect(worker)
         with mock.patch.object(llm, "_ask", side_effect=RuntimeError("Both backends failed.")):

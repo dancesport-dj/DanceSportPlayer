@@ -112,7 +112,7 @@ class RetagTest(unittest.TestCase):
             ["CC", "RB"],
             [RoundConfig(name="Runde 1", heats=1, tier="final")],
             "S",
-            play_cb=self.win._play_or_stop,
+            play_cb=self.win._play_on_desk,
             suggester=PlaylistSuggester(lib),
             use_timbre=False, style="Latin",
             grid=HeatGrid(dynamic=True, capacity=[1]),

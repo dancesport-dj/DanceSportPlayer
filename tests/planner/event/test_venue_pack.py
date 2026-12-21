@@ -947,5 +947,82 @@ class NotesTravelTest(unittest.TestCase):
                              notes)
 
 
+class PresenterPictureTravelsTest(unittest.TestCase):
+    """🖼 The presenter's picture goes along with the settings that name it:
+    a path alone would point at nothing on the venue PC."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.state = self.root / "state"
+        self.state.mkdir()
+        self.here = self.root / "pictures_here"
+        self.picture = self.root / "kept" / "winter-0123456789.jfif"
+        self.picture.parent.mkdir()
+        self.picture.write_bytes(b"\xff\xd8 winter flyer")
+        self.pack = self.root / "v.dpvenue"
+
+    def _write(self, picture: str) -> vp.PackResult:
+        docs = {"gui_settings.json": {"presenter_theme": "picture",
+                                      "presenter_picture": picture}}
+        return vp.write_pack(self.pack, docs, include_music=False)
+
+    def _applied_picture(self) -> str:
+        vp.apply_pending(self.state)
+        settings = json.loads((self.state / "gui_settings.json").read_text("utf-8"))
+        return settings["presenter_picture"]
+
+    def _crafted(self, arc: str) -> Path:
+        with zipfile.ZipFile(self.pack, "w") as z:
+            z.writestr("gui_settings.json", json.dumps(
+                {"presenter_picture": r"F:\kept\x.jpg"}))
+            z.writestr(arc, b"payload")
+            z.writestr(vp.MANIFEST, json.dumps(
+                {"format": vp.FORMAT, "version": vp.VERSION,
+                 "files": ["gui_settings.json"],
+                 "picture": {r"F:\kept\x.jpg": arc}}))
+        return self.pack
+
+    # ===== Acceptance criteria =====
+    def test_a_pack_without_music_brings_the_picture_and_points_at_it(self):
+        self._write(str(self.picture))
+        vp.stage_import(self.pack, self.state, music_dir=None, picture_dir=self.here)
+        landed = Path(self._applied_picture())
+        self.assertEqual(landed.parent, self.here)
+        self.assertEqual(landed.read_bytes(), self.picture.read_bytes())
+
+    # ===== Core behavior =====
+    def test_a_picture_gone_at_packing_is_reported_and_the_pack_written(self):
+        gone = str(self.root / "kept" / "gone.jpg")
+        res = self._write(gone)
+        self.assertEqual(res.missing, [gone])
+        self.assertTrue(self.pack.is_file())
+
+    def test_the_picture_stays_behind_when_the_settings_are_not_taken(self):
+        self._write(str(self.picture))
+        vp.write_pack(self.pack, {
+            "gui_settings.json": {"presenter_picture": str(self.picture)},
+            "notepad.json": {"sheet": ""}}, include_music=False)
+        vp.stage_import(self.pack, self.state, music_dir=None,
+                        only={"notepad.json"}, picture_dir=self.here)
+        self.assertFalse(self.here.exists())
+
+    def test_a_crafted_picture_name_writes_nothing(self):
+        for arc in ("picture/../x.jpg", "picture/C:x.jpg", "picture/run.bat",
+                    "picture/a/b.jpg"):
+            with self.subTest(arc=arc):
+                vp.stage_import(self._crafted(arc), self.state, music_dir=None,
+                                picture_dir=self.here)
+                self.assertFalse(self.here.exists())
+                self.assertFalse((self.root / "x.jpg").exists())
+
+    # ===== Coverage and null checks =====
+    def test_no_picture_set_carries_no_picture(self):
+        self._write("")
+        with zipfile.ZipFile(self.pack) as z:
+            self.assertFalse([n for n in z.namelist() if n.startswith("picture/")])
+
+
 if __name__ == "__main__":
     unittest.main()

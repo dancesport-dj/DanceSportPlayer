@@ -154,6 +154,9 @@ class _Desk(ControllerMixin):
         self.cartwall = wall
         self._on_remote_command = mock.Mock()
 
+    def _acting_desk(self):
+        return self   # the window and its one desk in one fake
+
 
 class CartPickActionTest(_PickCase):
     """The controller's actions reach the wall's cursor."""

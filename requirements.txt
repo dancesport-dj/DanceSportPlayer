@@ -24,25 +24,25 @@
 # but WMF stays reachable in ⚙ Settings, and on 6.11.1 it is a trap. 6.11.2 is
 # pinned now with the suite green; whether its WMF plugin still cuts the first
 # play has to be heard with ⚙ Settings → 🔊 Audio backend set to Windows, and if
-# it does, 6.10.2 is the version to go back to. 6.12.0 (Qt 6.12 LTS, Signalsmith
+# it does, 6.10.2 is the version to go back to. 6.12.1 (Qt 6.12 LTS, Signalsmith
 # Stretch 1.1.0 in its FFmpeg backend, matched by player/audio/native) is pinned
 # now with the suite green; the same WMF check applies to it. The wheels are
 # cp310-abi3, so this pin costs nothing on any Python version.
-PySide6==6.12.0
-librosa==1.0.0
-numpy==2.5.3
+PySide6==6.12.1
+librosa==1.1.0
+numpy==2.5.5
 mutagen==1.48.1
 # The log: loguru is the sink behind stdlib logging (shared/app_logging.py).
-loguru==0.7.3
+loguru==0.8.0
 # Opt-in error reports (shared.error_reports); without it they stay off.
-sentry-sdk==2.71.0
+sentry-sdk==3.1.0
 # The QR code in the 📱 phone remote's window (pure Python, no dependencies);
 # without it the window shows the address only.
 segno==1.6.6
 # 🎛 HID DJ controllers (a Traktor in its native mode); MIDI needs nothing, it
 # goes through what the system ships (winmm, CoreMIDI, the ALSA sequencer).
 # Without it the 🎛 window lists MIDI only.
-hidapi==0.15.0
+hidapi==0.16.0
 # 📝 The lyrics analysis (planner/lyrics): Whisper small on the CPU, run in a
 # process of its own. The model is bundled with the planner builds
 # (tools/assets/fetch_whisper_model.py); the player build downloads it after

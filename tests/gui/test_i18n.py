@@ -599,8 +599,10 @@ class GermanInTheSourceTest(unittest.TestCase):
         w = self.presenter()
         self.assertEqual(w.last_hdr.text(), "Zuletzt")
         self.assertEqual(w.next_hdr.text(), "Nächste Tänze")
-        self.assertEqual(w.hint_lbl.text(),
-                         "Esc schließt  ·  Doppelklick verlässt den Vollbildmodus")
+        # Marcel 2026-12-20: the foot shows no key hint at all.
+        from PySide6.QtWidgets import QLabel
+        shown = [lbl.text() for lbl in w.findChildren(QLabel)]
+        self.assertFalse([t for t in shown if "Doppelklick" in t or "Esc" in t], shown)
         self.assertEqual(w.close_btn.toolTip(),
                          "Den Moderations-Bildschirm schließen")
         self.assertEqual(w.prev_btn.toolTip(), "Vorheriger Titel")

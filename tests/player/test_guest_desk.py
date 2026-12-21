@@ -14,17 +14,19 @@ from PySide6.QtCore import QEvent, QEventLoop, Qt, QTimer
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMainWindow
 
+from gui.decks.running_order import Row, RunningOrder
 from planner.terms import dance_name
 from player.dialogs import remote_dialog
 from player.dialogs.guest_dialog import GuestDialog, guest_qr_url, inbox_row
 from player.window import main_guest
-from player.window.main_guest import GuestDesk, GuestMixin, song_id, song_label
-from shared.remote.guest_page import GUEST_CODE_HEADER
+from player.window.main_guest import GuestDesk, GuestMixin, path_id, song_id, song_label
+from shared.remote.guest_page import GUEST_CODE_HEADER, GUEST_DEVICE_HEADER
 
 
-def _entry(name, dance="LW", artist="Someone"):
+def _entry(name, dance="LW", artist="Someone", other_genre="", tag_genre=""):
     return types.SimpleNamespace(path=Path(rf"F:\music\{name}.mp3"), title=name,
-                                 tag_artist=artist, dance=dance, other_genre="")
+                                 tag_artist=artist, dance=dance, other_genre=other_genre,
+                                 tag_genre=tag_genre)
 
 
 class _Wishlist:
@@ -48,13 +50,25 @@ class _Window(GuestMixin, QMainWindow):
         self.library = cast(Any, types.SimpleNamespace(
             lib=types.SimpleNamespace(entries=entries)))
         self.wishlist = _Wishlist()
-        self._deckset = cast(Any, types.SimpleNamespace(wishlists=[self.wishlist]))
+        self.played = types.SimpleNamespace(played_paths=set(), row_meta=RunningOrder(),
+                                            current_play_row=-1)
+        self._deckset = cast(Any, types.SimpleNamespace(wishlists=[self.wishlist],
+                                                        all_tables=[self.played]))
+        self.span = None    # (rate, played, left) of the title on air
+        self.left = None    # seconds until the title on air ends
+
+    def _presenter_span(self):
+        return self.span
+
+    def _presenter_secs_left(self):
+        return self.left
 
     def presenter_state(self):
         return "Slow Waltz", "Moon River", ("", "", False, 0.0), [], ("", "")
 
-    def presenter_upcoming(self, count):
-        return [("Tango", "Hernando's Hideaway"), ("Samba", "Senorita")][:count]
+    def upcoming_songs(self, count):
+        return [("Tango", "Hernando's Hideaway", Path(r"F:\music\Hernando's Hideaway.mp3")),
+                ("Samba", "Senorita", Path(r"F:\music\Senorita.mp3"))][:count]
 
 
 class GuestDeskTest(unittest.TestCase):
@@ -85,11 +99,13 @@ class GuestDeskTest(unittest.TestCase):
             self.fail("the guest server is not running")
         return srv
 
-    def _post(self, body):
+    def _post(self, body, device=""):
         srv = self._server()
         conn = http.client.HTTPConnection("127.0.0.1", srv.port, timeout=5)
-        conn.request("POST", "/api/request", body=json.dumps(body),
-                     headers={GUEST_CODE_HEADER: srv.code, "Content-Type": "application/json"})
+        headers = {GUEST_CODE_HEADER: srv.code, "Content-Type": "application/json"}
+        if device:
+            headers[GUEST_DEVICE_HEADER] = device
+        conn.request("POST", "/api/request", body=json.dumps(body), headers=headers)
         status = conn.getresponse().status
         conn.close()
         return status
@@ -112,10 +128,17 @@ class GuestDeskTest(unittest.TestCase):
         self.assertIn([song_id(self.samba), "Senorita", "Someone", dance_name("SA", "SA")], rows)
         self.assertEqual(self._server().now(), {
             "dance": "Slow Waltz", "title": "Moon River",
-            "next": [["Tango", "Hernando's Hideaway"], ["Samba", "Senorita"]]})
+            "next": [["Tango", "Hernando's Hideaway",
+                      path_id(Path(r"F:\music\Hernando's Hideaway.mp3"))],
+                     ["Samba", "Senorita", song_id(self.samba)]]})
         st = self.desk.status()
         self.assertTrue(st["running"])
         self.assertEqual(st["code"], self._server().code)
+
+    def test_the_page_hears_when_the_title_ends(self):
+        self.win.left = 42.0
+        self._start()
+        self.assertAlmostEqual(self._server().now_for("127.0.0.1")["left"], 42.0, delta=1)
 
     def test_a_scan_that_lands_later_reaches_the_guest_page(self):
         """Review 3.E: the catalogue was taken once, at server start. Switched
@@ -146,7 +169,9 @@ class GuestDeskTest(unittest.TestCase):
         self.assertEqual(self._post({"song": song_id(self.moon)}), 204)
         self.assertEqual(self._post({"text": "Dancing Queen"}), 204)
         self._wait_for_inbox(2)
-        self.assertEqual(self._post({"song": song_id(self.moon)}), 204)
+        self.assertEqual(self._post({"song": song_id(self.moon)}), 409,
+                         "the same phone asked for the same title twice")
+        self.assertEqual(self._post({"song": song_id(self.moon)}, "0123456789abcdef" * 2), 204)
         self.assertEqual(self._post({"text": "dancing queen"}), 204)
         loop = QEventLoop()
         QTimer.singleShot(2000, loop.quit)
@@ -205,6 +230,26 @@ class GuestDeskTest(unittest.TestCase):
         self.assertEqual(self.win.wishlist.entries, [self.moon])
         self.assertEqual(self.desk.inbox, [])
 
+    def test_the_catalog_names_only_the_dances_the_library_filter_has(self):
+        """Background, fanfares, jingles and stray tag genres are no dance a
+        guest can filter by; a social dance known only by its genre is."""
+        self.win.library.lib.entries = [
+            self.samba,
+            _entry("Lounge", dance="", other_genre="Background"),
+            _entry("Tusch", dance="", other_genre="Fanfare/Tusch"),
+            _entry("Hit", dance="", tag_genre="Pop"),
+            _entry("Fox", dance="", other_genre="Discofox")]
+        dances = {title: dance for _id, title, _artist, dance in self.desk._catalog()}
+        self.assertEqual(dances, {"Senorita": "Samba", "Lounge": "", "Tusch": "",
+                                  "Hit": "", "Fox": "Discofox"})
+
+    def test_an_arrival_is_told_to_the_guest_page_at_once(self):
+        """Not at the next tick: the page reads "Your requests" right after."""
+        self.desk._catalog()
+        with mock.patch.object(self.desk, "_publish_now") as told:
+            self.desk.arrived.emit({"song": song_id(self.moon), "guest": "g1"})
+        told.assert_called_once()
+
     def test_unknown_titles_are_ignored(self):
         self.desk._catalog()
         self.desk._on_arrived({"song": "nothere"})
@@ -216,10 +261,10 @@ class GuestDeskTest(unittest.TestCase):
         if badge is None:
             self.fail("no badge")
         self.assertFalse(badge.isHidden())
-        self.assertEqual(badge.text(), "📨")
+        self.assertEqual(badge.text(), "")
         self.desk._on_arrived({"song": song_id(self.moon)})
         self.desk._on_arrived({"song": song_id(self.moon)})
-        self.assertEqual(badge.text(), "📨 2")
+        self.assertEqual(badge.text().strip(), "2")
         with mock.patch.object(self.win, "open_guest_window") as opened:
             badge.click()
         opened.assert_called_once_with()
@@ -227,6 +272,36 @@ class GuestDeskTest(unittest.TestCase):
         self.assertFalse(badge.isHidden())       # requests still wait
         self.desk.drop(self.desk.inbox[0])
         self.assertTrue(badge.isHidden())
+
+    def test_the_badges_envelope_is_centred_and_the_pill_no_taller(self):
+        """Owner's report, 2026-12-20: the 📨 sat low in its pill (the emoji
+        is drawn small, on the text's baseline). The same emoji, cut to what
+        it draws, is the pill's icon, which the button centres; a painted
+        icon made the pill taller, which it must not be."""
+        self._start()
+        badge = self.desk.badge
+        if badge is None:
+            self.fail("no badge")
+        self.assertFalse(badge.icon().isNull())
+        plain = main_guest.QPushButton("📨")
+        plain.setStyleSheet(badge.styleSheet())
+        self.addCleanup(plain.deleteLater)
+        shown = max(badge.sizeHint().height(), badge.minimumHeight())   # what a layout gives it
+        self.assertEqual(shown, plain.sizeHint().height())
+        self.assertLessEqual(badge.sizeHint().width(), plain.sizeHint().width())
+
+    def test_clicking_the_badge_again_closes_the_open_window(self):
+        """Marcel 2026-12-20: the badge opens the window and, while it is
+        open, closes it again."""
+        self._start()
+        open_dlg = mock.Mock(**{"isVisible.return_value": True})
+        self.desk.dialog = open_dlg
+        self.addCleanup(setattr, self.desk, "dialog", None)
+        with mock.patch.object(self.win, "open_guest_window") as opened:
+            self.desk.badge.click()
+        open_dlg.close.assert_called_once_with()
+        opened.assert_not_called()
+        self.desk.set_running(False)
 
     def test_a_new_request_flashes_the_badge_and_says_what_came(self):
         self._start()
@@ -297,6 +372,16 @@ class GuestDeskTest(unittest.TestCase):
         self.desk.new_code()
         self.assertNotEqual(self._server().code, old)
 
+    def test_reset_counts_reaches_the_server_and_the_log(self):
+        self._start()
+        srv = self._server()
+        srv.set_title_cap(1)
+        self.assertEqual(self._post({"song": song_id(self.moon)}), 204)
+        self.assertEqual(self._post({"song": song_id(self.samba)}), 409)
+        self.desk.reset_counts()
+        self.assertEqual(self._post({"song": song_id(self.samba)}), 204)
+        self.assertIn("count", self.desk.log[-1])
+
     def test_a_second_fetch_while_one_runs_starts_no_second_download(self):
         """Review 2026-11-29: the 📱 and the 📨 window both fetch through this
         desk, and two downloads wrote the same .part file."""
@@ -364,6 +449,233 @@ class GuestDeskTest(unittest.TestCase):
         self.assertIn("⚠", other.log[-1])
 
 
+class GuestMineTest(unittest.TestCase):
+    """📨 "Your requests" on the guest page without the auto mode: what each
+    guest asked for, and what the DJ did with it."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        self.moon = _entry("Moon River")
+        self.samba = _entry("Senorita", dance="SA")
+        self.tango = _entry("Hernando", dance="TG")
+        self.win = _Window([self.moon, self.samba, self.tango])
+        self.addCleanup(self.win.deleteLater)
+        self.desk = self.win.guest_desk()
+        self.desk._catalog()
+        self.toast = mock.patch.object(main_guest, "show_toast")
+        self.toast.start()
+        self.addCleanup(self.toast.stop)
+
+    def _ask(self, guest, song=None, text=""):
+        req = {"guest": guest, "text": text}
+        if song is not None:
+            req["song"] = song_id(song)
+        self.desk._on_arrived(req)
+
+    def test_a_request_shows_on_its_guest_page_as_with_the_dj(self):
+        self._ask("g1", self.moon)
+        self._ask("g1", text="Dancing Queen")
+        self.assertEqual(self.desk.wish_feedback(), {"g1": [
+            {"title": "Moon River", "song": song_id(self.moon), "state": "inbox"},
+            {"title": "Dancing Queen", "state": "inbox"}]})
+
+    def test_a_title_two_guests_asked_for_shows_on_both_pages(self):
+        self._ask("g1", self.moon)
+        self._ask("g2", self.moon)
+        told = self.desk.wish_feedback()
+        self.assertEqual(told["g1"], [{"title": "Moon River", "song": song_id(self.moon), "state": "inbox"}])
+        self.assertEqual(told["g2"], told["g1"])
+        self.assertEqual(self.desk.inbox[0]["count"], 2)
+
+    def test_taken_and_dropped_stay_on_the_page_with_what_happened(self):
+        self._ask("g1", self.moon)
+        self._ask("g1", self.samba)
+        self.desk.take(self.desk.inbox[0])
+        self.desk.drop(self.desk.inbox[0])
+        self.assertEqual(self.desk.inbox, [])
+        self.assertEqual(self.desk.wish_feedback(), {"g1": [
+            {"title": "Moon River", "song": song_id(self.moon), "state": "taken"},
+            {"title": "Senorita", "song": song_id(self.samba), "state": "dropped"}]})
+
+    def test_a_title_played_tonight_reads_played(self):
+        self._ask("g1", self.moon)
+        self.desk.take(self.desk.inbox[0])
+        self.win.played.played_paths.add(str(self.moon.path))
+        self.assertEqual(self.desk.wish_feedback(),
+                         {"g1": [{"title": "Moon River", "song": song_id(self.moon), "state": "played"}]})
+
+    def _in_list(self, *rows, playing=-1):
+        """The deck holds `rows` ((entry, round) or None for a header), the
+        row `playing` on air."""
+        self.win.played.row_meta = RunningOrder(
+            [None if r is None else Row(entry=r[0], round_name=r[1]) for r in rows])
+        self.win.played.current_play_row = playing
+
+    def test_a_taken_title_put_into_a_playing_list_reads_scheduled_and_where(self):
+        """Marcel 2026-12-20: on the wishlist is not yet planned; once the DJ
+        puts it into the list, the guest sees that, where and how soon."""
+        self._ask("g1", self.moon)
+        self.desk.take(self.desk.inbox[0])
+        self._in_list(None, (self.samba, "Round 1"), None, (self.moon, "Round 2"), playing=1)
+        self.assertEqual(self.desk.wish_feedback(), {"g1": [
+            {"title": "Moon River", "song": song_id(self.moon), "state": "scheduled",
+             "in": 1, "where": "Round 2"}]})
+
+    def test_a_scheduled_title_in_a_list_not_playing_counts_from_its_start(self):
+        """Owner's request, 2026-12-20: with the list only loaded, nothing on
+        air yet, the guest still learns how soon: the titles before it."""
+        self._ask("g1", self.moon)
+        self.desk.take(self.desk.inbox[0])
+        self._in_list(None, (self.samba, "Round 1"), None, (self.moon, "Final"))
+        self.assertEqual(self.desk.wish_feedback(), {"g1": [
+            {"title": "Moon River", "song": song_id(self.moon), "state": "scheduled",
+             "in": 1, "where": "Final"}]})
+
+    def test_first_in_a_list_not_playing_is_up_next(self):
+        self._ask("g1", self.moon)
+        self.desk.take(self.desk.inbox[0])
+        self._in_list((self.moon, "Final"))
+        self.assertEqual(self.desk.wish_feedback()["g1"][0]["in"], 0)
+
+    def _lengths(self, secs, limit=0):
+        """Each title `secs` long; the list plays `limit` seconds of each."""
+        for e in (self.moon, self.samba, self.tango):
+            e.duration = secs
+        self.win.played.short_secs_cb = lambda dance, rnd="": limit
+
+    def test_a_scheduled_title_says_about_how_many_minutes(self):
+        """Owner's request, 2026-12-20: beside "in about N songs", a time:
+        what is left of the title on air plus each title between."""
+        self._ask("g1", self.moon)
+        self.desk.take(self.desk.inbox[0])
+        self._lengths(200, limit=90)
+        self.win.span = (1.0, 30.0, 60.0)
+        self._in_list((self.samba, "R1"), (self.tango, "R1"), (self.moon, "R1"), playing=0)
+        said = self.desk.wish_feedback()["g1"][0]
+        self.assertEqual((said["in"], said["min"]), (2, 2))    # 60 s + 90 s
+
+    def test_with_nothing_on_air_the_minutes_count_from_the_start(self):
+        self._ask("g1", self.moon)
+        self.desk.take(self.desk.inbox[0])
+        self._lengths(150)
+        self._in_list((self.samba, "R1"), (self.tango, "R1"), (self.moon, "R1"))
+        self.assertEqual(self.desk.wish_feedback()["g1"][0]["min"], 5)
+
+    def test_a_title_of_unknown_length_between_leaves_the_minutes_out(self):
+        self._ask("g1", self.moon)
+        self.desk.take(self.desk.inbox[0])
+        self._lengths(0)
+        self._in_list((self.samba, "R1"), (self.moon, "R1"))
+        self.assertNotIn("min", self.desk.wish_feedback()["g1"][0])
+
+    def test_up_next_has_no_minutes(self):
+        self._ask("g1", self.moon)
+        self.desk.take(self.desk.inbox[0])
+        self._lengths(150)
+        self._in_list((self.moon, "R1"))
+        self.assertNotIn("min", self.desk.wish_feedback()["g1"][0])
+
+    def test_a_scheduled_title_on_air_reads_playing(self):
+        self._ask("g1", self.moon)
+        self.desk.take(self.desk.inbox[0])
+        self._in_list((self.moon, "Round 1"), playing=0)
+        self.assertEqual(self.desk.wish_feedback()["g1"][0]["state"], "playing")
+
+    def test_asked_titles_are_known_to_the_presenter_until_turned_down(self):
+        """Owner's request, 2026-12-20: the presenter marks a coming title a
+        guest asked for; a title the DJ turned down is no request any more."""
+        self._ask("g1", self.moon)
+        self._ask("g2", self.samba)
+        self._ask("g2", text="Dancing Queen")
+        self.desk.take(self.desk.inbox[0])
+        self.assertEqual(self.desk.asked_paths(), {str(self.moon.path), str(self.samba.path)})
+        self.desk.drop(self.desk.inbox[0])
+        self.assertEqual(self.desk.asked_paths(), {str(self.moon.path)})
+
+    def test_a_new_code_and_reset_counts_forget_what_was_answered(self):
+        for reset in (self.desk.new_code, self.desk.reset_counts):
+            self._ask("g1", self.moon)
+            self._ask("g1", self.samba)
+            self.desk.drop(self.desk.inbox[0])
+            reset()
+            # What still waits stays in the inbox and on the page.
+            self.assertEqual(self.desk.wish_feedback(),
+                             {"g1": [{"title": "Senorita", "song": song_id(self.samba), "state": "inbox"}]})
+            self.desk.drop(self.desk.inbox[0])
+            reset()
+
+    def test_nobody_asked_is_nothing_to_tell(self):
+        self.desk._on_arrived({"song": song_id(self.moon)})
+        self.assertEqual(self.desk.wish_feedback(), {})
+
+    def test_a_dismiss_reason_reaches_the_guest(self):
+        self._ask("g1", self.moon)
+        self.desk.drop(self.desk.inbox[0], "played")
+        self.assertEqual(self.desk.wish_feedback(), {"g1": [
+            {"title": "Moon River", "song": song_id(self.moon), "state": "dropped", "reason": "played"}]})
+
+    def test_a_reason_in_words_is_cleaned_and_passed_on(self):
+        self._ask("g1", text="Dancing Queen")
+        self.desk.drop(self.desk.inbox[0], "other", "  Too  fast\nfor   now " + "x" * 300)
+        said = self.desk.wish_feedback()["g1"][0]
+        self.assertEqual(said["reason"], "other")
+        self.assertTrue(said["note"].startswith("Too fast for now x"))
+        self.assertLessEqual(len(said["note"]), 120)
+
+    def test_other_without_words_is_no_reason(self):
+        self._ask("g1", self.moon)
+        self.desk.drop(self.desk.inbox[0], "other", "   ")
+        self.assertEqual(self.desk.wish_feedback(), {"g1": [
+            {"title": "Moon River", "song": song_id(self.moon), "state": "dropped"}]})
+
+
+class GuestWithdrawTest(unittest.TestCase):
+    """Owner's request, 2026-12-19: a guest takes back a request that still
+    sits with the DJ."""
+
+    setUpClass = GuestMineTest.__dict__["setUpClass"]
+    setUp = GuestMineTest.setUp
+    _ask = GuestMineTest._ask
+
+    def _back(self, guest, song=None, text=""):
+        req = {"guest": guest, "text": text}
+        if song is not None:
+            req["song"] = song_id(song)
+        self.desk._on_withdrawn(req)
+
+    def test_a_guest_takes_back_a_title_in_the_inbox(self):
+        self.desk.server = mock.Mock()
+        self.addCleanup(setattr, self.desk, "server", None)
+        self._ask("g1", self.moon)
+        self._back("g1", self.moon)
+        self.assertEqual((self.desk.inbox, self.desk.wish_feedback()), ([], {}))
+        self.desk.server.release.assert_called_once_with("g1", song_id(self.moon))
+        self.assertIn("↩", self.desk.log[-1])
+
+    def test_a_written_wish_is_taken_back_by_its_words(self):
+        self._ask("g1", text="Dancing Queen")
+        self._back("g1", text="dancing queen")
+        self.assertEqual(self.desk.inbox, [])
+
+    def test_a_title_two_guests_asked_for_stays_for_the_other(self):
+        self._ask("g1", self.moon)
+        self._ask("g2", self.moon)
+        self._back("g1", self.moon)
+        self.assertEqual([(i["guests"], i["count"]) for i in self.desk.inbox], [(["g2"], 1)])
+
+    def test_another_guests_or_an_answered_title_stays(self):
+        self._ask("g1", self.moon)
+        self._ask("g1", self.samba)
+        self.desk.take(self.desk.inbox[1])
+        self._back("g2", self.moon)
+        self._back("g1", self.samba)
+        self.assertEqual([i["entry"] for i in self.desk.inbox], [self.moon])
+        self.assertEqual([i["state"] for i in self.desk.answered], ["taken"])
+
+
 class GuestDialogTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -389,6 +701,19 @@ class GuestDialogTest(unittest.TestCase):
         self.assertEqual(guest_qr_url("http://192.168.1.20:8766", "ABC234"),
                          "http://192.168.1.20:8766/#e=ABC234")
 
+    def test_the_event_code_stays_whole_beside_its_buttons(self):
+        """Marcel: "the event code for the guest request screen is not completly
+        visible" — opened closed, the window was sized for "—"; Start brought a
+        code the two buttons beside it then cut off."""
+        self.dlg.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+        self.dlg.show()
+        QApplication.processEvents()
+        widest = {**self.desk.status(), "running": True, "code": "W" * 6}
+        with mock.patch.object(self.desk, "status", return_value=widest):
+            self.dlg.refresh()
+        QApplication.processEvents()
+        self.assertGreaterEqual(self.dlg.code.width(), self.dlg.code.sizeHint().width())
+
     def test_rows_read_when_what_and_how_often(self):
         self.desk._on_arrived({"song": song_id(self.moon)})
         self.desk._on_arrived({"song": song_id(self.moon)})
@@ -397,6 +722,18 @@ class GuestDialogTest(unittest.TestCase):
         self.assertEqual(inbox_row(items[0]), f"{items[0]['at']}  {song_label(self.moon)}  ×2")
         self.assertEqual(inbox_row(items[1]), f"{items[1]['at']}  💬 Dancing Queen")
         self.assertEqual(self.dlg.inbox.count(), 2)
+
+    def test_a_row_names_the_guests_who_gave_a_name(self):
+        """Owner's request, 2026-12-20: the name a guest gave goes with the
+        request; the same name twice is named once."""
+        self.desk._on_arrived({"song": song_id(self.moon), "guest": "a", "name": "Anna"})
+        self.desk._on_arrived({"song": song_id(self.moon), "guest": "b", "name": "Tom"})
+        self.desk._on_arrived({"song": song_id(self.moon), "guest": "c", "name": "anna"})
+        self.desk._on_arrived({"text": "Dancing Queen", "guest": "d"})
+        items = self.desk.inbox
+        self.assertEqual(inbox_row(items[0]),
+                         f"{items[0]['at']}  {song_label(self.moon)}  ×3  👤 Anna, Tom")
+        self.assertEqual(inbox_row(items[1]), f"{items[1]['at']}  💬 Dancing Queen")
 
     def test_only_titles_go_to_the_wishlist(self):
         self.desk._on_arrived({"song": song_id(self.moon)})
@@ -410,12 +747,54 @@ class GuestDialogTest(unittest.TestCase):
         self.assertEqual(self.win.wishlist.entries, [self.moon])
         self.assertEqual(self.dlg.inbox.count(), 1)
         self.dlg.inbox.setCurrentRow(0)
-        self.dlg.drop_btn.click()
+        self._dismiss("No reason")
         self.assertEqual(self.dlg.inbox.count(), 0)
         self.assertFalse(self.dlg.drop_btn.isEnabled())
 
+    def _dismiss(self, text):
+        action = next(a for a in self.dlg.drop_btn.menu().actions() if a.text() == text)
+        action.trigger()
+
+    def test_dismiss_offers_the_reasons_a_guest_is_told(self):
+        texts = [a.text() for a in self.dlg.drop_btn.menu().actions() if a.text()]
+        self.assertEqual(texts, ["Not suitable for this event", "Wrong dance or tempo for now",
+                                 "Already played tonight", "Not in the library", "Other…",
+                                 "No reason"])
+
+    def test_a_picked_reason_goes_with_the_dismissed_request(self):
+        self.desk._on_arrived({"song": song_id(self.moon), "guest": "g1"})
+        self.dlg.inbox.setCurrentRow(0)
+        self._dismiss("Already played tonight")
+        self.assertEqual(self.desk.answered[0]["reason"], "played")
+
+    def test_other_asks_for_the_words(self):
+        self.desk._on_arrived({"song": song_id(self.moon), "guest": "g1"})
+        self.dlg.inbox.setCurrentRow(0)
+        with mock.patch("player.dialogs.guest_dialog.QInputDialog.getText",
+                        return_value=("Ask me after the break", True)):
+            self._dismiss("Other…")
+        self.assertEqual((self.desk.answered[0]["reason"], self.desk.answered[0]["note"]),
+                         ("other", "Ask me after the break"))
+
+    def test_other_cancelled_keeps_the_request(self):
+        self.desk._on_arrived({"song": song_id(self.moon), "guest": "g1"})
+        self.dlg.inbox.setCurrentRow(0)
+        with mock.patch("player.dialogs.guest_dialog.QInputDialog.getText",
+                        return_value=("", False)):
+            self._dismiss("Other…")
+        self.assertEqual(len(self.desk.inbox), 1)
+
+    def test_the_reset_button_resets_the_counts(self):
+        with mock.patch.object(self.desk, "reset_counts") as reset:
+            dlg = GuestDialog(self.desk)
+            self.addCleanup(dlg.deleteLater)
+            dlg.reset_btn.setEnabled(True)   # as while requests are open
+            dlg.reset_btn.click()
+        reset.assert_called_once()
+
     def test_closed_shows_no_code(self):
         self.assertFalse(self.dlg.new_code_btn.isEnabled())
+        self.assertFalse(self.dlg.reset_btn.isEnabled())
         self.assertIn("—", self.dlg.code.text())
 
 

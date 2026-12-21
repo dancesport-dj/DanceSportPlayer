@@ -4,7 +4,7 @@
   * a double-click PLAYS the row in playing mode and opens the file in the
     default player while planning (`PlaylistTable._on_row_double_clicked`), and
   * a playlist landing in a deck cues its first title so the player card is not
-    blank (`PlayerControlMixin._cue_first_track`).
+    blank (`PlayerDeskMixin._cue_first_track`).
 
 Run:  py -m unittest tests.player.test_double_click_play -v
 
@@ -36,7 +36,7 @@ from planner.models import MusicEntry
 from player.audio.between_dances import BetweenDances
 from player.audio.playback_state import PlaybackState
 from player.audio.resume_marks import ResumeMarks
-from player.window.main_player import PlayerControlMixin
+from tests.player.desk_support import windowAsDesk
 from tests.qt_test_support import reap_widget
 
 
@@ -50,7 +50,7 @@ class _Silent:
         pass
 
 
-class _Desk(PlayerControlMixin):
+class _Desk(windowAsDesk()):
     """The player desk stripped to the cue decision; `_play_or_stop` records."""
 
     def __init__(self, playing: Path = None, tables=()):
@@ -96,6 +96,7 @@ class _Table(unittest.TestCase):
         # MainWindow hang off it. Started on "a double-click plays" — the party
         # value; the cue-only half has its own case below.
         self.t._settings = {"dblclick_plays": True}
+        self.t._acting_desk = lambda: self.t   # …and its one desk
         self.t.setRowCount(2)
         self.t.row_meta = RunningOrder([Row(entry=_entry("first")),
                                          Row(entry=_entry("second"))])

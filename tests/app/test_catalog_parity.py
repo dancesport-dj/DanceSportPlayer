@@ -24,6 +24,7 @@ SAME_IN_LANGUAGE = {
         "▼  Slow Waltz", "📖  Manual", "⚙ General", "✋  Manual", "  (%s pads)", "Final ",
         "Semifinal ", "instrumental", "timbre top %d %%", "groove top %d %%",
         "MERT top %d %%", "Manual", "Control", "sexual", "Social %s", "%s social", "1 social", "Social",
+        "≈ {m} min",
     }),
     "nl": frozenset({
         "Label", "Model:", "Context:", "Volume", "Console", "Accent", "Focus:", "Planning",
@@ -31,7 +32,7 @@ SAME_IN_LANGUAGE = {
         "— Latin —", "📝  Planning", "🗜  Compact", "Later", "Heat", "  (%s pads)", "Amber",
         "Frame:", "🧠  MERT (deep embedding)", "label", "genre", "album", "groove top %d %%",
         "MERT top %d %%", "AI: %s", "Variant:", "Log", "🎛  Controller", "Presets ▾", "Inbox",
-        "🤖 AI", "drugs", "🗄 Database",
+        "🤖 AI", "drugs", "🗄 Database", "≈ {m} min",
     }),
     "ru": frozenset({"▼  Slow Waltz"}),
 }

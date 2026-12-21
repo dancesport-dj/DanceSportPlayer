@@ -454,7 +454,7 @@ class WindowKeepsThemTest(unittest.TestCase):
         self.assertEqual(host._settings["language"], "de", "the rest is untouched")
         save.assert_called_once_with(host._settings, report=False)
         host.audio_device.sync.assert_called()
-        host._guard_headset_volume.assert_called()
+        host._guard_every_headset_volume.assert_called()
         host.audio_device.on_activity.assert_called()
         host._sync_sound_badge.assert_called()
 

@@ -32,9 +32,7 @@ from planner import i18n
 from planner.playing.announce_style import AnnounceStyle
 from planner.playing.party_stop import parse_stop_time, stop_time_choices
 from planner.playing.play_sets import PlaySet
-from player.presenter.presenter import (  # auto-resolved
-    screen_choices,
-)
+from player.presenter.presenter_widgets import screen_choices
 from player.widgets.panel_parts import FlowLayout, Rows, Toggle, move_to_layout
 from player.widgets.play_mode_length import LengthRowMixin
 from player.widgets.play_mode_pd import PdRowsMixin
@@ -637,9 +635,6 @@ class PlayModePanel(PlayModeSetupMixin, PdRowsMixin, LengthRowMixin, QWidget):
         # follow with no gap at all. Under a pause it is no option, so it
         # leaves the panel, and what the pause shows sits under its switch.
         self.xfade_row_box.setVisible(advancing and not pausing)
-        # Same reason, one line up: nothing runs on by itself without ⏭, so
-        # neither can the list start over.
-        self.repeat_check.setVisible(advancing)
         self.stop_row_box.setVisible(advancing)
         self._sync_closing_row()
         self.pause_spin.setEnabled(pausing)
@@ -725,14 +720,6 @@ class PlayModePanel(PlayModeSetupMixin, PdRowsMixin, LengthRowMixin, QWidget):
         the announcement of another."""
         self.manual_memory_by_list[old] = self.announce_before_manual
         self.announce_before_manual = self.manual_memory_by_list.pop(new, False)
-
-    def repeat_list(self) -> bool:
-        """Whether the end of the list is followed by its own beginning.
-
-        Its own tick is not enough — without ⏭ auto-advance nothing follows
-        anything, and the tick then stays checked but off the panel (the rule
-        `pause_available` follows for the same reason)."""
-        return self.auto_advance() and self.repeat_check.isChecked()
 
     def _fill_stop_times(self):
         """⏹ The "At …" list as the clock stands. The time picked stays while it
@@ -834,10 +821,6 @@ class PlayModePanel(PlayModeSetupMixin, PdRowsMixin, LengthRowMixin, QWidget):
     def stop_text(self) -> str:
         """The armed rule for the player card, "" when there is none."""
         return self.party_stop.text() if self.auto_advance() else ""
-
-    def repeat_setting_on(self) -> bool:
-        """The tick as shown, kept across an auto-advance off/on toggle."""
-        return self.repeat_check.isChecked()
 
     def pause_secs(self) -> int:
         """Pause between songs, 0 while the ⏭ off switch is engaged — the next

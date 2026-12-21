@@ -61,6 +61,7 @@ DEFAULTS = {
     "fade_secs": 3,
     "german_dance_terms": False,
     "global_search": False,
+    "guest_auto_queue": False,
     "guest_qr_presenter": True,
     "hand_fade_secs": 0,
     "hard_end_fade_secs": 3.0,
@@ -82,11 +83,14 @@ DEFAULTS = {
     "presenter_last_played": False,
     "presenter_screen": 0,
     "presenter_screen_name": "",
+    "presenter_picture": "",   # 🖼 the kept copy behind the picture theme
+    "presenter_picture_style": {},   # 🤖 the AI's colours and font for it
     "presenter_theme": "default",
     "preview_player": True,
     "release_audio_idle": False,
     "remember_pos": False,
-    "repeat_list": False,
+    "remove_played": False,
+    "repeat_list": True,
     "resume_fade_secs": 2.0,
     "show_artwork": True,
     "show_waveform": True,

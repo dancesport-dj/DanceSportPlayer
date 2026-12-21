@@ -69,7 +69,7 @@ class MarkPersistenceTest(unittest.TestCase):
             ["CC", "RB"],
             [RoundConfig(name="Runde 1", heats=1, tier="final")],
             "S",
-            play_cb=self.win._play_or_stop,
+            play_cb=self.win._play_on_desk,
             suggester=PlaylistSuggester(lib),
             use_timbre=False, style="Latin",
             grid=HeatGrid(dynamic=True, capacity=[1]),
@@ -149,7 +149,7 @@ class MarkPersistenceTest(unittest.TestCase):
             ["CC", "RB"],
             [RoundConfig(name="Runde 1", heats=1, tier="final")],
             "S",
-            play_cb=self.win._play_or_stop,
+            play_cb=self.win._play_on_desk,
             suggester=PlaylistSuggester(self.win.library.lib),
             use_timbre=False, style="Latin",
             grid=HeatGrid(dynamic=True, capacity=[1]),
@@ -175,7 +175,7 @@ class MarkPersistenceTest(unittest.TestCase):
             ["CC", "RB"],
             [RoundConfig(name="Runde 1", heats=1, tier="final")],
             "S",
-            play_cb=self.win._play_or_stop,
+            play_cb=self.win._play_on_desk,
             suggester=PlaylistSuggester(self.win.library.lib),
             use_timbre=False, style="Latin",
             grid=HeatGrid(dynamic=False),
@@ -190,7 +190,7 @@ class FreeOrderMarkTest(MarkPersistenceTest):
     def setUp(self):
         super().setUp()
         self.table.load_player_list([self.cha, self.rum], "Abend",
-                                    play_cb=self.win._play_or_stop)
+                                    play_cb=self.win._play_on_desk)
 
     # The inherited dynamic-grid cases don't apply to a flat list; the ones that
     # do are re-stated below against the running order.
@@ -218,7 +218,7 @@ class FreeOrderMarkTest(MarkPersistenceTest):
             ["CC", "RB"],
             [RoundConfig(name="Runde 1", heats=1, tier="final")],
             "S",
-            play_cb=self.win._play_or_stop,
+            play_cb=self.win._play_on_desk,
             suggester=PlaylistSuggester(self.win.library.lib),
             use_timbre=False, style="Latin",
             grid=HeatGrid(dynamic=True, capacity=[1]),

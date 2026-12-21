@@ -609,7 +609,11 @@ class DynamicModeMixin(DynamicRoundsMixin):
         landed = []   # the entry objects that actually went into the grid
         # Titles the deck holds already (same audio, name, title or recording):
         # asked once, before anything is placed — Replace / Add too / Skip.
-        self._prime_chroma(list(entries) + list(self.iter_planned_entries()))
+        planned = list(self.iter_planned_entries())
+        if planned:   # an empty deck holds nothing to be a twin of
+            later = self._prime_chroma(list(entries) + planned)
+            if later:
+                self._check_recordings_later(entries, later)
         chosen = self._ask_deck_duplicates(entries, bool(replace_first))
         if chosen is None:
             return True

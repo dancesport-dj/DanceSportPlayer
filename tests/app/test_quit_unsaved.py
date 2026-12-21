@@ -25,6 +25,8 @@ from PySide6.QtWidgets import QApplication, QMainWindow, QMessageBox
 import dancesport_gui as dg
 from gui.window.main_persist import PendingAutosave, PersistenceMixin
 from player.audio.fade_now import FadeNow
+from player.window.closing import Closing
+from player.window.desk import Desk
 
 
 class SaveOnQuitTest(unittest.TestCase):
@@ -54,10 +56,12 @@ class CloseWhenUnsavedTest(unittest.TestCase):
 
     def _window(self, landed):
         win = dg.MainWindow.__new__(dg.MainWindow)
+        win.closing = Closing()   # set by __init__
         QMainWindow.__init__(win)
+        win.desks = [Desk(win)]
         self.addCleanup(win.deleteLater)
         win._save_on_quit = mock.Mock(return_value=landed)
-        win.announcer = mock.Mock()
+        win.desks[0].announcer = mock.Mock()
         win._cartwall_shutdown = mock.Mock()
         win._taskbar_shutdown = mock.Mock()
         win._stop_remote = mock.Mock()
@@ -81,6 +85,18 @@ class CloseWhenUnsavedTest(unittest.TestCase):
         event, asked = self._close(win, QMessageBox.StandardButton.No)
         asked.assert_not_called()
         win._stop_workers.assert_called_once()
+
+    def test_the_presenter_screen_closes_with_the_window(self):
+        """Owner's report, 2026-12-20: after closing the player the presenter
+        screen was still up. It is no transient of the window, so nothing
+        took it down, and while it stood the app did not end."""
+        from PySide6.QtWidgets import QWidget
+        win = self._window(True)
+        win.presenter = QWidget()
+        self.addCleanup(win.presenter.deleteLater)
+        win.presenter.show()
+        self._close(win, QMessageBox.StandardButton.No)
+        self.assertFalse(win.presenter.isVisible())
 
     def test_an_eq_edit_still_waiting_is_written_at_the_quit(self):
         """F72: the 🎚 card saves 800 ms after the last edit, and a quit inside
@@ -106,12 +122,12 @@ class CloseWhenUnsavedTest(unittest.TestCase):
         stayed set. The pause between two songs then started no next title,
         and the next ✕ skipped "Music is playing" and the fade."""
         win = self._window(False)
-        win._fade_now.quitting = True       # ✕ with music: the fade ran
-        win._fade_now.restart = "Language"  # ⚙ a restart was asked for
+        win.closing.quitting = True       # ✕ with music: the fade ran
+        win.closing.restart = "Language"  # ⚙ a restart was asked for
         event, _ask = self._close(win, QMessageBox.StandardButton.No)
         self.assertFalse(event.isAccepted())
-        self.assertFalse(win._fade_now.quitting)
-        self.assertIsNone(win._fade_now.restart)
+        self.assertFalse(win.closing.quitting)
+        self.assertIsNone(win.closing.restart)
 
     def test_a_session_that_did_not_land_still_closes_on_yes(self):
         win = self._window(False)

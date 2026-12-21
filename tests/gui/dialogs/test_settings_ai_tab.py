@@ -31,6 +31,8 @@ from tests.qt_test_support import reap_widget
 MAMMOUTH = "https://api.mammouth.ai/v1"
 CFG = {"api_key": "sk-or-secret", "model": "deepseek/deepseek-v4-flash",
        "base_url": "https://openrouter.ai/api/v1"}
+NO_MODELS = {"codex": "", "opencode": ""}
+NO_OWN = {"command": "", "shell": "program"}
 
 
 class AiTabCase(unittest.TestCase):
@@ -66,7 +68,7 @@ class FieldsTest(AiTabCase):
         self.assertEqual(dlg.ai_key.echoMode(), QLineEdit.EchoMode.Password)
         self.assertEqual(dlg.ai_model.currentText(), CFG["model"])
         self.assertEqual(dlg.ai_base.currentText(), MAMMOUTH)
-        self.assertTrue(dlg.ai_first.isChecked())
+        self.assertIs(dlg.ai_order.currentData(), True)
 
     def test_the_key_stays_out_of_the_settings_file(self):
         self.assertFalse([k for k, v in self.build().values().items()
@@ -125,16 +127,18 @@ class SavingTest(AiTabCase):
     def test_an_edit_is_saved_whole(self):
         dlg = self.build()
         dlg.ai_model.setCurrentText("  x/y  ")
-        dlg.ai_first.setChecked(True)
+        dlg.ai_order.setCurrentIndex(1)
         # the key field was not touched: None leaves the stored key alone (#38)
         self._save(dlg).assert_called_once_with(
-            None, "x/y", CFG["base_url"], ask_first=True, lyrics_check=False)
+            None, "x/y", CFG["base_url"], ask_first=True, lyrics_check=False,
+            cli="claude", cli_models=NO_MODELS, own_cli=NO_OWN)
 
     def test_a_typed_key_is_saved_with_the_edit(self):
         dlg = self.build()
         dlg.ai_key.setText("new-key")
         self._save(dlg).assert_called_once_with(
-            "new-key", CFG["model"], CFG["base_url"], ask_first=False, lyrics_check=False)
+            "new-key", CFG["model"], CFG["base_url"], ask_first=False, lyrics_check=False,
+            cli="claude", cli_models=NO_MODELS, own_cli=NO_OWN)
 
     def test_the_lyrics_check_is_off_until_ticked_and_then_saved(self):
         """The transcript leaves the PC only on this opt-in."""
@@ -142,7 +146,8 @@ class SavingTest(AiTabCase):
         self.assertFalse(dlg.ai_lyrics.isChecked())
         dlg.ai_lyrics.setChecked(True)
         self._save(dlg).assert_called_once_with(
-            None, CFG["model"], CFG["base_url"], ask_first=False, lyrics_check=True)
+            None, CFG["model"], CFG["base_url"], ask_first=False, lyrics_check=True,
+            cli="claude", cli_models=NO_MODELS, own_cli=NO_OWN)
 
     def test_typing_a_jev_key_ticks_the_lyrics_check(self):
         """A key typed for Jev means the DJ wants the check (Marcel 2026-11-30)."""
@@ -219,6 +224,145 @@ class SavingTest(AiTabCase):
         save.assert_not_called()
 
 
+class CliChoiceTest(AiTabCase):
+    """Which CLI answers, each with its own model; claude's is the `ai_model`
+    setting the 🤖 AI Playlist shares."""
+
+    def _save(self, dlg):
+        with mock.patch.object(tab.ai, "save_openrouter_config") as save, \
+                mock.patch.object(ask, "warn") as box:
+            dlg._save_ai_config()
+        return save, box
+
+    # ===== Acceptance criteria =====
+
+    def test_claude_and_its_setting_are_shown_by_default(self):
+        dlg = self.build(settings={"ai_model": "sonnet"})
+        self.assertEqual(dlg.ai_cli.currentData(), "claude")
+        self.assertEqual(dlg.ai_cli_model.currentText(), "sonnet")
+
+    def test_the_stored_cli_and_its_model_come_back(self):
+        dlg = self.build({**CFG, "cli": "codex", "cli_models": {"codex": "gpt-6.1"}})
+        self.assertEqual(dlg.ai_cli.currentData(), "codex")
+        self.assertEqual(dlg.ai_cli_model.currentText(), "gpt-6.1")
+
+    def test_each_cli_keeps_its_own_model_while_switching(self):
+        dlg = self.build(settings={"ai_model": "opus"})
+        dlg.ai_cli.setCurrentIndex(dlg.ai_cli.findData("opencode"))
+        dlg.ai_cli_model.setCurrentText("anthropic/claude-sonnet-5-5")
+        dlg.ai_cli.setCurrentIndex(dlg.ai_cli.findData("claude"))
+        self.assertEqual(dlg.ai_cli_model.currentText(), "opus")
+        save, _box = self._save(dlg)
+        self.assertEqual(save.call_args.kwargs["cli"], "claude")
+        self.assertEqual(save.call_args.kwargs["cli_models"],
+                         {"codex": "", "opencode": "anthropic/claude-sonnet-5-5"})
+
+    def test_an_untouched_model_is_not_frozen_into_the_settings(self):
+        """No `ai_model` stored: OK must not write the default, so a later
+        change of CLAUDE_MODEL still reaches this user."""
+        self.assertNotIn("ai_model", self.build(settings={}).values())
+
+    def test_claudes_model_goes_into_the_settings(self):
+        dlg = self.build(settings={"ai_model": "opus"})
+        dlg.ai_cli_model.setCurrentText("sonnet")
+        self.assertEqual(dlg.values()["ai_model"], "sonnet")
+
+    # ===== Error handling =====
+
+    def test_a_model_the_cli_refuses_is_named_and_not_saved(self):
+        dlg = self.build({**CFG, "cli": "opencode", "cli_models": {"opencode": "a/b"}})
+        dlg.ai_cli_model.setCurrentText("sonnet")      # no provider/
+        save, box = self._save(dlg)
+        self.assertEqual(box.call_count, 1)
+        self.assertIn("opencode: sonnet", box.call_args.args[2])
+        save.assert_not_called()                       # nothing else changed
+
+    def test_a_claude_model_with_shell_syntax_keeps_the_stored_one(self):
+        dlg = self.build(settings={"ai_model": "opus"})
+        dlg.ai_cli_model.setCurrentText("opus & calc")
+        self.assertEqual(dlg.values()["ai_model"], "opus")
+
+
+class OwnCommandTest(AiTabCase):
+    """Owner's request, 2026-12-19: a command of one's own as the CLI."""
+
+    def _save(self, dlg):
+        with mock.patch.object(tab.ai, "save_openrouter_config") as save:
+            dlg._save_ai_config()
+        return save
+
+    # ===== Acceptance criteria =====
+
+    def test_the_own_command_shows_its_line_instead_of_a_model(self):
+        dlg = self.build()
+        self.assertTrue(dlg.ai_own_row.isHidden())
+        dlg.ai_cli.setCurrentIndex(dlg.ai_cli.findData("own"))
+        self.assertFalse(dlg.ai_own_row.isHidden())
+        self.assertTrue(dlg.ai_cli_model.isHidden())
+        self.assertTrue(dlg.ai_cli_model_lbl.isHidden())
+        self.assertEqual(dlg.ai_cli.currentText(), "own command")
+
+    def test_the_stored_line_and_shell_come_back(self):
+        dlg = self.build({**CFG, "cli": "own",
+                          "own_cli": {"command": "ollama run llama3", "shell": "bash"}})
+        self.assertEqual(dlg.ai_own_cmd.text(), "ollama run llama3")
+        self.assertEqual(dlg.ai_own_shell.currentData(), "bash")
+
+    def test_the_line_and_shell_are_saved_and_no_model_for_it(self):
+        dlg = self.build()
+        dlg.ai_cli.setCurrentIndex(dlg.ai_cli.findData("own"))
+        dlg.ai_own_cmd.setText("  my-ai --fast  ")
+        dlg.ai_own_shell.setCurrentIndex(dlg.ai_own_shell.findData("bash"))
+        kw = self._save(dlg).call_args.kwargs
+        self.assertEqual(kw["cli"], "own")
+        self.assertEqual(kw["own_cli"], {"command": "my-ai --fast", "shell": "bash"})
+        self.assertEqual(kw["cli_models"], NO_MODELS)
+
+    def test_where_it_is_shown_or_that_it_is_missing(self):
+        dlg = self.build()
+        dlg.ai_cli.setCurrentIndex(dlg.ai_cli.findData("own"))
+        with mock.patch.object(tab.llm_backend, "own_where", return_value="C:/x/my-ai.exe"):
+            dlg.ai_own_cmd.setText("my-ai")
+        self.assertEqual(dlg.ai_cli_where.text(), "C:/x/my-ai.exe")
+        with mock.patch.object(tab.llm_backend, "own_where", return_value=None):
+            dlg.ai_own_cmd.setText("my-ai2")
+        self.assertEqual(dlg.ai_cli_where.text(), "Not found on this PC.")
+
+    def test_a_claude_login_fills_in_its_line_and_shell(self):
+        """Owner's request, 2026-12-20: each Claude login as a ready choice."""
+        logins = [(".claude-work", "LINE-WORK", "powershell"), (".claude-home", "LINE-HOME", "bash")]
+        with mock.patch.object(tab.llm_backend, "claude_logins", return_value=logins):
+            dlg = self.build()
+        dlg.ai_cli.setCurrentIndex(dlg.ai_cli.findData("own"))
+        self.assertFalse(dlg.ai_own_logins.isHidden())
+        actions = dlg.ai_own_logins.menu().actions()
+        self.assertEqual([a.text() for a in actions], [".claude-work", ".claude-home"])
+        actions[1].trigger()
+        self.assertEqual(dlg.ai_own_cmd.text(), "LINE-HOME")
+        self.assertEqual(dlg.ai_own_shell.currentData(), "bash")
+
+    def test_no_claude_login_no_button(self):
+        with mock.patch.object(tab.llm_backend, "claude_logins", return_value=[]):
+            dlg = self.build()
+        dlg.ai_cli.setCurrentIndex(dlg.ai_cli.findData("own"))
+        self.assertTrue(dlg.ai_own_logins.isHidden())
+
+    def test_the_cli_combo_stays_put_when_the_model_field_goes(self):
+        """With the model field hidden the row's spare width must not push
+        the combo to the middle: it stays beside its label."""
+        dlg = self.build()
+        dlg.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+        dlg.resize(1200, 700)
+        dlg.show()
+        dlg.tabs.setCurrentIndex(next(i for i in range(dlg.tabs.count())
+                                      if dlg.tabs.tabText(i) == "🤖 AI"))
+        self.app.processEvents()
+        before = dlg.ai_cli.geometry()
+        dlg.ai_cli.setCurrentIndex(dlg.ai_cli.findData("own"))
+        self.app.processEvents()
+        self.assertEqual(dlg.ai_cli.geometry(), before)
+
+
 class HintTest(unittest.TestCase):
     """The 🤖 AI Playlist dialog says who is going to answer."""
 
@@ -245,6 +389,11 @@ class HintTest(unittest.TestCase):
     def test_not_first_it_is_not_named(self):
         self.assertNotIn(CFG["model"], self._labels(CFG))
 
+    def test_another_cli_is_named_and_the_claude_fields_explained(self):
+        text = self._labels({**CFG, "cli": "codex"})
+        self.assertIn("codex CLI", text)
+        self.assertIn("only apply to claude", text)
+
 
 class CatalogTest(unittest.TestCase):
 
@@ -253,10 +402,11 @@ class CatalogTest(unittest.TestCase):
             with self.subTest(lang=lang):
                 i18n.set_active(lang)
                 self.addCleanup(i18n.set_active, "en")
-                self.assertNotEqual(
-                    i18n.t("Ask this model first — the claude CLI becomes "
-                           "the fallback"),
-                    "Ask this model first — the claude CLI becomes the fallback")
+                for text in ("CLI first, OpenRouter as fallback",
+                             "OpenRouter first, CLI as fallback",
+                             "Not found on this PC.",
+                             "Not a model name this CLI accepts, the old one stays:"):
+                    self.assertNotEqual(i18n.t(text), text)
 
 
 if __name__ == "__main__":

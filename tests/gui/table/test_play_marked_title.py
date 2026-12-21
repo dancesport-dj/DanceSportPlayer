@@ -45,6 +45,9 @@ class _Win(QWidget):
         super().__init__()
         self.cleared = []
 
+    def _acting_desk(self):
+        return self   # the window and its one desk in one fake
+
     def _clear_resume(self, path):
         self.cleared.append(path)
 

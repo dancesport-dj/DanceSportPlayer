@@ -61,7 +61,8 @@ class AppModeMixin(MainWindowHost):
             self.cart_btn.setChecked(False)   # also closes the dock
         # The ⚙ gear lives on the planning panel — with that panel gone the
         # playing panel grows its own, in the same corner.
-        self.play_panel.set_settings_visible(not planning)
+        for desk in self.desks:
+            desk.play_panel.set_settings_visible(not planning)
         # The decks' 🔒/🔓/✋ mode button is planning work too — it goes with the panel
         # (and comes back with it, without a restart).
         for d in list(self._deckset.deck_of.values()):
@@ -108,7 +109,7 @@ class AppModeMixin(MainWindowHost):
         self.lib_btn.setChecked(True)
         self.cart_btn.setChecked(False)
         self._on_table_focused(self._deckset.warmup_table)   # the panel shows the party list
-        self._set_party_mode(True)
+        self._acting_desk()._set_party_mode(True)
         save_settings(self._settings)   # the consumed flag must not come back
         log.info("🎚️ Player-only first start — venue layout applied\n"
                  "decks: none\n"

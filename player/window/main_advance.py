@@ -2,8 +2,10 @@
 list again when it loops), the pause armed into it, the ▶ next-up line, and
 the 🌙 closing song after a planned stop.
 
-Split off player.window.main_player as a MainWindow mixin;
-PlayerControlMixin inherits it, so MainWindow keeps importing that one name.
+A desk mixin (item 31): player.window.desk.Desk inherits AutoAdvanceMixin.
+The decks, the settings, the output mix, the status bar, the wall's pads and
+the resume marks it reads on `self.win`. AutoAdvanceWindowMixin keeps the
+keyboard hand-off on the window, where PlayerControlMixin inherits it.
 """
 import logging
 import time
@@ -19,6 +21,7 @@ from PySide6.QtWidgets import QApplication
 
 from planner import i18n, terms
 from planner.music.paths import resolve_file
+from planner.settings_defaults import setting
 from planner.terms import dance_name
 from player.window.main_pause import live_target
 from shared.columns import (
@@ -31,21 +34,26 @@ if TYPE_CHECKING:
     from gui.table.playlist_table import PlaylistTable
 
 if TYPE_CHECKING:
-    from gui.window.hosts import MainWindowHost
+    from gui.window.hosts import DeskHost, MainWindowHost
 else:
-    MainWindowHost = object
+    DeskHost = MainWindowHost = object
 
 log = logging.getLogger("dancesport.gui.player")
 
+# The ends a title reaches by itself. 🔉↓ by hand ("fade-out finished") and the
+# ⏸ break button ("play length") end it too, but someone chose to.
+PLAYED_ENDS = frozenset({"end of file", "play length reached", "crossfade",
+                         "trailing silence", "PD highlight stop"})
 
-class AutoAdvanceMixin(MainWindowHost):
+
+class AutoAdvanceMixin(DeskHost):
     """Which title follows the one that ends, and the pause into it."""
 
     def _next_song_to_advance(self) -> tuple[PlaylistTable, int, Path] | None:
         """(table, row, path) of the song AFTER the one currently playing, or
         None. Must be resolved BEFORE the play buttons are reset — afterwards
         no table remembers which row was active."""
-        for t in self._deckset.all_tables:
+        for t in self.win._deckset.all_tables:
             row = t.current_play_row
             if row < 0:
                 continue
@@ -58,6 +66,25 @@ class AutoAdvanceMixin(MainWindowHost):
                 return t, nrow, npath
             return self._list_starts_again(t)
         return None
+
+    def _drop_played_title(self, reason: str):
+        """🗑 ⚙ Remove played titles: the title that just ended by itself
+        leaves its list. Called once the advance is armed, which needed its
+        row; the armed target is found again by its file (`live_target`).
+        A title ended by hand (🔉↓, ⏸) or repeating under 🔁 stays."""
+        if (reason not in PLAYED_ENDS or self._looping()
+                or not setting(self.win._settings, "remove_played")
+                or not self.win._is_playing_mode()):
+            return
+        table, row = self.win._playing_row()
+        if table is None:
+            return
+        entry = table.row_meta.entry_at(row)
+        # The marker first: removing the running row would stop the music.
+        table.on_playback_stopped()
+        if table.drop_title_rows([row]):
+            log.info("🗑 Played title removed\n"
+                     "file: %s", Path(entry.path).name if entry else "?")
 
     def _looping(self) -> bool:
         """🔁 on the player card: this title starts again instead of whatever
@@ -73,9 +100,12 @@ class AutoAdvanceMixin(MainWindowHost):
         """The list has run out: with 🔁 on, its own first song is what comes
         next. Off — the tournament case — nothing does.
 
-        Not `repeat_list()`: that ANDs the panel's auto-advance, and the deck
-        this list is on may have an answer of its own."""
-        if not (self.play_panel.repeat_setting_on() and self._deck_advance(t)):
+        One switch for the whole app (⚙ Settings), but only where the deck
+        this list is on advances by itself: with ✋ nothing runs past an end.
+        🗑 Remove played titles turns it off: the list empties as it plays."""
+        settings = self.win._settings
+        if not (setting(settings, "repeat_list") and not setting(settings, "remove_played")
+                and self._deck_advance(t)):
             return None
         nrow, npath = t.next_song_row(-1, +1)
         if nrow < 0 or not npath:
@@ -132,19 +162,9 @@ class AutoAdvanceMixin(MainWindowHost):
             return
         t, nrow, _npath = nxt
         t.setCurrentCell(nrow, COL_TITLE)   # scrolls it into view by itself
-        self._hand_keys_to(t)
+        self.win._hand_keys_to(t)
         self._between.cue_next = nxt
 
-    def _hand_keys_to(self, table):
-        """⏎ Enter is the list's own key (Space is caught app-wide), so the row
-        put under the finger needs the keyboard too: a click on the player's
-        controls during the title took it away (Marcel, 2026-12-03). Not from
-        a field being typed into, and not while another window is in front."""
-        fw = QApplication.focusWidget()
-        if QApplication.activeWindow() is not self or (
-                fw is not None and fw.testAttribute(Qt.WidgetAttribute.WA_InputMethodEnabled)):
-            return
-        table.setFocus(Qt.FocusReason.OtherFocusReason)
 
     def _cue_next_song(self):
         """Load the title `_focus_next_song` picked — on the card, silent — so
@@ -179,7 +199,7 @@ class AutoAdvanceMixin(MainWindowHost):
             self._playback.closing = None
             return
         self._between.cue_next = None
-        if not self._is_playing_mode():
+        if not self.win._is_playing_mode():
             return
         advancing = self._playing_advance()
         # 🔁 holds the evening on ONE title. That is not the list walking on, so
@@ -195,7 +215,7 @@ class AutoAdvanceMixin(MainWindowHost):
             self._set_countdown(self._between.stop_note)
             self._focus_next_song()
             closing = self._between.closing = self._closing_song_path()
-            self.statusBar().showMessage(
+            self.win.statusBar().showMessage(
                 i18n.t("⏹ Stopped as planned — 🌙 the closing song plays, then ⏯ the next title.")
                 if closing is not None else
                 i18n.t("⏹ Stopped as planned — ⏯ plays the next title."), 8000)
@@ -218,14 +238,14 @@ class AutoAdvanceMixin(MainWindowHost):
             assert cur is not None   # ends_round: the row is in the list
             rn = cur.round_name or i18n.t("Round")
             self._set_countdown(i18n.t("🏁  %s finished") % rn)
-            self.statusBar().showMessage(
+            self.win.statusBar().showMessage(
                 i18n.t("🏁 %s finished — auto-advance stopped.") % rn, 8000)
             # ⏯ on the big player picks up here with the next round.
             self._between.round_start = nxt
             # Point the operator at what comes next: focus + flash the
             # following round's header and its first song row.
             t.setCurrentCell(nrow, COL_TITLE)
-            self._hand_keys_to(t)
+            self.win._hand_keys_to(t)
             hdr = t.row_round_hdr.get(nrow, -1)   # -1 = 🚫 no-grouping view
             flash = [hdr, nrow] if hdr >= 0 else [nrow]
             t.flash_rows(flash, QColor(187, 222, 251))
@@ -258,9 +278,10 @@ class AutoAdvanceMixin(MainWindowHost):
         # pause is exactly the room for that decode, so the advance itself never
         # has to hold the next title back to get its level right.
         self._await_loudness(Path(nxt[2]), False)
-        if getattr(self, "cart_voices", None) is not None:
-            self._start_pause_pads()   # ▶ the wall's 🎶 queue fills the pause
-            self._cart_follow_deck(None)   # 🎶 a Paso Doble next keeps the bed down
+        if getattr(self.win, "cart_voices", None) is not None:
+            if gap > 0:
+                self.win._start_pause_pads()   # ▶ the wall's 🎶 queue fills the pause
+            self.win._cart_follow_deck(None)   # 🎶 a Paso Doble next keeps the bed down
         self._fade_timer.start()
 
     def _fire_pending_advance(self):
@@ -274,7 +295,7 @@ class AutoAdvanceMixin(MainWindowHost):
         if nxt is None:
             # Its title was taken out of the deck during the pause — whatever
             # sits on the old row now is not what the hall was told comes next.
-            self.statusBar().showMessage(
+            self.win.statusBar().showMessage(
                 "⏹ The next title was removed during the pause — nothing "
                 "was started.", 8000)
             return
@@ -282,7 +303,7 @@ class AutoAdvanceMixin(MainWindowHost):
         self._between.lead_in()
         # ↩ The list walking on has nobody to ask where a marked title starts
         # (a click does): from the top, as "From the beginning" would.
-        self._clear_resume(npath)
+        self.win._clear_resume(npath)
         t.on_play_click(nrow, npath)   # handles the ▶/■ markers + playback
         t.scroll_row_into_play_view(nrow)
 
@@ -308,10 +329,10 @@ class AutoAdvanceMixin(MainWindowHost):
         raw = self.play_panel.closing_song()
         if not raw:
             return None
-        if resolve_file(raw, self._settings) is None:
+        if resolve_file(raw, self.win._settings) is None:
             log.warning("🌙 Closing song not found\n"
                         "file: %s", raw)
-            self.statusBar().showMessage(
+            self.win.statusBar().showMessage(
                 i18n.t("🌙 Closing song not found: %s") % Path(raw).name, 8000)
             return None
         return Path(raw)
@@ -328,10 +349,25 @@ class AutoAdvanceMixin(MainWindowHost):
         player = self.player
         if not self._closing_on_air() or player is None:
             return False
-        if self._mix.fade != 1.0:
-            self._mix.fade = 1.0
+        if self.win._mix.fade != 1.0:
+            self.win._mix.fade = 1.0
             self._apply_volume()
         left = max(0, player.duration() - player.position()) / 1000.0
         r = int(left / max(0.01, player.playbackRate()) + 0.999)
         self._set_countdown(f"🌙  {r // 60}:{r % 60:02d}")
         return True
+
+
+class AutoAdvanceWindowMixin(MainWindowHost):
+    """The advance's window half: the keyboard for the row put under the finger."""
+
+    def _hand_keys_to(self, table):
+        """⏎ Enter is the list's own key (Space is caught app-wide), so the row
+        put under the finger needs the keyboard too: a click on the player's
+        controls during the title took it away (Marcel, 2026-12-03). Not from
+        a field being typed into, and not while another window is in front."""
+        fw = QApplication.focusWidget()
+        if QApplication.activeWindow() is not self or (
+                fw is not None and fw.testAttribute(Qt.WidgetAttribute.WA_InputMethodEnabled)):
+            return
+        table.setFocus(Qt.FocusReason.OtherFocusReason)

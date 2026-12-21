@@ -60,6 +60,9 @@ class _Window(QWidget):
     def _is_player_running(self):
         return True
 
+    def _acting_desk(self):
+        return self   # the window and its one desk in one fake
+
     def _set_deck_mode(self, table, mode):
         self.calls.append(("mode", table, mode))
 

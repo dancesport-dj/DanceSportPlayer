@@ -36,6 +36,8 @@ PAUSED = QMediaPlayer.PlaybackState.PausedState
 
 def _wall(panic_held):
     d: Any = CartwallMixin.__new__(CartwallMixin)
+    d.desks = [d]   # the window and its one desk in one
+    d._acting_desk = lambda: d
     d.cart_voices = _Voices()
     d.player = SimpleNamespace(playbackState=lambda: PAUSED)
     d._settings = {}

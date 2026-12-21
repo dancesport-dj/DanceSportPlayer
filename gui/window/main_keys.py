@@ -85,12 +85,13 @@ class KeysMixin(MainWindowHost):
 
     def _closeMiniPlayer(self):
         """Close the visible mini player and stop it; False if none is showing."""
+        desk = self._acting_desk()
         cue = self._cue_player()
         if cue is not None and cue.view.isVisible():
             cue.stop()                # 🎧 the pre-listen's mini player
             return True
         if self.preview and self.preview.isVisible():
-            self._on_stop_btn()       # close mini player + stop playback
+            desk._on_stop_btn()       # close mini player + stop playback
             return True
         return False
 
@@ -139,6 +140,7 @@ class KeysMixin(MainWindowHost):
                 self._tab_strip_menu(event.globalPos())
                 return True
         if event.type() == QEvent.Type.KeyPress:
+            desk = self._acting_desk()
             # Space (Playing mode): global play/pause of the big player, whatever has
             # focus — so it works without first selecting the playing row. Skips text
             # fields (and the search box) so typing a space still works there, and a
@@ -147,7 +149,7 @@ class KeysMixin(MainWindowHost):
             if (event.key() == Qt.Key.Key_Space
                     and event.modifiers() == Qt.KeyboardModifier.NoModifier
                     and not event.isAutoRepeat()
-                    and self._is_playing_mode() and self._big_player
+                    and self._is_playing_mode() and desk._big_player
                     and QApplication.activeWindow() is self):
                 fw = QApplication.focusWidget()
                 lib_table = self.lib_browser.table
@@ -164,7 +166,7 @@ class KeysMixin(MainWindowHost):
                     now = time.monotonic()
                     if now - self.space_at >= QApplication.doubleClickInterval() / 1000:
                         self.space_at = now
-                        self._big_player.toggle_play()
+                        desk._big_player.toggle_play()
                     return True
             # Esc closes a visible mini player too (and only then, so it keeps its
             # other jobs). Never while typing: Esc there belongs to the field.

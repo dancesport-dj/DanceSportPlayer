@@ -3,6 +3,7 @@
 Extracted from dancesport_planner.py (logical split): the OpenRouter config/chat
 helpers, prompt building, response parsing and library matching.
 """
+import base64
 import contextlib
 import http.client
 import json
@@ -29,6 +30,7 @@ from planner.music.library import (  # auto-resolved
 from planner.music.song_titles import norm_title
 from planner.store import OPENROUTER
 from planner.tls import tls_context
+from planner.version import app_version
 
 log = logging.getLogger("dancesport.ai")
 
@@ -77,6 +79,18 @@ def api_host(base_url: str = "") -> str:
     return urllib.parse.urlsplit(_endpoint(base_url, "")).hostname or "the AI host"
 
 
+# Sent with every request: a Cloudflare-fronted host (api.mammouth.ai) bans
+# urllib's default "Python-urllib/3.x" with error 1010. Names the app only.
+USER_AGENT = f"DancePlaylist/{app_version()}"
+
+
+def _request(url: str, data: bytes | None = None, method: str | None = None):
+    """A request to the AI host, with the app's User-Agent."""
+    req = urllib.request.Request(url, data=data, method=method)
+    req.add_header("User-Agent", USER_AGENT)
+    return req
+
+
 def is_openrouter(base_url: str = "") -> bool:
     """OpenRouter's extras — the ranking headers, the free-model filter — are
     meaningless on any other host, so they only go out when it really is them."""
@@ -120,8 +134,14 @@ def load_openrouter_config() -> dict:
 
 def save_openrouter_config(api_key: str | None, model: str, base_url: str = '',
                            ask_first: bool | None = None,
-                           lyrics_check: bool | None = None) -> bool:
-    """Write the config. `ask_first` puts this model ahead of the claude CLI,
+                           lyrics_check: bool | None = None,
+                           cli: str | None = None,
+                           cli_models: dict | None = None,
+                           own_cli: dict | None = None) -> bool:
+    """Write the config. `ask_first` puts this model ahead of the CLI, `cli`
+    names which CLI that is (claude, codex, opencode) and `cli_models` the
+    model of codex and opencode (claude's lives in the settings, `ai_model`),
+    `own_cli` the own command line and how it runs ({"command", "shell"}),
     `lyrics_check` lets the lyrics pass ask Jev about each transcript
     (planner.lyrics.ai_check); a save that leaves one out keeps what is stored. `api_key=None` leaves the
     key where it is: one that came from the environment must not be copied into
@@ -150,6 +170,12 @@ def save_openrouter_config(api_key: str | None, model: str, base_url: str = '',
         cfg['ask_first'] = ask_first
     if lyrics_check is not None:
         cfg['lyrics_check'] = lyrics_check
+    if cli is not None:
+        cfg['cli'] = cli
+    if cli_models is not None:
+        cfg['cli_models'] = dict(cli_models)
+    if own_cli is not None:
+        cfg['own_cli'] = dict(own_cli)
     return OPENROUTER.write(cfg) and landed
 
 
@@ -288,9 +314,12 @@ def _take_reply(resp, host: str, deadline: float, stall: float) -> dict:
     return json.loads(resp.read().decode('utf-8'))
 
 
-def openrouter_chat(api_key: str, model: str, system: str, user: str,
+def openrouter_chat(api_key: str, model: str, system: str, user: str | list,
                     timeout: int = 60, base_url: str = '', cancel=None) -> str:
     """Call an OpenAI-compatible chat endpoint and return the reply text.
+
+    `user` is the text, or a list of content parts when a picture goes along
+    ({"type": "image_url", ...}); a model that can't see pictures refuses it.
 
     The reply streams, so a model that stops producing raises NoOutput well
     before `timeout`, which limits the whole answer. Setting `cancel` (a
@@ -307,8 +336,7 @@ def openrouter_chat(api_key: str, model: str, system: str, user: str,
         'stream': True,
     }).encode('utf-8')
     host = api_host(base_url)
-    req = urllib.request.Request(_keyed_endpoint(base_url, '/chat/completions'),
-                                 data=body, method='POST')
+    req = _request(_keyed_endpoint(base_url, '/chat/completions'), body, 'POST')
     req.add_unredirected_header('Authorization', f'Bearer {api_key}')
     req.add_header('Content-Type', 'application/json')
     if is_openrouter(base_url):
@@ -346,9 +374,44 @@ def openrouter_chat(api_key: str, model: str, system: str, user: str,
     return content
 
 
+IMAGE_TIMEOUT = 180    # painting a picture takes a minute or more
+
+
+def openrouter_image(api_key: str, model: str, prompt: str, references: list[dict],
+                     base_url: str = '', timeout: int = IMAGE_TIMEOUT) -> bytes:
+    """A 16:9 picture from OpenRouter's image API; its bytes (PNG or JPEG).
+
+    `references` are pictures the model works from, each
+    {"type": "image_url", "image_url": {"url": ...}}. The image API is
+    OpenRouter's own, so another host is not asked at all."""
+    host = api_host(base_url)
+    if not api_key:
+        raise RuntimeError(f"No API key set for {host}.")
+    if not is_openrouter(base_url):
+        raise RuntimeError(f"Pictures come from OpenRouter only, not from {host}.")
+    body = json.dumps({'model': model, 'prompt': prompt,
+                       'input_references': references,
+                       'aspect_ratio': '16:9'}).encode('utf-8')
+    req = _request(_keyed_endpoint(base_url, '/images'), body, 'POST')
+    req.add_unredirected_header('Authorization', f'Bearer {api_key}')
+    req.add_header('Content-Type', 'application/json')
+    req.add_header('HTTP-Referer', 'https://localhost/danceplaylist')
+    req.add_header('X-Title', 'Dancesport Playlist Planner')
+    try:
+        data = _read(req, timeout, lambda resp: json.loads(resp.read().decode('utf-8')))
+    except urllib.error.HTTPError as ex:
+        detail = ex.read().decode('utf-8', 'replace')[:300]
+        raise RuntimeError(f"{host} HTTP {ex.code}: {detail}") from ex
+    try:
+        return base64.b64decode(data['data'][0]['b64_json'])
+    except (KeyError, IndexError, TypeError, ValueError) as ex:
+        raise RuntimeError(f"{host} sent no picture: "
+                           f"{json.dumps(data)[:300]}") from ex
+
+
 def _model_rows(api_key: str, timeout: int, base_url: str) -> list[dict]:
     """The host's /models answer, one dict per model."""
-    req = urllib.request.Request(_keyed_endpoint(base_url, '/models'))
+    req = _request(_keyed_endpoint(base_url, '/models'))
     if api_key:
         req.add_unredirected_header('Authorization', f'Bearer {api_key}')
     with urllib.request.urlopen(req, timeout=timeout,  # nosec B310: user's endpoint

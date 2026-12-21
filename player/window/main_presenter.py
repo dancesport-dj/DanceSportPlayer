@@ -24,6 +24,8 @@ from shared.stores import save_settings
 from shared.widgets import show_toast
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from gui.table.playlist_table import PlaylistTable
     from gui.window.hosts import MainWindowHost
 else:
@@ -57,21 +59,33 @@ class PresenterMixin(MainWindowHost):
         if self.presenter is None:
             self.presenter = PresenterWindow(self.presenter_state, self)
             self.presenter.closed.connect(self._on_presenter_closed)
+            # Owned by this window, yet not tied to it as a transient: a
+            # window-modal ⚙ Settings then leaves the screen on the other
+            # monitor usable, its ✕ and Esc included.
+            self.presenter.winId()
+            self.presenter.windowHandle().setTransientParent(None)  # pyright: ignore[reportArgumentType]  # the stub wants a QWindow, PySide6 takes None
             # 🎛 The optional transport on the screen itself, for the desk that
             # drives the presenter machine — same actions as the player card.
-            self.presenter.playing_cb = self._is_player_running
-            self.presenter.prevRequested.connect(lambda: self._preview_skip(-1))
+            self.presenter.playing_cb = lambda: self._presenter_desk()._is_player_running()
+            self.presenter.now_asked_cb = self._presenter_now_asked
+            self.presenter.prevRequested.connect(
+                lambda: self._presenter_desk()._preview_skip(-1))
             self.presenter.playPauseRequested.connect(self._presenter_play_pause)
-            self.presenter.nextRequested.connect(self._on_player_next)
-            self.presenter.breakRequested.connect(self._on_to_pause)
-            self.presenter.duckPressed.connect(self._cycle_desk_duck)
+            self.presenter.nextRequested.connect(
+                lambda: self._presenter_desk()._on_player_next())
+            self.presenter.breakRequested.connect(
+                lambda: self._presenter_desk()._on_to_pause())
+            self.presenter.duckPressed.connect(
+                lambda: self._presenter_desk()._cycle_desk_duck())
             self.presenter.controlsToggled.connect(self._on_presenter_controls)
             self.presenter.lastToggled.connect(self._on_presenter_last)
             self.presenter.set_controls_shown(
                 bool(setting(self._settings, "presenter_controls")))
             self.presenter.set_last_played_shown(
                 bool(setting(self._settings, "presenter_last_played")))
-            self.presenter.set_theme(setting(self._settings, "presenter_theme"))
+            self.presenter.set_theme(setting(self._settings, "presenter_theme"),
+                                     setting(self._settings, "presenter_picture"),
+                                     setting(self._settings, "presenter_picture_style"))
             self.presenter.timetableRequested.connect(self._edit_timetable)
             self.presenter.set_timetable(load_timetable())
             self.presenter.set_now_offset(self.now_offset)
@@ -80,12 +94,13 @@ class PresenterMixin(MainWindowHost):
             guests = getattr(self, "guests", None)
             if guests is not None:   # 📨 open guest requests show their code
                 guests.sync_presenter()
-        self.presenter.show_on_screen(self.play_panel.presenter_screen())
+        self.presenter.show_on_screen(self._presenter_desk().play_panel.presenter_screen())
         self._refresh_wake_lock()
 
     def _presenter_play_pause(self):
-        if self._big_player:
-            self._big_player.toggle_play()
+        desk = self._presenter_desk()
+        if desk._big_player:
+            desk._big_player.toggle_play()
 
     def _on_presenter_last(self, on: bool):
         """🕘 The last-played line was switched on the screen itself — remember
@@ -101,10 +116,11 @@ class PresenterMixin(MainWindowHost):
         """The window can also go away via Esc or its ✕ — un-press the button.
         A child of this window, a closed one would only hide: it is let go,
         or every reopen would leave one more behind."""
+        desk = self._presenter_desk()
         if self.presenter is not None:
             self.presenter.deleteLater()
         self.presenter = None
-        self.play_panel.set_presenter_on(False)
+        desk.play_panel.set_presenter_on(False)
         self._refresh_wake_lock()
 
     def _edit_timetable(self):
@@ -150,24 +166,32 @@ class PresenterMixin(MainWindowHost):
             self.presenter.set_timetable(dlg.timetable())
             self.presenter.set_now_offset(dlg.now_offset())
 
-    def _theme_presenter(self, key: str):
-        """Another palette picked in ⚙ Settings → 🎨 Look: repaint an open
-        presenter screen in it. The settings dialog has saved it already."""
+    def _theme_presenter(self, key: str, picture: str = "", style: dict | None = None):
+        """Another palette or picture picked in ⚙ Settings → 🎨 Look: repaint
+        an open presenter screen in it. The settings dialog has saved it already."""
         if self.presenter is not None:
-            self.presenter.set_theme(key)
+            self.presenter.set_theme(key, picture, style)
+
+    @staticmethod
+    def _presenter_preview(key: str, picture: str, style: dict, size):
+        """🖥 The presenter screen in a look, drawn small for ⚙ Settings."""
+        from player.presenter.preview import presenter_preview
+        return presenter_preview(key, picture, style, size)
 
     def _move_presenter(self, index: int):
         """Another monitor picked: move an open presenter screen over, and
         remember the choice for the next time it's opened."""
+        desk = self._presenter_desk()
         if self.presenter is not None:
             self.presenter.show_on_screen(index)
-        self._save_play_settings()
+        desk._save_play_settings()
 
     def _on_screen_removed(self, screen):
         """A monitor went away. A presenter standing on it is closed rather
         than left to Windows, which drops a full-screen window onto the desk's
         own screen — over the controls, mid-heat. It comes back with that
         monitor (`_on_screen_added`): a knocked cable is not a decision."""
+        desk = self._presenter_desk()
         if self.presenter is None:
             return
         on = self.presenter.screen()
@@ -175,7 +199,7 @@ class PresenterMixin(MainWindowHost):
         # two identical monitors share it.
         if on is None or on is not screen:
             return
-        self.play_panel.set_presenter_on(False)   # → _toggle_presenter closes it
+        desk.play_panel.set_presenter_on(False)   # → _toggle_presenter closes it
         self.presenter_lost = screen.name()
         log.warning("🖥 The presenter's screen was disconnected\n"
                     "screen: %s", screen.name())
@@ -185,13 +209,14 @@ class PresenterMixin(MainWindowHost):
 
     def _on_screen_added(self, screen):
         """The monitor a presenter was closed for is back: put it up again."""
+        desk = self._presenter_desk()
         if not self.presenter_lost or screen.name() != self.presenter_lost:
             return
         self.presenter_lost = None
         if self.presenter is not None:
             return      # opened again by hand in the meantime
-        self.play_panel.fill_screens()   # the panel's own refill may come later
-        self.play_panel.set_presenter_on(True)
+        desk.play_panel.fill_screens()   # the panel's own refill may come later
+        desk.play_panel.set_presenter_on(True)
 
     @staticmethod
     def _row_dance_name(table: PlaylistTable, row: int) -> str:
@@ -207,17 +232,39 @@ class PresenterMixin(MainWindowHost):
         would flash its ⏸ mark for one refresh between two titles, which reads
         as a fault rather than as a break. Extending it by hand (⏱➕) makes it
         a real one, so `_between.shown` is what the desk decided, not the clock."""
-        return self._between.pending is not None and self._between.shown
+        desk = self._presenter_desk()
+        return desk._between.pending is not None and desk._between.shown
 
-    def presenter_upcoming(self, count: int) -> list[tuple[str, str]]:
-        """(dance, title) of the next `count` songs after the running one."""
-        return [(self._row_dance_name(table, row), path.stem)
+    def presenter_upcoming(self, count: int) -> list[tuple]:
+        """(dance, title) of the next `count` songs after the running one,
+        (dance, title, True) for one a 📨 guest asked for: the screen says so."""
+        guests = getattr(self, "guests", None)
+        asked = guests.asked_paths() if guests is not None else set()
+        return [(dance, title, True) if str(path) in asked else (dance, title)
+                for dance, title, path in self.upcoming_songs(count)]
+
+    def _presenter_now_asked(self) -> bool:
+        """Whether a 📨 guest asked for the title on air (or the one a pause
+        without time is about to start): it keeps its letter icon once it
+        plays (owner's request, 2026-12-20). Not during a pause the hall sees."""
+        guests = getattr(self, "guests", None)
+        if guests is None or self._pause_on_screen():
+            return False
+        desk = self._presenter_desk()
+        target = live_target(desk._between.pending)
+        path = target[2] if target is not None else desk._playback.path
+        return path is not None and str(path) in guests.asked_paths()
+
+    def upcoming_songs(self, count: int) -> list[tuple[str, str, Path]]:
+        """(dance, title, file) of the next `count` songs after the running one."""
+        return [(self._row_dance_name(table, row), path.stem, path)
                 for table, row, path in self._upcoming_rows(count)]
 
     def _upcoming_rows(self, count: int) -> list:
         """(table, row, path) of the next `count` songs after the running one.
         During the auto-advance pause nothing is playing, so no table can
         resolve a follower — the armed advance is then the first entry."""
+        desk = self._presenter_desk()
         out: list = []
         table = None
         for t in self._deckset.all_tables:
@@ -225,7 +272,7 @@ class PresenterMixin(MainWindowHost):
                 table, row = t, t.current_play_row
                 break
         if table is None:
-            nxt = live_target(self._between.pending)
+            nxt = live_target(desk._between.pending)
             if nxt is None:
                 return out
             table, row, path = nxt
@@ -251,15 +298,16 @@ class PresenterMixin(MainWindowHost):
         The first title of a list has none. With lists side by side the one
         before may sit next door, but the party list and a list alone start
         with their own first title."""
-        if ((self._pause_on_screen() or self._between.pending is not None)
-                and self._playback.path is not None):
-            return (dance_name(self._playback.dance, self._playback.dance),
-                    self._playback.path.stem)
+        desk = self._presenter_desk()
+        if ((self._pause_on_screen() or desk._between.pending is not None)
+                and desk._playback.path is not None):
+            return (dance_name(desk._playback.dance, desk._playback.dance),
+                    desk._playback.path.stem)
         table, row = self._playing_row()
         if (table is not None and table.next_song_row(row, -1)[0] < 0
                 and (self._deckset.deck_count <= 1 or table.warmup)):
             return "", ""
-        return self.last_played or ("", "")
+        return desk.last_played or ("", "")
 
     def _presenter_times(self) -> tuple[str, str, bool, float]:
         """(played, left, ending, fraction) of the running title — '▶ 01:39' /
@@ -267,12 +315,13 @@ class PresenterMixin(MainWindowHost):
         and how far the progress bar has run. 'left' counts down to whatever
         ends the title: the play length, a 🐂 highlight stop, or the track's own
         end."""
-        if self._between.pending is not None:
-            if not self._between.shown:
+        desk = self._presenter_desk()
+        if desk._between.pending is not None:
+            if not desk._between.shown:
                 # A zero-length pause: the next title is already loading, and
                 # the old one's position would be all the player could report.
                 return "", "", False, 0.0
-            left = max(0.0, self._between.advance_at - time.monotonic())
+            left = max(0.0, desk._between.advance_at - time.monotonic())
             return "", f"−  {_mmss(left)}", False, 0.0
         span = self._presenter_span()
         if span is None:
@@ -282,22 +331,37 @@ class PresenterMixin(MainWindowHost):
         return (f"▶  {_mmss(played)}", f"−  {_mmss(left)}", left <= ENDING_AT,
                 played / total if total > 0 else 0.0)
 
+    def _presenter_secs_left(self) -> float | None:
+        """Seconds until the title on air ends, or until a timed pause starts
+        the next one: the 📨 guest page reads again just after. None while
+        nothing runs towards a change."""
+        desk = self._presenter_desk()
+        if desk._between.pending is not None:
+            if not desk._between.shown:
+                return None
+            return max(0.0, desk._between.advance_at - time.monotonic())
+        span = self._presenter_span()
+        if span is None or not desk._is_player_running():
+            return None
+        return max(0.0, span[2])
+
     def _presenter_span(self) -> tuple[float, float, float] | None:
         """(rate, played, left) in floor seconds of the title the presenter's
         bar runs against, or None when no title is up."""
-        if self.player is None or self._playback.path is None:
+        desk = self._presenter_desk()
+        if desk.player is None or desk._playback.path is None:
             return None
-        rate = max(0.01, self.player.playbackRate())
-        pos = self.player.position() / 1000.0
-        played = audible_played_secs(self.player.position(),
-                                     self._playback.offset_ms, rate,
-                                     self._playback.tempo_shift_secs)
+        rate = max(0.01, desk.player.playbackRate())
+        pos = desk.player.position() / 1000.0
+        played = audible_played_secs(desk.player.position(),
+                                     desk._playback.offset_ms, rate,
+                                     desk._playback.tempo_shift_secs)
         # Where the big player's countdown ends, read the same way.
-        end_ms = self._title_end().end_ms
+        end_ms = desk._title_end().end_ms
         if end_ms is not None:
             left = (end_ms / 1000.0 - pos) / rate
         else:
-            dur = self.player.duration() / 1000.0
+            dur = desk.player.duration() / 1000.0
             left = (dur - pos) / rate if dur > 0 else 0.0
         return rate, played, max(0.0, left)
 
@@ -305,15 +369,16 @@ class PresenterMixin(MainWindowHost):
         """📱 Seek to a point on the presenter's bar: 0 is where the music
         started (after a 🔇 skipped intro), 1 is where the title ends — the
         play length, a 🐂 highlight stop, or the file's own end."""
-        if self._between.pending is not None:
+        desk = self._presenter_desk()
+        if desk._between.pending is not None:
             return
         span = self._presenter_span()
-        if span is None or self.player is None:
+        if span is None or desk.player is None:
             return
         rate, played, left = span
         heard = max(0.0, min(1.0, fraction)) * (played + left)
-        self.player.setPosition(int(round(
-            self._playback.offset_ms + (heard - self._playback.tempo_shift_secs) * rate * 1000)))
+        desk.player.setPosition(int(round(
+            desk._playback.offset_ms + (heard - desk._playback.tempo_shift_secs) * rate * 1000)))
 
     def _presenter_heat_suffix(self) -> str:
         """' · Heat 2' for the running title when its row names a heat (the
@@ -339,17 +404,18 @@ class PresenterMixin(MainWindowHost):
                                         list[tuple[str, str]], tuple[str, str]]:
         """What the presenter screen shows: (dance, title, times, next songs,
         last played)."""
+        desk = self._presenter_desk()
         if self._pause_on_screen():
             now = (PAUSE_TEXT, "")
-        elif (target := live_target(self._between.pending)) is not None:
+        elif (target := live_target(desk._between.pending)) is not None:
             # No pause configured — show what is about to start instead of the
             # break mark: the advance fires within a refresh or two, and a ⏸
             # blinking on and off between every two titles reads as a fault.
             table, row, path = target
             now = (self._row_dance_name(table, row), path.stem)
-        elif self._playback.path is not None:
-            now = (dance_name(self._playback.dance, self._playback.dance)
-                   + self._presenter_heat_suffix(), self._playback.path.stem)
+        elif desk._playback.path is not None:
+            now = (dance_name(desk._playback.dance, desk._playback.dance)
+                   + self._presenter_heat_suffix(), desk._playback.path.stem)
         else:
             now = ("", "")
         return (now[0], now[1], self._presenter_times(),

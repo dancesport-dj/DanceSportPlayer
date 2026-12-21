@@ -594,8 +594,7 @@ CATALOG = {
         "Vage tekst: een hint, een plaatshouder.",
     "Welcome to DanceSport Planner & Player":
         "Welkom bij DanceSport Planner & Player",
-    "AI Song Suggestions (OpenRouter)":
-        "AI-suggesties voor nummers (OpenRouter)",
+    "AI Song Suggestions": "AI-suggesties voor nummers",
     "Previous session crashed": "Vorige sessie is vastgelopen",
     "Previous session logged an error": "Vorige sessie heeft een fout gelogd",
     "⚠  Last session hit an error it did not handle; the app may have kept running.\n"
@@ -876,16 +875,14 @@ CATALOG = {
         "Het meegeleverde reglement terugzetten.",
     "Put the whole transcript on the clipboard.":
         "Het hele gesprek naar het klembord kopiëren.",
-    "Esc closes  ·  double-click leaves full screen":
-        "Esc sluit  ·  dubbelklik verlaat volledig scherm",
     "Pick a length or type one: m:ss, seconds, or 'full'":
         "Kies een lengte of typ er een: m:ss, seconden of 'volledig'",
     "%s — its own length":
         "%s — eigen lengte",
     "This dance has its own play length in the 🏆 tournament set\n(⚙ Settings → 🎛 Playsets). − / + and typing change it there.":
         "Deze dans heeft een eigen speellengte in de 🏆 toernooiset\n(⚙ Instellingen → 🎛 Speelsets). − / + en typen wijzigen hem daar.",
-    "<b>⏱ Per dance</b> — a dance given a length of its own is cut there instead, as long as a list plays this set's length. The ▶ Playing panel names the dance under its length.":
-        "<b>⏱ Per dans</b> — een dans met een eigen lengte wordt daar afgekapt, zolang een lijst de lengte van deze set speelt. Het ▶ Afspeelpaneel noemt de dans onder zijn lengte.",
+    "<b>⏱ Per dance</b> — a dance given a length of its own is cut there instead, as long as a list plays this set's length and is not on ⏭ Auto with no pause. The ▶ Playing panel names the dance under its length.":
+        "<b>⏱ Per dans</b> — een dans met een eigen lengte wordt daar afgekapt, zolang een lijst de lengte van deze set speelt en niet zonder pauze op ⏭ Auto loopt. Het ▶ Afspeelpaneel noemt de dans onder zijn lengte.",
     "— the set's length":
         "— de lengte van de set",
     "<b>💃 Per dance</b> — pick a dance: its length, its rounds, its pitch target and its relaxed top tempo. The list names what differs from the default.":
@@ -954,6 +951,7 @@ CATALOG = {
     "🔀 Between PCs": "🔀 Tussen pc's",
     "🧹 Upkeep": "🧹 Onderhoud",
     "🎨 Look": "🎨 Uiterlijk",
+    "🖥 Presenter": "🖥 Presentatie",
     "⚙ General": "⚙ Algemeen",
     "📁 Paths": "📁 Paden",
     "🔊 Sound": "🔊 Geluid",
@@ -1428,13 +1426,10 @@ CATALOG = {
         "\n"
         "Het crashlog van die sessie staat onder 'Details weergeven…' (het wordt bij elke start overschreven).",
     "AI Error": "AI-fout",
-    "API key needed": "API-sleutel nodig",
     "CLAUDE_CONFIG_DIR — which claude login the CLI uses.\n"
     "Empty leaves it to the CLI (~/.claude).":
         "CLAUDE_CONFIG_DIR — welke claude-aanmelding de CLI gebruikt.\n"
         "Leeg laat het aan de CLI over (~/.claude).",
-    "Enter a free OpenRouter API key (openrouter.ai/keys).":
-        "Voer een gratis OpenRouter-API-sleutel in (openrouter.ai/keys).",
     "Free text. The tempo table, the track catalog and the answer\n"
     "format are added automatically — describe only what makes a\n"
     "playlist good in your eyes.":
@@ -1590,6 +1585,136 @@ CATALOG = {
         "Menu's, knoppen en dialogen worden vertaald. Nummernamen, dansnamen en alles wat uit je bestanden wordt gelezen blijven zoals ze zijn.",
     "<b>🖥 Presenter screen</b> — the colours it wears:":
         "<b>🖥 Presentatie</b> — de kleuren die ze draagt:",
+    "🖼 From a picture": "🖼 Uit een afbeelding",
+    "🖼 Choose picture…": "🖼 Afbeelding kiezen…",
+    "A picture behind the presenter screen: a flyer, a screenshot or a\n"
+    "photo (JPEG, PNG, JFIF). It fills the screen under a veil, and the\n"
+    "text takes colours that read on it. A copy is kept with the app.":
+        "Een afbeelding achter het presentatiescherm: een flyer, een screenshot of een\n"
+        "foto (JPEG, PNG, JFIF). Ze vult het scherm onder een sluier, en de\n"
+        "tekst krijgt kleuren die er goed op leesbaar zijn. De app bewaart een kopie.",
+    "No picture chosen": "Geen afbeelding gekozen",
+    "Picture for the presenter screen": "Afbeelding voor het presentatiescherm",
+    "🤖 Colours and font by AI":
+        "🤖 Kleuren en lettertype door AI",
+    "Shows the picture to the AI of ⚙ Settings → 🤖 AI (the chosen CLI\nand the host, in the order set there) and takes its colours and font\nfor the presenter screen. The model must be able to see pictures.\nThe veil stays, so the text reads.":
+        "Toont de afbeelding aan de AI uit ⚙ Instellingen → 🤖 AI (de gekozen CLI\nen de aanbieder, in de volgorde die daar is ingesteld) en neemt de kleuren\nen het lettertype over voor het presentatiescherm. Het model moet\nafbeeldingen kunnen zien. De sluier blijft, zodat de tekst leesbaar is.",
+    "🤖 Asking…":
+        "🤖 Bezig met vragen…",
+    "Colours and font by AI":
+        "Kleuren en lettertype door AI",
+    "The picture cannot be read.":
+        "De afbeelding kan niet worden gelezen.",
+    "The AI sent no colours:":
+        "De AI stuurde geen kleuren:",
+    "The AI did not answer:":
+        "De AI heeft niet geantwoord:",
+    "🤖 Landscape without text by AI":
+        "🤖 Landschap zonder tekst door AI",
+    "Makes the picture a wide background for the beamer, without its\ntext (date, prices), in the order of ⚙ Settings → 🤖 AI: the chosen\nCLI edits a copy with a script, an image model on OpenRouter paints\nit anew for a few cents. The result becomes the picture; every try\nturns out differently.":
+        "Maakt van de afbeelding een brede achtergrond voor de beamer, zonder\nde tekst (datum, prijzen), in de volgorde uit ⚙ Instellingen → 🤖 AI: de\ngekozen CLI bewerkt een kopie met een script, een beeldmodel bij OpenRouter\nschildert hem opnieuw voor een paar cent. Het resultaat wordt de afbeelding;\nelke poging valt anders uit.",
+    "🤖 Painting…":
+        "🤖 Bezig met schilderen…",
+    "Landscape without text by AI":
+        "Landschap zonder tekst door AI",
+    "＋  Save as new theme…":
+        "＋  Opslaan als nieuw thema…",
+    "Keeps the theme picked above under a name of your own: with a\npicture, the picture and its colours and font too. Its colours\ncan be changed by hand before saving.":
+        "Bewaart het hierboven gekozen thema onder een eigen naam: met een\nafbeelding ook de afbeelding met haar kleuren en lettertype. De kleuren\nkun je vóór het opslaan met de hand aanpassen.",
+    "✎  Edit colours…":
+        "✎  Kleuren bewerken…",
+    "Change the colours and the font of a theme of your own by hand.":
+        "Pas de kleuren en het lettertype van een eigen thema met de hand aan.",
+    "Only a theme of your own can be edited. Pick one in the list,\nor first keep this one with ＋ Save as new theme…":
+        "Alleen een eigen thema kan worden bewerkt. Kies er een in de lijst\nof bewaar dit eerst met ＋ Opslaan als nieuw thema…",
+    "Delete presenter theme":
+        "Presentatiethema verwijderen",
+    "Delete the presenter theme “%s”? This cannot be undone.":
+        "Het presentatiethema „%s” verwijderen? Dit kan niet ongedaan worden gemaakt.",
+    "Presenter theme not saved":
+        "Presentatiethema niet opgeslagen",
+    "The presenter themes file could not be written. The log names the reason.":
+        "Het bestand met presentatiethema's kon niet worden geschreven. Het logboek noemt de reden.",
+    "🖥  Presenter theme":
+        "🖥  Presentatiethema",
+    "Ground":
+        "Achtergrond",
+    "Dance now":
+        "Dans nu",
+    "Titles":
+        "Titels",
+    "Time left":
+        "Resterende tijd",
+    "Last seconds":
+        "Laatste seconden",
+    "Bar track":
+        "Balk, nog te gaan",
+    "Bar fill":
+        "Balk, gespeeld",
+    "The dance":
+        "De dans",
+    "Font of the dance:":
+        "Lettertype van de dans:",
+    "✓ Every line reads clearly against its ground.":
+        "✓ Elke regel is goed leesbaar op zijn achtergrond.",
+    "Saved themes are kept on this computer. An open presenter screen takes the change when ⚙ Settings is saved.":
+        "Opgeslagen thema's blijven op deze computer. Een open presentatiescherm neemt de wijziging over zodra ⚙ Instellingen wordt opgeslagen.",
+    "The whole screen.":
+        "Het hele scherm.",
+    "The running dance, and the queue rows behind the next.":
+        "De lopende dans en de rijen van de wachtrij na de volgende.",
+    "Song titles, headers and the elapsed time.":
+        "Songtitels, kopjes en de verstreken tijd.",
+    "The dance that comes next: the accent.":
+        "De dans die hierna komt: de accentkleur.",
+    "The remaining time.":
+        "De resterende tijd.",
+    "The time left blinks in this over the last seconds.":
+        "In deze kleur knippert de resterende tijd in de laatste seconden.",
+    "The title the evening has already spent.":
+        "De titel die de avond al achter zich heeft.",
+    "The lines between the queue rows, and the foot hint.":
+        "De lijnen tussen de rijen van de wachtrij en de hint onderaan.",
+    "The part of the progress bar still to come.":
+        "Het deel van de voortgangsbalk dat nog komt.",
+    "The part of the progress bar already played.":
+        "Het deel van de voortgangsbalk dat al gespeeld is.",
+    "How the presenter screen looks in this theme.":
+        "Zo ziet het presentatiescherm eruit in dit thema.",
+    'Command:':
+        'Opdracht:',
+    'Run with:':
+        'Uitvoeren met:',
+    'e.g. ollama run llama3':
+        'bijv. ollama run llama3',
+    "Claude login":
+        'Claude-aanmelding',
+    "Fills in the line for another Claude Code login on this PC (a\n~/.claude-… folder): claude then answers with that login's account.":
+        'Vult de regel in voor een andere Claude Code-aanmelding op deze pc (een\nmap ~/.claude-…): claude antwoordt dan met het account van die aanmelding.',
+    'own command':
+        'eigen opdracht',
+    'Program directly':
+        'Programma direct',
+    'A program of your own that answers: the question goes in on its\ninput (stdin), the answer is what it prints. It runs with your\nrights. Kept on this PC only, never in a venue pack.':
+        'Een eigen programma dat antwoordt: de vraag gaat via zijn\ninvoer (stdin) erin, het antwoord is wat het afdrukt. Het draait met\njouw rechten. Alleen op deze pc bewaard, nooit in een locatiepakket.',
+    "How the line is started: as a program, or read by a shell. A\nPowerShell script that reads $input gets umlauts in the console's\ncode page; a program it starts gets them unchanged.":
+        'Hoe de regel wordt gestart: als programma of gelezen door een shell.\nEen PowerShell-script dat $input leest, krijgt umlauts in de codepagina\nvan de console; een programma dat het start, krijgt ze ongewijzigd.',
+    "Add a presenter theme someone exported.":
+        "Een presentatiethema toevoegen dat iemand heeft geëxporteerd.",
+    "Save the selected theme of your own as a file, its picture\ninside, to give it to another PC or person.":
+        "Sla het gekozen eigen thema op als bestand, met de afbeelding\nerin, om het aan een andere pc of persoon te geven.",
+    "Import a presenter theme":
+        "Een presentatiethema importeren",
+    "Presenter themes (*.json)":
+        "Presentatiethema's (*.json)",
+    "Presenter theme not imported":
+        "Presentatiethema niet geïmporteerd",
+    "This file holds no presenter theme the app can use:\n%s":
+        "Dit bestand bevat geen presentatiethema dat de app kan gebruiken:\n%s",
+    "Export the presenter theme":
+        "Het presentatiethema exporteren",
+    "Presenter theme not exported":
+        "Presentatiethema niet geëxporteerd",
     "<b>🎚 Accent colour</b> — the blue the buttons, sliders and the ▶ player panel are built around:":
         "<b>🎚 Accentkleur</b> — het blauw waaromheen de knoppen, schuifregelaars en het ▶ spelerpaneel zijn opgebouwd:",
     "<b>🎚 TSO pitch target</b> — which takt the 🎚 button pitches a heat to. <i>Middle of the round</i> puts the round on one takt: the takt most of its titles are on where a step of one gets the rest there cheaply (T30+T31+T31 Cha-Chas → 31), the middle of its takte where it does not (T24+T25+T25 Rumbas → 24.5, T50+T52+T52 Quicksteps → 51). Nothing moves more than a takt. A fixed takt puts every title of that dance on the same tempo instead — worth setting on the slow dances, where one takt out of 24 is twice the pitch shift one takt out of 50 is.":
@@ -2430,10 +2555,10 @@ CATALOG = {
         "de gemeten EBU R128-luidheid van elk nummer wordt naar een gemeenschappelijk\n"
         "doel getrokken, zodat zachte oude opnames en luide moderne masters op\n"
         "een vergelijkbaar niveau spelen. Vereist eerst 📊 Luidheid analyseren (⚙ Instellingen).",
-    "Forget the current track's learned highlights\n"
-    "(falls back to 🐂 auto-detection on the next play).":
-        "De geleerde hoogtepunten van het huidige nummer vergeten\n"
-        "(valt bij het volgende afspelen terug op 🐂 automatische herkenning).",
+    "Forget this title's highlights and let 🐂 auto-detection\n"
+    "find them again now. Your own marks are lost.":
+        "De hoogtepunten van deze titel vergeten en de 🐂 automatische\n"
+        "herkenning ze nu opnieuw laten vinden. Je eigen markeringen gaan verloren.",
     "Hold a Paso Doble back this long before the music starts, so the\n"
     "couples reach their position after the dance is called. Applies\n"
     "to every way a PD is started — ▶, a double-click, auto-advance.\n"
@@ -3117,6 +3242,10 @@ CATALOG = {
     "before the music starts": "voordat de muziek begint",
     "⏸  No pause between songs": "⏸  Geen pauze tussen nummers",
     "🔁  Start again at the end": "🔁  Aan het einde opnieuw beginnen",
+    "🗑  Remove played titles from the list":
+        "🗑  Gespeelde titels uit de lijst verwijderen",
+    "A title that ran to its end leaves its list, so the list only\nholds what is still to come. ⏭ or starting another title does\nnot count as played. ↶ Undo brings a title back.\n\nWhile it is on, 🔁 Start again at the end is off: an emptied\nlist has nothing to start again with.":
+        "Een titel die tot het einde speelde, verlaat zijn lijst; zo bevat\nde lijst alleen wat nog komt. ⏭ of een andere titel starten\ntelt niet als gespeeld. ↶ Ongedaan maken haalt een titel terug.\n\nZolang dit aan staat, staat 🔁 Aan het einde opnieuw beginnen\nuit: een geleegde lijst heeft niets om opnieuw mee te beginnen.",
     "⏹  Stop:":
         "⏹  Stoppen:",
     "Never":
@@ -3237,6 +3366,7 @@ CATALOG = {
     "Previous title": "Vorig nummer",
     "Play / pause": "Afspelen / pauze",
     "Next title": "Volgend nummer",
+    "Position in the title": "Positie in het nummer",
     "Over to the break music": "Naar de pauzemuziek",
     "Time": "Tijd",
     "Until": "Tot",
@@ -4979,6 +5109,8 @@ CATALOG = {
         "🔇 Vanaf %s alleen nog stilte — nummer afgelopen.",
     "Stop the analysis of the new titles; the title in work still ends":
         "De analyse van de nieuwe titels stoppen; de titel in bewerking wordt nog afgemaakt",
+    "🔬 Analyzing new title: %s":
+        "🔬 Nieuwe titel wordt geanalyseerd: %s",
     "🔬 Analyzing new titles…":
         "🔬 Nieuwe titels worden geanalyseerd…",
     "📊 Measuring loudness…":
@@ -5576,8 +5708,8 @@ CATALOG = {
     "📱  Stop Server": "📱  Server stoppen",
     "Stops the phone remote's server — connected phones lose the remote.":
         "Stopt de server van de telefoonbediening — verbonden telefoons verliezen de bediening.",
-    "The phone remote's server is running — click for its window.":
-        "De server van de telefoonbediening draait — klik voor zijn venster.",
+    "The phone remote's server is running — click to open or close its window.":
+        "De server van de telefoonbediening draait — klik om zijn venster te openen of te sluiten.",
     "The hardware controller is connected — click for its window.":
         "De hardwarecontroller is verbonden — klik voor zijn venster.",
     "Starts the server and opens its window — stop it there again.\n"
@@ -5864,8 +5996,24 @@ CATALOG = {
         "De aangevraagde titel op de eerste ⭐ wensenlijst zetten.",
     "✕  Dismiss":
         "✕  Laten vallen",
-    "Take the request out of the inbox.":
-        "Het verzoek uit de inbox halen.",
+    "Take the request out of the inbox. The guest who asked reads the\nreason picked under \"Your requests\".":
+        "Het verzoek uit de inbox halen. Wie het vroeg, leest de gekozen\nreden onder ‘Jouw verzoeken’.",
+    "Other…":
+        "Andere reden…",
+    "No reason":
+        "Geen reden",
+    "Dismiss":
+        "Laten vallen",
+    "What the guest reads:":
+        "Dit leest de gast:",
+    "Not suitable for this event":
+        "Past niet bij dit evenement",
+    "Wrong dance or tempo for now":
+        "Nu de verkeerde dans of het verkeerde tempo",
+    "Already played tonight":
+        "Vanavond al gedraaid",
+    "Not in the library":
+        "Niet in de bibliotheek",
     "○ Closed":
         "○ Gesloten",
     "● Open — port %d":
@@ -5884,8 +6032,8 @@ CATALOG = {
         "✖ %(ip)s kwam met een oude code",
     "⛔ %(ip)s sent too many requests":
         "⛔ %(ip)s stuurde te veel verzoeken",
-    "Guest requests — click for the inbox.":
-        "Verzoekjes van gasten — klik voor de inbox.",
+    "Guest requests — click to open or close the inbox.":
+        "Verzoekjes van gasten — klik om de inbox te openen of te sluiten.",
     "⭐ On the wishlist: %s":
         "⭐ Op de wensenlijst: %s",
     "⭐ Already on the wishlist: %s":
@@ -5988,12 +6136,75 @@ CATALOG = {
         "⚠ De tunnel is gestopt (afsluitcode %(detail)s) — de telefoon bereikt de desk alleen via wifi",
     "⚠ cloudflared not found — the phone reaches the desk on the Wi-Fi only":
         "⚠ cloudflared niet gevonden — de telefoon bereikt de desk alleen via wifi",
-    "Song request? Scan here":
-        "Verzoeknummer? Scan hier",
+    "Song request?":
+        "Verzoeknummer?",
     "🖥  Show the QR code on the presenter screen":
         "🖥  De QR-code op het presentatiescherm tonen",
     "While guest requests are open, the presenter screen shows the code in\nits corner — guests scan it from the floor.":
         "Zolang verzoeken open zijn, toont het presentatiescherm de code in\nde hoek — gasten scannen hem vanaf de dansvloer.",
+    "🎉  Put requested titles into the party list by themselves":
+        "🎉  Gevraagde nummers vanzelf in de feestlijst zetten",
+    "A requested title takes the place of a planned title of its dance in the\nnext round that has one (a social dance: the next social round), one\nrequest per round, guests in turn. ↶ Undo takes it back.\nEach guest's phone can ask for %d titles; New code or ↺ Reset counts\nstarts again. One network address gets three phones' worth at most.\nWishes in words, and titles the list has no place for, stay in the inbox.":
+        "Een gevraagd nummer neemt de plaats in van een gepland nummer van zijn dans\nin de volgende ronde met die dans (een socialdans: de volgende socialronde),\néén verzoek per ronde, de gasten om de beurt. ↶ Ongedaan maken draait het terug.\nDe telefoon van elke gast kan %d nummers vragen; ‘Nieuwe code’ of ↺ ‘Tellers resetten’\nbegint opnieuw. Eén netwerkadres krijgt hooguit wat drie telefoons krijgen.\nWensen in woorden en nummers waarvoor de lijst geen plek heeft, blijven in de inbox.",
+    "Set aside for guest requests": "Opzijgezet voor verzoeken van gasten",
+    "🎉 Guest request into the party list: %s":
+        "🎉 Verzoek van een gast in de feestlijst: %s",
+    "⛔ %(ip)s asked for more titles than one guest may tonight":
+        "⛔ %(ip)s vroeg meer nummers dan één gast vanavond mag",
+    "↺  Reset counts":
+        "↺  Tellers resetten",
+    "Every guest may ask for titles again — the code stays, so the QR code\nand its photos keep working.":
+        "Elke gast mag weer nummers vragen — de code blijft, dus de QR-code\nen foto's ervan blijven werken.",
+    "↺ Every guest's count starts again":
+        "↺ De telling van elke gast begint opnieuw",
+    "🎉 %(detail)s — into the party list":
+        "🎉 %(detail)s — in de feestlijst gezet",
+    "🎉 %(detail)s — in the party list already":
+        "🎉 %(detail)s — staat al in de feestlijst",
+    "🎉 %(detail)s — waits for a free round":
+        "🎉 %(detail)s — wacht op een vrije ronde",
+    "That is all the songs one guest can request tonight":
+        "Meer nummers kan één gast vanavond niet vragen",
+    "Your requests":
+        "Jouw verzoeken",
+    "Your name (optional) — the DJ sees it with your requests":
+        "Je naam (optioneel) — de DJ ziet hem bij je verzoeken",
+    "Coming up in about {n} songs":
+        "Komt over ongeveer {n} nummers",
+    "Already planned — in about {n} songs":
+        "Al gepland — over ongeveer {n} nummers",
+    "Waiting for a free spot":
+        "Wacht op een vrije plek",
+    "Sent to the DJ":
+        "Naar de DJ gestuurd",
+    "Show more ({n} left)":
+        "Meer tonen (nog {n})",
+    "You have requested {n} titles tonight, the most one phone can. A wish written below still reaches the DJ.":
+        "Je hebt vanavond al {n} nummers aangevraagd, meer kan niet per telefoon. Een wens die je hieronder schrijft, komt nog wel bij de DJ.",
+    "The phones on this network have used their titles for tonight ({n} each). A wish written below still reaches the DJ.":
+        "De telefoons op dit netwerk hebben hun nummers voor vanavond opgebruikt ({n} per telefoon). Een wens die je hieronder schrijft, komt nog wel bij de DJ.",
+    "Take back":
+        "Terugnemen",
+    "Taken back":
+        "Teruggenomen",
+    "Too late — the DJ has placed or answered it already":
+        "Te laat — de DJ heeft hem al ingepland of beantwoord",
+    "↩ %(ip)s took back %(detail)s":
+        "↩ %(ip)s neemt %(detail)s terug",
+    "With the DJ":
+        "Bij de DJ",
+    "On the DJ's wishlist":
+        "Op de wensenlijst van de DJ",
+    "On the DJ's playlist":
+        "In de playlist van de DJ",
+    "On the DJ's playlist — in about {n} songs":
+        "In de playlist van de DJ — over ongeveer {n} nummers",
+    "Not this time":
+        "Deze keer niet",
+    "Playing now":
+        "Speelt nu",
+    "Played":
+        "Gespeeld",
     "refused":
         "geweigerd",
     "Music folder":
@@ -6206,6 +6417,20 @@ CATALOG = {
         "Hoe ver de fade aan het eind van de speelduur hem laat zakken\nvoordat hij weer opkomt, in % van het muziekniveau. 0 = helemaal weg.\nHooguit het niveau waarop hij terugkomt.",
     "Already in this list":
         "Staat al in deze lijst",
+    "Same recording found":
+        "Dezelfde opname gevonden",
+    "These titles you just added are the same recording as titles already in the list. What should happen to each?":
+        "Deze zojuist toegevoegde titels zijn dezelfde opname als titels die al in de lijst staan. Wat moet er met elk gebeuren?",
+    "Tab moves through the titles · K = keep both · N = remove the new one · L = remove the one in the list":
+        "Tab gaat van titel naar titel · K = beide houden · N = de nieuwe verwijderen · L = die in de lijst verwijderen",
+    "Remove the new one":
+        "De nieuwe verwijderen",
+    "Remove the one in the list":
+        "Die in de lijst verwijderen",
+    "🗑  Removed %d title of the same recording":
+        "🗑  %d titel van dezelfde opname verwijderd",
+    "🗑  Removed %d titles of the same recording":
+        "🗑  %d titels van dezelfde opname verwijderd",
     "“%s” is already in this list.":
         "“%s” staat al in deze lijst.",
     "Replace: it moves here and “%s” leaves the list.":
@@ -6275,18 +6500,26 @@ CATALOG = {
         "🎉 Oefen- / feestlijst (%d titel)",
     "🎉 Practice / party list (%d titles)":
         "🎉 Oefen- / feestlijst (%d titels)",
-    "The 🤖 AI Playlist runs on the claude CLI. OpenRouter is the second way to reach a model: any model in its list, on your own key.":
-        "De 🤖 AI-afspeellijst draait op de claude-CLI. OpenRouter is de tweede weg naar een model: elk model uit de lijst, met je eigen sleutel.",
+    "Every AI button asks two ways: a CLI on this PC (claude, codex, opencode or a command of your own) and an OpenRouter connection, any model in its list on your own key. The other one steps in when the first fails.":
+        "Elke AI-knop vraagt op twee manieren: via een CLI op deze pc (claude, codex, opencode of een eigen opdracht) en via een OpenRouter-verbinding, elk model uit de lijst met je eigen sleutel. Mislukt de eerste, dan springt de andere in.",
+    "🖥  Which AI answers":
+        "🖥  Welke AI antwoordt",
+    "Order:":
+        "Volgorde:",
+    "CLI first, OpenRouter as fallback":
+        "Eerst de CLI, OpenRouter als reserve",
+    "OpenRouter first, CLI as fallback":
+        "Eerst OpenRouter, de CLI als reserve",
+    "Not found on this PC.":
+        "Niet gevonden op deze pc.",
+    "Not a model name this CLI accepts, the old one stays:":
+        "Deze CLI accepteert die modelnaam niet, de vorige blijft:",
     "API key:":
         "API-sleutel:",
     "From openrouter.ai/keys. Kept on this PC only, never in a venue pack.":
         "Van openrouter.ai/keys. Blijft alleen op deze pc, nooit in een locatiepakket.",
     "The exact model ID. Load models fills this list from the host;\ntype any part of a name to find it.":
         "De exacte model-ID. Modellen laden vult deze lijst vanaf de host;\ntyp een deel van een naam om het te vinden.",
-    "Ask this model first — the claude CLI becomes the fallback":
-        "Dit model eerst vragen — de claude-CLI wordt de reserve",
-    "Off: the claude CLI answers, this model steps in when that fails.\nOn: this model answers, the CLI steps in when it fails.":
-        "Uit: de claude-CLI antwoordt, dit model springt in als dat mislukt.\nAan: dit model antwoordt, de CLI springt in als het mislukt.",
     "Check transcribed lyrics for kids with Jev (OpenRouter keys only)":
         "Herkende songteksten met Jev controleren op geschiktheid voor kinderen (alleen OpenRouter-sleutels)",
     "The lyrics analysis sends each transcript's text and title to\nOpenRouter, where TypeSafe's Jev model judges whether it suits\nchildren. Only those leave this PC, never a folder path.":
@@ -6315,8 +6548,10 @@ CATALOG = {
         "Sessie niet opgeslagen",
     "The session could not be saved: the autosave file could not be written. Quit anyway and lose the latest changes?":
         "De sessie kon niet worden opgeslagen: het autosave-bestand kon niet worden geschreven. Toch afsluiten en de laatste wijzigingen kwijtraken?",
-    "Asks %s on %s first, the claude CLI after that. ⚙ Settings → 🤖 AI changes it.":
-        "Vraagt eerst %s op %s, daarna de claude-CLI. Te wijzigen via ⚙ Instellingen → 🤖 AI.",
+    "Asks %s on %s first, the %s CLI after that. ⚙ Settings → 🤖 AI changes it.":
+        "Vraagt eerst %s op %s, daarna de %s-CLI. Te wijzigen via ⚙ Instellingen → 🤖 AI.",
+    "Runs through the %s CLI set in ⚙ Settings → 🤖 AI, OpenRouter after that. The model and login here only apply to claude.":
+        "Loopt via de %s-CLI uit ⚙ Instellingen → 🤖 AI, daarna via OpenRouter. Model en login hier gelden alleen voor claude.",
     "🎉  Party list":
         "🎉  Feestlijst",
     "🤸  Warm-up list":
@@ -6748,8 +6983,6 @@ CATALOG = {
         'Dubbelklik: terug naar 0 dB',
     'Custom':
         'Eigen',
-    'Turned down %.1f dB so no boost can clip.':
-        '%.1f dB zachter zodat geen versterking oversturt.',
     'Low cut':
         'Laagafsnijding',
     'Bass':
@@ -7251,4 +7484,22 @@ CATALOG = {
         "Aan: een dubbelklik in een deck zet het nummer meteen op de luidsprekers\n— wat een feest wil.\nUit: het wordt alleen KLAARGEZET op de speler (geladen, getoond, stil) en ⏯\nstart het — wat een heat wil, waar de muziek begint als de\nparen op de vloer staan en geen moment eerder.",
     "🔎  Similar to a file…":
         "🔎  Vergelijkbare nummers bij een bestand…",
+    '🤖 Colours and font chosen.':
+        '🤖 Kleuren en lettertype gekozen.',
+    '🖼 Landscape painted.':
+        '🖼 Landschap geschilderd.',
+    'The picture and the question':
+        'De afbeelding en de vraag',
+    'The picture to paint again':
+        'De afbeelding om opnieuw te schilderen',
+    'Requested':
+        'Aangevraagd',
+    "On the DJ's playlist — up next":
+        'In de playlist van de DJ — komt als volgende',
+    'You have already asked for this title':
+        'Dit nummer heb je al aangevraagd',
+    '⛔ %(ip)s asked a second time for the same title':
+        '⛔ %(ip)s vroeg hetzelfde nummer een tweede keer aan',
+    "At 100 %%: each click takes back %g dB of the cut 🔊 Equalize volume put on a 🎶 background pad":
+        "Op 100 %%: elke klik neemt %g dB terug van de verlaging die 🔊 Volume gelijktrekken op een 🎶 achtergrondpad zette",
 }

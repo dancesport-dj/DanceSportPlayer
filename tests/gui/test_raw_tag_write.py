@@ -109,7 +109,7 @@ class _WindowTest(unittest.TestCase):
         self.win._deckset.tableB.load(
             {"Runde 1": [[self.entry]]}, ["CC"],
             [RoundConfig(name="Runde 1", heats=1, tier="final")], "S",
-            play_cb=self.win._play_or_stop, suggester=PlaylistSuggester(lib),
+            play_cb=self.win._play_on_desk, suggester=PlaylistSuggester(lib),
             use_timbre=False, style="Latin", grid=HeatGrid(dynamic=True, capacity=[1]))
         self.toasts, self.toast_ms, self.toast_kw = [], [], []
         patcher = mock.patch("gui.window.main_tags.show_toast",
@@ -157,9 +157,9 @@ class RawWriteTest(_WindowTest):
         before = self.path.read_bytes()
         for state in (QMediaPlayer.PlaybackState.PlayingState,
                       QMediaPlayer.PlaybackState.PausedState):
-            with mock.patch.object(self.win.player, "source",
+            with mock.patch.object(self.win.desks[0].player, "source",
                                    return_value=QUrl.fromLocalFile(str(self.path))), \
-                    mock.patch.object(self.win.player, "playbackState",
+                    mock.patch.object(self.win.desks[0].player, "playbackState",
                                       return_value=state):
                 self.win._apply_tag_dialog([self.entry], _Answer(
                     raw={"sets": {"TPE1": "New Band"}, "deletes": [], "adds": []}))
@@ -173,7 +173,7 @@ class RawWriteTest(_WindowTest):
     def test_a_cued_track_is_written_and_loaded_again(self):
         """Every deck load cues its first title, so refusing those would block
         the most common case — the source is set again after the write."""
-        player = self.win.player
+        player = self.win.desks[0].player
         player.setSource(QUrl.fromLocalFile(str(self.path)))
         seen = []
         player.sourceChanged.connect(lambda url: seen.append(url.toLocalFile()))
@@ -252,11 +252,22 @@ class AppFieldsWriteTest(_WindowTest):
         self.win._apply_tag_dialog([self.entry], answer)
         self.assertEqual(self.path.read_bytes(), before)
 
+    def test_back_to_the_file_drops_form_and_extended_edits_too(self):
+        # Spec review 2026-12-18: ↺ forgot the app edits but still wrote what
+        # was typed into the form and the Extended tab before it was pressed.
+        before = self.path.read_bytes()
+        answer = _Answer(raw={"sets": {"TPE1": "New Band"}, "deletes": [], "adds": []},
+                         form={"album": "Latin"}, mp3s=[self.entry])
+        answer.reset_requested = True
+        self.win._apply_tag_dialog([self.entry], answer)
+        self.assertEqual(self.path.read_bytes(), before)
+        self.assertEqual(self.entry.tag_artist, "Old Band")
+
     def test_a_playing_track_keeps_the_edit_in_the_app(self):
         before = self.path.read_bytes()
-        with mock.patch.object(self.win.player, "source",
+        with mock.patch.object(self.win.desks[0].player, "source",
                                return_value=QUrl.fromLocalFile(str(self.path))), \
-                mock.patch.object(self.win.player, "playbackState",
+                mock.patch.object(self.win.desks[0].player, "playbackState",
                                   return_value=QMediaPlayer.PlaybackState.PlayingState):
             self.win._apply_tag_dialog([self.entry], _Answer(changes={"rating": 4},
                                                              mp3s=[self.entry],
@@ -341,7 +352,7 @@ class FlatListRepaintTest(_WindowTest):
     def setUp(self):
         super().setUp()
         self.wl = self.win._deckset.wishlist
-        self.wl.load_wishlist([self.entry], play_cb=self.win._play_or_stop,
+        self.wl.load_wishlist([self.entry], play_cb=self.win._play_on_desk,
                               suggester=None)
 
     def cell(self, col):
@@ -375,7 +386,7 @@ class RunningOrderRepaintTest(_WindowTest):
     def test_the_heats_of_a_round_follow_the_new_dance(self):
         sections = {str(self.entry.path): "Finale", str(self.rumba.path): "Finale"}
         self.t.load_player_list([self.entry, self.rumba], "🏁 Order",
-                                play_cb=self.win._play_or_stop, sections=sections)
+                                play_cb=self.win._play_on_desk, sections=sections)
         self.assertEqual([self.t.item(r, COL_HEAT).text() for r, _ in self.rows()],
                          ["", ""])
         self.win._apply_tag_dialog([self.entry], _Answer(
@@ -388,7 +399,7 @@ class RunningOrderRepaintTest(_WindowTest):
 
     def test_a_strip_named_after_the_dance_is_renamed(self):
         self.t.load_player_list([self.entry], "🏁 Order",
-                                play_cb=self.win._play_or_stop)
+                                play_cb=self.win._play_on_desk)
         self.assertIn(dance_name("CC"), self.strips()[0])
         self.win._apply_tag_dialog([self.entry], _Answer(
             form={"title": "Rumba One", "genre": "Rumba"}, mp3s=[self.entry]))

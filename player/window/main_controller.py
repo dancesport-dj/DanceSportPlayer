@@ -347,11 +347,12 @@ class ControllerMixin(MainWindowHost):
     def _controller_actions(self, value: float) -> dict:
         """The actions bound by their whole name, ready to run with the
         control's value."""
+        desk = self._acting_desk()
         step = pctl.VOLUME_STEP
         return {
-            "volume": lambda: self._set_base_volume(value),
-            "vol_up": lambda: self._set_base_volume(self._mix.base + step),
-            "vol_down": lambda: self._set_base_volume(self._mix.base - step),
+            "volume": lambda: desk._set_base_volume(value),
+            "vol_up": lambda: desk._set_base_volume(self._mix.base + step),
+            "vol_down": lambda: desk._set_base_volume(self._mix.base - step),
             "cart_volume": lambda: self._set_cart_volume(value),
             "cart_vol_up": lambda: self._set_cart_volume(self._mix.cart + step),
             "cart_vol_down": lambda: self._set_cart_volume(self._mix.cart - step),
@@ -373,11 +374,11 @@ class ControllerMixin(MainWindowHost):
             "gemuetlich": lambda: self._on_big_player(lambda p: p.toggle_gemuetlich()),
             # The panel's − / +: the length is saved and the running title's
             # limit moves, as for a click.
-            "len_down": lambda: self.play_panel.len_minus.click(),
-            "len_up": lambda: self.play_panel.len_plus.click(),
+            "len_down": lambda: desk.play_panel.len_minus.click(),
+            "len_up": lambda: desk.play_panel.len_plus.click(),
             # Full → duck → mute → full, like the card's button.
-            "duck": lambda: self._cycle_desk_duck(),
-            "xfade_now": lambda: self._crossfade_now(),
+            "duck": lambda: desk._cycle_desk_duck(),
+            "xfade_now": lambda: desk._crossfade_now(),
             "stop_all": lambda: self._stop_all_sound(),
             "lib": lambda: self._focus_library(),
             **{band: (lambda n=n: self._eq_from_knob(n, value))
@@ -410,8 +411,9 @@ class ControllerMixin(MainWindowHost):
 
     def _on_big_player(self, do):
         """`do(player)` when the big player is open; nothing otherwise."""
-        if self._big_player is not None:
-            do(self._big_player)
+        desk = self._acting_desk()
+        if desk._big_player is not None:
+            do(desk._big_player)
 
     # ── ⌨ Desk keys ──────────────────────────────────────────────────────────
 
@@ -439,10 +441,12 @@ class ControllerMixin(MainWindowHost):
     def _apply_desk_keys(self):
         for action, keys in pctl.desk_keys(self._settings.get("desk_keys")).items():
             self.desk_keys[action].setKeys([QKeySequence(k) for k in keys])
-        if self._big_player is not None:   # 🛋 its tooltip names the key it has now
-            self._big_player.set_gemuetlich_key(" / ".join(
-                pctl.key_text(k) for k in
-                pctl.desk_keys(self._settings.get("desk_keys"))["gemuetlich"]))
+        gemuetlich = " / ".join(
+            pctl.key_text(k) for k in
+            pctl.desk_keys(self._settings.get("desk_keys"))["gemuetlich"])
+        for desk in self.desks:   # 🛋 each card's tooltip names the key it has now
+            if desk._big_player is not None:
+                desk._big_player.set_gemuetlich_key(gemuetlich)
 
     def _set_desk_keys(self, keys: dict):
         """Save new desk keys (only those off the defaults) and put them on."""
@@ -505,6 +509,9 @@ class ControllerMixin(MainWindowHost):
         ctl.apply({"equalizer": eqs.with_eq(self._settings, "music", cfg)["equalizer"]})
         if ctl.card is not None and ctl.card.isVisible():
             ctl.card.panels["music"].set_cfg(cfg)
+        dlg = getattr(self, "settings_dlg", None)
+        if dlg is not None:
+            dlg.follow_eq_gain("music", band, gain)
 
     def _cart_pick_action(self, action: str, value: float):
         """🔄 The cartwall cursor: the endless knob or ◀ ▶ move it from pad

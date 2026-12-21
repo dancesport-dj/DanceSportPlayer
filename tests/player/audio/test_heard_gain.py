@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 
 from player.audio.mix import OutputMix
-from player.window.main_audio import AudioLevelMixin
+from player.window.main_audio import AudioLevelMixin, AudioLevelWindowMixin
 
 
 def db(factor: float) -> float:
@@ -50,7 +50,8 @@ class _Card:
         self.gains.append(round(factor, 3))
 
 
-class _Desk(AudioLevelMixin):
+class _Desk(AudioLevelMixin, AudioLevelWindowMixin):
+    win = property(lambda self: self)
 
     def __init__(self):
         self._mix = OutputMix(base=0.5)

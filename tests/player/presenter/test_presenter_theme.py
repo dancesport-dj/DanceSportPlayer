@@ -64,8 +64,9 @@ class ThemeDataTest(unittest.TestCase):
         self.assertIs(theme_for(None), THEMES[DEFAULT_KEY])
 
     def test_every_theme_is_offered(self):
+        """…and after them 🖼 From a picture (test_presenter_picture)."""
         keys = [k for k, _label in theme_choices()]
-        self.assertEqual(keys, list(THEMES))
+        self.assertEqual(keys[:len(THEMES)], list(THEMES))
 
 
 class PresenterThemeTest(unittest.TestCase):
@@ -94,7 +95,6 @@ class PresenterThemeTest(unittest.TestCase):
         self.assertIn(t.up, w.next_lbls[0].styleSheet())
         self.assertIn(t.past, w.last_sub_lbl.styleSheet())
         self.assertIn(t.sub, w.next_hdr.styleSheet())
-        self.assertIn(t.div, w.hint_lbl.styleSheet())
         # …and the hero wears the theme's own face. Asserted on what was *set*,
         # not on what resolved: under QT_QPA_PLATFORM=offscreen Qt sees no
         # system fonts at all, so `family()` would answer for the substitute.

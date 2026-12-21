@@ -168,6 +168,7 @@ class GuestRequestFuzzTest(unittest.TestCase):
         body, length = sent_body
         self.requests.clear()
         self.app.budget = gs.Budget()     # every input from a fresh evening
+        self.app.asked.clear()            # and a phone that has asked nothing yet
         sent = post(gs._Handler, NS(guests=self.app), path, body, length)
         size = declared(body, length)
         event(f"answered {sent}")   # --hypothesis-show-statistics
@@ -178,6 +179,8 @@ class GuestRequestFuzzTest(unittest.TestCase):
             self.assertIn(sent[0], (204, 400, 404, 413, 429))
         self.assertEqual(len(self.requests), 1 if sent == [204] else 0, self.requests)
         for request in self.requests:
+            # One of the two, and who asked (📨 auto mode counts per guest).
+            self.assertEqual(request.pop("guest"), PHONE[0])
             self.assertEqual(len(request), 1, request)
             if "song" in request:
                 self.assertIn(request["song"], self.IDS)

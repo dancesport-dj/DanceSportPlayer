@@ -9,6 +9,7 @@ settings_play_sets.py and settings_ai.py.
 """
 import logging
 import os
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -53,10 +54,12 @@ from gui.dialogs.settings_cartwall import CartwallTabMixin
 from gui.dialogs.settings_library import LibraryTabMixin, wrapped_label
 from gui.dialogs.settings_look import LookTabMixin
 from gui.dialogs.settings_play_sets import PlaySetsTabMixin
+from gui.dialogs.settings_presenter import PresenterTabMixin
 from gui.dialogs.settings_search import SettingsSearch
 from gui.dialogs.settings_sound import SoundTabMixin, kept_if_untouched
 from gui.dialogs.settings_tree import SettingsTree
 from gui.screen_mode import screen_mode_of
+from gui.workers import adopt_running_children
 from planner import i18n
 from planner.models import ceremony_words_of
 from planner.music.paths import parse_remap_paths
@@ -126,10 +129,13 @@ class SettingsCallbacks:
     reset_cb: Callable | None = None
     profiles_cb: Callable | None = None
     eq_live_cb: Callable | None = None
+    presenter_live_cb: Callable | None = None
+    presenter_preview_cb: Callable | None = None
 
 
-class SettingsDialog(LibraryTabMixin, LookTabMixin, SoundTabMixin, CartwallTabMixin,
-                     PlaySetsTabMixin, AiTabMixin, AnalysisTabMixin, QDialog):
+class SettingsDialog(LibraryTabMixin, LookTabMixin, PresenterTabMixin, SoundTabMixin,
+                     CartwallTabMixin, PlaySetsTabMixin, AiTabMixin, AnalysisTabMixin,
+                     QDialog):
     """Configure the library paths + global search (tab 1) and run every
     analysis / index build, grouped light vs heavy (tab 2)."""
 
@@ -143,6 +149,11 @@ class SettingsDialog(LibraryTabMixin, LookTabMixin, SoundTabMixin, CartwallTabMi
         """`open_tab` "sound", "player" or "cartwall" opens on that tab."""
         cb = callbacks or SettingsCallbacks()
         super().__init__(parent)
+        # Modal to the desk only: exec() alone blocks every window of the app,
+        # the presenter screen on the other monitor with its ✕ too. Not on a
+        # Mac: there a window-modal dialog hangs off the title bar as a sheet.
+        if sys.platform != "darwin":
+            self.setWindowModality(Qt.WindowModality.WindowModal)
         self.setWindowTitle("⚙  Settings")
         self.setMinimumWidth(560)
         self.settings_in = dict(settings)
@@ -150,6 +161,11 @@ class SettingsDialog(LibraryTabMixin, LookTabMixin, SoundTabMixin, CartwallTabMi
         # 🎚 Every EQ edit, heard on what plays at once; Cancel sends back
         # what the dialog opened with (SoundTabMixin._eq_edited).
         self.eq_live_cb = cb.eq_live_cb
+        # 🖥 Every presenter theme, picture or AI style picked, shown on an open
+        # presenter at once; Cancel shows the one the dialog opened with.
+        self.presenter_live_cb = cb.presenter_live_cb
+        # 🖥 …and drawn small under the list: (key, picture, style, size) → QPixmap.
+        self.presenter_preview_cb = cb.presenter_preview_cb
         self.gaps_cb = cb.gaps_cb
         self.build_cb = cb.build_cb
         self.embed_cb = cb.embed_cb
@@ -184,6 +200,7 @@ class SettingsDialog(LibraryTabMixin, LookTabMixin, SoundTabMixin, CartwallTabMi
         self._setup_library_tab(settings, tabs)
         self._setup_paths_tab(cb.relearn_cb, settings, tabs)
         self._setup_look_tab(settings, tabs)
+        self._setup_presenter_tab(settings, tabs)
         sound_idx = self._setup_sound_tab(settings, tabs)
         self._setup_eq_tab(settings, tabs)
         player_idx = self._setup_player_tab(settings, tabs)
@@ -303,6 +320,9 @@ class SettingsDialog(LibraryTabMixin, LookTabMixin, SoundTabMixin, CartwallTabMi
             self._save_ai_config()
         else:
             self._eq_take_back()
+            self._presenter_take_back()
+        # 🤖 An AI request of the Look tab still running runs out on its own.
+        adopt_running_children(self)
         super().done(result)
 
     def _setup_general_tab(self, settings, tabs):
@@ -878,6 +898,8 @@ class SettingsDialog(LibraryTabMixin, LookTabMixin, SoundTabMixin, CartwallTabMi
             "fullscreen_clock": self.fullscreen_clock_combo.currentData(),
             "theme": self._selected_theme(),
             "presenter_theme": self.presenter_theme(),
+            "presenter_picture": self.presenter_picture(),
+            "presenter_picture_style": self.presenter_picture_style(),
             "accent_color": self.accent,
             "font_scale": self.font_scale_combo.currentData(),
             "screen_mode": self.screen_mode_combo.currentData(),
@@ -891,4 +913,5 @@ class SettingsDialog(LibraryTabMixin, LookTabMixin, SoundTabMixin, CartwallTabMi
         vals.update(self._sound_values())
         vals.update(self._cartwall_values())
         vals.update(self._play_sets_values())
+        vals.update(self.ai_cli_values())
         return vals

@@ -147,7 +147,7 @@ class _WindowCase(unittest.TestCase):
         self.addCleanup(reap_widget, self.win)
         self.win._settings[DANCE_SECS_KEY] = {"WW": 90}
         self.win._settings[ROUND_DANCE_SECS_KEY] = {"final": {"WW": 120}}
-        self.panel = self.win.play_panel
+        self.panel = self.win.desks[0].play_panel
         self.b = self.win._deckset.tableB
         self.win._on_table_focused(self.b)   # first use: the 🏆 set
 
@@ -156,9 +156,9 @@ class _WindowCase(unittest.TestCase):
         self.win._on_deck_play(self.b)
         self.b.row_meta.append(Row(dance=dance, round_name=round_name))
         self.b.current_play_row = len(self.b.row_meta) - 1
-        self.win._playback.path = Path("C:/music/title.mp3")
-        self.win._playback.dance = dance
-        self.win._sync_dance_len()
+        self.win.desks[0]._playback.path = Path("C:/music/title.mp3")
+        self.win.desks[0]._playback.dance = dance
+        self.win.desks[0]._sync_dance_len()
 
 
 class PlaybackTest(_WindowCase):
@@ -166,16 +166,16 @@ class PlaybackTest(_WindowCase):
 
     def test_the_final_cuts_at_its_own_length(self):
         self.play("WW", "Finale")
-        self.assertEqual(self.win._play_limit_secs(), 120)
+        self.assertEqual(self.win.desks[0]._play_limit_secs(), 120)
 
     def test_a_round_without_an_override_runs_the_dances_length(self):
         self.play("WW", "Vorrunde")
-        self.assertEqual(self.win._play_limit_secs(), 90)
+        self.assertEqual(self.win.desks[0]._play_limit_secs(), 90)
 
     def test_a_list_nudged_off_the_set_has_one_length_for_all(self):
-        self.win._list_vals(self.b).set("secs", 115)
+        self.win.desks[0]._list_vals(self.b).set("secs", 115)
         self.play("WW", "Finale")
-        self.assertEqual(self.win._play_limit_secs(), 115)
+        self.assertEqual(self.win.desks[0]._play_limit_secs(), 115)
 
     def test_the_short_track_flag_measures_against_the_round(self):
         cb = self.b.short_secs_cb
@@ -197,35 +197,35 @@ class PasoDobleRoundTest(_WindowCase):
 
     def test_the_vorrunde_stops_after_its_second_highlight(self):
         self.play("PD", "Vorrunde")
-        self.assertEqual(self.win._pd_highlight(), (True, 2))
-        self.assertTrue(self.win._pd_runs_to_its_highlight())
+        self.assertEqual(self.win.desks[0]._pd_highlight(), (True, 2))
+        self.assertTrue(self.win.desks[0]._pd_runs_to_its_highlight())
 
     def test_the_final_runs_in_full(self):
         self.panel.set_pd_highlight_stop(True)
         self.play("PD", "Finale")
-        self.assertFalse(self.win._pd_highlight()[0])
-        self.assertFalse(self.win._pd_runs_to_its_highlight())
+        self.assertFalse(self.win.desks[0]._pd_highlight()[0])
+        self.assertFalse(self.win.desks[0]._pd_runs_to_its_highlight())
 
     def test_a_round_without_a_pick_follows_the_panel(self):
         self.panel.set_pd_highlight_stop(True)
         self.play("PD", "Semifinale")
-        self.assertEqual(self.win._pd_highlight(), (True, 1))
+        self.assertEqual(self.win.desks[0]._pd_highlight(), (True, 1))
 
     def test_a_list_nudged_off_the_set_follows_the_panel(self):
-        self.win._list_vals(self.b).set("secs", 115)
+        self.win.desks[0]._list_vals(self.b).set("secs", 115)
         self.play("PD", "Vorrunde")
-        self.assertEqual(self.win._pd_highlight(), (False, 1))
+        self.assertEqual(self.win.desks[0]._pd_highlight(), (False, 1))
 
     def test_the_stop_is_armed_on_the_rounds_highlight(self):
         from unittest import mock
         self.play("PD", "Vorrunde")
-        path = self.win._playback.path
+        path = self.win.desks[0]._playback.path
         self.win.pd_highlights[str(path)] = [30.0, 60.0, 90.0]
         with mock.patch("player.window.main_pd.pd_stop_at",
                         return_value=60.0) as at:
-            self.win._arm_pd_stop(path)
+            self.win.desks[0]._arm_pd_stop(path)
         self.assertEqual(at.call_args.args[1], 2)
-        self.assertEqual(self.win.pd_stop_at, 60.0)
+        self.assertEqual(self.win.desks[0].pd_stop_at, 60.0)
 
 
 class PanelTest(_WindowCase):
@@ -268,7 +268,7 @@ class PanelTest(_WindowCase):
         self.assertEqual(self.win._settings[ROUND_DANCE_SECS_KEY],
                          {"final": {"WW": 135}})
         self.assertEqual(self.win._settings[DANCE_SECS_KEY]["WW"], 90)
-        self.assertEqual(self.win._play_limit_secs(), 135)
+        self.assertEqual(self.win.desks[0]._play_limit_secs(), 135)
 
     def test_without_an_override_plus_moves_the_dances_time(self):
         self.play("WW", "Vorrunde")

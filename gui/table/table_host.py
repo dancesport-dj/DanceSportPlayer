@@ -32,6 +32,15 @@ class TableHost:
         fn = getattr(self._win(), name, None)
         return fn(*args, **kwargs) if fn is not None else default
 
+    def _desk(self):
+        """The desk the window sends this table's player commands to, or None
+        outside the main window."""
+        return self._call("_acting_desk")
+
+    def _desk_call(self, name, *args, default=None) -> Any:
+        fn = getattr(self._desk(), name, None)
+        return fn(*args) if fn is not None else default
+
     def dialog_parent(self):
         """The window a dialog opened from the table centres on."""
         return self._win()
@@ -51,22 +60,22 @@ class TableHost:
     def list_vals(self) -> dict | None:
         """This list's own play values (wishlist, party, tournament), or None
         where the window keeps none."""
-        return self._call("_list_vals", self.table)
+        return self._desk_call("_list_vals", self.table)
 
     # ── The player ──────────────────────────────────────────────────────────
     def has_big_player(self) -> bool:
-        return bool(getattr(self._win(), "_big_player", None))
+        return bool(getattr(self._desk(), "_big_player", None))
 
     def toggle_play(self):
         """⏯ on the player card: pause or resume the running title."""
-        self._win()._big_player.toggle_play()
+        self._desk()._big_player.toggle_play()
 
     def is_player_running(self) -> bool:
-        return bool(self._call("_is_player_running"))
+        return bool(self._desk_call("_is_player_running"))
 
     def is_player_stopped(self) -> bool:
         """Fully stopped — a cued title, not a paused one."""
-        return bool(self._call("_is_player_stopped"))
+        return bool(self._desk_call("_is_player_stopped"))
 
     def preview_cb(self):
         """How a preview window opened from the table plays a title: the
@@ -113,6 +122,20 @@ class TableHost:
             done()
         else:
             probe(entries, done)
+
+    def can_read_chroma_later(self) -> bool:
+        """The window reads Chromaprints in the background, so a drop need
+        not wait for them. False outside the main window: there it waits."""
+        return bool(self._call("can_read_chroma_later", default=False))
+
+    def read_chroma_later(self, paths, done) -> None:
+        """Read the Chromaprint of `paths` off the GUI thread, then call
+        `done()` on it. At once without a window to read them."""
+        read = getattr(self._win(), "read_chroma_later", None)
+        if read is None:
+            done()
+        else:
+            read(paths, done)
 
     def entry_takt(self, entry):
         return self._win().entry_takt(entry)

@@ -212,15 +212,16 @@ jobs:
           python-version: "3.14.9"
           cache: pip
 
-      # The X11 libraries Qt's xcb platform plugin links against, and
-      # PulseAudio for its audio output. On the runner, PyInstaller finds and
-      # bundles them; a desktop has most of them anyway.
+      # The X11 libraries Qt's xcb platform plugin links against,
+      # PulseAudio for its audio output, and VA-API, which Qt's FFmpeg
+      # libraries link against since PySide6 6.12.1. On the runner,
+      # PyInstaller finds and bundles them; a desktop has most of them anyway.
       - name: System libraries
         run: |
           sudo apt-get update
           sudo apt-get install -y libxcb-cursor0 libxcb-icccm4 libxcb-image0 \
             libxcb-keysyms1 libxcb-render-util0 libxcb-xkb1 libxkbcommon-x11-0 \
-            libegl1 libpulse0
+            libegl1 libpulse0 libxcb-shape0 libva2 libva-drm2
 
       - name: Build venv
         run: |

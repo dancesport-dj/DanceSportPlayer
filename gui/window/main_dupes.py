@@ -5,6 +5,7 @@ the one run over dropped .m3u files and the resolve dialog's aftermath.
 """
 import contextlib
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -27,13 +28,14 @@ from gui.table.playlist_table import (  # auto-resolved
 )
 from planner import i18n
 from planner.models import ALLOW_REPEAT, MusicEntry
+from planner.music import cache_writer
 from planner.music.song_titles import song_title_keys
 from planner.playlist.checks import build_dropped_dup_report, dup_clashes
 from planner.playlist.m3u_import import playlist_text_paths
 from planner.playlist.planned import is_planned, path_key
 from planner.playlist.playlist_text import PLAYLIST_SUFFIXES, PlaylistEncodingError, read_playlist_text
 from shared import ask
-from shared.audio.chromaprint import find_fpcalc
+from shared.audio.chromaprint import find_fpcalc, fingerprint_file
 from shared.widgets import (
     show_toast,
 )
@@ -44,6 +46,20 @@ else:
     MainWindowHost = object
 
 log = logging.getLogger("dancesport.gui.dupes")
+
+# fpcalc running side by side for a drop's late check (read_chroma_later).
+CHROMA_LATER_WORKERS = 2
+# Titles a list's prefill hands to the record at a time (_prefill_chroma).
+PREFILL_BATCH = 20
+
+
+def _missing_chroma(cache, fpcalc: str, path: Path):
+    """fpcalc over `path`, unless its Chromaprint is on record already (None
+    then). Runs on a pool thread, so a list's prefill stats no file on the GUI
+    thread."""
+    if cache.get_chroma(path) is not None:
+        return None
+    return fingerprint_file(fpcalc, path)
 
 
 def m3u_track_paths(m3u: Path) -> list[Path]:
@@ -244,6 +260,86 @@ class DuplicateCheckMixin(MainWindowHost):
                                       "Chromaprint", "tracks read",
                                       after=lambda _ok: self._open_dup_dialog())
 
+    def can_read_chroma_later(self) -> bool:
+        """A drop may leave the Chromaprints it lacks to `read_chroma_later`."""
+        return getattr(self.library, "cache", None) is not None and find_fpcalc() is not None
+
+    def read_chroma_later(self, paths, done) -> None:
+        """Read the Chromaprint of `paths` off the GUI thread, store it there,
+        then call `done()` there. Two fpcalc at a time, so a title playing
+        keeps its share of the machine. A file another read is still on is
+        not read twice: `done()` waits for that read instead."""
+        def compare():
+            # The comparison that follows reads them: wait for the writer.
+            cache_writer.CACHE_WRITER.flush(2.0)
+            done()
+        pool = ThreadPoolExecutor(max_workers=CHROMA_LATER_WORKERS)
+        self._read_chroma_on(pool, paths, compare)
+        pool.shutdown(wait=False)
+
+    def _prefill_chroma(self, table) -> None:
+        """A list was loaded: read the Chromaprints its titles lack, one
+        fpcalc at a time, so a later drop onto it compares recordings before
+        it adds. Quiet, and nothing without a cache or fpcalc."""
+        if not self.can_read_chroma_later():
+            return
+        paths = [e.path for e in table.row_meta.entries()
+                 if e is not None and getattr(e, "path", None)]
+        self._prefill_batch(paths)
+
+    def _prefill_batch(self, paths: list) -> None:
+        """Hand the next `PREFILL_BATCH` of `paths` to the prefill thread and
+        the rest after it. Batch by batch, so a drop of a file the prefill
+        has not reached yet reads it itself instead of waiting for the queue."""
+        if not paths:
+            return
+        pool = self.library.chroma_prefill
+        if pool is None:
+            pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="chroma-prefill")
+            self.library.chroma_prefill = pool
+        rest = paths[PREFILL_BATCH:]
+        self._read_chroma_on(pool, paths[:PREFILL_BATCH], lambda: self._prefill_batch(rest))
+
+    def _prefill_shutdown(self) -> None:
+        """Quit: the list prefill stops (LibraryService.stop_prefill)."""
+        self.library.stop_prefill()
+
+    def _read_chroma_on(self, pool: ThreadPoolExecutor, paths, done) -> None:
+        """`read_chroma_later` on the threads of `pool`."""
+        cache = self.library.cache
+        fpcalc = find_fpcalc()
+        reads = self.library.drop_chroma
+        if cache is None or fpcalc is None:
+            done()
+            return
+        wanted = list(dict.fromkeys(str(p) for p in paths))
+        busy = set(wanted) & reads.running
+        fresh = [p for p in wanted if p not in busy]
+        if not fresh:
+            reads.after(busy, done)
+            return
+        jobs = {p: [(None, pool.submit(_missing_chroma, cache, fpcalc, Path(p)))] for p in fresh}
+        reads.watch(self, jobs, self._store_chroma, lambda: reads.after(busy, done))
+
+    def _store_chroma(self, jobs: dict) -> None:
+        """Put what the background fpcalc read on record. No wait for the
+        writer here: a list's prefill has no reader waiting, and a drop's
+        read waits for it itself (read_chroma_later)."""
+        cache = self.library.cache
+        if cache is None:
+            return
+        for path, todo in jobs.items():
+            for _put, fut in todo:
+                try:
+                    got = fut.result()
+                except Exception as exc:
+                    log.warning("🎼 Chromaprint not read\n"
+                                "file: %s\n"
+                                "error: %s", Path(path).name, exc)
+                    continue
+                if got is not None:
+                    cache.put_chroma(Path(path), got.words, got.duration)
+
     def _open_dup_dialog(self, on_cancel=None, table=None):
         if getattr(self, "dup_dlg", None) is not None:
             return
@@ -253,7 +349,7 @@ class DuplicateCheckMixin(MainWindowHost):
             if not report.get("within"):
                 return          # nothing to resolve there: the files stay
             dlg = DuplicateResolveDialog(report, self, self._pick_dup_replacement,
-                                         play_cb=self._play_or_stop, seek_cb=self._seek,
+                                         play_cb=self._play_on_desk, seek_cb=self._seek_on_desk,
                                          single_list=True)
         else:
             report = self._deck_dup_report()
@@ -262,7 +358,7 @@ class DuplicateCheckMixin(MainWindowHost):
             dlg = DuplicateResolveDialog(report, self, self._pick_dup_replacement,
                                          drop_check_fn=self._check_dropped_duplicates,
                                          ref_clean_factory=self._make_reference_clean_worker,
-                                         play_cb=self._play_or_stop, seek_cb=self._seek)
+                                         play_cb=self._play_on_desk, seek_cb=self._seek_on_desk)
         # show(), not exec(): on the tabs for dragged-in files it stays open beside
         # the decks (see _sync_modality), which can be worked on meanwhile —
         # `_apply_dup_resolutions` finds each copy where it sits by then.

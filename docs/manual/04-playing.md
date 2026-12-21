@@ -291,8 +291,8 @@ at a highlight, the musical break the couples dance to.
   when the Paso Doble plays in full.
 - The highlights are detected by the analysis. When one is missing or wrong,
   click **🎯 Mark highlight now** exactly on the highlight while the title
-  plays. **✖** asks before it forgets the learned marks of this title;
-  **No** leaves them.
+  plays. **✖** asks before it forgets the marks of this title, then lets
+  the program find them again at once; **No** leaves them.
 - A stop the title is already past does not cut it. A mark set behind the
   playhead, or a seek past the armed stop, lets the Paso Doble play to the
   end.
@@ -320,8 +320,8 @@ With the switch off, a Paso Doble is an ordinary title.
 
 - **⏭ Auto-advance to next song**: the same switch as ⏭ Auto on the deck you
   last clicked.
-- **🔁 Start again at the end**: after the last title, the list starts over.
-  Needs auto-advance.
+- **🔁 Start again at the end** and **🗑 Remove played titles from the list**
+  are in ⚙ [Settings ▸ ▶ Player](06-settings.md#player).
 - **⏹ Stop**: lets the music stop by itself, for the end of a party or the
   last bus home. Needs auto-advance.
   - **Never**: the list runs on, the default.
@@ -478,8 +478,9 @@ example 1:30 for the Viennese Waltz and 1:37 for the Tango. While a list plays
 the 🏆 set's length, the big number shows that dance's length, and the dance is named in
 gold underneath. This is the dance that is playing, or else the row you
 picked. **− / +** and typing then change that dance's length, not the list's.
-Only the length counts: ⏭ Auto, the pause or any other switch may differ
-from the set. Change the list's length by hand and from then on its one
+The length decides, with one exception: on ⏭ Auto with no pause (non-stop
+practice music) every title plays the list's length. ⏭ Auto with the pause, as
+in a heat, keeps each dance's length. Change the list's length by hand and from then on its one
 length applies to every dance. Out of the box the 🏆 set plays 1:30 for
 the Waltz, Viennese Waltz, Quickstep and Jive, and 1:37 for the Tango,
 Slow Foxtrot, Samba, Cha-Cha-Cha and Rumba. The Paso Doble plays in full, or
@@ -502,7 +503,10 @@ turned towards the floor. It shows the running title with its dance and the
 next three titles. When the playing row has a heat, the dance line names it:
 *Langsamer Walzer · Heat 2*, or *Gruppe 2* with the German names kept. A
 dance played once in its round shows the dance alone. The phone remote reads
-the same line.
+the same line. A coming title a guest asked for (see
+[📨 Guest requests](#-guest-requests)) wears a small letter with a heart right
+of its title, in the colour of its dance; the row stays as it is. It keeps
+the letter on the big title line while it plays.
 
 ![The presenter screen](img/presenter.png)
 
@@ -510,6 +514,7 @@ the same line.
 - **🕒**, at the end of the same row, holds a running order for the evening, such as dinner or the opening
   dance. It is a second page on the presenter. **T** there switches pages.
 - **Esc** closes the presenter. A double-click on it leaves full screen.
+  Quitting the app closes it too.
 
 Its colours are set in
 [⚙ Settings ▸ 🎨 Look](06-settings.md#look).
@@ -867,25 +872,67 @@ sends is played on its own: it lands in an inbox, and you decide.
 **To start it**, click **📨 Guest requests…** in ⚙ Settings ▸ ⚙ General,
 next to the phone remote. The window holds:
 
-- **▶ Start / ■ Stop**, and **Guests reach the page:** with three ways (see
+- **▶ Start / ■ Stop**, and **Guests reach the page:** with two ways (see
   below);
 - a **QR code** for the guests' cameras, the address, and the **event
-  code**. **New code** turns away every older link and photo of the QR code;
+  code**. **New code** turns away every older link and photo of the QR code,
+  and every guest may ask again. **↺ Reset counts** does only the latter:
+  the code, and every photo of the QR code, keeps working;
 - **🖥 Show the QR code on the presenter screen** (on by default): while
   guests can ask, the presenter screen carries the same code in its bottom
-  right corner, under "Song request? Scan here", so guests scan it from the
+  right corner, under "Song request?", so guests scan it from the
   floor;
-- the **inbox**: one row per title or wish, with how often it was asked for.
+- the **inbox**: one row per title or wish, with how often it was asked for,
+  and after 👤 the names guests gave (the name field on the guest page is
+  optional, the phone remembers it).
   **⭐ To wishlist** (or a double-click) puts a title on the first ⭐
   wishlist; **✕ Dismiss** takes a row out.
   The inbox holds up to 200 different requests. Past that a new one is
   turned away, while those already in it still count up;
+- **🎉 Put requested titles into the party list by themselves** (off by
+  default, see below);
 - a **log** of what reached the server.
 
 While guests can ask, or while requests wait, the status bar carries a blue
 **📨** badge with the number waiting. A click on it opens the window.
 When a new request comes in while the window is closed, a short message
 names it and the badge flashes orange until you open the window.
+
+**🎉 Requested titles into the party list.** With this box ticked, a title
+a guest picks from the library goes into the 🤸 party list without you: it
+takes the place of a planned title of its dance in the next round that has
+that dance (a social dance: in the next social round). The planned title
+is not lost: it moves to the end of the list (in a party list loaded from a file with its own
+rounds, under a strip of its own: "Set aside for guest requests"). A title a guest asked for
+wears the presenter's small letter with a heart in front of its title, on
+a lavender row, in every list. One request per
+round, the guests in turn. The title on air and the one that comes next are
+never replaced, and each replacement is one ↶ Undo step. A party list
+loaded from a file with its own rounds (*Vorrunde*, *1. Zwischenrunde*, …)
+works the same way: the request goes to the next of those rounds that has
+its dance. A requested title the list already holds, but more than three
+rounds after the one playing, swaps places with the title of its dance in
+the next round that has it; nothing moves to the end then.
+
+- Each guest's phone may ask for five titles an evening; one more gets the
+  answer that this was all for tonight. Written wishes are not counted.
+  With or without the box, a phone can ask for each title only once (until
+  New code or ↺ Reset counts); a second time, the page says it was asked
+  for already. Another guest may still ask for it.
+- The inbox still gets written wishes, titles the list has no place for,
+  titles already played tonight, and titles still waiting when you switch
+  the box off.
+- A title you take out of the party list stays out.
+- On the guest's phone, **Your requests** shows where each title is: coming
+  up in about so many songs and minutes, already planned, waiting for a free
+  spot, with the DJ, playing now, or played.
+
+**On the guest's phone**, a title they asked for is marked *Requested* in
+the title list and stands out green under **Up next**, from the moment
+they send it. **✕**
+beside a request that still waits takes it back. A title on the DJ's list
+says about how soon it comes: in about so many songs, with about how many
+minutes when the play lengths are known, or *up next*.
 
 **How guests reach the page:**
 
@@ -894,8 +941,11 @@ names it and the badge flashes orange until you open the window.
 | **Wi-Fi only** | Guests on the same Wi-Fi as the PC, or on its hotspot. | This PC's, on the local network. |
 | **Wi-Fi and mobile data (Cloudflare tunnel)** | The free program `cloudflared`. Already installed (installer, winget, Homebrew) is found on its own. Otherwise the first start offers to download it (about 55 MB), or you put it next to the program. No account. | A new `https://….trycloudflare.com` on every start. |
 
-- Each guest may send ten requests in ten minutes, and all guests together
-  120. A wrong or old event code counts against that too.
+- Each guest may send 20 requests in ten minutes, and all guests together
+  240. Taking a request back always works, even past that limit. A guest is a phone: the page keeps a random number on it, so guests
+  on mobile data, who often share one address of their provider, count
+  apart. One address gets three phones' worth at most. Wrong or old event
+  codes have a count of their own, per address.
 - Stopping closes the page for guests. Like the phone remote, guest
   requests run only as long as the app.
 - While the tunnel is connecting, also after switching the
@@ -988,6 +1038,11 @@ The actions it can take:
   −16 % and +16 %. For buttons, ⏫ / ⏬ Tempo up / down in 0.1 % steps and
   🎯 Tempo back to ±0 %. The tempo changes once the knob stops, not at every
   step, so the music does not break up while you turn it;
+- 🎚 Music EQ: bass, low mid, presence and treble, each from a knob: its
+  middle is 0 dB, its ends −12 and +12 dB, heard at once. Only while the
+  music's [🎚 equalizer](06-settings.md#equalizer) is on; otherwise a
+  message says to switch it on first. The 🎚 card and an open ⚙ Settings
+  follow the knob;
 - 📌 Pin the tempo on / off and TSO Equalize the heat tempo on / off,
   the two switches under the tempo fader. TSO does nothing on a
   party list, where 🛋 takes its place, and the pin nothing while TSO

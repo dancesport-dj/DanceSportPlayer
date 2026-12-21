@@ -42,9 +42,9 @@ class SettingsTabsTest(unittest.TestCase):
 
     def test_the_tabs_and_their_order(self):
         captions = [self.tabs.tabText(i) for i in range(self.tabs.count())]
-        self.assertEqual(captions[:7], ["⚙ General", "📚 Library", "📁 Paths",
-                                        "🎨 Look", "🔊 Sound", "🎚 Equalizer",
-                                        "▶ Player"])
+        self.assertEqual(captions[:8], ["⚙ General", "📚 Library", "📁 Paths",
+                                        "🎨 Look", "🖥 Presenter", "🔊 Sound",
+                                        "🎚 Equalizer", "▶ Player"])
         # One checkbox made a tab of its own too small to be worth a click.
         self.assertNotIn("🔎 Search", captions)
 

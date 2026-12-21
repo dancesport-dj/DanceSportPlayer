@@ -91,7 +91,7 @@ class GuestQrTest(unittest.TestCase):
         from planner import terms
         with mock.patch.object(terms, "hall_language", lambda: "de"):
             win = self._presenter()
-        self.assertEqual(win.qr_caption.text(), "Musikwunsch? Hier scannen")
+        self.assertEqual(win.qr_caption.text(), "Musikwunsch?")
 
 
 if __name__ == "__main__":

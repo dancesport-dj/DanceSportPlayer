@@ -25,7 +25,7 @@ from gui.table.playlist_table import PlaylistTable
 from gui.table.table_host import TableHost
 from planner.music import paths
 from player.audio.playback_state import PlaybackState
-from player.window.main_load import TrackLoadMixin
+from player.window.main_load import TrackLoadMixin, TrackLoadWindowMixin
 from tests.qt_test_support import reap_widget
 
 app = QApplication.instance() or QApplication(sys.argv)
@@ -42,7 +42,8 @@ def setUpModule():
     unittest.addModuleCleanup(patcher.stop)
 
 
-class _Loader(TrackLoadMixin):
+class _Loader(TrackLoadMixin, TrackLoadWindowMixin):
+    win = property(lambda self: self)
     def __init__(self, settings=None):
         me = self
         me._settings = settings or {}

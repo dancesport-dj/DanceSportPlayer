@@ -1,8 +1,9 @@
 """⏹ How a title ends: at its file's end, at its play length, or unread, when
 it gets a 🔧 repaired copy once before the list moves on.
 
-Split off player.window.main_player as a MainWindow mixin;
-PlayerControlMixin inherits it, so MainWindow keeps importing that one name.
+A desk mixin (item 31): player.window.desk.Desk inherits it. The decks, the
+library, the status bar, the labels and the window's PendingWork it reads on
+`self.win`, which also parents the repair worker and the toast.
 """
 import logging
 import os
@@ -40,9 +41,9 @@ else:
         HAS_MULTIMEDIA = False
 
 if TYPE_CHECKING:
-    from gui.window.hosts import MainWindowHost
+    from gui.window.hosts import DeskHost
 else:
-    MainWindowHost = object
+    DeskHost = object
 
 log = logging.getLogger("dancesport.gui.player")
 
@@ -68,7 +69,7 @@ class _RepairWorker(QThread):
         self.done.emit(self, copy)
 
 
-class TitleEndMixin(MainWindowHost):
+class TitleEndMixin(DeskHost):
     """A title's end, whatever ended it, and the repair of an unread one."""
 
     def _log_song_end(self, reason: str):
@@ -89,7 +90,7 @@ class TitleEndMixin(MainWindowHost):
         it a length of some 77 000 s and "finished" it at once, without an
         error. (Windows Media Foundation reads such a file fine.)"""
         path, t0 = self._playback.path, self._playback.play_t0
-        lib = getattr(getattr(self, "library", None), "lib", None)
+        lib = getattr(getattr(self.win, "library", None), "lib", None)
         entry = lib.entry_for(path) if lib is not None and path is not None else None
         if (entry is None or not entry.duration or entry.duration < 10
                 or t0 is None or self.player is None
@@ -110,11 +111,11 @@ class TitleEndMixin(MainWindowHost):
             # The copy reads and writes the whole file: off the GUI thread, so
             # a large title on a slow drive does not freeze the window. The
             # player sits at the end of the misread file meanwhile.
-            repairs = pendingWork(self).repairs
+            repairs = pendingWork(self.win).repairs
             if str(path) in repairs:
                 return
-            w = _RepairWorker(path, resolve_file(path, self._settings) or path,
-                              self._playback.token, backend_ms, parent=self)
+            w = _RepairWorker(path, resolve_file(path, self.win._settings) or path,
+                              self._playback.token, backend_ms, parent=self.win)
             w.done.connect(self._on_repair_done)
             w.finished.connect(w.deleteLater)
             repairs[str(path)] = w
@@ -124,7 +125,7 @@ class TitleEndMixin(MainWindowHost):
 
     def _on_repair_done(self, worker, copy):
         path = worker.path
-        pendingWork(self).repairs.pop(str(path), None)
+        pendingWork(self.win).repairs.pop(str(path), None)
         if self._playback.token != worker.token or self._playback.path != path:
             # Another title by now. The copy stays on disk, and the title's
             # next load opens it at once (main_load, cached_copy).
@@ -143,7 +144,7 @@ class TitleEndMixin(MainWindowHost):
     def _title_unreadable(self, path, backend_ms: int):
         """No copy to play from: tell what the silent skip used to hide and
         move on like any title that would not play."""
-        lib = getattr(getattr(self, "library", None), "lib", None)
+        lib = getattr(getattr(self.win, "library", None), "lib", None)
         log.error("🔇 Title ended before it began\n"
                   "file: %s\n"
                   "backend length: %d ms\n"
@@ -171,7 +172,7 @@ class TitleEndMixin(MainWindowHost):
                 i18n.t("⚠ The audio engine cannot read these titles: %s") % ", ".join(names))
         if os.environ.get("QT_MEDIA_BACKEND") == "ffmpeg":
             text += i18n.t("\nTry ⚙ Settings ▸ Sound ▸ 🔊 Audio backend ▸ Windows.")
-        show_toast(self, text, WARN_TOAST_MS, error=True)
+        show_toast(self.win, text, WARN_TOAST_MS, error=True)
 
     def _on_timed_end(self, reason: str = "play length"):
         """Play length reached — stop the song like a natural end.
@@ -194,6 +195,7 @@ class TitleEndMixin(MainWindowHost):
             self._end_crossfade()
         self._stop_play_timer()
         self._queue_auto_advance()   # before the buttons reset (needs the active row)
+        self._drop_played_title(reason)   # after: the advance holds the next title by path
         self._playback.token += 1
         if self.player:
             self.player.stop()
@@ -201,15 +203,15 @@ class TitleEndMixin(MainWindowHost):
                 # Release the file; with an armed advance the NEXT source is
                 # already preloaded (see _queue_auto_advance) — keep it.
                 self.player.setSource(QUrl())
-        for t in self._deckset.all_tables:
+        for t in self.win._deckset.all_tables:
             t.on_playback_stopped()
-        self._reset_aux_play_markers()
-        if self.preview:
-            self.preview.hide()
+        self.win._reset_aux_play_markers()
+        if self.win.preview:
+            self.win.preview.hide()
         if self._between.pending is not None:
             self._show_pause_status()
         else:
-            self.now_playing.setText("No song selected")
+            self.win.now_playing.setText("No song selected")
             if self._big_player:
                 self._big_player.set_now("")
         self._cue_next_song()
@@ -240,7 +242,7 @@ class TitleEndMixin(MainWindowHost):
             # A file back on disk opens again — rows drawn while it was gone
             # still carry its red ❗, and a title that failed earlier its red row.
             failed = self._playback.failed.pop(str(self._playback.path), None)
-            for t in self._deckset.all_tables:
+            for t in self.win._deckset.all_tables:
                 t.refresh_found(self._playback.path)
                 if failed is not None:
                     t.refresh_issue_marks()
@@ -270,7 +272,7 @@ class TitleEndMixin(MainWindowHost):
             self._playback.offset_ms += ms
             self.player.setPosition(ms)
             self._sync_big_player_limit()   # the ⏳ marker moves on with it
-            self.statusBar().showMessage(
+            self.win.statusBar().showMessage(
                 i18n.t("↩ Picked up at %s.") % f"{ms // 60_000}:{ms // 1000 % 60:02d}", 4000)
         if (self._playback.pre_roll_ms and self.player is not None
                 and status in (QMediaPlayer.MediaStatus.LoadedMedia,
@@ -291,26 +293,26 @@ class TitleEndMixin(MainWindowHost):
                 self._fail_unread_title()
                 return
             self._log_song_end("end of file")
-            if self._is_playing_mode():
+            if self.win._is_playing_mode():
                 # ↩ Heard out — no mark. Only in the big player: the overlay is
                 # a pre-listen and never touches a mark, not even by running a
                 # title to its end.
-                self._clear_resume(self._playback.path)
+                self.win._clear_resume(self._playback.path)
             if self.play_panel.pd_editing():
                 self._stop_play_timer()
                 # ✏️ Hand-marking: the title ran out while it was being edited.
                 # Nothing advances and nothing is unloaded — the track stays on
                 # the card and in the player, so the scrubber can go straight
                 # back to the crash and 🎯 keeps working on it.
-                self.now_playing.setText(
+                self.win.now_playing.setText(
                     i18n.t("⏸  editing: %s") % self._playback.path.stem[:70]
                     if self._playback.path is not None else "⏸  editing")
-                self.statusBar().showMessage(
+                self.win.statusBar().showMessage(
                     "✏️ Title ended — still loaded for editing; scrub back and "
                     "⏯ to listen.", 6000)
-                for t in self._deckset.all_tables:
+                for t in self.win._deckset.all_tables:
                     t.on_playback_stopped()
-                self._reset_aux_play_markers()
+                self.win._reset_aux_play_markers()
                 return
             # Song shorter than the play length: it ends like a cut one. The
             # player lets go of the file there — the backend holds it open as

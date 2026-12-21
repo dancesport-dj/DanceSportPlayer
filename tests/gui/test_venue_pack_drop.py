@@ -16,7 +16,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_venue_drop_"))
 
-from PySide6.QtCore import QMimeData, QPoint, QPointF, Qt, QUrl
+from PySide6.QtCore import QMimeData, QPointF, Qt, QUrl
 from PySide6.QtGui import QDragEnterEvent, QDropEvent
 from PySide6.QtWidgets import QApplication
 
@@ -46,7 +46,7 @@ class VenuePackDropTest(unittest.TestCase):
 
     def drop(self, mime):
         pos = QPointF(10, 10)
-        enter = QDragEnterEvent(QPoint(10, 10), Qt.DropAction.CopyAction, mime,
+        enter = QDragEnterEvent(pos, Qt.DropAction.CopyAction, mime,
                                 Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
         self.win.dragEnterEvent(enter)
         ev = QDropEvent(pos, Qt.DropAction.CopyAction, mime,

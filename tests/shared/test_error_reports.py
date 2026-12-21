@@ -5,6 +5,7 @@ Run:  py -m unittest tests.shared.test_error_reports -v
 Nothing is sent unless the user switched it on AND the build knows where to
 send it; the address comes from the build, never from the source; and the
 user's home folder does not leave the machine."""
+import logging
 import os
 import sys
 import tempfile
@@ -118,8 +119,9 @@ class ApplyTest(unittest.TestCase):
         self.assertTrue(error_reports.apply_settings({"error_reports": True}))
         kw = self.init.call_args.kwargs
         self.assertEqual(kw["dsn"], DSN)
-        self.assertFalse(kw["send_default_pii"])
-        self.assertFalse(kw["include_local_variables"])
+        # sentry-sdk 3 collects both unless told not to.
+        self.assertFalse(kw["data_collection"]["user_info"])
+        self.assertFalse(kw["data_collection"]["stack_frame_variables"])
         self.assertEqual(kw["server_name"], "")
 
     def test_switching_it_off_closes_the_client(self):
@@ -242,6 +244,10 @@ class ScrubPrivateFoldersTest(unittest.TestCase):
                             "Windows 10.0.26300, at 12:30:45"}
         self.assertEqual(error_reports.scrub(dict(event)), event)
 
+    def test_a_four_part_package_version_is_not_taken_for_an_address(self):
+        event = {"modules": {"pyside6_pdf": "6.12.1.140", "sentry-sdk": "3.1.0"}}
+        self.assertEqual(error_reports.scrub(dict(event)), event)
+
 
 class RealClientTest(unittest.TestCase):
     """The real sentry_sdk, with a transport that keeps what would be sent."""
@@ -274,6 +280,43 @@ class RealClientTest(unittest.TestCase):
         self.assertIn("cannot open ~", text)
         self.assertNotIn(Path.home().name, text)
         self.assertNotIn("server_name", sent[0])
+
+    def test_log_lines_go_only_as_scrubbed_breadcrumbs(self):
+        # sentry-sdk 3 sends every INFO line as a Sentry log of its own unless
+        # LoggingIntegration(level=None), and those skip before_send and
+        # before_breadcrumb: the music folders and the home folder would go out.
+        import sentry_sdk
+        from sentry_sdk.transport import Transport
+
+        items = []
+
+        class _Keep(Transport):
+            def capture_envelope(self, envelope):
+                items.extend((i.headers.get("type"), i.payload.json)
+                             for i in envelope.items)
+
+        real_init = sentry_sdk.init
+        error_reports.active = False
+        with mock.patch.object(error_reports, "dsn", return_value=DSN), \
+                mock.patch("sentry_sdk.init",
+                           lambda **kw: real_init(**{**kw, "transport": _Keep})):
+            self.assertTrue(error_reports.apply_settings({"error_reports": True}))
+            logging.getLogger("dancesport.test").warning(
+                "cannot read %s", Path.home() / "LW.mp3")
+            try:
+                raise RuntimeError("boom")
+            except RuntimeError:
+                sentry_sdk.capture_exception()
+            sentry_sdk.flush()
+            error_reports.apply_settings({})
+        kinds = [kind for kind, _ in items]
+        self.assertEqual(kinds, ["event"])
+        event = items[0][1]
+        crumbs = [c.get("message", "") for c in event["breadcrumbs"]["values"]]
+        self.assertIn("cannot read ~" + os.sep + "LW.mp3", crumbs)
+        frames = event["exception"]["values"][0]["stacktrace"]["frames"]
+        self.assertEqual([f["vars"] for f in frames if "vars" in f], [])
+        self.assertNotIn("user", event)
 
 
 class TrustTest(unittest.TestCase):

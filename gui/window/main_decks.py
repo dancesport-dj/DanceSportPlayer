@@ -295,22 +295,23 @@ class DeckLayoutMixin(LibraryPaneMixin, FoldMixin, WishlistMixin, DeckTabsMixin,
         only knew a ⏭/✋ answer per list (`deck_advance`), which seeds the list
         the usual way and then takes that answer. A list in neither keeps
         nothing, so it is seeded on first use like a fresh one."""
+        desk = self._acting_desk()
         for key, table in zip(ALL_DECK_KEYS + WISH_KEYS + ("warmup",),
                               self._deckset.decks + self._deckset.day_decks
                               + self._deckset.wishlists + [self._deckset.warmup_table], strict=True):
             if isinstance(list_play.get(key), dict):
                 table.play_vals = None
-                self._list_vals(table).update(upgrade_xfade(list_play[key]))
+                desk._list_vals(table).update(upgrade_xfade(list_play[key]))
             elif key in legacy_advance:
-                self._list_vals(table).set("advance", legacy_advance[key])
+                desk._list_vals(table).set("advance", legacy_advance[key])
             else:
                 continue
             table.refresh_advance_toggle()
         # The panel shows its list — show that list's restored values.
         panel_list = self._panel_list()
         if panel_list is not None and panel_list.play_vals is not None:
-            self.panel_table = None
-            self._bind_panel(panel_list)
+            desk.panel_table = None
+            desk._bind_panel(panel_list)
 
     def _regrid_deck(self, table: PlaylistTable, dynamic: bool) -> int | None:
         """Read a deck's free running order back into a round/heat grid.
@@ -434,7 +435,7 @@ class DeckLayoutMixin(LibraryPaneMixin, FoldMixin, WishlistMixin, DeckTabsMixin,
         label = self._warmup_title(self._warmup_default_name())
         self._deckset.warmup_table.load_warmup(
             [], label, style="", dance_class="S", relax=True,
-            play_cb=self._play_or_stop,
+            play_cb=self._play_on_desk,
             suggester=PlaylistSuggester(self.library.lib) if self.library.lib else None,
         )
         self.set_deck_name(self._deckset.warmup_table, label)
@@ -482,16 +483,17 @@ class DeckLayoutMixin(LibraryPaneMixin, FoldMixin, WishlistMixin, DeckTabsMixin,
         if table.suggester is None:
             table.suggester = self.suggester or PlaylistSuggester(self.library.lib)
         if table.play_cb is None:
-            table.play_cb = self._play_or_stop
+            table.play_cb = self._play_on_desk
         if table.cache is None:
             table.cache = self.library.cache
 
     WISH_REORDER_MIME = "application/x-wishlist-reorder"
 
     def _on_table_focused(self, table: PlaylistTable):
+        desk = self._acting_desk()
         self.focused_table = table  # Ctrl+S target (deck OR wishlist)
         self.set_active_table(table)
-        self._bind_panel(table)   # the play panel shows THIS list's values
+        desk._bind_panel(table)   # the play panel shows THIS list's values
 
     def set_active_table(self, table: PlaylistTable):
         """Mark `table` as focused. Decks (not the wishlist) also become the target
@@ -765,7 +767,8 @@ class DeckLayoutMixin(LibraryPaneMixin, FoldMixin, WishlistMixin, DeckTabsMixin,
 
     def _on_deck_play(self, source: PlaylistTable):
         """One shared player: when a deck starts a song, clear the others' ■ markers."""
-        self.preview_src = source   # anchor for the preview overlay in _play_or_stop
+        desk = self._acting_desk()
+        desk.preview_src = source   # anchor for the preview overlay in _play_or_stop
         for t in self._deckset.all_tables:
             if t is not source:
                 t.on_playback_stopped()
@@ -773,7 +776,7 @@ class DeckLayoutMixin(LibraryPaneMixin, FoldMixin, WishlistMixin, DeckTabsMixin,
         if cue is not None and not self._cue_wanted():
             cue.stop()   # a pane's title on the music's own output: one at a time
         self._reset_aux_play_markers()
-        self._on_list_play(source)   # its own TSO / pause, never re-applied
+        desk._on_list_play(source)   # its own TSO / pause, never re-applied
 
     def release_play_markers(self):
         """A preview window (Similar tracks) takes the shared player over: every

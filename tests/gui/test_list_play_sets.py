@@ -59,13 +59,13 @@ class _WindowCase(unittest.TestCase):
 
     def setUp(self):
         self.win = self.window()
-        self.panel = self.win.play_panel
+        self.panel = self.win.desks[0].play_panel
         self.a = self.win._deckset.tableA
         self.b = self.win._deckset.tableB
         self.party = self.win._deckset.warmup_table
 
     def vals(self, table):
-        return self.win._list_vals(table)
+        return self.win.desks[0]._list_vals(table)
 
     def click(self, table):
         self.win._on_table_focused(table)
@@ -362,32 +362,32 @@ class EngineTest(_WindowCase):
         self.play(self.b)
         self.click(self.party)                      # panel: full length
         self.assertEqual(self.panel.play_secs(), 0)
-        self.assertEqual(self.win._play_limit_secs(), 115)
+        self.assertEqual(self.win.desks[0]._play_limit_secs(), 115)
 
     def test_with_nothing_playing_the_panel_list_decides(self):
         self.click(self.party)
-        self.assertEqual(self.win._play_limit_secs(), 0)
+        self.assertEqual(self.win.desks[0]._play_limit_secs(), 0)
 
     def test_the_playing_list_decides_auto_advance(self):
         self.vals(self.b).set("advance", False)
         self.play(self.b)
         self.click(self.party)                      # panel: ⏭ Auto
         self.assertTrue(self.panel.auto_advance())
-        self.assertFalse(self.win._playing_advance())
+        self.assertFalse(self.win.desks[0]._playing_advance())
 
     def test_the_playing_list_decides_the_pause(self):
         self.panel.pause_spin.setValue(20)
         self.vals(self.b).set("pause_off", False)
         self.play(self.b)
         self.click(self.party)                      # panel: no pause
-        self.assertEqual(self.win._engine_pause_secs(), 20)
+        self.assertEqual(self.win.desks[0]._engine_pause_secs(), 20)
 
     def test_the_playing_list_decides_the_fade_and_the_announcement(self):
         self.vals(self.b).update({"fade": 1.5, "announce": True})
         self.play(self.b)
         self.click(self.party)
-        self.assertEqual(self.win._pv("fade"), 1.5)
-        self.assertTrue(self.win._pv("announce"))
+        self.assertEqual(self.win.desks[0]._pv("fade"), 1.5)
+        self.assertTrue(self.win.desks[0]._pv("announce"))
 
     def test_a_double_click_follows_the_one_setting_on_every_list(self):
         """▶️ Since 2026-12-11 one switch in ⚙ Settings → 🔊 Sound & player,
@@ -412,7 +412,7 @@ class TsoTest(_WindowCase):
 
     def setUp(self):
         super().setUp()
-        self.card = self.win._big_player
+        self.card = self.win.desks[0]._big_player
         if self.card is None:
             self.skipTest("no media backend — no player card")
         self.vals(self.b).set("tso", True)
@@ -453,7 +453,7 @@ class SetButtonTest(_WindowCase):
     def test_the_party_button_sets_the_clicked_list_only(self):
         self.click(self.b)
         before_a = dict(self.vals(self.a))
-        self.win._set_party_mode(True)
+        self.win.desks[0]._set_party_mode(True)
         got = {k: v for k, v in self.vals(self.b).items()
                if k not in OFF_PANEL_KEYS}
         self.assertEqual(got, self.list_set_of("party"))
@@ -462,7 +462,7 @@ class SetButtonTest(_WindowCase):
     def test_the_tournament_button_sets_the_clicked_list_only(self):
         self.click(self.party)
         before_b = dict(self.vals(self.b))
-        self.win._apply_tournament_set()
+        self.win.desks[0]._apply_tournament_set()
         got = {k: v for k, v in self.vals(self.party).items()
                if k not in OFF_PANEL_KEYS}
         self.assertEqual(got, self.set_of("tournament"))
@@ -470,7 +470,7 @@ class SetButtonTest(_WindowCase):
 
     def test_the_sets_tso_goes_into_the_clicked_list(self):
         self.click(self.b)
-        self.win._set_party_mode(True)
+        self.win.desks[0]._set_party_mode(True)
         self.assertIs(self.vals(self.b)["tso"],
                       tso_of(self.win._settings, "party"))
 
@@ -479,7 +479,7 @@ class SetButtonTest(_WindowCase):
             self.set_of("party"), dblclick_ask=False)
         self.click(self.b)
         before_a = self.vals(self.a)["dblclick_ask"]
-        self.win._set_party_mode(True)
+        self.win.desks[0]._set_party_mode(True)
         self.assertIs(self.vals(self.b)["dblclick_ask"], False)
         self.assertIs(self.vals(self.a)["dblclick_ask"], before_a)
 
@@ -487,8 +487,8 @@ class SetButtonTest(_WindowCase):
         self.win._settings["party_set"] = dict(
             self.set_of("party"), dblclick_ask=False)
         self.click(self.b)
-        self.win._set_party_mode(True)
-        self.win._apply_tournament_set()
+        self.win.desks[0]._set_party_mode(True)
+        self.win.desks[0]._apply_tournament_set()
         self.assertIs(self.vals(self.b)["dblclick_ask"], True)
 
     def test_switching_a_set_off_takes_that_list_back_only(self):
@@ -499,12 +499,12 @@ class SetButtonTest(_WindowCase):
         self.click(self.b)
         self.panel.fade_spin.setValue(4.0)
         before_b = dict(self.vals(self.b))
-        self.win._set_party_mode(True)
+        self.win.desks[0]._set_party_mode(True)
         self.click(self.a)
-        self.win._set_party_mode(True)
+        self.win.desks[0]._set_party_mode(True)
         after_a = dict(self.vals(self.a))
         self.click(self.b)
-        self.win._set_party_mode(False)
+        self.win.desks[0]._set_party_mode(False)
         self.assertEqual(self.vals(self.b), before_b)
         self.assertEqual(self.panel.fade_secs(), 4.0)
         self.assertEqual(self.vals(self.a), after_a)
@@ -516,14 +516,14 @@ class CornerSwitchTest(_WindowCase):
     def test_it_writes_its_own_list(self):
         self.click(self.a)
         shown = self.panel.auto_advance()
-        self.win._set_deck_advance(self.b, not self.vals(self.b)["advance"])
+        self.win.desks[0]._set_deck_advance(self.b, not self.vals(self.b)["advance"])
         self.assertEqual(self.panel.auto_advance(), shown,
                          "a corner under B moved the panel showing A")
 
     def test_the_panel_follows_when_it_shows_that_list(self):
         self.click(self.b)
         want = not self.panel.auto_advance()
-        self.win._set_deck_advance(self.b, want)
+        self.win.desks[0]._set_deck_advance(self.b, want)
         self.assertIs(self.panel.auto_advance(), want)
         self.assertIs(self.vals(self.b)["advance"], want)
 
@@ -544,8 +544,8 @@ class PersistTest(_WindowCase):
         env = self.win._build_env()
         again = self.window()
         again._restore_list_play(env["list_play"], {})
-        self.assertEqual(again._list_vals(again._deckset.tableB)["secs"], 115)
-        self.assertIs(again._list_vals(again._deckset.warmup_table)["advance"], False)
+        self.assertEqual(again.desks[0]._list_vals(again._deckset.tableB)["secs"], 115)
+        self.assertIs(again.desks[0]._list_vals(again._deckset.warmup_table)["advance"], False)
 
     def test_the_panel_shows_what_its_list_brought_back(self):
         vals = dict(self.vals(self.a), secs=115)
@@ -557,7 +557,7 @@ class PersistTest(_WindowCase):
         start: the deck's ⏱ column read `int(None)`."""
         self.win._restore_list_play({"deck_b": {"secs": None, "fade": "x"}}, {})
         tournament = self.set_of("tournament")
-        self.assertEqual(self.win._configured_play_secs(self.b), tournament["secs"])
+        self.assertEqual(self.win.desks[0]._configured_play_secs(self.b), tournament["secs"])
         self.assertEqual(self.vals(self.b)["fade"], tournament["fade"])
 
     def test_an_older_file_seeds_the_list_and_keeps_its_answer(self):

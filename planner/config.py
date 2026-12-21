@@ -178,6 +178,9 @@ def _env_data_dir() -> Path | None:
 INSTALL_DIR = _app_dir()      # read-only side: shipped files (ffmpeg, build marker)
 BASE_DIR = _env_data_dir() or _data_dir(INSTALL_DIR)
 APP_DIR = BASE_DIR   # public alias for the GUI / other modules
+# 🖼 The presenter's pictures: kept by the Look tab, unpacked by a venue pack.
+PRESENTER_PICTURE_DIR = APP_DIR / "presenter_pictures"
+PICTURE_EXTS = (".jpg", ".jpeg", ".jfif", ".png", ".webp", ".bmp")
 PATH_CONFIG_FILE = BASE_DIR / "planner_config.json"
 
 

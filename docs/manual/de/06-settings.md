@@ -258,7 +258,7 @@ ein vergessenes Rehearsal den Saal nicht stumm macht:
 ## Equalizer
 
 Der Reiter **🎚 Equalizer**: je ein Reiter für 🎵 die Musik, 🔈 die Stimme
-(die Ansagen) und 🎧 das Vorhören. Schalte ihn ein, wähle eine Vorgabe oder verschiebe die fünf Bänder (Low-Cut, Bass, untere Mitten, Präsenz, Höhen). Der Low-Cut nimmt alles unter der Frequenz weg, die du in seiner Liste wählst: *Aus*, 30, 60, 80, 100 oder 150 Hz (100 Hz auf dem Reiter Stimme, 30 Hz auf den anderen). Ein ausgeschaltetes Band ist ausgegraut. Ein Doppelklick auf den Regler eines Bands setzt es auf 0 dB zurück; ein Doppelklick auf seine Anzeige lässt dich den Wert eintippen. *Bypass* vergleicht mit und ohne, *Erweitert* öffnet Frequenz und Breite jedes Bands. 💾 behält die vier Verstärkungen als eigene Vorgabe, auf jedem Reiter wählbar; 🗑 löscht die gezeigte eigene Vorgabe. Nur mit dem FFmpeg-Backend. Beim Einschalten des Musik-EQ fragt die App einmal, weil sie dann das Tempo selbst macht (siehe ⏩ Tempo auf dem Reiter [🔊 Ton](#ton)). Alles ist sofort zu hören; Ein- und Ausschalten lässt eine kurze Lücke. Dieselben Reiter öffnet das [🎚](04-playing.md#die-player-karte) am Player.
+(die Ansagen) und 🎧 das Vorhören. Schalte ihn ein, wähle eine Vorgabe oder verschiebe die fünf Bänder (Low-Cut, Bass, untere Mitten, Präsenz, Höhen). Der Low-Cut nimmt alles unter der Frequenz weg, die du in seiner Liste wählst: *Aus*, 30, 60, 80, 100 oder 150 Hz (100 Hz auf dem Reiter Stimme, 30 Hz auf den anderen). Ein ausgeschaltetes Band ist ausgegraut. Ein Doppelklick auf den Regler eines Bands setzt es auf 0 dB zurück; ein Doppelklick auf seine Anzeige lässt dich den Wert eintippen. *Bypass* vergleicht mit und ohne (Ausschalten des EQ nimmt den Haken weg), *Erweitert* öffnet Frequenz und Breite jedes Bands. Eine Anhebung ist in voller Stärke zu hören; nur Spitzen, die übersteuern würden, werden abgefangen, der Rest der Musik bleibt so laut wie vorher. 💾 behält die vier Verstärkungen als eigene Vorgabe, auf jedem Reiter wählbar; 🗑 löscht die gezeigte eigene Vorgabe. Nur mit dem FFmpeg-Backend. Beim Einschalten des Musik-EQ fragt die App einmal, weil sie dann das Tempo selbst macht (siehe ⏩ Tempo auf dem Reiter [🔊 Ton](#ton)). Alles ist sofort zu hören; Ein- und Ausschalten lässt eine kurze Lücke. Dieselben Reiter öffnet das [🎚](04-playing.md#die-player-karte) am Player.
 
 ![Einstellungen, Reiter Equalizer](../img/settings-equalizer.png)
 
@@ -270,10 +270,12 @@ Der Reiter **▶ Player**: wie sich der Player verhält und seine Karte.
 |---|---|
 | **▶️ Doppelklick startet den Titel** | Ab Werk aus. An, spielt ein Doppelklick auf eine Deckzeile den Titel sofort, wie es eine Party braucht. Aus, legt er ihn nur bereit (geladen, angezeigt, stumm), und ⏯ startet ihn, wie es eine Gruppe braucht. Ein Schalter für alle Listen und alle Spiel-Sets. |
 | **↩ Titelposition merken** | Ab Werk aus. An, startet ein Titel, den du verlassen hast, wieder an dieser Stelle und kommt dabei über eine Sekunde hoch, statt mit voller Lautstärke einzusetzen (ein Paso Doble setzt abrupt ein). Die Zeile zeigt **↩ mm:ss**, in einem Deck, einer Party-Liste oder einer Wunschliste. Die Marken werden vergessen, wenn die App schließt und wenn du den Schalter ausschaltest. Ein Titel, der kürzer als 10 s lief oder in seinen letzten 10 s angehalten wurde, bekommt keine Marke: Dort gibt es nichts, wohin man zurückkehren könnte. |
+| **🔁 Am Ende von vorn** | Ab Werk an. Nach dem letzten Titel einer Liste folgt wieder der erste, so läuft eine Party weiter, auch wenn niemand am Pult steht. Das 🏁 Ende einer Runde bleibt, wie es ist: Es wartet weiter auf dich. Braucht ⏭ Automatisch weiter und ist ausgegraut, solange 🗑 *Gespielte Titel aus der Liste entfernen* an ist. |
+| **🗑 Gespielte Titel aus der Liste entfernen** | Ab Werk aus. An, verlässt ein Titel, der bis zu seinem Ende lief, seine Liste: Eine Party-Liste oder Wunschliste verliert die Zeile, in einem Deck wird der Platz geleert. Ein Titel, den du mit ⏭ überspringst, mit 🔉↓ ausblendest oder mit der ⏸ Pausentaste beendest, bleibt stehen, ebenso einer, der unter 🔁 wiederholt wird. ↶ Rückgängig holt einen Titel zurück. |
 | **🎧 Vorhör-Player** | Ein Mini-Player (Spulen, Springen, Lautstärke) schwebt über dem Deck, wenn du auf ein ▶ in einer Zeile klickst. |
 | **🖼 Cover anzeigen** | Ein Cover neben dem Titel auf der Player-Karte. Es nimmt das eigene Bild der Wiedergabeliste (`#EXTIMG`), eine Cover-Datei im Ordner oder das Bild in der MP3. |
 | **〰 Wellenform anzeigen** | Die [Wellenform](04-playing.md#-die-wellenform) des Titels auf der Player-Karte anstelle des Suchbalkens. |
-| **➕ − / + neben den Reglern für Lautstärke und Tempo** | Ab Werk an. Ein − und ein + neben dem Lautstärkeregler des Players und der Cartwall: 2 % je Klick, gehalten gleiten sie. Ein Doppelklick auf die %-Anzeige lässt dich einen Wert eintippen. Die − / + neben dem Tempo-Regler (0,1 % je Klick) kommen und gehen mit ihnen. |
+| **➕ − / + neben den Reglern für Lautstärke und Tempo** | Ab Werk an. Ein − und ein + neben dem Lautstärkeregler des Players und der Cartwall: 2 % je Klick, gehalten gleiten sie. Ein Doppelklick auf die %-Anzeige lässt dich einen Wert eintippen. Steht der Regler auf 100 %, gibt jeder Klick auf + 1 dB von dem zurück, um das 🔊 Pegel angleichen den Titel leiser gemacht hat, bis zu seinem eigenen Pegel; auf der Cartwall bei jedem 🎶 Hintergrund-Pad, das gerade spielt. Die − / + neben dem Tempo-Regler (0,1 % je Klick) kommen und gehen mit ihnen. |
 | **⏱ Titel über einer Stunde** | Wie Player und Mini-Player einen Titel zeigen, der länger als 59 Minuten ist, etwa einen langen Mix: **1:04:00 (Stunden)**, die Vorgabe, oder **64:00 (Minuten)**. |
 | **▶ Player-Position** | Wo die Player-Karte steht: *neben den Wiedergabelisten*, am Kopf des Wiedergabe-Bereichs, oder *über den Wiedergabelisten*, als ein breiter Streifen über den Decks. |
 
@@ -557,8 +559,8 @@ Unter **🏆 Turnier-Set** (nur die Turniertänze):
 
 - **⏱ Länge**: lass einen Tanz auf *— Länge des Sets*, wähl *komplett* oder
   eine Stufe, oder tipp `m:ss`. Ein Tanz mit eigener Dauer wird dort
-  geschnitten, solange eine Liste die Dauer des 🏆 Sets spielt, egal was ihre
-  anderen Schalter sagen. Ab Werk: 1:30 für Langsamen Walzer, Wiener Walzer,
+  geschnitten, solange eine Liste die Dauer des 🏆 Sets spielt, außer sie läuft
+  ohne Pause auf ⏭ Auto. Ab Werk: 1:30 für Langsamen Walzer, Wiener Walzer,
   Quickstep und Jive, 1:37 für Tango, Slowfox, Samba, Cha-Cha-Cha und Rumba,
   der Paso Doble *komplett*.
 - **Paso Doble**: *komplett* oder *nach Highlight 1* oder *2*. Ein
@@ -600,7 +602,9 @@ Unter **🎉 Party-Set** (jeder Tanz, den die App kennt):
 
 Das **📦 Hallenpaket** bringt das ganze Pult in einer Datei auf einen anderen
 PC: die Einstellungen, jedes Deck und jede Wunschliste, die 🎛 Cartwall mit
-ihren Pads und Tasten und die 📝 Notizen. Wenn du willst, kommt auch die
+ihren Pads und Tasten, die 📝 Notizen und deine eigenen 🖥 Präsentations-Themes,
+jedes mit seinem Bild. Die Themes kommen zu denen auf dem anderen PC dazu und
+ersetzen keines davon. Wenn du willst, kommt auch die
 Musik mit, die sie benutzen. Ein leeres Notizblatt bleibt zu Hause, damit es
 die Notizen auf dem anderen PC nicht löscht.
 

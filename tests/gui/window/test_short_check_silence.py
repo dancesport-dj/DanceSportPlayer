@@ -36,6 +36,7 @@ def _window(spans):
         _settings = {"check_min_play_secs": 90, "check_max_play_secs": 300}
         library = SimpleNamespace(cache=_Cache(spans), drop_probes=DropProbes())
         _check_noise = False
+        desks = ()   # nothing played, so nothing failed
     return Win()
 
 

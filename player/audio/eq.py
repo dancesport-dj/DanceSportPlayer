@@ -12,6 +12,11 @@ response. That keeps the biquads' own phase (no added delay), and the filter
 runs as an FFT convolution of each piece Qt hands over (overlap-save), the
 input's tail carried from one piece to the next so the joins are not heard.
 
+A boost is heard as a boost: the output is not turned down by it (a tester
+found +12 dB of bass made the music quieter and duller, 2026-12-21). A peak
+limiter behind the filter holds what would pass full scale under it, and
+lets the level back up when the peak is gone.
+
 No Qt in here: it takes and gives float32 frames, shape (frames, channels).
 """
 import math
@@ -32,6 +37,11 @@ GRID_FACTOR = 4
 FADE_TAPS = 1024
 # Shelf slope S = 1 (the steepest without a bump).
 SHELF_Q = 1 / math.sqrt(2)
+# The limiter: the level it holds peaks under (−1 dBFS), the frames its gain
+# is worked out over (1.3 ms at 48 kHz), and how fast the gain comes back.
+LIMIT = 10 ** (-1 / 20)
+LIMIT_CHUNK = 64
+RELEASE_S = 0.25
 
 
 @dataclass(frozen=True)
@@ -103,7 +113,7 @@ def biquad(band: Band, rate: int) -> tuple[np.ndarray, np.ndarray]:
 
 
 def response(bands, rate: int, freqs) -> np.ndarray:
-    """The bands' combined complex response at `freqs` (Hz), headroom left out."""
+    """The bands' combined complex response at `freqs` (Hz)."""
     z1 = np.exp(-1j * 2 * np.pi * np.asarray(freqs, dtype=float) / rate)
     z2 = z1 * z1
     total = np.ones_like(z1)
@@ -114,31 +124,20 @@ def response(bands, rate: int, freqs) -> np.ndarray:
     return total
 
 
-def headroom_db(bands, rate: int = 48000) -> float:
-    """What the output is turned down by so no boost can clip: the highest
-    point of the combined curve (neighbouring bands add up), 0 when nothing
-    is raised."""
-    if is_flat(bands):
-        return 0.0
-    freqs = np.geomspace(20, min(20000, 0.49 * rate), 600)
-    peak = float(np.max(np.abs(response(bands, rate, freqs))))
-    return max(0.0, 20 * math.log10(peak))
-
-
 def is_flat(bands) -> bool:
     return not any(b.audible() for b in bands)
 
 
 def design_kernel(bands, rate: int) -> np.ndarray | None:
-    """The impulse response (float64, KERNEL_TAPS long) of `bands` with the
-    headroom applied, or None when they leave the sound as it is."""
+    """The impulse response (float64, KERNEL_TAPS long) of `bands`, or None
+    when they leave the sound as it is."""
     if is_flat(bands):
         return None
     grid = KERNEL_TAPS * GRID_FACTOR
     freqs = np.fft.rfftfreq(grid, 1 / rate)
     taps = np.fft.irfft(response(bands, rate, freqs), grid)[:KERNEL_TAPS]
     taps[-FADE_TAPS:] *= np.cos(np.linspace(0, np.pi / 2, FADE_TAPS)) ** 2
-    return taps * 10 ** (-headroom_db(bands, rate) / 20)
+    return taps
 
 
 class EqFilter:
@@ -156,6 +155,7 @@ class EqFilter:
         self.fade_pending = False
         self.spectra: dict[tuple[int, int], np.ndarray] = {}
         self.history = np.zeros((KERNEL_TAPS - 1, channels), dtype=np.float32)
+        self.limit_gain = 1.0     # the limiter's gain at the end of the last piece
 
     @property
     def bands(self) -> tuple[Band, ...]:
@@ -185,6 +185,7 @@ class EqFilter:
         """Forget the input so far, and any fade still due."""
         self.history[:] = 0
         self.fading, self.fade_pending = None, False
+        self.limit_gain = 1.0
 
     def process(self, frames: np.ndarray) -> np.ndarray:
         """`frames` (n, channels) float32 filtered, the same shape."""
@@ -202,7 +203,33 @@ class EqFilter:
             out = before + (out - before) * ramp
             self.fading, self.fade_pending = None, False
         self.history = joined[-(KERNEL_TAPS - 1):].copy()
-        return out.astype(np.float32, copy=False)
+        return self._limit(out).astype(np.float32, copy=False)
+
+    def _limit(self, out: np.ndarray) -> np.ndarray:
+        """`out` with every peak held under LIMIT. Per LIMIT_CHUNK frames the
+        gain is what that chunk and the next need, at most, and comes back
+        towards 1 over RELEASE_S; inside a chunk it moves in a straight line,
+        so it never jumps. Between two pieces the next chunk is not known
+        yet: what still passes full scale there is clipped."""
+        n = len(out)
+        chunks = -(-n // LIMIT_CHUNK)
+        padded = np.zeros((chunks * LIMIT_CHUNK, out.shape[1]), dtype=out.dtype)
+        padded[:n] = out
+        peaks = np.abs(padded).reshape(chunks, -1).max(axis=1)
+        if self.limit_gain >= 1.0 and float(peaks.max()) <= LIMIT:
+            return out             # nothing to hold and nothing to let back up
+        need = np.minimum(1.0, LIMIT / np.maximum(peaks, 1e-9))
+        need = np.minimum(need, np.append(need[1:], need[-1]))   # the next chunk too
+        back = 1 - math.exp(-LIMIT_CHUNK / (RELEASE_S * (self.rate or 48000)))
+        gains = np.empty(chunks + 1)
+        gains[0] = g = self.limit_gain
+        for k in range(chunks):
+            g = min(float(need[k]), g + (1 - g) * back)
+            gains[k + 1] = g
+        self.limit_gain = g
+        ramp = np.linspace(0.0, 1.0, LIMIT_CHUNK, endpoint=False)
+        curve = (gains[:-1, None] + (gains[1:] - gains[:-1])[:, None] * ramp).reshape(-1)
+        return np.clip(out * curve[:n, None], -1.0, 1.0)
 
     def _remember(self, frames):
         if len(frames) >= KERNEL_TAPS - 1:

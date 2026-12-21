@@ -256,8 +256,8 @@ class PlayModeSetupMixin(PlayModePanelHost):
         self.pd_clear_btn.setFixedWidth(30)
         self.pd_clear_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.pd_clear_btn.setToolTip(
-            "Forget the current track's learned highlights\n"
-            "(falls back to 🐂 auto-detection on the next play).")
+            "Forget this title's highlights and let 🐂 auto-detection\n"
+            "find them again now. Your own marks are lost.")
         self.pd_clear_btn.clicked.connect(self.pdClearRequested.emit)
         pd_learn_row.addWidget(self.pd_clear_btn)
         self.pd_learn_box = row_box(pd_learn_row)
@@ -281,7 +281,7 @@ class PlayModeSetupMixin(PlayModePanelHost):
         self.pd_edit_btn.toggled.connect(self._on_pd_edit)
         self.pd_sub_box.add(self.pd_edit_btn)
 
-        # Mark chips, only while editing: "0:44 ✕  1:15 ✕  2:01 ✕".
+        # Mark chips, only while editing: "0:44 ✕  1:15 ✕" (the first two).
         self.pd_marks_box = QWidget()
         self.pd_marks_lyt = QHBoxLayout(self.pd_marks_box)
         self.pd_marks_lyt.setContentsMargins(0, 0, 0, 0)
@@ -306,19 +306,6 @@ class PlayModeSetupMixin(PlayModePanelHost):
             "list last clicked, the same as the ⏭/✋ under that deck.")
         self.advance_check.setChecked(bool(setting(settings, "auto_advance")))
         lyt.addWidget(self.advance_check)
-
-        # Hangs off auto-advance: without it the last title is followed by
-        # nothing anyway, so there is no end to run past.
-        self.repeat_check = Toggle("🔁  Start again at the end")
-        self.repeat_check.setToolTip(
-            "When the LAST title of the list has finished, carry on with its\n"
-            "first one instead of stopping — so a party keeps its music going\n"
-            "without anybody at the desk.\n\n"
-            "The 🏁 end of a round is untouched: that one happens between\n"
-            "rounds, and still waits for the operator.\n\n"
-            "Needs ⏭ auto-advance.")
-        self.repeat_check.setChecked(bool(setting(settings, "repeat_list")))
-        lyt.addWidget(self.repeat_check)
 
         self._add_stop_row(lyt, settings)
 
@@ -860,7 +847,6 @@ class PlayModeSetupMixin(PlayModePanelHost):
         # "stop everything automatic". A play set or a restored setting sets
         # this box too, and those carry their own announce value.
         self.advance_check.clicked.connect(self._follow_advance_with_announce)
-        self.repeat_check.toggled.connect(lambda _: self.settingsChanged.emit())
         # Not settingsChanged: the stop rule is never saved.
         self.stop_combo.currentIndexChanged.connect(lambda _: self._on_stop_mode())
         self.stop_count_spin.valueChanged.connect(lambda _: self._on_stop_rule())

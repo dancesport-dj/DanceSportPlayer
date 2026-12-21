@@ -32,7 +32,7 @@ from player.audio.fade_now import FadeNow
 from player.audio.mix import OutputMix
 from player.audio.playback_state import PlaybackState
 from player.audio.resume_marks import ResumeMarks
-from player.window.main_player import PlayerControlMixin
+from tests.player.desk_support import windowAsDesk
 from tests.qt_test_support import reap_widget
 
 TICK = 0.2
@@ -82,7 +82,7 @@ class _Timer:
         return self.running
 
 
-class _Desk(PlayerControlMixin, QWidget):
+class _Desk(windowAsDesk(), QWidget):
     """The play tick with everything around the fade stubbed out."""
 
     def __init__(self, clock, start_secs, limit=90.0, fade=3.0, duration_ms=0):

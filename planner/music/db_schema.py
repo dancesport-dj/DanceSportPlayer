@@ -41,6 +41,10 @@ def ensure_schema(conn: sqlite3.Connection) -> None:
         "  root TEXT NOT NULL, pl_id TEXT NOT NULL, sig TEXT NOT NULL,"
         "  cls TEXT, mkeys TEXT NOT NULL, fkeys TEXT, skeys TEXT,"
         "  PRIMARY KEY (root, pl_id));"
+        # The match keys a library title derives (`_match_keys`), by what they
+        # are derived from: key version, file stem, dance, tag title and artist.
+        # See MatchKeyCache.
+        "CREATE TABLE IF NOT EXISTS match_keys (inputs TEXT PRIMARY KEY, mkeys TEXT NOT NULL);"
         # EBU R128 integrated loudness, content-addressed like `features` (byte-identical
         # copies share one measurement). Filled by the GUI's ffmpeg loudness pass.
         # `tp` is the true peak (dBTP) from the same run; NULL where it was

@@ -477,6 +477,8 @@ class SettingsTest(_TestBase):
         self.win._settings = {"app_mode": "both", "library_dir": "L", "global_dir": "G",
                               "playlist_dir": "P", "media_backend": "ffmpeg"}
         self.win.library.lib = None
+        self.win.desks = [self.win]
+        self.win._acting_desk.return_value = self.win
         self.win.cart_wall_settings.return_value = {}
         # The real restart offer, so its calls reach the mocked _offer_restart.
         self.win._offer_settings_restart = MethodType(

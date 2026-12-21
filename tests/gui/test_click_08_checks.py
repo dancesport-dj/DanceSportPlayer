@@ -115,7 +115,7 @@ class ChecksClickTest(ClickThrough):
             self.assertGreaterEqual(dlg.row_entries[r].duration, 35)
             self.click_cell(t, r, 3)
             self.key(Qt.Key.Key_Space, widget=t)
-            pb, player = self.win._playback, self.win.player
+            pb, player = self.win.desks[0]._playback, self.win.desks[0].player
             self.assertTrue(self.wait_until(
                 lambda: pb.path == Path(path) and player.duration() > 0),
                 "Space did not play the match")
@@ -244,21 +244,21 @@ class ChecksClickTest(ClickThrough):
             self.click(play)
             win = self.win
             self.assertTrue(self.wait_until(
-                lambda: win._playback.path is not None
-                and win._playback.path.stem.startswith(title)
-                and win.player.position() > 0, 3000), "▶ did not play the title")
+                lambda: win.desks[0]._playback.path is not None
+                and win.desks[0]._playback.path.stem.startswith(title)
+                and win.desks[0].player.position() > 0, 3000), "▶ did not play the title")
             self.assertEqual(play.text(), "■")
-            before = win.player.position()
+            before = win.desks[0].player.position()
             QTest.keyClick(report, Qt.Key.Key_Right, Qt.KeyboardModifier.ControlModifier)
             self.assertTrue(self.wait_until(
-                lambda: win.player.position() >= before + 25000, 2000),
-                f"Ctrl+→ did not seek 30 s: {before} → {win.player.position()}")
+                lambda: win.desks[0].player.position() >= before + 25000, 2000),
+                f"Ctrl+→ did not seek 30 s: {before} → {win.desks[0].player.position()}")
             QTest.keyClick(report, Qt.Key.Key_Left, Qt.KeyboardModifier.ControlModifier)
             self.assertTrue(self.wait_until(
-                lambda: win.player.position() < before + 25000, 2000), "Ctrl+← did not seek back")
+                lambda: win.desks[0].player.position() < before + 25000, 2000), "Ctrl+← did not seek back")
             self.click(play)
             self.assertEqual(play.text(), "▶")
-            self.assertTrue(self.wait_until(lambda: win._playback.path is None),
+            self.assertTrue(self.wait_until(lambda: win.desks[0]._playback.path is None),
                             "a second ▶ did not stop it")
             report.close()
 

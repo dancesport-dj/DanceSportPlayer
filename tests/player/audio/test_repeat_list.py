@@ -37,7 +37,7 @@ from player.audio.fade_now import FadeNow
 from player.audio.playback_state import PlaybackState
 from player.audio.resume_marks import ResumeMarks
 from player.widgets.play_mode_panel import PlayModePanel
-from player.window.main_player import PlayerControlMixin
+from tests.player.desk_support import windowAsDesk
 from tests.qt_test_support import reap_widget
 
 
@@ -86,14 +86,17 @@ class _TimerStub:
         return self.running
 
 
-class _Desk(PlayerControlMixin, QWidget):
+class _Desk(windowAsDesk(), QWidget):
     """The advance engine with the REAL play panel and the REAL
     `_queue_auto_advance`, with the media backend and the fade timer stubbed
     out (the shape `tests/player/audio/test_party_set.py` established)."""
 
     def __init__(self, table, **settings):
         QWidget.__init__(self)
-        base = {"auto_advance": True, "pause_enabled": False, "pause_secs": 0}
+        # The list ends at its last title unless a test says otherwise: the
+        # tests were written when that was the default.
+        base = {"auto_advance": True, "pause_enabled": False, "pause_secs": 0,
+                "repeat_list": False}
         base.update(settings)
         self.play_panel = PlayModePanel(base)
         self._deckset = DeckSet()
@@ -112,7 +115,7 @@ class _Desk(PlayerControlMixin, QWidget):
         self.announcer = None
         self._fade_timer = _TimerStub()
         self.ramp_timer = _TimerStub()
-        self._settings = {}
+        self._settings = base
         self.countdowns = []
 
     def _is_playing_mode(self) -> bool:
@@ -158,45 +161,39 @@ class _Fixture(unittest.TestCase):
                 if m and m.entry is not None]
 
 
-class RepeatOptionTest(_Fixture):
-    """The switch itself, on the ▶ Playing panel under ⏭ auto-advance."""
+class RepeatOptionTest(unittest.TestCase):
+    """The switch itself: in ⚙ Settings → 🔊 Sound & player since 2026-12-17
+    (Marcel: it is set once), on by default."""
 
-    def panel(self, **settings) -> PlayModePanel:
-        p = PlayModePanel(settings)
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def dialog(self, settings):
+        from gui.dialogs.settings_dialog import SettingsDialog
+        dlg = SettingsDialog(settings)
+        self.addCleanup(reap_widget, dlg)
+        return dlg
+
+    # ===== Acceptance criteria =====
+
+    def test_a_fresh_install_starts_again(self):
+        self.assertIs(self.dialog({}).values()["repeat_list"], True)
+
+    def test_it_is_saved_from_the_settings(self):
+        dlg = self.dialog({})
+        dlg.repeat_chk.setChecked(False)
+        self.assertIs(dlg.values()["repeat_list"], False)
+
+    def test_the_playing_panel_no_longer_has_it(self):
+        p = PlayModePanel({})
         self.addCleanup(reap_widget, p)
-        p.show()
-        return p
+        self.assertFalse(hasattr(p, "repeat_check"))
 
-    def test_a_fresh_install_does_not_repeat(self):
-        self.assertFalse(self.panel().repeat_list())
+    # ===== Core behavior =====
 
-    def test_a_settings_file_that_says_so_starts_it_on(self):
-        self.assertTrue(self.panel(auto_advance=True,
-                                   repeat_list=True).repeat_list())
-
-    def test_it_leaves_the_panel_without_auto_advance(self):
-        """Nothing advances by itself, so there is no end to run past. The tick
-        is not greyed out but taken off the panel — it stays where it was set,
-        ready for the day ⏭ comes back on."""
-        p = self.panel(auto_advance=False, repeat_list=True)
-        self.assertFalse(p.repeat_list())
-        self.assertTrue(p.repeat_check.isChecked())
-        self.assertFalse(p.repeat_check.isVisible())
-
-    def test_switching_auto_advance_on_brings_it_back(self):
-        p = self.panel(auto_advance=False, repeat_list=True)
-        p.advance_check.setChecked(True)
-        self.assertTrue(p.repeat_check.isVisible())
-        self.assertTrue(p.repeat_list())
-
-    def test_switching_auto_advance_off_and_on_keeps_the_tick(self):
-        """The round trip must not cost the setting — it is only hidden."""
-        p = self.panel(auto_advance=True, repeat_list=True)
-        p.advance_check.setChecked(False)
-        p.advance_check.setChecked(True)
-        self.assertTrue(p.repeat_check.isChecked())
-        self.assertTrue(p.repeat_list())
-        self.assertTrue(p.repeat_setting_on())
+    def test_a_stored_choice_is_shown(self):
+        self.assertFalse(self.dialog({"repeat_list": False}).repeat_chk.isChecked())
 
 
 class RepeatEngineTest(_Fixture):

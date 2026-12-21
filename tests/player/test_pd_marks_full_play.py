@@ -77,9 +77,9 @@ class _Library:
 
 
 def _win(dance="PD", stored=STORED):
-    from player.window.main_player import PlayerControlMixin
+    from tests.player.desk_support import windowAsDesk
 
-    class Win(PlayerControlMixin):
+    class Win(windowAsDesk()):
         def _pd_highlight(self):
             return False, 2     # the final's pick: played in full
 

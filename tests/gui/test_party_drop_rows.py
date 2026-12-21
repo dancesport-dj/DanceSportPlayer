@@ -62,7 +62,7 @@ class PartyDropRowsTest(unittest.TestCase):
             e.path.touch()
         self.lib.entries.extend(self.entries)
         self.deck = self.win._deckset.table
-        self.deck.load_player_list(self.entries, "Deck", play_cb=self.win._play_or_stop)
+        self.deck.load_player_list(self.entries, "Deck", play_cb=self.win._play_on_desk)
         self.app.processEvents()
         self.party = self.win._deckset.warmup_table
         self.win._ensure_empty_warmup()

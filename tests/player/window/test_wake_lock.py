@@ -64,6 +64,7 @@ class WakeLockTest(unittest.TestCase):
 
         self.win = PlayerControlMixin.__new__(PlayerControlMixin)
         self.win.play_panel = _Panel()
+        self.win.desks = [self.win]
         self.win.presenter = None
         self.win._wake_hold = WakeHold()
         self.playing = False

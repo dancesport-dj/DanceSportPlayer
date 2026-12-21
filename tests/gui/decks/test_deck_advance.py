@@ -33,7 +33,7 @@ from gui.table.playlist_table import PlaylistTable
 from player.audio.between_dances import BetweenDances
 from player.audio.playback_state import PlaybackState
 from player.widgets.play_mode_panel import PlayModePanel
-from player.window.main_player import PlayerControlMixin
+from tests.player.desk_support import windowAsDesk
 from tests.qt_test_support import reap_widget
 
 
@@ -49,7 +49,7 @@ class _Announcer:
         return True
 
 
-class _Desk(PlayerControlMixin):
+class _Desk(windowAsDesk()):
     """A MainWindow as far as the ⏭/✋ switch reaches into one.
 
     PlayerControlMixin already carries the pause and Paso Doble mixins, so the

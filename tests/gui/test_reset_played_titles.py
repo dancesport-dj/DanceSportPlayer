@@ -90,16 +90,16 @@ class ResetPlayedTitlesTest(unittest.TestCase):
     def test_the_counted_title_on_air_stays_played(self):
         """Past its ten seconds it would never be marked again."""
         self.win._mark_path_played(SONG)
-        self.win._playback.path = SONG
-        self.win.played_marked = True
+        self.win.desks[0]._playback.path = SONG
+        self.win.desks[0].played_marked = True
         with mock.patch.object(main_resume.EVENING, "write"):
             self.action().trigger()
         self.assertEqual(self.table.played_paths, {str(SONG)})
 
     def test_a_title_on_air_not_counted_yet_is_forgotten(self):
         self.win._mark_path_played(SONG)
-        self.win._playback.path = SONG
-        self.win.played_marked = False
+        self.win.desks[0]._playback.path = SONG
+        self.win.desks[0].played_marked = False
         with mock.patch.object(main_resume.EVENING, "write"):
             self.action().trigger()
         self.assertFalse(self.table.played_paths)

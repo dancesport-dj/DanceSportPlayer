@@ -307,8 +307,9 @@ tanzen.
   bearbeiten** auch dann, wenn der Paso Doble ganz läuft.
 - Die Höhepunkte findet die Analyse. Fehlt einer oder sitzt er falsch, klick
   während des Abspielens genau auf dem Höhepunkt auf
-  **🎯 Highlight markieren**. **✖** fragt nach, bevor es die gelernten Marken
-  dieses Titels vergisst; **Nein** lässt sie.
+  **🎯 Highlight markieren**. **✖** fragt nach, bevor es die Marken dieses
+  Titels vergisst, und lässt das Programm sie dann gleich neu finden;
+  **Nein** lässt sie.
 - Ein Stopp, an dem der Titel schon vorbei ist, schneidet ihn nicht ab.
   Eine Marke hinter der Abspielposition oder ein Sprung über den
   scharfen Stopp lässt den Paso Doble bis zum Ende laufen.
@@ -338,8 +339,8 @@ Mit ausgeschaltetem Schalter ist ein Paso Doble ein gewöhnlicher Titel.
 
 - **⏭ Automatisch weiter**: derselbe Schalter wie ⏭ Auto auf dem
   Deck, das du zuletzt angeklickt hast.
-- **🔁 Am Ende von vorn**: nach dem letzten Titel beginnt die Liste
-  von vorn. Braucht das automatische Weiterschalten.
+- **🔁 Am Ende von vorn** und **🗑 Gespielte Titel aus der Liste entfernen**
+  stehen unter ⚙ [Einstellungen ▸ ▶ Player](06-settings.md#player).
 - **⏹ Stopp**: lässt die Musik von selbst enden, zum Schluss einer Party
   oder für den letzten Bus. Braucht das automatische Weiterschalten.
   - **Nie**: die Liste läuft weiter, der Standard.
@@ -510,8 +511,9 @@ Beispiel 1:30 für den Wiener Walzer und 1:37 für den Tango. Solange
 eine Liste die Dauer des 🏆 Sets spielt, zeigt die große Zahl die Dauer dieses Tanzes,
 und darunter steht der Tanz in Gold. Das ist der Tanz, der gerade spielt, sonst
 die gewählte Zeile. **− / +** und Eintippen ändern dann die Dauer dieses Tanzes,
-nicht die der Liste. Nur die Dauer zählt: ⏭ Auto, die Pause oder jeder andere
-Schalter darf vom Set abweichen. Änderst du die Dauer der Liste von Hand, gilt
+nicht die der Liste. Die Dauer entscheidet, mit einer Ausnahme: auf ⏭ Auto ohne Pause (Übungsmusik
+am Stück) spielt jeder Titel die Dauer der Liste. ⏭ Auto mit Pause, wie in einer
+Runde, behält die Dauer jedes Tanzes. Änderst du die Dauer der Liste von Hand, gilt
 ab dann ihre eine Dauer für jeden Tanz. Ab Werk spielt das
 🏆 Set 1:30 für Langsamen Walzer, Wiener Walzer, Quickstep und Jive und 1:37
 für Tango, Slowfox, Samba, Cha-Cha-Cha und Rumba. Der Paso Doble läuft
@@ -536,7 +538,11 @@ einen Monitor, der zur Fläche zeigt. Es zeigt den laufenden Titel mit seinem
 Tanz und die nächsten drei Titel. Hat die laufende Zeile eine Gruppe, nennt die
 Tanzzeile sie: *Langsamer Walzer · Heat 2* oder *Gruppe 2*, mit den deutschen
 Namen. Ein Tanz, der in seiner Runde nur einmal gespielt wird, zeigt den Tanz
-allein. Die Handy-Fernbedienung liest dieselbe Zeile.
+allein. Die Handy-Fernbedienung liest dieselbe Zeile. Ein kommender Titel,
+den sich ein Gast gewünscht hat (siehe [📨 Gästewünsche](#-gästewünsche)),
+trägt rechts neben seinem Titel einen kleinen Brief mit Herz, in der
+Farbe seines Tanzes; sonst bleibt die Zeile, wie sie ist. Läuft er, steht
+der Brief neben dem großen Titel.
 
 ![Der Präsentationsbildschirm](../img/presenter.png)
 
@@ -545,7 +551,7 @@ allein. Die Handy-Fernbedienung liest dieselbe Zeile.
   Eröffnungstanz. Er ist eine zweite Seite der Präsentation. **T** schaltet
   dort zwischen den Seiten um.
 - **Esc** schließt die Präsentation. Ein Doppelklick darauf verlässt den
-  Vollbildmodus.
+  Vollbildmodus. Beim Beenden der App schließt sie sich mit.
 
 Ihre Farben stellst du unter
 [⚙ Einstellungen ▸ 🎨 Aussehen](06-settings.md#aussehen) ein.
@@ -941,20 +947,25 @@ in einem Posteingang, und du entscheidest.
 **Zum Starten** klickst du **📨 Gästewünsche…** unter ⚙ Einstellungen ▸
 ⚙ Allgemein, neben der Handy-Fernbedienung. Das Fenster enthält:
 
-- **▶ Starten / ■ Stoppen** und **Gäste erreichen die Seite:** mit drei Wegen
+- **▶ Starten / ■ Stoppen** und **Gäste erreichen die Seite:** mit zwei Wegen
   (siehe unten);
 - einen **QR-Code** für die Kameras der Gäste, die Adresse und den
   **Event-Code**. **Neuer Code** sperrt jeden älteren Link und jedes Foto des
-  QR-Codes aus;
+  QR-Codes aus, und jeder Gast darf wieder wünschen. **↺ Zähler
+  zurücksetzen** tut nur das Zweite: der Code und jedes Foto des QR-Codes
+  funktionieren weiter;
 - **🖥 QR-Code auf dem Präsentationsbildschirm zeigen** (von Haus aus an):
   solange Gäste wünschen können, trägt der Präsentationsbildschirm denselben
-  Code unten rechts, unter „Musikwunsch? Hier scannen“, und die Gäste scannen
+  Code unten rechts, unter „Musikwunsch?“, und die Gäste scannen
   ihn von der Fläche aus;
 - den **Posteingang**: eine Zeile je Titel oder Wunsch, mit der Zahl, wie oft
-  er kam. **⭐ Auf die Wunschliste** (oder ein Doppelklick) setzt einen Titel
+  er kam, und hinter 👤 den Namen, die Gäste angegeben haben (das Namensfeld
+  auf der Gästeseite ist freiwillig, das Handy merkt es sich). **⭐ Auf die Wunschliste** (oder ein Doppelklick) setzt einen Titel
   auf die erste ⭐ Wunschliste; **✕ Verwerfen** nimmt eine Zeile heraus.
   Der Posteingang fasst bis zu 200 verschiedene Wünsche. Darüber hinaus
   wird ein neuer abgewiesen, die schon darin zählen weiter hoch;
+- **🎉 Gewünschte Titel von selbst in die Partyliste setzen** (von Haus
+  aus ausgeschaltet, siehe unten);
 - ein **Protokoll** dessen, was beim Server ankam.
 
 Solange Gäste wünschen können oder Wünsche warten, trägt die Statusleiste ein
@@ -963,6 +974,47 @@ blaues Abzeichen **📨** mit der Zahl der wartenden Wünsche. Ein Klick darauf
 ihn eine kurze Meldung, und das Abzeichen blinkt orange, bis du das Fenster
 öffnest.
 
+**🎉 Gewünschte Titel in die Partyliste.** Ist dieses Kästchen angehakt,
+kommt ein Titel, den ein Gast aus der Bibliothek wählt, ohne dich in die
+🤸 Partyliste: Er ersetzt einen geplanten Titel seines Tanzes in der
+nächsten Runde, die diesen Tanz hat (ein Socialtanz: in der nächsten
+Socialrunde). Der geplante Titel geht nicht verloren: Er rückt ans Ende der
+Liste (in einer aus einer Datei geladenen Partyliste mit eigenen Runden unter eine
+eigene Trennzeile „Für
+Gästewünsche zurückgestellt“). Ein Titel, den sich ein Gast gewünscht hat, trägt in jeder Liste den
+kleinen Brief mit Herz vom Präsentationsbildschirm vor seinem Titel, und seine
+Zeile ist lavendelfarben hinterlegt. Ein
+Wunsch pro Runde, die Gäste abwechselnd. Der Titel, der
+gerade läuft, und der danach werden nie ersetzt, und jeder Tausch ist ein
+Schritt für ↶ Rückgängig. Eine aus einer Datei geladene Partyliste mit
+eigenen Runden (*Vorrunde*, *1. Zwischenrunde*, …) funktioniert genauso: Der
+Wunsch kommt in die nächste dieser Runden, die seinen Tanz hat. Steht ein
+gewünschter Titel schon in der Liste, aber mehr als drei Runden nach der
+laufenden, tauscht er den Platz mit dem Titel seines Tanzes in der nächsten
+Runde, die ihn hat; ans Ende rückt dann nichts.
+
+- Jeder Gast darf sich pro Handy fünf Titel am Abend wünschen; ein
+  weiterer Wunsch bekommt die Antwort, dass das für heute alles war.
+  Wünsche in Worten zählen nicht mit. Mit oder ohne Häkchen kann sich ein
+  Handy jeden Titel nur einmal wünschen (bis Neuer Code oder ↺ Zähler
+  zurücksetzen); beim zweiten Mal sagt die Seite, dass er schon gewünscht
+  ist. Andere Gäste dürfen ihn sich trotzdem wünschen.
+- In den Posteingang kommen weiterhin Wünsche in Worten, Titel, für die die
+  Liste keinen Platz hat, Titel, die heute schon liefen, und Titel, die noch
+  warten, wenn du das Kästchen ausschaltest.
+- Ein Titel, den du aus der Partyliste nimmst, bleibt draußen.
+- Auf dem Handy des Gastes zeigt **Eigene Wünsche**, wo jeder Titel steht:
+  kommt in etwa so vielen Titeln und Minuten, schon eingeplant, wartet auf
+  einen freien Platz, beim DJ, läuft gerade oder lief schon.
+
+**Auf dem Handy des Gastes** ist ein gewünschter Titel in der Titelliste mit
+*Gewünscht* markiert und unter **Als Nächstes** grün hervorgehoben, sobald
+er abgeschickt ist.
+**✕** neben einem Wunsch, der noch wartet, nimmt ihn zurück. Ein Titel auf
+der Liste des DJs sagt, wann er etwa kommt: in etwa so vielen Titeln, mit
+ungefähr so vielen Minuten, wenn die Spiellängen bekannt sind, oder *kommt
+als Nächstes*.
+
 **Wie Gäste die Seite erreichen:**
 
 | Weg | Was er braucht | Die Adresse |
@@ -970,8 +1022,11 @@ ihn eine kurze Meldung, und das Abzeichen blinkt orange, bis du das Fenster
 | **Nur WLAN** | Gäste im selben WLAN wie der PC oder in seinem Hotspot. | Die dieses PCs im lokalen Netz. |
 | **WLAN und mobile Daten (Cloudflare-Tunnel)** | Das kostenlose Programm `cloudflared`. Ein schon installiertes (Installer, winget, Homebrew) wird von selbst gefunden. Sonst bietet der erste Start an, es herunterzuladen (etwa 55 MB), oder du legst es neben das Programm. Kein Konto. | Bei jedem Start eine neue `https://….trycloudflare.com`. |
 
-- Jeder Gast darf in zehn Minuten zehn Wünsche schicken, alle Gäste zusammen
-  120. Ein falscher oder alter Event-Code zählt dabei mit.
+- Jeder Gast darf in zehn Minuten 20 Wünsche schicken, alle Gäste zusammen
+  240. Einen Wunsch zurücknehmen geht immer, auch über dieses Limit hinaus. Ein Gast ist ein Handy: Die Seite legt darauf eine Zufallszahl ab, so
+  zählen Gäste im Mobilfunknetz, die sich oft eine Adresse ihres Anbieters
+  teilen, getrennt. Eine Adresse bekommt höchstens so viel wie drei Handys.
+  Falsche oder alte Event-Codes zählen für sich, je Adresse.
 - Stoppen schließt die Seite für die Gäste. Wie die Handy-Fernbedienung
   laufen Gästewünsche nur so lange wie die App.
 - Solange der Tunnel sich verbindet, auch nach einem Wechsel des
@@ -1070,6 +1125,11 @@ Was er auslösen kann:
   langsamer in 0,1-%-Schritten und 🎯 Tempo zurück auf ±0 %. Das Tempo
   ändert sich, sobald der Regler stillsteht, nicht bei jedem Schritt: so
   stockt die Musik nicht, während du drehst;
+- 🎚 Musik-EQ: Bass, untere Mitten, Präsenz und Höhen, je über einen
+  Drehregler: seine Mitte ist 0 dB, seine Enden −12 und +12 dB, sofort zu
+  hören. Nur solange der [🎚 Equalizer](06-settings.md#equalizer) der Musik
+  an ist; sonst sagt eine Meldung, dass du ihn erst einschalten musst. Die
+  🎚 Karte und geöffnete ⚙ Einstellungen folgen dem Regler;
 - 📌 Tempo festnageln an / aus und TSO Tempo der Gruppe angleichen
   an / aus, die beiden Schalter unter dem Tempo-Fader. TSO tut nichts
   auf einer Party-Liste, wo 🛋 an seiner Stelle steht, und 📌 nichts,

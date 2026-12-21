@@ -17,8 +17,8 @@ from planner.models import MusicEntry
 from planner.playing import play_counts, play_log
 from player.audio.fade_now import FadeNow
 from player.audio.playback_state import PlaybackState
-from player.window.main_player import PlayerControlMixin
 from tests.db_support import use_scratch_db
+from tests.player.desk_support import windowAsDesk
 
 app = QApplication.instance() or QApplication([])
 
@@ -51,7 +51,7 @@ class _Media:
         return PLAYING
 
 
-class _Desk(PlayerControlMixin):
+class _Desk(windowAsDesk()):
     """Just what the played mark and the log read."""
 
     _big_player = None   # no player card, so no 🔁 either

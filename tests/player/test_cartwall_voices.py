@@ -401,6 +401,8 @@ class PadTapMessageTest(unittest.TestCase):
         host.cartwall.pad_at.return_value = pc.CartPad(path=f.name)
         host.cart_voices.is_playing.return_value = False
         host.cart_voices.fire.return_value = fired
+        host._acting_desk.return_value = host
+        host.desks = [host]
         CartwallMixin._on_pad_clicked(host, (0, 0, 0))
         return host
 
@@ -617,6 +619,7 @@ class BackgroundFollowsTheDeckTest(unittest.TestCase):
             cart_voices=SimpleNamespace(
                 set_music_playing=lambda playing, paused=False, reason="":
                     seen.append((playing, paused))))
+        host._acting_desk = lambda: host
         CartwallMixin._cart_follow_deck(host, QMediaPlayer.PlaybackState.PlayingState)
         CartwallMixin._cart_follow_deck(host, QMediaPlayer.PlaybackState.PausedState)
         CartwallMixin._cart_follow_deck(host, QMediaPlayer.PlaybackState.StoppedState)
@@ -642,6 +645,7 @@ class BackgroundFollowsTheDeckTest(unittest.TestCase):
             _on_media_status=None, _on_player_error=None,
             audio_device=SimpleNamespace(on_playback_state=None),
             _on_playback_state=None, taskbar=None, _cart_follow_deck=follow)
+        host.win = host   # desk and window in one fake
         self.assertIn(("playbackStateChanged", follow),
                       CrossfadeMixin._deck_slots(host))
 

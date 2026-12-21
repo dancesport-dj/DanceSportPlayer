@@ -14,11 +14,12 @@ import threading
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QAbstractNativeEventFilter, QObject, QTimer, Signal
+from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtWidgets import QApplication
 
 from planner.music.drives import DriveWatch, drive_of, missing_among, mounted_drives, warning
 from planner.music.paths import resolve_file
+from shared import native_events
 from shared.widgets import WARN_TOAST_MS, show_toast
 
 if TYPE_CHECKING:
@@ -41,7 +42,7 @@ class _DriveHub(QObject):
     holds the watch's state so the window keeps only this one name."""
     looked = Signal(object, object, object, object)  # drives, checked, missing, found
     probe: threading.Thread | None = None
-    device_filter: QAbstractNativeEventFilter | None = None
+    device_filter: _DeviceFilter | None = None
 
     def __init__(self, parent):
         super().__init__(parent)
@@ -55,13 +56,14 @@ class _DriveHub(QObject):
         self.files_seen: dict[str, bool] = {}
 
 
-class _DeviceFilter(QAbstractNativeEventFilter):
+class _DeviceFilter:
     """Hears WM_DEVICECHANGE, which Windows sends every top-level window when
     a volume arrives or leaves. Several windows hear it, so the look it
-    starts is a single-shot timer: the copies fold into one."""
+    starts is a single-shot timer: the copies fold into one. It listens to
+    the app's one native filter (shared.native_events) and is not one: the
+    hub holds it, and it goes with the hub, on whatever thread."""
 
     def __init__(self, on_change, fields):
-        super().__init__()
         self.on_change = on_change
         self._fields = fields      # (hwnd, message id, wParam) out of a MSG
 
@@ -114,17 +116,17 @@ class DriveWatchMixin(MainWindowHost):
                 from shared.taskbar_win32 import msg_fields
             except (ImportError, OSError, AttributeError):   # pragma: no cover
                 return
-            hub.device_filter = _DeviceFilter(hub.soon.start, msg_fields)
-            app.installNativeEventFilter(hub.device_filter)
+            device_filter = _DeviceFilter(hub.soon.start, msg_fields)
+            hub.device_filter = device_filter
+            native_events.listen(device_filter)
 
     def _drive_watch_shutdown(self):
         hub = getattr(self, "drive_hub", None)
         if hub is not None:
             hub.timer.stop()
             hub.soon.stop()
-            app = QApplication.instance()
-            if hub.device_filter is not None and app is not None:
-                app.removeNativeEventFilter(hub.device_filter)
+            if hub.device_filter is not None:
+                native_events.stop_listening(hub.device_filter)
                 hub.device_filter = None
 
     def _drive_tick(self):

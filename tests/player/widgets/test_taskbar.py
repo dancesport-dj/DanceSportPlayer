@@ -299,6 +299,7 @@ class CaptionTest(unittest.TestCase):
         # and a real MainWindow would drag the whole app in behind it.
         desk = PlayerControlMixin.__new__(PlayerControlMixin)
         desk.taskbar = taskbar
+        desk.desks = [desk]
         desk._playback = PlaybackState()
         desk._playback.path = Path(f"/music/{name}.mp3") if name else None
         desk._playback.dance = "SA"

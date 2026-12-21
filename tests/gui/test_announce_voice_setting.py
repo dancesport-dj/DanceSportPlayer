@@ -261,13 +261,13 @@ class WindowTest(unittest.TestCase):
         self.addCleanup(reap_widget, self.win)
 
     def test_a_fresh_install_announces_in_mixed_voices(self):
-        self.assertEqual(self.win.announcer.voice_mode, "random")
+        self.assertEqual(self.win.desks[0].announcer.voice_mode, "random")
 
     def test_a_saved_change_is_applied_at_once(self):
         self._save_settings({"announce_voice": "male", "announce_heat": True,
                              "announce_wait": True})
-        self.assertEqual(self.win.announcer.voice_mode, "male")
-        panel = self.win.play_panel
+        self.assertEqual(self.win.desks[0].announcer.voice_mode, "male")
+        panel = self.win.desks[0].play_panel
         self.assertEqual(panel.announce_voice(), "male")
         self.assertTrue(panel.announce_heat())
         self.assertTrue(panel.announce_wait_setting_on())
@@ -275,24 +275,24 @@ class WindowTest(unittest.TestCase):
     def test_a_panel_save_does_not_overwrite_it(self):
         self.win._settings["announce_voice"] = "male"
         self.win._settings["announce_wait"] = True
-        self.win._save_play_settings()
+        self.win.desks[0]._save_play_settings()
         self.assertEqual(self.win._settings["announce_voice"], "male")
         self.assertIs(self.win._settings["announce_wait"], True)
 
     def test_the_settings_test_leaves_the_saved_voice_in_place(self):
         """🔈 Test in an open dialog tries a voice; Cancel must not keep it."""
         self.win._settings["announce_voice"] = "female"
-        self.win.announcer.set_voice("female")
+        self.win.desks[0].announcer.set_voice("female")
         spoken = []
 
         def speak(code, heat=None, **_k):
-            spoken.append((self.win.announcer.voice_mode, code, heat))
+            spoken.append((self.win.desks[0].announcer.voice_mode, code, heat))
             return True
 
-        with mock.patch.object(self.win.announcer, "speak", speak):
-            self.win._announce_test(AnnounceStyle("male", heat=True, lead=True))
+        with mock.patch.object(self.win.desks[0].announcer, "speak", speak):
+            self.win.desks[0]._announce_test(AnnounceStyle("male", heat=True, lead=True))
         self.assertEqual(spoken[0][0], "male")
-        self.assertEqual(self.win.announcer.voice_mode, "female")
+        self.assertEqual(self.win.desks[0].announcer.voice_mode, "female")
 
     def test_each_test_click_says_another_dance_and_heat(self):
         """Marcel: "test button for annoucement in setting should generate on
@@ -304,9 +304,9 @@ class WindowTest(unittest.TestCase):
             spoken.append((code, heat))
             return True
 
-        with mock.patch.object(self.win.announcer, "speak", speak):
+        with mock.patch.object(self.win.desks[0].announcer, "speak", speak):
             for _ in range(10):
-                self.win._announce_test(AnnounceStyle("male", heat=True, lead=True))
+                self.win.desks[0]._announce_test(AnnounceStyle("male", heat=True, lead=True))
         self.assertEqual(len({code for code, _h in spoken}), 10)
         self.assertGreater(len({h for _c, h in spoken}), 1)
         for (code, heat), (ncode, nheat) in zip(spoken, spoken[1:], strict=False):

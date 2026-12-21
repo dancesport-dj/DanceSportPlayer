@@ -20,7 +20,7 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 from PySide6.QtWidgets import QApplication
 
 from player.widgets import play_mode_panel as pmp
-from player.window.main_player import PlayerControlMixin
+from tests.player.desk_support import windowAsDesk
 from tests.qt_test_support import reap_widget
 
 LAPTOP = ("1 · 1920×1080  (primary)", "LAPTOP")
@@ -106,7 +106,7 @@ class _Panel:
         pass
 
 
-class _Desk(PlayerControlMixin):
+class _Desk(windowAsDesk()):
     def __init__(self, presenter=None):
         self.presenter = presenter
         self.presenter_lost = None

@@ -337,9 +337,9 @@ class StopFadeTickTest(_Fixture):
     the time has come. Its end is then the planned stop (StopEngineTest)."""
 
     def desk(self, mode, played_secs, past_secs=5, advance=True):
-        from player.window.main_player import PlayerControlMixin
+        from tests.player.desk_support import windowAsDesk
 
-        class Desk(PlayerControlMixin):
+        class Desk(windowAsDesk()):
             _big_player = None   # no player card, so no 🔁 either
 
             def __init__(self, panel):

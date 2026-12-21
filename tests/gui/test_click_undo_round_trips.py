@@ -95,7 +95,7 @@ class UndoRoundTripClickTest(ClickThrough):
         deck = self.win._deckset.table
         wish = self.win._deckset.wishlists[0]
         held_row, target_row = self.same_dance_rows(deck)
-        wish.load_wishlist([self.entry_at(held_row)], self.win._play_or_stop, None)
+        wish.load_wishlist([self.entry_at(held_row)], self.win._play_on_desk, None)
         before = self.desk()
         steps = self.win.undo_timeline.undo_count
         self.drag(wish, 0, deck, target_row)

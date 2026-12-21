@@ -24,6 +24,8 @@ app = QApplication.instance() or QApplication(sys.argv)
 
 def _host(keep_awake=True, deck=False, pads=(), presenter=None):
     host = mock.Mock()
+    host.desks = [host]
+    host._keep_awake_on.return_value = keep_awake
     host.play_panel.keep_awake.return_value = keep_awake
     host._is_player_running.return_value = deck
     host.presenter = presenter

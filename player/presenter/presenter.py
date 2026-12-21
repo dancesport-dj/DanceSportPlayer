@@ -40,6 +40,7 @@ from PySide6.QtWidgets import (
 from planner import i18n, terms
 from player.presenter.presenter_widgets import (  # noqa: F401 (moved; kept importable here)
     Label,
+    PictureGround,
     ProgressBar,
     ScrollLabel,
     TimetableView,
@@ -48,6 +49,7 @@ from player.presenter.presenter_widgets import (  # noqa: F401 (moved; kept impo
 )
 from player.widgets.sf_icons import (
     backward,
+    envelope_heart,
     forward,
     pause,
     pause_circle,
@@ -59,6 +61,7 @@ from player.widgets.sf_icons import (
     xmark_circle,
 )
 from shared.appearance.icons import pixmap as icon_pixmap
+from shared.appearance.presenter_picture import chosen_theme
 from shared.appearance.presenter_theme import DEFAULT_KEY, theme_for
 
 log = logging.getLogger("dancesport.gui.presenter")
@@ -119,29 +122,12 @@ def _hall(text: str) -> str:
     return i18n.translate(text, terms.hall_language())
 
 
-def screen_labels() -> list:
-    """'1 · 1920×1080 (primary)' per connected monitor, in screen order."""
-    primary = QGuiApplication.primaryScreen()
-    out = []
-    for i, s in enumerate(QGuiApplication.screens(), 1):
-        g = s.geometry()
-        out.append(f"{i} · {g.width()}×{g.height()}"
-                   + ("  (primary)" if s is primary else ""))
-    return out
-
-
-def screen_choices() -> list:
-    """(label, name) per connected monitor. The name is what a pick is kept
-    by: the list's order changes when a beamer comes and goes."""
-    return list(zip(screen_labels(),
-                    (s.name() for s in QGuiApplication.screens()), strict=True))
-
 
 class PresenterWindow(QWidget):
     """Audience-facing display, driven by a state callback.
 
     `state_cb()` returns (dance, title, (played, left, ending, fraction),
-    [(dance, title), …], (dance, title)) — what plays now, how far it is in,
+    [(dance, title[, asked]), …], (dance, title)) — what plays now, how far it is in,
     what is queued behind it and what was played before it. Polled rather than pushed: this is a pure display, and the
     playback state it mirrors changes from a dozen places."""
 
@@ -165,8 +151,9 @@ class PresenterWindow(QWidget):
         self.last_shown = False   # …is the 🕘 block really on the screen?
         self.rows_shown = 0       # …and how many queue rows stand under it
         self.base_px = {}   # label → its font size for the current height
-        # Set by MainWindow: whether the music is running, for the ⏯ glyph.
+        # Set by MainWindow: music running (the ⏯ glyph), a 📨 wish on air (its letter).
         self.playing_cb: Callable[[], bool] | None = None
+        self.now_asked_cb: Callable[[], bool] | None = None
         self.controls_on = False
         self.last_on = False
         self.has_upcoming = False
@@ -183,6 +170,7 @@ class PresenterWindow(QWidget):
         # theme colour each widget wears, so a theme change repaints them all
         # from one place instead of restating the mapping a second time.
         self.theme = theme_for(DEFAULT_KEY)
+        self.ground = PictureGround()   # 🖼 a picture theme's picture
         # What the hero line falls back to when a theme names no face of its own.
         self.base_family = self.font().family()
         self.styled = []   # (_ScrollLabel, theme field, css)
@@ -209,8 +197,7 @@ class PresenterWindow(QWidget):
         # height would size the music page's fonts — and the running order has
         # no minimum worth defending: it sets itself to whatever height it is
         # given, which is exactly the height the music page needs.
-        self.time_page.setSizePolicy(QSizePolicy.Policy.Preferred,
-                                     QSizePolicy.Policy.Ignored)
+        self.time_page.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Ignored)
         self.stack.addWidget(self.music_page)
         self.stack.addWidget(self.time_page)
         outer.addWidget(self.stack, 1)
@@ -247,6 +234,7 @@ class PresenterWindow(QWidget):
         self.dance_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.title_lbl = self._line("sub")
         self.title_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.title_lbl.badge_color_of = self.dance_lbl   # 📨 in its dance's colour, as up next
         lyt.addWidget(self.dance_lbl)
         lyt.addWidget(self.title_lbl)
 
@@ -338,6 +326,7 @@ class PresenterWindow(QWidget):
             rl.addWidget(num)
             rl.addLayout(col, 1)
             box.addWidget(row)
+            sub.badge_color_of = dance   # 📨 the wish icon wears its dance's colour
             self.next_lbls.append(dance)
             self.next_sub_lbls.append(sub)
             self.next_num_lbls.append(num)
@@ -372,18 +361,13 @@ class PresenterWindow(QWidget):
         self.time_btn.customContextMenuRequested.connect(
             lambda _p: self.timetableRequested.emit())
         self.time_btn.setVisible(False)
-        self.hint_lbl = Label(
-            _hall("Esc closes  ·  double-click leaves full screen"))
-        self._tint(self.hint_lbl, "div", "color:{c};")
-        self.hint_lbl.setSizePolicy(QSizePolicy.Policy.Ignored,
-                                    QSizePolicy.Policy.Preferred)
         self.close_btn = self._foot_btn("Close the presenter screen")
         self.close_btn.clicked.connect(self.close)
         hint_row = QHBoxLayout()
         hint_row.addWidget(self.ctl_btn)
         hint_row.addWidget(self.last_btn)
         hint_row.addWidget(self.time_btn)
-        hint_row.addWidget(self.hint_lbl, 1)
+        hint_row.addStretch(1)
         foot.addLayout(hint_row, 0, 0)
         foot.addWidget(self._build_controls(), 0, 1,
                        Qt.AlignmentFlag.AlignHCenter)
@@ -402,7 +386,7 @@ class PresenterWindow(QWidget):
         card = QVBoxLayout(self.qr_card)
         card.setContentsMargins(0, 0, 0, 0)
         card.setSpacing(6)
-        self.qr_caption = Label(_hall("Song request? Scan here"))
+        self.qr_caption = Label(_hall("Song request?"))
         self.qr_caption.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.qr_caption.setWordWrap(True)   # a 4:3 beamer leaves a narrow margin
         self._tint(self.qr_caption, "sub", "color:{c};font-weight:600;")
@@ -641,13 +625,16 @@ class PresenterWindow(QWidget):
         self._show_timetable(not self._timetable_wanted())
         self._paint_buttons()
 
-    def set_theme(self, key: str):
+    def set_theme(self, key: str, picture: str = "", style: dict | None = None):
         """Wear the named palette — also how the saved setting is restored when
-        the screen opens. An unknown name falls back to the default one."""
-        theme = theme_for(key)
-        if theme is self.theme:
+        the screen opens. An unknown name falls back to the default one, and
+        so does the picture theme without a readable `picture`. `style` is the
+        AI's colours and font for the picture."""
+        theme = chosen_theme(key, picture, style)
+        if theme == self.theme:
             return
         self.theme = theme
+        self.ground.load(theme.picture)
         self._apply_theme()
 
     def _apply_theme(self):
@@ -662,6 +649,8 @@ class PresenterWindow(QWidget):
             widget.setStyleSheet(css.format(c=getattr(t, field)))
         self.time_page.apply_theme(t)
         self.bar.set_colors(t.track, t.fill)
+        self.ground.fit(self.size())
+        self.update()
         self.font_h = None       # …so _scale_fonts really runs
         self._scale_fonts()       # which repaints the foot icons as well
         self._fit()
@@ -798,6 +787,7 @@ class PresenterWindow(QWidget):
             if self.isFullScreen():
                 self.showNormal()
             self.setGeometry(scr.geometry())
+            self.show()   # made early (untied), it reaches another screen only shown
         self.showFullScreen()
         self.raise_()
         self._refresh()
@@ -816,16 +806,17 @@ class PresenterWindow(QWidget):
         played, left, ending, frac = times
         self._set_ending(ending)
         self.bar.set_fraction(frac)
-        self.dance_lbl.set_icon(
-            self.pause_mark if PAUSE_MARK and dance == PAUSE_TEXT else None)
+        self.dance_lbl.set_icon(self.pause_mark if PAUSE_MARK and dance == PAUSE_TEXT else None)
         self.dance_lbl.set_full_text(dance or "—")
+        self.title_lbl.show_badge(bool(self.now_asked_cb and self.now_asked_cb()))
         self.title_lbl.set_full_text(title)
         self.last_lbl.set_full_text(last[0])
         self.last_sub_lbl.set_full_text(last[1])
         self.played_lbl.set_full_text(played)
         self.left_lbl.set_full_text(left)
         for i in range(len(self.next_rows)):
-            d, t = upcoming[i] if i < len(upcoming) else ("", "")
+            d, t, *asked = upcoming[i] if i < len(upcoming) else ("", "")
+            self.next_sub_lbls[i].show_badge(bool(asked and asked[0]))   # 📨 a guest's wish
             self.next_lbls[i].set_full_text(d)
             self.next_sub_lbls[i].set_full_text(t)
         self.upcoming = list(upcoming)
@@ -924,7 +915,7 @@ class PresenterWindow(QWidget):
         """One sizing pass, at `scale` of the nominal fractions of `h`."""
         for lbl, frac in ((self.dance_lbl, 0.135), (self.title_lbl, 0.045),
                           (self.played_lbl, 0.052), (self.left_lbl, 0.052),
-                          (self.next_hdr, 0.030), (self.hint_lbl, 0.020),
+                          (self.next_hdr, 0.030),
                           (self.last_hdr, 0.030), (self.last_lbl, 0.048),
                           (self.last_sub_lbl, 0.030), (self.last_num, 0.040),
                           *((lbl, 0.048) for lbl in self.next_lbls),
@@ -940,8 +931,7 @@ class PresenterWindow(QWidget):
             # family that only reaches the widget through a stylesheet polish
             # is not in that font yet when the fitting pass measures it.
             if lbl is self.dance_lbl:
-                f.setFamilies(list(self.theme.hero_families)
-                              or [self.base_family])
+                f.setFamilies(list(self.theme.hero_families) or [self.base_family])
             lbl.setFont(f)
         for num in (*self.next_num_lbls, self.last_num):
             num.setFixedWidth(int(self.base_px[num] * 1.4))
@@ -950,8 +940,11 @@ class PresenterWindow(QWidget):
         # The ⏸ sits IN the hero line: sized off that font, not off the window,
         # so its bars come out as tall as the letters beside them (the glyph
         # fills about 0.6 of its own square — see _BOX in player.widgets.sf_icons).
-        self.pause_mark = pause(int(self.base_px[self.dance_lbl] * 1.15),
-                                 self.theme.hero)
+        self.pause_mark = pause(int(self.base_px[self.dance_lbl] * 1.15), self.theme.hero)
+        mark = envelope_heart(int(self.base_px[self.next_sub_lbls[0]] * 1.15), self.theme.up)
+        for lbl in self.next_sub_lbls:   # 📨 after the title, at its size
+            lbl.set_badge(mark)
+        self.title_lbl.set_badge(envelope_heart(int(self.base_px[self.title_lbl] * 1.15), self.theme.up))
         self.btn_px = max(16, int(h * 0.040 * scale))
         self._paint_buttons()
         # The transport spaces itself off its own buttons, so it stays a row
@@ -968,10 +961,17 @@ class PresenterWindow(QWidget):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
+        self.ground.fit(self.size())
         self._scale_fonts()
         self._size_column()
         self._fit()
         self._place_qr()
+
+    def paintEvent(self, event):
+        """🖼 The picture theme's picture under its veil; the lines over it are
+        transparent. Any other theme is the stylesheet's plain ground."""
+        if not self.ground.paint(self, self.theme.veil):
+            super().paintEvent(event)
 
     def mouseDoubleClickEvent(self, event):
         """Full screen ⇄ window — so the screen can be dragged to another

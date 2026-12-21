@@ -37,7 +37,7 @@ class ProfileChooserStopAllTest(unittest.TestCase):
         self.win = self.gui.MainWindow()
         self.win.loading_dlg.accept()
         self.addCleanup(reap_widget, self.win)
-        if self.win.player is None:
+        if self.win.desks[0].player is None:
             self.skipTest("no QtMultimedia")
 
     def _stop(self):
@@ -68,7 +68,7 @@ class ProfileChooserStopAllTest(unittest.TestCase):
         self.addCleanup(setattr, self.win, "cart_voices", real)   # the close stops them
         self.win.cart_voices = calls.voices
         _action, button = self._stop()
-        with mock.patch.object(self.win, "_on_stop_btn", calls.stop_btn), \
+        with mock.patch.object(self.win.desks[0], "_on_stop_btn", calls.stop_btn), \
                 mock.patch.object(self.win, "_cue_player", return_value=cue), \
                 mock.patch.object(self.win.cartwall, "end_queue_run", calls.end_queue):
             button.click()
@@ -95,7 +95,7 @@ class ProfileChooserStopAllTest(unittest.TestCase):
         self.assertEqual(button.focusPolicy(), Qt.FocusPolicy.NoFocus)
 
     def test_without_a_player_there_is_nothing_to_stop(self):
-        with mock.patch.object(self.win, "player", None):
+        with mock.patch.object(self.win.desks[0], "player", None):
             menu = self.win._audio_profile_menu()
         self.addCleanup(menu.deleteLater)
         self.assertFalse(any(isinstance(a, QWidgetAction) for a in menu.actions()))
@@ -119,7 +119,7 @@ class StopAllKeyTest(unittest.TestCase):
         self.win = self.gui.MainWindow()
         self.win.loading_dlg.accept()
         self.addCleanup(reap_widget, self.win)
-        if self.win.player is None:
+        if self.win.desks[0].player is None:
             self.skipTest("no QtMultimedia")
 
     def test_it_is_a_desk_key_on_shift_esc_that_nothing_else_has(self):

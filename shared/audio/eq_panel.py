@@ -98,12 +98,10 @@ class EqPanel(QWidget):
 
     def __init__(self, source: str, cfg: dict,
                  settings: Callable[[], dict] = dict,
-                 headroom: Callable[[dict], float] | None = None,
                  confirm_on: Callable[[], bool] | None = None, parent=None):
         super().__init__(parent)
         self.source = source
         self._settings = settings       # for the operator's own presets
-        self.headroom = headroom
         self.confirm_on = confirm_on
         self.on_refused = False     # a slider asked "switch on?" and heard No
         self._cfg = cfg
@@ -114,9 +112,6 @@ class EqPanel(QWidget):
         self.advanced = QCheckBox(i18n.t("⚙ Advanced: frequencies and widths"))
         self.advanced.toggled.connect(self._on_advanced)
         lyt.addWidget(self.advanced)
-        self.headroom_lbl = QLabel("")
-        self.headroom_lbl.setStyleSheet("color:#888; font-size:11px;")
-        lyt.addWidget(self.headroom_lbl)
         self.set_cfg(cfg)
 
     # ── Building ──
@@ -283,7 +278,7 @@ class EqPanel(QWidget):
         return name if name and name in eqs.user_presets(self._settings() or {}) else None
 
     def _refresh(self):
-        """What follows from the copy: readouts, what can be touched, headroom."""
+        """What follows from the copy: readouts, what can be touched."""
         advanced = self._cfg["advanced"]
         self.bypass.setEnabled(self._cfg["on"])
         for i, band in enumerate(self._cfg["bands"]):
@@ -304,10 +299,6 @@ class EqPanel(QWidget):
                 if readout is not None:
                     readout.setText(f"{band['gain']:+.1f} dB")
         self.low_cut.setVisible(not advanced)
-        if self.headroom is not None:
-            db = self.headroom(self._cfg)
-            self.headroom_lbl.setText(
-                i18n.t("Turned down %.1f dB so no boost can clip.") % db if db >= 0.05 else "")
 
     def _edited(self):
         self._refresh()
@@ -338,6 +329,12 @@ class EqPanel(QWidget):
             self.on.blockSignals(False)
             return
         self._cfg["on"] = on
+        if not on and self._cfg["bypass"]:
+            # Greyed but still ticked, it read as if it were on (Marcel, 2026-12-21).
+            self._cfg["bypass"] = False
+            self.bypass.blockSignals(True)     # one edit, the switch's own
+            self.bypass.setChecked(False)
+            self.bypass.blockSignals(False)
         self._edited()
 
     def _on_bypass(self, on: bool):

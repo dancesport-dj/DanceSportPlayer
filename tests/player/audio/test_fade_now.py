@@ -124,10 +124,11 @@ class WindowPausesTheFadeTest(unittest.TestCase):
     def _win(self):
         from PySide6.QtMultimedia import QMediaPlayer
 
-        from player.window.main_player import PlayerControlMixin
+        from player.window.main_player_desk import PlayerDeskMixin
 
         class Win:
-            _on_playback_state = PlayerControlMixin._on_playback_state
+            win = property(lambda self: self)
+            _on_playback_state = PlayerDeskMixin._on_playback_state
 
             def __init__(self):
                 self._fade_now = mock.Mock(total=3.0, remaining=lambda: 2.0)

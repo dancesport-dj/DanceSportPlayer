@@ -11,6 +11,8 @@ from player.window.main_pause import PauseMusicMixin
 
 class _Host(PauseMusicMixin):
 
+    win = property(lambda self: self)   # the desk's own window: the fake plays both
+
     def __init__(self, settings):
         self._settings = settings
         self.play_panel = mock.Mock()

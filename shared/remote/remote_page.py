@@ -29,10 +29,15 @@ DEFAULT_LABELS = {
     "pads": "Cartwall",
     "stop_pads": "Stop all pads",
     "volume": "Volume",
+    # The names a screen reader says for the three picture buttons.
+    "prev": "Previous title",
+    "play_pause": "Play / pause",
+    "next_title": "Next title",
+    "seek": "Position in the title",
 }
 
 PAGE = """<!doctype html>
-<html lang="en"><head>
+<html lang="__LANG__"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
@@ -57,6 +62,7 @@ main { max-width:560px; margin:0 auto; padding:16px; }
 #knob { position:absolute; top:50%; left:0; width:18px; height:18px; margin:-9px 0 0 -9px;
         border-radius:50%; background:var(--ink); pointer-events:none; }
 #seek.drag #knob { width:26px; height:26px; margin:-13px 0 0 -13px; }
+#seek:focus-visible { outline:2px solid var(--accent); outline-offset:2px; border-radius:6px; }
 h2 { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--dim);
      margin:0 0 6px; font-weight:600; }
 #next div { padding:3px 0; overflow-wrap:anywhere; }
@@ -94,20 +100,21 @@ button.on { background:#1f4f8a; outline:2px solid var(--accent); }
 <body><main>
 <section id="login" class="card hidden">
   <h2 id="l_pin"></h2>
-  <input id="pin" inputmode="numeric" autocomplete="off" maxlength="8">
+  <input id="pin" inputmode="numeric" autocomplete="off" maxlength="8" aria-labelledby="l_pin">
   <div><button id="go" class="small"></button></div>
 </section>
 <div id="desk" class="hidden">
   <section class="card">
     <div id="dance"></div><div id="song"></div>
     <div class="times" id="times"><span id="played"></span><span id="left"></span></div>
-    <div id="seek"><div class="bar"><div id="fill"></div></div><div id="knob"></div></div>
+    <div id="seek" role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="100"
+      aria-valuenow="0"><div class="bar"><div id="fill"></div></div><div id="knob"></div></div>
   </section>
   <div class="row t">
-    <button data-cmd="prev" aria-label="previous">__I_prev__</button>
-    <button data-cmd="toggle" aria-label="play/pause"><span id="i_play">__I_play_circle__</span><span
+    <button data-cmd="prev">__I_prev__</button>
+    <button data-cmd="toggle"><span id="i_play">__I_play_circle__</span><span
       id="i_pause" class="hidden">__I_pause_circle__</span></button>
-    <button data-cmd="next" aria-label="next">__I_next__</button>
+    <button data-cmd="next">__I_next__</button>
   </div>
   <div class="row f">
     <button data-cmd="fade" class="small"><span class="fade">__I_fade_out__</span><span
@@ -116,7 +123,8 @@ button.on { background:#1f4f8a; outline:2px solid var(--accent); }
       id="b_hold"></span></button>
   </div>
   <section class="card"><h2><span id="l_volume"></span> <span id="v_pct"></span></h2>
-    <input id="vol" type="range" min="0" max="100" step="1" value="0"></section>
+    <input id="vol" type="range" min="0" max="100" step="1" value="0"
+      aria-labelledby="l_volume"></section>
   <div class="row"><button data-cmd="announce" class="small" id="b_announce"
     aria-pressed="false">__I_speak__<span id="l_announce"></span></button></div>
   <div class="row s"><button data-cmd="advance" class="small" id="b_advance"
@@ -129,7 +137,7 @@ button.on { background:#1f4f8a; outline:2px solid var(--accent); }
     <div style="margin-top:8px"><button data-cmd="stop_pads" class="small"
       style="width:100%">__I_stop__<span id="b_stop"></span></button></div></section>
 </div>
-<div id="msg"></div>
+<div id="msg" role="status" aria-live="polite"></div>
 </main>
 <script>
 "use strict";
@@ -151,6 +159,9 @@ $("b_hold").textContent = L.hold;
 $("l_announce").textContent = L.announce;
 $("l_xfade").textContent = L.xfade;
 $("b_stop").textContent = L.stop_pads;
+document.querySelector('button[data-cmd="prev"]').setAttribute("aria-label", L.prev);
+document.querySelector('button[data-cmd="toggle"]').setAttribute("aria-label", L.play_pause);
+document.querySelector('button[data-cmd="next"]').setAttribute("aria-label", L.next_title);
 document.title = L.title;
 function show(loggedIn, msg) {
   $("login").classList.toggle("hidden", loggedIn);
@@ -173,9 +184,23 @@ let padsKey = "";
 // A drag on the bar: the fill follows the finger, the poll leaves it alone
 // until the desk has seeked, and only the release is sent.
 let held = null;
+// Where the desk is, as the last poll said: the keys step on from there.
+let at = 0;
 function showBar(f) {
   const pc = (100 * Math.max(0, Math.min(1, f))).toFixed(1) + "%";
   $("fill").style.width = pc; $("knob").style.left = pc;
+}
+// A pad's label in black or white, whichever reads better on the colour the
+// DJ gave it: light ink vanishes on a yellow pad.
+function inkOn(hex) {
+  let h = hex.slice(1);
+  if (h.length <= 4) h = [...h].map((c) => c + c).join("");
+  const lin = (i) => {
+    const c = parseInt(h.slice(i, i + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  const y = 0.2126 * lin(0) + 0.7152 * lin(2) + 0.0722 * lin(4);
+  return (y + 0.05) / 0.05 >= 1.05 / (y + 0.05) ? "#0b1424" : "#ffffff";
 }
 let volDrag = false;
 function showVol(f) {
@@ -203,7 +228,11 @@ function render(s) {
   $("b_xfade").classList.toggle("hidden", xf === null || xf === undefined);
   $("b_xfade").classList.toggle("on", !!xf);
   $("b_xfade").setAttribute("aria-pressed", xf ? "true" : "false");
-  if (held === null) showBar(s.fraction || 0);
+  at = s.fraction || 0;
+  if (held === null) showBar(at);
+  seek.setAttribute("aria-valuenow", String(Math.round(100 * at)));
+  if (s.played) seek.setAttribute("aria-valuetext", s.played);
+  else seek.removeAttribute("aria-valuetext");
   // Volume: the poll leaves the slider alone while a finger is on it.
   if (!volDrag && typeof s.volume === "number") showVol(s.volume);
   const nx = $("next"); nx.replaceChildren();
@@ -213,8 +242,12 @@ function render(s) {
     // A tap plays it now, so the phone asks first: a finger scrolling past
     // must not cut the running title off.
     d.className = "pick";
+    d.tabIndex = 0; d.setAttribute("role", "button");   // a keyboard reaches it too
     d.addEventListener("click", () => {
       if (confirm(L.jump.replace("%s", () => title))) send({ cmd: "jump", to: i, title });
+    });
+    d.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); d.click(); }
     });
     nx.append(d);
   });
@@ -227,7 +260,10 @@ function render(s) {
     pads.forEach((p, i) => {
       const b = document.createElement("button");
       b.textContent = p.label;
-      if (/^#[0-9a-fA-F]{3,8}$/.test(p.colour || "")) b.style.background = p.colour;
+      if (/^#[0-9a-fA-F]{3,8}$/.test(p.colour || "")) {
+        b.style.background = p.colour;
+        b.style.color = inkOn(p.colour);
+      }
       b.addEventListener("click", () => send({ cmd: "pad", pad: i }));
       box.append(b);
     });
@@ -251,6 +287,7 @@ async function send(body) {
 document.querySelectorAll("button[data-cmd]").forEach((b) =>
   b.addEventListener("click", () => send({ cmd: b.dataset.cmd })));
 const seek = $("seek");
+seek.setAttribute("aria-label", L.seek);
 function barAt(e) {
   const r = seek.getBoundingClientRect();
   return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
@@ -268,6 +305,18 @@ seek.addEventListener("pointerup", (e) => {
   send({ cmd: "seek", to: held }).finally(() => { held = null; });
 });
 seek.addEventListener("pointercancel", () => { seek.classList.remove("drag"); held = null; });
+// Without a finger: the keys (or a screen reader's swipe) step 5 %, Home
+// starts over. No End: at a live evening it would cut the title off.
+const SEEK_STEP = 0.05;
+seek.addEventListener("keydown", (e) => {
+  const step = { "ArrowRight": SEEK_STEP, "ArrowUp": SEEK_STEP,
+                 "ArrowLeft": -SEEK_STEP, "ArrowDown": -SEEK_STEP }[e.key];
+  if (step === undefined && e.key !== "Home") return;
+  e.preventDefault();
+  const to = e.key === "Home" ? 0 : Math.max(0, Math.min(1, at + step));
+  at = to; held = to; showBar(to);
+  send({ cmd: "seek", to }).finally(() => { held = null; });
+});
 // Sent while the thumb moves (at most every 150 ms) and once more on release.
 const vol = $("vol");
 let volSent = 0;
@@ -299,11 +348,28 @@ def _svg(name: str) -> str:
             f'{body}</svg>')
 
 
+# The page's language travels with the words, as labels["lang"]: the app's
+# own code ("de"), so a screen reader on the phone reads with the right voice.
+LANGUAGE_CODE = re.compile(r"[a-z]{2,3}(-[A-Za-z0-9]{2,8})?")
+
+
+def page_language(labels: dict) -> str:
+    """The code for <html lang>: labels["lang"] when it is one, else "en"."""
+    lang = labels.get("lang")
+    return lang if isinstance(lang, str) and LANGUAGE_CODE.fullmatch(lang) else "en"
+
+
+def page_words(labels: dict, defaults: dict) -> dict:
+    """The page's words: the translated ones over the English defaults."""
+    return {**defaults, **{k: str(v) for k, v in labels.items() if k != "lang"}}
+
+
 def page_html(labels: dict) -> str:
-    words = {**DEFAULT_LABELS, **{k: str(v) for k, v in labels.items()}}
+    words = page_words(labels, DEFAULT_LABELS)
     # Inside a <script>: a "</" in a translation must not end it.
     blob = json.dumps(words, ensure_ascii=False).replace("</", "<\\/")
     title = (words["title"].replace("&", "&amp;").replace("<", "&lt;")
              .replace(">", "&gt;"))
     page = ICON_SLOT.sub(lambda m: _svg(m.group(1)), PAGE)
-    return page.replace("__TITLE__", title).replace("__LABELS__", blob)
+    return (page.replace("__TITLE__", title).replace("__LABELS__", blob)
+            .replace("__LANG__", page_language(labels)))

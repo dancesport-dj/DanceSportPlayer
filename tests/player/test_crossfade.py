@@ -42,8 +42,10 @@ from planner.playing.play_sets import (
 from player.audio.between_dances import BetweenDances
 from player.audio.mix import OutputMix
 from player.window.main_load import TrackLoadMixin
-from player.window.main_player import PlayerControlMixin
-from player.window.main_xfade import CrossfadeMixin
+from player.window.main_player_desk import PlayerDeskMixin
+from player.window.main_title_end import TitleEndMixin
+from player.window.main_title_limit import TitleLimitMixin
+from player.window.main_xfade import CrossfadeMixin, CrossfadeWindowMixin
 from shared.audio.playback import crossfade_levels
 from tests.player.audio.test_fade_indicator import _TimerStub
 from tests.player.test_fade_blip import PLAYING, _LoggedDesk, _LoggedMedia
@@ -248,12 +250,13 @@ class _Spare:
         self.loads.append(url)
 
 
-class _Desk(CrossfadeMixin):
+class _Desk(CrossfadeMixin, CrossfadeWindowMixin):
     """The window around the crossfade, reduced to what it asks."""
 
+    win = property(lambda self: self)   # desk and window in one fake
     _source_url = TrackLoadMixin._source_url
-    _title_end = PlayerControlMixin._title_end
-    _title_clock = PlayerControlMixin._title_clock
+    _title_end = TitleLimitMixin._title_end
+    _title_clock = TitleLimitMixin._title_clock
 
     def __init__(self, xfade=4.0, limit=0):
         self._settings = {}
@@ -967,7 +970,7 @@ class _HallDesk(_LoggedDesk):
         self._mix.tail_gain = 1.0
 
     def _on_timed_end(self, why="play length"):
-        PlayerControlMixin._on_timed_end(self, why)
+        TitleEndMixin._on_timed_end(self, why)
 
     def _queue_auto_advance(self):
         pass
@@ -1160,7 +1163,8 @@ class PlainSkipQuestionTest(unittest.TestCase):
         host = SimpleNamespace(_deckset=SimpleNamespace(all_tables=[table]),
                                announcer=mock.MagicMock(),
                                _playback=SimpleNamespace(path=None))
-        PlayerControlMixin._preview_skip(host, +1)
+        host.win = host
+        PlayerDeskMixin._preview_skip(host, +1)
         self.assertEqual(clicked, [])
         host.announcer.stop.assert_not_called()
 

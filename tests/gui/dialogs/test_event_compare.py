@@ -982,9 +982,7 @@ class EventCompareTest(EventFixture, unittest.TestCase):
         self.assertEqual(self.texts(dlg), swapped)
 
     def drag_event(self, cls, table, mime, row, col):
-        pos = table.visualItemRect(table.item(row, col)).center()
-        if cls is QDropEvent:
-            pos = QPointF(pos)
+        pos = QPointF(table.visualItemRect(table.item(row, col)).center())
         return cls(pos, Qt.DropAction.CopyAction, mime, Qt.MouseButton.LeftButton,
                    Qt.KeyboardModifier.NoModifier)
 

@@ -84,7 +84,7 @@ class SkipReprobesTest(unittest.TestCase):
         self.win.loading_dlg.accept()   # closeEvent blocks a plain close()
         self.addCleanup(reap_widget, self.win)
         self.win.library.cache = _Cache()
-        self.win._pv = lambda key: True if key == "loudness" else 0
+        self.win.desks[0]._pv = lambda key: True if key == "loudness" else 0
         _Worker.started = []
         patches = [
             mock.patch("player.window.main_audio.find_ffmpeg", return_value="ffmpeg"),
@@ -98,16 +98,16 @@ class SkipReprobesTest(unittest.TestCase):
         self.next = Path(r"C:\music\LW\Next (LW 29).mp3")
 
     def test_the_next_title_gets_its_own_silence_probe(self):
-        self.win._ensure_silences(self.skipped)
-        first = self.win.silence_worker
-        self.win._ensure_silences(self.next)
+        self.win.desks[0]._ensure_silences(self.skipped)
+        first = self.win.desks[0].silence_worker
+        self.win.desks[0]._ensure_silences(self.next)
         self.assertTrue(first.cancelled)
-        self.assertEqual(self.win.silence_worker.path, self.next)
+        self.assertEqual(self.win.desks[0].silence_worker.path, self.next)
         self.assertEqual(len(_Worker.started), 2)
 
     def test_the_same_title_again_is_not_probed_twice(self):
-        self.win._ensure_silences(self.skipped)
-        self.win._ensure_silences(self.skipped)
+        self.win.desks[0]._ensure_silences(self.skipped)
+        self.win.desks[0]._ensure_silences(self.skipped)
         self.assertFalse(_Worker.started[0].cancelled)
         self.assertEqual(len(_Worker.started), 1)
 
@@ -117,7 +117,7 @@ class SkipReprobesTest(unittest.TestCase):
         key = str(self.skipped)
         self.win._on_silence_error(key, "Permission denied")
         self.assertIsNone(self.win.silences.get(key))
-        self.win._ensure_silences(self.skipped)
+        self.win.desks[0]._ensure_silences(self.skipped)
         self.assertEqual(len(_Worker.started), 1)
 
     def test_a_second_failure_is_remembered(self):
@@ -125,26 +125,26 @@ class SkipReprobesTest(unittest.TestCase):
         self.win._on_silence_error(key, "Invalid data found")
         self.win._on_silence_error(key, "Invalid data found")
         self.assertEqual(self.win.silences[key], [])
-        self.win._ensure_silences(self.skipped)
+        self.win.desks[0]._ensure_silences(self.skipped)
         self.assertEqual(_Worker.started, [])
 
     def test_the_next_title_gets_its_own_level(self):
-        self.win._await_loudness(self.skipped, False)
-        first = self.win.lufs_worker
-        self.assertTrue(self.win._await_loudness(self.next, True))
+        self.win.desks[0]._await_loudness(self.skipped, False)
+        first = self.win.desks[0].lufs_worker
+        self.assertTrue(self.win.desks[0]._await_loudness(self.next, True))
         self.assertTrue(first.cancelled)
-        self.assertEqual(self.win.lufs_worker.path, self.next)
-        self.assertEqual(self.win.lufs_pending, self.next)
+        self.assertEqual(self.win.desks[0].lufs_worker.path, self.next)
+        self.assertEqual(self.win.desks[0].lufs_pending, self.next)
         # Drop the wait, or its timer fires into a torn-down window later.
-        self.win.lufs_pending = None
+        self.win.desks[0].lufs_pending = None
 
     def test_a_measurement_already_running_for_it_is_kept(self):
-        self.win._await_loudness(self.next, False)     # the pause's preload
+        self.win.desks[0]._await_loudness(self.next, False)     # the pause's preload
         # Played now: the running probe is waited for (#84), not measured twice.
-        self.assertTrue(self.win._await_loudness(self.next, True))
+        self.assertTrue(self.win.desks[0]._await_loudness(self.next, True))
         self.assertFalse(_Worker.started[0].cancelled)
         self.assertEqual(len(_Worker.started), 1)
-        self.win.lufs_pending = None   # or its timer fires into a torn-down window
+        self.win.desks[0].lufs_pending = None   # or its timer fires into a torn-down window
 
 
 if __name__ == "__main__":

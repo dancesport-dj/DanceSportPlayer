@@ -34,6 +34,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from gui.ai_workers import OpenRouterModelsWorker, SuggestionMatchWorker, TieredChatWorker
 from gui.common import (  # noqa: F401  (shared primitives)
     C_DANCE_BG,
     C_DANCE_FG,
@@ -59,12 +60,7 @@ from gui.common import (  # noqa: F401  (shared primitives)
     sanitize_filename,
 )
 from gui.drop_widgets import DragTable, DroppedFilesList, DropZone, MultiFileDropZone, PathListWidget  # noqa: F401
-from gui.workers import (
-    OpenRouterChatWorker,
-    OpenRouterModelsWorker,
-    SuggestionMatchWorker,
-    adopt_running_children,
-)
+from gui.workers import adopt_running_children
 from planner import i18n
 from planner.event import event_plan
 from planner.event.competition import CompetitionSpec, parse_competition_schedule
@@ -86,25 +82,28 @@ log = logging.getLogger("dancesport.gui")
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# AI Suggestions Dialog (OpenRouter)
+# AI Suggestions Dialog
 # ─────────────────────────────────────────────────────────────────────────────
 class AiSuggestDialog(QDialog):
-    """Ask a free OpenRouter model for song ideas, cross-referenced with the library."""
+    """Ask a model for song ideas, cross-referenced with the library: the CLI
+    and the OpenAI-compatible host below, in the order ⚙ Settings → 🤖 AI sets."""
 
     COLS = ["▶", "Lib", "Artist", "Title", "Local match"]
 
     def __init__(self, lib, parent=None, play_cb=None,
-                 dance=None, seed_title=None, theme=None):
+                 dance=None, seed_title=None, theme=None, cli_model="", config_dir=""):
         super().__init__(parent)
-        self.setWindowTitle("AI Song Suggestions (OpenRouter)")
+        self.setWindowTitle("AI Song Suggestions")
         self.resize(620, 520)
         self.lib = lib
         self.play_cb = play_cb
         self.dance = dance
         self.theme = theme
+        self.cli_model = cli_model or llm_backend.CLAUDE_MODEL
+        self.config_dir = config_dir
         self.row_paths: list[Path | None] = []
         self.cur_row = -1
-        self.chat: OpenRouterChatWorker | None = None
+        self.chat: TieredChatWorker | None = None
         self.matcher: SuggestionMatchWorker | None = None
         self.models: OpenRouterModelsWorker | None = None
         # "Close" accepts and Esc rejects; neither sends a closeEvent.
@@ -220,10 +219,8 @@ class AiSuggestDialog(QDialog):
     def _get(self):
         key = self.key_edit.text().strip()
         model = self.model_combo.currentText().strip()
-        if not key:
-            ask.warn(self, "API key needed",
-                     "Enter a free OpenRouter API key (openrouter.ai/keys).")
-            return
+        # No key is no stop: the CLI may answer, and when it cannot either the
+        # error names both failures.
         # An untouched key stays where it came from, as in Settings (#38).
         if not save_openrouter_config(key if key != self.key_given else None,
                                       model, self._base_url()):
@@ -235,8 +232,11 @@ class AiSuggestDialog(QDialog):
         )
         self.get_btn.setEnabled(False)
         self.status.setText("Asking the model…")
-        self.chat = OpenRouterChatWorker(key, model, system, user, self,
-                                          base_url=self._base_url())
+        # What the dialog shows goes along, so a failed save costs nothing now.
+        self.chat = TieredChatWorker(system, user, model=self.cli_model,
+                                     config_dir=self.config_dir, parent=self,
+                                     host=dict(api_key=key, model=model,
+                                               base_url=self._base_url()))
         self.chat.done.connect(self._on_reply)
         self.chat.error.connect(self._on_reply_error)
         self.chat.start()
@@ -843,10 +843,15 @@ class AiPlaylistDialog(QDialog):
         lyt.addLayout(lrow)
 
         cfg = load_openrouter_config()
+        cli = cfg.get("cli") if cfg.get("cli") in llm_backend.CLI_NAMES else "claude"
         if cfg.get("ask_first") and cfg.get("api_key"):
-            hint = i18n.t("Asks %s on %s first, the claude CLI after that. "
+            hint = i18n.t("Asks %s on %s first, the %s CLI after that. "
                           "⚙ Settings → 🤖 AI changes it.") % (
-                cfg["model"], api_host(cfg.get("base_url", "")))
+                cfg["model"], api_host(cfg.get("base_url", "")), cli)
+        elif cli != "claude":
+            hint = i18n.t("Runs through the %s CLI set in ⚙ Settings → 🤖 AI, "
+                          "OpenRouter after that. The model and login here only "
+                          "apply to claude.") % cli
         elif llm_backend.claude_available():
             hint = ("Runs through the claude CLI on your Claude subscription — "
                     "no API key. Falls back to OpenRouter if that fails.")

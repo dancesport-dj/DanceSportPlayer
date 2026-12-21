@@ -49,8 +49,8 @@ from player.audio.mix import OutputMix
 from player.audio.playback_state import PlaybackState
 from player.audio.resume_marks import ResumeMarks
 from player.widgets.play_mode_panel import PlayModePanel
-from player.window.main_player import PlayerControlMixin
 from shared.columns import COL_TITLE
+from tests.player.desk_support import windowAsDesk
 from tests.qt_test_support import reap_widget
 
 # What the panel happens to be standing on before anything is applied — neither
@@ -137,7 +137,7 @@ class _BigPlayer:
         self.tso = bool(on)
 
 
-class _Desk(PlayerControlMixin, QWidget):
+class _Desk(windowAsDesk(), QWidget):
     """A player desk stripped to the party set. `_save_play_settings` records
     instead of writing the real settings file."""
 
@@ -802,7 +802,7 @@ class _Announcer:
         pass
 
 
-class _AdvanceDesk(PlayerControlMixin, QWidget):
+class _AdvanceDesk(windowAsDesk(), QWidget):
     """The advance engine reduced to what a party list touches: the REAL play
     panel and the REAL `_queue_auto_advance` / `_on_play_tick`, with the media
     backend, the fade timer and the loudness cache stubbed out."""

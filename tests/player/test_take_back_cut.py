@@ -31,7 +31,7 @@ from player.audio.mix import OutputMix
 from player.audio.playback_state import PlaybackState
 from player.widgets.player import BigPlayerWidget
 from player.widgets.player_parts import CARD_GAIN, VOL_STEP
-from player.window.main_audio import AudioLevelMixin
+from player.window.main_audio import AudioLevelMixin, AudioLevelWindowMixin
 from tests.qt_test_support import reap_widget
 
 
@@ -117,8 +117,9 @@ class _Timer:
         self.started += 1
 
 
-class _Desk(AudioLevelMixin):
+class _Desk(AudioLevelMixin, AudioLevelWindowMixin):
     """The audio half of the window: a title measured at `lufs` is playing."""
+    win = property(lambda self: self)
 
     def __init__(self, lufs):
         self._settings = {}

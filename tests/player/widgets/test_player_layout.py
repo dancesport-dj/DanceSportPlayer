@@ -367,49 +367,49 @@ class DockedPlayerTest(unittest.TestCase):
 
     def test_the_wide_player_stands_over_the_decks(self):
         win = self._win()
-        if not win._big_player:
+        if not win.desks[0]._big_player:
             self.skipTest("no multimedia backend in this environment")
         win._settings["player_layout"] = "wide"
         win._apply_player_layout()
         self.app.processEvents()
-        self.assertTrue(win._big_player.is_wide())
+        self.assertTrue(win.desks[0]._big_player.is_wide())
         # Under the toolbar, above the deck area — in the right column, not
         # in the left panel any more.
-        self.assertLess(win.right_col.indexOf(win._big_player),
+        self.assertLess(win.right_col.indexOf(win.desks[0]._big_player),
                         win.right_col.indexOf(win.grid.right_split))
-        self.assertGreater(win.right_col.indexOf(win._big_player), 0)
+        self.assertGreater(win.right_col.indexOf(win.desks[0]._big_player), 0)
 
     def test_it_is_the_same_card_that_moves(self):
         """Moved, never rebuilt: a card built fresh would drop the running
         title, the tempo the operator dialled in and the fade in progress."""
         win = self._win()
-        if not win._big_player:
+        if not win.desks[0]._big_player:
             self.skipTest("no multimedia backend in this environment")
-        card = win._big_player
+        card = win.desks[0]._big_player
         win._settings["player_layout"] = "wide"
         win._apply_player_layout()
         win._settings["player_layout"] = "panel"
         win._apply_player_layout()
         self.app.processEvents()
-        self.assertIs(win._big_player, card)
+        self.assertIs(win.desks[0]._big_player, card)
         self.assertFalse(card.is_wide())
 
     def test_over_the_decks_it_comes_and_goes_with_the_mode(self):
         """Planning mode has its own player — the mini overlay over the deck.
         The strip would stand there showing the same thing twice."""
         win = self._win()
-        if not win._big_player:
+        if not win.desks[0]._big_player:
             self.skipTest("no multimedia backend in this environment")
         win._settings["player_layout"] = "wide"
         win._apply_player_layout()
         win._set_play_mode(True)
-        self.assertFalse(win._big_player.isHidden())
+        self.assertFalse(win.desks[0]._big_player.isHidden())
         win._set_play_mode(False)
-        self.assertTrue(win._big_player.isHidden())
+        self.assertTrue(win.desks[0]._big_player.isHidden())
         # …while in the panel it is the panel that comes and goes, not the card.
         win._settings["player_layout"] = "panel"
         win._apply_player_layout()
-        self.assertFalse(win._big_player.isHidden())
+        self.assertFalse(win.desks[0]._big_player.isHidden())
 
 
 class StripHoldsTheModeTest(unittest.TestCase):
@@ -424,7 +424,7 @@ class StripHoldsTheModeTest(unittest.TestCase):
         win = self.gui.MainWindow()
         win.loading_dlg.accept()
         self.addCleanup(reap_widget, win)
-        if not win._big_player:
+        if not win.desks[0]._big_player:
             self.skipTest("no multimedia backend in this environment")
         win._settings["player_layout"] = "wide"
         win._apply_player_layout()
@@ -434,11 +434,11 @@ class StripHoldsTheModeTest(unittest.TestCase):
 
     def test_the_panel_rides_in_the_strip_and_the_column_goes(self):
         win = self._playing()
-        self.assertTrue(win._big_player.isAncestorOf(win.play_panel))
-        self.assertTrue(win.play_panel.is_wide())
+        self.assertTrue(win.desks[0]._big_player.isAncestorOf(win.desks[0].play_panel))
+        self.assertTrue(win.desks[0].play_panel.is_wide())
         self.assertTrue(win.left_box.isHidden())
         # …and the mode switch goes with it, or there would be no way back.
-        self.assertTrue(win._big_player.isAncestorOf(win.mode_row_w))
+        self.assertTrue(win.desks[0]._big_player.isAncestorOf(win.mode_row_w))
         self.assertFalse(win.mode_row_w.isHidden())
 
     def test_the_panel_takes_the_right_end_of_the_strip(self):
@@ -446,12 +446,12 @@ class StripHoldsTheModeTest(unittest.TestCase):
         strip. The card closes up on the left — player, then its own faders —
         and the panel runs from there to the right edge."""
         win = self._playing()
-        card = win._big_player
+        card = win.desks[0]._big_player
         win.show()
         self.addCleanup(win.hide)
         win.resize(1900, 900)
         self.app.processEvents()
-        panel = win.play_panel
+        panel = win.desks[0].play_panel
         left = panel.mapTo(card, panel.pos()).x()
         for name in ("time_box", "btn_box", "vol_box", "tempo_box"):
             block = getattr(card, name)
@@ -464,7 +464,7 @@ class StripHoldsTheModeTest(unittest.TestCase):
         panel, which paid for it a whole line deep. The corner is space the
         strip has anyway."""
         win = self._playing()
-        card = win._big_player
+        card = win.desks[0]._big_player
         win.show()
         self.addCleanup(win.hide)
         win.resize(1900, 900)
@@ -482,7 +482,7 @@ class StripHoldsTheModeTest(unittest.TestCase):
         win._set_play_mode(False)
         self.app.processEvents()
         self.assertFalse(win.left_box.isHidden())
-        self.assertFalse(win._big_player.isAncestorOf(win.mode_row_w))
+        self.assertFalse(win.desks[0]._big_player.isAncestorOf(win.mode_row_w))
         self.assertGreaterEqual(win.left_col.indexOf(win.mode_row_w), 0)
         self.assertFalse(win.mode_row_w.isHidden())
 
@@ -494,16 +494,16 @@ class StripHoldsTheModeTest(unittest.TestCase):
         win._apply_app_mode()
         win._set_play_mode(True)
         self.app.processEvents()
-        self.assertFalse(win.mode_row_w.isVisibleTo(win._big_player))
+        self.assertFalse(win.mode_row_w.isVisibleTo(win.desks[0]._big_player))
 
     def test_the_panel_goes_home_when_the_strip_does(self):
         win = self._playing()
         win._settings["player_layout"] = "panel"
         win._apply_player_layout()
         self.app.processEvents()
-        self.assertIs(win.play_scroll.widget(), win.play_panel)
-        self.assertFalse(win.play_panel.is_wide())
-        self.assertTrue(win.play_panel.isAncestorOf(win._big_player))
+        self.assertIs(win.play_scroll.widget(), win.desks[0].play_panel)
+        self.assertFalse(win.desks[0].play_panel.is_wide())
+        self.assertTrue(win.desks[0].play_panel.isAncestorOf(win.desks[0]._big_player))
         self.assertFalse(win.left_box.isHidden())
 
 

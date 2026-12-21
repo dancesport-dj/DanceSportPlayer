@@ -38,7 +38,7 @@ from player.audio.playback_state import PlaybackState
 from player.audio.resume_marks import ResumeMarks
 from player.widgets.play_mode_panel import PlayModePanel
 from player.widgets.player import BigPlayerWidget
-from player.window.main_player import PlayerControlMixin
+from tests.player.desk_support import windowAsDesk
 from tests.qt_test_support import reap_widget
 
 
@@ -124,7 +124,7 @@ class _CardStub:
         pass
 
 
-class _Desk(PlayerControlMixin, QWidget):
+class _Desk(windowAsDesk(), QWidget):
     """The advance engine with the REAL play panel and the REAL
     `_queue_auto_advance`, with the media backend, the fade timer and the
     player card stubbed out (the shape tests/player/audio/test_party_set.py set)."""

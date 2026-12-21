@@ -168,13 +168,13 @@ class RemoteMixin(MainWindowHost):
             # "Remote", not "LIVE": the 🎛 controller badge sits next to it.
             badge = QPushButton(i18n.t("📱 Remote"))
             badge.setToolTip("The phone remote's server is running — "
-                             "click for its window.")
+                             "click to open or close its window.")
             badge.setStyleSheet("background:#2e7d32; color:white; font-weight:bold; "
                                 "border:none; border-radius:8px; padding:1px 8px; "
                                 "margin:2px 4px;")
             badge.setCursor(Qt.CursorShape.PointingHandCursor)
             badge.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-            badge.clicked.connect(lambda: self._open_remote_window())
+            badge.clicked.connect(self._toggle_remote_window)
             # First of the permanent widgets: the ⛶ clock keeps the far right.
             self.statusBar().insertPermanentWidget(0, badge)
             self.remote_badge = badge
@@ -194,7 +194,8 @@ class RemoteMixin(MainWindowHost):
         srv = rs.RemoteServer(
             pin, hub.command.emit,
             port=int(self._settings.get("remote_port", rs.DEFAULT_PORT)),
-            labels={k: i18n.t(v) for k, v in DEFAULT_LABELS.items()},
+            labels={**{k: i18n.t(v) for k, v in DEFAULT_LABELS.items()},
+                    "lang": i18n.active_language()},
             on_event=hub.remote_event.emit)
         try:
             srv.start()
@@ -278,6 +279,14 @@ class RemoteMixin(MainWindowHost):
             self.set_remote_running(True)
         return self._open_remote_window(over)
 
+    def _toggle_remote_window(self):
+        """📱 The badge: opens the server's window, or closes it while open."""
+        dlg = getattr(self, "remote_dlg", None)
+        if dlg is not None and dlg.isVisible():
+            dlg.close()
+            return
+        self._open_remote_window()
+
     def _open_remote_window(self, over=None):
         """📱 The server's window: Start / Stop, the QR code, the log.
 
@@ -306,6 +315,7 @@ class RemoteMixin(MainWindowHost):
     def _remote_state(self) -> dict:
         """What the phone shows: the presenter's view of the desk, plus the
         pads of the cartwall page that is up."""
+        desk = self._acting_desk()
         dance, title, times, upcoming, _last = self.presenter_state()
         played, left, ending, fraction = times
         pads, keys = [], []
@@ -323,12 +333,12 @@ class RemoteMixin(MainWindowHost):
                                               and voices.is_playing(key))})
                     keys.append(key)
         self.remote_pad_keys = keys
-        panel = self.play_panel
-        advancing = bool(self._playing_advance())
+        panel = desk.play_panel
+        advancing = bool(desk._playing_advance())
         return {"dance": dance, "title": title, "played": played, "left": left,
                 "ending": bool(ending), "fraction": float(fraction),
                 "next": [list(x) for x in upcoming],
-                "playing": not self._is_player_stopped(),
+                "playing": not desk._is_player_stopped(),
                 "announce": bool(panel.announce_next()),
                 "advance": advancing,
                 "volume": float(self._mix.base),
@@ -343,11 +353,12 @@ class RemoteMixin(MainWindowHost):
         on the panel, it is the panel's click (✋ Manual takes the
         announcement along); otherwise that list's own corner switch, and the
         desk's panel stays on the list selected there."""
+        desk = self._acting_desk()
         playing = self._engine_list()
         if playing is None or playing is self._panel_list():
-            self.play_panel.advance_check.click()
+            desk.play_panel.advance_check.click()
         else:
-            self._set_deck_advance(playing, not self._deck_advance(playing))
+            desk._set_deck_advance(playing, not desk._deck_advance(playing))
 
     def _on_remote_command(self, cmd: str, arg):
         """A button on the phone — the same action as on the desk."""
@@ -359,17 +370,18 @@ class RemoteMixin(MainWindowHost):
 
     def _remote_actions(self, arg) -> dict:
         """Every phone button by its command, ready to run with what it sent."""
+        desk = self._acting_desk()
         return {
             "toggle": self._presenter_play_pause,
-            "next": self._on_player_next,
-            "prev": lambda: self._preview_skip(-1),
-            "fade": self._fade_out_now,
-            "hold": self._fade_and_hold,
+            "next": desk._on_player_next,
+            "prev": lambda: desk._preview_skip(-1),
+            "fade": desk._fade_out_now,
+            "hold": desk._fade_and_hold,
             # 🔈 The play panel's own switch: remembered, and its options
             # follow, exactly as when it is flipped on the desk.
-            "announce": lambda: self.play_panel.announce_check.click(),
+            "announce": lambda: desk.play_panel.announce_check.click(),
             "advance": self._remote_switch_advance,
-            "xfade": lambda: self.play_panel.xfade_check.click(),
+            "xfade": lambda: desk.play_panel.xfade_check.click(),
             "jump": lambda: self._remote_jump(arg),
             "seek": lambda: self._remote_seek(arg),
             "volume": lambda: self._remote_volume(arg),
@@ -386,8 +398,9 @@ class RemoteMixin(MainWindowHost):
             self._seek_fraction(arg)
 
     def _remote_volume(self, arg):
+        desk = self._acting_desk()
         if isinstance(arg, (int, float)):    # the server sends a float
-            self._set_base_volume(float(arg))
+            desk._set_base_volume(float(arg))
 
     def _remote_pad(self, arg):
         keys = self.remote_pad_keys
@@ -405,6 +418,7 @@ class RemoteMixin(MainWindowHost):
         """📱 A title tapped in the phone's "next" list, and confirmed there:
         it plays now while the running one fades out. Found again by its place
         and checked by its name — a list that moved on starts nothing."""
+        desk = self._acting_desk()
         rows = self._upcoming_rows(index + 1) if index >= 0 else []
         if not 0 <= index < len(rows) or rows[index][2].stem != title:
             # The phone's own text: no line breaks of its own into the log.
@@ -413,8 +427,8 @@ class RemoteMixin(MainWindowHost):
                      "title: %s", shown)
             return
         table, row, path = rows[index]
-        self.announcer.stop()   # it was about the title that was next
-        if self._crossfade_jump(table, row, path):
+        desk.announcer.stop()   # it was about the title that was next
+        if desk._crossfade_jump(table, row, path):
             return
         # Nothing running to fade out — stopped, or the pause between dances:
         # as a click on its ▶.

@@ -239,6 +239,7 @@ class WindowTest(unittest.TestCase):
             _big_player=tell("card"), play_panel=tell("panel"),
             preview=tell("mini"),
             _cue_player=lambda: SimpleNamespace(view=tell("cue")))
+        win.desks = [win]
         PlayerControlMixin._set_button_scale(win, 150)
         self.assertEqual(seen, [("card", 150), ("panel", 150), ("mini", 150),
                                 ("cue", 150)])
@@ -248,6 +249,7 @@ class WindowTest(unittest.TestCase):
         win = SimpleNamespace(
             _big_player=None, preview=None, _cue_player=lambda: None,
             play_panel=SimpleNamespace(set_button_scale=seen.append))
+        win.desks = [win]
         PlayerControlMixin._set_button_scale(win, 125)
         self.assertEqual(seen, [125])
 

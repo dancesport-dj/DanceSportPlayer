@@ -19,8 +19,8 @@ def _player_mixin():
     # which resolves the state files at import time.
     os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                           tempfile.mkdtemp(prefix="dp_pd_"))
-    from player.window.main_player import PlayerControlMixin
-    return PlayerControlMixin
+    from tests.player.desk_support import windowAsDesk
+    return windowAsDesk()
 
 
 class _FakePanel:

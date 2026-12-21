@@ -40,6 +40,7 @@ from PySide6.QtWidgets import (
 )
 
 from planner import i18n
+from planner.generate.scoring import PROVEN_MIN_POP
 from planner.generate.warmup import warmup_code
 from planner.music.parsing import bpm_source
 from planner.music.vocals import entry_is_instrumental
@@ -67,9 +68,8 @@ log = logging.getLogger("dancesport.gui")
 
 # How many old playlists a title has to appear in before it counts as PROVEN
 # rather than rarely played (the ★ pick in 📚 the library and in the
-# Similar-Tracks window). A handful of plays is still a track being tried out;
-# ten says the floor has really danced it.
-PROVEN_MIN_PLAYS = 10
+# Similar-Tracks window). The generator's line: one number for both.
+PROVEN_MIN_PLAYS = PROVEN_MIN_POP
 
 # 🎛 First-run width of the cartwall dock, as a share of the window
 # (_restore_layout applies it): a quarter leaves the decks the room.

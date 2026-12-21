@@ -95,6 +95,8 @@ class FollowTest(unittest.TestCase):
     def test_the_wait_counts_as_music(self):
         """A stray Stopped while the bed dips must not bring it back up."""
         d: Any = CartwallMixin.__new__(CartwallMixin)
+        d.desks = [d]   # the window and its one desk in one
+        d._acting_desk = lambda: d
         d.cart_voices = _Voices()
         d.player = None
         d._settings = {}

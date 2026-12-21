@@ -16,7 +16,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_loopstops_"))
 
-from player.window.main_audio import AudioLevelMixin
+from player.window.main_audio import AudioLevelMixin, AudioLevelWindowMixin
 from tests.player.audio.test_pd_stop import _player_mixin, _TickDesk
 
 LOOP_FULL = SimpleNamespace(loop_mode=lambda: True, loop_cut=lambda: False)
@@ -42,8 +42,9 @@ class PdHighlightStopTest(unittest.TestCase):
         self.assertEqual(self.d.ended, [])
 
 
-class _SilentDesk(AudioLevelMixin):
+class _SilentDesk(AudioLevelMixin, AudioLevelWindowMixin):
     """A title whose last 5 s are dead air, 3 s into them."""
+    win = property(lambda self: self)
 
     def __init__(self):
         self._playback = SimpleNamespace(path=Path("song.mp3"), offset_ms=0,

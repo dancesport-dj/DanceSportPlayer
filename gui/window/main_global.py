@@ -45,6 +45,7 @@ from gui.dialogs import (  # auto-resolved
 from gui.dialogs.settings_cartwall import CART_WALL_KEYS
 from gui.dialogs.settings_dialog import SettingsCallbacks, SettingsDialog
 from gui.drop_widgets import pick_audio_file
+from gui.first_paint import after_first_paint
 from gui.index_summary import index_summary
 from gui.window.library_service import Wait
 from gui.window.main_allcache import (
@@ -84,6 +85,12 @@ from shared.stores import (
 from shared.widgets import show_toast
 
 log = logging.getLogger("dancesport.gui.global")
+
+# The scan's Python work takes the GIL away from the window's first paint: the
+# shown window froze ~1.4 s with the scan started at once, ~0.7 s with it after
+# that paint (startup probe, 2026-12-12). This long at the latest, should the
+# window never paint (started minimized).
+SCAN_START_LATEST_MS = 3000
 
 
 def look_changed_between(old: dict, new: dict) -> bool:
@@ -137,9 +144,10 @@ class GlobalIndexMixin(AnalysisMixin, EmbeddingIndexMixin, AllCacheMixin, Librar
         if self.library.load_bar is not None:
             self.library.load_bar.start(self)
         # Only now: the restore above writes fingerprints, and the scan's
-        # write transactions would have kept it waiting.
+        # write transactions would have kept it waiting. And only once the
+        # shown window has painted (SCAN_START_LATEST_MS).
         if self.library.loader is not None:
-            self.library.loader.go()
+            after_first_paint(self, self.library.loader.go, SCAN_START_LATEST_MS)
 
     def _on_library_loaded(self, lib: MusicLibrary, cache: AudioCache):
         self.library.lib = lib
@@ -700,7 +708,7 @@ class GlobalIndexMixin(AnalysisMixin, EmbeddingIndexMixin, AllCacheMixin, Librar
                        "They apply until the app is closed. Is the settings "
                        "folder writable and the disk not full?"))
         self.audio_device.sync()          # 🔊 the new output, at once
-        self._guard_headset_volume()       # 🎧 …and if it is a headset, not too loud
+        self._guard_every_headset_volume()   # 🎧 …and if it is a headset, not too loud
         self.audio_device.on_activity()   # 🔇🔕 as after a settings change
         self._sync_sound_badge()
 
@@ -761,7 +769,7 @@ class GlobalIndexMixin(AnalysisMixin, EmbeddingIndexMixin, AllCacheMixin, Librar
         # before values() above.
         dlg.deleteLater()
         self._store_settings(new)
-        self._follow_play_sets(old, new)   # 🎛 lists on a set edited move with it
+        self._acting_desk()._follow_play_sets(old, new)   # 🎛 lists on a set edited move with it
         self._autosave_playlist()
         self._apply_library_settings(old, new)
         self._apply_player_settings(new, edited, wall)
@@ -802,23 +810,30 @@ class GlobalIndexMixin(AnalysisMixin, EmbeddingIndexMixin, AllCacheMixin, Librar
     def _apply_player_settings(self, new: dict, edited: dict, wall: dict):
         """🔊 What the player sounds and shows like, at once."""
         self.audio_device.sync()   # 🔊 a changed output choice, at once
-        self._guard_headset_volume()   # 🎧 …and if it is a headset, not too loud
+        self._guard_every_headset_volume()   # 🎧 …and if it is a headset, not too loud
         self.audio_device.on_activity()   # 🔇🔕 a switch flipped there
         self._sync_sound_badge()
-        self._sync_dance_len()      # 🏆 per-dance lengths edited: the panel shows them
-        self._sync_big_player_limit()
+        for desk in self.desks:
+            desk._sync_dance_len()      # 🏆 per-dance lengths edited: the panel shows them
+            desk._sync_big_player_limit()
         self._set_artwork_shown(bool(new.get("show_artwork", True)))
         # ↩ Switched off in ⚙ Settings: the marks it left go with it.
         self._set_remember_pos(bool(setting(new, "remember_pos")))
         self._set_waveform_shown(bool(new.get("show_waveform", True)))
         self._set_time_format(new.get("time_format"))
         self._set_vol_buttons_shown(new.get("vol_buttons", True) is not False)
-        self.play_panel.set_single_set_button(new.get("single_set_button", True) is not False)
-        self.apply_duck_level()     # 🔉 the buttons name it; a held duck moves to it
+        for desk in self.desks:
+            desk.play_panel.set_single_set_button(
+                new.get("single_set_button", True) is not False)
+            desk.apply_duck_level()     # 🔉 the buttons name it; a held duck moves to it
         self.apply_cart_settings()  # 🎶 background pads: stop or mute under a title
         self.apply_cart_wall(wall)  # ⏱ 🖌 the wall's fade-out and colour
-        if "presenter_theme" in edited:   # 🖥 an open presenter repaints at once
-            self._theme_presenter(edited["presenter_theme"])
+        # 🖥 An open presenter repaints at once: on another pick, a new picture
+        # alone, and its own theme re-coloured under the same pick, which no
+        # setting shows. set_theme leaves an unchanged theme alone.
+        self._theme_presenter(setting(new, "presenter_theme"),
+                              setting(new, "presenter_picture"),
+                              setting(new, "presenter_picture_style"))
 
     def _apply_moved_folders(self, old: dict, new: dict, after: list):
         """📁 The app mode and the folders the settings point at, where they changed."""
@@ -848,14 +863,15 @@ class GlobalIndexMixin(AnalysisMixin, EmbeddingIndexMixin, AllCacheMixin, Librar
             if not new.get("preview_player", True):
                 self.preview.hide()
             else:
-                self._sync_preview_to_playback()
+                self._acting_desk()._sync_preview_to_playback()
         # ▶ …the player's dock, if it moved.
         self._apply_player_layout()
         # 🎙 …and the announcement voice: the next call is made in it, and the
         # panel names it under 🔈, with where the call sits against the music.
         voice = str(new.get("announce_voice", "random"))
-        self.announcer.set_voice(voice)
-        self.play_panel.set_announce_style(AnnounceStyle.from_settings(new))
+        for desk in self.desks:
+            desk.announcer.set_voice(voice)
+            desk.play_panel.set_announce_style(AnnounceStyle.from_settings(new))
 
     def _settings_callbacks(self, after: list) -> SettingsCallbacks:
         """What the ⚙ Settings dialog's buttons call on `win`. A button that
@@ -891,9 +907,11 @@ class GlobalIndexMixin(AnalysisMixin, EmbeddingIndexMixin, AllCacheMixin, Librar
             guests_cb=self.open_guest_window,
             controller_cb=self.open_controller_window,
             desk_keys_cb=self.open_desk_keys_window,
-            announce_test_cb=self._announce_test,
+            announce_test_cb=lambda style: self._acting_desk()._announce_test(style),
             profiles_cb=self._keep_audio_profiles,
             eq_live_cb=self._hear_eq,
+            presenter_live_cb=self._theme_presenter,
+            presenter_preview_cb=self._presenter_preview,
             reset_cb=self._reset_database)
 
     def _offer_settings_restart(self, backend_changed, look_changed, hidden_changed=False):
@@ -948,21 +966,21 @@ class GlobalIndexMixin(AnalysisMixin, EmbeddingIndexMixin, AllCacheMixin, Librar
         # closeEvent restarts once the window is really closed: with music
         # sounding that close is ignored while the music fades out, and the
         # window closes itself after the fade (see _quit_after_fade).
-        self._fade_now.restart = title
-        self._fade_now.restart_command = command
-        if not self.close() and not self._fade_now.quitting:
-            self._fade_now.restart = None   # the operator backed out
-            self._fade_now.restart_command = None
+        self.closing.restart = title
+        self.closing.restart_command = command
+        if not self.close() and not self.closing.quitting:
+            self.closing.restart = None   # the operator backed out
+            self.closing.restart_command = None
 
     def _restart_if_asked(self):
         """The restart _offer_restart was answered Yes to, now that the window
         has closed."""
-        title = self._fade_now.restart
+        title = self.closing.restart
         if title is None:
             return
-        command = self._fade_now.restart_command
-        self._fade_now.restart = None
-        self._fade_now.restart_command = None
+        command = self.closing.restart_command
+        self.closing.restart = None
+        self.closing.restart_command = None
         started = start_detached(*command) if command else restart_app()
         if started:
             QApplication.quit()

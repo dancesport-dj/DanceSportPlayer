@@ -22,12 +22,23 @@ from player.audio import announce
 from player.audio.announce import announce_secs, clip_secs
 from player.audio.between_dances import BetweenDances
 from player.window import main_pause
-from player.window.main_pause import ANNOUNCE_LEAD, ANNOUNCE_TAIL, PauseMusicMixin
+from player.window.main_pause import (
+    ANNOUNCE_LEAD,
+    ANNOUNCE_TAIL,
+    PauseMusicMixin,
+    PauseMusicWindowMixin,
+)
 
 
 def _measure(path: Path, start_ms: int, end_ms: int):
     """Pretend the ffmpeg trim probe measured this clip."""
     announce.BOUNDS[str(path)] = (start_ms, end_ms)
+
+
+class _PauseHost(PauseMusicMixin, PauseMusicWindowMixin):
+    """Both halves of the pause on one fake: the desk is its own window."""
+
+    win = property(lambda self: self)
 
 
 class _ClipRoot(unittest.TestCase):
@@ -162,7 +173,7 @@ class AnnounceLeadTest(_ClipRoot):
 
     def setUp(self):
         super().setUp()
-        self.win = PauseMusicMixin()
+        self.win = _PauseHost()
         self.win.play_panel = _Panel()
         self.win._between = BetweenDances()
         self.win._between.pending = (_Deck("LW"), 0, "x.mp3")
@@ -291,7 +302,7 @@ class AnnounceNextLeadInTest(unittest.TestCase):
     """What the pause call says: "Nächster Tanz: Rumba", or "Rumba" alone."""
 
     def win(self, lead, heat_only=False):
-        win = PauseMusicMixin()
+        win = _PauseHost()
         win.play_panel = _Panel(heat=False, lead=lead, heat_only=heat_only)
         win._between = BetweenDances()
         win._between.pending = (_Deck("RB"), 0, "x.mp3")
@@ -327,7 +338,7 @@ class AnnounceHoldTest(unittest.TestCase):
     have the next title come in over its last word."""
 
     def setUp(self):
-        self.win = PauseMusicMixin()
+        self.win = _PauseHost()
         self.win._between = BetweenDances()
         self.win._between.pending = (_Deck("LW"), 0, "x.mp3")
         self.win.announcer = _Announcer()

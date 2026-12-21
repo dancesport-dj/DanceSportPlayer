@@ -175,6 +175,10 @@ class PlaylistTable(PlayStartMixin, PlayMarksMixin, RowFillMixin, TableColumnsMi
         # only (the player owns the dict), keyed by path so the badge survives
         # re-renders. Only marked titles get one.
         self.resume_marks: dict[str, int] = {}
+        # 📨 Files a guest asked for, and the letter icon their title wears
+        # (handed in by the desk: the presenter's own glyph).
+        self.wish_marks: set[str] = set()
+        self.wish_icon = None
         # Custom delegate so a marked row's orange shows through the selection colour.
         self.setItemDelegate(_MarkSelectionDelegate(self))
 
@@ -661,6 +665,18 @@ class PlaylistTable(PlayStartMixin, PlayMarksMixin, RowFillMixin, TableColumnsMi
                 continue
             if old.get(p) != marks.get(p):
                 self._refill_row(r, m)   # a fresh fill says ▶: it puts the ■ back
+
+    def set_wish_marks(self, paths, icon) -> None:
+        """📨 Put `icon` beside the title of every row whose file a guest
+        asked for, and take it off the rows no longer asked for."""
+        paths = {str(p) for p in paths}
+        old, self.wish_marks = self.wish_marks, paths
+        changed_icon = icon is not self.wish_icon
+        self.wish_icon = icon
+        for r, m in self.row_meta.numbered():
+            p = m.path_str
+            if p and (changed_icon or (p in old) != (p in paths)):
+                self._refill_row(r, m)
 
     def refresh_paths(self, paths) -> int:
         """Repaint every row showing one of `paths`, and say how many that was.

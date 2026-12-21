@@ -34,7 +34,6 @@ from planner import i18n
 from planner.settings_defaults import clock_mode, setting
 from shared import ask
 from shared.appearance import looks, theme, user_looks
-from shared.appearance.presenter_theme import DEFAULT_KEY, theme_choices
 from shared.widgets import hsep
 
 # Typed as the dialog it is mixed into, so `self` passes as a parent widget.
@@ -185,23 +184,6 @@ class LookTabMixin(DialogHost):
         clock_row.addStretch(1)
         llyt.addLayout(clock_row)
 
-        # 🖥 …and the palette the presenter screen wears: a hall wants the
-        # black screen, a wedding the creme one — set once per venue.
-        llyt.addWidget(hsep())
-        llyt.addWidget(QLabel(
-            "<b>🖥 Presenter screen</b> — the colours it wears:"))
-        self.presenter_theme_combo = QComboBox()
-        self.presenter_theme_combo.setToolTip(
-            "The colours of the presenter screen. 'Default' is the black hall\n"
-            "display; 'Light' is creme paper with warm brown type and rose\n"
-            "gold for the next dance — made for a lit room, where black on a\n"
-            "beamer is just a grey rectangle. Applies straight away.")
-        for key, label in theme_choices():
-            self.presenter_theme_combo.addItem(label, key)
-        want = str(setting(settings, "presenter_theme"))
-        self.presenter_theme_combo.setCurrentIndex(
-            max(0, self.presenter_theme_combo.findData(want)))
-        llyt.addWidget(self.presenter_theme_combo)
 
         tabs.addTab(look_tab, "🎨 Look")
 
@@ -388,10 +370,6 @@ class LookTabMixin(DialogHost):
         except OSError as exc:
             ask.warn(self, "Look not exported",
                      i18n.t("The file could not be written:\n%s") % exc)
-
-    def presenter_theme(self) -> str:
-        """The key of the palette picked for the presenter screen."""
-        return str(self.presenter_theme_combo.currentData() or DEFAULT_KEY)
 
     def _selected_theme(self) -> str:
         item = self.theme_list.currentItem()

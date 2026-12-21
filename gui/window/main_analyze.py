@@ -232,7 +232,7 @@ class AnalysisMixin(MainWindowHost):
         lib, cache = self.library.lib, self.library.cache
         if not lib or not cache or app_mode_of(self._settings) == "player":
             return
-        if self.player and self.player.isPlaying():
+        if any(desk.player and desk.player.isPlaying() for desk in self.desks):
             return
         running = (self.analyzer, self.index_analyzer)
         if any(worker and worker.isRunning() for worker in running):
@@ -248,7 +248,7 @@ class AnalysisMixin(MainWindowHost):
             bar = self.library.background_bar = BackgroundAnalysisBar()
             bar.stop_requested.connect(self._stop_background_analysis)
             self.statusBar().addPermanentWidget(bar)
-        bar.start(len(missing))
+        bar.start(len(missing), missing[0].path.name)
         self.analyzer.progress.connect(bar.set_progress)
         self.analyzer.done.connect(self._on_background_analysis_done)
         # Stopped by the music: what it finished by then counts too (the
@@ -450,8 +450,10 @@ class AnalysisMixin(MainWindowHost):
         # The DB moved under the session cache — drop it so the next play
         # reads the fresh marks, and re-arm the track playing right now.
         self.pd_highlights.clear()
-        if self._playback.dance == Dance.PD and self._playback.path is not None:
-            self._ensure_pd_highlights(self._playback.path)
+        for desk in self.desks:
+            playback = desk._playback
+            if playback.dance == Dance.PD and playback.path is not None:
+                desk._ensure_pd_highlights(playback.path)
 
     def _analyze_lyrics(self, paths: list) -> bool:
         """📝 Transcribe these tracks' lyrics (the optional faster-whisper

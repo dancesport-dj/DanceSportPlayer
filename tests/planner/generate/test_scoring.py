@@ -159,7 +159,7 @@ class EffectivePopularityTest(unittest.TestCase):
         eff = effective_popularity(e, "S")
         same_share = (0 + 0.5 * 2.0) / (75 + 2.0)   # no S plays → tiny share
         self.assertAlmostEqual(eff, 0 + 0 * same_share + OTHER_CLASS_CAP)
-        self.assertLess(eff, 5)   # stays below _PROVEN_MIN_POP
+        self.assertLess(eff, 5)   # stays far below PROVEN_MIN_POP
 
     def test_unknown_plays_follow_the_songs_own_class_mix(self):
         # 30×D / 1×S with 57 unclassified plays: the unknowns are ~3% S,

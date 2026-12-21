@@ -24,10 +24,10 @@ from PySide6.QtWidgets import QApplication
 from gui.decks.deck_set import DeckSet
 from player.audio.between_dances import BetweenDances
 from player.audio.playback_state import PlaybackState
-from player.window.main_player import PlayerControlMixin
+from tests.player.desk_support import windowAsDesk
 
 
-class _Desk(PlayerControlMixin):
+class _Desk(windowAsDesk()):
     PATH = Path(r"C:\music\walzer.mp3")
     _big_player = None   # no card, so no playhead moved by hand
 

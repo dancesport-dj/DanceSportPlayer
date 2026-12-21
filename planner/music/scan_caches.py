@@ -10,7 +10,7 @@ import hashlib
 import json
 import logging
 import os
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -25,6 +25,7 @@ from planner.music.db import (
     meta_to_row,
     row_to_meta,
 )
+from planner.music.path_text import path_stem
 
 if TYPE_CHECKING:
     from planner.models import MusicEntry
@@ -409,6 +410,8 @@ class PlaylistIndexCache:
     #                   v5: a quoted or file: URL line keys the file it names
     #                   v6: the dance digest covers only the stems the rows hold
     #                   v7: title keys strip SW, WA and WV like the other codes
+    #                   A bump also retires every MatchKeyCache row: both
+    #                   sides derive their keys with the same title code.
 
     def __init__(self, root: Path, stem_dance: Mapping[str, str | None]):
         self.root = str(root)
@@ -513,6 +516,71 @@ class PlaylistIndexCache:
                          (self._digest_key, digest))
             conn.execute("COMMIT")
             self.stored_digest = digest
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+        self.writes.clear()
+        self.deletes.clear()
+
+
+class MatchKeyCache:
+    """Persists the match keys the whole repository's titles derive.
+
+    Matching ~54k titles against the playlist index spent ~5 s of every start
+    deriving each title's keys by regex (`_match_keys`), all of it holding the
+    GIL while the window drew. The keys depend only on the title itself, never
+    on the playlists, so a row is looked up by everything they are derived
+    from: the key version, the file stem, the dance, the tag title and artist.
+    A title added, renamed, retagged or given another dance finds no row and
+    is derived anew; the popularity is still counted from the live index.
+    """
+
+    def __init__(self):
+        self.rows: dict[str, str] = dict(
+            db().execute("SELECT inputs, mkeys FROM match_keys").fetchall())
+        self.used: set[str] = set()
+        self.writes: list[tuple[str, str]] = []
+        self.deletes: list[str] = []
+
+    @staticmethod
+    def _inputs_of(entry: MusicEntry) -> str:
+        """Everything `_match_keys` reads from an entry, and the key version."""
+        return "\x1f".join((str(PlaylistIndexCache.VERSION), path_stem(entry.path),
+                            entry.dance or "", entry.tag_title or "", entry.tag_artist or ""))
+
+    def keys_for(self, entry: MusicEntry,
+                 derive: Callable[[MusicEntry], set[str]]) -> set[str]:
+        inputs = self._inputs_of(entry)
+        self.used.add(inputs)
+        stored = self.rows.get(inputs)
+        if stored is not None:
+            return set(stored.split("\n"))
+        keys = derive(entry)
+        joined = "\n".join(sorted(keys))
+        self.rows[inputs] = joined
+        self.writes.append((inputs, joined))
+        return keys
+
+    def prune_unused(self) -> None:
+        """Forget the rows no title asked for: renamed, retagged or deleted
+        files, and an older key version. Only after a pass over the whole
+        repository, which asks for every title it has."""
+        self.deletes = [inputs for inputs in self.rows if inputs not in self.used]
+        for inputs in self.deletes:
+            del self.rows[inputs]
+
+    def save(self) -> None:
+        """Flush in ONE transaction: a first start writes every title."""
+        if not self.writes and not self.deletes:
+            return
+        conn = db()
+        conn.execute("BEGIN")
+        try:
+            conn.executemany("INSERT OR REPLACE INTO match_keys (inputs, mkeys) VALUES (?, ?)",
+                             self.writes)
+            conn.executemany("DELETE FROM match_keys WHERE inputs = ?",
+                             [(inputs,) for inputs in self.deletes])
+            conn.execute("COMMIT")
         except Exception:
             conn.execute("ROLLBACK")
             raise

@@ -235,7 +235,7 @@ forgotten Rehearsal cannot silence the hall:
 ## Equalizer
 
 The **🎚 Equalizer** tab: one tab each for 🎵 the music, 🔈 the voice (the
-announcements) and 🎧 the pre-listen. Switch it on, pick a preset or move the five bands (low cut, bass, low mid, presence, treble). The low cut takes away everything below the frequency picked in its list: *Off*, 30, 60, 80, 100 or 150 Hz (100 Hz on the voice tab, 30 Hz on the others). A band switched off is greyed. A double-click on a band's slider sets it back to 0 dB; a double-click on its readout lets you type the value. *Bypass* compares with and without, *Advanced* opens each band's frequency and width. 💾 keeps the four gains as a preset of your own, offered on every tab; 🗑 deletes the own preset shown. Only with the FFmpeg backend. Switching the music's EQ on asks once, because the app then makes the tempo itself (see ⏩ Tempo on the [🔊 Sound](#sound) tab). Everything is heard at once; going on or off leaves a short gap. The same panels open from the player's [🎚](04-playing.md#the-player-card).
+announcements) and 🎧 the pre-listen. Switch it on, pick a preset or move the five bands (low cut, bass, low mid, presence, treble). The low cut takes away everything below the frequency picked in its list: *Off*, 30, 60, 80, 100 or 150 Hz (100 Hz on the voice tab, 30 Hz on the others). A band switched off is greyed. A double-click on a band's slider sets it back to 0 dB; a double-click on its readout lets you type the value. *Bypass* compares with and without (switching the EQ off clears it), *Advanced* opens each band's frequency and width. A boost is heard at its full strength; only the peaks that would clip are held back, so the rest of the music stays as loud as before. 💾 keeps the four gains as a preset of your own, offered on every tab; 🗑 deletes the own preset shown. Only with the FFmpeg backend. Switching the music's EQ on asks once, because the app then makes the tempo itself (see ⏩ Tempo on the [🔊 Sound](#sound) tab). Everything is heard at once; going on or off leaves a short gap. The same panels open from the player's [🎚](04-playing.md#the-player-card).
 
 ![Settings, Equalizer tab](img/settings-equalizer.png)
 
@@ -247,10 +247,12 @@ The **▶ Player** tab: how the player behaves and its card.
 |---|---|
 | **▶️ Double-click starts the title** | Off by default. On, a double-click on a deck row plays the title at once, what a party wants. Off, it only cues it (loaded, shown, silent) and ⏯ starts it, what a heat wants. One switch for every list and every play set. |
 | **↩ Remember where a title stopped** | Off by default. On, a title you left starts again at that spot, coming up over a second instead of at full level (a Paso Doble starts abruptly). The row shows **↩ mm:ss**, in a deck, a party list or a wishlist. The marks are forgotten when the app closes, and when you switch this off. A title heard for less than 10 s, or stopped in its last 10 s, gets no mark: there is nothing to come back to. |
+| **🔁 Start again at the end** | On by default. After the last title of a list the first one follows, so a party plays on with nobody at the desk. The 🏁 end of a round is untouched: it still waits for you. Needs ⏭ auto-advance, and is greyed out while 🗑 *Remove played titles* is on. |
+| **🗑 Remove played titles from the list** | Off by default. On, a title that ran to its end leaves its list: a party list or a wishlist loses the row, a deck's slot is emptied. A title you skip with ⏭, fade out with 🔉↓ or end with the ⏸ break button stays, and so does one repeating under 🔁. ↶ Undo brings a title back. |
 | **🎧 Preview player** | A mini player (seek, skip, volume) floats over the deck when you click a ▶ in a row. |
 | **🖼 Show artwork** | A cover next to the title on the player card. It uses the playlist's own image (`#EXTIMG`), a cover file in the folder, or the art in the MP3. |
 | **〰 Show waveform** | The title's [waveform](04-playing.md#-the-waveform) on the player card in place of the seek bar. |
-| **➕ − / + buttons beside the volume and tempo sliders** | On by default. A − and a + beside the player's and the cartwall's volume slider: 2 % a click, and held they glide. Double-click the % readout to type a level. The − / + beside the tempo fader (0.1 % a click) come and go with them. |
+| **➕ − / + buttons beside the volume and tempo sliders** | On by default. A − and a + beside the player's and the cartwall's volume slider: 2 % a click, and held they glide. Double-click the % readout to type a level. With the slider at 100 %, each click on + gives back 1 dB of what 🔊 Equalize volume turned the title down, up to its own level; on the cartwall, of every 🎶 background pad playing. The − / + beside the tempo fader (0.1 % a click) come and go with them. |
 | **⏱ Titles over an hour read** | How the player and the mini player show a title longer than 59 minutes, such as a long mix: **1:04:00 (hours)**, the default, or **64:00 (minutes)**. |
 | **▶ Player position** | Where the player card stands: *beside the playlists*, at the head of the Playing panel, or *above the playlists*, as one wide strip over the decks. |
 
@@ -517,7 +519,7 @@ Under **🏆 Tournament set** (the tournament dances only):
 
 - **⏱ Length**: leave a dance on *— the set's length*, pick *full* or a
   step, or type `m:ss`. A dance with its own length is cut there while a
-  list plays the 🏆 set's length, whatever its other switches say. Out of
+  list plays the 🏆 set's length, unless it runs on ⏭ Auto with no pause. Out of
   the box: 1:30 for the Waltz, Viennese Waltz, Quickstep and Jive, 1:37 for
   the Tango, Slow Foxtrot, Samba, Cha-Cha-Cha and Rumba, and the Paso Doble
   in *full*.
@@ -561,7 +563,9 @@ Under **🎉 Party set** (every dance the app knows):
 
 The **📦 Venue pack** takes the whole desk to another PC in one file: the
 settings, every deck and wishlist, the 🎛 cartwall with its pads and keys,
-and the 📝 notes. If you want, the music they use goes in too. An empty
+the 📝 notes and your own 🖥 presenter themes, each with its picture. The
+themes join those on the other PC, they replace none of them. If you want,
+the music they use goes in too. An empty
 notes sheet stays at home, so it cannot wipe the notes on the other PC.
 
 - **📦 Export venue pack…** writes the file. A progress window shows how far

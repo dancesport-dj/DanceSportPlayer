@@ -24,9 +24,25 @@ never the position in whatever subset was sent.
 import logging
 import time
 from collections.abc import Callable, Sequence
+from pathlib import Path
 
 from planner.generate import ai
-from planner.generate.llm_backend import CLAUDE_MODEL, Cancelled, call_claude_cli, is_transient, raise_if_cancelled
+from planner.generate.llm_backend import (
+    CLAUDE_MODEL,
+    CLI_LABELS,
+    CLI_NAMES,
+    PICTURE_OUT,
+    Cancelled,
+    call_claude_cli,
+    call_cli_on_picture,
+    call_codex_cli,
+    call_opencode_cli,
+    call_own_cli,
+    is_transient,
+    own_program,
+    picture_file_name,
+    raise_if_cancelled,
+)
 from planner.generate.llm_catalog import (
     SEARCH_CONTRACT,
     catalog_rows,
@@ -377,8 +393,8 @@ def flat_task(count: int, brief: str, kind: str, prompt: str = "") -> str:
 RETRY_WAITS = (10, 30, 60)
 
 
-def _try_backend(call: Callable[[], str], label: str, *, on_step=None, sleep=time.sleep,
-                 cancel=None) -> str:
+def _try_backend[T](call: Callable[[], T], label: str, *, on_step=None, sleep=time.sleep,
+                    cancel=None) -> T:
     """Run one backend, giving a server-side wobble 10s, 30s and 60s to pass.
 
     Every attempt but the last is followed by a transcript note, so a run that
@@ -421,33 +437,72 @@ def _try_backend(call: Callable[[], str], label: str, *, on_step=None, sleep=tim
 
 def _ask(system: str, user: str, *, model: str, config_dir: str,
          timeout: int, on_step=None, sleep=time.sleep,
-         cancel=None) -> tuple[str, str]:
+         cancel=None, host: dict | None = None) -> tuple[str, str]:
     """One question, whichever backend answers it. Returns (text, backend).
 
-    Tier 1 is `claude -p`, unless ⚙ Settings → 🤖 AI puts the chosen model first;
+    Tier 1 is the CLI ⚙ Settings → 🤖 AI names (claude, codex, opencode or an own command;
+    claude's model comes from the caller, the others' from the config), unless
+    the settings put the host first;
     anything that goes wrong there — CLI missing, login expired, a timeout —
     falls through to the other one. The OpenAI-compatible backend is OpenRouter
     unless the config names another host. Each tier gets the retries above
     first, so a passing 529 costs a wait, not the fallback. Only when BOTH fail
     does this raise, and the message then names both failures.
+
+    `host` (api_key, model, base_url) overrides the stored host for this
+    question: what a dialog shows, even when saving it failed.
     """
-    cfg = ai.load_openrouter_config()
+    cfg = {**ai.load_openrouter_config(), **(host or {})}
     base = cfg.get("base_url", "")
-    host = ai.api_host(base)
+    host_name = ai.api_host(base)
+
+    cli, cli_model, extra = _chosen_cli(cfg, model)
+    runner = {"claude": call_claude_cli, "codex": call_codex_cli,
+              "opencode": call_opencode_cli, "own": call_own_cli}[cli]
 
     def by_cli() -> str:
-        return call_claude_cli(system + "\n\n" + user, model=model, timeout=timeout,
-                               config_dir=config_dir, cancel=cancel)
+        return runner(system + "\n\n" + user, model=cli_model, timeout=timeout,
+                      config_dir=config_dir, cancel=cancel, **extra)
 
     def by_host() -> str:
         return ai.openrouter_chat(cfg["api_key"], cfg["model"], system, user,
                                   timeout=timeout, base_url=base, cancel=cancel)
 
-    tiers = [("claude -p", by_cli, f"claude -p ({model})"),
-             (host, by_host, f"{host} ({cfg['model']})")]
-    if cfg.get("ask_first"):
-        tiers.reverse()
+    tiers = [(CLI_LABELS[cli], by_cli, _cli_backend(cli, cli_model, extra)),
+             (host_name, by_host, f"{host_name} ({cfg['model']})")]
+    return _first_answer(tiers, cfg.get("ask_first"), on_step=on_step, sleep=sleep,
+                         cancel=cancel)
 
+
+def _chosen_cli(cfg: dict, model: str) -> tuple[str, str, dict]:
+    """(cli, its model, what else its runner needs) as ⚙ Settings → 🤖 AI
+    names it. claude's model comes from the caller, codex's and opencode's
+    from the config; the own command brings its line and shell."""
+    cli = str(cfg.get("cli")) if cfg.get("cli") in CLI_NAMES else "claude"
+    cli_model = model if cli == "claude" else (cfg.get("cli_models") or {}).get(cli, "")
+    extra: dict = {}
+    if cli == "own":
+        own = cfg.get("own_cli")
+        if not isinstance(own, dict):
+            own = {}
+        extra = {"command": str(own.get("command", "")), "shell": str(own.get("shell", "program"))}
+    return cli, cli_model, extra
+
+
+def _cli_backend(cli: str, cli_model: str, extra: dict) -> str:
+    """The tier's name in a result: an own command by its program only, as
+    the rest of its line may hold a key."""
+    shown = own_program(extra["command"]) if cli == "own" else cli_model
+    return f"{CLI_LABELS[cli]} ({shown or 'default'})"
+
+
+def _first_answer[T](tiers: list[tuple[str, Callable[[], T], str]], host_first, *,
+                     on_step=None, sleep=time.sleep, cancel=None) -> tuple[T, str]:
+    """The answer of the first of `tiers` (label, call, backend) that gives
+    one, CLI first unless `host_first`; with the backend that gave it. Each
+    tier gets the retries of _try_backend. Raises naming every failure."""
+    if host_first:
+        tiers = tiers[::-1]
     failures = []
     for label, call, backend in tiers:
         try:
@@ -460,6 +515,110 @@ def _ask(system: str, user: str, *, model: str, config_dir: str,
             failures.append(f"{label} — {exc}")
 
     raise RuntimeError("Both backends failed.\n\n" + "\n\n".join(failures))
+
+
+# What the CLI is told on top of the painting prompt: it has no image model,
+# so it edits the picture with a script.
+PAINT_BY_SCRIPT = (
+    "\n\nThe picture is the file %(name)s in this folder. Look at it first, "
+    "then edit it with a script (Python with Pillow or numpy, whatever is "
+    "installed): cover each piece of text with the scenery around it and widen "
+    "the picture to 16:9. Save the result as %(out)s in this folder and change "
+    "no file outside it. Answer with one line saying what you did.")
+
+
+def _picture_tiers(cfg: dict, by_cli, by_host, model: str) -> list:
+    """The chosen CLI on a copy of the picture, and the host."""
+    host = ai.api_host(cfg.get("base_url", ""))
+    cli, cli_model, extra = _chosen_cli(cfg, model)
+    return [(CLI_LABELS[cli], by_cli, _cli_backend(cli, cli_model, extra)),
+            (host, by_host, f"{host} ({cfg.get('model', '')})")]
+
+
+def _picture_cli(cfg: dict, model: str) -> dict:
+    """What call_cli_on_picture needs to run the chosen CLI."""
+    cli, cli_model, extra = _chosen_cli(cfg, model)
+    return {"cli": cli, "model": cli_model, **extra}
+
+
+def ask_about_picture(system: str, ask_text: str, host_parts: list, picture: str, *,
+                      model: str, config_dir: str, timeout: int = 300,
+                      cancel=None, on_step=None) -> tuple[str, str]:
+    """One question about the picture at `picture`. Returns (text, backend).
+
+    The claude CLI reads a copy of the picture in a folder of its own; the
+    host gets `host_parts` (the text and the picture as a data URL). Tier
+    order as in _ask. `on_step` watches the exchange as in search_rows."""
+    cfg = ai.load_openrouter_config()
+    _step(on_step, "sent", "The picture and the question",
+          f"{system}\n\n{ask_text}\n\n[picture: {Path(picture).name}]")
+
+    def by_cli() -> str:
+        name = picture_file_name(picture)
+        said, _ = call_cli_on_picture(
+            prompt=f"{system}\n\n{ask_text}\n\nThe picture is the file {name} in this "
+            "folder: read it first.", picture=picture, timeout=timeout,
+            config_dir=config_dir, cancel=cancel, **_picture_cli(cfg, model))
+        return said
+
+    def by_host() -> str:
+        return ai.openrouter_chat(cfg.get("api_key", ""), cfg.get("model", ""), system,
+                                  host_parts, timeout=timeout,
+                                  base_url=cfg.get("base_url", ""), cancel=cancel)
+
+    text, backend = _first_answer(_picture_tiers(cfg, by_cli, by_host, model),
+                                  cfg.get("ask_first"), on_step=on_step, cancel=cancel)
+    _step(on_step, "received", f"Its colours and font — {backend}", text)
+    return text, backend
+
+
+def paint_picture(prompt: str, picture: str, references: list, *, image_model: str,
+                  check: Callable[[bytes], None], model: str, config_dir: str,
+                  timeout: int = 600, cancel=None, on_step=None) -> tuple[bytes, str]:
+    """The picture at `picture` painted again as `prompt` says. Returns
+    (the new picture's bytes, backend).
+
+    The claude CLI edits a copy with a script; the host's image model paints
+    from `references`. `check` raises ValueError for bytes that are no usable
+    picture, which sends the run on to the other tier. `on_step` watches the
+    exchange as in search_rows."""
+    cfg = ai.load_openrouter_config()
+    _step(on_step, "sent", "The picture to paint again",
+          f"{prompt}\n\n[picture: {Path(picture).name}]")
+    told: list[str] = []    # the CLI's one line on what its script did
+
+    def by_cli() -> bytes:
+        said, data = call_cli_on_picture(
+            prompt=prompt + PAINT_BY_SCRIPT % {"name": picture_file_name(picture),
+                                               "out": PICTURE_OUT},
+            picture=picture, paint=True, timeout=timeout,
+            config_dir=config_dir, cancel=cancel, **_picture_cli(cfg, model))
+        if data is None:
+            raise RuntimeError(f"saved no {PICTURE_OUT}: {said.strip()[:300]}")
+        try:
+            check(data)
+        except ValueError as exc:
+            # Why the picture is refused is its own line ("no text left to cover").
+            why = " — ".join(filter(None, [str(exc), said.strip()[:300]]))
+            # The watcher sees that answer too, not only the error at the end.
+            _step(on_step, "received",
+                  f"Its picture, not used — {_cli_backend(*_chosen_cli(cfg, model))}",
+                  "\n\n".join(filter(None, [said.strip(), str(exc)])))
+            raise ValueError(why) from exc
+        told.append(said.strip())
+        return data
+
+    def by_host() -> bytes:
+        data = ai.openrouter_image(cfg.get("api_key", ""), image_model, prompt, references,
+                                   base_url=cfg.get("base_url", ""))
+        check(data)
+        return data
+
+    data, backend = _first_answer(_picture_tiers(cfg, by_cli, by_host, model),
+                                  cfg.get("ask_first"), on_step=on_step, cancel=cancel)
+    _step(on_step, "received", f"The painted picture — {backend}",
+          "\n\n".join([f"{len(data) // 1024} KB", *filter(None, told)]))
+    return data, backend
 
 
 def _step(on_step, role: str, title: str, text: str) -> None:

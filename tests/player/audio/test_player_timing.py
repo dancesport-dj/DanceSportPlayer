@@ -20,13 +20,19 @@ from player.audio.announce import (
     parse_bounds,
     pick_clip_gender,
 )
-from player.window.main_pause import PauseMusicMixin
+from player.window.main_pause import PauseMusicMixin, PauseMusicWindowMixin
 from shared.audio.playback import (
     audible_played_secs,
     note_tempo_change,
     rewind_tempo_history,
     tempo_shift_secs,
 )
+
+
+class _PauseHost(PauseMusicMixin, PauseMusicWindowMixin):
+    """Both halves of the pause on one fake: the desk is its own window."""
+
+    win = property(lambda self: self)
 
 
 class AudiblePlayedSecsTest(unittest.TestCase):
@@ -497,7 +503,7 @@ class HeatOfRowTest(unittest.TestCase):
     off the order of the rows."""
 
     def setUp(self):
-        self.win = PauseMusicMixin()
+        self.win = _PauseHost()
         self.win.play_panel = _Panel()
 
     def flat(self, dances, headers=None):
@@ -887,9 +893,9 @@ class TempoChangingHandlerTest(unittest.TestCase):
         from types import SimpleNamespace
 
         from player.audio.playback_state import PlaybackState
-        from player.window.main_player import PlayerControlMixin
+        from player.window.main_title_limit import TitleLimitMixin
         win = SimpleNamespace(_playback=PlaybackState(path=Path("a.mp3")))
-        PlayerControlMixin._on_tempo_changing(win, 1.0, 0.84, 78_889)
+        TitleLimitMixin._on_tempo_changing(win, 1.0, 0.84, 78_889)
         self.assertAlmostEqual(
             audible_played_secs(78_889, 0, 0.84,
                                 win._playback.tempo_shift_secs),
@@ -899,16 +905,16 @@ class TempoChangingHandlerTest(unittest.TestCase):
         from types import SimpleNamespace
 
         from player.audio.playback_state import PlaybackState
-        from player.window.main_player import PlayerControlMixin
+        from player.window.main_title_limit import TitleLimitMixin
         player = mock.Mock(**{"position.return_value": 60_000,
                               "playbackRate.return_value": 0.84})
         win = SimpleNamespace(_playback=PlaybackState(path=Path("a.mp3")), player=player,
                               _sync_big_player_limit=mock.Mock())
-        PlayerControlMixin._on_tempo_changing(win, 1.0, 0.84, 60_000)
-        PlayerControlMixin._rewind_tempo(win)   # playing on: nothing to undo
+        TitleLimitMixin._on_tempo_changing(win, 1.0, 0.84, 60_000)
+        TitleLimitMixin._rewind_tempo(win)   # playing on: nothing to undo
         win._sync_big_player_limit.assert_not_called()
         player.position.return_value = 0   # ⏮ back to the start
-        PlayerControlMixin._rewind_tempo(win)
+        TitleLimitMixin._rewind_tempo(win)
         self.assertAlmostEqual(win._playback.tempo_shift_secs, 0.0)
         win._sync_big_player_limit.assert_called_once()   # the ⏳ cut moves back
 
@@ -918,7 +924,7 @@ class TempoChangingHandlerTest(unittest.TestCase):
         from types import SimpleNamespace
 
         from player.audio.playback_state import PlaybackState
-        from player.window.main_player import PlayerControlMixin
+        from player.window.main_title_limit import TitleLimitMixin
         win = SimpleNamespace(_playback=PlaybackState())
-        PlayerControlMixin._on_tempo_changing(win, 1.0, 0.84, 50_000)
+        TitleLimitMixin._on_tempo_changing(win, 1.0, 0.84, 50_000)
         self.assertEqual(win._playback.tempo_shift_secs, 0.0)

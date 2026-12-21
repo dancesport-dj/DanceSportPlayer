@@ -655,6 +655,7 @@ SHARED_COLORS = (
     ("gui.table.table_row_fill", "C_MARK_BG", "ground"),
     ("gui.table.table_row_fill", "C_MARK_FG", "ink"),
     ("gui.table.table_row_fill", "C_ISSUE_BG", "ground"),
+    ("gui.table.table_row_fill", "C_WISH_BG", "ground"),
     ("gui.table.table_load", "C_MISSING_BG", "ground"),
     ("gui.tournament_tree", "C_MISS_BG", "ground"),
     # Class attributes rather than module constants — the resolver walks a

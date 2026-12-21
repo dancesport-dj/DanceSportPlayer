@@ -101,3 +101,14 @@ class PlayLogWriter(QObject):
         # The window may have gone down meanwhile: nothing left to count on.
         with contextlib.suppress(RuntimeError):
             self.logged.emit(play.path, play.started)
+
+
+def post_play(win, play: Play):
+    """Log `play` through the window's one writer, made on first use; the
+    window's Plays columns count it once it is in (`_count_play`). Desks and
+    cartwall pads alike."""
+    writer = getattr(win, "play_log_writer", None)
+    if writer is None:
+        writer = win.play_log_writer = PlayLogWriter()
+        writer.logged.connect(win._count_play)
+    writer.post(play)

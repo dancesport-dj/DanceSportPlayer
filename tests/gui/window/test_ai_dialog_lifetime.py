@@ -35,7 +35,7 @@ class _Host(QWidget):
         self.dances = []
         self.cfg = SimpleNamespace(get_mode=lambda: "Favorites")
         self._settings = {}
-        self._play_or_stop = lambda *_a: None
+        self._play_on_desk = lambda *_a: None
 
 
 class AiDialogLifetimeTest(unittest.TestCase):

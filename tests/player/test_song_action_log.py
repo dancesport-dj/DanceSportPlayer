@@ -22,7 +22,7 @@ from PySide6.QtMultimedia import QMediaPlayer
 from PySide6.QtWidgets import QApplication
 
 from player.audio.fade_now import FadeNow
-from player.window.main_player import PlayerControlMixin, log_song_action
+from player.window.main_player_desk import PlayerDeskMixin, log_song_action
 
 LOGGER = "dancesport.gui.player"
 PLAYING = QMediaPlayer.PlaybackState.PlayingState
@@ -58,6 +58,7 @@ def _host(**more):
         _between=SimpleNamespace(xfade=None, stop_note=""),
         _closing_on_air=lambda: False,
     )
+    host.win = host
     for k, v in more.items():
         setattr(host, k, v)
     return host
@@ -78,7 +79,7 @@ class SongActionLogTest(unittest.TestCase):
         self.assertIn("position: 01:01.000 / 03:00.000", text)
 
     def test_the_position_keeps_its_milliseconds(self):
-        from player.window.main_player import fmt_clock
+        from player.window.main_player_desk import fmt_clock
         self.assertEqual(fmt_clock(32_706), "00:32.706")
         self.assertEqual(fmt_clock(241_841), "04:01.841")
         self.assertEqual(fmt_clock(0), "00:00.000")
@@ -93,7 +94,7 @@ class SongActionLogTest(unittest.TestCase):
     def test_a_fade_out_says_how_long_it_runs(self):
         host = _host()
         with self.assertLogs(LOGGER, level="INFO") as seen:
-            PlayerControlMixin._fade_out_now(host)
+            PlayerDeskMixin._fade_out_now(host)
         text = seen.records[0].getMessage()
         self.assertIn("🔉 Fade out", text)
         self.assertIn("fade: 3.0s", text)
@@ -101,7 +102,7 @@ class SongActionLogTest(unittest.TestCase):
     def test_a_fade_out_that_does_not_start_logs_nothing(self):
         host = _host(player=_Player(PAUSED))
         with self.assertNoLogs(LOGGER, level="INFO"):
-            PlayerControlMixin._fade_out_now(host)
+            PlayerDeskMixin._fade_out_now(host)
 
     def test_a_skip_names_the_step(self):
         host = _host(announcer=SimpleNamespace(stop=lambda: None),
@@ -109,7 +110,7 @@ class SongActionLogTest(unittest.TestCase):
                      event_compare=None,
                      lib_browser=SimpleNamespace(skip=lambda step: None))
         with self.assertLogs(LOGGER, level="INFO") as seen:
-            PlayerControlMixin._preview_skip(host, -1)
+            PlayerDeskMixin._preview_skip(host, -1)
         text = seen.records[0].getMessage()
         self.assertTrue(text.startswith("⏭ Song skipped\n"), text)
         self.assertIn("step: -1", text)
@@ -126,8 +127,8 @@ class SongActionLogTest(unittest.TestCase):
             cued=False, pd_stop_at=None)
         host._playback.dance = ""
         with self.assertLogs(LOGGER, level="INFO") as seen:
-            PlayerControlMixin._on_playback_state(host, PAUSED)
-            PlayerControlMixin._on_playback_state(host, PLAYING)
+            PlayerDeskMixin._on_playback_state(host, PAUSED)
+            PlayerDeskMixin._on_playback_state(host, PLAYING)
         first, second = (r.getMessage() for r in seen.records)
         self.assertTrue(first.startswith("⏸ Song paused"), first)
         self.assertTrue(second.startswith("▶ Song playing"), second)
@@ -146,7 +147,7 @@ class SongActionLogTest(unittest.TestCase):
 
     def _logged(self, host, state):
         with self.assertLogs(LOGGER, level="INFO") as seen:
-            PlayerControlMixin._on_playback_state(host, state)
+            PlayerDeskMixin._on_playback_state(host, state)
         return seen.records[0].getMessage()
 
     def test_without_a_fade_the_line_says_so(self):

@@ -18,7 +18,7 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 
 from PySide6.QtWidgets import QApplication
 
-from gui.workers import EventPlanWorker
+from gui.ai_workers import EventPlanWorker
 from planner.event import event_plan
 from planner.event.competition import parse_competition_schedule
 from tests.planner.event.test_event_variants import EventFixture

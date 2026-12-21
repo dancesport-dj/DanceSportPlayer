@@ -28,7 +28,7 @@ from PySide6.QtWidgets import (
 
 from planner.playing import equalizer as eqs
 from player.widgets import eq_card
-from player.widgets.eq_card import EqCard, EqCardController, headroom_of
+from player.widgets.eq_card import EqCard, EqCardController
 from player.widgets.floating_card import INK as MENU_INK
 from player.widgets.player import BigPlayerWidget, PreviewOverlay
 from player.window.main_audio import AudioLevelMixin
@@ -210,11 +210,6 @@ class EqCardTest(_Test):
         self.cue = False
         self.card.show_for(self.window(), "cue")
         self.assertEqual(self.card.tabs.currentIndex(), 0)
-
-    def test_the_headroom_counts_a_boost(self):
-        cfg = eqs.apply_preset(eqs.default_eq("music"), "weak_speakers", {})
-        self.assertGreater(headroom_of(cfg), 1.0)
-        self.assertEqual(headroom_of(eqs.default_eq("music")), 0.0)
 
     # ===== Coverage and null checks =====
 

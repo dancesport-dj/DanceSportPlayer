@@ -304,14 +304,16 @@ class WaitingButtonTest(unittest.TestCase):
 
 class LoaderPriorityTest(unittest.TestCase):
 
-    def test_the_cache_load_yields_to_the_gui_and_the_player(self):
+    def test_the_cache_load_keeps_its_priority_so_it_cannot_starve_the_gui(self):
+        """Its pure-Python work holds the lock the GUI needs: at the lowest
+        priority a busy PC can leave it unscheduled with the lock held."""
         loader = gui.workers.GlobalCacheLoader(mock.Mock())
         self.addCleanup(loader.deleteLater)
         with (mock.patch.object(gui.workers.MusicLibrary, "load_from_global_cache"),
               mock.patch.object(gui.workers, "GlobalScanCache"),
               mock.patch.object(gui.workers, "lower_thread_priority") as lower):
             loader.run()
-        lower.assert_called_once()
+        lower.assert_not_called()
 
 
 if __name__ == "__main__":

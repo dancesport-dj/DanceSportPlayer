@@ -23,6 +23,8 @@ from PySide6.QtWidgets import QApplication, QMainWindow
 
 import dancesport_gui as dg
 from player.audio.fade_now import FadeNow
+from player.window.closing import Closing
+from player.window.desk import Desk
 
 
 class QuitBackupTest(unittest.TestCase):
@@ -33,11 +35,13 @@ class QuitBackupTest(unittest.TestCase):
     def test_closing_refreshes_the_backup_after_the_workers_stop(self):
         # A bare window: only what closeEvent touches, no library load.
         win = dg.MainWindow.__new__(dg.MainWindow)
+        win.closing = Closing()   # set by __init__
         QMainWindow.__init__(win)
+        win.desks = [Desk(win)]
         self.addCleanup(win.deleteLater)
         order = mock.Mock()
         win._save_on_quit = mock.Mock(return_value=True)
-        win.announcer = mock.Mock()
+        win.desks[0].announcer = mock.Mock()
         win._cartwall_shutdown = mock.Mock()
         win._taskbar_shutdown = mock.Mock()
         win._stop_remote = mock.Mock()
@@ -55,12 +59,14 @@ class QuitBackupTest(unittest.TestCase):
         """One step raising must not leave a QThread running (that aborts the
         process with 0xC0000409) or skip the backup."""
         win = dg.MainWindow.__new__(dg.MainWindow)
+        win.closing = Closing()   # set by __init__
         QMainWindow.__init__(win)
+        win.desks = [Desk(win)]
         self.addCleanup(win.deleteLater)
         order = mock.Mock()
         win._save_on_quit = mock.Mock(side_effect=OSError("disk full"))
         win._quit_unsaved_ok = mock.Mock(return_value=True)   # "quit anyway"
-        win.announcer = mock.Mock()
+        win.desks[0].announcer = mock.Mock()
         win._cartwall_shutdown = mock.Mock(side_effect=RuntimeError("boom"))
         win._taskbar_shutdown = mock.Mock()
         win._stop_remote = mock.Mock()
@@ -79,11 +85,13 @@ class QuitBackupTest(unittest.TestCase):
         # Settings go to disk on a thread of their own (shared.stores, P3): a
         # quit must not end the process with the last save still waiting.
         win = dg.MainWindow.__new__(dg.MainWindow)
+        win.closing = Closing()   # set by __init__
         QMainWindow.__init__(win)
+        win.desks = [Desk(win)]
         self.addCleanup(win.deleteLater)
         order = mock.Mock()
         win._save_on_quit = mock.Mock(return_value=True)
-        win.announcer = mock.Mock()
+        win.desks[0].announcer = mock.Mock()
         win._cartwall_shutdown = mock.Mock()
         win._taskbar_shutdown = mock.Mock()
         win._stop_remote = mock.Mock()
@@ -103,11 +111,13 @@ class QuitBackupTest(unittest.TestCase):
         # with os._exit, which waits for no thread: a play still queued would
         # be lost, and missing from the backup taken at quit.
         win = dg.MainWindow.__new__(dg.MainWindow)
+        win.closing = Closing()   # set by __init__
         QMainWindow.__init__(win)
+        win.desks = [Desk(win)]
         self.addCleanup(win.deleteLater)
         order = mock.Mock()
         win._save_on_quit = mock.Mock(return_value=True)
-        win.announcer = mock.Mock()
+        win.desks[0].announcer = mock.Mock()
         win._cartwall_shutdown = mock.Mock()
         win._taskbar_shutdown = mock.Mock()
         win._stop_remote = mock.Mock()
@@ -126,11 +136,13 @@ class QuitBackupTest(unittest.TestCase):
         # The GUI thread's audio cache writes go to the DB on a thread of their
         # own (planner.music.cache_writer, P2), which os._exit does not wait for.
         win = dg.MainWindow.__new__(dg.MainWindow)
+        win.closing = Closing()   # set by __init__
         QMainWindow.__init__(win)
+        win.desks = [Desk(win)]
         self.addCleanup(win.deleteLater)
         order = mock.Mock()
         win._save_on_quit = mock.Mock(return_value=True)
-        win.announcer = mock.Mock()
+        win.desks[0].announcer = mock.Mock()
         win._cartwall_shutdown = mock.Mock()
         win._taskbar_shutdown = mock.Mock()
         win._stop_remote = mock.Mock()

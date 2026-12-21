@@ -35,7 +35,7 @@ class _Host(RestoreMixin):
     def _playlist_from_grid(self, rounds_data, n_dances, progress_cb=None):
         return playlist_from_grid(rounds_data, n_dances, self._resolve_entry)
 
-    def _play_or_stop(self, *_args):
+    def _play_on_desk(self, *_args):
         pass
 
 

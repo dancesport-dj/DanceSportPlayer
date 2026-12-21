@@ -137,6 +137,15 @@ class EqPanelTest(_Test):
         panel.on.setChecked(True)
         self.assertTrue(panel.bypass.isEnabled())
 
+    def test_switching_off_clears_bypass(self):
+        """Owner's request, 2026-12-21: a greyed, still ticked Bypass read as
+        if it were on. Off takes it away, in one edit."""
+        panel = self.make(cfg={**eqs.default_eq("music"), "on": True, "bypass": True})
+        panel.on.setChecked(False)
+        self.assertFalse(panel.bypass.isChecked())
+        self.assertFalse(panel.cfg()["bypass"])
+        self.assertEqual(len(self.edits), 1)
+
     def test_switching_off_never_asks(self):
         cfg = {**eqs.default_eq("music"), "on": True}
         panel = self.make(cfg=cfg, confirm_on=lambda: self.fail("asked"))
@@ -228,10 +237,6 @@ class EqPanelTest(_Test):
         panel.preset.activated.emit(panel.preset.findData("Hall B"))
         self.assertEqual([b["gain"] for b in panel.cfg()["bands"][1:]], [1, 2, 3, 4])
 
-    def test_the_headroom_is_shown_when_raised(self):
-        panel = self.make(headroom=lambda cfg: 3.25)
-        self.assertIn("3.2", panel.headroom_lbl.text())
-
     # ===== Coverage and null checks =====
 
     def test_set_cfg_says_nothing(self):
@@ -239,10 +244,6 @@ class EqPanelTest(_Test):
         panel.set_cfg({**eqs.default_eq("music"), "on": True})
         self.assertEqual(self.edits, [])
         self.assertTrue(panel.on.isChecked())
-
-    def test_no_headroom_without_a_boost(self):
-        panel = self.make(headroom=lambda cfg: 0.0)
-        self.assertEqual(panel.headroom_lbl.text(), "")
 
     def test_frequencies_read_in_hz_and_khz(self):
         self.assertEqual(freq_text(250), "250 Hz")

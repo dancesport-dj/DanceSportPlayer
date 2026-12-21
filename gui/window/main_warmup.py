@@ -258,7 +258,7 @@ class WarmupMixin(MainWindowHost):
         target = self._deckset.warmup_table
         target.load_warmup(
             entries, list_label, style, dance_class, relax,
-            play_cb=self._play_or_stop, suggester=PlaylistSuggester(self.library.lib),
+            play_cb=self._play_on_desk, suggester=PlaylistSuggester(self.library.lib),
             heat_plan=heat_plan,
         )
         target.m3u_path = None   # a fresh build is not the file shown before
@@ -463,12 +463,12 @@ class WarmupMixin(MainWindowHost):
                         self._player_round_sections(m3u_path, entries, warmup=False))
             if sections:
                 table.load_player_list(
-                    entries, list_label, play_cb=self._play_or_stop,
+                    entries, list_label, play_cb=self._play_on_desk,
                     suggester=PlaylistSuggester(self.library.lib), sections=sections)
             else:
                 table.load_warmup(
                     entries, list_label, style="", dance_class="S", relax=True,
-                    play_cb=self._play_or_stop, suggester=PlaylistSuggester(self.library.lib),
+                    play_cb=self._play_on_desk, suggester=PlaylistSuggester(self.library.lib),
                     heat_plan=heat_plan,
                 )
             table.m3u_path = Path(m3u_path)   # 📜 its folder goes into the play log
@@ -495,7 +495,7 @@ class WarmupMixin(MainWindowHost):
         try:
             table.load_warmup(
                 entries, list_label, style="", dance_class="S", relax=True,
-                play_cb=self._play_or_stop, suggester=PlaylistSuggester(self.library.lib),
+                play_cb=self._play_on_desk, suggester=PlaylistSuggester(self.library.lib),
             )
             log.info("🤸 Practice panel loaded from a drop\n"
                      "tracks: %s", len(entries))

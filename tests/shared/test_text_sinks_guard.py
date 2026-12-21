@@ -40,7 +40,7 @@ BASELINE: dict[str, tuple[int, int]] = {
     "gui/dialogs/ai_transcript.py": (3, 0),
     "gui/dialogs/default_marks.py": (0, 1),
     "gui/dialogs/drop_check.py": (1, 0),
-    "gui/dialogs/drop_duplicates_dialog.py": (1, 0),
+    "gui/dialogs/drop_duplicates_dialog.py": (3, 0),
     "gui/dialogs/duplicate_dialog.py": (8, 1),
     "gui/dialogs/duplicate_titles_dialog.py": (1, 0),
     "gui/dialogs/event_compare.py": (1, 1),
@@ -51,6 +51,7 @@ BASELINE: dict[str, tuple[int, int]] = {
     "gui/dialogs/library_gaps_dialog.py": (2, 0),
     "gui/dialogs/look_editor.py": (4, 3),
     "gui/dialogs/music_speed_dialog.py": (6, 0),
+    "gui/dialogs/presenter_theme_editor.py": (1, 2),   # captions and tips from its own FIELDS
     "gui/dialogs/readiness_dialog.py": (2, 0),
     "gui/dialogs/reset_db_dialog.py": (1, 0),
     "gui/dialogs/settings_analysis.py": (2, 0),
@@ -88,6 +89,7 @@ BASELINE: dict[str, tuple[int, int]] = {
     "player/dialogs/cart_pad_dialog.py": (2, 0),
     "player/dialogs/desk_keys_dialog.py": (1, 1),
     "player/dialogs/play_log_dialog.py": (1, 0),
+    "player/dialogs/guest_dialog.py": (0, 1),   # 🎉 auto mode: our words and a count
     "player/dialogs/remote_dialog.py": (1, 1),
     "player/presenter/presenter.py": (0, 2),
     "player/presenter/timetable_dialog.py": (0, 1),

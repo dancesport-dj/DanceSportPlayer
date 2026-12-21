@@ -64,6 +64,29 @@ class OffThreadFileCheckTest(unittest.TestCase):
         self.assertTrue(button._title.text().startswith("⚠"))
         self.assertIsNotNone(w.pad_at((0, 0, 0)))
 
+    def test_an_answer_from_the_old_check_is_not_kept(self):
+        """A pad the resolver finds stayed red: the wall's first check, still
+        asking the plain file system, answered after the resolver came in
+        (the flaky test_a_pad_found_elsewhere_is_not_red, 2026-12-18)."""
+        asking = threading.Event()
+        release = threading.Event()
+        self.addCleanup(release.set)
+
+        def old_check(_path):
+            asking.set()
+            release.wait(5)
+            return False
+
+        w = _wall(old_check)
+        self.addCleanup(reap_widget, w)
+        self.assertTrue(asking.wait(5))
+        w.set_file_check(lambda _path: True)
+        release.set()
+        settle_wall_checks(w)
+        w.refresh_missing()
+        settle_wall_checks(w)
+        self.assertFalse(w.buttons[(0, 0, 0)]._missing)
+
     def test_a_signal_that_cannot_be_sent_does_not_stop_the_checks(self):
         """A wall going away under the worker made the emit raise a TypeError
         (not the RuntimeError that was expected); it escaped the thread and left

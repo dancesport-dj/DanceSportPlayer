@@ -36,6 +36,7 @@ from gui.dialogs import (
     tempo_engine_of,
 )
 from gui.dialogs.default_marks import Default, put
+from gui.dialogs.settings_list_end import ListEndRowsMixin
 from gui.dialogs.settings_look import add_reset_footer
 from gui.dialogs.settings_outputs import OutputRowsMixin
 from planner import i18n
@@ -98,7 +99,7 @@ def add_check_with_note(lyt: QVBoxLayout, check: QCheckBox, note: str) -> None:
     lyt.addLayout(pair)
 
 
-class SoundTabMixin(OutputRowsMixin):
+class SoundTabMixin(OutputRowsMixin, ListEndRowsMixin):
     """The 🔊 Sound and ▶ Player tabs of SettingsDialog."""
 
     announce_test_cb: Callable[[AnnounceStyle], None] | None
@@ -335,6 +336,20 @@ class SoundTabMixin(OutputRowsMixin):
         self.eq_work = eqs.with_eq(self.eq_work, panel.source, panel.cfg())
         self._eq_hear(self.eq_work)
 
+    def follow_eq_gain(self, source: str, band: int, gain: float):
+        """🎚 A controller knob moved one gain while the dialog is open: the
+        tab shows it, OK keeps it, and Cancel does not take it back (it was
+        no edit of the dialog's)."""
+        if not hasattr(self, "eq_panels"):
+            return
+        self.eq_work = eqs.with_eq(
+            self.eq_work, source, eqs.with_gain(eqs.eq_of(self.eq_work, source), band, gain))
+        self.eq_opened = eqs.with_eq(
+            self.eq_opened, source, eqs.with_gain(eqs.eq_of(self.eq_opened, source), band, gain))
+        self.eq_panels[source].set_cfg(eqs.eq_of(self.eq_work, source))
+        if self.eq_heard:          # the dialog's own edits stay heard with it
+            self._eq_hear(self.eq_work)
+
     def _eq_hear(self, eq_part: dict):
         """🎚 On the playing music now: both keys always, None for one the
         settings are to be without."""
@@ -387,6 +402,7 @@ class SoundTabMixin(OutputRowsMixin):
             "forgotten when the app closes.")
         self.remember_chk.setChecked(bool(setting(settings, "remember_pos")))
         plyt.addWidget(self.remember_chk)
+        self._add_list_end_rows(settings, plyt)
 
     def _add_celebrate_rows(self, settings, plyt):
         """🥇 How the final's music plays on: how loud it comes back, how low
@@ -955,6 +971,8 @@ class SoundTabMixin(OutputRowsMixin):
             "loudness_eq": self.loudness_chk.isChecked(),
             "dblclick_plays": self.dblclick_plays_chk.isChecked(),
             "remember_pos": self.remember_chk.isChecked(),
+            "repeat_list": self.repeat_chk.isChecked(),
+            "remove_played": self.remove_played_chk.isChecked(),
             "sound_advanced_open": self.advanced_btn.isChecked(),
             "dblclick_action": self.dblclick_combo.currentData(),
             "show_artwork": self.artwork_chk.isChecked(),

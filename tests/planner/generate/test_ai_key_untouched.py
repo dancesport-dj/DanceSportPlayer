@@ -31,13 +31,18 @@ class KeyUntouchedTest(unittest.TestCase):
         class Tab(AiTabMixin):
             def __init__(self):
                 self._ai_given = dict(api_key="env", model="a", base_url="b", ask_first=False,
-                                      lyrics_check=False)
+                                      lyrics_check=False, cli="claude",
+                                      cli_models={"codex": "", "opencode": ""},
+                                      own_cli={"command": "", "shell": "program"})
                 self.now = dict(self._ai_given, model="z")
                 self.ai_jev_key = mock.Mock(text=lambda: "")   # Jev's key untouched
                 self._jev_given = ""
 
             def _ai_values(self):
                 return self.now
+
+            def _cli_models_now(self):
+                return {"claude": "opus", "codex": "", "opencode": ""}
 
         with mock.patch.object(ai, "save_openrouter_config") as save:
             Tab()._save_ai_config()

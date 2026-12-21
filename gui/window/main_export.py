@@ -44,6 +44,7 @@ from planner.playlist.playlist_text import PLAYLIST_SUFFIXES
 from planner.store import state_dir
 from planner.terms import practice_name
 from shared import ask
+from shared.appearance import presenter_themes
 from shared.stores import (
     CARTWALL,
     NOTEPAD,
@@ -257,6 +258,9 @@ class ExportMixin(BundleExportMixin, MainWindowHost):
         for store, read in ((SETTINGS, read_settings), (AUTOSAVE, AUTOSAVE.read),
                             (CARTWALL, CARTWALL.read)):
             obj = read()
+            if store is SETTINGS and isinstance(obj, dict):
+                # 🖥 A presenter theme of your own goes along, its picture inside.
+                obj = presenter_themes.with_carried_theme(obj)
             if obj is not None:
                 docs[store.name] = obj
         notes = NOTEPAD.read()

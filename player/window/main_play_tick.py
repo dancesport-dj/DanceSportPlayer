@@ -2,8 +2,9 @@
 ramp over its last seconds, the stop at play length, the ⏸ pause and the
 🐂 PD stop counting down, and the 🧊 stall watch.
 
-Split off player.window.main_player as a MainWindow mixin;
-PlayerControlMixin inherits it, so MainWindow keeps importing that one name.
+A desk mixin (item 31): player.window.desk.Desk inherits it. The output mix,
+the fade ramp's timer, the library, the settings and the window's PendingWork
+it reads on `self.win`, which also parents the stall toast.
 """
 import logging
 import time
@@ -35,9 +36,9 @@ else:
         HAS_MULTIMEDIA = False
 
 if TYPE_CHECKING:
-    from gui.window.hosts import MainWindowHost
+    from gui.window.hosts import DeskHost
 else:
-    MainWindowHost = object
+    DeskHost = object
 
 log = logging.getLogger("dancesport.gui.player")
 
@@ -54,7 +55,7 @@ STALL_MS = 5000
 # the stall watch takes a load that never finishes for a stall after all.
 LOAD_GRACE_MS = 30_000
 
-class PlayTickMixin(MainWindowHost):
+class PlayTickMixin(DeskHost):
     """The heartbeat while a title plays and what it drives."""
 
     def _on_play_tick(self):
@@ -89,7 +90,7 @@ class PlayTickMixin(MainWindowHost):
         if self._fade_now.running:
             self._hand_fade_tick(self.player)
             return
-        if not self._is_playing_mode():
+        if not self.win._is_playing_mode():
             return
         if self._closing_tick():
             return
@@ -130,7 +131,7 @@ class PlayTickMixin(MainWindowHost):
                 return
             self._on_timed_end("fade-out finished")
             return
-        self._mix.fade = self._fade_now.level(remaining)
+        self.win._mix.fade = self._fade_now.level(remaining)
         self._apply_volume()
         self._follow_fade(("hand",))
         self._set_countdown(f"{'🛑' if hold else '🔉↓'}  {remaining:.0f} s")
@@ -150,7 +151,7 @@ class PlayTickMixin(MainWindowHost):
         self._arm_pickup_fade_in()
         self._playback.panic_held = True   # set before the pause tells the wall
         player.pause()
-        self._mix.fade = 1.0
+        self.win._mix.fade = 1.0
         self.level_owed = True
         self._set_countdown("🛑  held")
 
@@ -159,11 +160,11 @@ class PlayTickMixin(MainWindowHost):
         not silence skipped over, nor the ground a ↩ resume jumped past."""
         if (not self.played_marked
                 and self._playback.path is not None
-                and self._heard_secs() >= self.PLAYED_AFTER_MS / 1000):
+                and self._heard_secs() >= self.win.PLAYED_AFTER_MS / 1000):
             self.played_marked = True
-            self._mark_path_played(self._playback.path)
+            self.win._mark_path_played(self._playback.path)
             self._log_play(self._playback.path)
-            self._note_session()   # ▶ for picking the evening up after a crash
+            self.win._note_session()   # ▶ for picking the evening up after a crash
 
     def _tick_to_play_length(self):
         """⏳ The play tick of a title cut at its play length: the countdown,
@@ -181,9 +182,9 @@ class PlayTickMixin(MainWindowHost):
         x = min(1.0, remaining / fade) if fade > 0 else 1.0
         # 🥇 A title that comes back up is faded only down to its dip.
         floor = self._cut_fade_floor() if x < 1.0 else 0.0
-        self._mix.fade = min(floor + (1.0 - floor) * x, self._hard_end_level())
+        self.win._mix.fade = min(floor + (1.0 - floor) * x, self._hard_end_level())
         self._apply_volume()
-        if 0.0 < self._mix.fade < 1.0:
+        if 0.0 < self.win._mix.fade < 1.0:
             # Fade off: only the ✂️ hard end pulls the level down, so its
             # ramp is the one to follow (a timed one of 0 s divides by it).
             self._follow_fade(("timed", remaining, fade, floor, time.monotonic())
@@ -202,8 +203,8 @@ class PlayTickMixin(MainWindowHost):
         fading = left is not None and fade > 0
         if fading and left is not None:
             level = min(level, max(0.0, min(1.0, left / fade)))
-        if self._mix.fade != level:
-            self._mix.fade = level
+        if self.win._mix.fade != level:
+            self.win._mix.fade = level
             self._apply_volume()
         if fading and 0.0 < level < 1.0:
             self._follow_fade(("timed", left, fade, 0.0, time.monotonic()))
@@ -237,8 +238,8 @@ class PlayTickMixin(MainWindowHost):
         """Let the mix's fine ramp steps carry the fade-out ramp `follow`
         until the next tick (see _step_fade_out), or nothing (None)."""
         self._fade_now.follow = follow
-        if follow is not None and not self.ramp_timer.isActive():
-            self.ramp_timer.start()
+        if follow is not None and not self.win.ramp_timer.isActive():
+            self.win.ramp_timer.start()
 
     def _step_fade_out(self) -> bool:
         """🔉 One fine step of the fade-out between two play ticks, on the
@@ -267,7 +268,7 @@ class PlayTickMixin(MainWindowHost):
             _kind, remaining, fade, floor, at = follow
             x = max(0.0, min(1.0, (remaining - (time.monotonic() - at)) / fade))
             level = min(floor + (1.0 - floor) * x, self._hard_end_level())
-        self._mix.fade = level
+        self.win._mix.fade = level
         return True
 
     def _hard_end_level(self) -> float:
@@ -277,7 +278,7 @@ class PlayTickMixin(MainWindowHost):
         if (not self._playback.hard_ends.get(str(self._playback.path))
                 or self._looping()):
             return 1.0
-        fade = hard_end_fade_secs(self._settings)
+        fade = hard_end_fade_secs(self.win._settings)
         if fade == 0:
             return 1.0
         player = self.player
@@ -328,7 +329,7 @@ class PlayTickMixin(MainWindowHost):
         log.warning("🧊 Playback stalled — reloading\n"
                     "file: %s\n"
                     "at: %s", path, at)
-        show_toast(self, i18n.t("⚠ Playback stalled — “%s” reloaded at %s.")
+        show_toast(self.win, i18n.t("⚠ Playback stalled — “%s” reloaded at %s.")
                     % (path.stem, at), error=True)
         player.stop()
         player.setSource(QUrl())
@@ -361,7 +362,7 @@ class PlayTickMixin(MainWindowHost):
             player.setSource(QUrl())   # release the preloaded file
             self._set_fade_indicator(False)   # no ⏭ ramp runs on into nothing
             return
-        if not self._is_playing_mode():
+        if not self.win._is_playing_mode():
             # Planning opened over the pause holds it: nothing starts by itself
             # there, and back in Playing it counts on from the seconds it had
             # left, into the same next title (Marcel, 2026-11-14).
@@ -370,7 +371,7 @@ class PlayTickMixin(MainWindowHost):
             return
         self._between.count_on()
         # 🔉 The quit fade: the wall's beds go down, no next title follows.
-        if self._fade_now.quitting:
+        if self.win.closing.quitting:
             return
         remaining = self._between.advance_at - time.monotonic()
         if remaining > 0:
@@ -391,8 +392,8 @@ class PlayTickMixin(MainWindowHost):
         # Under the 🐂 stop a Paso Doble is never faded and never cut at
         # the play length — it is danced to its highlights. Only the armed
         # highlight stop (or the natural end) may end it.
-        if self._mix.fade != 1.0:
-            self._mix.fade = 1.0
+        if self.win._mix.fade != 1.0:
+            self.win._mix.fade = 1.0
             self._apply_volume()
         pos = player.position() / 1000.0
         # Seeked past the mark, not played through it: disarmed, plays on.
@@ -414,12 +415,12 @@ class PlayTickMixin(MainWindowHost):
                 return
             remaining /= max(0.01, player.playbackRate())
             r = int(remaining + 0.999)
-            tag = ("🎯" if (self.library.cache and self._playback.path
-                            and self.library.cache.is_pd_manual(self._playback.path))
+            tag = ("🎯" if (self.win.library.cache and self._playback.path
+                            and self.win.library.cache.is_pd_manual(self._playback.path))
                    else "🐂")
             self._set_countdown(f"{tag}  {r // 60}:{r % 60:02d}")
         elif (self._playback.path is not None
-                and (worker := pendingWork(self).pd_workers.get(str(self._playback.path)))
+                and (worker := pendingWork(self.win).pd_workers.get(str(self._playback.path)))
                 is not None and worker.isRunning()):
             self._set_countdown("🐂  detecting highlights…")
         else:

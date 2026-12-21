@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from shared import path_lookup
+from planner import path_lookup
 from shared.audio import chromaprint as cp
 
 OUT = "DURATION=215\nFINGERPRINT=-1,0,4294967295,7\n"

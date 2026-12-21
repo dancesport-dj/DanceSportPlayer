@@ -325,6 +325,39 @@ class WindowTest(unittest.TestCase):
         self.win._drive_watch_shutdown()
         self.assertFalse(self.win.drive_hub.timer.isActive())
 
+    @unittest.skipUnless(sys.platform == "win32", "WM_DEVICECHANGE is Windows only")
+    def test_a_window_gone_without_the_quit_takes_its_filter_along(self):
+        """A window destroyed without its quit step (every test window that
+        skips it) must not leave its WM_DEVICECHANGE filter with the app. The
+        filter is freed by the garbage collector, on whatever thread runs it,
+        and freed off the GUI thread it stays registered there: the next
+        Windows message calls a destroyed object (full suite, 2026-12-17:
+        "pure virtual method nativeEventFilter", or 0xC000041D outright)."""
+        import subprocess
+        script = (
+            "import sys, threading\n"
+            "from PySide6.QtWidgets import QApplication\n"
+            "app = QApplication([])\n"
+            "from tests.app.test_drive_watch import _Win\n"
+            "from tests.qt_test_support import reap_widget\n"
+            "w = _Win([], None, {})\n"
+            "held = [w.drive_hub.device_filter]\n"
+            "w.drive_hub.device_filter = None\n"
+            "reap_widget(w)\n"
+            "del w\n"
+            "t = threading.Thread(target=held.clear)   # the collector's thread\n"
+            "t.start(); t.join()\n"
+            "from PySide6.QtCore import QEventLoop, QTimer\n"
+            "loop = QEventLoop(); QTimer.singleShot(300, loop.quit); loop.exec()\n"
+            "print('survived', flush=True)\n")
+        root = Path(__file__).resolve().parents[2]
+        env = dict(os.environ, PYTHONPATH=str(root), PYTHONIOENCODING="utf-8")
+        env.pop("QT_QPA_PLATFORM", None)   # offscreen sends no Windows messages
+        proc = subprocess.run([sys.executable, "-c", script], cwd=root, env=env,
+                              capture_output=True, text=True, encoding="utf-8", timeout=60)
+        self.assertEqual(proc.returncode, 0, proc.stderr[-2000:])
+        self.assertIn("survived", proc.stdout, proc.stderr[-2000:])
+
     def test_a_window_without_the_watch_closes_too(self):
         # The quit tests build a bare window that never ran _init_drive_watch.
         bare = _Win.__new__(_Win)

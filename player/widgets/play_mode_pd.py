@@ -19,6 +19,11 @@ else:
     PlayModePanelHost = object
 
 
+# Chips the edit row shows: the 3rd highlight is the title's own end, and a
+# third chip crowded the row (Marcel, 2026-12-20).
+SHOWN_MARKS = 2
+
+
 class PdRowsMixin(PlayModePanelHost):
     """🐂 The Paso Doble stop and its highlights."""
 
@@ -65,13 +70,14 @@ class PdRowsMixin(PlayModePanelHost):
         self.pd_edit_btn.setVisible(on)
 
     def set_pd_marks(self, marks: list[float]):
-        """Rebuild the deletable mark chips. Only visible while editing."""
+        """Rebuild the deletable mark chips, the first SHOWN_MARKS of them.
+        Only visible while editing."""
         while self.pd_marks_lyt.count():
             item = self.pd_marks_lyt.takeAt(0)
             w = item.widget() if item is not None else None
             if w is not None:
                 w.deleteLater()
-        for t in marks:
+        for t in marks[:SHOWN_MARKS]:
             # −/+ move the mark by a tenth: a 🎯 tap lands a little early or late.
             minus = self._pd_nudge_button("−", t, -0.1,
                                           i18n.t("Move this highlight 0.1 s earlier"))

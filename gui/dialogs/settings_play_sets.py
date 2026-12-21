@@ -70,8 +70,9 @@ DANCE_LIST_WIDTH = 330   # a dance's name and what is set for it, unclipped
 # The texts that stood above the grids: now the tooltips of their rows.
 PER_DANCE_TIP = (
     "<b>⏱ Per dance</b> — a dance given a length of its own is cut "
-    "there instead, as long as a list plays this set's length. The ▶ "
-    "Playing panel names the dance under its length.")
+    "there instead, as long as a list plays this set's length and is not "
+    "on ⏭ Auto with no pause. The ▶ Playing panel names the dance under "
+    "its length.")
 PER_ROUND_TIP = (
     "<b>⏱ Per round</b> — the lengths of one kind of round, every "
     "heat of it alike, on top of the per-dance ones. Left on “— the "

@@ -80,7 +80,7 @@ class StopAbandonsLoudnessWaitTest(unittest.TestCase):
         self.win.loading_dlg.accept()   # closeEvent blocks a plain close()
         self.addCleanup(reap_widget, self.win)
         self.win.library.cache = _NoLufsCache()
-        self.win._pv = lambda key: True if key == "loudness" else 0
+        self.win.desks[0]._pv = lambda key: True if key == "loudness" else 0
         patches = [
             mock.patch("player.window.main_audio.find_ffmpeg", return_value="ffmpeg"),
             mock.patch("player.window.main_audio.LoudnessWorker", _StubLoudnessWorker),
@@ -92,47 +92,47 @@ class StopAbandonsLoudnessWaitTest(unittest.TestCase):
 
     def _arm_wait(self):
         """Ask for the title to PLAY — it has no level yet, so it waits."""
-        self.assertTrue(self.win._await_loudness(self.path, True))
-        self.assertEqual(self.win.lufs_pending, self.path)
+        self.assertTrue(self.win.desks[0]._await_loudness(self.path, True))
+        self.assertEqual(self.win.desks[0].lufs_pending, self.path)
 
     def test_stop_during_the_wait_keeps_the_title_silent(self):
         self._arm_wait()
-        self.win._on_stop_btn()
-        with mock.patch.object(self.win, "_load_track") as load:
-            self.win._resume_after_loudness(self.path)   # the wait's timer fires
+        self.win.desks[0]._on_stop_btn()
+        with mock.patch.object(self.win.desks[0], "_load_track") as load:
+            self.win.desks[0]._resume_after_loudness(self.path)   # the wait's timer fires
         load.assert_not_called()
 
     def test_a_measurement_landing_after_stop_does_not_start_it(self):
         self._arm_wait()
-        self.win._on_stop_btn()
-        with mock.patch.object(self.win, "_load_track") as load:
-            self.win._on_track_lufs(str(self.path), -10.0)
+        self.win.desks[0]._on_stop_btn()
+        with mock.patch.object(self.win.desks[0], "_load_track") as load:
+            self.win.desks[0]._on_track_lufs(str(self.path), -10.0)
         load.assert_not_called()
 
     def test_loading_nothing_also_cancels_the_wait(self):
         """`_play_or_stop(None)` is the other way the player is told to stop."""
         self._arm_wait()
-        self.win._load_track(None)
-        with mock.patch.object(self.win, "_load_track") as load:
-            self.win._resume_after_loudness(self.path)
+        self.win.desks[0]._load_track(None)
+        with mock.patch.object(self.win.desks[0], "_load_track") as load:
+            self.win.desks[0]._resume_after_loudness(self.path)
         load.assert_not_called()
 
     def test_without_a_stop_the_waiting_title_still_starts(self):
         """The fix must not break the wait itself."""
         self._arm_wait()
-        with mock.patch.object(self.win, "_load_track") as load:
-            self.win._resume_after_loudness(self.path)
+        with mock.patch.object(self.win.desks[0], "_load_track") as load:
+            self.win.desks[0]._resume_after_loudness(self.path)
         load.assert_called_once_with(self.path, True)
 
     def test_stop_drops_a_load_held_back_by_the_rate_limit(self):
         """⏭⏭⏭ then ⏹: the burst's last title must not start 250 ms later."""
-        self.win.pending_load = (self.path, True)
+        self.win.desks[0].pending_load = (self.path, True)
         self.win.load_timer.start(250)
-        self.win._on_stop_btn()
-        self.assertIsNone(self.win.pending_load)
+        self.win.desks[0]._on_stop_btn()
+        self.assertIsNone(self.win.desks[0].pending_load)
         self.assertFalse(self.win.load_timer.isActive())
-        with mock.patch.object(self.win, "_load_track") as load:
-            self.win._flush_pending_load()
+        with mock.patch.object(self.win.desks[0], "_load_track") as load:
+            self.win.desks[0]._flush_pending_load()
         load.assert_not_called()
 
     def test_a_newer_title_held_by_the_rate_limit_supersedes_the_wait(self):
@@ -141,20 +141,20 @@ class StopAbandonsLoudnessWaitTest(unittest.TestCase):
         level lands, the first title must not start — the operator has moved
         on, and its load used to hide the mini player the second ▶ opened."""
         self._arm_wait()
-        self.win.last_load_at = time.monotonic()
+        self.win.desks[0].last_load_at = time.monotonic()
         other = self.path.with_name("Next one (LW 29).mp3")
-        self.win._play_or_stop(other, True)
-        self.assertEqual(self.win.pending_load, (other, True))
-        with mock.patch.object(self.win, "_load_track") as load:
-            self.win._on_track_lufs(str(self.path), -10.0)
-            self.win._resume_after_loudness(self.path)   # the wait's timer
+        self.win.desks[0]._play_or_stop(other, True)
+        self.assertEqual(self.win.desks[0].pending_load, (other, True))
+        with mock.patch.object(self.win.desks[0], "_load_track") as load:
+            self.win.desks[0]._on_track_lufs(str(self.path), -10.0)
+            self.win.desks[0]._resume_after_loudness(self.path)   # the wait's timer
         load.assert_not_called()
-        self.win.pending_load = None
+        self.win.desks[0].pending_load = None
         self.win.load_timer.stop()
 
     def test_stop_silences_a_running_announcement(self):
-        with mock.patch.object(self.win.announcer, "stop") as stop:
-            self.win._on_stop_btn()
+        with mock.patch.object(self.win.desks[0].announcer, "stop") as stop:
+            self.win.desks[0]._on_stop_btn()
         stop.assert_called()
 
     def test_a_waiting_title_already_counts_as_on_the_deck(self):
@@ -165,11 +165,11 @@ class StopAbandonsLoudnessWaitTest(unittest.TestCase):
         self._arm_wait()
         self.assertEqual(self.win.deck_path(), self.path)
         other = self.path.with_name("Rate limited (LW 29).mp3")
-        self.win.pending_load = (other, True)
+        self.win.desks[0].pending_load = (other, True)
         self.assertEqual(self.win.deck_path(), other)
         # Drop the wait, or its timer fires into a torn-down window later.
-        self.win.pending_load = None
-        self.win.lufs_pending = None
+        self.win.desks[0].pending_load = None
+        self.win.desks[0].lufs_pending = None
 
     def test_the_wait_timeout_dies_with_the_window(self):
         """PL9: without the window as its context, the timeout ran against
@@ -178,7 +178,7 @@ class StopAbandonsLoudnessWaitTest(unittest.TestCase):
             self._arm_wait()
         args = timer.singleShot.call_args.args
         self.assertIs(args[1], self.win)
-        self.win.lufs_pending = None
+        self.win.desks[0].lufs_pending = None
 
 
 if __name__ == "__main__":

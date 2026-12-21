@@ -3,8 +3,8 @@
 # pytest runs them unchanged, spread over every core (pytest-xdist, `-n auto`
 # in pyproject.toml), and is what CI and slop-mop's gates call. Not in the
 # locks: nothing here is bundled.
-pytest==9.1.1
-pytest-xdist==3.8.0
+pytest==9.2.0
+pytest-xdist==3.9.0
 pytest-cov==7.1.0
 
 # ── Mutation testing ─────────────────────────────────────────────────────────
@@ -15,9 +15,10 @@ cosmic-ray==8.9.0
 # ── Property tests ───────────────────────────────────────────────────────────
 # Generated inputs and rule-based state machines (tests/**/test_*_properties.py,
 # tests/gui/window/test_undo_timeline_machine.py).
-hypothesis==6.170.15
+hypothesis[fuzz]==6.176.1
 
 # ── Coverage-guided fuzzing ──────────────────────────────────────────────────
 # tools/dev/hypofuzz_run.py: the fuzz tests (tests/**/test_*_fuzz.py) for
-# hours on every core. Run by hand, not in CI.
-hypofuzz==25.11.1
+# hours on every core. Run by hand, not in CI. HypoFuzz is now part
+# of Hypothesis (the [fuzz] extra above); the old hypofuzz package is only a
+# deprecated shim now.

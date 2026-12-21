@@ -77,7 +77,7 @@ class _WindowCase(unittest.TestCase):
         self.win.loading_dlg.accept()   # closeEvent blocks a plain close()
         self.addCleanup(reap_widget, self.win)
         self.win._settings[DANCE_SECS_KEY] = {"WW": 90}
-        self.panel = self.win.play_panel
+        self.panel = self.win.desks[0].play_panel
         self.b = self.win._deckset.tableB
         self.win._on_table_focused(self.b)   # first use: the 🏆 set
 
@@ -87,9 +87,9 @@ class _WindowCase(unittest.TestCase):
         if not len(table.row_meta):
             table.row_meta.append(Row(dance=dance))
         table.current_play_row = 0
-        self.win._playback.path = Path("C:/music/title.mp3")
-        self.win._playback.dance = dance
-        self.win._sync_dance_len()
+        self.win.desks[0]._playback.path = Path("C:/music/title.mp3")
+        self.win.desks[0]._playback.dance = dance
+        self.win.desks[0]._sync_dance_len()
 
 
 class PlaybackTest(_WindowCase):
@@ -97,27 +97,43 @@ class PlaybackTest(_WindowCase):
 
     def test_a_list_on_the_set_cuts_a_dance_at_its_own_length(self):
         self.play(self.b, "WW")
-        self.assertEqual(self.win._play_limit_secs(), 90)
+        self.assertEqual(self.win.desks[0]._play_limit_secs(), 90)
 
     def test_a_dance_without_its_own_runs_the_sets_length(self):
         self.play(self.b, "LW")
-        self.assertEqual(self.win._play_limit_secs(),
+        self.assertEqual(self.win.desks[0]._play_limit_secs(),
                          play_set_of(self.win._settings, "tournament")["secs"])
 
     def test_a_list_nudged_off_the_set_has_one_length_for_all(self):
-        self.win._list_vals(self.b).set("secs", 115)
+        self.win.desks[0]._list_vals(self.b).set("secs", 115)
         self.play(self.b, "WW")
-        self.assertEqual(self.win._play_limit_secs(), 115)
+        self.assertEqual(self.win.desks[0]._play_limit_secs(), 115)
 
     def test_auto_advance_and_the_pause_keep_the_dances_length(self):
         """⏭ and the pause are how a list walks on, not how long a title
         runs. Marcel's Vorrunde on ⏭ Auto cut every dance at the set's 1:45."""
         self.panel.advance_check.setChecked(True)
         self.panel.pause_check.setChecked(True)
-        self.assertTrue(self.win._list_vals(self.b)["advance"])
+        self.assertTrue(self.win.desks[0]._list_vals(self.b)["advance"])
         self.play(self.b, "WW")
-        self.assertEqual(self.win._play_limit_secs(), 90)
+        self.assertEqual(self.win.desks[0]._play_limit_secs(), 90)
         self.assertEqual(self.panel.len_lbl.text(), "1:30")
+
+    def test_auto_without_a_pause_runs_every_title_at_the_lists_length(self):
+        """Owner's report, 2026-12-20: ⏭ Auto with no pause is non-stop
+        practice music, one length for every title, even at the set's 1:45."""
+        self.panel.advance_check.setChecked(True)
+        self.panel.pause_check.setChecked(False)
+        self.play(self.b, "WW")
+        secs = play_set_of(self.win._settings, "tournament")["secs"]
+        self.assertEqual(self.win.desks[0]._play_limit_secs(), secs)
+        self.assertEqual(self.panel.len_lbl.text(), f"{secs // 60}:{secs % 60:02d}")
+
+    def test_without_auto_the_dances_keep_their_length_with_no_pause(self):
+        self.panel.advance_check.setChecked(False)
+        self.panel.pause_check.setChecked(False)
+        self.play(self.b, "WW")
+        self.assertEqual(self.win.desks[0]._play_limit_secs(), 90)
 
     def test_the_short_track_flag_measures_against_the_dance(self):
         self.assertEqual(self.b.short_secs_cb("WW"), 90)
@@ -133,23 +149,23 @@ class PartyListTest(_WindowCase):
         self.party = self.win._deckset.warmup_table
 
     def test_a_party_list_plays_in_full_by_default(self):
-        self.assertEqual(self.win._list_vals(self.party)["secs"], 0)
+        self.assertEqual(self.win.desks[0]._list_vals(self.party)["secs"], 0)
         self.play(self.party, "WW")
-        self.assertEqual(self.win._play_limit_secs(), 0)
+        self.assertEqual(self.win.desks[0]._play_limit_secs(), 0)
 
     def test_a_tournament_set_that_is_also_full_does_not_pass_on_its_dances(self):
         # The 🏆 set at "full" equals the party list's own 0: the list then
         # looked like it stood on the set and was cut at the Waltz's 1:30.
         self.win._settings["tournament_set"] = {"secs": 0}
         self.play(self.party, "WW")
-        self.assertIsNone(self.win._dance_secs(self.party, "WW"))
-        self.assertEqual(self.win._play_limit_secs(), 0)
+        self.assertIsNone(self.win.desks[0]._dance_secs(self.party, "WW"))
+        self.assertEqual(self.win.desks[0]._play_limit_secs(), 0)
 
     def test_the_sets_length_on_the_party_list_is_one_length_for_every_dance(self):
         tournament_secs = play_set_of(self.win._settings, "tournament")["secs"]
-        self.win._list_vals(self.party).set("secs", tournament_secs)
+        self.win.desks[0]._list_vals(self.party).set("secs", tournament_secs)
         self.play(self.party, "WW")
-        self.assertEqual(self.win._play_limit_secs(), tournament_secs)
+        self.assertEqual(self.win.desks[0]._play_limit_secs(), tournament_secs)
 
     def test_the_panel_does_not_name_a_dance_on_the_party_list(self):
         self.win._settings["tournament_set"] = {"secs": 0}
@@ -159,7 +175,7 @@ class PartyListTest(_WindowCase):
 
     def test_a_deck_on_the_set_still_has_its_dances(self):
         self.play(self.b, "WW")
-        self.assertEqual(self.win._play_limit_secs(), 90)
+        self.assertEqual(self.win.desks[0]._play_limit_secs(), 90)
 
 
 class PanelTest(_WindowCase):
@@ -191,11 +207,11 @@ class PanelTest(_WindowCase):
         self.play(self.b, "WW")
         self.panel._step_len(+1)
         self.assertEqual(self.win._settings[DANCE_SECS_KEY]["WW"], 105)
-        self.assertEqual(self.win._list_vals(self.b)["secs"], 105)
+        self.assertEqual(self.win.desks[0]._list_vals(self.b)["secs"], 105)
         self.assertEqual(self.panel.play_secs(), 105)
         self.assertTrue(self.panel.tournament_btn.isChecked(),
                         "the list still stands on the 🏆 set")
-        self.assertEqual(self.win._play_limit_secs(), 105)
+        self.assertEqual(self.win.desks[0]._play_limit_secs(), 105)
 
     def test_stepping_never_moves_against_the_arrow(self):
         """#92: a typed 5 s went UP to 15 s on "shorter"; a typed 149 s became
@@ -228,17 +244,17 @@ class PanelTest(_WindowCase):
         self.panel._commit_len_typed()
         self.assertEqual(self.win._settings[DANCE_SECS_KEY]["WW"], 95)
         self.assertEqual(self.panel.len_lbl.text(), "1:35")
-        self.assertEqual(self.win._play_limit_secs(), 95)
+        self.assertEqual(self.win.desks[0]._play_limit_secs(), 95)
 
     def test_off_the_set_the_panel_edits_the_lists_length_again(self):
-        self.win._list_vals(self.b).set("secs", 115)
+        self.win.desks[0]._list_vals(self.b).set("secs", 115)
         self.win._on_table_focused(self.win._deckset.tableA)
         self.win._on_table_focused(self.b)
         self.play(self.b, "WW")
         self.assertTrue(self.panel.len_dance_lbl.isHidden())
         self.panel._step_len(+1)
         self.assertEqual(self.win._settings[DANCE_SECS_KEY]["WW"], 90)
-        self.assertEqual(self.win._list_vals(self.b)["secs"], 130)
+        self.assertEqual(self.win.desks[0]._list_vals(self.b)["secs"], 130)
 
 
 class OtherListTest(_WindowCase):
@@ -372,8 +388,8 @@ class OtherListTest(_WindowCase):
         self.play(self.b, "WW")
         self.pick(self.win._deckset.tableA, "LW")
         self.b.current_play_row = -1
-        self.win._playback.path = None
-        self.win._sync_dance_len()
+        self.win.desks[0]._playback.path = None
+        self.win.desks[0]._sync_dance_len()
         self.assertTrue(self.panel.not_playing_lbl.isHidden())
 
     def test_with_nothing_playing_there_is_no_note(self):
@@ -383,8 +399,8 @@ class OtherListTest(_WindowCase):
     def test_a_library_audition_is_no_list_playing(self):
         # A pre-listen from the library loads a file with no ▶ row anywhere.
         self.pick(self.win._deckset.tableA, "LW")
-        self.win._playback.path = Path("C:/music/title.mp3")
-        self.win._sync_dance_len()
+        self.win.desks[0]._playback.path = Path("C:/music/title.mp3")
+        self.win.desks[0]._sync_dance_len()
         self.assertTrue(self.panel.not_playing_lbl.isHidden())
 
 
@@ -430,7 +446,7 @@ class OtherTitleTest(_WindowCase):
         self.panel._step_len(+1)
         self.assertEqual(self.win._settings[DANCE_SECS_KEY]["RB"], 97 + 15)
         self.assertEqual(self.win._settings[DANCE_SECS_KEY]["CC"], 92)
-        self.assertEqual(self.win._play_limit_secs(), 92, "the Cha-Cha keeps its cut")
+        self.assertEqual(self.win.desks[0]._play_limit_secs(), 92, "the Cha-Cha keeps its cut")
 
     def test_another_cha_cha_picked_has_the_same_settings_and_no_note(self):
         """Marcel 2026-12-07: "it also comes for same dance genre, but if we
@@ -443,7 +459,7 @@ class OtherTitleTest(_WindowCase):
 
     def test_a_list_off_the_set_keeps_the_title_playing_on_the_panel(self):
         """Off the 🏆 set every title of a list has the same settings."""
-        self.win._list_vals(self.b).set("secs", 120)
+        self.win.desks[0]._list_vals(self.b).set("secs", 120)
         self.b.setCurrentCell(1, 0)
         self.assertEqual(self.note(), "")
 

@@ -9,9 +9,9 @@ from typing import TYPE_CHECKING
 
 from PySide6.QtCore import Qt, QTimer
 
+from gui.ai_workers import EventPlanWorker
 from gui.dialogs import AiTranscriptDialog
 from gui.dialogs.event_compare import EventCompareDialog
-from gui.workers import EventPlanWorker
 from planner import i18n
 from planner.event import event_plan, event_refine
 from planner.event.competition import competition_age

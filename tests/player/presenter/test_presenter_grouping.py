@@ -186,9 +186,9 @@ class PresenterStateTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = qapp()
-        from player.window.main_player import PlayerControlMixin
+        from tests.player.desk_support import windowAsDesk
 
-        class Win(PlayerControlMixin):
+        class Win(windowAsDesk()):
             def __init__(self, table):
                 self._deckset = DeckSet()
                 self._deckset.all_tables = [table]
@@ -216,8 +216,8 @@ class PresenterStateTest(unittest.TestCase):
     def _play(self, row):
         self.t.current_play_row = row
         meta = self.t.row_meta[row]
-        self.win._playback.path = meta.entry.path
-        self.win._playback.dance = meta.dance
+        self.win.desks[0]._playback.path = meta.entry.path
+        self.win.desks[0]._playback.dance = meta.dance
 
     def test_running_title_with_its_dance(self):
         songs, _ = _rows(self.t)
@@ -255,11 +255,35 @@ class PresenterStateTest(unittest.TestCase):
         *_head, nxt, _last = self.win.presenter_state()
         self.assertEqual(nxt, [])
 
+    def test_a_title_a_guest_asked_for_is_flagged_for_the_screen(self):
+        songs, _ = _rows(self.t)
+        self._play(songs[0])
+        asked = str(self.t.row_meta[songs[1]].entry.path)
+        self.win.guests = SimpleNamespace(asked_paths=lambda: {asked})
+        self.addCleanup(delattr, self.win, "guests")
+        *_head, nxt, _last = self.win.presenter_state()
+        self.assertEqual(nxt[:2], [("Tango", "TG2", True), ("Langsamer Walzer", "LW3")])
+
+    def test_the_title_on_air_is_flagged_when_a_guest_asked_for_it(self):
+        """Owner's request, 2026-12-20: the letter stays on the title once it
+        plays, not only while it comes up next."""
+        songs, _ = _rows(self.t)
+        self._play(songs[0])
+        self.assertFalse(self.win._presenter_now_asked())
+        asked = str(self.t.row_meta[songs[0]].entry.path)
+        self.win.guests = SimpleNamespace(asked_paths=lambda: {asked})
+        self.addCleanup(delattr, self.win, "guests")
+        self.assertTrue(self.win._presenter_now_asked())
+        row = songs[1]
+        self.win.desks[0]._between.pending = (self.t, row, self.t.row_meta[row].entry.path)
+        self.win.desks[0]._between.shown = True     # the pause: no title on air
+        self.assertFalse(self.win._presenter_now_asked())
+
     def test_the_pause_shows_the_armed_song_first(self):
         """Between songs nothing is playing — the armed advance leads the list."""
         songs, _ = _rows(self.t)
         row = songs[1]
-        self.win._between.pending = (self.t, row,
+        self.win.desks[0]._between.pending = (self.t, row,
                                      self.t.row_meta[row].entry.path)
         dance, title, times, nxt, _last = self.win.presenter_state()
         self.assertEqual((dance, title), (PAUSE_TEXT, ""))
@@ -275,9 +299,9 @@ class PresenterStateTest(unittest.TestCase):
         titles. It now shows the title that is about to start."""
         songs, _ = _rows(self.t)
         row = songs[1]
-        self.win._between.pending = (self.t, row,
+        self.win.desks[0]._between.pending = (self.t, row,
                                      self.t.row_meta[row].entry.path)
-        self.win._between.shown = False
+        self.win.desks[0]._between.shown = False
         dance, title, times, nxt, _last = self.win.presenter_state()
         self.assertEqual((dance, title), ("Tango", "TG2"))
         self.assertEqual(times, ("", "", False, 0.0))
@@ -325,7 +349,7 @@ class PresenterStateTest(unittest.TestCase):
         self._play(songs[0])
         self.win.last_played = ("Tango", "TG0")
         row = songs[1]
-        self.win._between.pending = (self.t, row,
+        self.win.desks[0]._between.pending = (self.t, row,
                                      self.t.row_meta[row].entry.path)
         self.assertEqual(self.win.presenter_state()[4],
                          ("Langsamer Walzer", "LW1"))
@@ -336,9 +360,9 @@ class PresenterStateTest(unittest.TestCase):
         songs, _ = _rows(self.t)
         self._play(songs[0])
         row = songs[1]
-        self.win._between.pending = (self.t, row,
+        self.win.desks[0]._between.pending = (self.t, row,
                                      self.t.row_meta[row].entry.path)
-        self.win._between.shown = False
+        self.win.desks[0]._between.shown = False
         dance, title, _times, _nxt, last = self.win.presenter_state()
         self.assertEqual((dance, title), ("Tango", "TG2"))
         self.assertEqual(last, ("Langsamer Walzer", "LW1"))
@@ -347,7 +371,7 @@ class PresenterStateTest(unittest.TestCase):
         """No media backend here — drive _presenter_times with a fake player."""
         songs, _ = _rows(self.t)
         self._play(songs[0])
-        self.win.player = SimpleNamespace(
+        self.win.desks[0].player = SimpleNamespace(
             playbackRate=lambda: 1.0,
             position=lambda: 99_000,      # 1:39 in
             duration=lambda: 137_000)     # 0:38 to go
@@ -356,10 +380,34 @@ class PresenterStateTest(unittest.TestCase):
         self.assertEqual((played, left, ending), ("▶  01:39", "−  00:38", False))
         self.assertAlmostEqual(frac, 99 / 137, places=3)
 
+    def test_guests_hear_how_long_the_title_has_left(self):
+        """📨 The guest page reads again just after the title ends: running,
+        the seconds to its end; in a timed pause, to the next title; standing
+        still, nothing to wait for."""
+        from PySide6.QtMultimedia import QMediaPlayer
+        songs, _ = _rows(self.t)
+        self._play(songs[0])
+        state = [QMediaPlayer.PlaybackState.PlayingState]
+        desk = self.win.desks[0]
+        desk.player = SimpleNamespace(
+            playbackRate=lambda: 1.0, position=lambda: 99_000,
+            duration=lambda: 137_000, playbackState=lambda: state[0])
+        self.t.play_vals = {"secs": 0}
+        self.assertAlmostEqual(self.win._presenter_secs_left(), 38.0, places=1)
+        state[0] = QMediaPlayer.PlaybackState.PausedState
+        self.assertIsNone(self.win._presenter_secs_left())
+        row = songs[1]
+        desk._between.pending = (self.t, row, self.t.row_meta[row].entry.path)
+        desk._between.shown = True
+        desk._between.advance_at = time.monotonic() + 20
+        self.assertAlmostEqual(self.win._presenter_secs_left(), 20.0, delta=1)
+        desk._between.shown = False
+        self.assertIsNone(self.win._presenter_secs_left())
+
     def test_the_last_seconds_flag_the_end(self):
         songs, _ = _rows(self.t)
         self._play(songs[0])
-        self.win.player = SimpleNamespace(
+        self.win.desks[0].player = SimpleNamespace(
             playbackRate=lambda: 1.0,
             position=lambda: 130_000,
             duration=lambda: 137_000)
@@ -372,7 +420,7 @@ class PresenterStateTest(unittest.TestCase):
         """A 1:45 cut ends the title long before the file does."""
         songs, _ = _rows(self.t)
         self._play(songs[0])
-        self.win.player = SimpleNamespace(
+        self.win.desks[0].player = SimpleNamespace(
             playbackRate=lambda: 1.0,
             position=lambda: 60_000,
             duration=lambda: 300_000)
@@ -389,12 +437,12 @@ class PresenterStateTest(unittest.TestCase):
         songs, _ = _rows(self.t)
         self._play(songs[0])
         seeks = []
-        self.win.player = SimpleNamespace(
+        self.win.desks[0].player = SimpleNamespace(
             playbackRate=lambda: 1.0,
             position=lambda: 60_000,
             duration=lambda: 300_000,
             setPosition=seeks.append)
-        self.win._playback.offset_ms = 8_000   # 🔇 8 s of intro skipped
+        self.win.desks[0]._playback.offset_ms = 8_000   # 🔇 8 s of intro skipped
         self.t.play_vals = {"secs": 105, "fade_inside": True}
         self.win._seek_fraction(0.5)
         self.assertEqual(seeks, [8_000 + 52_500])
@@ -437,6 +485,119 @@ class PresenterWindowTest(unittest.TestCase):
         state.v = ("", "", ("", "", False, 0.0), [], ("", ""))
         w._refresh()
         self.assertEqual(w.dance_lbl.full_text(), "—")
+
+    def test_a_coming_title_a_guest_asked_for_wears_the_letter_icon(self):
+        """Owner's request, 2026-12-20: a 📨 guest request coming up is
+        marked on the screen by the painted letter alone, no word beside it."""
+        w = self._win(("Tango", "Jealousy", ("", "", False, 0.0),
+                       [("Wiener Walzer", "Sail Along", True), ("Foxtrott", "Fly", False)],
+                       ("", "")))
+        w._refresh()
+        row = w.next_sub_lbls[0]
+        self.assertEqual(row.full_text(), "Sail Along")
+        self.assertFalse(w.next_lbls[0].badge_on)   # not beside the dance
+        self.assertTrue(row.badge_on)
+        self.assertIsNotNone(row.badge)
+        self.assertIsNone(row.icon)          # nothing in front of the title
+        self.assertFalse(w.next_sub_lbls[1].badge_on)
+        self.assertEqual(w.next_sub_lbls[1].full_text(), "Fly")
+
+    def test_the_letter_icon_stands_right_of_the_title_which_stays_put(self):
+        """Owner's request, 2026-12-20: the icon after the title (first after
+        the dance), the row otherwise as it was: left-aligned, the title
+        where it stood."""
+        w = self._win(("Tango", "Jealousy", ("", "", False, 0.0),
+                       [("Wiener Walzer", "Sail Along", True)], ("", "")))
+        w._refresh()
+        row = w.next_sub_lbls[0]
+        self.assertEqual(row.start_x(), 0)
+        _icon_x, word_x, badge_x = row.layout_at(row.start_x())
+        self.assertEqual(word_x, 0)
+        self.assertGreater(badge_x, row._word_width())
+
+    def _ink_rows(self, row):
+        """Top and bottom pixel rows of the icon as the row paints it."""
+        from PySide6.QtGui import QColor, QImage, QPainter
+        row.resize(row.width() or 600, row.height() or 60)
+        img = QImage(row.size(), QImage.Format.Format_ARGB32)
+        img.fill(QColor(0, 0, 0, 0))
+        p = QPainter(img)
+        p.setFont(row.font())
+        row._draw_run(p, row.start_x(), row._text_width() + row.GAP)
+        p.end()
+        _icon_x, _word_x, badge_x = row.layout_at(row.start_x())
+        ys = [y for y in range(img.height()) for x in range(badge_x, img.width())
+              if img.pixelColor(x, y).alpha() > 128]
+        return min(ys), max(ys)
+
+    def test_the_letter_icon_sits_on_the_middle_of_the_letters(self):
+        """Owner's report, 2026-12-20: the icon sat off the middle of the
+        dance name. Its ink is centred on the letters' cap height. The
+        numbers are Segoe UI's on the desk (46 px row), measured: the old
+        centring on the label put the ink 3.5 px above the letters' middle.
+        Offscreen fonts have no cap height, so the rule is checked here."""
+        from player.presenter.presenter_widgets import cap_centred_top
+        line_h, ascent, cap_h = 45.2, 36.7, 23.8
+        ink = (6.0, 33.0)        # the envelope in its 39 px square
+        top = cap_centred_top(46, line_h, ascent, cap_h, ink)
+        baseline = (46 - line_h) / 2 + ascent
+        self.assertAlmostEqual(top + (ink[0] + ink[1]) / 2, baseline - cap_h / 2)
+        self.assertGreater(top, (46 - 39) / 2 + 2, "lower than the label's middle")
+
+    def test_the_letter_icon_is_painted_where_it_is_placed(self):
+        w = self._win(("Tango", "Jealousy", ("", "", False, 0.0),
+                       [("Jive", "Sail Along", True)], ("", "")))
+        w._refresh()
+        row = w.next_sub_lbls[0]
+        top, _bot = self._ink_rows(row)
+        self.assertAlmostEqual(top, round(row.badge_top()) + row.badge_ink[0], delta=1.0)
+
+    def test_the_letter_icon_takes_the_colour_of_its_dance(self):
+        """Owner's request, 2026-12-20: the icon in the colour of the dance
+        beside it, the accent on the title up next and the plain one below."""
+        w = self._win(("Tango", "Jealousy", ("", "", False, 0.0),
+                       [("Jive", "Sail Along", True), ("Rumba", "Sway", True)], ("", "")))
+        w._refresh()
+        self.assertNotEqual(w.next_lbls[0].color, w.next_lbls[1].color)
+        for row, dance in zip(w.next_sub_lbls[:2], w.next_lbls[:2], strict=True):
+            img = row._badge_shown().toImage()
+            inked = [img.pixelColor(x, y) for y in range(img.height())
+                     for x in range(img.width()) if img.pixelColor(x, y).alpha() == 255]
+            self.assertTrue(inked)
+            self.assertTrue(all(c.rgb() == dance.color.rgb() for c in inked), row.full_text())
+
+    def test_the_title_on_air_wears_the_letter_icon_when_a_guest_asked_for_it(self):
+        asked = [True]
+        w = self._win(("Tango", "Jealousy", ("", "", False, 0.0), [], ("", "")))
+        w.now_asked_cb = lambda: asked[0]
+        # The clock moves the state on every second while a title plays.
+        w.state_cb = lambda: ("Tango", "Jealousy", ("▶  00:00", "", False, 0.0), [], ("", ""))
+        w._refresh()
+        self.assertTrue(w.title_lbl.badge_on)
+        self.assertIsNotNone(w.title_lbl.badge)
+        self.assertFalse(w.dance_lbl.badge_on)
+        asked[0] = False
+        w.state_cb = lambda: ("Tango", "Jealousy", ("▶  00:01", "", False, 0.0), [], ("", ""))
+        w._refresh()
+        self.assertFalse(w.title_lbl.badge_on)
+
+    def test_the_letter_icon_goes_when_the_title_is_no_longer_asked_for(self):
+        w = self._win(("Tango", "Jealousy", ("", "", False, 0.0),
+                       [("Wiener Walzer", "Sail Along", True)], ("", "")))
+        w._refresh()
+        w.state_cb = lambda: ("Tango", "Jealousy", ("", "", False, 0.0),
+                              [("Wiener Walzer", "Sail Along")], ("", ""))
+        w._refresh()
+        self.assertFalse(w.next_sub_lbls[0].badge_on)
+
+    def test_a_theme_switch_repaints_the_letter_icon_it_shows(self):
+        w = self._win(("Tango", "Jealousy", ("", "", False, 0.0),
+                       [("Wiener Walzer", "Sail Along", True)], ("", "")))
+        w._refresh()
+        before = w.next_sub_lbls[0].badge
+        w.set_theme("light")
+        self.assertIsNot(w.next_sub_lbls[0].badge, before)
+        self.assertTrue(w.next_sub_lbls[0].badge_on)
 
     def test_the_last_played_line_is_off_until_it_is_asked_for(self):
         """A presentation screen shows the programme; history is opt-in."""
@@ -811,7 +972,7 @@ class ContextMenuPlaybackTest(unittest.TestCase):
         t.setParent(win)
         with mock.patch.object(table_menu, "QMenu", _Menu):
             t.contextMenuEvent(QContextMenuEvent(
-                QContextMenuEvent.Reason.Mouse, QPoint(5, 5)))
+                QContextMenuEvent.Reason.Mouse, QPoint(5, 5), QPoint(5, 5)))
         self.assertTrue(opened, "the context menu never opened")
         return opened[0], win
 

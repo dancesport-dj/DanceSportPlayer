@@ -51,8 +51,11 @@ class _Table:
 
 class _Host:
     def __init__(self):
+        from player.window.main_advance import AutoAdvanceMixin
+        self.win = self   # the desk's window is the host itself here
+        self._fire_pending_advance = AutoAdvanceMixin._fire_pending_advance.__get__(self)
         mixin = _mixin()
-        for name in ("_fire_pending_advance", "_start_failover", "_clear_resume",
+        for name in ("_start_failover", "_clear_resume",
                      "_resume_mark_for", "remember_pos"):
             setattr(self, name, getattr(mixin, name).__get__(self))
         self._settings = {"remember_pos": True}

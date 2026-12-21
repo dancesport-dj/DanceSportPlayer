@@ -25,7 +25,7 @@ from PySide6.QtCore import QObject
 from PySide6.QtWidgets import QApplication
 
 from player.audio.playback_state import PlaybackState
-from player.window.main_pd import PdStopMixin
+from player.window.main_pd import PdStopMixin, PdStopWindowMixin
 
 
 class _Panel:
@@ -93,9 +93,11 @@ class _Fades:
         self.started += 1
 
 
-class _Desk(QObject, PdStopMixin):
+class _Desk(QObject, PdStopMixin, PdStopWindowMixin):
     """Just enough MainWindow for the wait. A QObject like the real one: the
     playback watchdog is tied to it."""
+
+    win = property(lambda self: self)   # desk and window in one fake
 
     PATH = Path(r"C:\music\espana.mp3")
 
@@ -441,8 +443,9 @@ class PdHoldOnTheCardTest(unittest.TestCase):
     def desk(self, held, pause=False):
         from types import SimpleNamespace
 
-        from player.window.main_player import PlayerControlMixin
-        d = PlayerControlMixin.__new__(PlayerControlMixin)
+        from player.window.main_player_desk import PlayerDeskMixin
+        d = PlayerDeskMixin.__new__(PlayerDeskMixin)
+        d.win = d
         d.play_panel = self._Shown()
         d._big_player = self._Shown()
         d._between = SimpleNamespace(pending=object() if pause else None)
@@ -473,8 +476,9 @@ class ResumeTapTest(unittest.TestCase):
     taskbar all arrive here through the big player's `resume_cb`."""
 
     def desk(self, held, round_pending, cued=False):
-        from player.window.main_player import PlayerControlMixin
-        d = PlayerControlMixin.__new__(PlayerControlMixin)
+        from player.window.main_player_desk import PlayerDeskMixin
+        d = PlayerDeskMixin.__new__(PlayerDeskMixin)
+        d.win = d
         d.asked = []
 
         def answer(name, result):

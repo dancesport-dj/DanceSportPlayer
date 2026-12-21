@@ -582,12 +582,16 @@ class MacCanInstallTest(unittest.TestCase):
 # progress gets measured. `open` runs the app's program, or fails when the
 # test blocks it the way Gatekeeper does; `pgrep` finds the app once its
 # program has written started.txt.
+# A real `hdiutil attach` shows the whole image at once, so the fake one
+# unpacks beside the mount point and moves the finished .app in with one
+# rename: unpacked in place, a poll could size a half-written .app.
 STUBS = {
     "hdiutil": """\
 case "$1" in
 attach) while [ $# -gt 1 ]; do [ "$1" = -mountpoint ] && mnt=$2; shift; done
         [ -f "$1" ] || exit 1
-        tar -xf "$1" --force-local -C "$mnt" ;;
+        mkdir "$mnt.part" && tar -xf "$1" --force-local -C "$mnt.part" &&
+        mv "$mnt.part"/* "$mnt"/ && rmdir "$mnt.part" ;;
 detach) rm -rf "$2"/* ; echo detach >> "$STUB_LOG" ;;
 esac
 """,

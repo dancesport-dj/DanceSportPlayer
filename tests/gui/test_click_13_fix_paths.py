@@ -253,7 +253,7 @@ class FixPathsClickTest(ClickThrough):
             self.assertTrue(self.wait_until(lambda: glyph() == "❗"),
                             f"the ▶ reads {printable(glyph())!r}")
             # Refused at the press (dc72a673): the player never gets the path.
-            self.assertNotIn(str(path), self.win._playback.failed)
+            self.assertNotIn(str(path), self.win.desks[0]._playback.failed)
             self.assertEqual(table.current_play_row, cued, "a dead title looks playing")
 
     def test_playing_mode_plays_on_past_a_click_on_a_title_gone_from_disk(self):
@@ -282,7 +282,7 @@ class FixPathsClickTest(ClickThrough):
             self.click(self.win.mode_play_btn)
             self.play_row(self.song_rows()[0])
             self.assertTrue(self.wait_until(
-                lambda: self.win.player.playbackState().name == "PlayingState"))
+                lambda: self.win.desks[0].player.playbackState().name == "PlayingState"))
         caught = []
         with mock.patch.object(sys, "excepthook", lambda *a: caught.append(a[1])):
             reap_widget(self.win)

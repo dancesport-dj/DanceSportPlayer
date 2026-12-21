@@ -34,11 +34,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from gui.ai_workers import AskPlanWorker, AskRateWorker
 from gui.chat_input import ChatInput
 from gui.dialogs.ai_transcript import Bubble
 from gui.dialogs.ask_ai_table import AskResultTable
 from gui.dialogs.preview import release_decks, stop_own_preview
-from gui.workers import AskPlanWorker, AskRateWorker, adopt_running
+from gui.workers import adopt_running
 from planner import i18n
 from planner.generate import ask_ai, ask_plan
 from planner.models import MusicEntry

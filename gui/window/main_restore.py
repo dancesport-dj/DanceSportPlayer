@@ -169,7 +169,7 @@ class RestoreMixin(MainWindowHost):
     def _restore_wishlist(self, table: PlaylistTable, paths: list):
         ents = [e for e in (self._resolve_entry(p) for p in paths) if e]
         if ents:
-            table.load_wishlist(ents, play_cb=self._play_or_stop,
+            table.load_wishlist(ents, play_cb=self._play_on_desk,
                                 suggester=PlaylistSuggester(self.library.lib))
 
     def _restore_name(self, table: PlaylistTable, n: int, name: str, localize):
@@ -235,7 +235,7 @@ class RestoreMixin(MainWindowHost):
                 # Off the marker first, as _blank_deck(keep_playing=True) does:
                 # an emptied list still marked reads as its title dropped.
                 wl.current_play_row = -1
-                wl.load_wishlist([], play_cb=self._play_or_stop, suggester=None)
+                wl.load_wishlist([], play_cb=self._play_on_desk, suggester=None)
             skipped = self._restore_env(data, wish_default=True)
             # The blank above dropped every deck to 🔒 static; a deck that
             # holds nothing carries its 🔓/✋ only in the snapshot's list.
@@ -282,7 +282,7 @@ class RestoreMixin(MainWindowHost):
         rows = [r for r, m in table.row_meta.numbered()
                 if m.entry is not None and str(m.entry.path) == target]
         if not rows:
-            self._play_or_stop(None)
+            self._play_on_desk(None)
             return
         table.current_play_row = min(rows, key=lambda r: abs(r - near))
         table.sync_play_glyph()
@@ -457,7 +457,7 @@ class RestoreMixin(MainWindowHost):
 
         self._deckset.table.load(
             playlist, dances, rounds, dance_class,
-            play_cb=self._play_or_stop, suggester=suggester,
+            play_cb=self._play_on_desk, suggester=suggester,
             use_timbre=use_timbre, style=style,
             grid=HeatGrid(dynamic, capacity, backups),
             carry=DeckCarry(
@@ -490,7 +490,7 @@ class RestoreMixin(MainWindowHost):
         self._deckset.table.marked_paths = {str(p) for p in (data.get("marked") or [])}
         self._deckset.table.load_player_list(
             entries, data.get("theme_label") or "",
-            play_cb=self._play_or_stop, suggester=suggester,
+            play_cb=self._play_on_desk, suggester=suggester,
             sections=data.get("player_sections") or None,
         )
         self.statusBar().showMessage(
@@ -516,7 +516,7 @@ class RestoreMixin(MainWindowHost):
 
         self._deckset.table.load_theme(
             entries, self.theme_label or "Theme",
-            play_cb=self._play_or_stop, suggester=suggester,
+            play_cb=self._play_on_desk, suggester=suggester,
         )
         self.cfg.save_btn.setEnabled(True)
         self.statusBar().showMessage(
@@ -541,14 +541,14 @@ class RestoreMixin(MainWindowHost):
         label = self._warmup_title(state.get("label") or "")
         if state.get("player_list"):
             self._deckset.warmup_table.load_player_list(
-                entries, label, play_cb=self._play_or_stop,
+                entries, label, play_cb=self._play_on_desk,
                 suggester=PlaylistSuggester(self.library.lib),
                 sections=state.get("player_sections") or None)
         else:
             self._deckset.warmup_table.load_warmup(
                 entries, label, state.get("style", "") or "",
                 state.get("dance_class", "S"), bool(state.get("relax", True)),
-                play_cb=self._play_or_stop, suggester=PlaylistSuggester(self.library.lib),
+                play_cb=self._play_on_desk, suggester=PlaylistSuggester(self.library.lib),
                 heat_plan=[tuple(r) for r in state.get("heat_plan") or []])
         self._deckset.warmup_table.m3u_path = _saved_m3u_path(m3u)
         self.set_deck_name(self._deckset.warmup_table, label)

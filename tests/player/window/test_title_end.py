@@ -23,8 +23,8 @@ def _player_mixin():
     # files at import time.
     os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                           tempfile.mkdtemp(prefix="dp_title_end_"))
-    from player.window.main_player import PlayerControlMixin
-    return PlayerControlMixin
+    from tests.player.desk_support import windowAsDesk
+    return windowAsDesk()
 
 
 class _Player:
@@ -81,6 +81,9 @@ class _Desk:
 
     def _queue_auto_advance(self):
         self.did.append("advance")
+
+    def _drop_played_title(self, _reason):
+        pass
 
     def _reset_aux_play_markers(self):
         pass

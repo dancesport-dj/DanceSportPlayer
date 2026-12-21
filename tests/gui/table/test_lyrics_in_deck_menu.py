@@ -57,6 +57,9 @@ class LyricsInDeckMenuTest(_Base):
         t = self.party("A", "B")
         shown = self.shown(t)
         t.selectRow(self.row_of(t, "B"))
+        # QTest.keyClick with Ctrl leaves QApplication.keyboardModifiers() at
+        # Ctrl; a later test's selection then acts as a Ctrl-click.
+        self.addCleanup(QTest.keyRelease, t, Qt.Key.Key_Control)
         QTest.keyClick(t, Qt.Key.Key_L, CTRL)
         self.assertEqual([p.stem for p in shown], ["B"])
 
@@ -81,6 +84,7 @@ class LyricsInDeckMenuTest(_Base):
         shown = self.shown(t)
         t.clearSelection()
         t.setCurrentCell(-1, -1)
+        self.addCleanup(QTest.keyRelease, t, Qt.Key.Key_Control)
         QTest.keyClick(t, Qt.Key.Key_L, CTRL)
         self.assertEqual(shown, [])
 

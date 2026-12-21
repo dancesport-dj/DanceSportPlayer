@@ -38,10 +38,10 @@ class _Win(QWidget, DuplicateCheckMixin):
     def _check_dropped_duplicates(self, paths, progress_cb=None):
         return {"within": [], "cross": []}
 
-    def _play_or_stop(self, path):
+    def _play_on_desk(self, path):
         pass
 
-    def _seek(self, ms):
+    def _seek_on_desk(self, ms):
         pass
 
 

@@ -3,6 +3,7 @@
 OpenRouter is only the default: pointing `base_url` at another host — Mammouth,
 say — has to move the chat call, the model list and the messages with it.
 """
+import base64
 import contextlib
 import json
 import os
@@ -79,6 +80,34 @@ class EndpointTest(unittest.TestCase):
         self.assertFalse(ai.is_openrouter(MAMMOUTH))
 
 
+class UserAgentTest(unittest.TestCase):
+    """A Cloudflare-fronted host (api.mammouth.ai) bans urllib's default
+    "Python-urllib/3.x" with error 1010: every request names the app."""
+
+    def assert_named(self, req):
+        agent = req.get_header("User-agent") or ""
+        self.assertTrue(agent.startswith("DancePlaylist/"), agent)
+
+    # ===== Acceptance criteria =====
+    def test_the_chat_names_the_app(self):
+        seen, fake = _capture({"choices": [{"message": {"content": "hi"}}]})
+        with mock.patch("urllib.request.urlopen", fake):
+            ai.openrouter_chat("k", "m", "s", "u", base_url=MAMMOUTH)
+        self.assert_named(seen["req"])
+
+    def test_the_model_list_names_the_app(self):
+        seen, fake = _capture({"data": [{"id": "a"}]})
+        with mock.patch("urllib.request.urlopen", fake):
+            ai.openrouter_models("k", base_url=MAMMOUTH)
+        self.assert_named(seen["req"])
+
+    def test_the_picture_names_the_app(self):
+        seen, fake = _capture({"data": [{"b64_json": "aGk="}]})
+        with mock.patch("urllib.request.urlopen", fake):
+            ai.openrouter_image("k", "m", "p", [])
+        self.assert_named(seen["req"])
+
+
 class ChatTest(unittest.TestCase):
 
     REPLY = {"choices": [{"message": {"content": "hi"}}]}
@@ -103,6 +132,17 @@ class ChatTest(unittest.TestCase):
         self.assertEqual(seen["req"].full_url, ai.OPENROUTER_URL)
         self.assertEqual(seen["req"].get_header("X-title"),
                          "Dancesport Playlist Planner")
+
+    def test_a_picture_goes_along_as_content_parts(self):
+        """🖼 The presenter picture's colours: text and picture in one message."""
+        parts = [{"type": "text", "text": "fonts"},
+                 {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,AA=="}}]
+        seen, fake = _capture(self.REPLY)
+        with mock.patch("urllib.request.urlopen", fake):
+            ai.openrouter_chat("k", "m", "sys", parts)
+        messages = json.loads(seen["req"].data)["messages"]
+        self.assertEqual(messages[0], {"role": "system", "content": "sys"})
+        self.assertEqual(messages[1], {"role": "user", "content": parts})
 
     def test_a_missing_key_names_the_host(self):
         with self.assertRaises(RuntimeError) as ctx:
@@ -143,6 +183,51 @@ class ChatTest(unittest.TestCase):
                                         "finish_reason": "length"}]})
         self.assertIn("empty answer", str(exc))
         self.assertIn("length", str(exc))
+
+
+class ImageTest(unittest.TestCase):
+    """🖼 A picture from OpenRouter's image API: the presenter's background
+    painted from the flyer without its text."""
+
+    PNG = b"\x89PNG\r\n\x1a\nrest"
+    REPLY = {"data": [{"b64_json": base64.b64encode(PNG).decode("ascii")}]}
+    FLYER = [{"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,AA=="}}]
+
+    # ===== Acceptance criteria =====
+    def test_the_flyer_goes_along_and_the_picture_comes_back(self):
+        seen, fake = _capture(self.REPLY)
+        with mock.patch("urllib.request.urlopen", fake):
+            out = ai.openrouter_image("k", "google/gemini-3.1-flash-image", "paint",
+                                      self.FLYER)
+        self.assertEqual(out, self.PNG)
+        req = seen["req"]
+        self.assertEqual(req.full_url, ai.DEFAULT_API_BASE + "/images")
+        self.assertEqual(req.get_header("Authorization"), "Bearer k")
+        self.assertEqual(json.loads(req.data), {
+            "model": "google/gemini-3.1-flash-image", "prompt": "paint",
+            "input_references": self.FLYER, "aspect_ratio": "16:9"})
+
+    # ===== Core behavior =====
+    def test_another_host_is_not_asked(self):
+        """The image API is OpenRouter's own; other hosts answer chats only."""
+        with self.assertRaises(RuntimeError) as ctx, \
+                mock.patch("urllib.request.urlopen") as urlopen:
+            ai.openrouter_image("k", "m", "p", self.FLYER, base_url=MAMMOUTH)
+        urlopen.assert_not_called()
+        self.assertIn("OpenRouter", str(ctx.exception))
+
+    def test_an_answer_without_a_picture_is_reported(self):
+        _seen, fake = _capture({"error": {"message": "model does not exist"}})
+        with mock.patch("urllib.request.urlopen", fake), \
+                self.assertRaises(RuntimeError) as ctx:
+            ai.openrouter_image("k", "m", "p", self.FLYER)
+        self.assertIn("model does not exist", str(ctx.exception))
+
+    # ===== Coverage and null checks =====
+    def test_a_missing_key_names_the_host(self):
+        with self.assertRaises(RuntimeError) as ctx:
+            ai.openrouter_image("", "m", "p", self.FLYER)
+        self.assertIn("openrouter.ai", str(ctx.exception))
 
 
 class PlainHttpTest(unittest.TestCase):
@@ -543,11 +628,12 @@ class DialogTest(unittest.TestCase):
         dlg = self._dlg({"api_key": "k", "model": "m", "base_url": ""})
         dlg.base_edit.setCurrentText(MAMMOUTH)
         with mock.patch.object(gui_ai_dialogs, "save_openrouter_config") as save, \
-             mock.patch.object(gui_ai_dialogs, "OpenRouterChatWorker") as worker:
+             mock.patch.object(gui_ai_dialogs, "TieredChatWorker") as worker:
             dlg._get()
         # The key was not touched: None leaves it where it came from (9.A).
+        # The request reads the host back from the config it was saved into.
         save.assert_called_once_with(None, "m", MAMMOUTH)
-        self.assertEqual(worker.call_args.kwargs["base_url"], MAMMOUTH)
+        worker.assert_called_once()
 
 
 if __name__ == "__main__":

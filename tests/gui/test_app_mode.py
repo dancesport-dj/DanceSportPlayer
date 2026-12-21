@@ -366,7 +366,7 @@ class FindFfmpegTest(unittest.TestCase):
         from pathlib import Path
         from unittest import mock
 
-        from shared import path_lookup
+        from planner import path_lookup
         from shared.audio import audio_probes
 
         exe = Path(tempfile.mkdtemp(prefix="dp_ffmpeg_")) / "ffmpeg.exe"
@@ -382,7 +382,7 @@ class FindFfmpegTest(unittest.TestCase):
         from pathlib import Path
         from unittest import mock
 
-        from shared import path_lookup
+        from planner import path_lookup
         from shared.audio import audio_probes
 
         planted = str(Path.cwd() / "ffmpeg.exe")
@@ -1006,7 +1006,7 @@ class ModeVisibilityTest(_ModeWindowCase):
         self.assertTrue(all(b.isVisibleTo(win) for b in win.planner_btns))
         self.assertTrue(win.cart_btn.isVisibleTo(win))
         # The ConfigPanel's gear is reachable, so the playing panel needs none.
-        self.assertFalse(win.play_panel.settings_btn.isVisibleTo(win.play_panel))
+        self.assertFalse(win.desks[0].play_panel.settings_btn.isVisibleTo(win.desks[0].play_panel))
 
     def test_player_only_hides_every_planning_action(self):
         win = self._win("player")
@@ -1034,14 +1034,14 @@ class ModeVisibilityTest(_ModeWindowCase):
         the Planning panel, which is exactly what player-only hides. The
         Playing panel grows its own, in the same corner of the same panel."""
         win = self._win("player")
-        panel = win.play_panel
+        panel = win.desks[0].play_panel
         self.assertTrue(panel.settings_btn.isVisibleTo(panel))
 
     def test_the_player_only_gear_has_no_rule_above_it(self):
         """The stretch above already sets it apart: a ─── over a lone
         button divides nothing."""
         from PySide6.QtWidgets import QFrame
-        panel = self._win("player").play_panel
+        panel = self._win("player").desks[0].play_panel
         rules = [f for f in panel.gear_box.findChildren(QFrame)
                  if f.frameShape() == QFrame.Shape.HLine]
         self.assertEqual(rules, [])
@@ -1063,7 +1063,7 @@ class ModeVisibilityTest(_ModeWindowCase):
         self.assertEqual(win.windowTitle(), "DanceSport Planner & Player")
         self.assertTrue(win.mode_row_w.isVisibleTo(win))
         self.assertTrue(all(b.isVisibleTo(win) for b in win.planner_btns))
-        self.assertFalse(win.play_panel.settings_btn.isVisibleTo(win.play_panel))
+        self.assertFalse(win.desks[0].play_panel.settings_btn.isVisibleTo(win.desks[0].play_panel))
 
     def test_a_hidden_action_no_longer_demands_toolbar_width(self):
         """The compaction thresholds are measured from the visible row — a
@@ -1092,8 +1092,8 @@ class VenueLayoutTest(_ModeWindowCase):
         self.assertFalse(win.cart_btn.isChecked())
         # 🎉 the party set, on the party list the panel now stands on
         self.assertIs(win._panel_list(), win._deckset.warmup_table)
-        self.assertIs(win.play_panel.party_btn.isChecked(), True)
-        self.assertEqual(win._list_vals(win._deckset.warmup_table)["secs"], 0)
+        self.assertIs(win.desks[0].play_panel.party_btn.isChecked(), True)
+        self.assertEqual(win.desks[0]._list_vals(win._deckset.warmup_table)["secs"], 0)
 
     def test_the_venue_layout_is_never_applied_twice(self):
         """The flag is consumed — from the second start the layout is the
@@ -1299,10 +1299,10 @@ class _RestartHost:
     Like the real window, an accepted close ends in `_restart_if_asked`."""
 
     def __init__(self, closes: bool = True):
-        from player.audio.fade_now import FadeNow
+        from player.window.closing import Closing
 
         self.closes = closes
-        self._fade_now = FadeNow()
+        self.closing = Closing()
         self.closed = False
         self.messages = []
         self.log = []

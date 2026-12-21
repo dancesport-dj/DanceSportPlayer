@@ -300,6 +300,14 @@ class TableRemoveMixin(TableMenuMixin):
         gone = set() if dlg.keeps_identical() else {r for r, _first in identical}
         return gone | dlg.removed_rows()
 
+    def drop_title_rows(self, rows) -> bool:
+        """Take titles out the way this list holds them: a wishlist loses the
+        rows, a deck empties the slots (a player list drops the rows, see
+        clear_slots_at). Returns True if anything went."""
+        if self.flat_mode:
+            return self.remove_rows(rows)
+        return self.clear_slots_at(rows)
+
     def clear_slots_at(self, row_set, select_after: bool = False) -> bool:
         """Empty the given heat slots (static: slot stays as "⚠ No song found"; dynamic:
         a '↳ backup N' row drops from the overlay; free order: the row goes altogether).

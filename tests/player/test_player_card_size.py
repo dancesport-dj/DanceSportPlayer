@@ -50,7 +50,7 @@ class PlayerCardSizeTest(unittest.TestCase):
         self.app.processEvents()
         self.win._set_play_mode(True)
         self.app.processEvents()
-        self.card = self.win._big_player
+        self.card = self.win.desks[0]._big_player
 
     def _shrink_to(self, height: int):
         """What a maximized window on a screen of that height does to the
@@ -64,7 +64,7 @@ class PlayerCardSizeTest(unittest.TestCase):
     def test_the_playing_column_scrolls(self):
         """The panel is in a scroll area, not straight in the stack."""
         self.assertIsInstance(self.win.play_scroll, QScrollArea)
-        self.assertIs(self.win.play_scroll.widget(), self.win.play_panel)
+        self.assertIs(self.win.play_scroll.widget(), self.win.desks[0].play_panel)
         self.assertTrue(self.win.play_scroll.widgetResizable())
 
     def test_the_card_keeps_its_height_on_a_short_screen(self):
@@ -78,7 +78,7 @@ class PlayerCardSizeTest(unittest.TestCase):
         """widgetResizable: the panel grows with the column when there IS room,
         so a beamer-sized window doesn't leave the right half of it empty."""
         self._shrink_to(1400)
-        self.assertGreaterEqual(self.win.play_panel.height(), 1200)
+        self.assertGreaterEqual(self.win.desks[0].play_panel.height(), 1200)
 
 
 if __name__ == "__main__":

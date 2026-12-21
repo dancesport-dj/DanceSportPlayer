@@ -91,7 +91,7 @@ dg.exit_app(0)
 
 SUGGEST = PRELUDE + r"""
 from gui.dialogs.ai_dialogs import AiSuggestDialog
-import gui.workers as gw
+import gui.ai_workers as gw
 
 def slow_match(lib, suggestions):
     release.wait(8)

@@ -65,7 +65,7 @@ class RerollNewTitleTest(unittest.TestCase):
         self.table.load(
             {"Finale": [[s] for s in songs]}, ["CC"],
             [RoundConfig(name="Finale", heats=len(songs), tier="final")], "S",
-            play_cb=self.win._play_or_stop,
+            play_cb=self.win._play_on_desk,
             suggester=PlaylistSuggester(self.win.library.lib),
             use_timbre=False, style="Latin")
         return next(r for r, m in enumerate(self.table.row_meta) if m and m.entry)

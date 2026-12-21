@@ -35,6 +35,7 @@ class _Host(CartwallMixin, QMainWindow):
     def __init__(self):
         QMainWindow.__init__(self)
         self.player = None
+        self.desks = [self]
         self.cart_voices = None
         self._mix = OutputMix()
         self._set_cart_volume = self._mix.set_cart

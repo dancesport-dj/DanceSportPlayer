@@ -339,6 +339,23 @@ class DynamicDropTest(_Base):
         app.processEvents()
         return settled
 
+    def test_a_drop_on_an_empty_deck_reads_no_fingerprint(self):
+        """Nothing planned, nothing to compare a recording with."""
+        t = self.deck(dynamic=True)
+        t.clear_slots_at(set(range(t.rowCount())))
+        self.assertEqual(self.titles(t), [])
+        t._prime_chroma = mock.Mock(return_value=[])
+        t._collect_drop_entries = lambda _ev: [_e("LW 9")]
+        t._dynamic_drop(_Ev(), 0)
+        t._prime_chroma.assert_not_called()
+
+    def test_a_drop_on_a_planned_deck_still_reads_the_fingerprints(self):
+        t = self.deck(dynamic=True)
+        t._prime_chroma = mock.Mock(return_value=[])
+        t._collect_drop_entries = lambda _ev: [_e("LW 9")]
+        t._dynamic_drop(_Ev(), self.row_of(t, "LW 2"))
+        t._prime_chroma.assert_called_once()
+
     def test_a_ctrl_drop_asks_instead_of_refusing(self):
         t = self.deck(dynamic=True)
         ask = self.answer(t, "swap")

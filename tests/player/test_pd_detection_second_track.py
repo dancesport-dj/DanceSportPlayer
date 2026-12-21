@@ -19,10 +19,13 @@ class SecondTrackTest(unittest.TestCase):
             worker.isRunning.return_value = True
             worker.path = running_path
             workers[str(running_path)] = worker
-        return SimpleNamespace(pd_highlights={}, library=SimpleNamespace(cache=None),
+        host = SimpleNamespace(pd_highlights={}, library=SimpleNamespace(cache=None),
                                _settings={},
                                _arm_pd_stop=mock.Mock(), pending=PendingWork(pd_workers=workers),
                                _on_pd_highlights=mock.Mock(), _on_pd_error=mock.Mock())
+        host.win = host   # desk and window in one fake
+        host._start_pd_detection = lambda path: PdStopMixin._start_pd_detection(host, path)
+        return host
 
     def test_a_different_track_starts_its_own_worker(self):
         dlg = self.fake(Path("first.pd.mp3"))

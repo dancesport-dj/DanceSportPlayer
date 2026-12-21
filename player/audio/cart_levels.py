@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 from PySide6.QtCore import QObject, QTimer, Signal
 
 from planner.playing import cartwall as pc
+from shared.audio.playback import CUT_TAKE_BACK_DB
 
 if TYPE_CHECKING:
     from player.audio.cart_voices import Voice
@@ -51,6 +52,8 @@ class CartLevelsMixin(QObjectHost):
     bed_verdict: tuple
     bg_ramp: QTimer
     bg_hold: QTimer
+    gains: dict[str, float]
+    cut_back: dict[str, float]
 
     if TYPE_CHECKING:
         def _voice_for(self, key) -> Voice | None: ...
@@ -59,6 +62,27 @@ class CartLevelsMixin(QObjectHost):
         def _sync(self) -> None: ...
 
     # ── levels ───────────────────────────────────────────────────────────────
+    def _bed_gain(self, path: str) -> float:
+        """A 🎶 file's equalizing gain, with what + at 100 % gave back of its
+        cut, never past the file's own level."""
+        gain = self.gains.get(path, 1.0)
+        if gain >= 1.0:
+            return gain
+        return min(1.0, gain * 10 ** (self.cut_back.get(path, 0.0) / 20))
+
+    def take_back_cut(self) -> bool:
+        """+ at 100 %: 1 dB of each playing 🎶 bed's cut back, as the player
+        card does for its title. False when no bed playing had any cut left."""
+        beds = {str(v.pad.path) for v in self.pool
+                if v.pad is not None and v.pad.background and v.fade_step <= 0}
+        cut = [path for path in beds if self._bed_gain(path) < 1.0]
+        for path in cut:
+            self.cut_back[path] = self.cut_back.get(path, 0.0) + CUT_TAKE_BACK_DB
+        for voice in self.pool:
+            if voice.pad is not None and str(voice.pad.path) in cut:
+                self._apply(voice)
+        return bool(cut)
+
     def set_level(self, level: float) -> None:
         """The desk's master × duck-button product, pushed in from _apply_volume."""
         self._level = max(0.0, min(1.0, level))

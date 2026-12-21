@@ -46,7 +46,8 @@ class EnterAfterEndTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
-        cls.gui = stub_window_startup(cls, {"app_mode": "player"})
+        # 🔁 off: with it on, the last title is followed by the first again.
+        cls.gui = stub_window_startup(cls, {"app_mode": "player", "repeat_list": False})
 
     def setUp(self):
         self.win = self.gui.MainWindow()
@@ -79,9 +80,9 @@ class EnterAfterEndTest(unittest.TestCase):
     # ===== Acceptance criteria =====
 
     def test_the_next_title_gets_the_keyboard_back_from_the_player(self):
-        self._focus(self.win.play_panel.stop_combo)
+        self._focus(self.win.desks[0].play_panel.stop_combo)
         nxt = self._next_row()
-        self.win._focus_next_song()
+        self.win.desks[0]._focus_next_song()
         _settle()
         self.assertIs(QApplication.focusWidget(), self.table)
         self.assertEqual(self.table.currentRow(), nxt)
@@ -93,7 +94,7 @@ class EnterAfterEndTest(unittest.TestCase):
         field.show()
         self._focus(field)
         nxt = self._next_row()
-        self.win._focus_next_song()
+        self.win.desks[0]._focus_next_song()
         _settle()
         self.assertIs(QApplication.focusWidget(), field)
         self.assertEqual(self.table.currentRow(), nxt)
@@ -102,10 +103,10 @@ class EnterAfterEndTest(unittest.TestCase):
 
     def test_nothing_after_the_last_title_leaves_the_focus_alone(self):
         self.table.cue_row(self.rows[-1], scroll=False)
-        self._focus(self.win.play_panel.stop_combo)
-        self.win._focus_next_song()
+        self._focus(self.win.desks[0].play_panel.stop_combo)
+        self.win.desks[0]._focus_next_song()
         _settle()
-        self.assertIs(QApplication.focusWidget(), self.win.play_panel.stop_combo)
+        self.assertIs(QApplication.focusWidget(), self.win.desks[0].play_panel.stop_combo)
 
 
 if __name__ == "__main__":

@@ -78,7 +78,7 @@ class _ReadyBase(unittest.TestCase):
         self.win._deckset.tableB.load(
             {"Finale": [[e] for e in entries]}, ["LW"],
             [RoundConfig(name="Finale", heats=len(entries), tier="final")], "S",
-            play_cb=self.win._play_or_stop, suggester=PlaylistSuggester(lib),
+            play_cb=self.win._play_on_desk, suggester=PlaylistSuggester(lib),
             use_timbre=False, style="Standard")
 
     def open_dialog(self):
@@ -245,11 +245,11 @@ class DeskLinesTest(_ReadyBase):
 
     def test_keep_awake_off_is_yellow_and_its_fix_turns_it_on(self):
         self.load(self.entry("Valse"))
-        self.win.play_panel.awake_check.setChecked(False)
+        self.win.desks[0].play_panel.awake_check.setChecked(False)
         dlg = self.open_dialog()
         self.assertEqual(dlg.level, WARN)
         dlg.fix_buttons["awake"].click()
-        self.assertTrue(self.win.play_panel.keep_awake())
+        self.assertTrue(self.win.desks[0].play_panel.keep_awake())
         self.assertEqual(dlg.level, OK)
 
 

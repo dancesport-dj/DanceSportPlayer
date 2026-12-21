@@ -81,7 +81,7 @@ class NotepadDockTest(unittest.TestCase):
     def test_space_in_the_sheet_is_a_space_not_play_pause(self):
         self.assertTrue(self.win._is_playing_mode())
         self._open()
-        with mock.patch.object(self.win._big_player, "toggle_play") as toggle:
+        with mock.patch.object(self.win.desks[0]._big_player, "toggle_play") as toggle:
             QTest.keyClicks(self.win.notepad_dock.pane.edit, "a b")
             _settle()
         toggle.assert_not_called()

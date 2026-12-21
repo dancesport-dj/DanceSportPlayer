@@ -15,17 +15,17 @@ contains.
 | Component | Version | License |
 |---|---|---|
 | [Python](https://www.python.org/) and its standard library | 3.14 | PSF-2.0. It ships OpenSSL (Apache-2.0), libffi, expat and mimalloc (MIT), mpdecimal, bzip2 and Zstandard (BSD), and SQLite and liblzma (public domain) |
-| [Qt](https://www.qt.io/) with [PySide6](https://pypi.org/project/PySide6/) (PySide6-Essentials, PySide6-Addons) and shiboken6 | 6.12.0 | LGPL-3.0 (also offered under GPL-2.0 / GPL-3.0). Qt Multimedia's FFmpeg libraries are LGPL-2.1-or-later |
-| [numpy](https://numpy.org/) | 2.5.3 | BSD-3-Clause, with parts under 0BSD, MIT, Zlib and CC0-1.0. Its OpenBLAS is BSD-3-Clause |
+| [Qt](https://www.qt.io/) with [PySide6](https://pypi.org/project/PySide6/) (PySide6-Essentials, PySide6-Addons) and shiboken6 | 6.12.1 | LGPL-3.0 (also offered under GPL-2.0 / GPL-3.0). Qt Multimedia's FFmpeg libraries are LGPL-2.1-or-later |
+| [numpy](https://numpy.org/) | 2.5.5 | BSD-3-Clause, with parts under 0BSD, MIT, Zlib and CC0-1.0. Its OpenBLAS is BSD-3-Clause |
 | [mutagen](https://github.com/quodlibet/mutagen) | 1.48.1 | GPL-2.0-or-later |
-| [sentry-sdk](https://github.com/getsentry/sentry-python) | 2.71.0 | MIT |
+| [sentry-sdk](https://github.com/getsentry/sentry-python) | 3.1.0 | MIT |
 | [urllib3](https://github.com/urllib3/urllib3) | as required by sentry-sdk | MIT |
 | [certifi](https://github.com/certifi/python-certifi) | as required by sentry-sdk | MPL-2.0 |
 | [segno](https://github.com/heuer/segno) | 1.6.6 | BSD-3-Clause (notice below) |
-| [loguru](https://github.com/Delgan/loguru) | 0.7.3 | MIT (notice below) |
+| [loguru](https://github.com/Delgan/loguru) | 0.8.0 | MIT (notice below) |
 | [win32-setctime](https://github.com/Delgan/win32-setctime) | as required by loguru on Windows | MIT (notice below) |
 | [colorama](https://github.com/tartley/colorama) | as required by loguru on Windows | BSD-3-Clause (notice below) |
-| [hidapi](https://github.com/trezor/cython-hidapi) | 0.15.0 | Offered under GPL-3.0, a BSD-style license or the original cython-hidapi license; used here under the original one (notice below). It contains the [HIDAPI](https://github.com/libusb/hidapi) C library, offered on the same three terms and used under its original license |
+| [hidapi](https://github.com/trezor/cython-hidapi) | 0.16.0 | Offered under GPL-3.0, a BSD-style license or the original cython-hidapi license; used here under the original one (notice below). It contains the [HIDAPI](https://github.com/libusb/hidapi) C library, offered on the same three terms and used under its original license |
 | [Signalsmith Stretch](https://signalsmith-audio.co.uk/code/stretch/) with the Signalsmith DSP library | 1.1.0, the copy Qt Multimedia 6.12 bundles | MIT (notice below). Built into `sstretch.dll` (Windows), the tempo of a player whose sound goes through the equalizer or a channel pair |
 | [faster-whisper](https://github.com/SYSTRAN/faster-whisper) | 1.2.1 | MIT. The 📝 lyrics analysis (Windows, Linux) |
 | [pywhispercpp](https://github.com/absadiki/pywhispercpp) with [whisper.cpp](https://github.com/ggml-org/whisper.cpp) and [ggml](https://github.com/ggml-org/ggml) | 1.5.1 | MIT. The 📝 lyrics analysis on macOS, on the GPU (Metal) |
@@ -43,7 +43,7 @@ contains.
 | [Whisper small](https://github.com/openai/whisper) model weights, converted by SYSTRAN ([faster-whisper-small](https://huggingface.co/Systran/faster-whisper-small)) | revision 536b066 | MIT, by OpenAI. Shipped in `models/whisper-small/` of the planner builds; the player build downloads it after asking |
 | [Whisper small](https://github.com/openai/whisper) model weights in ggml format ([ggerganov/whisper.cpp](https://huggingface.co/ggerganov/whisper.cpp), `ggml-small.bin`) | revision 5359861 | MIT, by OpenAI. macOS: shipped in `models/whisper-small-ggml/` of the planner builds; the player build downloads it after asking |
 | [List of Dirty, Naughty, Obscene, and Otherwise Bad Words](https://github.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words) (en, de, es, ru) | as of 2026-11 | CC-BY-4.0, by Shutterstock. Shipped in `planner/lyrics/wordlists/`, with a few ordinary words left out by `ignored.txt` and Cyrillic stems added in `ru_extra.txt` |
-| [PyInstaller](https://pyinstaller.org/) bootloader | 6.22.0 | GPL-2.0-or-later with the bootloader exception, which allows the bundled app to be distributed under its own license |
+| [PyInstaller](https://pyinstaller.org/) bootloader | 6.22.3 | GPL-2.0-or-later with the bootloader exception, which allows the bundled app to be distributed under its own license |
 | Microsoft Visual C++ runtime (Windows) | | Microsoft Visual C++ Redistributable license |
 | [deep-translator](https://github.com/nidhaloff/deep_translator) | 1.11.4 | MIT. The lyrics dialog's 🌐 Online translate → EN |
 | [Beautiful Soup](https://www.crummy.com/software/BeautifulSoup/) (beautifulsoup4), [soupsieve](https://github.com/facelessuser/soupsieve) | as required by deep-translator | MIT |
@@ -93,7 +93,7 @@ and the full test suite. None of it is in the player build.
 
 | Component | Version | License |
 |---|---|---|
-| [librosa](https://librosa.org/) | 1.0.0 | ISC |
+| [librosa](https://librosa.org/) | 1.1.0 | ISC |
 | [soxr](https://github.com/dofuuz/python-soxr) | as required by librosa | LGPL-2.1-or-later |
 | [scipy](https://scipy.org/) | as required by librosa | BSD-3-Clause |
 | [scikit-learn](https://scikit-learn.org/) | as required by librosa | BSD-3-Clause |
@@ -117,10 +117,10 @@ the player and lite builds leave it out.
 
 | Component | Version | License |
 |---|---|---|
-| [torch](https://pytorch.org/) | 2.14.0 | BSD-3-Clause (PyTorch's own code), with parts under Apache-2.0, Apache-2.0 with LLVM exception, BSD-2-Clause, BSL-1.0 and MIT |
+| [torch](https://pytorch.org/) | 2.15.0 | BSD-3-Clause (PyTorch's own code), with parts under Apache-2.0, Apache-2.0 with LLVM exception, BSD-2-Clause, BSL-1.0 and MIT |
 | [demucs](https://github.com/facebookresearch/demucs) | 4.1.0 | MIT |
-| [transformers](https://github.com/huggingface/transformers) | 5.15.0 | Apache-2.0 |
-| [truststore](https://github.com/sethmlarson/truststore) | 0.10.4 | MIT |
+| [transformers](https://github.com/huggingface/transformers) | 5.15.1 | Apache-2.0 |
+| [truststore](https://github.com/sethmlarson/truststore) | 0.10.5 | MIT |
 | [huggingface_hub](https://github.com/huggingface/huggingface_hub), [hf-xet](https://github.com/huggingface/xet-core), [safetensors](https://github.com/huggingface/safetensors), [tokenizers](https://github.com/huggingface/tokenizers) | as required by transformers | Apache-2.0 |
 | [lameenc](https://github.com/chrisstaite/lameenc) | as required by demucs | LGPL-3.0-or-later |
 | [julius](https://github.com/adefossez/julius), [einops](https://github.com/arogozhnikov/einops) | as required by demucs | MIT |
@@ -135,7 +135,7 @@ the player and lite builds leave it out.
 | [shellingham](https://github.com/sarugaku/shellingham) | as required by typer | ISC |
 | [pygments](https://pygments.org/) | as required by rich | BSD-2-Clause |
 | [colorama](https://github.com/tartley/colorama) | as required by tqdm, click and typer on Windows | BSD-3-Clause |
-| [Pillow](https://github.com/python-pillow/Pillow) | 12.3.0 | MIT-CMU (notice below). Its wheel bundles brotli, FreeType, HarfBuzz, lcms2, libavif, libjpeg-turbo, libpng, libwebp, OpenJPEG, libtiff, xz and zlib-ng, each under its own license; their texts are in `PILLOW-LICENSE.txt` next to this file |
+| [Pillow](https://github.com/python-pillow/Pillow) | 13.0.0 | MIT-CMU (notice below). Its wheel bundles brotli, FreeType, HarfBuzz, lcms2, libavif, libjpeg-turbo, libpng, libwebp, OpenJPEG, libtiff, xz and zlib-ng, each under its own license; their texts are in `PILLOW-LICENSE.txt` next to this file |
 
 The model weights are not part of any build. The app downloads them on first
 use, and they come with their own terms:

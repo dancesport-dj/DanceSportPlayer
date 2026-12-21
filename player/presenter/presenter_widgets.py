@@ -9,6 +9,8 @@ from PySide6.QtCore import (
 from PySide6.QtGui import (
     QColor,
     QFontMetrics,
+    QFontMetricsF,
+    QGuiApplication,
     QPainter,
     QPixmap,
 )
@@ -22,6 +24,60 @@ from PySide6.QtWidgets import (
 
 from planner import i18n
 from shared.appearance.presenter_theme import DEFAULT_KEY, logo_paths, theme_for
+from shared.appearance.presenter_theme import qcolor as _qcolor  # moved; kept importable here
+
+
+def screen_labels() -> list:
+    """'1 · 1920×1080 (primary)' per connected monitor, in screen order."""
+    primary = QGuiApplication.primaryScreen()
+    out = []
+    for i, s in enumerate(QGuiApplication.screens(), 1):
+        g = s.geometry()
+        out.append(f"{i} · {g.width()}×{g.height()}"
+                   + ("  (primary)" if s is primary else ""))
+    return out
+
+
+def screen_choices() -> list:
+    """(label, name) per connected monitor. The name is what a pick is kept
+    by: the list's order changes when a beamer comes and goes."""
+    return list(zip(screen_labels(),
+                    (s.name() for s in QGuiApplication.screens()), strict=True))
+
+
+class PictureGround:
+    """🖼 A picture theme's picture, and the same cut to fill the screen: cut
+    once per size, as the screen repaints on every tick."""
+
+    def __init__(self):
+        self.picture = None
+        self.fill = None
+
+    def load(self, path: str) -> None:
+        self.picture = QPixmap(path) if path else None
+
+    def fit(self, size) -> None:
+        """The picture scaled to cover the whole screen, the overhang cut off
+        evenly on both sides: a portrait flyer on a beamer keeps its middle."""
+        if self.picture is None or self.picture.isNull():
+            self.fill = None
+            return
+        scaled = self.picture.scaled(size, Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+                                     Qt.TransformationMode.SmoothTransformation)
+        self.fill = scaled.copy((scaled.width() - size.width()) // 2,
+                                (scaled.height() - size.height()) // 2,
+                                size.width(), size.height())
+
+    def paint(self, widget, veil: str) -> bool:
+        """The picture under its veil over the whole widget; False when there
+        is none, so the stylesheet's plain ground shows."""
+        if self.fill is None:
+            return False
+        painter = QPainter(widget)
+        painter.drawPixmap(0, 0, self.fill)
+        painter.fillRect(widget.rect(), QColor(veil))
+        painter.end()
+        return True
 
 
 def baseline_pads(mono, text) -> tuple:
@@ -35,17 +91,6 @@ def baseline_pads(mono, text) -> tuple:
     d = QFontMetrics(mono).ascent() - QFontMetrics(text).ascent()
     return max(0, -d), max(0, d)
 
-def _qcolor(spec: str) -> QColor:
-    """A theme colour as a QColor, including the `rgba(r,g,b,a)` form QColor
-    itself doesn't parse (it wants the alpha as a byte, CSS wants a fraction)."""
-    s = str(spec).strip()
-    if s.lower().startswith("rgba("):
-        parts = [p.strip() for p in s[5:s.rindex(")")].split(",")]
-        r, g, b = (int(float(p)) for p in parts[:3])
-        a = float(parts[3]) if len(parts) > 3 else 1.0
-        return QColor(r, g, b, int(round(a * 255)) if a <= 1 else int(a))
-    return QColor(s)
-
 class Label(QLabel):
     """A QLabel that shows its text as text. The default AutoText would render
     a file name or a typed programme line such as `<img src="file:///...">` as
@@ -54,6 +99,40 @@ class Label(QLabel):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.setTextFormat(Qt.TextFormat.PlainText)
+
+def ink_rows(pm: QPixmap) -> tuple[float, float]:
+    """Top and bottom of a glyph's ink, in logical px: where the drawing is,
+    not the square it was drawn in."""
+    img = pm.toImage()
+    dpr = pm.devicePixelRatio() or 1.0
+    rows = [y for y in range(img.height())
+            if any(img.pixelColor(x, y).alpha() for x in range(img.width()))]
+    if not rows:
+        return 0.0, pm.height() / dpr
+    return rows[0] / dpr, (rows[-1] + 1) / dpr
+
+
+def cap_centred_top(label_h: float, line_h: float, ascent: float, cap_h: float,
+                    ink: tuple[float, float]) -> float:
+    """Where a glyph's square goes so its ink centres on the capital letters
+    of a vertically centred line: the middle between baseline and cap height,
+    not the middle of the label, which counts the descenders too."""
+    baseline = (label_h - line_h) / 2 + ascent
+    return baseline - cap_h / 2 - (ink[0] + ink[1]) / 2
+
+
+def tinted(pm: QPixmap, color: QColor) -> QPixmap:
+    """The same glyph, every pixel in one colour, its edges kept soft."""
+    out = QPixmap(pm.size())
+    out.setDevicePixelRatio(pm.devicePixelRatio())
+    out.fill(Qt.GlobalColor.transparent)
+    p = QPainter(out)
+    p.drawPixmap(0, 0, pm)
+    p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
+    p.fillRect(out.rect(), color)
+    p.end()
+    return out
+
 
 class ScrollLabel(Label):
     """A line that scrolls sideways when it is too long for the screen.
@@ -74,6 +153,11 @@ class ScrollLabel(Label):
         self.css = css
         self.full = ""
         self.icon = None
+        self.badge = None        # a glyph after the word, shown on demand
+        self.badge_on = False
+        self.badge_ink = (0.0, 0.0)
+        self._badge_tint = None  # (glyph, colour, the glyph in that colour)
+        self.badge_color_of: ScrollLabel | None = None   # the line whose colour the badge wears
         self.offset = 0
         self.setStyleSheet(f"color:{color};{css}")
         # Ignored: at these font sizes one album-length title would otherwise
@@ -121,6 +205,35 @@ class ScrollLabel(Label):
         self.icon = pixmap
         self.sync_scroll()   # …which repaints
 
+    def set_badge(self, pixmap):
+        """The glyph that goes AFTER the word while `show_badge(True)` (a
+        guest's wish on a next row); a new size, same place. It is drawn in
+        the line's own colour, whatever colour it comes in."""
+        self.badge = pixmap
+        if pixmap is not None:
+            self.badge_ink = ink_rows(pixmap)
+        self.sync_scroll()
+
+    def show_badge(self, on: bool):
+        if bool(on) != self.badge_on:
+            self.badge_on = bool(on)
+            self.sync_scroll()
+
+    def _badge_shown(self):
+        if self.badge is None or not self.badge_on:
+            return None
+        color = (self.badge_color_of or self).color
+        tint = self._badge_tint
+        if tint is None or tint[0] is not self.badge or tint[1] != color:
+            tint = self._badge_tint = (self.badge, QColor(color),
+                                       tinted(self.badge, color))
+        return tint[2]
+
+    def badge_top(self) -> float:
+        fm = QFontMetricsF(self.font())
+        return cap_centred_top(self.height(), fm.height(), fm.ascent(),
+                               fm.capHeight(), self.badge_ink)
+
     def icon_width(self) -> int:
         """What the icon costs the text — itself plus the air behind it."""
         if self.icon is None:
@@ -129,9 +242,35 @@ class ScrollLabel(Label):
         w = self.icon.width() / dpr
         return int(w * (1 + self.ICON_GAP))
 
+    def _word_width(self) -> int:
+        return QFontMetrics(self.font()).horizontalAdvance(self.full)
+
     def _text_width(self) -> int:
-        return (QFontMetrics(self.font()).horizontalAdvance(self.full)
-                + self.icon_width())
+        badge = self._badge_shown()
+        after = 0
+        if badge is not None:
+            w = badge.width() / (badge.devicePixelRatio() or 1.0)
+            after = int(w * (1 + self.ICON_GAP))
+        return self._word_width() + self.icon_width() + after
+
+    def layout_at(self, x: int) -> tuple[int, int, int]:
+        """Where the icon, the word and the badge start in a run from x."""
+        word = x + self.icon_width()
+        badge = self._badge_shown()
+        gap = 0 if badge is None else int(
+            badge.width() / (badge.devicePixelRatio() or 1.0) * self.ICON_GAP)
+        return x, word, word + self._word_width() + gap
+
+    def start_x(self) -> int:
+        """Where a line that fits starts: the label's own alignment, so a
+        left-aligned row stays left with its badge and the hero line, icon and
+        word, is centred as one block."""
+        align = self.alignment()
+        if align & Qt.AlignmentFlag.AlignHCenter:
+            return int((self.width() - self._text_width()) / 2)
+        if align & Qt.AlignmentFlag.AlignRight:
+            return self.width() - self._text_width()
+        return 0
 
     def sync_scroll(self):
         """Start / stop the scroll for the current text, font and width."""
@@ -153,17 +292,20 @@ class ScrollLabel(Label):
         self.sync_scroll()
 
     def _draw_run(self, p: QPainter, x: int, span: int):
-        """One pass of icon + text, with its left edge at x."""
+        """One pass of icon + text + badge, with its left edge at x."""
+        icon_x, word_x, badge_x = self.layout_at(x)
         if self.icon is not None:
-            dpr = self.icon.devicePixelRatio() or 1.0
-            h = self.icon.height() / dpr
-            p.drawPixmap(int(x), int((self.height() - h) / 2), self.icon)
-        p.drawText(x + self.icon_width(), 0, span, self.height(),
+            h = self.icon.height() / (self.icon.devicePixelRatio() or 1.0)
+            p.drawPixmap(int(icon_x), int((self.height() - h) / 2), self.icon)
+        badge = self._badge_shown()
+        if badge is not None:
+            p.drawPixmap(int(badge_x), round(self.badge_top()), badge)
+        p.drawText(word_x, 0, span, self.height(),
                    int(Qt.AlignmentFlag.AlignVCenter
                        | Qt.AlignmentFlag.AlignLeft), self.full)
 
     def paintEvent(self, event):
-        if self.icon is None and not self.timer.isActive():
+        if self.icon is None and self._badge_shown() is None and not self.timer.isActive():
             super().paintEvent(event)   # fits — plain label, honours alignment
             return
         span = self._text_width() + self.GAP
@@ -174,9 +316,7 @@ class ScrollLabel(Label):
             for x in (-self.offset, -self.offset + span):
                 self._draw_run(p, x, span)
             return
-        # Icon and word are centred as one block — the icon is part of the
-        # line, so the pair sits where the word alone would have.
-        self._draw_run(p, int((self.width() - self._text_width()) / 2), span)
+        self._draw_run(p, self.start_x(), span)
 
 class ProgressBar(QWidget):
     """How far the title has run, as the iPad app's capsule: a dim track with

@@ -9,6 +9,12 @@ app runs; the methods here wire it to the switch, the player and the row
 badges.
 
 Extracted from player/window/main_player.py as a MainWindow mixin.
+
+A desk mixin (item 31): player.window.desk.Desk inherits TrackLoadMixin. The
+lists, the library, the settings, the preview and the now-playing line it reads
+on `self.win`, which also shows its toasts and owns its watchdog timers.
+TrackLoadWindowMixin keeps the source URL, the on-air row, the ↩ resume marks,
+the crash resume and the failover on the window, under PlayerControlMixin.
 """
 import logging
 import time
@@ -35,9 +41,9 @@ from shared.stores import ON_AIR, save_settings
 from shared.widgets import WARN_TOAST_MS, show_toast
 
 if TYPE_CHECKING:
-    from gui.window.hosts import MainWindowHost
+    from gui.window.hosts import DeskHost, MainWindowHost
 else:
-    MainWindowHost = object
+    DeskHost = MainWindowHost = object
 if TYPE_CHECKING:
     from PySide6.QtMultimedia import QMediaPlayer
     HAS_MULTIMEDIA = True
@@ -64,29 +70,8 @@ PLAY_QUESTION_FLAGS = ("_headset_asking", "_headset_dialog",
                        "_quiet_asking", "_quiet_dialog")
 
 
-class TrackLoadMixin(MainWindowHost):
+class TrackLoadMixin(DeskHost):
     """Loading a title, the ↩ resume marks, the mini player and the failover."""
-
-    def _source_url(self, path) -> QUrl:
-        """What the backend opens for a title: its file, else the same path
-        on another drive (the stick came back as G:) or 🧭's copy. Everything
-        else — the row, the caches, the saved list — keeps the stored path.
-        A title the backend misread opens as its repaired copy.
-        A network line from someone else's playlist that found no local copy
-        opens nothing (an empty URL): the raw path would make the backend open
-        an SMB session for it."""
-        found = resolve_file(path, self._settings)
-        if found is None and is_network_path(path) \
-                and not is_own_share(path, self._settings):
-            return QUrl()
-        copy = self._playback.repaired.get(str(path))
-        if copy is None and found is not None:
-            # A copy an earlier session made: use it from the first load, instead
-            # of letting the original end at once and repairing it again.
-            copy = cached_copy(found)
-            if copy is not None:
-                self._keep_repaired(path, copy)
-        return QUrl.fromLocalFile(str(copy or found or path))
 
     def _keep_repaired(self, path, copy: Path) -> None:
         """🔧 The title plays from `copy` this session. The first time, the
@@ -95,19 +80,9 @@ class TrackLoadMixin(MainWindowHost):
         if str(path) in self._playback.repaired:
             return
         self._playback.repaired[str(path)] = copy
-        show_toast(self, i18n.t("🔧 “%s” is damaged and plays from a repaired copy — "
+        show_toast(self.win, i18n.t("🔧 “%s” is damaged and plays from a repaired copy — "
                                 "replace the file at its source.") % Path(path).stem,
                    WARN_TOAST_MS)
-
-    def deck_path(self) -> Path | None:
-        """The title the player is on, or about to load: a load held back by
-        the rate limit or by the loudness wait already counts. A preview
-        window asks before it stops the shared player."""
-        if self.pending_load is not None:
-            return self.pending_load[0]
-        if self.lufs_pending is not None:
-            return self.lufs_pending
-        return self._playback.path
 
     def _play_or_stop(self, path: Path | None, start: bool = True):
         """Play the given path, or stop if path is None.
@@ -129,10 +104,10 @@ class TrackLoadMixin(MainWindowHost):
             # lands, before this one loads.
             self.lufs_pending = None
             self.pending_load = (path, start)
-            self.load_timer.start(int(gap_left))
+            self.win.load_timer.start(int(gap_left))
             return
         self.pending_load = None
-        self.load_timer.stop()
+        self.win.load_timer.stop()
         self._load_track(path, start)
 
     def _flush_pending_load(self):
@@ -150,7 +125,7 @@ class TrackLoadMixin(MainWindowHost):
         if path is not None and start:
             # 🔬 Before anything is loaded, not when the music is already playing:
             # a show must not hear the machine at work under its first note.
-            self._stop_background_analysis()
+            self.win._stop_background_analysis()
         self.last_load_at = time.monotonic()
         t0 = time.perf_counter()
         self._playback.token += 1
@@ -178,7 +153,7 @@ class TrackLoadMixin(MainWindowHost):
                 self._ensure_pd_highlights(path)
             self._ensure_silences(path)   # arm the 🔇 stillness skip
             self._arm_fade_in(path)
-            self._mix.load_gain(self._title_gain(path))
+            self.win._mix.load_gain(self._title_gain(path))
             self._apply_volume()
             url = self._source_url(path)
             if self.player.source() != url:
@@ -214,7 +189,7 @@ class TrackLoadMixin(MainWindowHost):
                 # After play(): the announcement ducks what is running, so the
                 # music has to be on its way already.
                 self._maybe_announce_start(ent)
-            self.now_playing.setText(
+            self.win.now_playing.setText(
                 (f"▶  {path.stem[:80]}") if start else (i18n.t("⏸  cued: %s") % path.stem[:74]))
             self._show_big_now(path, ent, start, pitched)
             self._sync_big_player_limit()
@@ -230,11 +205,11 @@ class TrackLoadMixin(MainWindowHost):
                      "file: %s\n"
                      "blocking: %.0f ms", "Play" if start else "Cue", path.name,
                      1000 * (time.perf_counter() - t0))
-        if getattr(self, "cart_voices", None) is not None:
+        if getattr(self.win, "cart_voices", None) is not None:
             # 🎶 A cue or an unload changes no playback state, so the wall
             # would not hear that a Paso Doble now waits for ⏯, or no longer
             # does (see _cart_follow_deck).
-            self._cart_follow_deck(None)
+            self.win._cart_follow_deck(None)
         self.preview_src = None
 
     def _unload_track(self, player):
@@ -242,7 +217,7 @@ class TrackLoadMixin(MainWindowHost):
         # Clear the source too: the Windows (WMF) backend keeps the file open
         # otherwise, and a stale source can wedge the NEXT load.
         player.setSource(QUrl())
-        self.now_playing.setText("No song selected")
+        self.win.now_playing.setText("No song selected")
         if self._big_player:
             self._big_player.set_now("")
             self._big_player.set_artwork(None)
@@ -254,13 +229,14 @@ class TrackLoadMixin(MainWindowHost):
         self._sync_celebrate_btn()
         self.played_marked = False
         self._playback.offset_ms = 0
+        self._playback.start_ms = 0
         self._playback.tempo_shift_secs = 0.0
         self._playback.tempo_marks = []
         self._playback.runs_to_end = False
         self._sync_dance_len()        # 🏆 the panel's length: the picked row's again
-        self._sync_taskbar_title()    # 🪟 nothing loaded → the window's name
-        if self.preview:
-            self.preview.hide()
+        self.win._sync_taskbar_title()    # 🪟 nothing loaded → the window's name
+        if self.win.preview:
+            self.win.preview.hide()
 
     def _adopt_track(self, path):
         """`path` becomes the deck's title; returns its library entry."""
@@ -275,7 +251,7 @@ class TrackLoadMixin(MainWindowHost):
         self._between.round_start = None   # a song starts — round-end resume done
         if path != self._playback.closing:
             self._playback.closing = None   # 🌙 another title took over
-        ent = self._resolve_entry(str(path))
+        ent = self.win._resolve_entry(str(path))
         # warmup_code, not .dance: a social title (Discofox, Salsa, …) has
         # no competition code, and with an empty dance it was never
         # announced and showed a blank dance on the card.
@@ -285,7 +261,7 @@ class TrackLoadMixin(MainWindowHost):
         # a Paso Doble row then played no Paso Doble, and the stop never ran.
         # 🌙 The closing song is no dance: no call, no length, no Paso stop.
         self._playback.dance = "" if self._playback.closing is not None else (
-            self._row_dance(path) or (
+            self.win._row_dance(path) or (
                 (planner.generate.warmup.warmup_code(ent) or "")
                 if ent is not None else ""))
         self._playback.path = path
@@ -302,22 +278,12 @@ class TrackLoadMixin(MainWindowHost):
         # `_on_media_status` performs it the moment it is.
         self.resume_seek_ms = self._start_seek_for(path)
         self._playback.pre_roll_ms = self._pre_roll_ms_for(path)   # ⏩ …or this
-        self._refresh_resume_marks(path)   # the row badges follow the deck
+        self.win._refresh_resume_marks(path)   # the row badges follow the deck
         # 🪟 The taskbar caption names the title, and a new one has to reach
         # it here: the state change alone does not fire between two songs
         # of a heat, and the caption would keep naming the previous one.
-        self._sync_taskbar_title()
+        self.win._sync_taskbar_title()
         return ent
-
-    def _row_dance(self, path) -> str:
-        """The dance of the deck row playing `path`, or "" — no row is marked,
-        or the marked one still holds the title before (a drop onto the card
-        cues without marking one)."""
-        table, row = self._playing_row()
-        meta = table.row_meta.at(row) if table is not None else None
-        if meta is None or meta.path_str != str(path):
-            return ""
-        return meta.dance
 
     def _pitch_before_play(self, ent, start):
         """Takt, fader and TSO pitch into the stopped track; True once pitched."""
@@ -338,9 +304,9 @@ class TrackLoadMixin(MainWindowHost):
             # replaces it with 🛋, and a title raised to the round's mean
             # (T42 → T43) is what gemütlich is there to prevent.
             if (start and self._big_player.gemuetlich_applies()
-                    and self._is_playing_mode()):
+                    and self.win._is_playing_mode()):
                 pitched = self._hold_gemuetlich(auto=True)
-            elif start and self._big_player.tso_applies() and self._is_playing_mode():
+            elif start and self._big_player.tso_applies() and self.win._is_playing_mode():
                 pitched = self._equalize_heat_tempo(auto=True)
         return pitched
 
@@ -355,14 +321,14 @@ class TrackLoadMixin(MainWindowHost):
                 f"🥁 {meas:.0f} bpm" if meas > 0 else "",
             ) if b]
             self._big_player.set_now(path.stem, "  ·  ".join(bits))
-            self._big_player.set_artwork(path, self._playing_m3u())
+            self._big_player.set_artwork(path, self.win._playing_m3u())
             self._big_player.set_waveform_track(path)
-            self._big_player.set_gain(self._mix.heard_gain())
+            self._big_player.set_gain(self.win._mix.heard_gain())
             # Second try for the TSO pitch: the deck only knows which row is
             # playing once it has told us, so on some paths the early one
             # above found nothing to pitch against. Costs a gap — but a
             # wrongly pitched heat costs more.
-            if (not pitched and start and self._is_playing_mode()):
+            if (not pitched and start and self.win._is_playing_mode()):
                 if self._big_player.gemuetlich_applies():
                     self._hold_gemuetlich(auto=True)
                 elif self._big_player.tso_applies():
@@ -372,8 +338,8 @@ class TrackLoadMixin(MainWindowHost):
         """🎶 How long a starting title waits for a background pad to fade
         out: the rest of its dip by default, nothing when ⚙ Settings ▸
         🎛 Cartwall lets the two overlap. A wait starts the dip right away."""
-        voices = getattr(self, "cart_voices", None)
-        if voices is None or pc.background_overlaps(self._settings):
+        voices = getattr(self.win, "cart_voices", None)
+        if voices is None or pc.background_overlaps(self.win._settings):
             return 0
         ms = voices.background_down_in_ms()
         if ms > 0:
@@ -387,8 +353,8 @@ class TrackLoadMixin(MainWindowHost):
         silence, then the music. Held down like a bed that is still dipping;
         `_release_after_call` lets go. A cartwall that lets the title start over
         the bed lets the call run over it too."""
-        voices = getattr(self, "cart_voices", None)
-        if voices is None or pc.background_overlaps(self._settings):
+        voices = getattr(self.win, "cart_voices", None)
+        if voices is None or pc.background_overlaps(self.win._settings):
             return
         self._playback.bed_wait = self._playback.token
         voices.set_music_playing(True, reason="dance call")
@@ -400,7 +366,7 @@ class TrackLoadMixin(MainWindowHost):
         if self._playback.bed_wait == token:
             self._playback.bed_wait = None
         if token != self._playback.token:
-            self._cart_follow_deck(None)
+            self.win._cart_follow_deck(None)
             return
         if self._announce_start_first(ent):
             # The bed is down: the dance is called into the silence, and the
@@ -427,7 +393,7 @@ class TrackLoadMixin(MainWindowHost):
             # …and this one for the background pad to be down: the title
             # starts into silence, not over the tail of the bed.
             token = self._playback.token
-            QTimer.singleShot(bed, self,
+            QTimer.singleShot(bed, self.win,
                               lambda: self._release_after_bed(token, path, ent))
         elif start:
             # Watchdog: if the backend silently hangs in Loading/Stalled (it
@@ -435,7 +401,7 @@ class TrackLoadMixin(MainWindowHost):
             # up cleanly instead of showing a forever-"playing" dead player.
             # Tied to the window: it goes when the window does.
             token = self._playback.token
-            QTimer.singleShot(2000, self, lambda: self._check_playback(token, path))
+            QTimer.singleShot(2000, self.win, lambda: self._check_playback(token, path))
 
     def _check_playback(self, token: int, path: Path, retried: bool = False):
         """Watchdog for `_play_or_stop`: verify playback really started; one
@@ -446,7 +412,7 @@ class TrackLoadMixin(MainWindowHost):
             # A play held for the 🎧 headset or the 🔈 quiet-volume question is
             # waiting, not stuck: reloading it would only issue a second play()
             # into the question, and giving it up skips the title.
-            QTimer.singleShot(2000, self, lambda: self._check_playback(token, path, retried))
+            QTimer.singleShot(2000, self.win, lambda: self._check_playback(token, path, retried))
             return
         if self.player.playbackState() != QMediaPlayer.PlaybackState.StoppedState:
             return   # playing — or deliberately paused by the user
@@ -466,7 +432,7 @@ class TrackLoadMixin(MainWindowHost):
                 self._playback.offset_ms = 0
             self._set_deck_source(self._source_url(path))
             self.player.play()
-            QTimer.singleShot(2500, self, lambda: self._check_playback(token, path, True))
+            QTimer.singleShot(2500, self.win, lambda: self._check_playback(token, path, True))
             return
         log.error("🔇 Playback did not start (status %s)\nfile: %s", status, path)
         self._playback_failed(path, i18n.t("did not start"),
@@ -480,15 +446,15 @@ class TrackLoadMixin(MainWindowHost):
         if self.player:
             self.player.stop()
             self.player.setSource(QUrl())
-        for t in self._deckset.all_tables:
+        for t in self.win._deckset.all_tables:
             t.on_playback_stopped()
-        self._reset_aux_play_markers()
-        if self.preview:
-            self.preview.hide()
-        self.now_playing.setText("No song selected")
+        self.win._reset_aux_play_markers()
+        if self.win.preview:
+            self.win.preview.hide()
+        self.win.now_playing.setText("No song selected")
         if self._big_player:
             self._big_player.set_now("")
-        self.statusBar().showMessage(message, 8000)
+        self.win.statusBar().showMessage(message, 8000)
 
     def _set_deck_source(self, url: QUrl):
         """Hand `url` to the deck. Errors the backend queued before it belong
@@ -498,7 +464,7 @@ class TrackLoadMixin(MainWindowHost):
         player = self.player
         if player is None:
             return
-        QTimer.singleShot(0, self, lambda t=self._playback.token:
+        QTimer.singleShot(0, self.win, lambda t=self._playback.token:
                           self._end_stale_errors(t))
         player.setSource(url)
         self._playback.stale_error_token = self._playback.token
@@ -536,9 +502,9 @@ class TrackLoadMixin(MainWindowHost):
         # renamed since then still looks fine. Repaint its rows (→ red ❗) and
         # say so where it is seen — the status line alone went unnoticed.
         if booked is not None and not Path(src).exists():
-            for t in self._deckset.all_tables:
+            for t in self.win._deckset.all_tables:
                 t.refresh_paths([booked])
-            show_toast(self, i18n.t("⚠ File not found on disk:\n%s") % Path(src),
+            show_toast(self.win, i18n.t("⚠ File not found on disk:\n%s") % Path(src),
                        WARN_TOAST_MS, error=True)
 
     def _playback_failed(self, path: Path | None, reason: str, message: str):
@@ -554,7 +520,7 @@ class TrackLoadMixin(MainWindowHost):
         self._reset_playback_ui(message)
         if path is None:
             return
-        for t in self._deckset.all_tables:
+        for t in self.win._deckset.all_tables:
             t.refresh_issue_marks()      # → its rows turn red, reason in the tooltip
         if nxt is None:
             return
@@ -562,28 +528,11 @@ class TrackLoadMixin(MainWindowHost):
         log.warning("⏭ Skipped a title that would not play\n"
                     "failed: %s\n"
                     "next: %s", path.name, Path(nxt[2]).name)
-        show_toast(self, i18n.t("⚠ “%s” would not play — skipped to the next title.")
+        show_toast(self.win, i18n.t("⚠ “%s” would not play — skipped to the next title.")
                     % path.stem, error=True)
         # Not from inside the backend's own error signal: start it once that
         # has returned.
-        QTimer.singleShot(0, lambda: self._start_failover(nxt))
-
-    def _failover_target(self):
-        """The title a failed one hands over to: the next one of its round,
-        when Playing mode runs with ⏭ auto-advance. None at the end of a round
-        (the operator starts the next round, as after a title that ends
-        normally) and under 🔁, which would only hand the title to itself."""
-        if (not self._is_playing_mode() or self._looping()
-                or not self._playing_advance()):
-            return None
-        nxt = self._next_song_to_advance()
-        if nxt is None:
-            return None
-        t, nrow, _npath = nxt
-        row = t.current_play_row
-        if row is None or nrow <= row or not t.row_meta.same_round(row, nrow):
-            return None
-        return nxt
+        QTimer.singleShot(0, lambda: self.win._start_failover(nxt))
 
     def _pending_failover(self, src: str, reason: str) -> bool:
         """The pause opened the next title ahead and that file would not
@@ -601,12 +550,12 @@ class TrackLoadMixin(MainWindowHost):
         if fpath is None or not t.row_meta.same_round(nrow, frow):
             return False     # the round ends here: a stop, as after its last title
         self._playback.failed[str(npath)] = reason
-        for table in self._deckset.all_tables:
+        for table in self.win._deckset.all_tables:
             table.refresh_issue_marks()      # → its rows turn red
         log.warning("⏭ The next title would not play — the pause runs on to the one after\n"
                     "failed: %s\n"
                     "next: %s", Path(npath).name, Path(fpath).name)
-        show_toast(self, i18n.t("⚠ “%s” would not play — skipped to the next title.")
+        show_toast(self.win, i18n.t("⚠ “%s” would not play — skipped to the next title.")
                    % Path(npath).stem, error=True)
         self._between.retarget((t, frow, fpath))
         # The broken file may still have errors queued: not the new one's.
@@ -614,23 +563,13 @@ class TrackLoadMixin(MainWindowHost):
         self._await_loudness(Path(fpath), False)
         return True
 
-    def _start_failover(self, nxt):
-        """Start the title a failed one handed over to, if it is still there."""
-        nxt = live_target(nxt)
-        if nxt is None:
-            return
-        t, nrow, npath = nxt
-        self._clear_resume(npath)   # ↩ nobody to ask: from the top, like an advance
-        t.on_play_click(nrow, npath)
-        t.scroll_row_into_play_view(nrow)
-
     def _show_preview(self, path: Path):
         """Pop the UltraMixer-style mini player under the row whose ▶ was clicked.
         Skipped when disabled in ⚙ Settings, in Playing mode (the big player
         already shows everything) or when playback didn't start from a deck
         (e.g. the Similar-Tracks dialog — its own window covers the decks)."""
-        if (not self.preview or not setting(self._settings, "preview_player")
-                or self._is_playing_mode()):
+        if (not self.win.preview or not setting(self.win._settings, "preview_player")
+                or self.win._is_playing_mode()):
             return
         src = self.preview_src
         if src is None or src.current_play_row < 0:
@@ -640,89 +579,46 @@ class TrackLoadMixin(MainWindowHost):
             # is frozen on the old one — hide it instead of leaving it stale.
             # One that already names this title isn't stale: the library pane
             # opens it itself, before a rate-limited load has caught up.
-            if (self.preview.isVisible()
-                    and self.preview.title() != path.stem):
-                self.preview.hide()
+            if (self.win.preview.isVisible()
+                    and self.win.preview.title() != path.stem):
+                self.win.preview.hide()
             return
-        self.preview.show_for(src, src.current_play_row, path.stem)
+        self.win.preview.show_for(src, src.current_play_row, path.stem)
 
     def _sync_preview_to_playback(self):
         """Pop the overlay for the song that's already playing — used when the
         preview player gets re-enabled in ⚙ Settings mid-playback."""
-        if (not self.preview or not setting(self._settings, "preview_player")
-                or self._is_playing_mode()
+        if (not self.win.preview or not setting(self.win._settings, "preview_player")
+                or self.win._is_playing_mode()
                 or not self.player
                 or self.player.playbackState()
                 != QMediaPlayer.PlaybackState.PlayingState):
             return
-        for t in self._deckset.all_tables:
+        for t in self.win._deckset.all_tables:
             row = t.current_play_row
             if 0 <= row < len(t.row_meta) and t.row_meta[row]:
                 entry = t.row_meta[row].entry
                 if entry is not None:
-                    self.preview.show_for(t, row, entry.path.stem)
+                    self.win.preview.show_for(t, row, entry.path.stem)
                 return
-
-    def _disable_preview(self):
-        """⚙ menu on the overlay: turn the preview player off and persist it."""
-        self._settings["preview_player"] = False
-        save_settings(self._settings)
-        if self.preview:
-            self.preview.hide()
-        cue = self._cue_player()
-        if cue is not None:
-            cue.view.hide()   # the pre-listen plays on, without its mini player
-        self.statusBar().showMessage(
-            "Preview player disabled — re-enable it in ⚙ Settings.")
-
-    def remember_pos(self) -> bool:
-        """Whether the ↩ switch on the Playing panel is on."""
-        return bool(setting(self._settings, "remember_pos"))
-
-    def _set_remember_pos(self, on: bool):
-        """The ↩ switch moved. Switching it off drops every mark: a tick left
-        on a bar by a switch that is now off is a promise nothing will keep."""
-        if not on and self.resume.clear_all():
-            self._refresh_resume_marks()
-
-    def _resume_mark_for(self, path: Path) -> int | None:
-        """Where `path` should be picked up again, or None.
-
-        Only the big player spends a mark. The floating overlay is a pre-listen
-        — a title tried there starts at its top and keeps the place it holds in
-        the big player, so hearing a snippet while planning never costs the spot
-        the set was actually left at.
-        """
-        if not self.remember_pos() or not self._is_playing_mode():
-            return None
-        return self.resume.get(path)
 
     def _start_seek_for(self, path: Path) -> int | None:
         """↩ Where this load picks `path` up: the spot ⏯ was told to start a
         cued title at (spent here, once), else its time marker."""
         spot, self._playback.spot_ms = self._playback.spot_ms, None
-        return spot if spot is not None else self._resume_mark_for(path)
+        start = spot if spot is not None else self.win._resume_mark_for(path)
+        self._playback.start_ms = start or 0
+        return start
 
     def _pre_roll_ms_for(self, path: Path) -> int:
         """⏩ How far into `path` the big player starts it, or 0. A ↩ mark
         wins, a title a 🔀 crossfade brings in is running already, and the
         floating overlay's pre-listen starts at the top."""
         xf = self._between.xfade
-        if (self.resume_seek_ms is not None or not self._is_playing_mode()
+        if (self.resume_seek_ms is not None or not self.win._is_playing_mode()
                 or (xf.fading and path == xf.incoming)):
             return 0
-        return 1000 * pre_roll_secs(self._settings)
-
-    def _note_resume(self, path: Path, pos_ms: int, dur_ms: int):
-        """Keep (or drop) the mark for `path` at `pos_ms` (ResumeMarks.note
-        decides which) and repaint the badges."""
-        self.resume.note(path, pos_ms, dur_ms)
-        self._refresh_resume_marks(path)
-
-    def _clear_resume(self, path: Path | None):
-        """Forget where `path` stood — it has just been heard to the end."""
-        if path is not None and self.resume.clear(path):
-            self._refresh_resume_marks(path)
+        return 1000 * pre_roll_secs(self.win._settings)
 
     def _on_back_to_start(self):
         """⏮ 0:00 on the card: the title starts over, so the ↩ mark of where
@@ -733,8 +629,9 @@ class TrackLoadMixin(MainWindowHost):
         self._playback.celebrate = None
         self._playback.celebrate_at_ms = None
         self.resume_seek_ms = None
-        self._clear_resume(self._playback.path)
+        self.win._clear_resume(self._playback.path)
         self._playback.offset_ms = 0
+        self._playback.start_ms = 0
         self._playback.tempo_shift_secs = 0.0
         self._playback.tempo_marks = []
         self._playback.runs_to_end = False
@@ -749,9 +646,9 @@ class TrackLoadMixin(MainWindowHost):
         position() reads 0 — recording that would wipe the mark instead of
         setting it.
         """
-        if not self.remember_pos() or self.player is None:
+        if not self.win.remember_pos() or self.player is None:
             return
-        if not self._is_playing_mode():
+        if not self.win._is_playing_mode():
             # Only the big player keeps a place. The floating overlay is for a
             # quick listen while planning — every row tried there would leave a
             # badge behind, and none of them is a title anyone comes back to.
@@ -763,7 +660,7 @@ class TrackLoadMixin(MainWindowHost):
             # 🥇 A final's title playing on is past its cut, so it has been
             # heard: picked up there, its length would count from that point
             # on and run past the file's end — the card spanned all of it.
-            self._clear_resume(path)
+            self.win._clear_resume(path)
             return
         if self.player.playbackState() == QMediaPlayer.PlaybackState.StoppedState:
             return
@@ -772,30 +669,16 @@ class TrackLoadMixin(MainWindowHost):
             # position() reads 0 - noting that would wipe the mark we came in
             # with. The title never moved off it: the mark stands.
             return
-        self._note_resume(path, self.player.position(), self.player.duration())
-
-    def _refresh_resume_marks(self, path: Path | None = None):
-        """Repaint the ↩ badges on the deck rows.
-
-        Only the rows carry a mark: the seek bar would draw its tick exactly
-        where the playhead already stands, since a picked-up title starts there.
-
-        `path` only says which title moved — every deck gets the whole dict and
-        repaints the rows whose badge actually changed.
-        """
-        for t in self._deckset.all_tables:
-            t.set_resume_marks(self.resume.at)
-
-    # ── 🆘 Picking up after a crash ───────────────────────────────────────────
+        self.win._note_resume(path, self.player.position(), self.player.duration())
 
     def _note_on_air(self):
         """Say on disk which title is playing on which row — once a title, in
         the background (NOTE). A crash leaves the note behind for the next
         start (_offer_crash_resume); every stop takes it away (_drop_on_air)."""
-        table, row = self._playing_row()
+        table, row = self.win._playing_row()
         if table is None or self._playback.path is None:
             return
-        on_air = (self._deckset.all_tables.index(table), row, str(self._playback.path))
+        on_air = (self.win._deckset.all_tables.index(table), row, str(self._playback.path))
         if on_air == self._playback.on_air:
             return
         self._playback.on_air = on_air
@@ -807,19 +690,85 @@ class TrackLoadMixin(MainWindowHost):
             self._playback.on_air = None
             NOTE.remove()
 
-    def _on_air_row(self, note) -> tuple | None:
-        """(table, row, path) of the note's title, or None when its deck no
-        longer holds it. A row that moved is found by its file."""
-        try:
-            table = self._deckset.all_tables[int(note["table"])]
-            row, path = int(note["row"]), Path(note["path"])
-        except (TypeError, KeyError, ValueError, IndexError, OverflowError):
-            return None   # OverflowError: an Infinity, which parses as JSON
-        rows = [r for r, m in table.row_meta.numbered()
-                if str(getattr(m.entry, "path", "")) == str(path)]
-        if not rows:
+    def _resume_on_air(self, table, row: int, path: Path):
+        """Cue `path` on its row in Playing mode; ⏯ starts it."""
+        self.win._set_play_mode(True)
+        self._load_track(path, False)   # straight to the load, past the rate limit
+        for t in self.win._deckset.all_tables:
+            if t is not table and t.current_play_row >= 0:
+                t.on_playback_stopped()
+        table.cue_row(row)
+
+    def _failover_target(self):
+        """The title a failed one hands over to: the next one of its round,
+        when Playing mode runs with ⏭ auto-advance. None at the end of a round
+        (the operator starts the next round, as after a title that ends
+        normally) and under 🔁, which would only hand the title to itself."""
+        if (not self.win._is_playing_mode() or self._looping()
+                or not self._playing_advance()):
             return None
-        return table, (row if row in rows else rows[0]), path
+        nxt = self._next_song_to_advance()
+        if nxt is None:
+            return None
+        t, nrow, _npath = nxt
+        row = t.current_play_row
+        if row is None or nrow <= row or not t.row_meta.same_round(row, nrow):
+            return None
+        return nxt
+
+    def _source_url(self, path) -> QUrl:
+        """What the backend opens for a title: its file, else the same path
+        on another drive (the stick came back as G:) or 🧭's copy. Everything
+        else — the row, the caches, the saved list — keeps the stored path.
+        A title the backend misread opens as its repaired copy.
+        A network line from someone else's playlist that found no local copy
+        opens nothing (an empty URL): the raw path would make the backend open
+        an SMB session for it."""
+        found = resolve_file(path, self.win._settings)
+        if found is None and is_network_path(path) \
+                and not is_own_share(path, self.win._settings):
+            return QUrl()
+        copy = self._playback.repaired.get(str(path))
+        if copy is None and found is not None:
+            # A copy an earlier session made: use it from the first load, instead
+            # of letting the original end at once and repairing it again.
+            copy = cached_copy(found)
+            if copy is not None:
+                self._keep_repaired(path, copy)
+        return QUrl.fromLocalFile(str(copy or found or path))
+
+
+class TrackLoadWindowMixin(MainWindowHost):
+    """Loading's window half: the row on air across the decks, ↩ resume marks and the crash resume."""
+
+    def _clear_resume(self, path: Path | None):
+        """Forget where `path` stood — it has just been heard to the end."""
+        if path is not None and self.resume.clear(path):
+            self._refresh_resume_marks(path)
+
+    def _crash_answered(self, yes: bool, table, row: int, path: Path, evening):
+        if yes:
+            self._acting_desk()._resume_on_air(table, row, path)
+        if evening is not None:
+            self._evening_answered(evening, yes)
+
+    def _disable_preview(self):
+        """⚙ menu on the overlay: turn the preview player off and persist it."""
+        self._settings["preview_player"] = False
+        save_settings(self._settings)
+        if self.preview:
+            self.preview.hide()
+        cue = self._cue_player()
+        if cue is not None:
+            cue.view.hide()   # the pre-listen plays on, without its mini player
+        self.statusBar().showMessage(
+            "Preview player disabled — re-enable it in ⚙ Settings.")
+
+    def _note_resume(self, path: Path, pos_ms: int, dur_ms: int):
+        """Keep (or drop) the mark for `path` at `pos_ms` (ResumeMarks.note
+        decides which) and repaint the badges."""
+        self.resume.note(path, pos_ms, dur_ms)
+        self._refresh_resume_marks(path)
 
     def _offer_crash_resume(self):
         """The last run did not end while a title was on air: ask whether to
@@ -854,17 +803,83 @@ class TrackLoadMixin(MainWindowHost):
                 table, row, path, evening))
         box.open()
 
-    def _crash_answered(self, yes: bool, table, row: int, path: Path, evening):
-        if yes:
-            self._resume_on_air(table, row, path)
-        if evening is not None:
-            self._evening_answered(evening, yes)
+    def _on_air_row(self, note) -> tuple | None:
+        """(table, row, path) of the note's title, or None when its deck no
+        longer holds it. A row that moved is found by its file."""
+        try:
+            table = self._deckset.all_tables[int(note["table"])]
+            row, path = int(note["row"]), Path(note["path"])
+        except (TypeError, KeyError, ValueError, IndexError, OverflowError):
+            return None   # OverflowError: an Infinity, which parses as JSON
+        rows = [r for r, m in table.row_meta.numbered()
+                if str(getattr(m.entry, "path", "")) == str(path)]
+        if not rows:
+            return None
+        return table, (row if row in rows else rows[0]), path
 
-    def _resume_on_air(self, table, row: int, path: Path):
-        """Cue `path` on its row in Playing mode; ⏯ starts it."""
-        self._set_play_mode(True)
-        self._load_track(path, False)   # straight to the load, past the rate limit
+    def _refresh_resume_marks(self, path: Path | None = None):
+        """Repaint the ↩ badges on the deck rows.
+
+        Only the rows carry a mark: the seek bar would draw its tick exactly
+        where the playhead already stands, since a picked-up title starts there.
+
+        `path` only says which title moved — every deck gets the whole dict and
+        repaints the rows whose badge actually changed.
+        """
         for t in self._deckset.all_tables:
-            if t is not table and t.current_play_row >= 0:
-                t.on_playback_stopped()
-        table.cue_row(row)
+            t.set_resume_marks(self.resume.at)
+
+    # ── 🆘 Picking up after a crash ───────────────────────────────────────────
+
+    def _resume_mark_for(self, path: Path) -> int | None:
+        """Where `path` should be picked up again, or None.
+
+        Only the big player spends a mark. The floating overlay is a pre-listen
+        — a title tried there starts at its top and keeps the place it holds in
+        the big player, so hearing a snippet while planning never costs the spot
+        the set was actually left at.
+        """
+        if not self.remember_pos() or not self._is_playing_mode():
+            return None
+        return self.resume.get(path)
+
+    def _row_dance(self, path) -> str:
+        """The dance of the deck row playing `path`, or "" — no row is marked,
+        or the marked one still holds the title before (a drop onto the card
+        cues without marking one)."""
+        table, row = self._playing_row()
+        meta = table.row_meta.at(row) if table is not None else None
+        if meta is None or meta.path_str != str(path):
+            return ""
+        return meta.dance
+
+    def _set_remember_pos(self, on: bool):
+        """The ↩ switch moved. Switching it off drops every mark: a tick left
+        on a bar by a switch that is now off is a promise nothing will keep."""
+        if not on and self.resume.clear_all():
+            self._refresh_resume_marks()
+
+    def _start_failover(self, nxt):
+        """Start the title a failed one handed over to, if it is still there."""
+        nxt = live_target(nxt)
+        if nxt is None:
+            return
+        t, nrow, npath = nxt
+        self._clear_resume(npath)   # ↩ nobody to ask: from the top, like an advance
+        t.on_play_click(nrow, npath)
+        t.scroll_row_into_play_view(nrow)
+
+    def remember_pos(self) -> bool:
+        """Whether the ↩ switch on the Playing panel is on."""
+        return bool(setting(self._settings, "remember_pos"))
+
+    def deck_path(self) -> Path | None:
+        """The title the player is on, or about to load: a load held back by
+        the rate limit or by the loudness wait already counts. A preview
+        window asks before it stops the shared player."""
+        desk = self._acting_desk()
+        if desk.pending_load is not None:
+            return desk.pending_load[0]
+        if desk.lufs_pending is not None:
+            return desk.lufs_pending
+        return desk._playback.path

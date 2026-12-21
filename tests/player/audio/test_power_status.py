@@ -64,7 +64,7 @@ class DeskFindingsTest(unittest.TestCase):
                                           rehearsal_profile=lambda: None),
             controller_status=lambda: (False, ""),
             controller_config=lambda: {"device": ""},
-            play_panel=SimpleNamespace(keep_awake=lambda: True))
+            _keep_awake_on=lambda: True)
         with mock.patch("gui.window.main_music.power_status", return_value=status):
             return MusicCheckMixin._desk_findings(win)
 

@@ -60,7 +60,7 @@ class _WindowTest(unittest.TestCase):
         self.app.processEvents()
         self.win._set_play_mode(True)
         self.app.processEvents()
-        self.card = self.win._big_player
+        self.card = self.win.desks[0]._big_player
 
 
 class TransportShortcutTest(_WindowTest):
@@ -69,7 +69,7 @@ class TransportShortcutTest(_WindowTest):
     def setUp(self):
         super().setUp()
         self.stepped = []
-        self.win._preview_skip = self.stepped.append   # where both ⏮/⏭ end up
+        self.win.desks[0]._preview_skip = self.stepped.append   # where both ⏮/⏭ end up
 
     def test_they_are_the_keys_the_cheat_sheet_promises(self):
         self.assertEqual(self.win.desk_keys["next"].key(),
@@ -96,8 +96,8 @@ class TransportShortcutTest(_WindowTest):
         auto-advance pause runs it fires the queued song rather than stepping
         the deck a second time (which would skip a title outright)."""
         fired = []
-        self.win._fire_pending_advance = lambda: fired.append(True)
-        self.win._between.pending = (self.win._deckset.tableA, 0, Path("x.mp3"))
+        self.win.desks[0]._fire_pending_advance = lambda: fired.append(True)
+        self.win.desks[0]._between.pending = (self.win._deckset.tableA, 0, Path("x.mp3"))
         self.win.desk_keys["next"].activated.emit()
         self.assertEqual(fired, [True])
         self.assertEqual(self.stepped, [], "the deck was stepped as well")
@@ -110,7 +110,7 @@ class PlayPanelKeyTest(_WindowTest):
     # ===== Acceptance criteria =====
 
     def test_the_play_length_keys_step_it_as_minus_and_plus_do(self):
-        panel = self.win.play_panel
+        panel = self.win.desks[0].play_panel
         panel._set_len(90)
         self.win.desk_keys["len_down"].activated.emit()
         self.assertEqual(panel._shown_secs(), 75)
@@ -119,13 +119,13 @@ class PlayPanelKeyTest(_WindowTest):
         self.assertEqual(panel._shown_secs(), 105)
 
     def test_the_advance_key_switches_auto_and_manual(self):
-        check = self.win.play_panel.advance_check
+        check = self.win.desks[0].play_panel.advance_check
         before = check.isChecked()
         self.win.desk_keys["advance"].activated.emit()
         self.assertEqual(check.isChecked(), not before)
 
     def test_the_announce_key_flips_the_panel_switch(self):
-        check = self.win.play_panel.announce_check
+        check = self.win.desks[0].play_panel.announce_check
         before = check.isChecked()
         self.win.desk_keys["announce"].activated.emit()
         self.assertEqual(check.isChecked(), not before)
@@ -133,7 +133,7 @@ class PlayPanelKeyTest(_WindowTest):
     # ===== Core behavior =====
 
     def test_a_length_step_is_saved_as_a_click_is(self):
-        panel = self.win.play_panel
+        panel = self.win.desks[0].play_panel
         panel._set_len(90)
         saved = []
         panel.settingsChanged.connect(lambda: saved.append(True))
@@ -142,7 +142,7 @@ class PlayPanelKeyTest(_WindowTest):
 
     def test_up_from_full_stays_at_full(self):
         """+ is greyed out at full: the key does nothing either."""
-        panel = self.win.play_panel
+        panel = self.win.desks[0].play_panel
         panel._set_len(0)
         self.win.desk_keys["len_up"].activated.emit()
         self.assertEqual(panel._shown_secs(), 0)
@@ -256,7 +256,7 @@ class DoubleTapSpaceTest(_WindowTest):
 
     def test_the_desk_toggles_once(self):
         toggled = []
-        self.win._big_player.toggle_play = lambda: toggled.append(True)
+        self.win.desks[0]._big_player.toggle_play = lambda: toggled.append(True)
         with (mock.patch.object(QApplication, "activeWindow",
                                 return_value=self.win),
               mock.patch.object(QApplication, "focusWidget",

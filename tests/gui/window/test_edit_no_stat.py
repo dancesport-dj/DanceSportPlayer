@@ -96,7 +96,7 @@ class EditHooksTest(_ScratchCache):
             library=SimpleNamespace(cache=self.cache,
                                      lib=SimpleNamespace(entries=entries),
                                      global_lib=SimpleNamespace(entries=entries)),
-            play_panel=panel, lib_browser=browser, _check_noise=True,
+            desks=[SimpleNamespace(play_panel=panel)], lib_browser=browser, _check_noise=True,
             _visible_deck_tables=lambda: [table],
             deck_dedup_index=lambda: (set(), {"some other fp"}),
             _check_min_secs=lambda: 105)

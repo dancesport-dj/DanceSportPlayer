@@ -164,7 +164,7 @@ class WindowKeysTest(_WindowTest):
                          QKeySequence(pctl.KEY_DEFAULTS["hold"]))
 
     def test_the_gemuetlich_key_flips_the_card_s_button_on_a_party_list(self):
-        card = self.win._big_player
+        card = self.win.desks[0]._big_player
         card.show_gemuetlich(True)
         card.set_gemuetlich_mode(False)
         self.win._on_desk_key("gemuetlich")
@@ -173,14 +173,14 @@ class WindowKeysTest(_WindowTest):
         self.assertFalse(card.gemuetlich_mode())
 
     def test_the_gemuetlich_key_does_nothing_while_the_button_is_away(self):
-        card = self.win._big_player
+        card = self.win.desks[0]._big_player
         card.show_gemuetlich(False)
         card.set_gemuetlich_mode(False)
         self.win._on_desk_key("gemuetlich")
         self.assertFalse(card.gemuetlich_mode())
 
     def test_a_hidden_tso_keeps_its_value_but_does_not_apply(self):
-        card = self.win._big_player
+        card = self.win.desks[0]._big_player
         card.set_tso_mode(True)
         card.show_gemuetlich(False)
         self.assertTrue(card.tso_applies())
@@ -189,7 +189,7 @@ class WindowKeysTest(_WindowTest):
         self.assertFalse(card.tso_applies())
 
     def test_a_hidden_gemuetlich_keeps_its_value_but_does_not_apply(self):
-        card = self.win._big_player
+        card = self.win.desks[0]._big_player
         card.set_gemuetlich_mode(True)
         card.show_gemuetlich(True)
         self.assertTrue(card.gemuetlich_applies())
@@ -198,7 +198,7 @@ class WindowKeysTest(_WindowTest):
         self.assertFalse(card.gemuetlich_applies())
 
     def test_the_button_is_the_icon_and_its_tooltip_names_the_key(self):
-        card = self.win._big_player
+        card = self.win.desks[0]._big_player
         self.assertEqual(card.gem_btn.text(), "🛋")
         self.assertIn("Relaxed", card.gem_btn.toolTip())
         self.assertNotIn("Gemütlich", card.gem_btn.toolTip())
@@ -214,7 +214,7 @@ class WindowKeysTest(_WindowTest):
 
     def test_a_key_runs_the_action_the_phone_runs(self):
         done = []
-        self.win._fade_out_now = lambda: done.append("fade")
+        self.win.desks[0]._fade_out_now = lambda: done.append("fade")
         self.win.desk_keys["fade"].activated.emit()
         self.assertEqual(done, ["fade"])
 
@@ -233,7 +233,7 @@ class WindowKeysTest(_WindowTest):
                 self.assertEqual(sc.autoRepeat(), action in gliding)
 
     def test_the_volume_keys_step_the_master(self):
-        self.win._set_base_volume(0.5)
+        self.win.desks[0]._set_base_volume(0.5)
         self.win.desk_keys["vol_up"].activated.emit()
         self.assertAlmostEqual(self.win._mix.base, 0.5 + pctl.VOLUME_STEP)
         self.win.desk_keys["vol_down"].activated.emit()
@@ -242,7 +242,7 @@ class WindowKeysTest(_WindowTest):
 
     def test_the_cartwall_keys_step_the_wall_and_leave_the_music(self):
         """🎛 Ctrl+Alt+↑/↓: the wall's own fader, and its slider follows."""
-        self.win._set_base_volume(0.5)
+        self.win.desks[0]._set_base_volume(0.5)
         self.win._set_cart_volume(0.5)
         self.assertEqual(self.win.desk_keys["cart_vol_up"].key(),
                          QKeySequence("Ctrl+Alt+Up"))
@@ -273,7 +273,7 @@ class WindowKeysTest(_WindowTest):
         self.assertEqual(self.win.cartwall.level_lbl.text(), "30 %")
 
     def test_both_levels_are_kept(self):
-        self.win._set_base_volume(0.6)
+        self.win.desks[0]._set_base_volume(0.6)
         self.win._set_cart_volume(0.4)
         self.win._save_master_volume()
         self.assertEqual(self.win._settings["master_volume"], 0.6)
@@ -282,7 +282,7 @@ class WindowKeysTest(_WindowTest):
     def test_a_level_moved_just_before_quitting_is_kept(self):
         """The save waits 600 ms after the last fader step, and the quit ended
         the process before it ran (BUG_REVIEW B3.3)."""
-        self.win._set_base_volume(0.55)
+        self.win.desks[0]._set_base_volume(0.55)
         self.win._set_cart_volume(0.35)
         self.assertTrue(self.win.vol_save_timer.isActive())
         with mock.patch.object(self.win, "_autosave_playlist"), \

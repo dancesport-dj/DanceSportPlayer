@@ -163,7 +163,9 @@ class AskBeforeTheFirstTapTest(unittest.TestCase):
     first Tusch already knows where its music starts."""
 
     def _host(self):
-        return SimpleNamespace(cart_voices=mock.Mock(), _settings={})
+        return SimpleNamespace(
+            cart_voices=mock.Mock(), _settings={},
+            cartwall=mock.Mock(**{"queue_run.return_value": None}))
 
     def test_flagged_pads_are_asked_for_under_the_path_that_fires(self):
         from player.window import main_cartwall as mc

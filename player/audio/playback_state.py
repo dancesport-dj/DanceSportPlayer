@@ -60,6 +60,10 @@ class PlaybackState:
     # ⏯ Where the next load starts the title instead of its ↩ marker (ms):
     # the spot a hand put a cued title's playhead at; spent by that load.
     spot_ms: int | None = None
+    # ↩ The file second this title was started from (its marker or that
+    # spot), 0 = its top. The card's clock counts on from it; the ⏳ cut
+    # does not (offset_ms books the skipped ground for that).
+    start_ms: int = 0
     # Titles that would not play this session, path → the backend's reason.
     # Their rows stay red (a live Check-Music issue) until one plays again.
     failed: dict[str, str] = field(default_factory=dict)

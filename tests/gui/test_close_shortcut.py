@@ -144,7 +144,7 @@ class CloseShortcutTest(unittest.TestCase):
         field.setFocus()
         self.app.processEvents()
         big = mock.Mock()
-        with mock.patch.object(self.win, "_is_playing_mode", return_value=True),                 mock.patch.object(self.win, "_big_player", big):
+        with mock.patch.object(self.win, "_is_playing_mode", return_value=True),                 mock.patch.object(self.win.desks[0], "_big_player", big):
             space = QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Space,
                               Qt.KeyboardModifier.NoModifier)
             self.assertFalse(self.win.eventFilter(field, space))
@@ -182,7 +182,7 @@ class CloseShortcutTest(unittest.TestCase):
         self.app.processEvents()
         esc = QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Escape,
                         Qt.KeyboardModifier.NoModifier)
-        with mock.patch.object(self.win, "_on_stop_btn") as stop, \
+        with mock.patch.object(self.win.desks[0], "_on_stop_btn") as stop, \
                 mock.patch.object(QApplication, "activeWindow", return_value=self.win):
             self.assertTrue(self.win.eventFilter(self.win, esc))
             stop.assert_called_once()

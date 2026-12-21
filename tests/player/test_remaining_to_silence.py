@@ -93,9 +93,9 @@ class BigPlayerLimitTest(unittest.TestCase):
                     "fade_inside": True}
 
     def _win(self, *, timed=False, play_secs=180, spans=None, duration=330.0):
-        from player.window.main_player import PlayerControlMixin
+        from tests.player.desk_support import windowAsDesk
 
-        class Win(PlayerControlMixin):
+        class Win(windowAsDesk()):
             def _pd_runs_to_its_highlight(self):
                 return False
 

@@ -27,6 +27,7 @@ from PySide6.QtMultimedia import QMediaPlayer
 
 from player.audio.fade_now import FadeNow
 from player.audio.mix import OutputMix
+from player.window.closing import Closing
 
 PLAYING = QMediaPlayer.PlaybackState.PlayingState
 PAUSED = QMediaPlayer.PlaybackState.PausedState
@@ -50,6 +51,21 @@ class _Voices:
         return self.fade_ms
 
 
+class _Cue:
+    """The 🎧 pre-listen player."""
+
+    def __init__(self, sounding=True):
+        self.on = sounding
+        self.faded = []
+
+    def sounding(self):
+        return self.on
+
+    def fade_out_to_quit(self, secs):
+        self.faded.append(secs)
+        return round(secs * 1000)
+
+
 class _Timer:
     def __init__(self):
         self.started = 0
@@ -60,11 +76,12 @@ class _Timer:
 
 def _desk(state=PLAYING, fade=3.0, pad_ms=None):
     from player.audio.between_dances import BetweenDances
-    from player.window.main_player import PlayerControlMixin
-    d = PlayerControlMixin.__new__(PlayerControlMixin)
+    from tests.player.desk_support import windowAsDesk
+    d = windowAsDesk()()
     d.player = _Player(state)
     d._playback = SimpleNamespace(path=Path(r"C:\music\waltz.mp3"))
     d._fade_now = FadeNow()
+    d.closing = Closing()   # the window's
     d._mix = OutputMix()
     d._settings = {}
     d._fade_timer = _Timer()
@@ -72,6 +89,7 @@ def _desk(state=PLAYING, fade=3.0, pad_ms=None):
     d.cartwall = SimpleNamespace(end_queue_run=lambda: None)  # built with the voices
     d._between = BetweenDances()
     d._pv = {"fade": fade}.__getitem__
+    d.play_panel = SimpleNamespace(fade_secs=lambda: fade)
     d._set_fade_indicator = lambda on: None
     d.close = lambda: None              # the window's own close()
     d._show_quit_fade = mock.Mock()     # the "closing" window, a real widget
@@ -122,6 +140,31 @@ class FadeOutToQuitTest(unittest.TestCase):
         self.assertEqual(d._fade_out_to_quit(), 0)
         self.assertFalse(d._fade_now.running)
 
+    def test_a_pre_listen_alone_fades_too(self):
+        # Marcel: "when only the mini player f.e. from library is playing and
+        # i quit the app it does not the fadeout like when in main player".
+        # The library's ▶ always plays on the 🎧 pre-listen player.
+        d = _desk(state=PAUSED, fade=3.0)
+        d.audio_device = SimpleNamespace(cue=_Cue())
+        self.assertEqual(d._fade_out_to_quit(), 3000)
+        self.assertEqual(d.audio_device.cue.faded, [3.0])
+
+    def test_a_silent_pre_listen_asks_for_no_fade_length(self):
+        # A list saved by an older version has no "fade": `_pv` raised a
+        # KeyError inside closeEvent, and the app could not quit (full
+        # suite 2026-12-18, test_celebrate_switch).
+        d = _desk(state=PAUSED)
+        d._pv = {}.__getitem__
+        d.play_panel = None
+        d.audio_device = SimpleNamespace(cue=_Cue(sounding=False))
+        self.assertEqual(d._fade_out_to_quit(), 0)
+
+    def test_a_list_without_a_fade_still_fades_the_pre_listen(self):
+        d = _desk(state=PAUSED, fade=2.0)
+        d._pv = {}.__getitem__
+        d.audio_device = SimpleNamespace(cue=_Cue())
+        self.assertEqual(d._fade_out_to_quit(), 2000)
+
 
 
 class PauseQuitFadeTest(unittest.TestCase):
@@ -131,7 +174,7 @@ class PauseQuitFadeTest(unittest.TestCase):
     def test_a_pause_run_out_while_quitting_starts_no_next_title(self):
         d = _in_the_pause(_desk(state=PAUSED, pad_ms=2000))
         d._fade_out_to_quit()
-        d._fade_now.quitting = True
+        d.closing.quitting = True
         d._between.advance_at = time.monotonic() - 0.1   # the pause is over
         d._between_tick(d.player, d._between.pending)
         d._fire_pending_advance.assert_not_called()

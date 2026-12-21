@@ -389,6 +389,7 @@ class BackgroundPadTest(_VoiceCase):
         desk = SimpleNamespace(player=None, audio_out=None,
                                cart_voices=self.v, _mix=OutputMix(),
                                _cue_player=lambda: None)
+        desk.win = desk
         self.v.fire((0, 0, 0), _pad("bed.mp3", background=True))
         self._rise_levels()
         desk._mix.duck = ANNOUNCE_DUCK      # the ramp under the call landed

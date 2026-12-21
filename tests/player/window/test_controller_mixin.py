@@ -50,6 +50,9 @@ class _Desk(QObject, ControllerMixin):
         self._focus_list = mock.Mock()
         self.play_panel = mock.Mock()
 
+    def _acting_desk(self):
+        return self   # the window and its one desk in one fake
+
 
 class ControllerMixinTest(unittest.TestCase):
     @classmethod
