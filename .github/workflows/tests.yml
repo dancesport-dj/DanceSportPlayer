@@ -40,6 +40,10 @@ jobs:
       # audio analysis. pipewire brings the client.conf that Qt's PipeWire
       # audio backend loads: without it the first QAudioOutput segfaulted in
       # QPlatformAudioDevices::create, in every test that built the window.
+      # That was not enough on 2026-12-21: with the config there but no
+      # PipeWire server ("Host is down") the same crash came back in every
+      # window test. The test steps keep Qt on PulseAudio (QT_AUDIO_BACKEND),
+      # which finds no server either and simply lists no devices.
       - name: System libraries (Linux)
         if: runner.os == 'Linux'
         run: |
@@ -80,6 +84,7 @@ jobs:
       - name: Test
         env:
           QT_QPA_PLATFORM: offscreen
+          QT_AUDIO_BACKEND: ${{ runner.os == 'Linux' && 'pulseaudio' || '' }}
           DANCEPLAYLIST_ERROR_DSN: ${{ secrets.DANCEPLAYLIST_ERROR_DSN }}
           # The live GlitchTip test sends one event, so it runs only when a
           # manual run ticks live_tests (and the secret is there), and only on
@@ -105,4 +110,5 @@ jobs:
         continue-on-error: true
         env:
           QT_QPA_PLATFORM: offscreen
+          QT_AUDIO_BACKEND: ${{ runner.os == 'Linux' && 'pulseaudio' || '' }}
         run: python -m pytest -m flaky
