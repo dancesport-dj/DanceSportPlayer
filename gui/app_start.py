@@ -81,6 +81,11 @@ def install_crash_log(suffix=""):
         if crash_path.exists():
             prev_crash = crash_path.read_text(encoding="utf-8", errors="replace").strip()
             if prev_crash:
+                # Kept beside this session's crash.log, which the open below
+                # empties: Export log takes it along (a Mac crash was gone by
+                # the time its logs were exported).
+                (planner.config.APP_DIR / f"crash.prev{suffix}.log").write_text(
+                    prev_crash, encoding="utf-8")
                 # Windows writes its minidump a moment AFTER faulthandler's text.
                 from shared.crash_dump import latest_dump_text
                 dump = latest_dump_text(crash_path.stat().st_mtime - 5)

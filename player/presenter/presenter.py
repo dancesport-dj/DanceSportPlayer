@@ -38,6 +38,7 @@ from PySide6.QtWidgets import (
 )
 
 from planner import i18n, terms
+from player.presenter import fill_screen
 from player.presenter.presenter_widgets import (  # noqa: F401 (moved; kept importable here)
     Label,
     PictureGround,
@@ -780,15 +781,11 @@ class PresenterWindow(QWidget):
     def show_on_screen(self, index: int):
         """Fill the monitor with the given index (clamped to what's connected)."""
         screens = QGuiApplication.screens()
+        area = None
         if screens:
-            scr = screens[max(0, min(len(screens) - 1, int(index)))]
-            # A full-screen window ignores setGeometry — drop out of it first,
-            # so switching monitors mid-tournament really moves the screen.
-            if self.isFullScreen():
-                self.showNormal()
-            self.setGeometry(scr.geometry())
-            self.show()   # made early (untied), it reaches another screen only shown
-        self.showFullScreen()
+            area = screens[max(0, min(len(screens) - 1, int(index)))].geometry()
+            fill_screen.place(self, area)
+        fill_screen.enter(self, area)   # a Mac: no native full screen, see fill_screen
         self.raise_()
         self._refresh()
         self.timer.start()
@@ -976,10 +973,7 @@ class PresenterWindow(QWidget):
     def mouseDoubleClickEvent(self, event):
         """Full screen ⇄ window — so the screen can be dragged to another
         monitor by hand when the combo's guess isn't the wanted one."""
-        if self.isFullScreen():
-            self.showNormal()
-        else:
-            self.showFullScreen()
+        fill_screen.toggle(self)
 
     def keyPressEvent(self, event):
         if event.key() == Qt.Key.Key_Escape:

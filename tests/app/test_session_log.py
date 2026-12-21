@@ -160,6 +160,28 @@ class SecondInstanceTest(unittest.TestCase):
             self.assertFalse(app_start.already_running(lock))
         told.assert_not_called()
 
+    def test_the_previous_crash_is_kept_as_crash_prev_log(self):
+        """The start reads the last session's crash.log, shows it once and
+        empties the file for this session: kept nowhere, a Mac crash was
+        gone by the time the logs were exported (2026-12-21)."""
+        import faulthandler
+        import sys
+        import threading
+        saved = sys.excepthook, threading.excepthook
+        self.addCleanup(lambda: (setattr(sys, "excepthook", saved[0]),
+                                 setattr(threading, "excepthook", saved[1])))
+        self.addCleanup(faulthandler.disable)
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, \
+                mock.patch.object(planner.config, "APP_DIR", Path(tmp)):
+            (Path(tmp) / "crash.t.log").write_text("Fatal Python error: 💥", encoding="utf-8")
+            told = app_start.install_crash_log(suffix=".t")
+            faulthandler.disable()      # release the file before the folder goes
+            kept = (Path(tmp) / "crash.prev.t.log").read_text(encoding="utf-8")
+            fresh = (Path(tmp) / "crash.t.log").read_text(encoding="utf-8")
+        self.assertIn("Fatal Python error: 💥", told)
+        self.assertEqual(kept, "Fatal Python error: 💥")
+        self.assertEqual(fresh, "")
+
     def test_an_exception_in_a_thread_is_logged(self):
         import faulthandler
         import sys

@@ -3,7 +3,7 @@
 Opened from the ❔ button's menu. The logs sit next to the app
 (planner.config.APP_DIR), where a user rarely finds them: session.log for the
 running session, session.prev.log for the one before, crash.log for a hard
-crash. They go into one zip whose name carries the export time, so a second
+crash, crash.prev.log for the crash the last start found. They go into one zip whose name carries the export time, so a second
 export keeps the first and there is one file to send.
 
 A Save dialog, not a folder picker: the native macOS folder panel offers
@@ -18,7 +18,8 @@ from gui.dialogs import user_docs_dir
 from planner import i18n
 from shared import ask
 
-LOG_FILES = ("session.log", "session.prev.log", "crash.log", "update.log")
+LOG_FILES = ("session.log", "session.prev.log", "crash.log", "crash.prev.log",
+             "update.log")
 
 
 def existing_logs(source: Path) -> list[Path]:
