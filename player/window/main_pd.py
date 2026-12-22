@@ -238,7 +238,7 @@ class PdStopMixin(DeskHost):
         # at the head of the wait (or by the pause before it, or by the hall).
         # Naming it a second time over the first bars is the call arriving after
         # the music it was counted from.
-        self.win.now_playing.setText(f"▶  {path.stem[:80]}")
+        self.win.now_playing.setText(f"▶\ufe0f  {path.stem[:80]}")
         self._set_countdown("")
         QTimer.singleShot(2000, self.win, lambda: self._check_playback(token, path))
 

@@ -305,7 +305,7 @@ class PresenterWindow(QWidget):
                 div.setFrameShape(QFrame.Shape.HLine)
                 div.setFixedHeight(1)
                 self._tint(div, "div", "background:{c};border:none;")
-                box.addWidget(div)
+                box.addWidget(div, 0, Qt.AlignmentFlag.AlignLeft)   # width: _fit
             row = QWidget()
             rl = QHBoxLayout(row)
             rl.setContentsMargins(0, 7, 0, 7)
@@ -861,6 +861,12 @@ class PresenterWindow(QWidget):
         lbl.setFont(font)
         for line in self.lines:
             line.sync_scroll()
+        # ➖ The hairlines end where the widest queue line shown ends.
+        shown = [*self.next_lbls[:self.rows_shown], *self.next_sub_lbls[:self.rows_shown]]
+        reach = max((ln.mapTo(self.next_box, ln.rect().topLeft()).x() + ln.drawn_width()
+                     for ln in shown), default=0)
+        for _row, div in self.next_rows[1:]:
+            div.setFixedWidth(max(1, min(reach, self.next_box.width())))
 
     def _scale_fonts(self):
         """Size everything off the window height, so the same screen works on a

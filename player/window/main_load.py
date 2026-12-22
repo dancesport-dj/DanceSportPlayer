@@ -190,7 +190,7 @@ class TrackLoadMixin(DeskHost):
                 # music has to be on its way already.
                 self._maybe_announce_start(ent)
             self.win.now_playing.setText(
-                (f"▶  {path.stem[:80]}") if start else (i18n.t("⏸  cued: %s") % path.stem[:74]))
+                (f"▶\ufe0f  {path.stem[:80]}") if start else (i18n.t("⏸  cued: %s") % path.stem[:74]))
             self._show_big_now(path, ent, start, pitched)
             self._sync_big_player_limit()
             self._refresh_next_up()

@@ -233,7 +233,9 @@ class PlayerControlMixin(TrackLoadWindowMixin, PlayValuesWindowMixin, PresenterM
         card = self.desks[0]._big_player
         playing = self.mode_play_btn.isChecked()
         in_strip = playing and bool(card) and card.is_wide()
-        self.left_box.setVisible(not in_strip)
+        self.left_box.setVisible(not in_strip and not self.left_fold.folded)
+        # In the strip the column is gone anyway: nothing to fold there.
+        self.left_fold.setVisible(not in_strip)
         if in_strip and card is not None:
             card.set_lead_widget(self.mode_row_w)
         else:

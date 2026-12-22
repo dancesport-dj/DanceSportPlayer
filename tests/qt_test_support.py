@@ -13,6 +13,18 @@ from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 from planner.models import note_class_tag_use
 
 
+def forget_saved_layout():
+    """Drop the window layout a test window saved into the (redirected)
+    settings file, so the next window opens on the defaults."""
+    from gui.window.layout_store import LAYOUT_KEY
+    from shared.stores import read_settings, save_settings_now
+    settings = read_settings() or {}
+    if not isinstance(settings, dict):
+        return
+    settings[LAYOUT_KEY] = {}
+    save_settings_now(settings)
+
+
 def qapp():
     """The running QApplication, created on first use."""
     return QApplication.instance() or QApplication([])

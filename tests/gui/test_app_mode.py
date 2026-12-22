@@ -28,10 +28,9 @@ from gui import dialogs
 from gui.dialogs import APP_MODES, PLAYER_FIRST_START, app_mode_of, app_title, ffmpeg_dialog, first_run
 from gui.dialogs.first_run import AppModeDialog, ensure_app_mode
 from gui.dialogs.settings_dialog import SettingsDialog
-from gui.window.main_persist import layout_settings
 from planner import config
 from shared import ask
-from tests.qt_test_support import reap_widget, stub_window_startup
+from tests.qt_test_support import forget_saved_layout, reap_widget, stub_window_startup
 
 
 class _PlayerBuild:
@@ -971,7 +970,7 @@ class _ModeWindowCase(_Qt):
     def setUp(self):
         # Every window here is a "fresh install" — drop what the previous one
         # left behind, or e.g. the venue layout leaks into the next test.
-        layout_settings().clear()   # in the state dir, not the registry
+        forget_saved_layout()   # in the state dir, not the registry
         dialogs.AUTOSAVE.remove()
 
     def _win(self, mode, **extra):

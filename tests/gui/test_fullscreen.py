@@ -78,7 +78,10 @@ class FullscreenTest(unittest.TestCase):
         the window back fullscreen, past set_fullscreen and without the clock."""
         self.win.set_fullscreen(True)
         self.win._save_layout()
-        win = self.gui.MainWindow()
+        # The layout is part of the settings: the relaunch reads what was saved.
+        saved = dict(self.win._settings)
+        with mock.patch.object(self.gui, "load_settings", lambda *a, **kw: saved):
+            win = self.gui.MainWindow()
         win.loading_dlg.accept()
         self.addCleanup(reap_widget, win)
         win.show()

@@ -7591,4 +7591,22 @@ CATALOG = {
         '⛔ %(ip)s pidió la misma canción por segunda vez',
     "At 100 %%: each click takes back %g dB of the cut 🔊 Equalize volume put on a 🎶 background pad":
         "Al 100 %%: cada clic devuelve %g dB del recorte que 🔊 Igualar volumen aplicó a un pad de fondo 🎶",
+    '↺  Reset window layout':
+        '↺  Restablecer la disposición de la ventana',
+    "Puts every divider back where it was on the first start: the\nplayer panel, the playlist columns, the wishlists and the 🎛\ncartwall's width. It happens at once; Cancel does not undo it.":
+        'Devuelve cada divisor a donde estaba en el primer inicio: el panel\ndel reproductor, las columnas de listas, las listas de deseos y el\nancho de la 🎛 cartwall. Ocurre al instante; Cancelar no lo deshace.',
+    'Reset window layout':
+        'Restablecer la disposición de la ventana',
+    'Put every divider of the window back where it was on the first start? This happens at once.':
+        '¿Devolver cada divisor de la ventana a donde estaba en el primer inicio? Ocurre al instante.',
+    '📐 Window layout reset to the default':
+        '📐 Disposición de la ventana restablecida a la predeterminada',
+    'Show the panel on the left again':
+        'Mostrar de nuevo el panel de la izquierda',
+    'Fold the panel on the left away,\nfor more room for the playlists':
+        'Plegar el panel de la izquierda,\npara dar más espacio a las listas',
+    '◂ Panel folded away — the ▸ at the bottom left brings it back':
+        '◂ Panel plegado — el ▸ abajo a la izquierda lo trae de vuelta',
+    '▸ Panel back':
+        '▸ Panel de vuelta',
 }

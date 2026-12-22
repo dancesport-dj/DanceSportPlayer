@@ -50,6 +50,13 @@ class RunAllTest(unittest.TestCase):
         self.assertIn("Ran 9 tests", out)
         self.assertNotIn("retried", out)
 
+    def test_each_finished_batch_says_so_while_the_rest_still_run(self):
+        """A full run takes about 10 minutes; silent until the end, a stall
+        guard watching the output took a normal run for a hung one."""
+        _, out, _ = run_with({})
+        self.assertEqual([line for line in out.splitlines() if "batches done" in line],
+                         ["· 1/3 batches done", "· 2/3 batches done", "· 3/3 batches done"])
+
     def test_a_red_batch_fails_and_is_not_retried(self):
         code, out, calls = run_with({"tests.gui.test_a": [RED]})
         self.assertEqual(code, 1)

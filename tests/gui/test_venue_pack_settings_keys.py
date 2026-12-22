@@ -33,6 +33,12 @@ class EverySettingIsDecidedTest(unittest.TestCase):
                          "add each to venue_pack.PACK_KEYS (the venue's) "
                          "or MACHINE_KEYS (this PC's)")
 
+    def test_the_saved_window_layout_stays_on_this_pc(self):
+        """Saved by the first window, so the test above saw it only when an
+        earlier test in its process had closed one (2026-12-21)."""
+        from gui.window.layout_store import LAYOUT_KEY
+        self.assertIn(LAYOUT_KEY, MACHINE_KEYS)
+
 
 if __name__ == "__main__":
     unittest.main()

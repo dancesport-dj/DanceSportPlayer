@@ -4,6 +4,7 @@ Split off gui/dialogs/settings_dialog.py: building the tab, listing the
 built-in and own looks, making, editing, importing, exporting and deleting
 an own look, and picking the accent colour.
 """
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
@@ -53,6 +54,8 @@ def add_reset_footer(layout, button) -> None:
 
 class LookTabMixin(DialogHost):
     """The 🎨 Look tab of SettingsDialog."""
+
+    layout_reset_cb: Callable | None   # set by SettingsDialog
 
     # ── 🎨 Look ───────────────────────────────────────────────────────────────
     OWN_BLURB = ("A look of your own, kept on this computer. ✎ Edit changes it, "
@@ -184,8 +187,24 @@ class LookTabMixin(DialogHost):
         clock_row.addStretch(1)
         llyt.addLayout(clock_row)
 
+        self.layout_reset_btn = QPushButton("↺  Reset window layout")
+        self.layout_reset_btn.setToolTip(
+            "Puts every divider back where it was on the first start: the\n"
+            "player panel, the playlist columns, the wishlists and the 🎛\n"
+            "cartwall's width. It happens at once; Cancel does not undo it.")
+        self.layout_reset_btn.setEnabled(self.layout_reset_cb is not None)
+        self.layout_reset_btn.clicked.connect(self._reset_window_layout)
+        add_reset_footer(llyt, self.layout_reset_btn)
 
         tabs.addTab(look_tab, "🎨 Look")
+
+    def _reset_window_layout(self) -> None:
+        """↺ The dividers back on the first start's places, after a yes."""
+        if self.layout_reset_cb is not None and ask.confirm(
+                self, i18n.t("Reset window layout"),
+                i18n.t("Put every divider of the window back where it was on the "
+                       "first start? This happens at once.")):
+            self.layout_reset_cb()
 
     def _make_theme_picker(self):
         """The theme list with its own-look buttons, beside the previews."""

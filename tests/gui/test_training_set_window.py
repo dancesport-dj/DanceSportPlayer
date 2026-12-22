@@ -15,8 +15,7 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 from PySide6.QtWidgets import QApplication
 
 from gui import dialogs
-from gui.window.main_persist import layout_settings
-from tests.qt_test_support import reap_widget, stub_window_startup
+from tests.qt_test_support import forget_saved_layout, reap_widget, stub_window_startup
 
 
 class TrainingSetWindowTest(unittest.TestCase):
@@ -27,7 +26,7 @@ class TrainingSetWindowTest(unittest.TestCase):
         cls.gui = stub_window_startup(cls, {"app_mode": "both"})
 
     def setUp(self):
-        layout_settings().clear()
+        forget_saved_layout()
         dialogs.AUTOSAVE.remove()
         self.win = self.gui.MainWindow()
         self.win.loading_dlg.accept()

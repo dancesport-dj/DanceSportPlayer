@@ -86,6 +86,8 @@ MACHINE_KEYS = ("library_dir", "global_dir", "save_dir", "playlist_dir",
                 "library_view",
                 # 📝 the operator's own notes beside the decks
                 "notepad_pane",
+                # the window's size and dividers, made for this machine's screens
+                "window_layout",
                 ) + LOCAL_ONLY_KEYS + ACCESS_KEYS
 
 # The only settings a pack carries, on writing and on importing: those of the

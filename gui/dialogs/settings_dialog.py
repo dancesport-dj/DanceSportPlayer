@@ -131,6 +131,7 @@ class SettingsCallbacks:
     eq_live_cb: Callable | None = None
     presenter_live_cb: Callable | None = None
     presenter_preview_cb: Callable | None = None
+    layout_reset_cb: Callable | None = None
 
 
 class SettingsDialog(LibraryTabMixin, LookTabMixin, PresenterTabMixin, SoundTabMixin,
@@ -166,6 +167,8 @@ class SettingsDialog(LibraryTabMixin, LookTabMixin, PresenterTabMixin, SoundTabM
         self.presenter_live_cb = cb.presenter_live_cb
         # 🖥 …and drawn small under the list: (key, picture, style, size) → QPixmap.
         self.presenter_preview_cb = cb.presenter_preview_cb
+        # 📐 ↺ Reset window layout on the Look tab: the window's dividers.
+        self.layout_reset_cb = cb.layout_reset_cb
         self.gaps_cb = cb.gaps_cb
         self.build_cb = cb.build_cb
         self.embed_cb = cb.embed_cb

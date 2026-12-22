@@ -100,6 +100,10 @@ ersten Start der App.
 
 **Links: die Seitenleiste.** Oben die Player-Karte, darunter der
 Wiedergabe-Bereich. Beide beschreibt [Kapitel 4](04-playing.md).
+Das **◂** am linken Ende der Leiste unter den Playlists klappt die Seitenleiste
+ein und gibt ihre Breite den Playlists; das **▸** an derselben Stelle holt sie
+in der Breite zurück, die sie hatte. Eine eingeklappte Seitenleiste bleibt auch
+beim nächsten Start eingeklappt.
 
 **Oben: die Werkzeugleiste.** Auf schmalen Bildschirmen schrumpfen die Knöpfe
 auf ihr Symbol. Fahr mit der Maus darüber, dann siehst du den vollen Namen.

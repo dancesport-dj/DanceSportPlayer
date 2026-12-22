@@ -8260,4 +8260,22 @@ CATALOG = {
         '⛔ %(ip)s hat denselben Titel ein zweites Mal gewünscht',
     "At 100 %%: each click takes back %g dB of the cut 🔊 Equalize volume put on a 🎶 background pad":
         "Bei 100 %%: jeder Klick nimmt %g dB der Absenkung durch 🔊 Pegel angleichen bei einem 🎶 Hintergrund-Pad zurück",
+    '↺  Reset window layout':
+        '↺  Fensteraufteilung zurücksetzen',
+    "Puts every divider back where it was on the first start: the\nplayer panel, the playlist columns, the wishlists and the 🎛\ncartwall's width. It happens at once; Cancel does not undo it.":
+        'Setzt jede Trennlinie dorthin zurück, wo sie beim ersten Start war: das\nSpieler-Panel, die Playlist-Spalten, die Wunschlisten und die Breite der\n🎛 Cartwall. Das geschieht sofort; Abbrechen macht es nicht rückgängig.',
+    'Reset window layout':
+        'Fensteraufteilung zurücksetzen',
+    'Put every divider of the window back where it was on the first start? This happens at once.':
+        'Jede Trennlinie im Fenster dorthin zurücksetzen, wo sie beim ersten Start war? Das geschieht sofort.',
+    '📐 Window layout reset to the default':
+        '📐 Fensteraufteilung auf den Standard zurückgesetzt',
+    'Show the panel on the left again':
+        'Das Panel links wieder zeigen',
+    'Fold the panel on the left away,\nfor more room for the playlists':
+        'Das Panel links einklappen,\nfür mehr Platz für die Playlists',
+    '◂ Panel folded away — the ▸ at the bottom left brings it back':
+        '◂ Panel eingeklappt — das ▸ unten links holt es zurück',
+    '▸ Panel back':
+        '▸ Panel wieder da',
 }

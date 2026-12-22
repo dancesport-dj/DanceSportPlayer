@@ -912,6 +912,7 @@ class GlobalIndexMixin(AnalysisMixin, EmbeddingIndexMixin, AllCacheMixin, Librar
             eq_live_cb=self._hear_eq,
             presenter_live_cb=self._theme_presenter,
             presenter_preview_cb=self._presenter_preview,
+            layout_reset_cb=self._reset_layout,
             reset_cb=self._reset_database)
 
     def _offer_settings_restart(self, backend_changed, look_changed, hidden_changed=False):

@@ -19,6 +19,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -79,8 +80,21 @@ def tests_ran(output: str) -> int:
 
 def run_all(work: list[list[str]]) -> int:
     started = time.monotonic()
+    finished = 0
+    lock = threading.Lock()
+
+    def run_and_report(batch: list[str]) -> tuple[int, str]:
+        # A line per batch as it ends: silent until the end, a full run looked
+        # hung to anything watching the output for a stall.
+        nonlocal finished
+        result = run_batch(batch)
+        with lock:
+            finished += 1
+            print(f"· {finished}/{len(work)} batches done", flush=True)
+        return result
+
     with ThreadPoolExecutor(WORKERS) as pool:
-        results = list(pool.map(run_batch, work))
+        results = list(pool.map(run_and_report, work))
     ran = 0
     failed = []
     for batch, (code, output) in zip(work, results, strict=True):

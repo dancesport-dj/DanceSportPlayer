@@ -71,10 +71,6 @@ log = logging.getLogger("dancesport.gui")
 # Similar-Tracks window). The generator's line: one number for both.
 PROVEN_MIN_PLAYS = PROVEN_MIN_POP
 
-# 🎛 First-run width of the cartwall dock, as a share of the window
-# (_restore_layout applies it): a quarter leaves the decks the room.
-CART_DOCK_SHARE = 0.25
-
 
 def sanitize_filename(name: str) -> str:
     """Turn a competition label like 'SEN I LAT' into a safe M3U basename."""

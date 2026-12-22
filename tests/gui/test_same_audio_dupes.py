@@ -686,8 +686,10 @@ class LateRecordingCheckTest(_FakeFpcalcTest):
             pass
         win = _Win()
         self.addCleanup(win.deleteLater)
+        from gui.window.library_service import LibraryService
         win.library = SimpleNamespace(cache=self.cache, drop_chroma=DropProbes(),
-                                      chroma_prefill=None)
+                                      chroma_prefill=None, prefill_stopped=False)
+        win.library.stop_prefill = MethodType(LibraryService.stop_prefill, win.library)
         self.addCleanup(lambda: win.library.chroma_prefill
                         and win.library.chroma_prefill.shutdown(wait=True))
         win.can_read_chroma_later = lambda: True
@@ -738,7 +740,17 @@ class LateRecordingCheckTest(_FakeFpcalcTest):
         flush.assert_not_called()
         self.assertIsNotNone(self.cache.get_chroma(f))
 
-    def test_a_title_already_on_record_is_not_read_again(self):
+    def test_a_batch_that_ends_after_the_quit_starts_no_next_one(self):
+        # The monkey walk, 2026-12-21: the window closed (stop_prefill) while
+        # a list's first batch was still being read; its end handed the rest
+        # to the pool that was shut down, and submit raised RuntimeError.
+        c, f = self.twin_files()
+        win, read = self.prefill_window()
+        win._prefill_batch([c, f])
+        win.library.stop_prefill()
+        win._prefill_batch([f])   # what the first batch's end calls
+        self.assertNotIn(f.name, read)
+
         c, f = self.twin_files()
         self.cache.put_chroma(c, self.SONG, 150.0)
         cache_writer.CACHE_WRITER.flush(2.0)

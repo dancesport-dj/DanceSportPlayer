@@ -33,6 +33,7 @@ from gui.library_load_bar import NEEDS_LIBRARY
 from gui.library_parts import LibTable
 from gui.table.playlist_table import PlaylistTable
 from gui.tournament_tree import TournamentTree
+from gui.window.layout_store import DEFAULT_SPLITTER_SIZES
 from planner import i18n
 from planner.lyrics.kids import KID_COLUMN
 from planner.models import MusicEntry
@@ -530,7 +531,7 @@ class DeckSetupMixin(MainWindowHost):
             t.nogroup = self.compact_state >= 2
             t.set_numbered(self.compact_state >= 3)
         # Wishlist area cycle button: off → 1 → 2 → 3 → 4 wishlists → 4 stacked 2×2.
-        # One wishlist until layout.ini and then the session autosave say otherwise.
+        # One wishlist until the saved layout and then the session autosave say otherwise.
         self.wish_state = 1
         self.wish_grid = False
         self.wish_grid_active = False   # what the splitters are actually wired as
@@ -666,15 +667,15 @@ class DeckSetupMixin(MainWindowHost):
         self.grid.decks_col1 = HalvingSplitter(Qt.Orientation.Vertical)
         self.grid.decks_col1.addWidget(deckA_box)
         self.grid.decks_col1.addWidget(self.grid.deckC_box)
-        self.grid.decks_col1.setSizes([500, 500])
+        self.grid.decks_col1.setSizes(list(DEFAULT_SPLITTER_SIZES["col1"]))
         self.grid.decks_col2 = HalvingSplitter(Qt.Orientation.Vertical)
         self.grid.decks_col2.addWidget(self.grid.deckB_box)
         self.grid.decks_col2.addWidget(self.grid.deckD_box)
-        self.grid.decks_col2.setSizes([500, 500])
+        self.grid.decks_col2.setSizes(list(DEFAULT_SPLITTER_SIZES["col2"]))
         self.grid.decks_split = HalvingSplitter(Qt.Orientation.Horizontal)
         self.grid.decks_split.addWidget(self.grid.decks_col1)
         self.grid.decks_split.addWidget(self.grid.decks_col2)
-        self.grid.decks_split.setSizes([500, 500])
+        self.grid.decks_split.setSizes(list(DEFAULT_SPLITTER_SIZES["cols"]))
         # One shared row divider for the whole 2×2 grid: dragging the 🅰/🅲
         # handle also moves the 🅱/🅳 handle and vice-versa, so all four decks keep
         # the same row heights (setSizes doesn't re-emit splitterMoved → no loop).
@@ -688,15 +689,15 @@ class DeckSetupMixin(MainWindowHost):
         self.grid.decks_col3 = HalvingSplitter(Qt.Orientation.Vertical)
         self.grid.decks_col3.addWidget(self.grid.deckE_box)
         self.grid.decks_col3.addWidget(self.grid.deckG_box)
-        self.grid.decks_col3.setSizes([500, 500])
+        self.grid.decks_col3.setSizes(list(DEFAULT_SPLITTER_SIZES["col3"]))
         self.grid.decks_col4 = HalvingSplitter(Qt.Orientation.Vertical)
         self.grid.decks_col4.addWidget(self.grid.deckF_box)
         self.grid.decks_col4.addWidget(self.grid.deckH_box)
-        self.grid.decks_col4.setSizes([500, 500])
+        self.grid.decks_col4.setSizes(list(DEFAULT_SPLITTER_SIZES["col4"]))
         self.grid.decks_split2 = HalvingSplitter(Qt.Orientation.Horizontal)
         self.grid.decks_split2.addWidget(self.grid.decks_col3)
         self.grid.decks_split2.addWidget(self.grid.decks_col4)
-        self.grid.decks_split2.setSizes([500, 500])
+        self.grid.decks_split2.setSizes(list(DEFAULT_SPLITTER_SIZES["cols2"]))
         self.grid.decks_col3.splitterMoved.connect(
             lambda *_: self.grid.decks_col4.setSizes(self.grid.decks_col3.sizes()))
         self.grid.decks_col4.splitterMoved.connect(
@@ -869,7 +870,7 @@ class DeckSetupMixin(MainWindowHost):
         self.lib_tabs.currentChanged.connect(self._on_lib_tab_changed)
         self.grid.right_split.addWidget(self.lib_tabs)
         self.grid.right_split.setStretchFactor(0, 1)
-        self.grid.right_split.setSizes([560, 200, 160, 160])
+        self.grid.right_split.setSizes(list(DEFAULT_SPLITTER_SIZES["right"]))
         self.lib_tabs.setVisible(bool(setting(self._settings, "library_pane")))
         if self._settings.get("library_folded"):
             self.lib_browser.set_folded(True)

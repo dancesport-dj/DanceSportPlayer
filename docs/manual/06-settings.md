@@ -147,6 +147,11 @@ Theme, accent colour and language take effect after a restart.
   [fullscreen](01-getting-started.md#-fullscreen): **Date and time** (the
   default), **Only the time** (20:45:12) or **Off**, for no clock at all. It
   changes within a second of saving.
+- **↺ Reset window layout** (bottom right): puts every divider back where it
+  was on the first start, so the player panel, the playlist columns, the
+  wishlists and the 🎛 cartwall get their first width again. The window size,
+  the number of playlists and folded lists stay as they are. It happens as
+  soon as you say yes; *Cancel* does not undo it.
 - **🖥 Presenter screen**: the colours of the
   [presenter](04-playing.md#-presenter). *Default* is the black hall display.
   *Light* is cream paper with warm brown type, for a lit room. An open

@@ -43,7 +43,9 @@ REPO = Path(__file__).resolve().parents[2]
 # 225: MIN_PLAY_SECS, MAX_PLAY_SECS and _NOISE_FLOOR_DB gone; the checks read
 # their thresholds through planner.settings_defaults.setting().
 # 198: both of the above (merge of main into item 31's P1, 2026-12-13).
-BUDGET = 198
+# 199: left_fold, the ◂/▸ fold of the 📝/▶ panel; the button owns its
+# folded flag and the divider to come back to (gui.window.left_fold).
+BUDGET = 199
 
 
 def ownClasses() -> list[tuple[type, Path]]:

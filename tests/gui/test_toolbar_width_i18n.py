@@ -43,12 +43,11 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 from PySide6.QtWidgets import QApplication
 
 from gui import dialogs
-from gui.window.main_persist import layout_settings
 from planner import i18n
 
 # How much wider than the English row a translated one may measure offscreen.
 TOLERANCE = 0.02
-from tests.qt_test_support import reap_widget, stub_window_startup
+from tests.qt_test_support import forget_saved_layout, reap_widget, stub_window_startup
 
 
 class ToolbarWidthI18nTest(unittest.TestCase):
@@ -59,7 +58,7 @@ class ToolbarWidthI18nTest(unittest.TestCase):
         cls.gui = stub_window_startup(cls, {"app_mode": "both"})
 
     def setUp(self):
-        layout_settings().clear()
+        forget_saved_layout()
         dialogs.AUTOSAVE.remove()
 
     def tearDown(self):

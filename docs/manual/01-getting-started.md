@@ -96,6 +96,9 @@ instead; the folder appears the first time the app starts.
 
 **Left: the side panel.** The player card on top, the Playing panel under it.
 Both are described in [chapter 4](04-playing.md).
+The **◂** at the left end of the bar under the playlists folds the side panel
+away and gives its width to the playlists; **▸** in the same place brings it
+back at the width it had. A folded panel stays folded on the next start.
 
 **Top: the toolbar.** On narrow screens the buttons shrink to their icons.
 Hover over one for its full name.

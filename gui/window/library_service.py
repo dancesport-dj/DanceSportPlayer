@@ -128,10 +128,13 @@ class LibraryService(QObject):
         # The one thread that reads the Chromaprints a loaded list lacks
         # (_prefill_chroma); made at the first load that needs it.
         self.chroma_prefill: ThreadPoolExecutor | None = None
+        self.prefill_stopped = False   # the quit stopped it: no batch after
 
     def stop_prefill(self) -> None:
         """Quit: drop the Chromaprints a loaded list still has queued instead
-        of waiting for a whole list's fpcalc. The one running finishes."""
+        of waiting for a whole list's fpcalc. The one running finishes, and
+        its end starts no next batch."""
+        self.prefill_stopped = True
         if self.chroma_prefill is not None:
             self.chroma_prefill.shutdown(wait=False, cancel_futures=True)
 

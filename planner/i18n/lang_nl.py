@@ -7502,4 +7502,22 @@ CATALOG = {
         '⛔ %(ip)s vroeg hetzelfde nummer een tweede keer aan',
     "At 100 %%: each click takes back %g dB of the cut 🔊 Equalize volume put on a 🎶 background pad":
         "Op 100 %%: elke klik neemt %g dB terug van de verlaging die 🔊 Volume gelijktrekken op een 🎶 achtergrondpad zette",
+    '↺  Reset window layout':
+        '↺  Vensterindeling herstellen',
+    "Puts every divider back where it was on the first start: the\nplayer panel, the playlist columns, the wishlists and the 🎛\ncartwall's width. It happens at once; Cancel does not undo it.":
+        'Zet elke scheidingslijn terug waar die bij de eerste start stond: het\nspelerpaneel, de playlistkolommen, de wensenlijsten en de breedte van\nde 🎛 cartwall. Dit gebeurt meteen; Annuleren maakt het niet ongedaan.',
+    'Reset window layout':
+        'Vensterindeling herstellen',
+    'Put every divider of the window back where it was on the first start? This happens at once.':
+        'Elke scheidingslijn van het venster terugzetten waar die bij de eerste start stond? Dit gebeurt meteen.',
+    '📐 Window layout reset to the default':
+        '📐 Vensterindeling hersteld naar de standaard',
+    'Show the panel on the left again':
+        'Het paneel links weer tonen',
+    'Fold the panel on the left away,\nfor more room for the playlists':
+        'Het paneel links inklappen,\nvoor meer ruimte voor de playlists',
+    '◂ Panel folded away — the ▸ at the bottom left brings it back':
+        '◂ Paneel ingeklapt — de ▸ linksonder haalt het terug',
+    '▸ Panel back':
+        '▸ Paneel terug',
 }

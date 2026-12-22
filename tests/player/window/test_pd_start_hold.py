@@ -346,7 +346,7 @@ class PdReleaseTest(_HoldTest):
         self._release(d)
         self.assertEqual(d.player.started, 1)
         self.assertEqual(d._fade_timer.started, 1)
-        self.assertTrue(d.now_playing.text.startswith("▶"))
+        self.assertTrue(d.now_playing.text.startswith("▶\ufe0f"))  # the play tile
         self.assertEqual(d.countdown, "")
 
     def test_the_dance_is_not_called_a_second_time_over_the_first_bars(self):
@@ -395,7 +395,7 @@ class PdSkipTest(_HoldTest):
         d = self.hold(_Desk(), 5.0)
         d._skip_pd_hold()
         self.assertEqual(d.countdown, "")
-        self.assertTrue(d.now_playing.text.startswith("▶"))
+        self.assertTrue(d.now_playing.text.startswith("▶\ufe0f"))  # the play tile
 
     def test_the_wait_is_gone_and_cannot_start_it_twice(self):
         d = self.hold(_Desk(), 5.0)

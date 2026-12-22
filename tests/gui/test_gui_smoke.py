@@ -584,14 +584,15 @@ class MainWindowSmokeTest(unittest.TestCase):
         down to a slim strip, not only wider."""
         self.assertLess(self.win.cart_dock.minimumSizeHint().width(), 500)
 
-    def test_a_first_run_opens_the_cartwall_at_a_quarter_of_the_window(self):
-        """No saved layout yet: a third of the window was too much wall."""
-        from gui.window.main_persist import layout_settings
-        from tests.qt_test_support import reap_widget
+    def test_a_first_run_opens_the_cartwall_as_wide_as_the_player_panel(self):
+        """No saved layout yet: a third of the window was too much wall, and a
+        quarter still wider than the 📝/▶ panel on the other side."""
+        from gui.window.layout_store import CART_DOCK_WIDTH
+        from tests.qt_test_support import forget_saved_layout, reap_widget
 
         # Cleared before the window is built: setUp's window already restored
         # whatever an earlier test's window saved — fullscreen, say.
-        layout_settings().clear()
+        forget_saved_layout()
         win = self.gui.MainWindow()
         win.loading_dlg.accept()
         self.addCleanup(reap_widget, win)
@@ -602,7 +603,7 @@ class MainWindowSmokeTest(unittest.TestCase):
         # The wall comes up later, from the toolbar, as on a real first run.
         win.cart_btn.setChecked(True)
         self.app.processEvents()
-        self.assertAlmostEqual(win.cart_dock.width(), 400, delta=30)
+        self.assertAlmostEqual(win.cart_dock.width(), CART_DOCK_WIDTH, delta=30)
         win.cart_btn.setChecked(False)
 
     def test_the_toolbar_toggle_and_the_dock_stay_in_step(self):

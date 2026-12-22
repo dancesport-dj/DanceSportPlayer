@@ -163,6 +163,12 @@ Erscheinungsbild, Akzentfarbe und Sprache wirken nach einem Neustart.
   [Vollbild](01-getting-started.md#-vollbild) ist: **Datum und Uhrzeit** (die
   Vorgabe), **Nur die Uhrzeit** (20:45:12) oder **Aus**, dann gibt es keine
   Uhr. Sie wechselt innerhalb einer Sekunde nach dem Speichern.
+- **↺ Fensteraufteilung zurücksetzen** (unten rechts): setzt jede Trennlinie
+  dorthin zurück, wo sie beim ersten Start war. Spieler-Panel,
+  Playlist-Spalten, Wunschlisten und 🎛 Cartwall bekommen ihre erste Breite
+  wieder. Fenstergröße, Anzahl der Playlists und eingeklappte Listen bleiben,
+  wie sie sind. Es geschieht, sobald du mit Ja bestätigst; *Abbrechen* macht
+  es nicht rückgängig.
 - **🖥 Präsentation**: die Farben der
   [Präsentation](04-playing.md#-präsentation). *Default* ist die schwarze
   Hallenanzeige. *Light* ist cremefarbenes Papier mit warmer brauner Schrift,

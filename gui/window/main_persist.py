@@ -5,23 +5,15 @@ Extracted from dancesport_gui.py (controller split) as a MainWindow mixin.
 import contextlib
 import json
 import logging
-import os
 from time import monotonic
 
 from PySide6.QtCore import (
-    QByteArray,
-    QDataStream,
-    QIODevice,
     QObject,
     QRect,
-    QSettings,
     Qt,
     QTimer,
 )
 
-from gui.common import (
-    CART_DOCK_SHARE,
-)
 from gui.decks.deck_snapshot import playlist_from_grid, serialize_deck
 from gui.dialogs import (  # auto-resolved
     AUTOSAVE_VERSION,
@@ -32,6 +24,15 @@ from gui.table.playlist_table import (  # auto-resolved
     PlaylistTable,
 )
 from gui.table.table_load import DeckCarry
+from gui.window.layout_store import (
+    CART_DOCK_WIDTH,
+    DEFAULT_SPLITTER_SIZES,
+    LAYOUT_KEY,
+    adopt_legacy_layout,
+    blob_text,
+    shuts_a_fixed_pane,
+    text_blob,
+)
 from gui.window.main_export import ExportMixin
 from gui.window.main_restore import RestoreMixin
 from gui.window.main_undo import UndoMixin
@@ -42,7 +43,7 @@ from gui.window.session_env import (
 )
 from planner import i18n
 from planner.generate.suggester import PlaylistSuggester
-from planner.store import state_dir
+from shared.stores import save_settings
 from shared.widgets import (
     show_toast,
 )
@@ -85,35 +86,6 @@ class PendingAutosave:
         self.env = None
 
 
-def layout_settings() -> QSettings:
-    """The store for the window size, every divider and the 🎛 dock.
-
-    The registry, unless DANCEPLAYLIST_STATE_DIR redirects the app's state:
-    then an INI file beside the rest of it. Without that, every test window
-    that closed wrote its offscreen layout over the operator's real one."""
-    if os.environ.get("DANCEPLAYLIST_STATE_DIR"):
-        return QSettings(str(state_dir() / "layout.ini"),
-                         QSettings.Format.IniFormat)
-    return QSettings("danceplaylist_ai", "planner")
-
-
-def saved_splitter_sizes(state) -> list[int]:
-    """The pane sizes in a QSplitter.saveState(), or [] when it isn't one.
-    Its layout: int32 magic 0xff, int32 version, then the sizes as a list."""
-    stream = QDataStream(QByteArray(state), QIODevice.OpenModeFlag.ReadOnly)
-    if stream.readInt32() != 0xff:
-        return []
-    stream.readInt32()
-    return [stream.readInt32() for _ in range(max(0, stream.readInt32()))]
-
-
-def shuts_a_fixed_pane(split, state) -> bool:
-    """Whether `state` would put a pane `split` keeps open at width 0: restored,
-    Qt widens it only to its minimum and hands the rest to its neighbour."""
-    return any(size == 0 and not split.isCollapsible(i)
-               for i, size in enumerate(saved_splitter_sizes(state)[:split.count()]))
-
-
 FIRST_WINDOW = (1500, 900)
 
 
@@ -125,6 +97,13 @@ def first_window_rect(free: QRect) -> QRect:
     h = min(FIRST_WINDOW[1], free.height())
     return QRect(free.x() + (free.width() - w) // 2,
                  free.y() + (free.height() - h) // 2, w, h)
+
+
+def truthy(value) -> bool:
+    """A stored flag: a JSON bool, or the text the old layout store kept."""
+    if isinstance(value, str):
+        return value.lower() in ("1", "true", "yes")
+    return bool(value)
 
 
 class PersistenceMixin(ExportMixin, UndoMixin, RestoreMixin):
@@ -515,14 +494,16 @@ class PersistenceMixin(ExportMixin, UndoMixin, RestoreMixin):
         return landed
 
     # ── Window / splitter layout persistence ────────────────────────────────────
-    def _layout_settings(self) -> QSettings:
-        return layout_settings()
+    def _saved_layout(self) -> dict:
+        """`window_layout` in the settings (layout_store): read at start,
+        written on quit and by 📌, saved with the rest of the settings."""
+        return adopt_legacy_layout(self._settings)
 
     def _restore_layout(self):
         """Bring back the window size + every divider position from the last session
         (config-panel width, deck column widths, wishlist height, …)."""
-        s = self._layout_settings()
-        geo = s.value("win/geometry")
+        s = self._saved_layout()
+        geo = text_blob(s.get("geometry"))
         if geo is not None:
             try:
                 self.restoreGeometry(geo)
@@ -535,7 +516,7 @@ class PersistenceMixin(ExportMixin, UndoMixin, RestoreMixin):
         # Dock layout — which edge the 🎛 cartwall sits on, how wide it is, and
         # whether it was left floating. It also restores dock VISIBILITY, so the
         # toolbar toggle re-asserts its own setting right after.
-        st = s.value("win/state")
+        st = text_blob(s.get("dock_state"))
         if st is not None:
             try:
                 self.restoreState(st)
@@ -543,93 +524,123 @@ class PersistenceMixin(ExportMixin, UndoMixin, RestoreMixin):
                 log.debug("📐 Stored dock state rejected: %s", exc)
         else:
             # No saved layout: the wall may be dragged narrow, so Qt would open it
-            # at that floor next to a hungry central widget. Hand it a quarter
-            # of the window instead.
-            self.resizeDocks([self.cart_dock], [round(self.width() * CART_DOCK_SHARE)],
+            # at that floor next to a hungry central widget. Hand it the 📝/▶
+            # panel's width instead.
+            self.resizeDocks([self.cart_dock], [CART_DOCK_WIDTH],
                              Qt.Orientation.Horizontal)
         self.cart_dock.setVisible(self.cartwall_shown)
         self.notepad_dock.setVisible(self.notepad_shown())
         # Deck view + 2nd-wishlist toggle decide which dividers are even visible, so
         # restore them BEFORE the splitter handle positions.
-        dc = s.value("layout/deck_count")
         try:
-            dc = int(dc)
+            dc = int(s.get("deck_count", ""))
         except (TypeError, ValueError):
             dc = None
         if dc in (0, 1, 2, 4, 8):
             self._deckset.deck_count = dc
-        ws = s.value("layout/wish_state")
+        ws = s.get("wish_state")
         if ws is not None:
             with contextlib.suppress(TypeError, ValueError):
                 self.wish_state = (int(ws) if int(ws) in (0, 1, 2, 3, 4)
                                     else self.wish_state)
-        else:   # legacy layout key: dual_wish bool → 2 wishlists
-            dw = s.value("layout/dual_wish")
-            if dw is not None and not isinstance(dw, bool):
-                dw = str(dw).lower() in ("1", "true", "yes")
-            if dw:
-                self.wish_state = 2
-        wg = s.value("layout/wish_grid")
-        if wg is not None and not isinstance(wg, bool):
-            wg = str(wg).lower() in ("1", "true", "yes")
-        self.wish_grid = bool(wg) and self.wish_state == 4
+        elif truthy(s.get("dual_wish")):   # legacy key: dual_wish bool → 2 wishlists
+            self.wish_state = 2
+        self.wish_grid = truthy(s.get("wish_grid")) and self.wish_state == 4
         self._rebuild_wish_layout()
         self._set_toolbar_btn_text(self.dual_wish_btn, self._wish_label())
         # Remembered wishlist divider layouts (keyed by visible count) — load BEFORE
         # _apply_deck_view so _update_wish_area replays them instead of the default ratio.
-        raw = s.value("layout/wish_sizes")
+        raw = s.get("wish_sizes")
         if raw:
             try:
+                # The old store kept it as JSON text.
+                sizes = json.loads(raw) if isinstance(raw, str) else raw
                 self.wish_sizes = {int(k): [int(x) for x in v]
-                                    for k, v in json.loads(raw).items()}
+                                    for k, v in sizes.items()}
             except Exception as exc:
                 log.debug("📐 Stored wishlist divider layout unreadable: %s", exc)
         self._apply_deck_view()
+        stored = s.get("splitters")
+        stored = stored if isinstance(stored, dict) else {}
         for name, sp in self.persist_splitters.items():
-            st = s.value(f"split/{name}")
-            if st is not None and shuts_a_fixed_pane(sp, st):
+            sizes = stored.get(name)
+            if not isinstance(sizes, list):
+                continue
+            try:
+                sizes = [int(x) for x in sizes]
+            except (TypeError, ValueError):
+                log.debug("📐 Stored divider sizes for %s unreadable: %r", name, sizes)
+                continue
+            if shuts_a_fixed_pane(sp, sizes):
                 log.info("📐 Stored divider layout left out, it shut a pane\n"
                          "splitter: %s", name)
-            elif st is not None:
-                try:
-                    sp.restoreState(st)
-                except Exception as exc:
-                    log.debug("📐 Stored splitter state for %s rejected: %s", name, exc)
+            else:
+                sp.setSizes(sizes)
+        if truthy(s.get("left_folded")):
+            self._toggle_left_fold(True, quiet=True)
+            # The width to come back at is the saved one: the window has not
+            # its size yet, so the divider read now is not.
+            main = stored.get("main")
+            if isinstance(main, list) and main[:1] > [0]:
+                with contextlib.suppress(TypeError, ValueError):
+                    self.left_fold.sizes = [int(x) for x in main]
         # Re-fold the decks that were folded to a tab last session (AFTER the
         # splitter states, so the fold clamps win over the restored pane sizes).
-        fv = s.value("layout/folded")
+        fv = s.get("folded")
         if fv:
-            keys = {"a": self._deckset.tableA, "b": self._deckset.tableB,
-                    "c": self._deckset.tableC, "d": self._deckset.tableD,
-                    "e": self._deckset.tableE, "f": self._deckset.tableF,
-                    "g": self._deckset.tableG, "h": self._deckset.tableH,
-                    "w1": self._deckset.wishlist, "w2": self._deckset.wishlist2,
-                    "w3": self._deckset.wishlist3, "w4": self._deckset.wishlist4}
+            keys = dict(self._fold_keys())
             for k in str(fv).split(","):
                 t = keys.get(k.strip())
                 if t is not None:
                     self._toggle_deck_fold(t, True)
 
+    def _reset_layout(self):
+        """↺ ⚙ Settings › Look: every divider back where the first start put
+        it (the 📝/▶ panel, unfolded, the deck columns and rows, the wishlists,
+        the library pane) and the 🎛 cartwall dock back to the panel's width.
+        The window's size, the deck and wishlist view and the folded decks
+        stay: they are choices of their own, each with its own button."""
+        self._toggle_left_fold(False, quiet=True)
+        for name, sp in self.persist_splitters.items():
+            sp.setSizes(list(DEFAULT_SPLITTER_SIZES[name]))
+        self.wish_sizes = {}
+        self._update_wish_area()
+        self.resizeDocks([self.cart_dock], [CART_DOCK_WIDTH],
+                         Qt.Orientation.Horizontal)
+        self._sync_col_fold_constraints()
+        self._save_layout()
+        self.statusBar().showMessage(i18n.t("📐 Window layout reset to the default"))
+
+    def _fold_keys(self):
+        """(key, list) for every deck and wishlist whose fold the layout keeps."""
+        d = self._deckset
+        return (("a", d.tableA), ("b", d.tableB), ("c", d.tableC), ("d", d.tableD),
+                ("e", d.tableE), ("f", d.tableF), ("g", d.tableG), ("h", d.tableH),
+                ("w1", d.wishlist), ("w2", d.wishlist2),
+                ("w3", d.wishlist3), ("w4", d.wishlist4))
+
     def _save_layout(self):
         """Persist the window size + divider positions so the next launch matches."""
-        s = self._layout_settings()
         try:
-            s.setValue("win/geometry", self.saveGeometry())
-            s.setValue("win/state", self.saveState())
-            s.setValue("layout/deck_count", int(self._deckset.deck_count))
-            s.setValue("layout/wish_state", int(self.wish_state))
-            s.setValue("layout/wish_grid", bool(getattr(self, "wish_grid", False)))
-            s.setValue("layout/folded", ",".join(
-                k for k, t in (("a", self._deckset.tableA), ("b", self._deckset.tableB),
-                               ("c", self._deckset.tableC), ("d", self._deckset.tableD),
-                               ("e", self._deckset.tableE), ("f", self._deckset.tableF),
-                               ("g", self._deckset.tableG), ("h", self._deckset.tableH),
-                               ("w1", self._deckset.wishlist), ("w2", self._deckset.wishlist2),
-                               ("w3", self._deckset.wishlist3), ("w4", self._deckset.wishlist4))
-                if self.deck(t).folded))
-            for name, sp in self.persist_splitters.items():
-                s.setValue(f"split/{name}", sp.saveState())
-            # Per-wish-state divider layouts the user dragged (keyed by visible count).
-            s.setValue("layout/wish_sizes", json.dumps(self.wish_sizes))
+            self._settings[LAYOUT_KEY] = {
+                "geometry": blob_text(self.saveGeometry()),
+                "dock_state": blob_text(self.saveState()),
+                # Every divider as its pane sizes in pixels, left/top first;
+                # the main one as it stood before the 📝/▶ panel was folded.
+                "splitters": {name: sp.sizes()
+                              for name, sp in self.persist_splitters.items()}
+                             | ({"main": self.left_fold.sizes}
+                                if self.left_fold.folded and self.left_fold.sizes else {}),
+                "left_folded": self.left_fold.folded,
+                "deck_count": int(self._deckset.deck_count),
+                "wish_state": int(self.wish_state),
+                "wish_grid": bool(getattr(self, "wish_grid", False)),
+                # Per-wish-state divider layouts the user dragged (keyed by visible count).
+                "wish_sizes": {str(k): v for k, v in self.wish_sizes.items()},
+                "folded": ",".join(k for k, t in self._fold_keys()
+                                   if self.deck(t).folded),
+            }
+            # Queued: the quit flushes the settings writer after this.
+            save_settings(self._settings)
         except Exception as exc:
             log.warning("📐 Layout not saved — it will not come back next session: %s", exc)

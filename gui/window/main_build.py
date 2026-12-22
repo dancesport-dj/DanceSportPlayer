@@ -25,6 +25,7 @@ from gui import screen_mode
 from gui.config_panel import ConfigPanel
 from gui.dialogs import PLAYER_FIRST_START
 from gui.hints_label import HintsLabel
+from gui.window.layout_store import DEFAULT_SPLITTER_SIZES
 from shared.appearance import theme
 
 HAS_MULTIMEDIA = importlib.util.find_spec("PySide6.QtMultimedia") is not None
@@ -148,6 +149,8 @@ class WindowBuildMixin(MainWindowHost):
             "QToolButton:enabled:hover{background:#d6e6fa;}"
             "QToolButton:disabled{color:#bdbdbd; background:transparent;"
             " border:1px solid #e2e2e2;}")
+        # ◂ First in the bar: the 📝/▶ panel's fold (gui.window.main_fold).
+        pb.addWidget(self._build_left_fold_btn())
         self.undo_btn = QToolButton()
         self.undo_btn.setText("↶")
         self.undo_btn.setStyleSheet(_undo_style)
@@ -177,14 +180,17 @@ class WindowBuildMixin(MainWindowHost):
 
         rl.addWidget(player_bar)
         splitter.addWidget(right)
-        splitter.setSizes([295, 985])
+        splitter.setSizes(list(DEFAULT_SPLITTER_SIZES["main"]))
         # Growing the window (e.g. maximizing) must widen the DECKS, not the left
         # panel — without stretch factors the splitter grows both proportionally.
         splitter.setStretchFactor(0, 0)
         splitter.setStretchFactor(1, 1)
-        # The decks never fold to nothing: a deck column at width 0 (dragged
+        # Neither side folds to nothing: a deck column at width 0 (dragged
         # shut, or a window briefly too narrow for both) was saved with the
-        # layout and came back on every start as a window without playlists.
+        # layout and came back on every start as a window without playlists,
+        # and a 📝/▶ panel dragged shut stayed shut, its divider lost at the
+        # window's edge. A saved 0 is left out on restore (shuts_a_fixed_pane).
+        splitter.setCollapsible(0, False)
         splitter.setCollapsible(1, False)
 
         # Every draggable divider whose position we persist across sessions, so the

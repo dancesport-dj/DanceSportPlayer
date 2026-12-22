@@ -290,8 +290,10 @@ class DuplicateCheckMixin(MainWindowHost):
     def _prefill_batch(self, paths: list) -> None:
         """Hand the next `PREFILL_BATCH` of `paths` to the prefill thread and
         the rest after it. Batch by batch, so a drop of a file the prefill
-        has not reached yet reads it itself instead of waiting for the queue."""
-        if not paths:
+        has not reached yet reads it itself instead of waiting for the queue.
+        After the quit's stop_prefill a batch still running ends the chain:
+        its pool takes nothing more."""
+        if not paths or self.library.prefill_stopped:
             return
         pool = self.library.chroma_prefill
         if pool is None:

@@ -253,6 +253,11 @@ class ScrollLabel(Label):
             after = int(w * (1 + self.ICON_GAP))
         return self._word_width() + self.icon_width() + after
 
+    def drawn_width(self) -> int:
+        """How far the line's ink reaches: its text, or the whole label
+        while it scrolls."""
+        return min(self.width(), self._text_width())
+
     def layout_at(self, x: int) -> tuple[int, int, int]:
         """Where the icon, the word and the badge start in a run from x."""
         word = x + self.icon_width()

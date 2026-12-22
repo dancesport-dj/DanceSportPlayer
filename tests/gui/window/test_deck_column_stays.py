@@ -17,20 +17,11 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_deck_column_"))
 
-from PySide6.QtWidgets import QApplication, QSplitter, QWidget
+from PySide6.QtWidgets import QApplication
 
 import dancesport_gui as gui
-from gui.window import main_persist
+from gui.window.layout_store import LAYOUT_KEY
 from tests.qt_test_support import reap_widget
-
-
-def collapsed_deck_column_state():
-    """A main-splitter state as the operator's registry held it: [1180, 0]."""
-    split = QSplitter()
-    split.addWidget(QWidget())
-    split.addWidget(QWidget())
-    split.setSizes([1180, 0])
-    return split.saveState()
 
 
 class DeckColumnStaysTest(unittest.TestCase):
@@ -39,20 +30,15 @@ class DeckColumnStaysTest(unittest.TestCase):
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
 
+    # The main divider as the operator's layout held it: decks at width 0.
+    SAVED_MAIN = [1180, 0]
+
     def setUp(self):
-        store = main_persist.layout_settings()
-        store.setValue("split/main", collapsed_deck_column_state())
-        store.sync()
-        self.addCleanup(self._forget_layout)
         patcher = mock.patch.object(gui, "load_settings", lambda *a, **kw: {
-            "app_mode": "both", "play_mode": "playing"})
+            "app_mode": "both", "play_mode": "playing",
+            LAYOUT_KEY: {"splitters": {"main": list(self.SAVED_MAIN)}}})
         patcher.start()
         self.addCleanup(patcher.stop)
-
-    def _forget_layout(self):
-        store = main_persist.layout_settings()
-        store.remove("split/main")
-        store.sync()
 
     def open_window(self):
         win = gui.MainWindow()
@@ -79,6 +65,27 @@ class DeckColumnStaysTest(unittest.TestCase):
         win = self.open_window()
         win.main_splitter.setSizes([1500, 0])
         self.assertGreater(win.main_splitter.sizes()[1], 0)
+
+
+class PlayerPanelStaysTest(DeckColumnStaysTest):
+    """The 📝/▶ panel on the left no longer folds to nothing either: dragged
+    shut, it stayed shut on every start and its divider was hard to find
+    at the window's edge (2026-12-21)."""
+
+    SAVED_MAIN = [0, 1180]
+
+    # ===== Acceptance criteria =====
+
+    def test_a_saved_collapsed_player_panel_opens_at_its_default_width(self):
+        win = self.open_window()
+        self.assertEqual(win.main_splitter.sizes()[0], 295)
+
+    # ===== Core behavior =====
+
+    def test_the_player_panel_cannot_be_collapsed(self):
+        win = self.open_window()
+        win.main_splitter.setSizes([0, 1500])
+        self.assertGreater(win.main_splitter.sizes()[0], 0)
 
 
 if __name__ == "__main__":

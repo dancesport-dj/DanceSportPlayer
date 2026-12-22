@@ -14,6 +14,7 @@ from gui import screen_mode
 from gui.table.playlist_table import (  # auto-resolved
     PlaylistTable,
 )
+from gui.window.left_fold import LeftFold
 from planner import i18n
 from shared.plain_text import plain_tip
 from shared.stores import (  # auto-resolved
@@ -599,6 +600,35 @@ class FoldMixin(MainWindowHost):
         if btn is not None:
             bar = max(bar, btn.sizeHint().height())
         return bar + 6
+
+    # ── Fold the 📝/▶ panel on the left away ───────────────────────────────────
+
+    def _build_left_fold_btn(self) -> LeftFold:
+        """◂ for the left end of the bar under the playlists: beside the
+        panel's bottom corner, out of the way, and still on screen to bring
+        the panel back once it is gone."""
+        self.left_fold = LeftFold()
+        self.left_fold.clicked.connect(lambda: self._toggle_left_fold())
+        return self.left_fold
+
+    def _toggle_left_fold(self, folded: bool | None = None, quiet: bool = False):
+        """Hide the 📝/▶ panel and hand its width to the decks, or bring it
+        back at the width it had. _dock_mode_row decides what shows."""
+        fold = self.left_fold
+        if folded is None:
+            folded = not fold.folded
+        if folded and not fold.folded:
+            fold.sizes = self.main_splitter.sizes()
+        was = fold.folded
+        fold.folded = folded
+        self._dock_mode_row()
+        if was and not folded and fold.sizes[:1] > [0]:
+            self.main_splitter.setSizes(fold.sizes)
+        fold.refresh()
+        if not quiet:
+            self.statusBar().showMessage(
+                "◂ Panel folded away — the ▸ at the bottom left brings it back"
+                if folded else "▸ Panel back")
 
     def _build_lib_pane_fold_btn(self):
         """Hang the fold arrow in the tab bar's top-right corner.

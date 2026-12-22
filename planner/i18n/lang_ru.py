@@ -7528,4 +7528,22 @@ CATALOG = {
         '⛔ Повторный заказ той же песни от %(ip)s',
     "At 100 %%: each click takes back %g dB of the cut 🔊 Equalize volume put on a 🎶 background pad":
         "На 100 %%: каждый щелчок возвращает %g дБ снижения, которое 🔊 Выравнивать громкость применило к 🎶 фоновому пэду",
+    '↺  Reset window layout':
+        '↺  Сбросить расположение окна',
+    "Puts every divider back where it was on the first start: the\nplayer panel, the playlist columns, the wishlists and the 🎛\ncartwall's width. It happens at once; Cancel does not undo it.":
+        'Возвращает каждый разделитель туда, где он был при первом запуске:\nпанель плеера, столбцы плейлистов, списки пожеланий и ширину\n🎛 Cartwall. Происходит сразу; «Отмена» этого не отменяет.',
+    'Reset window layout':
+        'Сбросить расположение окна',
+    'Put every divider of the window back where it was on the first start? This happens at once.':
+        'Вернуть каждый разделитель окна туда, где он был при первом запуске? Это произойдёт сразу.',
+    '📐 Window layout reset to the default':
+        '📐 Расположение окна сброшено по умолчанию',
+    'Show the panel on the left again':
+        'Снова показать левую панель',
+    'Fold the panel on the left away,\nfor more room for the playlists':
+        'Свернуть левую панель,\nчтобы освободить место для плейлистов',
+    '◂ Panel folded away — the ▸ at the bottom left brings it back':
+        '◂ Панель свёрнута — ▸ внизу слева вернёт её',
+    '▸ Panel back':
+        '▸ Панель снова на месте',
 }
