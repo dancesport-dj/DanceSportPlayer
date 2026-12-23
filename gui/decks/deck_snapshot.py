@@ -8,18 +8,20 @@ without one; the window binds its deck context and its library to them.
 from planner.music.path_text import file_name
 
 # More heats than any round is ever drawn into (the dialogs offer 20). An
-# autosave that says more is broken or crafted: 2e6 built as many empty rows.
+# autosave that says more without the titles to fill them is broken or crafted:
+# 2e6 built as many empty rows.
 MAX_HEATS = 100
 
 
 def _heat_count(r: dict, grid: dict) -> int:
-    """The round's saved heat count, 1..MAX_HEATS; the grid's own size when
-    the number is not one."""
+    """The round's saved heat count, 1..MAX_HEATS, or up to as many as
+    the grid really holds (a dropped folder makes a heat per title); the grid's
+    own size when the number is not one."""
     try:
         heats = int(r.get("heats", 1))
     except (TypeError, ValueError, OverflowError):
         heats = len(grid)
-    return max(1, min(heats, MAX_HEATS))
+    return max(1, min(heats, max(MAX_HEATS, len(grid))))
 
 
 def grid_columns(rounds_data: list, n_dances: int) -> dict[int, int]:

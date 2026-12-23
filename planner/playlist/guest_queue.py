@@ -56,7 +56,8 @@ class Placement:
     - "queued": it replaces the title at `slot`, in round `round_name`; with
       `swap`, it stands at `swap` already and the two titles change places;
     - "planned": the list holds it already, at `slot`;
-    - "waiting": every round ahead that could take it holds another wish;
+    - "waiting": every round ahead that could take it holds another wish, or
+      its only title of that dance is one asked for, or swapped with such a one;
     - "inbox": the list has no place for it (played tonight, no round of
       its section ahead, a dance no party round has)."""
     wish: Wish
@@ -79,8 +80,16 @@ def place_wishes(entries, wishes, start: int, *, played: AbstractSet = frozenset
     rounds = _round_spans(entries) if sections is None else _named_spans(sections)
     used = {name for name, span in rounds if held & set(span)}
     # The title on air sits two before `start` (the next one is loaded).
-    on_air = _round_index(rounds, max(start - 2, 0))
-    path_at = {str(e.path): i for i, e in enumerate(entries) if i >= start}
+    first = max(start - 2, 0)
+    on_air = _round_index(rounds, first)
+    path_at = {str(e.path): i for i, e in enumerate(entries) if i >= first}
+    # The places of titles somebody asked for: no other wish replaces those,
+    # nor the title that takes such a place in a swap.
+    asked = {str(w.entry.path) for w in wishes} - played
+    taken = {i for path, i in path_at.items() if path in asked}
+    # A title that stays where it is planned has its round before anyone new.
+    used |= {_round_of(rounds, i) for i in taken
+             if _round_index(rounds, i) - on_air <= FAR_ROUNDS}
     out: dict[int, Placement] = {}
     for w in sorted(wishes, key=lambda w: (w.nth, w.seq)):
         path = str(w.entry.path)
@@ -90,15 +99,14 @@ def place_wishes(entries, wishes, start: int, *, played: AbstractSet = frozenset
             slot = path_at[path]
             out[id(w)] = Placement(w, "planned", slot, _round_of(rounds, slot))
             if _round_index(rounds, slot) - on_air > FAR_ROUNDS:
-                near = _place_one(w, entries, rounds, start, used,
+                near = _place_one(w, entries, rounds, start, used, taken,
                                   by_section=sections is None)
                 if near.state == "queued" and near.slot is not None and near.slot < slot:
                     out[id(w)] = Placement(w, "queued", near.slot, near.round_name, swap=slot)
-                    used.add(near.round_name)
                     path_at[path] = near.slot
-                    path_at[str(entries[near.slot].path)] = slot
+                used.add(out[id(w)].round_name)
         else:
-            p = out[id(w)] = _place_one(w, entries, rounds, start, used,
+            p = out[id(w)] = _place_one(w, entries, rounds, start, used, taken,
                                         by_section=sections is None)
             if p.state == "queued" and p.slot is not None:
                 used.add(p.round_name)
@@ -106,8 +114,9 @@ def place_wishes(entries, wishes, start: int, *, played: AbstractSet = frozenset
     return [out[id(w)] for w in wishes]
 
 
-def _place_one(w: Wish, entries, rounds, start: int, used: set, *,
+def _place_one(w: Wish, entries, rounds, start: int, used: set, taken: set, *,
                by_section: bool = True) -> Placement:
+    """The first free place for `w`: in no round of `used`, on no slot of `taken`."""
     section = warmup_section(w.entry)
     code = warmup_code(w.entry)
     if (section if by_section else code) is None:
@@ -122,8 +131,9 @@ def _place_one(w: Wish, entries, rounds, start: int, used: set, *,
         if not slots:
             continue
         fits = True
-        if name not in used:
-            return Placement(w, "queued", slots[0], name)
+        free = [i for i in slots if i not in taken]
+        if name not in used and free:
+            return Placement(w, "queued", free[0], name)
     return Placement(w, "waiting" if fits else "inbox")
 
 
@@ -177,6 +187,7 @@ class QueuedWish:
     original: Any = None   # a MusicEntry
     handed: bool = False      # gone to the DJ's inbox already
     swapped: bool = False     # `original` took the wish's planned place
+    settled: bool = False     # the DJ moved or deleted `original`: the wish stays put
 
 
 class GuestQueue:
@@ -221,19 +232,23 @@ class GuestQueue:
         cut = self._tail_start(entries)
         if cut < len(entries) and playing + 1 >= cut:
             return None          # the end titles are on air: nothing ahead to plan
+        self._hand_over_moved(entries[cut:])
         planned = list(entries[:cut])
         start = playing + 2
         index = {id(e): i for i, e in enumerate(planned)}
+        by_path = {str(e.path): i for i, e in enumerate(planned)}
+        listed = {str(e.path) for e in entries}
         base, held, pending = list(planned), set(), []
         for q in self.wishes:
             if q.state in ("inbox", "gone"):
                 continue
-            if q.original is not None:
+            if q.original is not None or q.settled:
                 i = index.get(id(q.wish.entry))
                 if i is None:          # the DJ took it out: theirs to decide
-                    q.state, q.original, q.swapped = "gone", None, False
+                    q.state, q.original = "gone", None
+                    q.swapped = q.settled = False
                     continue
-                if i < start:
+                if i < start or q.settled:
                     held.add(i)
                     continue
                 if q.swapped:          # both back where they were planned
@@ -242,6 +257,12 @@ class GuestQueue:
                         base[i], base[k] = q.original, q.wish.entry
                 else:
                     base[i] = q.original
+            elif q.state == "planned" and str(q.wish.entry.path) not in listed:
+                q.state = "gone"       # the same for one planned all along
+                continue
+            elif q.state == "planned" and by_path.get(str(q.wish.entry.path), start) < start:
+                held.add(by_path[str(q.wish.entry.path)])    # its turn has come, or gone
+                continue
             pending.append(q)
         desired = list(base)
         placements = place_wishes(base, [q.wish for q in pending], start,
@@ -254,12 +275,18 @@ class GuestQueue:
                 q.original = base[p.slot]
                 if p.swap is not None:
                     desired[p.swap] = q.original
+        # A title put aside that a wish of its own brought back into the plan
+        # leaves the end; the wish that replaced it before keeps its place.
+        back = {str(q.wish.entry.path) for q in pending if q.state == "queued" and not q.swapped}
+        for q in self.wishes:
+            if q.original is not None and not q.swapped and str(q.original.path) in back:
+                q.original, q.settled = None, True
         aside = [q.original for q in sorted(self.wishes, key=lambda q: q.wish.seq)
                  if q.original is not None and not q.swapped]
         # An end title no wish holds any more and no slot took back (the DJ
         # took its wish out) stays, as a title of the list's own.
         kept = [e for e in entries[cut:]
-                if not _holds(aside, e) and not _holds(desired, e)]
+                if not _holds(aside, e) and not _holds(desired, e) and str(e.path) not in back]
         self.aside = aside
         out = desired + kept + aside
         if len(out) == len(entries) and all(a is b for a, b in zip(out, entries, strict=True)):
@@ -271,6 +298,14 @@ class GuestQueue:
         """Each title brought nearer and the one that took its place."""
         return [(q.wish.entry, q.original) for q in self.wishes
                 if q.swapped and q.original is not None]
+
+    def _hand_over_moved(self, tail) -> None:
+        """A title put aside that the DJ moved out of `tail` or deleted is
+        theirs again, and the wish that took its place keeps that place."""
+        for q in self.wishes:
+            if (q.original is not None and not q.swapped
+                    and _holds(self.aside, q.original) and not _holds(tail, q.original)):
+                q.original, q.settled = None, True
 
     def _tail_start(self, entries) -> int:
         """Where the titles put aside begin: the run at the end of `entries`

@@ -11,13 +11,14 @@ import json
 import os
 import re
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
 
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR", tempfile.mkdtemp(prefix="dp_askrate_"))
 
-from planner.generate import ask_ai, ask_plan, llm, llm_reply
+from planner.generate import ask_ai, ask_plan, llm, llm_backend, llm_reply
 from planner.models import MusicEntry
 
 SETUP = ask_ai.AskSetup(today="2026-11-29", summary="", house_rules="Never Samba for kids.")
@@ -72,6 +73,20 @@ class AskRateTest(unittest.TestCase):
         self.assertIn("230", message)
         self.assertIn("200", message)
         self.assertIsNone(run.items[200].rating)
+
+    def test_a_batch_that_answers_after_the_stop_writes_no_scores(self):
+        """The dialog has put the ratings back by then (DA1)."""
+        run = run_of(3)
+        stop = threading.Event()
+
+        def late(system, user, **_kw):
+            stop.set()
+            return answer_all(system, user)
+
+        with mock.patch.object(llm, "_ask", side_effect=late), \
+                self.assertRaises(llm_backend.Cancelled):
+            ask_ai.rate_items(run, "kids music", SETUP, cancel=stop)
+        self.assertEqual([it.rating for it in run.items], [None] * 3)
 
     def test_an_unknown_song_is_ranked_low_with_its_hint(self):
         run = run_of(3)

@@ -131,6 +131,7 @@ class PresenterThemeEditor(QDialog):
             label.setToolTip(tip)
             swatch = QPushButton()
             swatch.setToolTip(tip)
+            swatch.setAccessibleName(i18n.t(caption))
             swatch.setMinimumWidth(190)
             swatch.clicked.connect(partial(self._pick, field))
             grid.addWidget(label, row, 0)

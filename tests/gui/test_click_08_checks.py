@@ -424,9 +424,9 @@ class ChecksClickTest(ClickThrough):
                 op, lambda d: d.tabs.setCurrentWidget(d.drop_tab_w))
             # This tab leaves the decks usable beside the window.
             self.assertEqual(dlg.windowModality(), Qt.WindowModality.NonModal)
-            self._drop(dlg.drop_zone, *lists)
+            self._drop(dlg.drop_tab_w.zone, *lists)
             text = " | ".join(lbl.text() for lbl in
-                              dlg.drop_results.widget().findChildren(QLabel))
+                              dlg.drop_tab_w.results.widget().findChildren(QLabel))
             self.assertIn("Shared between playlists", text, printable(text))
             self.assertIn(shared.name, text)
             self.assertNotIn(only_a.name, text)

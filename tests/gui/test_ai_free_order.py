@@ -23,6 +23,9 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_aifree_"))
 
+from PySide6.QtCore import QMimeData, QPointF, Qt, QUrl
+from PySide6.QtGui import QDropEvent
+
 from planner.models import MusicEntry
 from planner.music.library import MusicLibrary
 from shared import ask
@@ -66,6 +69,7 @@ class AiFreeOrderTest(unittest.TestCase):
         """The done-handler with the picks a wish run would have produced."""
         self.win.ai_ctx = dict(mode="flat", label="📝 Wish list",
                                 candidates=list(self.tracks))
+        self.win._pin_ai_deck(self.win.ai_ctx)
         self.win._on_ai_playlist_done(
             [{"n": i + 1, "why": "wished for"} for i in range(len(self.tracks))],
             "", "claude")
@@ -84,8 +88,21 @@ class AiFreeOrderTest(unittest.TestCase):
     def test_a_dropped_title_is_added_not_swapped_in(self):
         """The whole point of free order: a new wish joins the list."""
         self._finish_a_wish_run()
-        self.assertTrue(self.win._deckset.table._deck_adds_on_drop()
-                        or self.win._deckset.table.player_list)
+        table = self.win._deckset.table
+        handle, name = tempfile.mkstemp(suffix=".mp3")
+        os.close(handle)
+        self.addCleanup(os.unlink, name)
+        wish = MusicEntry(path=Path(name), title="Jive One (JI 44)", dance="JI", bpm=None)
+        mime = QMimeData()
+        mime.setUrls([QUrl.fromLocalFile(str(wish.path))])
+        spot = table.visualItemRect(table.item(table.row_meta.song_rows()[1], 1)).center()
+        with mock.patch.object(table, "_entry_for", return_value=wish):
+            table.dropEvent(QDropEvent(QPointF(spot), Qt.DropAction.CopyAction, mime,
+                                       Qt.MouseButton.LeftButton,
+                                       Qt.KeyboardModifier.NoModifier))
+        titles = [e.title for e in table.row_meta.entries()]
+        self.assertEqual(len(titles), len(self.tracks) + 1)
+        self.assertLessEqual({t.title for t in [*self.tracks, wish]}, set(titles))
 
     def test_the_deck_is_named_after_the_list(self):
         self._finish_a_wish_run()
@@ -128,6 +145,92 @@ class AiFreeOrderTest(unittest.TestCase):
             self.win._on_ai_playlist_done([{"n": 99}], "", "claude")
         self.assertIs(self.win.suggester, own)
 
+    def _asked_with(self, titles) -> tuple:
+        """Deck 1 holding `titles` when the run was started, and deck 2."""
+        asked, other = self.win._deckset.decks[:2]
+        self.win.set_active_table(asked)
+        asked.load_theme(titles, "Mine", play_cb=None, suggester=None)
+        self.win.mode = self.win.ui_mode = "Theme"
+        self.win._pin_ai_deck(ctx := dict(mode="flat", label="📝 Wish list",
+                                          candidates=list(self.tracks)))
+        self.win.ai_ctx = ctx
+        return asked, other
+
+    def _plays(self, table):
+        """`table`'s first title was started, not only cued."""
+        table.current_play_row = 1
+        desk = self.win.desks[0]
+        self.addCleanup(setattr, desk, "cued", desk.cued)
+        desk.cued = False
+
+    def _answer(self):
+        self.win._on_ai_playlist_done([{"n": 2}, {"n": 3}], "", "claude")
+
+    def _titles(self, table) -> list:
+        return [e.title for e in table.row_meta.entries()]
+
+    def test_a_deck_that_plays_keeps_its_list(self):
+        """Review 2026-12-22 WA2: the late answer replaced it and stopped the
+        music in mid-song."""
+        asked, other = self._asked_with(self.tracks[:1])
+        self._plays(asked)
+        with mock.patch.object(self.win, "_play_on_desk") as play:
+            self._answer()
+        play.assert_not_called()
+        self.assertEqual(self._titles(asked), [self.tracks[0].title])
+        self.assertEqual(self._titles(other), [t.title for t in self.tracks[1:]])
+
+    def test_the_pause_before_its_next_title_counts_as_playing(self):
+        asked, other = self._asked_with(self.tracks[:1])
+        between = self.win.desks[0]._between
+        between.pending = (asked, 1, self.tracks[0].path)
+        self.addCleanup(setattr, between, "pending", None)
+        self._answer()
+        self.assertEqual(self._titles(asked), [self.tracks[0].title])
+        self.assertEqual(self._titles(other), [t.title for t in self.tracks[1:]])
+
+    def test_a_round_end_stop_counts_as_playing(self):
+        asked, other = self._asked_with(self.tracks[:1])
+        between = self.win.desks[0]._between
+        between.round_start = (asked, 1, self.tracks[0].path)
+        self.addCleanup(setattr, between, "round_start", None)
+        self._answer()
+        self.assertEqual(self._titles(asked), [self.tracks[0].title])
+        self.assertEqual(self._titles(other), [t.title for t in self.tracks[1:]])
+
+    def test_a_title_that_is_only_cued_does_not_keep_the_deck(self):
+        asked, _other = self._asked_with(self.tracks[:1])
+        self._plays(asked)
+        self.win.desks[0].cued = True
+        self._answer()
+        self.assertEqual(self._titles(asked), [t.title for t in self.tracks[1:]])
+
+    def test_a_deck_changed_since_build_keeps_its_list(self):
+        asked, other = self._asked_with(self.tracks[:1])
+        asked.load_theme(self.tracks[:2], "Mine", play_cb=None, suggester=None)
+        self._answer()
+        self.assertEqual(self._titles(asked), [t.title for t in self.tracks[:2]])
+        self.assertEqual(self._titles(other), [t.title for t in self.tracks[1:]])
+
+    def test_a_deck_left_as_it_was_is_replaced(self):
+        asked, _other = self._asked_with(self.tracks[:1])
+        self._answer()
+        self.assertEqual(self._titles(asked), [t.title for t in self.tracks[1:]])
+
+    def test_without_a_free_deck_the_answer_asks_first(self):
+        asked, _other = self._asked_with(self.tracks[:1])
+        for deck in self.win._deckset.decks[1:]:
+            deck.load({"Final": [[self.tracks[0]]]}, ["CC"], [], "S", play_cb=None,
+                      suggester=None, use_timbre=False)
+        self._plays(asked)
+        with mock.patch.object(ask, "confirm", return_value=False) as confirm:
+            self._answer()
+            confirm.assert_called_once()
+            self.assertEqual(self._titles(asked), [self.tracks[0].title])
+            confirm.return_value = True
+            self._answer()
+        self.assertEqual(self._titles(asked), [t.title for t in self.tracks[1:]])
+
     def test_a_competition_run_still_builds_a_grid(self):
         """Only the flat list changes: a draw is still a draw."""
         from planner.models import RoundConfig
@@ -140,6 +243,24 @@ class AiFreeOrderTest(unittest.TestCase):
             [{"n": 1, "dance": "CC", "round": "Runde 1", "heat": 1},
              {"n": 2, "dance": "RB", "round": "Runde 1", "heat": 1}], "", "claude")
         self.assertFalse(self.win._deckset.table.plays_flat())
+
+    def test_a_worked_competition_grid_is_put_aside_first(self):
+        """Review 2026-12-22 WA3: the flat list replaced a Past Competitions
+        grid without keeping it, as every other generator does."""
+        from planner.models import RoundConfig
+        win = self.win
+        win.playlist = {"Final": [[self.tracks[0]]]}
+        win.mode, win.ui_mode = "Favorites", "Past Competitions"
+        win.replay_active, win.active_replay_idx, win.replay_label = True, 0, "Latin S"
+        win._deckset.table.load(win.playlist, ["CC"],
+                                [RoundConfig(name="Final", heats=1, tier="final")], "S",
+                                play_cb=None, suggester=None, use_timbre=False)
+        self._finish_a_wish_run()
+        self.assertEqual(win.replay_work[0]["grid"]["rounds"][0]["grid"]["0"]["0"],
+                         str(self.tracks[0].path))
+        self.assertIsNone(win.active_replay_idx)
+        self.assertFalse(win.replay_active)
+        self.assertIsNone(win.replay_label)
 
 
 if __name__ == "__main__":

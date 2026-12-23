@@ -70,6 +70,13 @@ class LeftFoldTest(unittest.TestCase):
         lay = bar.layout()
         self.assertLess(lay.indexOf(win.left_fold), lay.indexOf(win.undo_btn))
 
+    def test_the_button_lines_up_with_the_left_edge_of_the_panes_above(self):
+        """Marcel (2026-12-22): "align it in line with the library edge,
+        currently it has a little gap"."""
+        win = self.open_window()
+        x_of = lambda w: w.mapTo(win, w.rect().topLeft()).x()   # noqa: E731
+        self.assertEqual(x_of(win.left_fold), x_of(win.grid.right_split))
+
     # ===== Core behavior =====
 
     def test_a_folded_panel_stays_folded_on_the_next_start(self):

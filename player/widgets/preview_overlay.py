@@ -35,6 +35,7 @@ from shared.appearance.icons import (
 from shared.appearance.icons import (
     icon,
 )
+from shared.widgets import name_by_tip
 
 if TYPE_CHECKING:
     from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
@@ -73,6 +74,7 @@ class PreviewOverlay(QFrame):
         self.get_vol = get_vol or audio_out.volume
         self.set_vol = set_vol or audio_out.setVolume
         self.dragging = False
+        self.drag_void = False   # another title came under the held handle
         self.full_title = ""
         self.ducked = False
         self._muted = False   # 🔇 the duck button's third state
@@ -107,6 +109,10 @@ class PreviewOverlay(QFrame):
         self._build_title_row(lyt)
 
         self._build_seek_row(lyt, duck)
+        for w, name in ((self.slider, i18n.t("Position in the title")),
+                        (self.duck_btn, i18n.t("Duck the music")),
+                        (self.vol, i18n.t("Volume"))):
+            w.setAccessibleName(name)
 
         # The decks own Space / Ctrl+←→ shortcuts — never steal keyboard focus.
         for w in self.findChildren(QWidget):
@@ -115,6 +121,7 @@ class PreviewOverlay(QFrame):
 
         player.durationChanged.connect(self._on_duration)
         player.positionChanged.connect(self._on_position)
+        player.sourceChanged.connect(self._void_drag)
 
     def _build_title_row(self, lyt):
         """Row 1: ✕, the title (the drag handle) and ⚙."""
@@ -124,6 +131,7 @@ class PreviewOverlay(QFrame):
         close_btn = QToolButton()
         icon_button(close_btn, "close", 11, OVERLAY_INK)
         close_btn.setToolTip("Close the preview and stop playback  (Ctrl+X / Esc)")
+        name_by_tip(close_btn)
         close_btn.clicked.connect(self.closeRequested.emit)
         top.addWidget(close_btn)
         self.primary_btns.append((close_btn, 11))   # ✕ is the mini player's stop
@@ -143,12 +151,14 @@ class PreviewOverlay(QFrame):
         # and off the gear's centre line.
         icon_button(eq_btn, "sliders", 12, OVERLAY_INK)
         eq_btn.setToolTip(i18n.t("🎚 The pre-listen's equalizer"))
+        name_by_tip(eq_btn)
         eq_btn.clicked.connect(lambda: self.eqRequested.emit(eq_btn, "cue"))
         top.addWidget(eq_btn)
         gear_btn = QToolButton()
         gear_btn.setObjectName("gear")
         icon_button(gear_btn, "gear", 12, OVERLAY_INK)
         gear_btn.setToolTip("Preview-player options")
+        name_by_tip(gear_btn)
         gear_btn.clicked.connect(lambda: self._gear_menu(gear_btn))
         top.addWidget(gear_btn)
         lyt.addLayout(top)
@@ -176,6 +186,7 @@ class PreviewOverlay(QFrame):
             b = QToolButton()
             icon_button(b, name, 12, OVERLAY_INK)
             b.setToolTip(tip)
+            name_by_tip(b)
             b.clicked.connect(cb)
             bot.addWidget(b)
             if name in ("prev", "next"):
@@ -218,9 +229,12 @@ class PreviewOverlay(QFrame):
         old = self.player
         old.durationChanged.disconnect(self._on_duration)
         old.positionChanged.disconnect(self._on_position)
+        old.sourceChanged.disconnect(self._void_drag)
         self.player = player
         player.durationChanged.connect(self._on_duration)
         player.positionChanged.connect(self._on_position)
+        player.sourceChanged.connect(self._void_drag)
+        self._void_drag()
         self._on_duration(player.duration())
         self._on_position(player.position())
 
@@ -328,15 +342,21 @@ class PreviewOverlay(QFrame):
 
     # ── Controls ──
 
+    def _void_drag(self):
+        """Another title is on: a handle held over the old one seeks nothing
+        when it lets go, as on the big card."""
+        self.drag_void = True
+
     def _on_slider_pressed(self):
         self.dragging = True
+        self.drag_void = False
 
     def _on_slider_moved(self, value: int):
         self._update_time(value)   # live readout while scrubbing
 
     def _on_slider_released(self):
         self.dragging = False
-        if self.slider.release_seeks():
+        if not self.drag_void and self.slider.release_seeks():
             self.player.setPosition(self.slider.value())
 
     def _skip(self, delta_ms: int):

@@ -165,6 +165,7 @@ class UndoMixin(MainWindowHost):
         if btn is not None:
             btn.setEnabled(n_undo > 0)
             btn.setText(f"↶ {n_undo}" if n_undo else "↶")
+            btn.setAccessibleName(f"{i18n.t('Undo')} {n_undo or ''}".strip())
             if n_undo:
                 desc = self._describe_env_change(timeline.current, timeline.next_undo())
                 btn.setToolTip(plain_tip(i18n.t("Undo: %s\n%s step(s) available  ·  Ctrl+Z")
@@ -175,6 +176,7 @@ class UndoMixin(MainWindowHost):
         if btn is not None:
             btn.setEnabled(n_redo > 0)
             btn.setText(f"↷ {n_redo}" if n_redo else "↷")
+            btn.setAccessibleName(f"{i18n.t('Redo')} {n_redo or ''}".strip())
             if n_redo:
                 desc = self._describe_env_change(timeline.current, timeline.next_redo())
                 btn.setToolTip(plain_tip(i18n.t("Redo: %s\n%s step(s) available  ·  Ctrl+Y")

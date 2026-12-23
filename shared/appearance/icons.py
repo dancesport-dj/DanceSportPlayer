@@ -31,7 +31,6 @@ from shared.appearance import theme
 from shared.appearance.iconset import SVG
 
 INK = "#33383f"          # default: the app's text colour
-INK_LIGHT = "#f5f5f7"    # on a dark card (player, presenter)
 ACCENT = "#1565c0"       # the app's blue — links, active tools
 DANGER = "#c0392b"       # destructive actions
 WARN = "#d98f3a"         # the duck, warnings
@@ -40,8 +39,6 @@ WARN = "#d98f3a"         # the duck, warnings
 # colour MEANS something (a gold wishlist, a red erase), never as decoration.
 GOLD = "#d99e0b"         # wishlist, favourites, the trophy
 GREEN = "#2e7d32"        # Eintanzen / practice
-TEAL = "#00838f"         # the tournament day, the venue bundle
-PURPLE = "#7b1fa2"       # party mode
 
 DEFAULT_PX = 16
 

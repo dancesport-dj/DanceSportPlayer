@@ -7,9 +7,9 @@ Split off gui.tournament_tree as a mixin of TournamentTree.
 """
 import itertools
 import logging
-import os
 import re
 import threading
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -19,6 +19,7 @@ from gui.common import display_title, entry_tooltip, fmt_track_secs
 from planner.generate.warmup import warmup_code
 from planner.models import DEFAULT_DANCES, MusicEntry
 from planner.music.parsing import detect_dance
+from planner.music.paths import is_probeable
 from planner.playlist.m3u_import import m3u_marker_rounds_in_order, read_m3u_tracks, running_order_rounds
 from planner.playlist.planned import path_key
 from planner.terms import dance_name
@@ -32,26 +33,47 @@ log = logging.getLogger("dancesport.gui.tournament_tree")
 
 
 class MissingNews(QObject):
-    """⚠ The answers of `check_missing`. One for the whole program and never
+    """⚠ The answers of `check_files`. One for the whole program and never
     deleted, so a check still running when its pane goes away has something
     to report to; the pane listens and keeps only its own latest ticket."""
     checked = Signal(int, object)   # ticket, path_keys of the files not on disk
+    read = Signal(int, object)      # ticket, path_key → entry (None: unreadable)
 
 
 MISSING_NEWS = MissingNews()
 TICKETS = itertools.count(1)
 
 
-def check_missing(paths) -> tuple[int, threading.Thread]:
-    """Which of `paths` are not on disk, asked on a worker thread: on a
+def check_files(paths, on_disk: Callable[[str], bool], unread=(),
+                read: Callable[[Path], MusicEntry | None] | None = None,
+                stop: threading.Event | None = None) -> tuple[int, threading.Thread]:
+    """Which of `paths` are not `on_disk`, asked on a worker thread: on a
     network or Dropbox drive one look per file froze the window (Marcel D3,
-    2026-12-03). Answers on MISSING_NEWS with the returned ticket."""
+    2026-12-03). Answers on MISSING_NEWS with the returned ticket. The lines
+    of a playlist are asked with `is_probeable`: they may be someone else's.
+    Those of `unread` that are there are then `read` as well, tags and all,
+    until `stop` is set: clicking on must not leave a reader behind per list."""
     ticket = next(TICKETS)
     wanted = [str(p) for p in paths]
+    unread = {path_key(p): Path(p) for p in unread}
 
     def check():
-        missing = {path_key(p) for p in wanted if not os.path.isfile(p)}
+        missing = {path_key(p) for p in wanted if not on_disk(p)}
         MISSING_NEWS.checked.emit(ticket, missing)
+        if read is None:
+            return
+        found = {}
+        for key, path in unread.items():
+            if stop is not None and stop.is_set():
+                break
+            if key not in missing:
+                try:
+                    found[key] = read(path)
+                except Exception as exc:
+                    log.debug("🏆 Could not read %s: %s", path.name, exc)
+                    found[key] = None
+        if found:
+            MISSING_NEWS.read.emit(ticket, found)
 
     worker = threading.Thread(target=check, name="tree-missing-check", daemon=True)
     worker.start()
@@ -119,21 +141,28 @@ class TournamentRowsMixin(TournamentTreeHost):
         """The MusicEntry behind a track of the playlist. A tournament list can
         point at files outside the library (an older copy of the collection, a
         USB stick), and those would otherwise show up as bare file names — so
-        what the library doesn't know is read off the file itself, once."""
-        key = path_key(path)
-        entry = self.entries_by_path.get(key)
-        if entry is not None:
-            return entry
-        if key in self.external:
-            return self.external[key]
+        what the library doesn't know is read off the file itself, once. Looks at
+        the disk, so only for the one track the user double-clicked: a list shows
+        `_known_entry` and has the rest read off this thread (`check_files`)."""
+        if not self._is_unread(path):
+            return self._known_entry(path)
         entry = None
-        if self.resolve_entry is not None and path.is_file():
+        if self.resolve_entry is not None and is_probeable(path):
             try:
                 entry = self.resolve_entry(path)
             except Exception as exc:
                 log.debug("🏆 Could not read %s: %s", path.name, exc)
-        self.external[key] = entry
+        self.external[path_key(path)] = entry
         return entry
+
+    def _known_entry(self, path: Path) -> MusicEntry | None:
+        """What the library, or an earlier reading of the file, says of a track."""
+        key = path_key(path)
+        return self.entries_by_path.get(key) or self.external.get(key)
+
+    def _is_unread(self, path: Path) -> bool:
+        key = path_key(path)
+        return key not in self.entries_by_path and key not in self.external
 
     def _round_names(self, m3u_path, tracks, entries) -> list[str]:
         """The round each track is played in, one name per row ("" when the file
@@ -185,10 +214,11 @@ class TournamentRowsMixin(TournamentTreeHost):
         up in the library, ready to be poured into the table.
 
         Cached per file, because clicking through a weekend means coming back:
-        the reading is a file read, a library lookup and a tag read per unknown
-        track, and doing that again on every click makes the tree stutter. The
-        file's own (mtime, size) says when the reading is stale — an .m3u
-        re-exported under the same name reads fresh."""
+        the reading is a file read and a library lookup per track, and doing that
+        again on every click makes the tree stutter. The file's own (mtime, size)
+        says when the reading is stale — an .m3u re-exported under the same name
+        reads fresh. A track nobody has read yet shows what its line and its file
+        name say, and such a list is not cached: `_on_tracks_read` completes it."""
         p = Path(m3u_path)
         key = path_key(p)
         stamp = self._stamp(p)
@@ -196,7 +226,7 @@ class TournamentRowsMixin(TournamentTreeHost):
         if hit is not None and hit[0] == stamp:
             return hit[1]
         tracks = read_m3u_tracks(p)
-        entries = [self._entry_for(tp) for tp, _x in tracks]
+        entries = [self._known_entry(tp) for tp, _x in tracks]
         rounds = self._round_names(p, tracks, entries) if tracks else []
         rows = []
         for (path, extinf), entry, round_name in zip(tracks, entries, rounds, strict=True):
@@ -222,7 +252,8 @@ class TournamentRowsMixin(TournamentTreeHost):
                 "pop": (entry.popularity or 0) if entry is not None else None,
                 "classes": getattr(entry, "classes_ok", None) or [],
             })
-        self.rows_cache[key] = (stamp, rows)
+        if self.resolve_entry is None or not any(self._is_unread(tp) for tp, _x in tracks):
+            self.rows_cache[key] = (stamp, rows)
         return rows
 
     def _slot_meta(self, node: dict, key: str) -> dict:

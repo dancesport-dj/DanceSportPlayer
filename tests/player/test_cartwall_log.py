@@ -60,6 +60,16 @@ class PadLogTest(_VoiceCase):
         self._drain_fades()
         self.assertEqual(got, [(r"C:\samples\birthday.mp3", 12.5)])
 
+    def test_a_pad_replaced_while_it_fades_reports_what_was_heard(self):
+        # Followup F14: its cell got another file, and it went unlogged.
+        got = self._heard()
+        self.v.fire((0, 0, 0), _pad("birthday.mp3"))
+        self._voice((0, 0, 0)).player._pos = 40_000
+        self.v.stop((0, 0, 0))
+        self.v.fire((0, 0, 0), _pad("fanfare.mp3"), tapped=False)
+        self._drain_fades()
+        self.assertEqual(got, [(r"C:\samples\birthday.mp3", 40.0)])
+
     def test_a_pad_that_failed_says_so(self):
         self.v.fire((0, 0, 0), _pad("birthday.mp3"))
         voice = self._voice((0, 0, 0))

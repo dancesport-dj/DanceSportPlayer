@@ -73,7 +73,7 @@ THEMES = {
     "light": Theme(
         key="light", label="Light (gold)",
         bg="#f2f0e6", hero="#555555", sub="#777777", div="#dbdbdb",
-        past="#cccccc", up="#c9a84c", left="#555555", end="#b03a2e",
+        past="#8a8a8a", up="#c9a84c", left="#555555", end="#b03a2e",
         track="rgba(85,85,85,0.15)", fill="#c9a84c",
         hero_families=("Cantarell", "Georgia")),
 }

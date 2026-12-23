@@ -501,7 +501,9 @@ def _duplicates(run: AskRun, step: dict, sources: AskSources) -> None:
     reference list: the same file, the same song by title, the same recording
     by its audio fingerprint. With "exclude" those titles are dropped."""
     recs = [dict(sources.record_of(it.entry), idx=i) for i, it in enumerate(run.items)]
-    refs = [dict(sources.record_of(e), idx=-1 - i) for i, e in enumerate(run.reference)]
+    # A result picked from the reference list repeats that list by itself.
+    reference = [] if run.reference_use == ROOT_REFERENCE else run.reference
+    refs = [dict(sources.record_of(e), idx=-1 - i) for i, e in enumerate(reference)]
     twins = _twins_within(recs) | _twins_against(recs, refs)
     for i, other in twins.items():
         run.items[i].twin = _name(run.items[other].entry if other >= 0

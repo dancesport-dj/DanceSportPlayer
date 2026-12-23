@@ -373,10 +373,7 @@ class TableMenuMixin(PlaylistTableHost):
 
     def _find_missing_title(self, entry):
         """🔎 A red title's file is gone: offer the library's files that hold the same
-        song (renamed, cut, re-encoded) and put the chosen one in its place."""
-        rows = [r for r, m in self.row_meta.numbered() if m.entry is entry]
-        if not rows:
-            return
+        song (renamed, cut, re-encoded) and put the chosen one in every place it had."""
         lib_entries = list(self.host.library_entries())
         # The folder the title was in too, on disk: a file renamed there (the
         # cut taken off its name) is not in the library until its next scan.
@@ -403,11 +400,16 @@ class TableMenuMixin(PlaylistTableHost):
                 i18n.t("“%s” is already planned in another open playlist.\n\nTake it anyway?")
                 % Path(picked.path).name):
             return
-        row = rows[0]
-        meta = self.row_meta[row]
-        self._store_pick(meta, picked)
-        self._refill_row(row, meta)
-        if row == self.current_play_row:
+        # Looked up after the answers: the list may have changed while they were open.
+        rows = [r for r, m in self.row_meta.numbered()
+                if m.entry is not None and str(m.entry.path) == str(entry.path)]
+        if not rows:
+            return
+        for row in rows:
+            meta = self.row_meta[row]
+            self._store_pick(meta, picked)
+            self._refill_row(row, meta)
+        if self.current_play_row in rows:
             self.sync_play_glyph()
         self.notify_changed()
         show_toast(self, i18n.t("🔭  Replaced by “%s”") % Path(picked.path).name)

@@ -85,7 +85,9 @@ class DriveChange:
     """What one look found different from the one before it."""
     gone_drives: set[str] = field(default_factory=set)
     new_drives: set[str] = field(default_factory=set)
-    missing: set[str] = field(default_factory=set)   # there last time, gone now
+    # There last time, gone now: stored path → the drive it was on, which is
+    # another one than the path says after a remap.
+    missing: dict[str, str] = field(default_factory=dict)
     back: set[str] = field(default_factory=set)      # gone last time, there now
     # Newly playing from another drive (a remapped letter): stored → found.
     rehomed: dict[str, str] = field(default_factory=dict)
@@ -94,7 +96,7 @@ class DriveChange:
 
     def paths(self) -> set[str]:
         """Every title whose row has to be painted again."""
-        return self.missing | self.back | set(self.rehomed) | self.settled
+        return set(self.missing) | self.back | set(self.rehomed) | self.settled
 
 
 class DriveWatch:
@@ -108,7 +110,7 @@ class DriveWatch:
         self.drives: frozenset[str] | None = None
         self.checked: set[str] = set()
         self.gone: set[str] = set()
-        self.elsewhere: set[str] = set()
+        self.elsewhere: dict[str, str] = {}   # stored → the file on another drive
 
     def step(self, drives, checked, missing, found=None) -> DriveChange | None:
         """Feed one look; the change, or None when nothing changed (always
@@ -123,13 +125,14 @@ class DriveWatch:
         change = DriveChange(
             gone_drives=set(self.drives or ()) - drives,
             new_drives=set(drives - (drives if self.drives is None else self.drives)),
-            missing=(missing & self.checked) - self.gone,
+            missing={p: drive_of(self.elsewhere.get(p, p))
+                     for p in (missing & self.checked) - self.gone},
             back=(self.gone & checked) - missing,
             rehomed={p: f for p, f in elsewhere.items()
                      if p in self.checked and p not in self.elsewhere},
-            settled=(self.elsewhere & checked) - set(elsewhere) - missing)
+            settled=(set(self.elsewhere) & checked) - set(elsewhere) - missing)
         self.drives, self.checked, self.gone = drives, checked, missing
-        self.elsewhere = set(elsewhere)
+        self.elsewhere = elsewhere
         if first or not (change.gone_drives or change.new_drives
                          or change.paths()):
             return None
@@ -140,13 +143,17 @@ def warning(change: DriveChange) -> str:
     """The note the window shows, with the likely cause first; "" when no
     title is touched (a drive nothing plays from came or went)."""
     if change.missing:
-        drives = sorted({drive_of(p) for p in change.missing} & change.gone_drives)
-        if drives:
-            return (i18n.t("🔌 Drive %s is gone: USB stick unplugged? "
-                           "%d titles can't play until it is back.")
-                    % (", ".join(drives), len(change.missing)))
-        return (i18n.t("⚠️ %d titles are gone from disk: moved, renamed or deleted?")
-                % len(change.missing))
+        pulled = [d for d in change.missing.values() if d in change.gone_drives]
+        other = len(change.missing) - len(pulled)
+        notes = []
+        if pulled:
+            notes.append(i18n.t("🔌 Drive %s is gone: USB stick unplugged? "
+                                "%d titles can't play until it is back.")
+                         % (", ".join(sorted(set(pulled))), len(pulled)))
+        if other:
+            notes.append(i18n.t("⚠️ %d titles are gone from disk: moved, renamed or deleted?")
+                         % other)
+        return "\n".join(notes)
     if change.rehomed:
         old = sorted({drive_of(p) for p in change.rehomed})
         new = sorted({drive_of(f) for f in change.rehomed.values()})

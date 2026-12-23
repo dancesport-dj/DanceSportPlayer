@@ -33,7 +33,7 @@ from planner.playing.announce_style import AnnounceStyle
 from planner.playing.party_stop import parse_stop_time, stop_time_choices
 from planner.playing.play_sets import PlaySet
 from player.presenter.presenter_widgets import screen_choices
-from player.widgets.panel_parts import FlowLayout, Rows, Toggle, move_to_layout
+from player.widgets.panel_parts import FlowLayout, Rows, Toggle, drop_body, move_to_layout
 from player.widgets.play_mode_length import LengthRowMixin
 from player.widgets.play_mode_pd import PdRowsMixin
 from player.widgets.play_mode_setup import PlayModeSetupMixin
@@ -129,6 +129,7 @@ class PlayModePanel(PlayModeSetupMixin, PdRowsMixin, LengthRowMixin, QWidget):
         self._setup_presenter(lyt, settings)
         self._setup_awake_and_countdown(lyt, settings)
         self._setup_gear(lyt)
+        self._name_controls()
         self._connect_signals(settings)
         self._setup_sections()
 
@@ -295,8 +296,7 @@ class PlayModePanel(PlayModeSetupMixin, PdRowsMixin, LengthRowMixin, QWidget):
         # A widget built parentless starts out hidden, and a panel that is
         # already on screen has no show() left to come and reveal it.
         body.show()
-        old.setParent(None)
-        old.deleteLater()
+        drop_body(old)
         self._apply_skin()
 
     def _apply_skin(self):
@@ -747,6 +747,11 @@ class PlayModePanel(PlayModeSetupMixin, PdRowsMixin, LengthRowMixin, QWidget):
         self.stop_time_combo.setCurrentText("%02d:%02d" % parsed)
         self._on_stop_rule()
 
+    def restore_stop_time(self, at: datetime):
+        """⏹ Set the "At …" rule to `at` again, after a crash or a restart."""
+        self.stop_combo.setCurrentIndex(self.stop_combo.findData("time"))
+        self._on_stop_time_typed(at.strftime("%H:%M"))
+
     def _show_stop_time(self):
         """Put back the time the rule stands on, or the first one offered."""
         at = self.party_stop.at
@@ -795,9 +800,10 @@ class PlayModePanel(PlayModeSetupMixin, PdRowsMixin, LengthRowMixin, QWidget):
         self._sync_closing_row()
 
     def stop_due(self, end: datetime) -> bool:
-        """Whether the title ending at `end` is the last one. Needs ⏭
-        auto-advance, like the row it is set in."""
-        return self.auto_advance() and self.party_stop.due(end)
+        """Whether the title ending at `end` is the last one. The rule only,
+        like the three below: whether it counts is up to the list that plays
+        (⏭ Auto), which need not be the one shown here."""
+        return self.party_stop.due(end)
 
     def stop_at_mode(self) -> str:
         """How an "At …" time ends the title on air: "end", "fade", "hybrid"."""
@@ -806,12 +812,11 @@ class PlayModePanel(PlayModeSetupMixin, PdRowsMixin, LengthRowMixin, QWidget):
     def stop_fade_due(self, now: datetime, played_secs: float) -> bool:
         """Whether the title on air fades out now because the "At …" time
         has come (see PartyStop.fade_due)."""
-        return self.auto_advance() and self.party_stop.fade_due(
-            now, played_secs, self.stop_at_mode())
+        return self.party_stop.fade_due(now, played_secs, self.stop_at_mode())
 
     def stop_title_ended(self, now: datetime, can_stop: bool = True) -> bool:
         """A title has ended: True when the music stops here."""
-        if not self.auto_advance() or self.party_stop.kind is None:
+        if self.party_stop.kind is None:
             return False
         stopped = self.party_stop.title_ended(now, can_stop)
         self._show_stop_rule()
@@ -820,7 +825,7 @@ class PlayModePanel(PlayModeSetupMixin, PdRowsMixin, LengthRowMixin, QWidget):
 
     def stop_text(self) -> str:
         """The armed rule for the player card, "" when there is none."""
-        return self.party_stop.text() if self.auto_advance() else ""
+        return self.party_stop.text()
 
     def pause_secs(self) -> int:
         """Pause between songs, 0 while the ⏭ off switch is engaged — the next

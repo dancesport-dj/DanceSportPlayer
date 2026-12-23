@@ -57,26 +57,44 @@ def download_and_install(parent, version: str, page: str) -> None:
     progress.setMinimumDuration(0)
     progress.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
     stop = threading.Event()
+    ready: list[Path] = []     # what the thread fetched, until the question takes it
     job = SetupDownload(progress)
-    progress.canceled.connect(stop.set)
+    progress.canceled.connect(lambda: _cancelled(stop, ready))
     job.progressed.connect(progress.setValue)
     job.preparing.connect(lambda: _preparing(progress, version))
     job.failed.connect(lambda why: _download_failed(progress, why, page))
-    job.downloaded.connect(lambda path: _downloaded(progress, parent, version, path))
+    job.downloaded.connect(lambda path: _downloaded(progress, parent, version, path, ready))
     progress.show()
-    threading.Thread(target=_fetch, args=(job, version, stop), daemon=True,
+    threading.Thread(target=_fetch, args=(job, version, stop, ready), daemon=True,
                      name="update-download").start()
 
 
-def _fetch(job: SetupDownload, version: str, stop: threading.Event) -> None:
+def _cancelled(stop: threading.Event, ready: list[Path]) -> None:
+    """Cancel or ✕ on the bar. The ✕ deletes the bar, and with it the word
+    that the download is there, so what is there goes from here."""
+    stop.set()
+    while ready:
+        update_install.discard(ready.pop())
+
+
+def _fetch(job: SetupDownload, version: str, stop: threading.Event,
+           ready: list[Path]) -> None:
     def report(done, total):
         _deliver(job.progressed, done * 100 // total)
-    folder = Path(tempfile.mkdtemp(prefix="dancesport-update-"))
+    try:
+        folder = Path(tempfile.mkdtemp(prefix="dancesport-update-"))
+    except OSError as exc:
+        _deliver(job.failed, str(exc))
+        return
     try:
         setup = update_install.find_setup(version)
         download = update_install.download(setup, folder, report, stop)
         _deliver(job.preparing)
         path = update_install.unpack(download, report, stop)
+        ready.append(path)    # before the look at `stop`: _cancelled does it the other way
+        if stop.is_set():     # only the Mac's unpack looks at it on its way
+            update_install.discard(path)
+            raise update_install.DownloadStopped("Install cancelled.")
     except update_install.DownloadStopped:
         shutil.rmtree(folder, ignore_errors=True)
         _deliver(job.failed, "")
@@ -109,11 +127,15 @@ def _download_failed(progress: QProgressDialog, why: str, page: str) -> None:
         QDesktopServices.openUrl(QUrl(page))
 
 
-def _downloaded(progress: QProgressDialog, parent, version: str, path: Path) -> None:
+def _downloaded(progress: QProgressDialog, parent, version: str, path: Path,
+                ready: list[Path]) -> None:
+    cancelled = not ready
+    ready.clear()                  # before close(), which counts as a cancel too
     progress.close()
-    if not ask.confirm(parent, i18n.t("New version"),
-                       i18n.t("Version %s is downloaded. The app closes, installs "
-                              "it and starts again.\n\nInstall now?") % version):
+    if cancelled or not ask.confirm(
+            parent, i18n.t("New version"),
+            i18n.t("Version %s is downloaded. The app closes, installs "
+                   "it and starts again.\n\nInstall now?") % version):
         update_install.discard(path)
         return
     parent.install_update(update_install.install_command(path))

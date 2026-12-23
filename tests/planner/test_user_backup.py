@@ -14,6 +14,7 @@ from unittest import mock
 
 import planner.music.db as pdb
 import planner.music.db_upkeep as upkeep
+from planner.music import cache_writer
 from tests.db_support import use_scratch_db
 
 
@@ -142,6 +143,39 @@ class UserBackupTest(unittest.TestCase):
         pd = {fp: (json.loads(t), m) for fp, t, m in
               c.execute("SELECT fp, times, manual FROM pd_highlights")}
         self.assertEqual(pd, {"fp2": ([1, 2, 3], 1), "fp2b": ([1, 2, 3], 1)})
+
+    def test_a_mark_still_queued_does_not_replace_the_restored_one(self):
+        # Review 2026-12-22 MA7.
+        self.fill()
+        out = upkeep.backup_user_data(today=dt.date(2026, 10, 9))
+        writer = cache_writer.CacheWriter(inline=False)
+        with mock.patch.object(cache_writer, "CACHE_WRITER", writer), \
+                mock.patch.object(writer, "_run"):     # its thread has not come to it yet
+            writer.post("UPDATE pd_highlights SET times = '[9]' WHERE fp = 'fp2'")
+            real_run = type(writer)._run
+            with mock.patch.object(
+                    writer, "flush", side_effect=lambda *_: real_run(writer)):
+                upkeep.restore_user_data(out)
+            real_run(writer)
+        self.assertEqual(pdb.db().execute(
+            "SELECT times FROM pd_highlights WHERE fp = 'fp2'").fetchone(), ("[1,2,3]",))
+
+    def test_two_copies_of_one_recording_get_their_own_rows_back(self):
+        """MA3: restoring the very database it came from wrote each copy's edit
+        onto the other one too, and the last one won."""
+        for i, fp in enumerate(("k1", "k2")):
+            self.conn.execute("INSERT INTO audio_fps (fp, afp) VALUES (?, 'one song')", (fp,))
+            self.conn.execute("INSERT INTO tag_edits (fp, title) VALUES (?,?)", (fp, f"T{i}"))
+            self.conn.execute("INSERT INTO pd_highlights (fp, times, manual) VALUES (?,?,1)",
+                              (fp, f"[{i}, 20, 30]"))
+            self.conn.execute("INSERT INTO lyrics_override (fp, kid_unsuitable) VALUES (?,?)",
+                              (fp, i))
+        tables = ("tag_edits", "pd_highlights", "lyrics_override")
+        before = [self.conn.execute(f"SELECT * FROM {t} ORDER BY fp").fetchall()
+                  for t in tables]
+        upkeep.restore_user_data(upkeep.backup_user_data())
+        self.assertEqual([self.conn.execute(f"SELECT * FROM {t} ORDER BY fp").fetchall()
+                          for t in tables], before)
 
     def test_the_play_log_is_backed_up_and_merged_back_once(self):
         from planner.playing import play_log

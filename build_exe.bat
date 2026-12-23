@@ -103,13 +103,16 @@ if exist "%FPCALC%" (
 )
 
 rem The commit this build is made from: build_installer.bat builds again
-rem instead of wrapping an older folder under the current version.
+rem instead of wrapping an older folder under the current version. A build with
+rem uncommitted edits in it is no commit's build and says so.
 git rev-parse HEAD > "%~dp0dist\%APP_NAME%\build_commit.txt" 2>nul
+for /f "delims=" %%S in ('git status --porcelain -uno 2^>nul') do echo uncommitted-changes> "%~dp0dist\%APP_NAME%\build_commit.txt"
 
 echo.
 echo Built dist\%APP_NAME%\%APP_NAME%.exe
-echo Data (database, settings, playlists) stays next to the .exe in that folder.
-echo Copy an existing audio_features.db in there to reuse analysed features.
+echo The app keeps its data (database, settings, playlists) next to the .exe.
+echo To use it for real, copy the folder somewhere else first: the next build
+echo replaces dist\%APP_NAME%, and stops while your data is in it.
 endlocal
 exit /b 0
 

@@ -17,6 +17,7 @@ if TYPE_CHECKING:
     from PySide6.QtCore import QTimer
     from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 
+    from gui.decks.running_order import RunningOrder
     from gui.table.playlist_table import PlaylistTable
 
 
@@ -49,6 +50,41 @@ class Crossfade:
     mark: float | None = None
 
 
+@dataclass(frozen=True)
+class ListPlace:
+    """Where the next title stood in its list, for when it is taken out."""
+
+    uid: int   # the title's placement (Row.uid)
+    round_name: str
+    ids: tuple[int, ...]   # every title of the list, in playing order
+
+    @classmethod
+    def of(cls, order: RunningOrder, row: int) -> ListPlace:
+        held = order[row]
+        return cls(held.uid, held.round_name, tuple(order.song_ids()))
+
+    def only_lost_titles(self, order: RunningOrder) -> bool:
+        """The same list with titles taken out, not another one."""
+        return order.has_songs() and set(order.song_ids()) <= set(self.ids)
+
+    def follower_row(self, order: RunningOrder, row: int) -> int:
+        """The row that comes now that the title of `row` is gone: its slot
+        when another title was put there, else the first one left of those
+        that stood behind it. -1 when there is none."""
+        there = order.at(row)
+        if there is not None and there.filled and (
+                there.uid == self.uid or there.uid not in self.ids):
+            return row
+        behind = self.ids[self.ids.index(self.uid) + 1:]
+        return next((r for r in map(order.row_of, behind)
+                     if order.entry_at(r) is not None), -1)
+
+
+# 💤 The desk is looked at five times a second. So long without a look means
+# the PC slept: its clock went on, the evening did not.
+ASLEEP_SECS = 10.0
+
+
 @dataclass
 class BetweenDances:
     """The running pause (if any) and the title it leads into."""
@@ -56,11 +92,15 @@ class BetweenDances:
     # (table, row, path) of the NEXT song while a pause runs; None = no pause.
     # Cleared by any manual stop/play.
     pending: tuple[PlaylistTable, int, Path] | None = None
+    # Where it stands in its list, noted while it is there (see keep).
+    place: ListPlace | None = None
     # Monotonic time that next song starts.
     advance_at: float = 0.0
     # The seconds the pause had left when Planning was opened over it, which
     # holds it there (see _between_tick); None while it counts.
     held_left: float | None = None
+    # Monotonic time the pause was last looked at (see wake).
+    looked_at: float | None = None
     # Whether that pause is long enough to be worth showing the hall
     # (see _pause_on_screen): with the ⏸ switch off it lasts one refresh.
     shown: bool = False
@@ -99,17 +139,26 @@ class BetweenDances:
     def arm(self, nxt: tuple[PlaylistTable, int, Path], gap: float, now: float) -> None:
         """A title ended and `nxt` follows after `gap` seconds (0: at once)."""
         self.pending = nxt
+        self.place = None
         self.round_start = None
         self.announced = False   # one spoken cue per pause
         self.quiet_until = 0.0   # …and the quiet the hall gets after it
         self.announce_lead_memo = None
         self.advance_at = now + gap
+        self.looked_at = now
         self.shown = gap > 0     # 🖥 worth showing
 
     def retarget(self, nxt: tuple[PlaylistTable, int, Path]) -> None:
-        """The pause runs on into `nxt` instead: the title it named would not play."""
+        """The pause runs on into `nxt` instead: the title it named would not
+        play, or was taken out of the list."""
         self.pending = nxt
+        self.place = None
         self.announced = False   # the call names the title that comes
+
+    def keep(self, nxt: tuple[PlaylistTable, int, Path]) -> None:
+        """The title still comes; `nxt` names the row it is on by now."""
+        self.pending = nxt
+        self.place = ListPlace.of(nxt[0].row_meta, nxt[1])
 
     def extend(self, extra: float) -> None:
         """⏱➕ The pause lasts `extra` seconds longer, and the hall sees it."""
@@ -117,6 +166,13 @@ class BetweenDances:
         if self.held_left is not None:
             self.held_left += extra   # held by planning: the held seconds grow too
         self.shown = True
+
+    def wake(self, now: float) -> None:
+        """Every look at the pause. After a sleep of the PC it goes on with the
+        seconds it had left, instead of starting a title on waking."""
+        if self.looked_at is not None and now - self.looked_at > ASLEEP_SECS:
+            self.advance_at += now - self.looked_at
+        self.looked_at = now
 
     def hold(self, now: float) -> None:
         """Planning is open over the pause: it stands at the seconds it had left."""
@@ -136,6 +192,10 @@ class BetweenDances:
     def lead_in(self) -> None:
         """The released title starts: it was called in the pause if the hall saw one."""
         self.leads_in = self.shown
+
+    def lead_in_again(self, called: bool) -> None:
+        """The same title starts once more: a call in its pause still counts."""
+        self.leads_in = called
 
     def take_lead_in(self) -> bool:
         """For the title now adopted: was it led in by a pause? Asked once."""

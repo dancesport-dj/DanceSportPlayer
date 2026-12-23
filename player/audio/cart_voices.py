@@ -10,6 +10,7 @@ player.audio.cart_levels.
 import logging
 import os
 import time
+from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QObject, QTimer, QUrl, Signal
@@ -17,11 +18,8 @@ from PySide6.QtCore import QObject, QTimer, QUrl, Signal
 from planner.playing import cartwall as pc
 from player.audio.cart_levels import RAMP_MS, CartLevelsMixin
 from player.audio.mix import CART_DUCK
-from shared.audio.playback import (
-    crossfade_levels,
-    prime_disconnect_notify,
-    quiet_ffmpeg_log,
-)
+from shared.audio.file_write import settled
+from shared.audio.playback import crossfade_levels, prime_disconnect_notify, quiet_ffmpeg_log
 
 if TYPE_CHECKING:
     from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
@@ -140,7 +138,7 @@ class Voice:
         does one on the same source that is still opening."""
         self.pending_ms = None
         if self.player.source() != url:
-            self.player.setSource(url)
+            self.player.setSource(settled(url))
             self.pending_ms = ms
         elif self.player.mediaStatus() in (QMediaPlayer.MediaStatus.NoMedia,
                                            QMediaPlayer.MediaStatus.LoadingMedia):
@@ -201,6 +199,10 @@ class Voice:
         self.rise_step = RAMP_MS / float(over_ms)
         self.blend_in = True
 
+    def heard(self) -> float:   # in seconds; a loop restarts its position: by the clock
+        loops = self.pad is not None and self.pad.loop
+        return time.monotonic() - self.started if loops else self.player.position() / 1000.0
+
     def become_tail(self) -> None:
         """The old round is no longer the pad: it keeps sounding, but without
         the key (the wall hears nothing of it) and without the tap (it does
@@ -225,6 +227,7 @@ class CartVoices(CartLevelsMixin, QObject):
     # …because it ran out on its own: not stopped, faded, stolen or broken.
     # The ▶ queue's cue for the next pad.
     padEnded = Signal(object)
+    padFailed = Signal(object)      # …because its file will not play
     # A pad is over, for whatever reason: the pad and the seconds it was heard.
     # Feeds the play log.
     padPlayed = Signal(object, float)
@@ -240,10 +243,13 @@ class CartVoices(CartLevelsMixin, QObject):
     def __init__(self, parent=None, voices=VOICES, factory=None):
         super().__init__(parent)
         self._make = factory or self._build_player
+        # Told when a card refused a voice's channel pair (AudioDevice).
+        self.on_output_lost: Callable[[], None] | None = None
         self.pool: list[Voice] = []
         for _ in range(voices):
             player, out = self._make()
             voice = Voice(player, out, PairRoute(player, out, self))
+            voice.route.on_gave_up = self._output_lost
             out.setVolume(0.0)
             player.mediaStatusChanged.connect(
                 lambda status, v=voice: self._on_status(v, status))
@@ -355,7 +361,14 @@ class CartVoices(CartLevelsMixin, QObject):
             self.bg_hold.stop()
             self._lift_background()
 
+        url = QUrl.fromLocalFile(str(pad.path))
         reviving = self._voice_for(key)
+        if reviving is not None and reviving.player.source() != url:
+            # The cell got another file: the old one fades on without the cell.
+            self.padPlayed.emit(reviving.pad, reviving.heard())
+            reviving.become_tail()
+            self.padFading.emit(key, False)
+            reviving = None
         if reviving is not None:
             # It was fading out and the operator changed their mind.
             reviving.fade = 1.0
@@ -384,7 +397,6 @@ class CartVoices(CartLevelsMixin, QObject):
             waiting.then = (key, pad)
             return True
 
-        url = QUrl.fromLocalFile(str(pad.path))
         voice = self._pick(url)
         if voice is None:
             log.warning("🎛 No free cartwall voice\n"
@@ -498,13 +510,9 @@ class CartVoices(CartLevelsMixin, QObject):
         audible point (`_audible`), or past a skipped lead-in if that is later."""
         return max(self._audible(pad, total_ms)[0], self._first_ms(pad))
 
-    def set_wall_cross(self, ms: int) -> None:
-        """The crossover length a looping pad follows unless it has its own."""
-        self.wall_cross = max(0, min(pc.MAX_CROSS_MS, int(ms)))
-
-    def set_wall_fade(self, ms: int) -> None:
-        """The wall-wide fade-out. Pads with a fade of their own ignore it."""
-        self.wall_fade = max(0, min(pc.MAX_FADE_MS, int(ms)))
+    def _output_lost(self) -> None:
+        if self.on_output_lost is not None:
+            self.on_output_lost()
 
     def stop(self, key) -> None:
         voice = self._voice_for(key)
@@ -582,8 +590,8 @@ class CartVoices(CartLevelsMixin, QObject):
             if voice.tail_of is not None:
                 voice.tail_of = moved.get(voice.tail_of, voice.tail_of)
             if voice.then is not None:
-                key, pad = voice.then
-                voice.then = (moved.get(key, key), pad)
+                voice.then = (moved.get(voice.then[0], voice.then[0]), voice.then[1])
+        self.hushed = frozenset(moved.get(k, k) for k in self.hushed)
         self.last_fire = {moved.get(k, k): t for k, t in self.last_fire.items()}
 
     def set_device(self, device, pair: int = 0) -> None:
@@ -775,6 +783,7 @@ class CartVoices(CartLevelsMixin, QObject):
         self._release(voice, reason)
         if follow is not None:
             key, pad = follow
+            voice.route.cut_tail()
             self._start(voice, key, pad, QUrl.fromLocalFile(str(pad.path)),
                         manual=follow_manual)
 
@@ -786,9 +795,7 @@ class CartVoices(CartLevelsMixin, QObject):
         key = voice.key
         pad = voice.pad
         if key is not None and pad is not None:
-            # A loop restarts its position, so it is timed on the clock instead.
-            heard = (time.monotonic() - voice.started if pad.loop
-                     else voice.player.position() / 1000.0)
+            heard = voice.heard()
             log.info("🎛 Pad ended\n"
                      "file: %s\n"
                      "pad: %s\n"
@@ -835,7 +842,14 @@ class CartVoices(CartLevelsMixin, QObject):
                     "error: %s\n"
                     "detail: %s", err, msg)
         if voice.busy:
-            self._finish_fade(voice, "error")   # it will not play: free the voice (and duck)
+            self._fail(voice, "error")
+
+    def _fail(self, voice: Voice, reason: str) -> None:
+        """Its file will not play: free the voice (and duck), and say so."""
+        key = voice.key
+        self._finish_fade(voice, reason)
+        if key is not None:
+            self.padFailed.emit(key)
 
     def _on_status(self, voice: Voice, status) -> None:
         if voice.pad is None:
@@ -850,7 +864,7 @@ class CartVoices(CartLevelsMixin, QObject):
             # A file that cannot be decoded never reaches EndOfMedia, so it
             # would hold its voice and the duck for good. Not even a loop
             # pad retries it.
-            self._finish_fade(voice, "error: invalid media")
+            self._fail(voice, "error: invalid media")
             return
         if status != QMediaPlayer.MediaStatus.EndOfMedia:
             return
@@ -866,12 +880,15 @@ class CartVoices(CartLevelsMixin, QObject):
             # Endless repeat by starting the file over. NOT
             # setLoops(Infinite) — this codebase moved off that API on this
             # backend.
+            voice.route.play_out()
             self._restart_loop(voice)
             return
         # It ended where it was meant to: no fade — but a pad that stole this
         # voice mid-ramp is still waiting for it.
         key = voice.key
         natural = voice.fade_step <= 0 and voice.then is None
+        if natural:
+            voice.route.finish()
         self._finish_fade(voice, reason)
         if natural:
             self.padEnded.emit(key)   # after the release: the voice is free again

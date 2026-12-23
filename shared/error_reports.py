@@ -13,14 +13,15 @@ breadcrumbs, the OS, the Python, the build flavor and the version (the
 release tag the build came from, planner.version). Not the values of local
 variables and not the computer's name, and the user's home folder is cut out
 of every string, so a path reads ~\\Music\\…, not C:\\Users\\<name>\\Music\\….
-The music folders from ⚙ Settings go the same way (<music>\\…), and so does
-the public address a phone or guest came from (<ip>). Song titles in the
+The music and backup folders from ⚙ Settings go the same way (<music>\\…), and
+so does the public address a phone or guest came from (<ip>). Song titles in the
 breadcrumbs stay. A native crash (crash.log) is not sent:
 it never reaches Python.
 """
 import ipaddress
 import logging
 import os
+import platform
 import re
 import sys
 from pathlib import Path
@@ -106,7 +107,7 @@ def _path_pattern(folder: str) -> re.Pattern | None:
 # library on another drive is named after the people it is for as often as
 # not: "D:\Hochzeit Familie Beispiel".
 FOLDER_KEYS = ("library_dir", "global_dir", "reference_path", "save_dir",
-                "playlist_dir")
+                "playlist_dir", "backup_dir")
 folders: list[str] = []
 
 # An address a phone or a guest came from. Only a public one is cut: a LAN or
@@ -122,6 +123,13 @@ def _remember_folders(settings: dict) -> None:
     folders[:] = sorted({f for f in found if f.strip()}, key=len, reverse=True)
 
 
+def _computer_pattern() -> re.Pattern | None:
+    """The computer's name as a word of its own, without a ".local" behind it."""
+    name = platform.node().split(".")[0]
+    return re.compile(r"(?<![\w-])" + re.escape(name) + r"(?![\w-])",
+                      re.IGNORECASE) if name else None
+
+
 def _mask_address(m: re.Match) -> str:
     try:
         return "<ip>" if ipaddress.ip_address(m.group()).is_global else m.group()
@@ -130,11 +138,14 @@ def _mask_address(m: re.Match) -> str:
 
 
 def scrub(event: dict) -> dict:
-    """The event without the music folders (→ "<music>"), the home folder
-    (→ "~"), a client's public address (→ "<ip>") and the computer's name."""
+    """The event without the music and backup folders (→ "<music>"), the home
+    folder (→ "~"), a client's public address (→ "<ip>") and the computer's
+    name (→ "<pc>")."""
     cuts = [(p, "<music>") for p in map(_path_pattern, folders) if p]
     home = _path_pattern(str(Path.home()))
     cuts += [(home, "~")] if home else []
+    computer = _computer_pattern()     # last: a folder's own name may hold it
+    cuts += [(computer, "<pc>")] if computer else []
 
     def walk(value) -> Any:
         if isinstance(value, str):

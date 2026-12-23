@@ -66,6 +66,7 @@ class DialogTest(unittest.TestCase):
 class ExportTest(unittest.TestCase):
     def host(self, wishes):
         host = mock.Mock()
+        host._settings = {}
         host._deckset.decks = []
         host._deckset.day_decks = []
         host._deckset.wishlists = wishes

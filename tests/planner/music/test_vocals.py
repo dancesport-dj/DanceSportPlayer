@@ -23,12 +23,15 @@ class TitleMarkerTest(unittest.TestCase):
     def test_markers_match(self):
         for name in ("Golden Earrings (Instr.)", "Mi mi Mi instr",
                      "Nobody Knows (inst)", "Higher Instrumental Version",
-                     "When I See An Elephant Fly (Instr.)"):
+                     "When I See An Elephant Fly (Instr.)", "Tango Instrumentals 3",
+                     "Moon River Instrumentalversion"):
             self.assertTrue(title_marks_instrumental(name), name)
 
     def test_plain_words_do_not_match(self):
         for name in ("Instant Karma", "Einstürzende Neubauten",
-                     "Against All Odds", "Winston Tells All"):
+                     "Against All Odds", "Winston Tells All",
+                     "Jax Jones - Instruction (SA 51)", "Instructions",
+                     "Instrument of Love"):   # review 2026-12-22 MB8
             self.assertFalse(title_marks_instrumental(name), name)
 
 

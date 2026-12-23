@@ -7,6 +7,7 @@ That sets DANCEPLAYLIST_DATA_DIR there, every worker inherits it, and all of
 them share one audio_features.db: click tests then stall on its locks."""
 import os
 import sys
+import traceback
 
 import pytest
 
@@ -17,9 +18,6 @@ import pytest
 FLAKY = (
     "tests/gui/window/test_crash_resume.py::CrashResumeTest"
     "::test_a_greyed_title_writes_the_evening_down",
-    "tests/shared/remote/test_remote_server.py::ServerTest::test_unknown_paths_are_404",
-    "tests/shared/remote/test_remote_server.py::EventTest"
-    "::test_a_phone_that_only_sends_commands_is_logged_in_too",
     "tests/gui/test_click_05_playing.py::PlayingClickTest"
     "::test_the_pause_calls_the_next_dance_before_it_starts",
 )
@@ -34,6 +32,31 @@ def pytest_collection_modifyitems(config, items):
     for item in items:
         if item.nodeid in FLAKY:
             item.add_marker(pytest.mark.flaky)
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_call(item):
+    """Fail a test in which an exception escaped from a Qt slot.
+
+    PySide6 cannot pass it through Qt's C++ frames: it calls `sys.excepthook`
+    and carries on, so a handler that crashed left its test green. A test that
+    expects such a crash patches `sys.excepthook` itself. A failure of the
+    test's own is reported in place of this one."""
+    caught = []
+    before = sys.excepthook
+
+    def collect(etype, value, tb):
+        caught.append("".join(traceback.format_exception(etype, value, tb)))
+        before(etype, value, tb)
+
+    sys.excepthook = collect
+    try:
+        result = yield
+    finally:
+        sys.excepthook = before
+    if caught:
+        pytest.fail("Exception in a Qt slot:\n" + "\n".join(caught), pytrace=False)
+    return result
 
 
 @pytest.fixture(autouse=True)

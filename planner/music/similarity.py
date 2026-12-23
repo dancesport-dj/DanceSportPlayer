@@ -226,7 +226,6 @@ def timbre_measured(entry: MusicEntry, method: str | None = None) -> bool:
 
 
 # ── Three views at once: timbre, groove and melody ──────────────────────────────
-SOUND_VIEWS = ("timbre", "groove", "melody")
 
 # Anchors whose rankings are kept: the event planner asks about a dozen per
 # dance, then one per heat — each a whole dance's worth of numbers.

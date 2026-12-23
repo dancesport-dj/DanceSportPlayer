@@ -34,7 +34,8 @@ from planner.models import (
     fold_text,
     round_half_up,
 )
-from planner.music.path_text import folder_names
+from planner.music.others_dance import others_dance_from_path
+from planner.music.path_text import folder_names, path_stem
 
 log = logging.getLogger("dancesport.parsing")
 
@@ -113,8 +114,8 @@ def part_classes(part: str) -> list[str] | None:
     return _ab_classes(part) or _glued_classes(part)
 
 # Filename/title marker for instrumentals: '(Instr.)', '… Instrumental', '(inst)'.
-# Word-bounded so 'instant'/'einst' never match.
-TITLE_INSTR_RE = re.compile(r'\b(?:instr\w*|inst)\b', re.IGNORECASE)
+# Word-bounded so 'instant'/'einst'/'Instruction' never match.
+TITLE_INSTR_RE = re.compile(r'\b(?:instr|inst)\b|instrumental', re.IGNORECASE)
 
 
 def title_marks_instrumental(text: str) -> bool:
@@ -144,7 +145,7 @@ def _id3_of(path: Path, tags=UNREAD) -> ID3 | None:
         log.debug("🏷 No ID3 tag read\n"
                   "file: %s", path, exc_info=True)
     if path.suffix.lower() == '.mp3':
-        return _ape_of(path)
+        return ape_of(path)
     try:
         audio = MutagenFile(path)
     except Exception:
@@ -154,7 +155,7 @@ def _id3_of(path: Path, tags=UNREAD) -> ID3 | None:
     return as_id3(audio.tags) if audio is not None else None
 
 
-def _ape_of(path: Path) -> ID3 | None:
+def ape_of(path: Path) -> ID3 | None:
     """An MP3's APEv2 tag (foobar2000, mp3gain) as ID3; None when it has none."""
     try:
         return as_id3(APEv2(path))
@@ -344,9 +345,11 @@ def parse_class_tag(comment: str) -> tuple[list[str] | None, bool]:
 
 # ── Filename Helpers ───────────────────────────────────────────────────────────
 # Matches dance codes directly concatenated with BPM, e.g. (RB24), SF29, QS51,
-# SW29_Children (an underscore after the tempo ends it too; \b would not).
+# SW29_Children (an underscore after the tempo ends it too; \b would not), and
+# with one separator before a number that is a tempo (15-70): SW 29, RB_25.
 CODE_BPM_PAT = re.compile(
-    r'\b(LW|LWT|SW|TG|TA|WW|VW|SF|SFX|QS|QU|CC|CH|SA|SB|RB|RU|PD|PS|JI|JV)\d{2,3}(?![A-Za-z0-9])',
+    r'(?<![^\W_])(LW|LWT|SW|TG|TA|WW|VW|SF|SFX|QS|QU|CC|CH|SA|SB|RB|RU|PD|PS|JI|JV)'
+    r'(?:\d{2,3}|[-_\s](?:1[5-9]|[2-6]\d|70))(?![A-Za-z0-9])',
     re.IGNORECASE,
 )
 
@@ -386,6 +389,18 @@ def _strip_folder_qualifiers(folded: str) -> str:
     return ' '.join(words)
 
 
+# "Waltz" / "Walzer" without a kind, and what makes it the Viennese one after all
+# ("Vienna Waltz", "V-Waltz", "Walzer aus Wien").
+WALTZ_ALONE = re.compile(r'(?<![^\W_])(?:waltz|walzer)(?![^\W\d_])', re.IGNORECASE)
+VIENNESE_HINT = re.compile(r'(?<![^\W_])(?:vien|wien|[vw][-_.\s]*wal[tz])', re.IGNORECASE)
+
+
+def slow_waltz_alone(text: str) -> str | None:
+    """'LW' for a text that says just "Waltz" or "Walzer": in the ballroom that
+    is the Slow Waltz. For when nothing clearer names a dance."""
+    return 'LW' if WALTZ_ALONE.search(text) and not VIENNESE_HINT.search(text) else None
+
+
 def dance_from_folders(path: Path) -> str | None:
     """Fallback dance detection from the FOLDER structure, for libraries organised
     like  my music/standard/LW/…  instead of tagged files or coded filenames.
@@ -402,10 +417,21 @@ def dance_from_folders(path: Path) -> str | None:
         folded = fold_text(part.strip())
         code = GENRE_TO_DANCE.get(folded)
         if code is None:
-            code = GENRE_TO_DANCE.get(_strip_folder_qualifiers(folded))
+            bare = _strip_folder_qualifiers(folded)
+            code = GENRE_TO_DANCE.get(bare) or ('LW' if bare in ('waltz', 'walzer') else None)
         if code:
             return code
     return None
+
+
+def dance_from_path(path: Path, genre: str) -> str | None:
+    """The dance once tag and file name named none for certain: the folder's,
+    else the Slow Waltz for a bare "Waltz" in the genre tag or the file name.
+    A folder outranks that word: "The Last Waltz" under Wiener Walzer is one."""
+    dance = dance_from_folders(path) or slow_waltz_alone(genre)
+    if dance or others_dance_from_path(path):
+        return dance
+    return slow_waltz_alone(path_stem(path))
 
 
 # Age-class tokens as they appear in playlist names → the GUI age-combo label.

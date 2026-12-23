@@ -24,6 +24,8 @@ from PySide6.QtWidgets import QApplication, QWidget
 
 from gui.decks.deck_set import DeckSet
 from gui.dialogs.duplicate_dialog import DuplicateResolveDialog
+from gui.table.playlist_table import PlaylistTable
+from gui.window import main_dupes
 from gui.window.main_decks import DeckLayoutMixin
 from tests.qt_test_support import reap_widget
 
@@ -110,6 +112,31 @@ class DuplicatePreviewDecksTest(unittest.TestCase):
         self._deck_starts_a_title()
         self.dlg.reject()
         self.assertEqual(self.main.events, [])
+
+
+class PreListenTest(unittest.TestCase):
+    """Owner's decision, 2026-12-23: both duplicate windows play where Similar
+    titles does, on the pre-listen output when one is chosen."""
+
+    def test_check_duplicates_plays_through_the_pre_listen(self):
+        for table in (None, mock.Mock()):
+            with self.subTest(one_list=table is not None), \
+                    mock.patch.object(main_dupes, "DuplicateResolveDialog") as dialog:
+                win = mock.Mock(dup_dlg=None)
+                win._deck_dup_report.return_value = {"within": [1], "cross": []}
+                main_dupes.DuplicateCheckMixin._open_dup_dialog(win, table=table)
+                self.assertIs(dialog.call_args.kwargs["play_cb"], win.prehear)
+                self.assertIs(dialog.call_args.kwargs["seek_cb"], win.prehear_seek)
+
+    def test_duplicate_titles_plays_through_the_pre_listen(self):
+        win = QWidget()
+        self.addCleanup(reap_widget, win)
+        win.prehear = mock.Mock()
+        table = PlaylistTable(win)
+        table.play_cb = mock.Mock()
+        with mock.patch("gui.dialogs.duplicate_titles_dialog.DuplicateTitlesDialog") as dialog:
+            table._ask_which_duplicates([], [])
+        self.assertIs(dialog.call_args.kwargs["play_cb"], win.prehear)
 
 
 if __name__ == "__main__":

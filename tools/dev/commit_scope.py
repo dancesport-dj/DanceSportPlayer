@@ -29,7 +29,9 @@ import io
 import os
 import subprocess
 import sys
+from pathlib import Path
 
+ROOT = Path(__file__).resolve().parents[2]
 AREAS = ("planner", "gui", "player", "app", "shared")
 
 # Where a path's code lives, by prefix. tools/, speech/ and the build shims are
@@ -126,15 +128,23 @@ def staged_changes() -> list[tuple[str, int]]:
     return changes
 
 
+def test_files(start: str, pattern: str) -> list[str]:
+    """What pytest gets: the folder, or for a narrower pattern each file."""
+    if pattern == ALL_TESTS:
+        return [start]
+    return sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / start).rglob(pattern))
+
+
 def run(runs: list[tuple[str, str]] | None) -> int:
+    """pytest, not unittest: that one skips module-level tests without a word,
+    and the root conftest.py works only under pytest."""
     if runs is None:
-        runs = [(".", ALL_TESTS)]
+        runs = [("tests", ALL_TESTS)]
     failed = 0
     for start, pattern in runs:
         print(f"🧪 {start} {pattern}", flush=True)
         failed |= subprocess.run(
-            [sys.executable, "-m", "unittest", "discover",
-             "-s", start, "-t", ".", "-p", pattern, "-q"]).returncode
+            [sys.executable, "-m", "pytest", "-q", *test_files(start, pattern)], cwd=ROOT).returncode
     return failed
 
 

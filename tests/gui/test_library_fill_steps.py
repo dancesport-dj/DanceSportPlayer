@@ -106,5 +106,80 @@ class FillStepsTest(unittest.TestCase):
             QApplication.processEvents()
 
 
+class MarksDuringAFillTest(unittest.TestCase):
+    """Review 2026-12-22 GB2: a sort, a filter or a stop while the rows were
+    still coming lost the selection and the ■, or marked the wrong title."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        self.b = LibraryBrowser()
+        self.addCleanup(reap_widget, self.b)
+        self.t = self.b.table
+        patcher = mock.patch.object(library_fill, "FILL_BUDGET", 0.0)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.last = FIRST + 3 * CHUNK - 1
+        self.b.set_entries(_entries(self.last + 1))
+        self.finish()
+
+    def finish(self):
+        for _ in range(50):
+            QApplication.processEvents()
+
+    def sort(self):
+        """The rows written again by file name; the last title comes late."""
+        self.b._populate(self.b.shown, self.b._keep_state())
+        self.assertLess(self.t.rowCount(), self.last)
+
+    def marked(self):
+        return [r for r in range(self.t.rowCount()) if self.t.item(r, 0).text() == "■"]
+
+    def selected(self):
+        return [i.row() for i in self.t.selectionModel().selectedRows()]
+
+    # ===== Acceptance criteria =====
+    def test_a_second_sort_mid_fill_keeps_the_selection_and_the_marker(self):
+        self.t.selectRow(self.last)
+        self.b._start_row(self.last)
+        self.sort()
+        self.sort()
+        self.finish()
+        self.assertEqual((self.marked(), self.selected()), ([self.last], [self.last]))
+
+    def test_a_title_stopped_mid_fill_gets_no_marker(self):
+        self.b._start_row(self.last)
+        self.sort()
+        self.b.on_playback_stopped()
+        self.finish()
+        self.assertEqual(self.marked(), [])
+
+    def test_a_title_started_mid_fill_is_the_only_one_marked(self):
+        self.b._start_row(self.last)
+        self.sort()
+        self.b._start_row(5)
+        self.finish()
+        self.assertEqual(self.marked(), [5])
+
+    # ===== Core behavior =====
+    def test_a_row_picked_mid_fill_replaces_the_old_selection(self):
+        self.t.selectRow(self.last)
+        self.sort()
+        self.t.selectRow(3)
+        self.finish()
+        self.assertEqual(self.selected(), [3])
+
+    def test_the_playing_title_a_filter_dropped_is_marked_when_it_comes_back(self):
+        short = _entries(9)
+        self.b.set_entries(short)
+        self.b._start_row(7)
+        self.b._populate(short[:2], self.b._keep_state())
+        self.assertEqual(self.marked(), [])
+        self.b._populate(short, self.b._keep_state())
+        self.assertEqual(self.marked(), [7])
+
+
 if __name__ == "__main__":
     unittest.main()

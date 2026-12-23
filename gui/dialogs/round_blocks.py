@@ -26,6 +26,7 @@ from planner.generate.round_pattern import (
     SOCIAL_TITLES_MIXED,
 )
 from shared.plain_text import plain_label
+from shared.widgets import name_by_tip
 
 BLOCK_MIME = "application/x-danceplaylist-round-block"
 SECTION_NAMES = {"S": "Standard", "L": "Latin", "M": "Social"}
@@ -78,6 +79,7 @@ class RoundBlock(QFrame):
         self.remove.setText("×")
         self.remove.setAutoRaise(True)
         self.remove.setToolTip("Remove this round.")
+        name_by_tip(self.remove)
         lyt.addWidget(self.remove)
         self.count.currentIndexChanged.connect(lambda *_: row.changed.emit())
         self.remove.clicked.connect(lambda: row.remove_block(self))

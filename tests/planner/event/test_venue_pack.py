@@ -8,6 +8,7 @@ from pathlib import Path, PureWindowsPath
 from unittest import mock
 
 from planner.event import venue_pack as vp
+from planner.music import paths
 
 
 def _mp3(path: Path, data: bytes = b"ID3fake") -> str:
@@ -203,6 +204,14 @@ class PackRoundTripTest(unittest.TestCase):
         self.assertEqual(len(set(pack.music.values())), 2)
         self.assertIn("LW/Moon.mp3", pack.music[self.a])
 
+    def test_a_track_dated_before_1980_travels_too(self):
+        """Review 2026-12-22 (PC1): zip knows no date before 1980, and one
+        such file (time 0 from a copy tool) stopped the whole export."""
+        os.utime(self.a, (0, 0))
+        dest = self.root / "venue.dpvenue"
+        self.assertEqual(vp.write_pack(dest, self.docs, include_music=True).tracks, 2)
+        self.assertEqual(vp.extract_music(dest, self.root / "out").keys(), {self.a, self.b})
+
     def test_a_track_under_the_reference_path_keeps_its_folders_from_there(self):
         """Marcel 2026-12-06: only `vlt/` of `tanzcds\\lateincd\\vlt` reached the
         Mac, so its lists named paths no folder chain joins onto here."""
@@ -302,9 +311,8 @@ class PackRoundTripTest(unittest.TestCase):
             vp.read_pack(dest)
 
 
-class HostileMusicNamesTest(unittest.TestCase):
-    """S1: the arc names come from the pack's own manifest, so a crafted pack
-    must not get a file written anywhere but under the chosen music folder."""
+class CraftedPackTest(unittest.TestCase):
+    """A pack with chosen names inside, and a folder to unpack it into."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -330,6 +338,11 @@ class HostileMusicNamesTest(unittest.TestCase):
     def _written(self):
         return sorted(str(p.relative_to(self.root)) for p in self.root.rglob("*")
                       if p.is_file() and p.name != "evil.dpvenue")
+
+
+class HostileMusicNamesTest(CraftedPackTest):
+    """S1: the arc names come from the pack's own manifest, so a crafted pack
+    must not get a file written anywhere but under the chosen music folder."""
 
     @unittest.skipUnless(os.name == "nt", "drive letters are a Windows path form")
     def test_a_drive_relative_name_does_not_escape(self):
@@ -368,6 +381,34 @@ class HostileMusicNamesTest(unittest.TestCase):
         mapping = vp.extract_music(self._pack(["music", "music/x/song.mp3"]),
                                    self.dest)
         self.assertEqual(list(mapping.values()), [str(self.dest / "x" / "song.mp3")])
+
+
+class NamesFromAnotherSystemTest(CraftedPackTest):
+    """Review 2026-12-22 (PC5): a Mac allows "?" or ":" in a file name. On
+    Windows the first stopped the import, the second was left out unsaid."""
+
+    def test_a_new_pack_carries_only_names_windows_can_write(self):
+        taken = set()
+        names = [vp._arcname(p, taken, []) for p in (
+            "/Users/dj/Why/Why?.mp3", "/Users/dj/Why/Why*.mp3", "/Users/dj/A: B/a: b.mp3",
+            '/Users/dj/Say "Yes"/<x>|y.mp3', "/Users/dj/Müller/Ça va.mp3")]
+        self.assertEqual(names, [
+            "music/Why/Why_.mp3", "music/Why/Why_ (2).mp3", "music/A_ B/a_ b.mp3",
+            "music/Say _Yes_/_x__y.mp3", "music/Müller/Ça va.mp3"])
+
+    def test_an_older_pack_with_such_a_name_is_unpacked(self):
+        mapping = vp.extract_music(self._pack(["music/x/Why?.mp3", "music/x/b.mp3"]), self.dest)
+        self.assertEqual(list(mapping.values()),
+                         [str(self.dest / "x" / "Why_.mp3"), str(self.dest / "x" / "b.mp3")])
+
+    def test_the_titles_left_out_are_named(self):
+        src = self._pack(["music/x/a: b.mp3", "music/x/b.mp3"])
+        with zipfile.ZipFile(src, "a") as z:
+            z.writestr("cartwall.json", "{}")
+        pack = vp.Pack(docs={"cartwall.json": {}}, music=vp.read_pack(src).music)
+        with mock.patch.object(vp, "read_pack", return_value=pack):
+            staged = vp.stage_import(src, self.root / "state", self.dest)
+        self.assertEqual(staged.skipped, ["F:\\orig\\0.mp3"])
 
 
 class DamagedManifestTest(unittest.TestCase):
@@ -992,7 +1033,28 @@ class PresenterPictureTravelsTest(unittest.TestCase):
         self.assertEqual(landed.parent, self.here)
         self.assertEqual(landed.read_bytes(), self.picture.read_bytes())
 
+    def test_a_pack_cannot_name_a_picture_on_a_foreign_share(self):
+        """Review 2026-12-22 SEC1: the presenter opened it at every start and
+        gave the host the user's Windows login."""
+        (self.state / "gui_settings.json").write_text(
+            json.dumps({"presenter_picture": str(self.picture)}), "utf-8")
+        self._write(r"\\evil-host\share\x.jpg")
+        vp.stage_import(self.pack, self.state, music_dir=None, picture_dir=self.here)
+        self.assertEqual(self._applied_picture(), str(self.picture))
+
     # ===== Core behavior =====
+    def test_packing_asks_no_foreign_share_for_a_picture_or_a_title(self):
+        paths.set_own_shares({})
+        self.addCleanup(paths.set_own_shares, {})
+        picture, title = r"\\evil-host\share\x.jpg", r"\\evil-host\share\x.mp3"
+        docs = {"gui_settings.json": {"presenter_picture": picture},
+                "autosave.json": {"rows": [{"path": title}]}}
+        with mock.patch.object(Path, "is_file", return_value=True), \
+                mock.patch.object(zipfile.ZipFile, "write") as packed:
+            res = vp.write_pack(self.pack, docs, include_music=True)
+        packed.assert_not_called()
+        self.assertCountEqual(res.missing, [picture, title])
+
     def test_a_picture_gone_at_packing_is_reported_and_the_pack_written(self):
         gone = str(self.root / "kept" / "gone.jpg")
         res = self._write(gone)

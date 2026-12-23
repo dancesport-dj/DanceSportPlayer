@@ -39,6 +39,7 @@ from planner.lyrics.kids import KID_COLUMN
 from planner.models import MusicEntry
 from planner.settings_defaults import setting
 from shared.appearance.icons import counted_emoji
+from shared.widgets import name_by_tip
 
 if TYPE_CHECKING:
     from gui.window.hosts import MainWindowHost
@@ -575,6 +576,7 @@ class DeckSetupMixin(MainWindowHost):
         help_btn.setFixedSize(24, 24)
         help_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         help_btn.setToolTip("Shortcuts (F1), manual and about this app")
+        name_by_tip(help_btn)
         help_btn.clicked.connect(self._show_help_menu)
         self.help_btn = help_btn
         return help_btn
@@ -638,6 +640,7 @@ class DeckSetupMixin(MainWindowHost):
         day_close.setText("✕")
         day_close.setAutoRaise(True)
         day_close.setToolTip("Close the tournament day — clears all 📅 day decks")
+        name_by_tip(day_close)
         day_close.clicked.connect(self._close_day_plan)
         self.grid.deck_tabs.tabBar().setTabButton(
             self.grid.day_page(), QTabBar.ButtonPosition.RightSide, day_close)
@@ -754,6 +757,7 @@ class DeckSetupMixin(MainWindowHost):
         day_clear.setText("🧹")
         day_clear.setAutoRaise(True)
         day_clear.setToolTip("Clear all tournament-day playlists")
+        name_by_tip(day_clear)
         day_clear.clicked.connect(self._clear_day_plan)
         self.grid.day_tabs.setCornerWidget(day_clear, Qt.Corner.TopRightCorner)
 

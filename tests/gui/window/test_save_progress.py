@@ -91,7 +91,8 @@ class GridRebuildProgressTest(unittest.TestCase):
     def test_a_flat_list_reports_and_drops_the_missing(self):
         ticks = []
         paths = [r"C:\music\a.mp3", r"C:\music\gone.mp3", r"C:\music\b.mp3"]
-        out = self.res._resolve_paths(paths, lambda *a: ticks.append(a))
+        out = self.res._resolve_paths(paths, self.res._resolve_entry,
+                                      lambda *a: ticks.append(a))
         self.assertEqual([e.title for e in out], ["a", "b"])
         self.assertEqual([t[0] for t in ticks], [1, 2, 3])   # the gone one still ticks
 

@@ -135,6 +135,57 @@ class TitleEndTest(unittest.TestCase):
         self.assertNotIn("end crossfade", d.did)
 
 
+class RepairedReplayTest(unittest.TestCase):
+    """🔧 The title starts once more, from its repaired copy."""
+
+    def desk(self, called_in_pause: bool):
+        class Desk(_Desk, _player_mixin()):
+            def _pv(self, _key):
+                return True
+
+            def _playing_advance(self):
+                return True
+
+            def _keep_repaired(self, _path, _copy):
+                pass
+
+            def _play_or_stop(self, path, start=True):
+                # What the load takes from the pause, without the media.
+                self._playback.called_in_pause = self._between.take_lead_in()
+
+        d = Desk()
+        d._playback.dance = "LW"
+        d._playback.called_in_pause = called_in_pause
+        return d
+
+    def replay(self, d):
+        worker = SimpleNamespace(path=d._playback.path, token=d._playback.token,
+                                 backend_ms=0)
+        d._on_repair_done(worker, Path("copy.mp3"))
+
+    def test_a_dance_called_in_the_pause_is_not_called_again(self):
+        d = self.desk(called_in_pause=True)
+        self.replay(d)
+        self.assertFalse(d._wants_start_call())
+
+    def test_a_dance_called_at_the_misread_start_is_not_called_again(self):
+        """Followup F12: named over (or before) the first bars, then the file
+        ended at once, and its replay named the dance a second time."""
+        d = self.desk(called_in_pause=False)
+        d.announcer = SimpleNamespace(speak=lambda *_a, **_k: True)
+        d.play_panel.announce_heat_only = lambda: False
+        d._playing_row = lambda: (None, -1)
+        d._heat_of = lambda *_a: None
+        self.assertTrue(d._speak_start_call())
+        self.replay(d)
+        self.assertFalse(d._wants_start_call())
+
+    def test_a_title_no_pause_came_before_still_gets_its_call(self):
+        d = self.desk(called_in_pause=False)
+        self.replay(d)
+        self.assertTrue(d._wants_start_call())
+
+
 class _Preloaded(_Player):
     """The pause before the next dance has opened the next file already."""
 

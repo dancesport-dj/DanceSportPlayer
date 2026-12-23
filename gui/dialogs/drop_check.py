@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The drop-and-check panel: the second tab of the Check-music and Fix-paths
-dialogs. Drop .m3u playlists or audio files in, curate the list, and see the
+"""The drop-and-check panel: the second tab of the Check-music, Fix-paths and
+Check-duplicates dialogs. Drop .m3u playlists or audio files in, curate the list, and see the
 check's results below, with a progress bar and a Cancel for long passes."""
 
 import logging
@@ -32,9 +32,9 @@ class _DropCheckCancelled(Exception):
 
 class FileDropCheckPanel(QWidget):
     """Reusable 'drag .m3u playlists / audio files in and check them' panel: the drop
-    zone, a curatable list of the files added so far (➕ add / ➖ remove / 🗑 clear,
-    like the Check-duplicates window), a progress bar and a results area. Used as
-    the second tab of the Check-music and Fix-paths dialogs.
+    zone, a curatable list of the files added so far (➕ add / ➖ remove / 🗑 clear),
+    a progress bar and a results area. Used as the second tab of the Check-music,
+    Fix-paths and Check-duplicates dialogs.
 
     `run_fn(paths, progress_cb)` renders the results for the current files; it returns
     either a `QWidget` or a `(QWidget, summary_dict)` tuple. `summary_dict` is re-emitted
@@ -157,6 +157,7 @@ class FileDropCheckPanel(QWidget):
                 out = (self.run_fn(paths, self._progress)
                        if n else QLabel("Drop playlists above to check them."))
             except _DropCheckCancelled:
+                self.dirty = False   # a file dropped meanwhile is cancelled with it
                 out = QLabel("Check cancelled — drop or ➕ add files to run it again.")
             except Exception as exc:
                 # Not left to the Qt slot: the results below would stay those of

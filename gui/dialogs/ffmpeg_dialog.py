@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
 
 # shared.audio.audio_probes pulls in nothing but the planner and QtCore, so no cycle here.
 from shared.audio.audio_probes import find_ffmpeg
-from shared.widgets import hsep
+from shared.widgets import hsep, name_by_tip
 
 log = logging.getLogger("dancesport.gui")
 
@@ -107,6 +107,7 @@ class _CopyRow(QWidget):
         row.addWidget(self.field)
         self.btn = QPushButton("⧉")
         self.btn.setToolTip("Copy to clipboard")
+        name_by_tip(self.btn)
         self.btn.setFixedWidth(34)
         self.btn.clicked.connect(self.copy)
         row.addWidget(self.btn)

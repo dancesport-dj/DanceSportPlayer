@@ -148,6 +148,23 @@ class StrategyRowTest(unittest.TestCase):
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
 
+    def test_typing_a_pattern_keeps_where_each_round_draws_from(self):
+        """Review 2026-12-22 GA5: every 🎯 box came back ticked."""
+        panel = ConfigPanel()
+        self.addCleanup(reap_widget, panel)
+        panel.mode_combo.setCurrentIndex(panel.mode_combo.findData("Past Competitions"))
+        panel.rounds_edit.setText("6-3-2-1")
+        panel.parse_rounds()
+        first, *others = panel.scope_checks
+        panel.scope_checks[first].setChecked(False)
+        rerolls = []
+        panel.round_strategy_changed.connect(lambda *a: rerolls.append(a))
+        panel.rounds_edit.setText("5-3-2-1")
+        panel.rounds_edit.textEdited.emit("5-3-2-1")
+        self.assertEqual({name: panel.round_scope(name) for name in panel.scope_checks},
+                         {first: False, **dict.fromkeys(others, True)})
+        self.assertEqual(rerolls, [])
+
     def test_every_strategy_combo_fits_the_narrowest_panel(self):
         """Marcel, 2026-12-12: "the dropdown boxes show not the arrow
         completly" — a fixed label and a fixed combo wanted more room than

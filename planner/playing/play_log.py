@@ -27,6 +27,7 @@ from mutagen import File as MutagenFile
 from planner import i18n
 from planner.music.db import db
 from planner.music.path_text import file_name
+from planner.music.paths import is_foreign_network
 from planner.playlist.planned import path_key
 from planner.terms import dance_name
 
@@ -118,7 +119,10 @@ def record(started_at: dt.datetime, path, artist: str, title: str, dance: str,
 
 def composer_of(path) -> str:
     """The composer tag of the file (TCOM, or its FLAC/M4A twin), "" without
-    one. No library row carries it, so the play reads it from the file."""
+    one. No library row carries it, so the play reads it from the file, but
+    never from someone else's share: opening it would log on to that host."""
+    if is_foreign_network(path):
+        return ""
     try:
         audio = MutagenFile(path, easy=True)
     except Exception:

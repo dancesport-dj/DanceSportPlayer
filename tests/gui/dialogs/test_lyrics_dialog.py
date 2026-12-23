@@ -18,7 +18,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR", tempfile.mkdtemp(prefix="dp_lyrics_dlg_"))
 
 import shiboken6
-from PySide6.QtCore import QCoreApplication, QEvent
+from PySide6.QtCore import QCoreApplication, QEvent, Qt
+from PySide6.QtWidgets import QWidget
 
 from gui.dialogs import lyrics_dialog
 from gui.dialogs.lyrics_dialog import LyricsDialog
@@ -46,6 +47,16 @@ class LyricsDialogLifetimeTest(unittest.TestCase):
         self.addCleanup(patcher.stop)
         self.dlg = LyricsDialog("Cha One", "fpCha", lyrics, lambda: None)
         self.addCleanup(self._reap)
+
+    def test_opening_it_leaves_the_owners_parts_without_native_windows(self):
+        """The taskbar icon goes on before the dialog has a window; making
+        one with winId() gave every part of the owner a native window too."""
+        owner = QWidget()
+        self.addCleanup(reap_widget, owner)
+        part = QWidget(owner)
+        LyricsDialog("Cha One", "fpCha", store.Lyrics(text="un beso", derived={"lang": "es"}),
+                     lambda: None, owner)
+        self.assertFalse(part.testAttribute(Qt.WidgetAttribute.WA_NativeWindow))
 
     def _reap(self):
         # A closed dialog has its delete queued; let it go before reap_widget
@@ -199,6 +210,34 @@ class TranscribeAgainTest(unittest.TestCase):
         self.assertIn("Jev", confirm.call_args.args[2])
 
     # ===== Core behavior =====
+
+    def test_jevs_answer_on_a_replaced_transcript_is_not_kept(self):
+        """🤖 was pressed near the end of 🎙: Whisper's new text came first, the
+        answer on the old one was stored for it, and Jev never asked again (DB3)."""
+        release = threading.Event()
+
+        def answer(_key, _text, _title):
+            release.wait(10)
+            return {"sexual": 0.9}
+        with mock.patch.object(ai_check, "usable_key", return_value="k"):
+            dlg = self._dialog(store.Lyrics(text="[Music]", derived={"lang": "en"}))
+        dlg.transcribe_button.click()
+        with mock.patch.object(ai_check, "ask", answer):
+            with mock.patch.object(ask, "confirm", return_value=True):
+                dlg._ask_jev()
+            worker = dlg.jev_worker
+            self.addCleanup(worker.wait, 10_000)
+            self.addCleanup(release.set)
+            store.put("fpNaked", store.Lyrics(text="un texto nuevo", derived={"lang": "es"}))
+            with mock.patch.object(ask, "confirm", return_value=False) as confirm:
+                self.started[0]()
+                confirm.assert_not_called()          # the old question still runs
+                release.set()
+                self.assertTrue(worker.wait(10_000))
+                QCoreApplication.processEvents()
+                confirm.assert_called_once()         # now the new text is offered
+        self.assertIsNone(store.ai_of("fpNaked"))
+        self.assertTrue(dlg.jev_button.isEnabled())
 
     def test_the_same_transcript_again_does_not_ask_for_jev(self):
         with mock.patch.object(ai_check, "usable_key", return_value="k"):

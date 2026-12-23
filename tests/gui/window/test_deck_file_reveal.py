@@ -114,7 +114,7 @@ class DeckFileRevealTest(unittest.TestCase):
         m3u = self.write_m3u()
         self.table.m3u_path = m3u
         from gui.window import main_deck_box
-        with mock.patch.object(main_deck_box, "reveal_in_explorer") as reveal:
+        with mock.patch.object(main_deck_box, "reveal_own_file") as reveal:
             menu = self.header_menu(pick="📂")
         self.assertTrue(self.reveal_entry(menu)[1])
         reveal.assert_called_once()
@@ -165,7 +165,7 @@ class DeckFileRevealTest(unittest.TestCase):
         wish = self.wishlist()
         wish.m3u_path = self.write_m3u("Wunsch.m3u")
         from gui.window import main_deck_box
-        with mock.patch.object(main_deck_box, "reveal_in_explorer") as reveal:
+        with mock.patch.object(main_deck_box, "reveal_own_file") as reveal:
             menu = self.header_menu(pick="📂", table=wish)
         self.assertTrue(self.reveal_entry(menu)[1])
         self.assertEqual(Path(reveal.call_args.args[0]), wish.m3u_path)

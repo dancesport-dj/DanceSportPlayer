@@ -178,6 +178,8 @@ CATALOG = {
         "Поиск похожих теперь сравнивает их все.",
     "Audio index cancelled — %s files analyzed so far (progress is cached).":
         "Аудиоиндекс отменён — пока проанализировано %s файлов (прогресс сохранён в кэше).",
+    "🧹  Comparing titles with the other playlists…":
+        "🧹  Сравниваем композиции с другими плейлистами…",
     "🧹  Checking which files are still on disk…":
         "🧹  Проверяем, какие файлы ещё на диске…",
     "🧱  Looking for ffmpeg and the AI backends…":
@@ -941,8 +943,6 @@ CATALOG = {
         "Перетащите сюда сохранённые плейлисты .m3u или щёлкните для выбора",
     "Drop playlists above to check them.":
         "Перетащите плейлисты наверх, чтобы проверить их.",
-    "Drop some files above to check them.":
-        "Перетащите файлы наверх, чтобы проверить их.",
     "Saved playlists dragged in (.m3u)…":
         "Перетащенные сохранённые плейлисты (.m3u)…",
     "Choose an .m3u file…": "Выбрать файл .m3u…",
@@ -1199,7 +1199,6 @@ CATALOG = {
     "🧭  Fix (overwrite)": "🧭  Исправить (перезаписать)",
     "🧭  Fix (swap in playlists)": "🧭  Исправить (заменить в плейлистах)",
     "🧱  Build ALL caches…": "🧱  Построить ВСЕ кэши…",
-    "🧠  Rebuild index…": "🧠  Перестроить индекс…",
     "🤖  AI Playlist…": "🤖  ИИ-плейлист…",
     "🤖  AI playlist": "🤖  ИИ-плейлист",
     "🤖  Build": "🤖  Создать",
@@ -1612,6 +1611,8 @@ CATALOG = {
         "🤖 Спрашиваю…",
     "Colours and font by AI":
         "Цвета и шрифт от ИИ",
+    "The picture could not be copied:\n%s":
+        "Не удалось скопировать картинку:\n%s",
     "The picture cannot be read.":
         "Картинку не удаётся прочитать.",
     "The AI sent no colours:":
@@ -2239,6 +2240,18 @@ CATALOG = {
         "класс и есть ли в библиотеке такие темпы.",
     "No matching tracks for the chosen options — check the class, the source and that the library / .m3u actually has those dances.":
         "Нет подходящих треков для выбранных параметров — проверьте класс, источник и есть ли в библиотеке / .m3u эти танцы.",
+    "No resolvable tracks in %s.":
+        "Ни один трек из %s не найден.",
+    "Error loading library:\n%s":
+        "Ошибка при загрузке библиотеки:\n%s",
+    "🧭  1 track in %s named a folder this machine does not have. It was found under the search folders and the deck points at that file now.":
+        "🧭  1 трек из %s лежал в папке, которой нет на этом компьютере. Он найден в папках поиска, и плейлист теперь указывает на этот файл.",
+    "🧭  %d tracks in %s named a folder this machine does not have. They were found under the search folders and the deck points at those files now.":
+        "🧭  Треков: %d. В %s они лежали в папке, которой нет на этом компьютере. Они найдены в папках поиска, и плейлист теперь указывает на эти файлы.",
+    "⚠  1 track could not be found at all — that slot stays in the deck but has no file.\nAdd the folder your music is in under Settings → search folders, then import again.":
+        "⚠  1 трек нигде не найден: его место остаётся в плейлисте, но без файла.\nДобавьте папку с музыкой в Настройки → папки поиска и импортируйте снова.",
+    "⚠  %d tracks could not be found at all — those slots stay in the deck but have no file.\nAdd the folder your music is in under Settings → search folders, then import again.":
+        "⚠  Нигде не найдено треков: %d. Их места остаются в плейлисте, но без файлов.\nДобавьте папку с музыкой в Настройки → папки поиска и импортируйте снова.",
     "No resolvable tracks in that .m3u file.":
         "Ни один трек из этого файла .m3u не найден.",
     "Paste a schedule and click 'Parse schedule', then pick a competition.":
@@ -3012,6 +3025,12 @@ CATALOG = {
     "🔬 Measured": "🔬 Измерено",
     "🔀  Shared between playlists": "🔀  Общие для плейлистов",
     "Action": "Действие",
+    "“%s” is playing or was changed while the model was working, and "
+    "no deck is free.\n\nReplace its list with the new one?":
+        "«%s» играет или был изменён, пока модель работала, а свободных дек "
+        "нет.\n\nЗаменить его список новым?",
+    "The list was not used — the decks were left alone.":
+        "Список не использован — деки не изменены.",
     "Nothing usable — the decks were left alone.":
         "Ничего пригодного — деки не изменены.",
     "Issue(s)": "Проблемы",
@@ -3270,8 +3289,8 @@ CATALOG = {
         "После … треков",
     "At …":
         "В …",
-    "Let the music stop by itself: after the title playing now,\nafter a number of titles (the one playing now is the first),\nor with the first title that ends at or after a time of day.\n\nA title is not cut: it plays to its end, then the next one\nwaits on the player for ⏯ — unless an \"At …\" time is set to\nfade it. A ⏭ skip does not count as an end.\n\nSet for this evening only — it is not saved.\n\nNeeds ⏭ auto-advance.":
-        "Музыка остановится сама: после текущего трека,\nпосле нескольких треков (текущий — первый)\nили с первым треком, который закончится в заданное время или позже.\n\nТрек не обрывается: он играет до конца, а следующий\nждёт в плеере нажатия ⏯ — если только время «В …» не задано\nс затуханием. Пропуск ⏭ не считается концом.\n\nТолько на этот вечер — не сохраняется.\n\nНужен ⏭ автопереход.",
+    "Let the music stop by itself: after the title playing now,\nafter a number of titles (the one playing now is the first),\nor with the first title that ends at or after a time of day.\n\nA title is not cut: it plays to its end, then the next one\nwaits on the player for ⏯ — unless an \"At …\" time is set to\nfade it. A ⏭ skip does not count as an end.\n\nSet for this evening only. After a crash or a restart\nthe app offers to set a time again.\n\nNeeds ⏭ auto-advance.":
+        "Музыка остановится сама: после текущего трека,\nпосле нескольких треков (текущий — первый)\nили с первым треком, который закончится в заданное время или позже.\n\nТрек не обрывается: он играет до конца, а следующий\nждёт в плеере нажатия ⏯ — если только время «В …» не задано\nс затуханием. Пропуск ⏭ не считается концом.\n\nТолько на этот вечер. После сбоя или перезапуска\nприложение предложит задать время снова.\n\nНужен ⏭ автопереход.",
     "play it to its end":
         "доиграть до конца",
     "fade out at the time":
@@ -3296,6 +3315,12 @@ CATALOG = {
         "Вечер прервался %d мин назад, сыграно треков: %d.",
     "Grey them out again? Nothing starts by itself.":
         "Снова отметить их серым? Ничего не начнётся само.",
+    "The music was set to stop at %s.":
+        "Музыка должна была остановиться в %s.",
+    "Set this time again? Nothing starts by itself.":
+        "Задать это время снова? Ничего не начнётся само.",
+    "The music stops at %s again.":
+        "Музыка снова остановится в %s.",
     "The %d titles played this evening grey out again.":
         "Сыгранные сегодня треки (%d) снова станут серыми.",
     "▶ Pick up the evening?":
@@ -3383,6 +3408,18 @@ CATALOG = {
     "Next title": "Следующий трек",
     "Position in the title": "Позиция в треке",
     "Over to the break music": "Перейти к музыке паузы",
+    "Back 10 s": "Назад на 10 с",
+    "Forward 10 s": "Вперёд на 10 с",
+    "Extend the pause": "Продлить паузу",
+    "Fade out and hold": "Затухание и остановка",
+    "Duck the music": "Приглушить музыку",
+    "Waveform": "Форма волны",
+    "Pin the tempo": "Закрепить темп",
+    "Number of titles": "Количество треков",
+    "Time of the stop": "Время остановки",
+    "How the last title ends": "Как заканчивается последний трек",
+    "Shape of the crossfade": "Форма кроссфейда",
+    "Screen for the presenter": "Экран для презентации",
     "Time": "Время",
     "Until": "До",
     "What": "Что",
@@ -3594,6 +3631,26 @@ CATALOG = {
         "Проверить список вечеринки — туры, правила «венский вальс позже» / «пасодобль позже»,\n"
         "дубликаты, такт и слишком длинные треки.",
     "Party list": "Список вечеринки",
+    "Undo": "Отменить",
+    "Redo": "Повторить",
+    "Search the transcribed lyrics too": "Искать и в распознанных текстах песен",
+    "Collapse every folder": "Свернуть все папки",
+    "Open every folder": "Раскрыть все папки",
+    "Shuffle the party list": "Перемешать список вечеринки",
+    "Check the party list": "Проверить список вечеринки",
+    "Fold the panel to its header": "Свернуть панель до заголовка",
+    "Back to the automatic party list": "Вернуться к автоматическому списку вечеринки",
+    "Edit the party list by hand": "Править список вечеринки вручную",
+    "Fold this playlist to a tab": "Свернуть этот плейлист во вкладку",
+    "Fold the library and the tournaments away": "Свернуть библиотеку и турниры",
+    "Fold the panel on the left away": "Свернуть левую панель",
+    "Forget this title's highlights": "Забыть кульминации этого трека",
+    "Pick the closing song": "Выбрать финальную песню",
+    "The evening's running order": "Программа вечера",
+    "Guest requests": "Заявки гостей",
+    "Relaxed": "Спокойно",
+    "Reset the tempo": "Сбросить темп",
+    "Tempo check and equalizer": "Проверка темпа и эквалайзер",
     "🎉 <b>%s</b> — %d titles, 1 finding":
         "🎉 <b>%s</b> — треков: %d, замечаний: 1",
     "🎉 <b>%s</b> — %d titles, %d findings":
@@ -3700,6 +3757,10 @@ CATALOG = {
         "Сразу обрывает музыку, все пэды и предпрослушивание, без затухания.",
     "🔈 %s is not connected — playing on the system default until it is back.":
         "🔈 %s не подключено — звук идёт на системное устройство, пока оно не вернётся.",
+    "🔈 %s was unplugged — the music has stopped. ▶ plays on the system default until it is back.":
+        "🔈 %s отключено — музыка остановлена. ▶ играет на системном устройстве, пока оно не вернётся.",
+    "🔈 %s refused the channel pair or the equalizer — playing on the whole device without them.":
+        "🔈 %s: пара каналов или эквалайзер не приняты — звук идёт на всё устройство без них.",
     # ⚙ Settings → 🔊 Sound: 🎧 pre-listen.
     "🎧  Pre-listen:":
         "🎧  Предпрослушивание:",
@@ -3967,6 +4028,10 @@ CATALOG = {
     "➕  Add field": "➕  Добавить поле",
     "Only for an MP3 file on disk": "Только для файла MP3 на диске",
     "Couldn't read the MP3 tags: %s": "Не удалось прочитать теги MP3: %s",
+    "🏷  Reading the tags of %d titles…": "🏷  Чтение тегов, композиций: %d…",
+    "🏷  Writing the tags…": "🏷  Запись тегов…",
+    "🏷  Stopped after %d of %d titles. The others are unchanged.":
+        "🏷  Остановлено: %d из %d композиций. Остальные не изменены.",
     "Can only be removed, not edited here":
         "Здесь можно только удалить, но не изменить",
     "🏷  %s is in the player — stop it to write its MP3 tags":
@@ -4565,6 +4630,50 @@ CATALOG = {
         " — пропущено треков без известного танца: %d",
     "🔒 Static mode — a drop now replaces a single slot":
         "🔒 Статический режим — отпускание теперь заменяет одно место",
+    "Show the tracks of one playlist instead of the slots —\n"
+    "the whole tree on the left, the titles of whatever is\n"
+    "picked on the right (click again for the slots)":
+        "Показать треки одного плейлиста вместо мест —\n"
+        "слева всё дерево, справа треки выбранного\n"
+        "(щёлкните ещё раз, чтобы вернуть места)",
+    "Back to the slots —\n"
+    "the folders on the left, their playlists as tiles\n"
+    "to drag (click again for the tracks)":
+        "Назад к местам —\n"
+        "слева папки, справа их плейлисты плитками,\n"
+        "которые можно перетаскивать (ещё щелчок — снова треки)",
+    "Static deck — drops replace a single slot.\n"
+    "Click to switch to Dynamic: drag songs in to\n"
+    "build rounds & heats automatically.":
+        "Статический дек — отпускание заменяет одно место.\n"
+        "Щёлкните, чтобы перейти в динамический режим: перетаскивайте треки,\n"
+        "и туры и заходы соберутся сами.",
+    "Dynamic deck — drag songs in to build rounds & heats.\n"
+    "Click to switch to Free order: one running order,\n"
+    "every row draggable anywhere (like the party list).":
+        "Динамический дек — перетаскивайте треки, чтобы собрать туры и заходы.\n"
+        "Щёлкните, чтобы перейти к свободному порядку: один общий порядок,\n"
+        "любую строку можно перетащить куда угодно (как в списке вечеринки).",
+    "Free order — one running order, drag any row anywhere\n"
+    "and a dropped song lands where you drop it.\n"
+    "Click to go back to a planned Static grid.":
+        "Свободный порядок — один порядок, любую строку можно перетащить,\n"
+        "и отпущенный трек встаёт ровно туда.\n"
+        "Щёлкните, чтобы вернуться к запланированной статической сетке.",
+    "Remove the selected entry from the tree —\n"
+    "the playlist file on disk is left alone (Del)":
+        "Удалить выбранный элемент из дерева —\n"
+        "файл плейлиста на диске остаётся (Del)",
+    "New folder — a day, a venue, a competition":
+        "Новая папка — день, площадка, соревнование",
+    "Add playlist files (.m3u) to the selected folder":
+        "Добавить файлы плейлистов (.m3u) в выбранную папку",
+    "Rename the selected entry (F2)":
+        "Переименовать выбранный элемент (F2)",
+    "Regenerate every dance in this round":
+        "Сгенерировать заново все танцы этого тура",
+    "Regenerate every heat of this dance (this round only)":
+        "Сгенерировать заново все заходы этого танца (только в этом туре)",
     "🔓 Dynamic mode — drag songs from the wishlist or another deck to build rounds & heats":
         "🔓 Динамический режим — перетаскивайте треки из списка пожеланий или другого дека, чтобы собрать туры и заходы",
     "✋ Free order — every row can be dragged anywhere, and a dropped song lands where you drop it":
@@ -4778,7 +4887,6 @@ CATALOG = {
     "Similar to: %s": "Похоже на: %s",
     "📋 Learned from your playlists — %d often played together.":
         "📋 Изучено по вашим плейлистам — часто играются вместе: %d.",
-    "🧠  Rebuild %s index…": "🧠  Перестроить индекс %s…",
     "%s vectors for these %d tracks haven't been built yet.\n"
     "\n"
     "Building analyses each track once (slow the first time, then cached).\n"
@@ -4927,6 +5035,8 @@ CATALOG = {
         "Всё равно заменить?",
     "Remove this whole heat (all dances) from %s?":
         "Удалить весь этот заход (все танцы) из %s?",
+    "Its backup titles (%d) go with it.":
+        "Его запасные треки (%d) тоже будут убраны.",
     "⬆  %d song(s) moved up into empty slots":
         "⬆  Треков, сдвинутых на свободные места: %d",
     "Remove the entire round “%s” and all %d of its heats?":
@@ -5691,6 +5801,8 @@ CATALOG = {
     "%d track(s) included.": "Включено треков: %d.",
     "⚠ %d track(s) were missing on disk and are not in the pack.":
         "⚠ Треков нет на диске, и они не вошли в пакет: %d.",
+    "⚠ %d track(s) of the pack were not unpacked: this PC cannot take their file names. They keep the path of the other PC.":
+        "⚠ Не распаковано треков из пакета: %d. Этот ПК не допускает таких имён файлов. У них остаётся путь с другого ПК.",
     "This is no venue pack:": "Это не пакет площадки:",
     "The pack carries %d music file(s).\n"
     "\n"
@@ -6161,8 +6273,8 @@ CATALOG = {
         "Пока приём заявок открыт, экран ведущего показывает код\nв углу — гости сканируют его с танцпола.",
     "🎉  Put requested titles into the party list by themselves":
         "🎉  Ставить заказанные треки в список вечеринки автоматически",
-    "A requested title takes the place of a planned title of its dance in the\nnext round that has one (a social dance: the next social round), one\nrequest per round, guests in turn. ↶ Undo takes it back.\nEach guest's phone can ask for %d titles; New code or ↺ Reset counts\nstarts again. One network address gets three phones' worth at most.\nWishes in words, and titles the list has no place for, stay in the inbox.":
-        "Заказанный трек занимает место запланированного трека того же танца\nв следующем раунде с этим танцем (социальный танец — в следующем социальном раунде),\nодна заявка на раунд, гости по очереди. ↶ Отменить возвращает всё назад.\nС телефона каждого гостя можно заказать треков: %d; «Новый код» или ↺ «Сбросить счётчики»\nначинают заново. Один сетевой адрес получает не больше, чем три телефона.\nПожелания словами и треки, которым нет места в списке, остаются во входящих.",
+    "A requested title takes the place of a planned title of its dance in the\nnext round that has one (a social dance: the next social round), one\nrequest per round, guests in turn. ↶ Undo takes it back.\nEach guest's phone can ask for %d titles; New code or ↺ Reset counts\nstarts again. One network address gets three phones' worth at most,\nwith the tunnel thirty.\nWishes in words, and titles the list has no place for, stay in the inbox.":
+        "Заказанный трек занимает место запланированного трека того же танца\nв следующем раунде с этим танцем (социальный танец — в следующем социальном раунде),\nодна заявка на раунд, гости по очереди. ↶ Отменить возвращает всё назад.\nС телефона каждого гостя можно заказать треков: %d; «Новый код» или ↺ «Сбросить счётчики»\nначинают заново. Один сетевой адрес получает не больше, чем три телефона,\nс туннелем — чем тридцать.\nПожелания словами и треки, которым нет места в списке, остаются во входящих.",
     "Set aside for guest requests": "Отложено из-за пожеланий гостей",
     "🎉 Guest request into the party list: %s":
         "🎉 Заявка гостя в списке вечеринки: %s",
@@ -6637,6 +6749,8 @@ CATALOG = {
         'Список тем временем изменился — ничего не сделано',
     '“%s” is playing now — nothing replaced':
         '«%s» сейчас играет — ничего не заменено',
+    '“%s” is playing or comes next — it stays in the list':
+        '«%s» сейчас играет или будет следующим — трек остаётся в списке',
     'What a party list is for. It is sent with the task, after the rules,\nand says which of the rules do not apply. Each mode keeps its own text.':
         'Для чего нужен список для вечеринки. Отправляется вместе с заданием, после правил,\nи указывает, какие правила не действуют. У каждого режима свой текст.',
     'What a warm-up list is for. It is sent with the task, after the\nrules, and says which of the rules do not apply. Each mode keeps\nits own text.':
@@ -6785,8 +6899,8 @@ CATALOG = {
         "🤸  Список вечеринки / соревнования (%d треков)",
     "Put every value on the 🎛 Cartwall tab back on the default? Nothing is saved until you press OK.":
         "Вернуть все значения на вкладке 🎛 Cartwall к стандартным? Ничего не сохраняется, пока вы не нажмёте OK.",
-    "Put the fade times, the duck and the pre-roll back on the default? Nothing is saved until you press OK.":
-        "Вернуть времена затухания, приглушение и пред-ролл к стандартным? Ничего не сохраняется, пока вы не нажмёте OK.",
+    "Put the fade times, the duck, the pre-roll, the celebration and the player position back on the default? Nothing is saved until you press OK.":
+        "Вернуть времена затухания, приглушение, пред-ролл, торжество и положение плеера к стандартным? Ничего не сохраняется, пока вы не нажмёте OK.",
     "Every title of that source is already in a deck.":
         "Каждый трек этого источника уже есть в деке.",
     "The chosen folders hold no titles.":
@@ -6795,8 +6909,8 @@ CATALOG = {
         "Сначала выберите хотя бы одну папку библиотеки.",
     "Puts everything on this tab back on the values the program\nships with. Pads keep their own settings. Nothing is saved\nuntil you press OK.":
         "Возвращает всё на этой вкладке к значениям, с которыми поставляется\nпрограмма. Пэды сохраняют свои настройки. Ничего не сохраняется,\nпока вы не нажмёте OK.",
-    "Puts the fade times, the duck and the pre-roll back on the values the program ships with. Nothing is saved until you press OK.":
-        "Возвращает времена затухания, приглушение и пред-ролл к значениям, с которыми поставляется программа. Ничего не сохраняется, пока вы не нажмёте OK.",
+    "Puts the fade times, the duck, the pre-roll, the celebration and the player position back on the values the program ships with. Nothing is saved until you press OK.":
+        "Возвращает времена затухания, приглушение, пред-ролл, торжество и положение плеера к значениям, с которыми поставляется программа. Ничего не сохраняется, пока вы не нажмёте OK.",
     "Draw only from the titles in the library folders you tick. A folder counts for the titles directly in it, not below it.":
         "Брать только треки из отмеченных папок библиотеки. Папка учитывается по трекам непосредственно в ней, а не ниже.",
     "Leave out the titles another deck already holds — planned or played (played ones stay in their deck, greyed).":

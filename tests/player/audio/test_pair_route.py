@@ -74,6 +74,7 @@ class _Player(QObject):
         self.out = None
         self.tap = None
         self.pos = 0
+        self.length = 10_000
         self.state = QMediaPlayer.PlaybackState.StoppedState
         self.status = QMediaPlayer.MediaStatus.LoadedMedia
         self.rate = 1.0
@@ -118,6 +119,9 @@ class _Player(QObject):
     def position(self):
         return self.pos
 
+    def duration(self):
+        return self.length
+
     def setPosition(self, ms):
         """Measured on Qt 6.12's FFmpeg backend: paused, a seek reports its
         position at once, and no piece comes before the next play."""
@@ -128,7 +132,12 @@ class _Player(QObject):
         return self.status
 
     def go(self, state, status=None):
-        """In Qt's own order: the state first, then the media status."""
+        """In Qt's own order: the state first, then the media status. Measured
+        on Qt 6.12's FFmpeg backend: a title that ran out stops AT its length,
+        one that was stopped stands at 0 by then."""
+        if state == QMediaPlayer.PlaybackState.StoppedState:
+            ran_out = status == QMediaPlayer.MediaStatus.EndOfMedia
+            self.pos = self.length if ran_out else 0
         self.state = state
         self.playbackStateChanged.emit(state)
         if status is not None:
@@ -584,6 +593,13 @@ class PairTest(_RouteCase):
         self.assertEqual(self.route.pair, 0)
         self.assertIs(self.player.out, self.out)
 
+    def test_a_card_that_refuses_is_reported(self):
+        told = []
+        self.route.on_gave_up = lambda: told.append(True)
+        self.card.isFormatSupported = lambda fmt: False
+        self.feed(2)
+        self.assertEqual(told, [True])
+
     def test_a_card_that_fails_mid_title_is_opened_again(self):
         """Unplugged mid-title: a stopped sink still counts its whole buffer
         as queued (measured on Qt), so it never runs dry on its own."""
@@ -938,12 +954,14 @@ class WorkerThreadTest(unittest.TestCase):
         self.feeder = _Feeder()
         self.feeder.piece.connect(self.route.pump.on_buffer)
 
-    def _feed_from_a_thread(self, seconds: float, piece_frames: int = 1250):
-        """Pieces at their real pace from a Python thread, like the renderer."""
+    def _feed_from_a_thread(self, seconds: float, piece_frames: int = 1250,
+                            stop: threading.Event | None = None):
+        """Pieces at their real pace from a Python thread, like the renderer,
+        for `seconds` or until `stop` is set."""
         def run():
             step = piece_frames / RATE
             t0, i = time.perf_counter(), 0
-            while time.perf_counter() - t0 < seconds:
+            while time.perf_counter() - t0 < seconds and not (stop and stop.is_set()):
                 self.feeder.piece.emit(_piece(i * _us(piece_frames), frames=piece_frames))
                 i += 1
                 time.sleep(step)
@@ -953,22 +971,28 @@ class WorkerThreadTest(unittest.TestCase):
 
     def test_the_card_is_fed_while_the_gui_thread_is_busy(self):
         self.assertIsNot(self.route.pump.thread(), QThread.currentThread())
-        feeder = self._feed_from_a_thread(1.2)
+        stop = threading.Event()
+        feeder = self._feed_from_a_thread(6.0, stop=stop)
         time.sleep(0.4)                    # past the prebuffer: the card is open
         # Where in the title the worker stands: it moves with every piece it
         # handled. (The stub card never plays, so its fill says nothing.)
         before = self.route.pump.next_us or 0
-        end = time.perf_counter() + 0.6    # busy in Python, no event loop
-        while time.perf_counter() < end:
+
+        def handled_ms() -> float:
+            return ((self.route.pump.next_us or 0) - before) / 1000
+
+        # Busy in Python, no event loop, until the worker has handled 100 ms
+        # of pieces. On the GUI thread it handled none, and the stall ran to
+        # its end. A fixed stall measured CPU time instead: with the whole
+        # suite on every core the worker got 78 ms through 600.
+        end = time.perf_counter() + 5.0
+        while handled_ms() <= 100 and time.perf_counter() < end:
             pass
-        handled_ms = ((self.route.pump.next_us or 0) - before) / 1000
+        handled = handled_ms()
+        stop.set()
         feeder.join()
         self.assertTrue(_Sink.made, "the card opened on the audio thread")
-        # On the GUI thread this was 0. The feeder's sleeps run long on
-        # Windows (~15 ms steps), so it hands over less than real time itself,
-        # and less again with the whole suite on every core (234 ms seen).
-        # Anything clearly above 0 shows the stall did not stop the worker.
-        self.assertGreater(handled_ms, 100, "the pieces kept coming through the stall")
+        self.assertGreater(handled, 100, "the pieces kept coming through the stall")
 
     def test_the_pump_is_owned_on_the_audio_thread(self):
         """Audio review 2026-12-01: only the route's Python object held the

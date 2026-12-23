@@ -16,6 +16,7 @@ from PySide6.QtWidgets import QApplication, QDockWidget, QHBoxLayout, QPushButto
 from gui.notepad import NotepadPane
 from planner.settings_defaults import setting
 from shared.stores import NOTEPAD, NOTEPAD_WRITER, save_settings
+from shared.widgets import name_by_tip
 
 if TYPE_CHECKING:
     from gui.window.hosts import MainWindowHost
@@ -64,6 +65,7 @@ class NotepadDock(QDockWidget):
         self.button = QPushButton("📝")
         self.button.setFixedSize(24, 24)
         self.button.setToolTip("Show / hide your notes (Ctrl+Shift+N)")
+        name_by_tip(self.button)
         self.button.setCheckable(True)
         self.button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 

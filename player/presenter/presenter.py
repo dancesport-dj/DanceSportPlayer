@@ -64,6 +64,7 @@ from player.widgets.sf_icons import (
 from shared.appearance.icons import pixmap as icon_pixmap
 from shared.appearance.presenter_picture import chosen_theme
 from shared.appearance.presenter_theme import DEFAULT_KEY, theme_for
+from shared.widgets import name_by_tip
 
 log = logging.getLogger("dancesport.gui.presenter")
 
@@ -339,11 +340,11 @@ class PresenterWindow(QWidget):
         lyt.addLayout(centred)
 
     def _build_foot(self):
-        """The foot row: the switches and hint, the transport, the dismiss."""
-        # ── Foot: the controls switch, what the keys do, and the dismiss ─────
+        """The foot row: the switches, the transport, the dismiss."""
+        # ── Foot: the switches, the transport and the dismiss ────────────────
         # Three equal columns rather than stretches: the transport belongs in
-        # the middle of the *screen*, and the hint on the left is wider than
-        # the ✕ on the right.
+        # the middle of the *screen*, and the switches on the left are wider
+        # than the ✕ on the right.
         foot = QGridLayout()
         foot.setContentsMargins(0, 0, 0, 0)
         self.ctl_btn = self._foot_btn("Show the transport on this screen")
@@ -353,9 +354,7 @@ class PresenterWindow(QWidget):
         # 🕒 …and the page with the evening's running order on it. Hidden while
         # no timetable has been typed — a button onto an empty screen is worse
         # than no button.
-        self.time_btn = self._foot_btn(
-            "Show the timetable  ·  T\n"
-            "Right-click to edit it")
+        self.time_btn = self._foot_btn("Show the timetable  ·  T\nRight-click to edit it")
         self.time_btn.clicked.connect(self._toggle_timetable)
         self.time_btn.setContextMenuPolicy(
             Qt.ContextMenuPolicy.CustomContextMenu)
@@ -364,12 +363,12 @@ class PresenterWindow(QWidget):
         self.time_btn.setVisible(False)
         self.close_btn = self._foot_btn("Close the presenter screen")
         self.close_btn.clicked.connect(self.close)
-        hint_row = QHBoxLayout()
-        hint_row.addWidget(self.ctl_btn)
-        hint_row.addWidget(self.last_btn)
-        hint_row.addWidget(self.time_btn)
-        hint_row.addStretch(1)
-        foot.addLayout(hint_row, 0, 0)
+        switches = QHBoxLayout()
+        switches.addWidget(self.ctl_btn)
+        switches.addWidget(self.last_btn)
+        switches.addWidget(self.time_btn)
+        switches.addStretch(1)
+        foot.addLayout(switches, 0, 0)
         foot.addWidget(self._build_controls(), 0, 1,
                        Qt.AlignmentFlag.AlignHCenter)
         foot.addWidget(self.close_btn, 0, 2, Qt.AlignmentFlag.AlignRight)
@@ -462,6 +461,7 @@ class PresenterWindow(QWidget):
         """A chrome-less icon button for the foot row."""
         b = QToolButton()
         b.setToolTip(_hall(tip))
+        name_by_tip(b)
         b.setCursor(Qt.CursorShape.PointingHandCursor)
         b.setStyleSheet("QToolButton{background:transparent;border:none;}")
         return b
@@ -650,7 +650,7 @@ class PresenterWindow(QWidget):
             widget.setStyleSheet(css.format(c=getattr(t, field)))
         self.time_page.apply_theme(t)
         self.bar.set_colors(t.track, t.fill)
-        self.ground.fit(self.size())
+        self.ground.fit(self.size(), self.devicePixelRatioF())
         self.update()
         self.font_h = None       # …so _scale_fonts really runs
         self._scale_fonts()       # which repaints the foot icons as well
@@ -722,7 +722,8 @@ class PresenterWindow(QWidget):
 
     def set_duck_level(self, pct: int):
         """🔉 The level from ⚙ Settings, named on the button."""
-        self.duck_btn.setToolTip(i18n.t("Duck to %d %%, again to mute, again back to full") % pct)
+        self.duck_btn.setToolTip(_hall("Duck to %d %%, again to mute, again back to full") % pct)
+        self.duck_btn.setAccessibleName(_hall("Duck the music"))
 
     def set_ducked(self, on: bool, muted: bool = False):
         """The desk's duck state, mirrored onto this screen's button."""
@@ -964,7 +965,7 @@ class PresenterWindow(QWidget):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        self.ground.fit(self.size())
+        self.ground.fit(self.size(), self.devicePixelRatioF())
         self._scale_fonts()
         self._size_column()
         self._fit()
@@ -994,7 +995,5 @@ class PresenterWindow(QWidget):
         self.timer.stop()
         self.blink.stop()
         self.rotate.stop()
-        for line in self.findChildren(ScrollLabel):
-            line.timer.stop()   # a long title scrolls every 30 ms
         self.closed.emit()
         super().closeEvent(event)

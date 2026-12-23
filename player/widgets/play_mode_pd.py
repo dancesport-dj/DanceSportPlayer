@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QToolButton, QWi
 from planner import i18n
 from player.widgets.panel_parts import ClickWheelDoubleSpinBox, ClickWheelSpinBox, Rows, Toggle
 from shared.plain_text import plain_tip
+from shared.widgets import name_by_tip
 
 if TYPE_CHECKING:
     from gui.window.hosts import PlayModePanelHost
@@ -88,6 +89,7 @@ class PdRowsMixin(PlayModePanelHost):
             chip.setText(f"{tenths // 600}:{tenths % 600 / 10:04.1f}  ✕")
             chip.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             chip.setToolTip(i18n.t("Delete the highlight at %s s") % f"{t:.1f}")
+            name_by_tip(chip)
             chip.setStyleSheet(
                 "QToolButton { background:#ffe0b2; border:1px solid #ff9800;"
                 " border-radius:9px; padding:1px 6px; }")
@@ -109,6 +111,7 @@ class PdRowsMixin(PlayModePanelHost):
         btn.setFixedWidth(18)
         btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         btn.setToolTip(tip)
+        name_by_tip(btn)
         btn.clicked.connect(lambda _=False, v=float(secs):
                             self.pdMarkNudgeRequested.emit(v, delta))
         return btn

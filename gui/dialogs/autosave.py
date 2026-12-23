@@ -69,8 +69,13 @@ def keep_autosave_copy() -> Path | None:
         # Pruning leaves gaps in the numbering, so every copy is compared.
         older = list(first.parent.glob(f"{first.stem}*{first.suffix}"))
         for kept in older:
-            if kept.read_bytes() == live:
-                return kept
+            try:
+                if kept.read_bytes() == live:
+                    return kept
+            except OSError as exc:   # locked or damaged: the new copy is made all the same
+                dialogs.log.warning("⚠️ Could not read an older kept session\n"
+                                    "file: %s\n"
+                                    "error: %s", kept.name, exc)
         kept = first
         n = 1
         while kept.exists():

@@ -5,6 +5,7 @@ dancesport_gui.py  –  PySide6 GUI for the Dancesport Playlist Planner
 Run:  py dancesport_gui.py
 CLI:  py dancesport_planner.py
 """
+import ctypes
 import io
 import logging
 import os
@@ -103,6 +104,19 @@ from shared import ask
 log = logging.getLogger("dancesport.gui")
 
 
+def end_process(code: int):
+    """This process ends now. Not by os._exit on Windows: that ends the other
+    threads and then lets every DLL clean up, and Qt Multimedia's waits for its
+    own ended thread. It runs one for about a second whenever it looks up the
+    sound cards, and a quit in that second left the process behind for good."""
+    if sys.platform == "win32":
+        kernel32 = ctypes.WinDLL("kernel32")
+        kernel32.GetCurrentProcess.restype = ctypes.c_void_p
+        kernel32.TerminateProcess.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+        kernel32.TerminateProcess(kernel32.GetCurrentProcess(), code)
+    os._exit(code)
+
+
 def exit_app(code: int):
     """Leave the process once the event loop has returned.
 
@@ -117,7 +131,7 @@ def exit_app(code: int):
     for stream in (sys.stdout, sys.stderr):
         if stream is not None:
             stream.flush()
-    os._exit(code)
+    end_process(code)
 
 
 # ── Shared GUI modules (light split) ─────────────────────────────────────────
@@ -478,7 +492,6 @@ class MainWindow(MenusMixin, KeysMixin, AppModeMixin, ToolbarMixin, SoundOutMixi
         self.remote = None
         self.remote_timer = None
         self.remote_bridge = None
-        self.remote_pad_keys = []
         # 🏆/🎉 lights: read off the controls, which the settings restored
         # a moment ago — so they need no memory of their own.
         desk._refresh_set_lights()
@@ -629,6 +642,9 @@ class MainWindow(MenusMixin, KeysMixin, AppModeMixin, ToolbarMixin, SoundOutMixi
 
     def closeEvent(self, event):
         """Save the working playlist and the window layout before quitting."""
+        if self.closing.waits_for_job():   # 🏷 the MP3 being written is finished first
+            event.ignore()
+            return
         if not self.closing.quitting and not self._may_quit():
             event.ignore()
             return
@@ -644,6 +660,7 @@ class MainWindow(MenusMixin, KeysMixin, AppModeMixin, ToolbarMixin, SoundOutMixi
             # The window stays: no quit fade or ⚙ restart is under way any more.
             self.closing.quitting = False
             self.closing.restart = None
+            self.closing.end_fade_window()
             event.ignore()
             return
         step(NOTE.remove)   # 🆘 a clean quit: nothing to pick up next start
@@ -692,6 +709,29 @@ class MainWindow(MenusMixin, KeysMixin, AppModeMixin, ToolbarMixin, SoundOutMixi
         step(backup_safely, refresh=True)
         super().closeEvent(event)
         self._restart_if_asked()   # ⚙ a setting that needs a fresh start
+
+    def save_at_session_end(self, _manager=None):
+        """Windows signs out or shuts down: write what still waits. Qt sends no
+        closeEvent then, only commitDataRequest. The sign-out can still be
+        cancelled, so nothing is stopped or asked, and the 🆘 note stays for
+        the next start. Windows waits about 5 s: the session goes first, and
+        the day's backup is left to the next start."""
+        step = self._quitStep
+        if step(self._save_on_quit) is not True:
+            log.warning("💾 Session not saved as Windows ends")
+        step(self.closing.cut_job_short)
+        step(self._notepad_shutdown)
+        from player.widgets.eq_card import EqCardController
+        eq_card = self.findChild(EqCardController)
+        if eq_card is not None:
+            step(eq_card.flush)
+        step(SETTINGS_WRITER.flush, 2.0)
+        plays = getattr(self, "play_log_writer", None)
+        if plays is not None:
+            step(plays.drain, 1.0)
+        step(EVENING.flush, 1.0)
+        step(NOTE.flush, 1.0)
+        step(CACHE_WRITER.flush, 1.0)
 
     @staticmethod
     def _quitStep(fn, *args, **kwargs):
@@ -846,6 +886,8 @@ def run_gui():
     ensure_update_check_choice()
 
     window = MainWindow()  # kept until app.exec() returns; shows itself after library loads
+    app.commitDataRequest.connect(window.save_at_session_end,
+                                  Qt.ConnectionType.DirectConnection)
     quit_on_ctrl_c(window)
     update_notice = UpdateNotice(window)
     update_notice.start(load_settings())

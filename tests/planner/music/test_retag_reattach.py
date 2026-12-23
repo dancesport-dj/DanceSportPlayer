@@ -18,6 +18,8 @@ from pathlib import Path
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_retag_"))
 
+from planner.lyrics import store as lyrics_store
+from planner.music import db_upkeep, tag_edits
 from planner.music.analysis import AUDIO_FEAT_DIM, AudioFeatures
 from planner.music.audio_cache import AudioCache
 from planner.music.db import FP_SAMPLE, db, fingerprints, tag_offsets
@@ -242,6 +244,134 @@ class ReattachTest(unittest.TestCase):
         fresh = self.dir / "never-seen.mp3"
         fresh.write_bytes(_mp3(self.audio[100:], front=64))
         self.assertIsNone(self.cache.get(fresh))
+
+
+class UserRowsFollowTheFileTest(unittest.TestCase):
+    """The user's own rows (tag edits, hand-set PD marks, kid flags) belong to
+    the file: they come from the key it had just before, and from there only."""
+
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp(prefix="dp_retag_u_"))
+        use_scratch_db(self, self.dir / "scratch.db")
+        self.cache = AudioCache()
+        self.track = self.dir / "song.mp3"
+        self.stamp = 1_700_000_000
+        self._tag(b"v1")
+
+    def _tag(self, text: bytes, path: Path | None = None) -> str | None:
+        """Write the file with these tags; its new content fingerprint."""
+        path = path or self.track
+        path.write_bytes(_mp3(front=100, id3v1=_v1(text)))
+        self.stamp += 60
+        os.utime(path, (self.stamp, self.stamp))
+        return self.cache.fingerprint(path)
+
+    def _set_all(self, fp, title="X", mark=10.0):
+        tag_edits.save(fp, {"title": title})
+        lyrics_store.set_kid_override(fp, True)
+        self.cache.put_pd_highlights(self.track, [mark, None, None], manual=True)
+
+    # ===== Acceptance criteria =====
+
+    def test_what_the_user_removed_stays_removed_after_the_next_retag(self):
+        """MA1: the row under the key before the last one was copied back."""
+        self._set_all(self.cache.fingerprint(self.track))
+        fp = self._tag(b"v2")
+        self.assertEqual(tag_edits.load(fp), {"title": "X"})
+        tag_edits.save(fp, {"title": None})
+        lyrics_store.set_kid_override(fp, None)
+        self.cache.clear_pd_highlights(self.track)
+
+        fp = self._tag(b"v3")
+        self.assertEqual(tag_edits.load(fp), {})
+        self.assertIsNone(lyrics_store.kid_override(fp))
+        self.assertIsNone(self.cache.get_pd_highlights(self.track))
+        self.assertFalse(self.cache.is_pd_manual(self.track))
+
+    def test_the_latest_value_is_the_one_that_follows(self):
+        self._set_all(self.cache.fingerprint(self.track))
+        self._set_all(self._tag(b"v2"), title="Y", mark=20.0)
+        fp = self._tag(b"v3")
+        self.assertEqual(tag_edits.load(fp), {"title": "Y"})
+        self.assertEqual(self.cache.get_pd_highlights(self.track), [20.0, None, None])
+
+    def test_tags_put_back_as_they_were_keep_the_latest_value(self):
+        self._set_all(self.cache.fingerprint(self.track))
+        self._set_all(self._tag(b"v2"), title="Y", mark=20.0)
+        fp = self._tag(b"v1")
+        self.assertEqual(tag_edits.load(fp), {"title": "Y"})
+        self.assertEqual(self.cache.get_pd_highlights(self.track), [20.0, None, None])
+
+    def test_they_follow_onto_a_key_that_is_analysed_already(self):
+        """MA2: the analysis of the re-tagged file was merged from the other PC."""
+        other = self.dir / "elsewhere.mp3"
+        other.write_bytes(_mp3(front=100, id3v1=_v1(b"v2")))
+        merged = fingerprints(other)[0]
+        db().execute("INSERT INTO features (fp, bpm, centroid, rms, mfcc) VALUES (?,1,1,1,?)",
+                     (merged, b"\x00" * 4))
+        self.cache = AudioCache()
+        self._set_all(self.cache.fingerprint(self.track))
+        fp = self._tag(b"v2")
+        self.assertEqual(fp, merged)
+        self.assertEqual(tag_edits.load(fp), {"title": "X"})
+        self.assertTrue(lyrics_store.kid_override(fp))
+        self.assertTrue(self.cache.is_pd_manual(self.track))
+
+    # ===== Core behavior =====
+
+    def test_a_file_put_back_with_its_old_date_keeps_the_latest_value(self):
+        """The old (path, date) is known from this session, so nothing was hashed."""
+        before = self.stamp
+        self._set_all(self.cache.fingerprint(self.track))
+        self._set_all(self._tag(b"v2"), title="Y", mark=20.0)
+        self.stamp = before - 60
+        fp = self._tag(b"v1")
+        self.assertEqual(tag_edits.load(fp), {"title": "Y"})
+
+    def test_a_copy_still_tagged_the_old_way_keeps_its_own(self):
+        copy = self.dir / "copy.mp3"
+        old = self._tag(b"v1", copy)
+        self._set_all(old)
+        new = self._tag(b"v2")
+        self.assertEqual(tag_edits.load(new), {"title": "X"})
+        tag_edits.save(new, {"title": None})
+        self.assertEqual(tag_edits.load(old), {"title": "X"})
+        self.assertEqual(self.cache.get_pd_highlights(copy), [10.0, None, None])
+        self.assertEqual(tag_edits.load(self._tag(b"v3")), {})
+
+    def test_a_new_copy_with_other_tags_gets_them_too(self):
+        self._set_all(self.cache.fingerprint(self.track))
+        fp = self._tag(b"other", self.dir / "new copy.mp3")
+        self.assertEqual(tag_edits.load(fp), {"title": "X"})
+        self.assertEqual(tag_edits.load(self.cache.fingerprint(self.track)), {"title": "X"})
+
+    def test_a_byte_identical_copy_changes_nothing_for_the_file_it_copies(self):
+        self._set_all(self._tag(b"other", self.dir / "twin.mp3"))
+        fp = self.cache.fingerprint(self.track)
+        self._tag(b"v1", self.dir / "same bytes.mp3")
+        self.assertEqual(tag_edits.load(fp), {})
+
+    def test_a_new_date_alone_changes_nothing(self):
+        self._set_all(self._tag(b"other", self.dir / "twin.mp3"))
+        self.assertEqual(tag_edits.load(self._tag(b"v1")), {})
+
+    def test_a_mark_set_by_hand_replaces_a_detected_one(self):
+        old = self.cache.fingerprint(self.track)
+        copy = self.dir / "copy.mp3"
+        self._tag(b"v2", copy)
+        self.cache.put_pd_highlights(copy, [1.0, 2.0, 3.0])
+        self._set_all(old)
+        self._tag(b"v2")
+        self.assertEqual(self.cache.get_pd_highlights(self.track), [10.0, None, None])
+        self.assertTrue(self.cache.is_pd_manual(self.track))
+
+    def test_a_backup_brings_no_removed_value_back(self):
+        self._set_all(self.cache.fingerprint(self.track))
+        fp = self._tag(b"v2")
+        tag_edits.save(fp, {"title": None})
+        backup = db_upkeep.backup_user_data()
+        db_upkeep.restore_user_data(backup)
+        self.assertEqual(tag_edits.load(fp), {})
 
 
 class AudioFingerprintLookupTest(unittest.TestCase):

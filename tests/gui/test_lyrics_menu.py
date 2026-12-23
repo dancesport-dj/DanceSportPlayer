@@ -127,7 +127,7 @@ class LyricsMenuTest(_Fixture):
         handed = []
         self.win._build_caches_for = handed.append
         self._lib_menu(self._row(self.rum), "🧱  Build all caches for this track…")
-        self.assertEqual(handed, [[self.rum.path]])
+        self.assertEqual(handed, [[self.rum]])
 
     def test_the_menu_builds_every_cache_of_the_selection(self):
         handed = []
@@ -137,7 +137,19 @@ class LyricsMenuTest(_Fixture):
         t.selectRow(self._row(self.cha))
         t.selectRow(self._row(self.rum))
         self._lib_menu(self._row(self.rum), "🧱  Build all caches for 2 tracks…")
-        self.assertEqual(sorted(handed[0]), sorted([self.cha.path, self.rum.path]))
+        self.assertEqual(handed, [[self.cha, self.rum]])
+
+    def test_the_menu_builds_the_caches_of_a_track_only_the_whole_library_has(self):
+        """Marcel 2026-12-23: under 🌐 Whole library the action did nothing, it
+        looked the track up in the favorites."""
+        from gui.window import main_allcache
+        far = _entry("Jive Far (JI 42)", "JI")
+        self.win.lib_browser.set_whole_entries([self.cha, far])
+        with mock.patch.object(self.win, "_plan_allcache",
+                               return_value=("", ["audiofp"], [])) as plan, \
+                mock.patch.object(main_allcache.ask, "confirm", return_value=False):
+            self._lib_menu(self._row(far), "🧱  Build all caches for this track…")
+        plan.assert_called_once_with([far])
 
     def test_the_menu_has_no_lyrics_item_any_more(self):
         self.win._analyze_lyrics = mock.Mock()    # no modal question, should it be there
@@ -496,9 +508,19 @@ class RederiveOnStartTest(_Fixture):
             "kid_unsuitable": True}))
         KID_COLUMN.reload()
         self.assertEqual(KID_COLUMN.mark(self.cha.path), "🚫")
-        self.win._rederive_lyrics()
-        from gui.workers import LyricsRederiveWorker
-        self.assertTrue(self.win.findChild(LyricsRederiveWorker).wait(10_000))
+        # The derivation itself, in the worker's thread: the process around it
+        # has its own tests (tests.planner.lyrics.test_rederive_process), and
+        # started at lowest priority beside 8 busy test workers it took past
+        # any wait here. The thread keeps normal priority for the same reason:
+        # at the lowest a full machine hardly ever lets it run.
+        from gui import workers
+        from planner.lyrics import rederive
+        with (mock.patch.object(rederive, "in_process",
+                                lambda _db, cancelled: rederive.rederive_stale(cancelled)),
+              mock.patch.object(workers, "lower_thread_priority")):
+            self.win._rederive_lyrics()
+            worker = self.win.findChild(workers.LyricsRederiveWorker)
+            self.assertTrue(worker.wait(60_000), "the derivation still runs after 60 s")
         self.app.processEvents()   # the worker's `done` is queued to this thread
         self.assertEqual(KID_COLUMN.mark(self.cha.path), "🟡")
 
@@ -506,27 +528,27 @@ class RederiveOnStartTest(_Fixture):
 class BuildCachesForTest(_Fixture):
     """🧱 Build ALL caches over the chosen tracks instead of a whole library."""
 
-    def _confirm_text(self, paths) -> str:
+    def _confirm_text(self, entries) -> str:
         from gui.window import main_allcache
         with mock.patch.object(self.win, "_plan_allcache",
                                return_value=("", ["audiofp", "loudness"], [])), \
                 mock.patch.object(main_allcache.ask, "confirm",
                                   return_value=False) as confirm:
-            self.win._build_caches_for(paths)
+            self.win._build_caches_for(entries)
         return confirm.call_args.args[2]
 
     # ===== Acceptance criteria =====
     def test_it_offers_the_chosen_tracks_only(self):
-        text = self._confirm_text([self.rum.path])
+        text = self._confirm_text([self.rum])
         self.assertIn("over 1 tracks from the selected tracks", text)
 
     def test_a_declined_build_starts_nothing(self):
-        self._confirm_text([self.cha.path, self.rum.path])
+        self._confirm_text([self.cha, self.rum])
         self.assertIsNone(getattr(self.win, "allcache", None))
 
     # ===== Coverage and null checks =====
-    def test_a_track_no_longer_in_the_library_is_left_out(self):
-        text = self._confirm_text([self.cha.path, MUSIC / "gone.mp3"])
+    def test_a_track_listed_twice_is_built_once(self):
+        text = self._confirm_text([self.cha, self.cha])
         self.assertIn("over 1 tracks", text)
 
 
@@ -809,7 +831,7 @@ class BuildAllLyricsTest(_Fixture):
                                return_value=("", ["audiofp", "loudness"], [])), \
                 mock.patch.object(self.allcache.ask, "confirm",
                                   side_effect=answers) as confirm:
-            self.win._build_caches_for([self.cha.path])
+            self.win._build_caches_for([self.cha])
         return [c.args[2] for c in confirm.call_args_list]
 
     def _run_step(self):
@@ -1032,6 +1054,65 @@ class LyricsPassTest(unittest.TestCase):
         worker = lyrics_pass.LyricsAnalyzer(self.cache, [self.cha.path], force=True)
         with mock.patch("planner.lyrics.client.LyricsProcess", _FakeProcess):
             worker.run()
+        self.assertEqual(store.ai_all(), {})
+
+    def test_a_transcription_that_fails_leaves_the_transcript_made_before(self):
+        """Review 2026-12-22 GB4: "Transcribe again" on a title Whisper then
+        crashed on, or could not read, left an empty text, and Jev's answer
+        was gone with it. An older engine's transcript is run again unforced."""
+        from planner.lyrics.client import WorkerError
+
+        class _Dies(_FakeProcess):
+            def analyse(self, path, timeout=None):
+                raise WorkerError("gave no answer within 1200 s")
+
+        class _CannotRead(_FakeProcess):
+            def analyse(self, path, timeout=None):
+                return store.Lyrics(text="", model=transcriber.MODEL_TAG,
+                                    status=store.STATUS_FAILED)
+
+        old_engine = "fw-tiny-int8-b1"
+        for process in (_Dies, _CannotRead):
+            for status in (store.STATUS_OK, store.STATUS_LOOP, store.STATUS_SKIPPED):
+                for model, force in ((transcriber.MODEL_TAG, True), (old_engine, False)):
+                    with self.subTest(process=process.__name__, status=status, force=force):
+                        before = _lyrics(model=model, status=status, kid=True)
+                        store.put("fpCha", before)
+                        store.put_ai("fpCha", ai_check.MODEL, {"sexual": 0.1})
+                        worker = lyrics_pass.LyricsAnalyzer(self.cache, [self.cha.path],
+                                                            force=force)
+                        reports = []
+                        worker.report.connect(reports.append)
+                        with mock.patch("planner.lyrics.client.LyricsProcess", process):
+                            worker.run()
+                        self.assertEqual(store.get("fpCha"), before)
+                        self.assertIn("fpCha", store.ai_all())
+                        self.assertEqual(reports[0]["errors"], 1)
+                        # Nothing to leave out of later runs: it has its text.
+                        self.assertEqual(worker.failed, [])
+
+    def test_a_title_left_out_before_that_fails_again_is_failed(self):
+        store.put("fpCha", _lyrics(status=store.STATUS_FAILED))
+        store.exclude(["fpCha"])
+        worker = lyrics_pass.LyricsAnalyzer(self.cache, [self.cha.path], force=True)
+        with mock.patch("planner.lyrics.client.LyricsProcess", _FakeProcess), \
+                mock.patch.object(_FakeProcess, "analyse",
+                                  lambda *_a, **_kw: _lyrics(status=store.STATUS_FAILED)):
+            worker.run()
+        self.assertEqual(store.get("fpCha").status, store.STATUS_FAILED)
+        self.assertEqual(worker.failed, [self.cha.path])
+
+    def test_a_damaged_row_transcribed_again_drops_jev_answer(self):
+        """Review 2026-12-22 F2: a row that cannot be read counts as not
+        analysed, and Jev's answer on its lost text stayed for the new one."""
+        store.put("fpCha", _lyrics())
+        store.put_ai("fpCha", ai_check.MODEL, {"sexual": 0.1})
+        store.db().execute("UPDATE lyrics SET text = ? WHERE fp = ?", (b"damaged", "fpCha"))
+        self.assertIsNone(store.get("fpCha"))
+        worker = lyrics_pass.LyricsAnalyzer(self.cache, [self.cha.path], force=True)
+        with mock.patch("planner.lyrics.client.LyricsProcess", _FakeProcess):
+            worker.run()
+        self.assertEqual(store.get("fpCha").text, "quiero robarte un beso")
         self.assertEqual(store.ai_all(), {})
 
     def test_the_same_transcript_again_keeps_jev_answer(self):

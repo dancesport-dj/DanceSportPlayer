@@ -2,6 +2,7 @@
 
 Extracted from dancesport_gui.py as a MainWindow mixin."""
 
+import logging
 import sys
 from typing import TYPE_CHECKING
 
@@ -29,6 +30,7 @@ from player.audio.audio_device import AudioDevice
 from player.audio.cue_player import CuePlayer
 from player.audio.mix import OutputMix, desk_fade_ms, duck_ramp_ms
 from player.audio.system_sounds import SystemSoundGuard
+from player.window.main_load import PLAY_QUESTION_FLAGS
 from shared.audio import profiles
 from shared.audio.playback import plain_output_name
 from shared.plain_text import plain_tip
@@ -43,6 +45,29 @@ if TYPE_CHECKING:
     from gui.window.hosts import MainWindowHost
 else:
     MainWindowHost = object
+
+log = logging.getLogger("dancesport.gui.audio")
+
+# 🔈 The music has stopped by itself: the reason stays up long enough to be
+# read by someone who first looks at the hall.
+CARD_PULLED_MS = 10000
+
+
+def _goes_on(desk) -> bool:
+    """Music comes from the desk, or will without another ▶: it plays, its
+    pause leads to the next title, or a title it was told to start waits for
+    the ⏭ rate limit, its loudness, a volume question or its call."""
+    if desk._between.pending is not None or desk._is_player_running():
+        return True
+    if desk.pending_load is not None:
+        _path, start = desk.pending_load
+        return start
+    if desk.lufs_pending is not None and desk.lufs_token == desk._playback.token:
+        return True
+    if any(vars(desk).get(flag) for flag in PLAY_QUESTION_FLAGS):
+        return True
+    return (desk._playback.path is not None and not desk.cued
+            and desk._is_player_stopped() and not desk.player.source().isEmpty())
 
 
 class SoundOutMixin(MainWindowHost):
@@ -107,8 +132,25 @@ class SoundOutMixin(MainWindowHost):
             spare_deck=lambda: ((desk._between.xfade.player,
                                  desk._between.xfade.out)
                                 if hasattr(desk, "_between") else (None, None)))
+        self.audio_device.on_card_pulled = self._stop_on_pulled_card
         if desk.player is not None:
             self._follow_audio_devices(desk.player)
+
+    def _stop_on_pulled_card(self, card: str) -> bool:
+        """🔈 `card`, chosen for the music, was pulled: music that plays, or is
+        about to, stops and the message says so. Otherwise it only moves to
+        the system default. True when it stopped."""
+        desk = self._acting_desk()
+        if not _goes_on(desk):
+            return False
+        desk._on_stop_btn()
+        log.warning("🔈 The music's output was unplugged, the music has stopped\n"
+                    "output: %s", card)
+        text = i18n.t("🔈 %s was unplugged — the music has stopped. ▶ plays on the "
+                      "system default until it is back.") % card
+        show_toast(self, text, CARD_PULLED_MS, error=True)
+        self.statusBar().showMessage(text, CARD_PULLED_MS)
+        return True
 
     def _follow_audio_devices(self, player):
         """🔊 Wire the sound card's watchers to the player and the OS."""

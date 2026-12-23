@@ -37,6 +37,13 @@ class CartLevelsMixin(QObjectHost):
     _muted: bool
     bed_duck: float
     loop_mode: str
+    # Pads on their way out for the whole wall's silence or another pad's
+    # floor: an endless one among them brings no pause music (_hush_pads).
+    hushed: frozenset = frozenset()
+    # The pad the open pad dialog's ▶ started, to stop with it.
+    previewed: tuple[int, int, int] | None = None
+    wall_cross: int
+    wall_fade: int
     pad_duck_level: float
     pad_duck: float
     pad_duck_target: float
@@ -145,6 +152,14 @@ class CartLevelsMixin(QObjectHost):
         into its next round, "fade" dips to silence and restarts, "hard" wraps
         at once. Anything else is the default."""
         self.loop_mode = mode if mode in pc.LOOP_MODES else pc.LOOP_MODES[0]
+
+    def set_wall_cross(self, ms: int) -> None:
+        """The crossover length a looping pad follows unless it has its own."""
+        self.wall_cross = max(0, min(pc.MAX_CROSS_MS, int(ms)))
+
+    def set_wall_fade(self, ms: int) -> None:
+        """The wall-wide fade-out. Pads with a fade of their own ignore it."""
+        self.wall_fade = max(0, min(pc.MAX_FADE_MS, int(ms)))
 
     def set_background_pauses(self, pauses: bool) -> None:
         """🎶 Whether a starting title pauses the background pads (True) or

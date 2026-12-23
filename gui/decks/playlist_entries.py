@@ -8,8 +8,6 @@ the file and saying so when it can't.
 """
 from pathlib import Path
 
-from PySide6.QtCore import QUrl
-
 from planner.music.paths import is_foreign_network
 from planner.playlist.playlist_text import playlist_line_path
 
@@ -23,14 +21,6 @@ def playlist_paths(lines: list[str], base: Path | None = None) -> list[Path]:
         s = line.strip()
         if not s or s.startswith("#"):
             continue
-        if s.lower().startswith("file:"):
-            u = QUrl(s)
-            if u.isLocalFile():
-                s = u.toLocalFile()
-                # file:///C:/m/a.mp3 reads as /C:/m/a.mp3 on macOS and Linux:
-                # the drive goes first, so the search folders can re-root it.
-                if s[:1] == "/" and s[2:3] == ":" and s[1:2].isalpha():
-                    s = s[1:]
         out.append(playlist_line_path(s, base))
     return out
 

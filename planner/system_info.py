@@ -15,6 +15,7 @@ import sys
 import threading
 import time
 from contextlib import contextmanager, suppress
+from pathlib import PureWindowsPath
 
 log = logging.getLogger(__name__)
 
@@ -132,6 +133,30 @@ def app_ram() -> int | None:
     except (OSError, ValueError, IndexError):
         pass
     return None
+
+
+def runs_as(pid: int, name: str) -> bool:
+    """Windows: whether process `pid` runs and its program file is called
+    `name` (no ending; empty: any). A number is given out again after a
+    process ends, so the number alone proves nothing. A process this user may
+    not look at counts as running."""
+    query, synchronize, access_denied, timed_out = 0x1000, 0x100000, 5, 0x102
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenProcess.restype = ctypes.c_void_p
+    handle = ctypes.c_void_p(kernel32.OpenProcess(query | synchronize, False, pid))
+    if not handle:
+        return ctypes.get_last_error() == access_denied
+    try:
+        if kernel32.WaitForSingleObject(handle, 0) != timed_out:
+            return False
+        path = ctypes.create_unicode_buffer(32768)
+        size = ctypes.c_ulong(len(path))
+        if not name or not kernel32.QueryFullProcessImageNameW(
+                handle, 0, path, ctypes.byref(size)):
+            return True
+        return PureWindowsPath(path.value).stem.lower() == name.lower()
+    finally:
+        kernel32.CloseHandle(handle)
 
 
 def _gb(n: int | None) -> str:

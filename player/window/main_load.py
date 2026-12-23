@@ -36,6 +36,7 @@ from player.audio.mp3_repair import cached_copy
 from player.audio.on_air_note import NOTE
 from player.audio.tso import pitch_takt
 from player.window.main_pause import live_target
+from shared.audio.file_write import settled
 from shared.audio.playback import pre_roll_secs
 from shared.stores import ON_AIR, save_settings
 from shared.widgets import WARN_TOAST_MS, show_toast
@@ -130,10 +131,12 @@ class TrackLoadMixin(DeskHost):
         t0 = time.perf_counter()
         self._playback.token += 1
         self.cued = path is not None and not start   # ⏯ starts it (_start_cued)
-        if path != self._playback.path and self.play_panel.pd_editing():
-            # A new title cancels hand-marking — otherwise its highlight stop
-            # would stay suspended on a track nobody is editing any more.
-            self.play_panel.set_pd_edit(False)
+        if path != self._playback.path:
+            if self.play_panel.pd_editing():
+                # A new title cancels hand-marking — otherwise its highlight stop
+                # would stay suspended on a track nobody is editing any more.
+                self.play_panel.set_pd_edit(False)
+            # Also after ✔ Done: the check by ear is the edited title's alone.
             self._pd_verify_stop = False
         self._remember_stop_point()   # ↩ before the stop takes the position away
         # Before the stop: the wall hears the stop as it happens.
@@ -273,6 +276,7 @@ class TrackLoadMixin(DeskHost):
         self._playback.tempo_marks = []
         self._playback.runs_to_end = False
         self._playback.called_in_pause = self._between.take_lead_in()
+        self._playback.called_at_start = False
         self._sync_dance_len()        # 🏆 this dance's own length, where it has one
         # ↩ Seeking here would be thrown away — the media is not open yet.
         # `_on_media_status` performs it the moment it is.
@@ -466,7 +470,7 @@ class TrackLoadMixin(DeskHost):
             return
         QTimer.singleShot(0, self.win, lambda t=self._playback.token:
                           self._end_stale_errors(t))
-        player.setSource(url)
+        player.setSource(settled(url))
         self._playback.stale_error_token = self._playback.token
 
     def _end_stale_errors(self, token: int):
@@ -703,8 +707,10 @@ class TrackLoadMixin(DeskHost):
         """The title a failed one hands over to: the next one of its round,
         when Playing mode runs with ⏭ auto-advance. None at the end of a round
         (the operator starts the next round, as after a title that ends
-        normally) and under 🔁, which would only hand the title to itself."""
-        if (not self.win._is_playing_mode() or self._looping()
+        normally) and under 🔁, which would only hand the title to itself.
+        None too for a title only cued: the deck was waiting for ⏯, and no
+        music may start before it."""
+        if (self.cued or not self.win._is_playing_mode() or self._looping()
                 or not self._playing_advance()):
             return None
         nxt = self._next_song_to_advance()
@@ -791,9 +797,12 @@ class TrackLoadWindowMixin(MainWindowHost):
                     "file: %s", path)
         text = i18n.t("The last session ended while “%s” was playing.\n\n"
                       "Cue it again?") % path.stem
-        if evening is not None:
+        if evening is not None and evening.played:
             text += "\n" + i18n.t("The %d titles played this evening grey out again.") % (
                 len(evening.played))
+        if evening is not None and evening.stop_at:
+            text += "\n" + i18n.t("The music stops at %s again.") % (
+                evening.stop_at.strftime("%H:%M"))
         box = QMessageBox(
             QMessageBox.Icon.Question, i18n.t("Pick up after a crash?"), text,
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, self)
@@ -883,3 +892,14 @@ class TrackLoadWindowMixin(MainWindowHost):
         if desk.lufs_pending is not None:
             return desk.lufs_pending
         return desk._playback.path
+
+    def deck_sounding(self) -> Path | None:
+        """`deck_path`, but None once that title has ended or was stopped: the
+        path stays on the card then, while the player let go of the file."""
+        desk = self._acting_desk()
+        if desk.pending_load is None and desk.lufs_pending is None:
+            over = (QMediaPlayer.MediaStatus.NoMedia, QMediaPlayer.MediaStatus.EndOfMedia,
+                    QMediaPlayer.MediaStatus.InvalidMedia)
+            if desk.player is None or desk.player.mediaStatus() in over:
+                return None
+        return self.deck_path()

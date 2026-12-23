@@ -30,6 +30,7 @@ from planner.models import (  # auto-resolved
 )
 from planner.music.parsing import LIBRARY_EXTS, detect_dance, playlist_class_of
 from planner.music.path_text import file_name, path_stem
+from planner.music.paths import unwalked
 from planner.music.scan_caches import (
     MatchKeyCache,
     PlaylistIndexCache,
@@ -89,6 +90,7 @@ def _playlist_tree(unlisted: list[str] | None = None
     m3us: list[TreeFile] = []
     mp3s: list[TreeFile] = []
     stack = [str(playlist_dir())]
+    walked = {os.path.normcase(os.path.realpath(stack[0]))}   # as in walk_library
     while stack:
         folder = stack.pop()
         try:
@@ -101,7 +103,8 @@ def _playlist_tree(unlisted: list[str] | None = None
         for de in entries:
             try:
                 if de.is_dir(follow_symlinks=False):
-                    stack.append(de.path)
+                    if (sub := unwalked(de, walked)) is not None:
+                        stack.append(sub)
                     continue
                 low = de.name.lower()
                 bucket = (m3us if low.endswith(PLAYLIST_SUFFIXES)

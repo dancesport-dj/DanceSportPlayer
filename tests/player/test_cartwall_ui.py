@@ -273,6 +273,22 @@ class WallRunningTest(_WallCase):
         self.w.set_playing((0, 0, 0), False)
         self.assertFalse(button.blink.isActive())
 
+    def test_a_fading_pad_pulses_on_after_a_page_turn_and_back(self):
+        self.w.set_wall(pc.DEFAULT_GRID, [
+            pc.Page(pads={(0, 0): pc.CartPad(path="a.mp3")}),
+            pc.Page(pads={(0, 0): pc.CartPad(path="b.mp3")})])
+        self.w.set_playing((0, 0, 0), True)
+        self.w.set_fading((0, 0, 0), True)
+        self.w.show_page(1)
+        self.assertFalse(self._pad_widget(0, 0).fading)
+        self.w.show_page(0)
+        self.assertTrue(self._pad_widget(0, 0).fading)
+        self.w.show_page(1)
+        self.w.set_playing((0, 0, 0), False)    # it ended out of sight
+        self.w.set_playing((0, 0, 0), True)
+        self.w.show_page(0)
+        self.assertFalse(self._pad_widget(0, 0).fading)
+
     def test_a_fading_pad_pulses_softly_instead_of_flickering(self):
         """A tester found the hard 160 ms flip flickery: the pad's colour now
         swells in and out over a breath, in small steps, without restyling."""

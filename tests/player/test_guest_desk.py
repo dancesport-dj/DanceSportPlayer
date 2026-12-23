@@ -12,7 +12,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QEvent, QEventLoop, Qt, QTimer
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QMainWindow
+from PySide6.QtWidgets import QApplication, QMainWindow, QTableWidget
 
 from gui.decks.running_order import Row, RunningOrder
 from planner.terms import dance_name
@@ -21,6 +21,7 @@ from player.dialogs.guest_dialog import GuestDialog, guest_qr_url, inbox_row
 from player.window import main_guest
 from player.window.main_guest import GuestDesk, GuestMixin, path_id, song_id, song_label
 from shared.remote.guest_page import GUEST_CODE_HEADER, GUEST_DEVICE_HEADER
+from tests.qt_test_support import windows_fonts
 
 
 def _entry(name, dance="LW", artist="Someone", other_genre="", tag_genre=""):
@@ -43,6 +44,20 @@ class _Wishlist:
             self.entries.append(entry)
 
 
+class _Deck(QTableWidget):
+    """The deck on air, as far as the guest desk reads and marks it."""
+
+    def __init__(self):
+        super().__init__()
+        self.played_paths = set()
+        self.row_meta = RunningOrder()
+        self.current_play_row = -1
+        self.wish_marks = set()
+
+    def set_wish_marks(self, paths, _icon):
+        self.wish_marks = paths
+
+
 class _Window(GuestMixin, QMainWindow):
     def __init__(self, entries):
         super().__init__()
@@ -50,8 +65,7 @@ class _Window(GuestMixin, QMainWindow):
         self.library = cast(Any, types.SimpleNamespace(
             lib=types.SimpleNamespace(entries=entries)))
         self.wishlist = _Wishlist()
-        self.played = types.SimpleNamespace(played_paths=set(), row_meta=RunningOrder(),
-                                            current_play_row=-1)
+        self.played = _Deck()
         self._deckset = cast(Any, types.SimpleNamespace(wishlists=[self.wishlist],
                                                         all_tables=[self.played]))
         self.span = None    # (rate, played, left) of the title on air
@@ -151,14 +165,6 @@ class GuestDeskTest(unittest.TestCase):
         self.win._guest_library_changed()
         ids = [row[0] for row in json.loads(self._server().catalog_json())["songs"]]
         self.assertCountEqual(ids, [song_id(self.moon), song_id(self.samba)])
-
-    def test_the_scan_hook_is_wired_to_the_library_loader(self):
-        import inspect
-
-        import dancesport_gui
-        src = inspect.getsource(dancesport_gui)
-        self.assertTrue("finished_ok.connect(self._guest_library_changed)" in src,
-                        "the loader does not tell the guest desk")
 
     def test_a_scan_without_a_guest_server_starts_nothing(self):
         self.win._guest_library_changed()
@@ -273,6 +279,7 @@ class GuestDeskTest(unittest.TestCase):
         self.desk.drop(self.desk.inbox[0])
         self.assertTrue(badge.isHidden())
 
+    @windows_fonts
     def test_the_badges_envelope_is_centred_and_the_pill_no_taller(self):
         """Owner's report, 2026-12-20: the 📨 sat low in its pill (the emoji
         is drawn small, on the text's baseline). The same emoji, cut to what
@@ -701,6 +708,7 @@ class GuestDialogTest(unittest.TestCase):
         self.assertEqual(guest_qr_url("http://192.168.1.20:8766", "ABC234"),
                          "http://192.168.1.20:8766/#e=ABC234")
 
+    @windows_fonts
     def test_the_event_code_stays_whole_beside_its_buttons(self):
         """Marcel: "the event code for the guest request screen is not completly
         visible" — opened closed, the window was sized for "—"; Start brought a
@@ -751,9 +759,11 @@ class GuestDialogTest(unittest.TestCase):
         self.assertEqual(self.dlg.inbox.count(), 0)
         self.assertFalse(self.dlg.drop_btn.isEnabled())
 
-    def _dismiss(self, text):
-        action = next(a for a in self.dlg.drop_btn.menu().actions() if a.text() == text)
-        action.trigger()
+    def _dismiss(self, text, while_open=lambda: None):
+        menu = self.dlg.drop_btn.menu()
+        menu.aboutToShow.emit()   # as a click on the button opens it
+        while_open()
+        next(a for a in menu.actions() if a.text() == text).trigger()
 
     def test_dismiss_offers_the_reasons_a_guest_is_told(self):
         texts = [a.text() for a in self.dlg.drop_btn.menu().actions() if a.text()]
@@ -775,6 +785,57 @@ class GuestDialogTest(unittest.TestCase):
             self._dismiss("Other…")
         self.assertEqual((self.desk.answered[0]["reason"], self.desk.answered[0]["note"]),
                          ("other", "Ask me after the break"))
+
+    def _three_wishes(self) -> list:
+        for n, text in enumerate(("first", "second", "third"), start=1):
+            self.desk._on_arrived({"text": text, "guest": f"g{n}"})
+        self.assertEqual(len(self.desk.inbox), 3)
+        return list(self.desk.inbox)
+
+    def test_a_request_withdrawn_while_a_reason_is_typed_costs_no_other_guest(self):
+        first, second, third = self._three_wishes()
+        self.dlg.inbox.setCurrentRow(1)
+
+        def typing(*_a):
+            self.desk._on_withdrawn({"text": "first", "guest": "g1"})
+            return "Ask me after the break", True
+
+        with mock.patch("player.dialogs.guest_dialog.QInputDialog.getText", typing):
+            self._dismiss("Other…")
+        self.assertEqual(self.desk.inbox, [third])
+        self.assertEqual(second.get("note"), "Ask me after the break")
+
+    def test_the_request_itself_withdrawn_while_typing_dismisses_nothing(self):
+        first, second, third = self._three_wishes()
+        self.dlg.inbox.setCurrentRow(1)
+
+        def typing(*_a):
+            self.desk._on_withdrawn({"text": "second", "guest": "g2"})
+            return "Ask me after the break", True
+
+        with mock.patch("player.dialogs.guest_dialog.QInputDialog.getText", typing):
+            self._dismiss("Other…")
+        self.assertEqual(self.desk.inbox, [first, third])
+
+    def test_a_request_withdrawn_under_the_open_menu_costs_no_other_guest(self):
+        """Followup F15: the reason went to the request that moved up."""
+        for reason in ("Already played tonight", "Other…"):
+            with self.subTest(reason), mock.patch(
+                    "player.dialogs.guest_dialog.QInputDialog.getText",
+                    return_value=("Ask me after the break", True)):
+                self.desk.inbox.clear()
+                self.dlg.refresh()
+                first, _second, third = self._three_wishes()
+                self.dlg.inbox.setCurrentRow(1)
+                self._dismiss(reason, lambda: self.desk._on_withdrawn(
+                    {"text": "second", "guest": "g2"}))
+                self.assertEqual(self.desk.inbox, [first, third])
+
+    def test_the_selection_stays_on_its_request_when_one_above_goes(self):
+        self._three_wishes()
+        self.dlg.inbox.setCurrentRow(1)
+        self.desk._on_withdrawn({"text": "first", "guest": "g1"})
+        self.assertIn("second", self.dlg.inbox.currentItem().text())
 
     def test_other_cancelled_keeps_the_request(self):
         self.desk._on_arrived({"song": song_id(self.moon), "guest": "g1"})

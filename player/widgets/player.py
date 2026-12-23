@@ -160,6 +160,7 @@ class BigPlayerWidget(BigPlayerSetupMixin, TempoPitchMixin, PlayerLayoutMixin, P
         self._build_volume()
         self.set_duck_level(DESK_DUCK_PCT)   # until ⚙ Settings says otherwise
         self._build_tempo()
+        self._name_controls()
 
         # The decks own Space / Ctrl+←→ shortcuts — never steal keyboard focus.
         self._relayout()

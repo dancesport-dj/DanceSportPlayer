@@ -466,11 +466,12 @@ class PlayingClickTest(ClickThrough):
             self.assertGreaterEqual(player.position(), held)
             self.assertEqual(table.current_play_row, row)
 
-    def test_the_music_card_pulled_mid_title_plays_on_and_comes_back(self):
+    def test_the_music_card_pulled_mid_title_stops_the_music(self):
         # The USB card chosen for the music comes loose while a title runs:
-        # the title goes on over the system default, the desk is told once,
-        # the 🔊 badge goes and 🚦 Ready? names the card. Plugged back in, the
-        # music returns to it. Real outputs, so it needs two of them.
+        # the music stops, the desk is told once, the 🔊 badge goes and
+        # 🚦 Ready? names the card. ▶ plays on the system default. Plugged
+        # back in, the music returns to the card, mid-title too. Real
+        # outputs, so it needs two of them.
         from PySide6.QtMultimedia import QMediaDevices, QMediaPlayer
         default = device_id(QMediaDevices.defaultAudioOutput())
         cards = [d for d in QMediaDevices.audioOutputs() if device_id(d) != default]
@@ -513,12 +514,14 @@ class PlayingClickTest(ClickThrough):
             self.assertFalse(badge().isVisible(), "the badge still shows the pulled card")
             self.assertEqual(win.audio_device.unplugged(), [("music", card.description())])
             self.assertEqual(len(told()), 1, toast.call_args_list)
-            pos = win.desks[0].player.position()
-            self.assertTrue(self.wait_until(lambda: win.desks[0].player.position() > pos),
-                            "the title stopped with the card")
-            self.assertEqual(win._deckset.table.current_play_row, row)
+            self.assertIn("has stopped", told()[0].args[1])
+            self.assertNotEqual(win.desks[0].player.playbackState(), playing)
+            self.assertEqual(win._deckset.table.current_play_row, -1)
             win.audio_device.watch_default()
             self.assertEqual(len(told()), 1, "the next tick told the desk again")
+            self.play_row(row)
+            self.assertTrue(self.wait_until(lambda: win.desks[0].player.playbackState() == playing))
+            self.assertTrue(on(default))
 
             plug.pulled = False
             win.media_devices.audioOutputsChanged.emit()

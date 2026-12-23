@@ -151,6 +151,19 @@ class _VoiceCase(unittest.TestCase):
 class VoiceChoiceTest(_VoiceCase):
     """Which voice a tap gets, and which one it is allowed to steal."""
 
+    def test_a_new_file_on_a_fading_cell_is_what_the_tap_plays(self):
+        self.v.fire((0, 0, 0), _pad("old.mp3"))
+        old = self._voice((0, 0, 0))
+        self.v.stop((0, 0, 0))                     # the pad gets another file
+        self.v.last_fire.clear()
+        self.assertTrue(self.v.fire((0, 0, 0), _pad("new.mp3")))
+        new = self._voice((0, 0, 0))
+        self.assertEqual(new.player.source().fileName(), "new.mp3")
+        self.assertIsNot(new, old)
+        self._drain_fades()                        # the old one still goes down
+        self.assertFalse(old.busy)
+        self.assertTrue(self.v.is_playing((0, 0, 0)))
+
     def test_four_pads_take_four_distinct_voices(self):
         for i in range(4):
             self.assertTrue(self.v.fire((0, 0, i), _pad(f"s{i}.mp3")))
@@ -320,6 +333,13 @@ class WallAndVoicesTurnTogetherTest(_VoiceCase):
         w.set_portrait(False)
         self.assertTrue(self.v.is_playing((0, 0, 7)))
 
+    def test_a_silenced_pad_stays_silenced_in_its_new_cell(self):
+        """Followup F18: what a 🅂 pad had silenced was kept under the old cell,
+        so its end was taken for one the DJ had not asked for."""
+        self.v.hushed = frozenset({(0, 7, 0), (0, 1, 1)})
+        self.v.rekey({(0, 7, 0): (0, 0, 7)})
+        self.assertEqual(self.v.hushed, {(0, 0, 7), (0, 1, 1)})
+
 
 class VoiceFadeTest(_VoiceCase):
     """A tap on something already playing fades it out, never cuts."""
@@ -401,6 +421,7 @@ class PadTapMessageTest(unittest.TestCase):
         host.cartwall.pad_at.return_value = pc.CartPad(path=f.name)
         host.cart_voices.is_playing.return_value = False
         host.cart_voices.fire.return_value = fired
+        host.cart_voices.hushed = frozenset()
         host._acting_desk.return_value = host
         host.desks = [host]
         CartwallMixin._on_pad_clicked(host, (0, 0, 0))

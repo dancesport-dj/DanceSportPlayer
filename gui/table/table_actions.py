@@ -478,26 +478,28 @@ class TableActionsMixin(TableFindMixin, TableDropResolveMixin):
                                  select_after=True)
 
 
-    def _apply_song_reorder(self, final_entries, select=None) -> bool:
+    def _apply_song_reorder(self, order: list[int], select=None) -> bool:
         """Re-order a reorderable list (wishlist / warm-up) IN PLACE: only the song
         rows whose track actually changed get re-filled — unchanged rows keep their
         widgets, so the table is never torn down. That means the scroll position
         survives the drop (no jump back to the top) and there's no per-row widget
-        churn (no lag). `final_entries` is the new order of the song entries (the
-        ■ marker follows the playing one by its id); `select` is the list of
+        churn (no lag). `order` is the song rows in their new order (each title
+        takes its id along, and the ■ marker with it); `select` is the list of
         entries to (re)select + focus afterwards so the dropped track stays
         highlighted where it landed. Returns True if the order actually changed."""
         song_rows = self.row_meta.song_rows()
-        if len(song_rows) != len(final_entries):
+        if len(song_rows) != len(order):
             return False
         cur = [self.row_meta[r].entry for r in song_rows]
-        if final_entries == cur:
+        final_entries = [self.row_meta[r].entry for r in order]
+        ids = [self.row_meta[r].uid for r in order]
+        if order == song_rows:
             return False   # dropped back where it already was → no-op
         sel_paths = {str(e.path) for e in select if e is not None} if select else set()
         if self.warmup and self._strip_shape(final_entries) != self._strip_shape(cur):
             # The ─── strips are cut from the order (see _warmup_sections), and
             # this order cuts them elsewhere: only a redraw puts them there.
-            self.reload_warmup(final_entries)
+            self.reload_warmup(final_entries, ids=ids)
             self._focus_rows([r for r, m in self.row_meta.numbered()
                               if str(m.entry.path) in sel_paths])
             return True
@@ -506,10 +508,10 @@ class TableActionsMixin(TableFindMixin, TableDropResolveMixin):
         # the tracks are about to change rows: give every row its own colour
         # back while those numbers still mean the rows they were taken from.
         self._ungrey_played_rows()
-        with self._rebuilding_rows():
+        with self._rebuilding_rows(ids):
             for pos, (r, e) in enumerate(zip(song_rows, final_entries, strict=True)):
                 m = self.row_meta[r]
-                if m.entry is not e:
+                if order[pos] != r:
                     m.entry = e
                     # A social track has no .dance — in a warm-up list its genre
                     # names the dance, exactly as both render paths there read it.
@@ -583,18 +585,16 @@ class TableActionsMixin(TableFindMixin, TableDropResolveMixin):
         src = sorted({r for r in self.drag_src_rows if 0 <= r < len(self.row_meta)})
         if not src:
             return False
-        cur = self.row_meta.entries()
-        if len(cur) != len(self.row_meta):
+        rows = self.row_meta.song_rows()
+        if len(rows) != len(self.row_meta):
             return False   # safety: flat rows map 1:1 to entries
-        moved = [cur[r] for r in src]
-        src_set = set(src)
-        remaining = [e for i, e in enumerate(cur) if i not in src_set]
+        remaining = [r for r in rows if r not in src]
         # Translate the drop gap into the shrunken (post-removal) list: every
         # dragged row before the gap shifts it one place left.
         before = sum(1 for r in src if r < drop_index)
         insert_at = max(0, min(drop_index - before, len(remaining)))
-        final = remaining[:insert_at] + moved + remaining[insert_at:]
-        return self._apply_song_reorder(final, select=moved)
+        return self._apply_song_reorder(remaining[:insert_at] + src + remaining[insert_at:],
+                                        select=[self.row_meta[r].entry for r in src])
 
     def _reorder_warmup(self, drop_index: int) -> bool:
         """Warm-up ("Eintanzen") helper: move the dragged song rows to the insert
@@ -610,18 +610,15 @@ class TableActionsMixin(TableFindMixin, TableDropResolveMixin):
         src_set = {r for r in self.drag_src_rows if r in set(song_rows)}
         if not src_set:
             return False
-        entries = [self.row_meta[r].entry for r in song_rows]
-        pos_of = {r: i for i, r in enumerate(song_rows)}
-        src_idx = sorted(pos_of[r] for r in src_set)
-        moved = [entries[i] for i in src_idx]
-        keep = [e for i, e in enumerate(entries) if i not in set(src_idx)]
+        moved = sorted(src_set)
+        keep = [r for r in song_rows if r not in src_set]
         # Translate the table-row gap into the entries list, then account for the
         # dragged rows that sat before it (each shifts the gap one place left).
         gap = self._song_pos_at(drop_index)
-        before = sum(1 for i in src_idx if i < gap)
+        before = sum(1 for r in moved if r < drop_index)
         insert_at = max(0, min(gap - before, len(keep)))
-        final = keep[:insert_at] + moved + keep[insert_at:]
-        return self._apply_song_reorder(final, select=moved)
+        return self._apply_song_reorder(keep[:insert_at] + moved + keep[insert_at:],
+                                        select=[self.row_meta[r].entry for r in moved])
 
     def _swap_reorder(self, dst_row: int) -> bool:
         """Ctrl-drag within a reorderable list (wishlist / warm-up): SWAP the dragged
@@ -631,13 +628,12 @@ class TableActionsMixin(TableFindMixin, TableDropResolveMixin):
         src = self._swap_reorder_src(dst_row)
         if src is None:
             return False
-        song_rows = self.row_meta.song_rows()
-        entries = self.row_meta.entries()
-        si = song_rows.index(src)
-        di = song_rows.index(dst_row)
-        dragged = entries[si]                  # the track being dropped onto dst_row
-        entries[si], entries[di] = entries[di], entries[si]
-        return self._apply_song_reorder(entries, select=[dragged])
+        dragged = self.row_meta[src].entry     # the track being dropped onto dst_row
+        return self._apply_song_reorder(self._swapped_order(src, dst_row), select=[dragged])
+
+    def _swapped_order(self, a: int, b: int) -> list[int]:
+        """The song rows with `a` and `b` in each other's place."""
+        return [b if r == a else a if r == b else r for r in self.row_meta.song_rows()]
 
     def _swap_reorder_src(self, dst_row: int) -> int | None:
         """The dragged song row a Ctrl-swap onto `dst_row` would exchange, or None
@@ -657,17 +653,18 @@ class TableActionsMixin(TableFindMixin, TableDropResolveMixin):
     def _move_to_end(self, rows) -> bool:
         """The titles on `rows` go last, in the order they stood."""
         song_rows = self.row_meta.song_rows()
-        moved = [self.row_meta[r].entry for r in song_rows if r in rows]
-        keep = [self.row_meta[r].entry for r in song_rows if r not in rows]
+        moved = [r for r in song_rows if r in rows]
+        keep = [r for r in song_rows if r not in rows]
         # The focus stays where the work is: on the title that now holds the
         # first moved row's place, so the next one can follow it to the end
         # without the list scrolling down after it. (That place is never past
         # `keep`: the moved titles would be at the end already.)
         place = sum(1 for r in song_rows if r not in rows and r < min(rows))
-        return self._apply_song_reorder(keep + moved, select=[keep[place]])
+        return self._apply_song_reorder(keep + moved,
+                                        select=[self.row_meta[keep[place]].entry])
 
     def _play_next_order(self, rows) -> list | None:
-        """The song order with the titles on `rows` right after the playing one:
+        """The song rows with the titles on `rows` right after the playing one:
         a guest's wish played next. With nothing playing they follow the last
         played title, with nothing played yet they open the list. None when they
         would come next anyway; the playing title itself never moves."""
@@ -679,9 +676,7 @@ class TableActionsMixin(TableFindMixin, TableDropResolveMixin):
         anchor = self._play_next_anchor(keep)
         at = keep.index(anchor) + 1 if anchor is not None else 0
         order = keep[:at] + moved + keep[at:]
-        if order == song_rows:
-            return None
-        return [self.row_meta[r].entry for r in order]
+        return None if order == song_rows else order
 
     def _play_next_moved(self, rows) -> list:
         """The song rows Play next moves: the ones on `rows` but the playing title."""
@@ -739,7 +734,8 @@ class TableActionsMixin(TableFindMixin, TableDropResolveMixin):
         """(to_add, replaced) for a drop into a list holding `cur`, or None when
         the user cancelled. Titles the list holds already (by audio, name, title
         or Chromaprint, read silently) are asked about once, before anything is
-        added: Replace (the old file leaves), Add too, or Skip. One exact copy
+        added: Replace (the old file leaves), Add too, or Skip. A Replace of the
+        title that is playing by then is skipped (`keep_on_air`). One exact copy
         of a held title is refused as ever."""
         batch = self._not_yet_held([], new_entries)
         pairs = self._drop_dup_pairs(batch, cur)
@@ -758,9 +754,29 @@ class TableActionsMixin(TableFindMixin, TableDropResolveMixin):
         if answers is None:
             return None
         chosen = {id(p[0]): (a, p[1]) for p, a in zip(pairs, answers, strict=True)}
+        for new, (answer, held) in list(chosen.items()):
+            if answer == "replace" and self.keep_on_air(held):
+                chosen[new] = ("skip", held)
         to_add = [e for e in batch if chosen.get(id(e), ("",))[0] != "skip"]
         replaced = [chosen[id(e)][1] for e in to_add if chosen.get(id(e), ("",))[0] == "replace"]
         return to_add, replaced
+
+    def _merged_drop(self, new_entries: list, pos: int):
+        """(entries, ids, added) of this list with `new_entries` put in front of
+        its title number `pos`, or None when the user cancelled. Read after the
+        question: the music goes on behind it, and a title it took out of the
+        list meanwhile must not come back."""
+        behind = set(self.row_meta.song_ids()[pos:])
+        plan = self._split_drop(self.row_meta.entries(), new_entries)
+        if plan is None:
+            return None
+        added, replaced = plan
+        gone = {id(e) for e in replaced}
+        rest = [m for m in self.row_meta.songs() if id(m.entry) not in gone]
+        at = next((i for i, m in enumerate(rest) if m.uid in behind), len(rest))
+        entries, ids = [m.entry for m in rest], [m.uid for m in rest]
+        return (entries[:at] + added + entries[at:],
+                ids[:at] + [None] * len(added) + ids[at:], added)
 
     def insert_drop_files(self, files: list[Path], at: int) -> int:
         """Insert dropped files into the flat Wishlist at gap `at` (0..rowCount),
@@ -770,20 +786,16 @@ class TableActionsMixin(TableFindMixin, TableDropResolveMixin):
         new_entries = self._resolve_drop_entries(files)
         if not new_entries:
             return 0
-        cur = self.row_meta.entries()
-        plan = self._split_drop(cur, new_entries)
-        if plan is None:
+        merged = self._merged_drop(new_entries, max(0, at))
+        if merged is None:
             return 0
-        to_add, replaced = plan
+        entries, ids, to_add = merged
         self.drop_added = to_add
         self.drop_held = len(new_entries) - len(to_add)
         if not to_add:
             return 0
-        at = max(0, min(at, len(cur)))
-        gone = {id(e) for e in replaced}
-        at -= sum(1 for e in cur[:at] if id(e) in gone)
-        rest = [e for e in cur if id(e) not in gone]
-        self.render_flat_entries(rest[:at] + to_add + rest[at:])
+        at = ids.index(None)
+        self.render_flat_entries(entries, ids=ids)
         # The rebuild resets the scroll to the top — bring the just-dropped rows back
         # into view and select them so the focus stays where the user dropped them.
         self._focus_rows(range(at, at + len(to_add)))
@@ -803,29 +815,26 @@ class TableActionsMixin(TableFindMixin, TableDropResolveMixin):
         The ─── round headers are derived from the track ORDER, so a wish dropped
         into the middle re-cuts the rounds around it — that IS the point: during a
         party the floor decides, not the plan. Tracks already in the list are
-        skipped. Returns how many were inserted."""
+        skipped (`drop_held` counts them). Returns how many were inserted."""
+        self.drop_held = 0
         new_entries = self._resolve_drop_entries(files)
         if not new_entries:
             return 0
-        cur = self.row_meta.entries()
-        plan = self._split_drop(cur, new_entries)
-        if plan is None:
+        merged = self._merged_drop(new_entries, self._song_pos_at(at))
+        if merged is None:
             return 0
-        to_add, replaced = plan
+        entries, ids, to_add = merged
+        self.drop_held = len(new_entries) - len(to_add)
         if not to_add:
             return 0
-        idx = self._song_pos_at(at)
-        gone = {id(e) for e in replaced}
-        idx -= sum(1 for e in cur[:idx] if id(e) in gone)
-        rest = [e for e in cur if id(e) not in gone]
-        self.reload_warmup(rest[:idx] + to_add + rest[idx:])
+        self.reload_warmup(entries, ids=ids)
         # Show the wishes where they landed.
         self._focus_rows([r for r, m in self.row_meta.numbered()
                           if any(m.entry is en for en in to_add)])
         return len(to_add)
 
     def reload_warmup(self, entries: list[MusicEntry] | None = None,
-                       rebuild: bool = False):
+                       rebuild: bool = False, ids: list | None = None):
         """Re-render the warm-up / ETDS party list (default: from its current
         tracks) — the ─── headers are derived during the load, so any change of
         order or of the grouping view has to go through here.
@@ -837,7 +846,9 @@ class TableActionsMixin(TableFindMixin, TableDropResolveMixin):
         An edit that only adds or drops tracks doesn't get that far — see
         `_warmup_edit_in_place`, which moves the rows under it instead of
         building the list again. `rebuild` skips that: a 🏷 re-tag changes the
-        dance of a title already in the list, which no row move shows."""
+        dance of a title already in the list, which no row move shows. `ids`: each
+        track's row id, None for a new one, from an edit that knows them; a title
+        that stands twice in the list is told apart by nothing else."""
         if entries is None:
             entries = self.row_meta.entries()
         placed = self.row_meta.placements()
@@ -846,17 +857,17 @@ class TableActionsMixin(TableFindMixin, TableDropResolveMixin):
         # edit moves rows: give every one of them its own colour back FIRST,
         # while those numbers still mean the rows they were taken from.
         self._ungrey_played_rows()
-        if rebuild or not self._warmup_edit_in_place(entries):
+        if rebuild or not self._warmup_edit_in_place(entries, ids):
             self.load_warmup(entries, self.warmup_label, self.warmup_style,
                              self.warmup_class, self.warmup_relax,
                              self.play_cb, self.suggester,
                              running_order=self.player_list,
-                             heat_plan=self.heat_plan)
+                             heat_plan=self.heat_plan, ids=ids)
         self._restore_scroll(scroll)
         # A rebuild dropped every row widget, and an in-place edit moved the rows
         # under the change — either way the ■ marker goes back on the track that
         # is still playing.
-        self.row_meta.adopt(placed)
+        self.row_meta.adopt(placed, ids)
         self._follow_play_row()
         # …and grey the played ones again, now that the rows — and the running
         # one, which keeps its own colours — sit where they finally sit.
@@ -932,17 +943,18 @@ class TableActionsMixin(TableFindMixin, TableDropResolveMixin):
         """Surface a short status note via the main window's status bar, if reachable."""
         self.host.show_status(msg)
 
-    def render_flat_entries(self, entries):
+    def render_flat_entries(self, entries, ids: list | None = None):
         """Rebuild the flat (wishlist) table from an ordered entry list, keeping
         play_cb/suggester intact and the ■ marker on the playing track, wherever
-        it lands. The scroll offset is kept too — see `_restore_scroll`."""
+        it lands (`ids` as in `reload_warmup`). The scroll offset is kept too — see
+        `_restore_scroll`."""
         placed = self.row_meta.placements()
         scroll = self.verticalScrollBar().value()
         self.row_meta.clear()
         self.setRowCount(0)
         self._append_entries(entries)
         self._restore_scroll(scroll)
-        self.row_meta.adopt(placed)
+        self.row_meta.adopt(placed, ids)
         self._follow_play_row()
         self.notify_changed()
 

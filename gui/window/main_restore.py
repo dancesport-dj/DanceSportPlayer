@@ -16,7 +16,6 @@ from gui.dialogs import (  # auto-resolved
     load_autosave,
     localized_deck_name,
     localized_wishlist_name,
-    save_autosave,
 )
 from gui.table.playlist_table import (  # auto-resolved
     PlaylistTable,
@@ -30,7 +29,6 @@ from gui.window.session_env import (
 from planner import i18n
 from planner.generate.suggester import PlaylistSuggester
 from planner.models import MusicEntry, RoundConfig, RoundTier, Strategy
-from planner.music.path_text import file_name
 from planner.music.paths import is_foreign_network, resolve_file
 from planner.playlist.playlist_text import PLAYLIST_SUFFIXES
 
@@ -46,9 +44,11 @@ def _lost_tracks_message(lost) -> str:
     """How many saved tracks did not come back. The drive is named only when
     every one of them sits on a drive that is not there: deleted files and
     another PC's paths are lost for reasons of their own. A damaged file can
-    hold a number where a path was: it counts, but names no drive."""
+    hold a number where a path was: it counts, but names no drive. So does a
+    path on a foreign share, whose host is not asked."""
     message = i18n.t("⚠  %d saved track(s) not found.") % sum(lost.values())
-    anchors = {Path(p).anchor for p in lost if isinstance(p, str)}
+    anchors = {"" if is_foreign_network(p) else Path(p).anchor
+               for p in lost if isinstance(p, str)}
     if anchors and all(a and not Path(a).exists() for a in anchors):
         message += " " + i18n.t("Is the music drive plugged in?")
     return message
@@ -229,6 +229,7 @@ class RestoreMixin(MainWindowHost):
         focused = self.focused_table
         self.restoring = True
         try:
+            self.library.restore_memo = self._entries_of_step(data)
             for table in decks:
                 self._blank_deck(table, keep_playing=True)
             for wl in self._deckset.wishlists:
@@ -245,6 +246,7 @@ class RestoreMixin(MainWindowHost):
             failed = exc
         finally:
             self.restoring = False
+            self.library.restore_memo = None
         applied = failed is None
         if not applied:
             # The next edit autosaves the half-wiped desk over the file, so the
@@ -261,8 +263,22 @@ class RestoreMixin(MainWindowHost):
         # A snapshot that did not come back must not replace the file: the
         # desk is half-wiped, and the file is the one honest copy left.
         if applied:
-            save_autosave(data)
+            # The step does not touch the play values, so the file keeps today's.
+            self._write_autosave({**data, "list_play": self._list_play_state()})
         return applied
+
+    def _entries_of_step(self, data: dict) -> dict[str, MusicEntry | None]:
+        """Every title of an undo step by its path. Unlike a restore at the
+        start it drops none whose file is not there now: its stick was pulled
+        a moment ago, and the row says so."""
+        shown = {str(e.path): e for t in self._deckset.all_tables
+                 for e in t.row_meta.entries() if e is not None}
+        lib, cache = self.library.resolver(), self.library.cache
+        found = {}
+        for path in SessionEnv(data).all_paths():
+            found[path] = (self._resolve_entry(path) or shown.get(path)
+                           or (lib.entry_for(path, cache) if lib is not None else None))
+        return found
 
     def _refocus(self, table):
         """Give the focus back to the list worked on before `_apply_env`: the
@@ -307,19 +323,6 @@ class RestoreMixin(MainWindowHost):
         if memo is not None:
             memo[path] = entry
         return entry
-
-    def _resolve_paths(self, paths: list[str], progress_cb=None) -> list:
-        """`_resolve_entry` over a flat list, reporting as it goes and dropping
-        what no longer exists (see `_playlist_from_grid` for why it is slow)."""
-        out = []
-        total = len(paths)
-        for i, p in enumerate(paths, 1):
-            e = self._resolve_entry(p)
-            if e is not None:
-                out.append(e)
-            if progress_cb:
-                progress_cb(i, total, file_name(str(p)))
-        return out
 
     def _restore_playlist(self):
         """Reload the autosaved decks + wishlist from the last session, if any."""
@@ -397,6 +400,24 @@ class RestoreMixin(MainWindowHost):
         finally:
             self._deckset.table = prev
 
+    def _backups_from_grid(self, rounds_data: list, n_dances: int) -> dict:
+        """The stacked spare titles of a saved grid: {(round, heat, dance): entries}."""
+        backups: dict[tuple[str, int, int], list[MusicEntry]] = {}
+        # Backups sit under a grid column, so a gapped old grid moves them up too.
+        columns = grid_columns(rounds_data, n_dances)
+        for r in rounds_data:
+            for key, paths in (r.get("backups") or {}).items():
+                try:
+                    h, d = (int(x) for x in str(key).split("/"))
+                except ValueError:
+                    continue
+                d = columns.get(d, d)
+                for p in paths:
+                    ent = self._resolve_entry(p)
+                    if ent is not None:
+                        backups.setdefault((r["name"], h, d), []).append(ent)
+        return backups
+
     def _restore_favorites(self, data: dict):
         dances = data.get("dances") or []
         rounds_data = data.get("rounds") or []
@@ -418,20 +439,7 @@ class RestoreMixin(MainWindowHost):
         # Dynamic-mode state + stacked final-round backups.
         dynamic = bool(data.get("dynamic"))
         capacity = data.get("dynamic_capacity") or []
-        backups: dict[tuple[str, int, int], list[MusicEntry]] = {}
-        # Backups sit under a grid column, so a gapped old grid moves them up too.
-        columns = grid_columns(rounds_data, n_dances)
-        for r in rounds_data:
-            for key, paths in (r.get("backups") or {}).items():
-                try:
-                    h, d = (int(x) for x in str(key).split("/"))
-                except ValueError:
-                    continue
-                d = columns.get(d, d)
-                for p in paths:
-                    ent = self._resolve_entry(p)
-                    if ent is not None:
-                        backups.setdefault((r["name"], h, d), []).append(ent)
+        backups = self._backups_from_grid(rounds_data, n_dances)
 
         round_skip_dances: dict[str, set] = {}
         for r in rounds_data:
@@ -530,6 +538,8 @@ class RestoreMixin(MainWindowHost):
         entries = [e for e in (self._resolve_entry(p) for p in state.get("paths", [])) if e]
         m3u = state.get("m3u_path")
         if not entries:
+            if self._deckset.warmup_table.current_play_row >= 0:
+                self._play_on_desk(None)   # its title goes with the list
             self._deckset.warmup_table.m3u_path = None
             self._deckset.warmup_table.warmup = False
             self._deckset.warmup_table.clear_rows()
@@ -540,6 +550,9 @@ class RestoreMixin(MainWindowHost):
             return
         label = self._warmup_title(state.get("label") or "")
         if state.get("player_list"):
+            auto = state.get("auto")
+            self._deckset.warmup_table.auto_params = (
+                (*auto[:3], [tuple(r) for r in auto[3]]) if auto else None)
             self._deckset.warmup_table.load_player_list(
                 entries, label, play_cb=self._play_on_desk,
                 suggester=PlaylistSuggester(self.library.lib),

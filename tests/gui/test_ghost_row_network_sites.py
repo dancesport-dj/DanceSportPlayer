@@ -21,6 +21,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_ghost_sites_"))
 
+from PySide6.QtWidgets import QApplication
+
 from planner.music import paths
 
 GHOST = r"\\10.255.255.1\share\LW - Song.mp3"
@@ -43,6 +45,11 @@ def _refuse_network_os(real):
 
 
 class GhostSitesTest(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        # The tag write sets the wait cursor, which aborts the process without one.
+        cls.app = QApplication.instance() or QApplication([])
 
     def setUp(self):
         self.addCleanup(paths.set_own_shares, {})
@@ -86,7 +93,9 @@ class GhostSitesTest(unittest.TestCase):
                 lib=SimpleNamespace(edit_tags=lambda es, c, ch: stored.append(ch) or []),
                 cache=object()),
             _copies_of=lambda e: [e],
-            _write_into_mp3=lambda e, *a: written.append(e) or [])
+            _write_into_mp3=lambda e, *a: written.append(e) or [],
+            _store_titles=lambda edits: TagEditMixin._store_titles(host, edits),
+            _store_title=lambda edit: TagEditMixin._store_title(host, edit))
         TagEditMixin._apply_tag_dialog(host, [ghost], dlg)
         self.assertEqual(written, [])
         self.assertEqual(stored, [{"rating": 3}])   # the DB still takes it

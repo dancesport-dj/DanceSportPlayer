@@ -188,6 +188,12 @@ class PlayerControlMixin(TrackLoadWindowMixin, PlayValuesWindowMixin, PresenterM
             return cue.path
         return self.deck_path()
 
+    def prehear_sounding(self) -> Path | None:
+        """`prehear_path`, but None once that title has ended (deck_sounding)."""
+        if self._cue_wanted():
+            return self.prehear_path()
+        return self.deck_sounding()
+
     # ── ▶ Playing mode, its clock and what plays next ────────────────────────
 
     def _apply_player_layout(self):
@@ -273,6 +279,10 @@ class PlayerControlMixin(TrackLoadWindowMixin, PlayValuesWindowMixin, PresenterM
                            % rehearsal, 4000, error=True)
         else:
             # Leaving Playing mode mid-fade: let the song run on at full volume.
+            # The fine steps would write the ramp's level back. A 🔉↓ fade by
+            # hand is meant to go on: its next tick follows the ramp again.
+            for desk in self.desks:
+                desk._follow_fade(None)
             self._mix.fade = 1.0
             self._apply_every_volume()
             for desk in self.desks:
@@ -427,13 +437,5 @@ class PlayerControlMixin(TrackLoadWindowMixin, PlayValuesWindowMixin, PresenterM
         if self.cart_voices is not None:
             self.cartwall.end_queue_run()
             self.cart_voices.cut_all()
-
-
-    # ── ⏯ Playing or stopped, and the ⏯ tap ──────────────────────────────────
-
-
-
-
-
 
     # ── ☀ Keeping the screen awake ────────────────────────────────────────────

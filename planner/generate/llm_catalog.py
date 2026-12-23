@@ -6,6 +6,7 @@ Split off planner.generate.llm. The numbering is the position in the full pool,
 in every turn (see that module's docstring).
 """
 import calendar
+import contextlib
 import logging
 import random
 import re
@@ -505,27 +506,36 @@ def _months_back(now: datetime, months: int) -> datetime:
     return now.replace(year=year, month=month + 1, day=day)
 
 
+def _unix_time(moment: datetime) -> float:
+    """`moment` as a unix time, 0.0 for one before the epoch: no file is older,
+    and Windows cannot convert it. Raises ValueError past the last year it can."""
+    if moment < datetime(1970, 1, 3):   # Windows needs a day more than the epoch, in any time zone
+        return 0.0
+    try:
+        return moment.timestamp()
+    except (OSError, OverflowError) as exc:
+        raise ValueError(f"not a time frame: {moment}") from exc
+
+
 def since_cutoff(value, now: float) -> float:
     """The unix time a frame like "2025-05-29", "18 months" or "2 years" starts.
 
     Raises ValueError for anything else: a frame nobody can read must not turn
     into "since forever"."""
     text = str(value or "").strip().lower()
-    try:
-        return datetime.strptime(text, "%Y-%m-%d").timestamp()
-    except ValueError:
-        pass
+    with contextlib.suppress(ValueError):
+        return _unix_time(datetime.strptime(text, "%Y-%m-%d"))
     match = re.fullmatch(r"(\d{1,4})\s*([a-z]+)", text)
     if not match:
         raise ValueError(f"not a time frame: {value!r}")
     n, unit = int(match.group(1)), match.group(2)
     today = datetime.fromtimestamp(now)
     if unit in ("m", "month", "months"):
-        return _months_back(today, n).timestamp()
+        return _unix_time(_months_back(today, n))
     if unit in ("y", "year", "years"):
-        return _months_back(today, 12 * n).timestamp()
+        return _unix_time(_months_back(today, 12 * n))
     if unit in SINCE_UNITS:
-        return (today - timedelta(days=n * SINCE_UNITS[unit])).timestamp()
+        return _unix_time(today - timedelta(days=n * SINCE_UNITS[unit]))
     raise ValueError(f"not a time frame: {value!r}")
 
 

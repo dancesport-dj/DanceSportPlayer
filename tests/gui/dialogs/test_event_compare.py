@@ -36,6 +36,7 @@ from PySide6.QtWidgets import (
 
 from gui.dialogs.event_compare import EventCompareDialog
 from gui.dialogs.event_slot_picker import TIER_NAMES, SlotPicker
+from gui.dialogs.preview import PREVIEW_NEWS
 from planner.event import event_plan, event_refine, event_slots
 from planner.event.competition import parse_competition_schedule
 from tests.planner.event.test_event_variants import EventFixture
@@ -211,6 +212,25 @@ class EventCompareTest(EventFixture, unittest.TestCase):
         self.assertTrue(dlg.tables[1].isColumnHidden(1))     # SEN I S: no list
         self.assertIn("the same as 'Like last year'", notes(1))
         self.assertNotIn("the same as 'Like last year'", notes(0))
+
+    def test_the_renewed_column_comes_up_once_the_reference_was_edited(self):
+        """It was hidden as "the same as last year", and stayed so after a swap
+        in "Like last year" made the two differ (DA11)."""
+        dlg = self.open(profiles=self.RENEWED)       # no twins: nothing to renew
+        table = dlg.tables[0]
+        note = lambda: dlg.tabs.widget(0).findChild(QLabel).text()
+        self.assertTrue(table.isColumnHidden(1))
+        self.assertIn("the same as 'Like last year'", note())
+        pick = next(p for group, _text, p in dlg._slot_choices(0, 0, 0) if group)
+        with mock.patch("shared.ask.QMessageBox") as box:
+            box.StandardButton = QMessageBox.StandardButton
+            box.question.return_value = QMessageBox.StandardButton.Yes
+            self.assertTrue(dlg.choose(0, 0, 0, pick))
+        self.assertFalse(table.isColumnHidden(1))
+        self.assertNotIn("the same as 'Like last year'", note())
+        dlg.undo()
+        self.assertTrue(table.isColumnHidden(1))
+        self.assertIn("the same as 'Like last year'", note())
 
     def test_a_cell_shows_where_its_title_comes_from(self):
         dlg = self.open()
@@ -486,6 +506,23 @@ class EventCompareTest(EventFixture, unittest.TestCase):
                              g for g, _t, _p in choices if g)])
         now = event_slots.slot_pick(self.result.variants["variety"], (0, *dlg.slots[0][0]))
         self.assertIn(now.entry.title, picker._now.text())
+
+    def test_a_title_of_the_picker_that_ran_to_its_end_plays_again(self):
+        """REVIEW 2026-12-22 (DB7): the deck keeps the path of an ended title,
+        so the picker's ■ stayed and the next click stopped nothing."""
+        host, dlg = self.with_host()
+        host.sounding = None
+        host.prehear_sounding = lambda: host.sounding
+        picker = self.picker(dlg)
+        path = picker.picks()[0].entry.path
+        host.sounding = path
+        picker.buttons[0].click()
+        self.assertEqual(picker.buttons[0].text(), "■")
+        host.sounding = None
+        PREVIEW_NEWS.stopped.emit()
+        self.assertEqual(picker.buttons[0].text(), "▶")
+        picker.buttons[0].click()
+        self.assertEqual(host.calls, [path, path])
 
     def test_each_title_in_the_picker_plays_and_stops(self):
         host, dlg = self.with_host()
@@ -1073,6 +1110,18 @@ class EventCompareTest(EventFixture, unittest.TestCase):
         self.assertEqual(dlg.chosen(0), "like_last_year")
         self.assertEqual(dlg.variant.currentData(), "variety")
         self.assertEqual(table.horizontalHeaderItem(1).text(), "✔ Variety")
+
+    def test_a_plan_of_other_competitions_starts_without_the_old_choices(self):
+        """The choice hung on the tab's number: the next event's second tab went
+        into the decks with a variant nobody chose for it (DA5)."""
+        dlg = self.open()
+        dlg._choose_variant(1, 1)
+        self.assertEqual(dlg.chosen(1), "variety")
+        cands = [event_plan.gather_candidates(self.lib, s, [], similar=self.similar)
+                 for s in parse_competition_schedule("HGR S STD 2-1\nJUG A STD 1")]
+        variants = {p: event_plan.plan_variant(cands, p) for p in self.result.variants}
+        dlg.set_result(event_refine.RefineResult(variants), cands)
+        self.assertEqual(dlg.chosen(1), "like_last_year")
 
     def test_a_new_result_keeps_the_tab_and_variant(self):
         dlg = self.open()

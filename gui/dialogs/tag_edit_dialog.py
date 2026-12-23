@@ -137,6 +137,27 @@ def _mp3_on_disk(entry) -> bool:
     return Path(entry.path).suffix.lower() == ".mp3" and is_probeable(entry.path)
 
 
+def read_mp3_tags(entries) -> tuple[dict[str, tuple], str | None]:
+    """{path: id3_frames.read_all} of every MP3 on disk among `entries`, each
+    file read once for the form and the "Extended tags" tab; and which
+    files could not be read and why, or None. A file that can't be read
+    is left out, the others stay editable (Marcel D2, 2026-12-03)."""
+    read, failed = {}, []
+    for e in entries:
+        if not _mp3_on_disk(e):
+            continue
+        try:
+            read[str(e.path)] = id3_frames.read_all(e.path)
+        except (OSError, ValueError, MutagenError) as exc:
+            log.warning("🏷 Couldn't read the tags, left out of the editor\n"
+                        "file: %s\n"
+                        "error: %s", e.path, exc)
+            failed.append(f"{Path(e.path).name}: {exc}")
+    if not failed:
+        return read, None
+    return read, i18n.t("Couldn't read the MP3 tags: %s") % "\n".join(failed)
+
+
 def _tristate(values) -> Qt.CheckState:
     values = set(values)
     if values == {True}:
@@ -180,7 +201,8 @@ class TagEditDialog(QDialog):
     "markers" or "custom") — the column a double-click came from."""
 
     def __init__(self, entries, suggestions=(), parent=None, custom_source=None,
-                 map_custom=None, focus=None):
+                 map_custom=None, focus=None, tags=None):
+        """`tags`: what read_mp3_tags gave for `entries`; None reads them here."""
         super().__init__(parent)
         self.entries = list(entries)
         self.custom_source = custom_source
@@ -204,7 +226,7 @@ class TagEditDialog(QDialog):
         lyt.addWidget(head)
         self.db: dict[str, QComboBox] = {}
         self.db_start: dict[str, str] = {}
-        self.tags_read, self.tags_reason = self._read_mp3_tags()
+        self.tags_read, self.tags_reason = tags or read_mp3_tags(self.entries)
         if any(_mp3_on_disk(e) for e in self.entries):
             self._build_file_box(lyt)
         else:
@@ -368,26 +390,6 @@ class TagEditDialog(QDialog):
             self._sync_chips()
 
     # ── The MP3's own fields, like Mp3tag ───────────────────────────────────
-    def _read_mp3_tags(self) -> tuple[dict[str, tuple], str | None]:
-        """{path: id3_frames.read_all} of every selected MP3 on disk, each
-        file read once for the form and the "Extended tags" tab; and which
-        files could not be read and why, or None. A file that can't be read
-        is left out, the others stay editable (Marcel D2, 2026-12-03)."""
-        read, failed = {}, []
-        for e in self.entries:
-            if not _mp3_on_disk(e):
-                continue
-            try:
-                read[str(e.path)] = id3_frames.read_all(e.path)
-            except (OSError, ValueError, MutagenError) as exc:
-                log.warning("🏷 Couldn't read the tags, left out of the editor\n"
-                            "file: %s\n"
-                            "error: %s", e.path, exc)
-                failed.append(f"{Path(e.path).name}: {exc}")
-        if not failed:
-            return read, None
-        return read, i18n.t("Couldn't read the MP3 tags: %s") % "\n".join(failed)
-
     def _build_file_box(self, lyt):
         """Title, artist, … of every selected MP3 on disk: a value they share,
         or "< keep >" where they differ — written into the files on Save."""
@@ -811,8 +813,9 @@ class TagEditDialog(QDialog):
         track by default) — {"sets": {key: value}, "deletes": [key], "adds":
         [(frame id, description, value)]} — or None when nothing changes
         there. A value typed for the selection is set where the file has the
-        frame and added where it hasn't; a removed frame goes where it is. A
-        new row without a value is left out: an empty frame is never written."""
+        frame and added where it hasn't; a removed frame goes where it is,
+        unless a new row brings it back. A new row without a value is left
+        out: an empty frame is never written."""
         if not self.raw_ok:
             return None
         found = self.raw_files.get(str((entry or self.entries[0]).path))
@@ -820,6 +823,7 @@ class TagEditDialog(QDialog):
             return None
         fields, version = found
         sets, adds = {}, []
+        back = set()   # removed with ➖, then added again with ➕
         for r in range(self.raw.rowCount()):
             key = self._raw_item(r, RAW_FRAME).data(KEY_ROLE)
             value = self._raw_item(r, RAW_VALUE).text()
@@ -830,14 +834,15 @@ class TagEditDialog(QDialog):
                 fid = combo.currentData()
                 desc = self._raw_item(r, RAW_DESC).text() if fid in WITH_DESC else ""
                 if value:
-                    self._raw_put(fields, version, id3_frames.added_key(fid, desc),
-                                  (fid, desc, value), sets, adds)
+                    added = id3_frames.added_key(fid, desc)
+                    back.add(added)
+                    self._raw_put(fields, version, added, (fid, desc, value), sets, adds)
             elif (key not in self.raw_form and key != self.raw_custom
                   and value != self.raw_start[key]):
                 fid = self._raw_item(r, RAW_FRAME).data(FRAME_ROLE)
                 desc = self._raw_item(r, RAW_DESC).text() if fid in WITH_DESC else ""
                 self._raw_put(fields, version, key, (fid, desc, value), sets, adds)
-        deletes = [k for k in self.raw_deleted if k in fields]
+        deletes = [k for k in self.raw_deleted if k in fields and k not in back]
         if not (sets or deletes or adds):
             return None
         return {"sets": sets, "deletes": deletes, "adds": adds}

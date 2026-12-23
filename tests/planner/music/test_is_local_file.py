@@ -22,7 +22,9 @@ class IsLocalFileTest(unittest.TestCase):
 
     def test_network_lines_are_refused_without_a_filesystem_call(self):
         for line in (UNC, "//evil-host/share/x.mp3", "http://evil/x.mp3",
-                     "smb://evil/share/x.mp3", f'"{UNC}"'):
+                     "smb://evil/share/x.mp3", f'"{UNC}"',
+                     # Windows reads the NT prefix as UNC too (review 2026-12-22 MB2).
+                     r"\??\UNC\evil-host\share\x.mp3", "/??/UNC/evil-host/share/x.mp3"):
             with mock.patch.object(Path, "is_file") as spy:
                 self.assertFalse(is_local_file(line), line)
             spy.assert_not_called()

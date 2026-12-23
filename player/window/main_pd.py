@@ -139,7 +139,7 @@ class PdStopMixin(DeskHost):
             # couples are already walking on when this is called; it is the
             # hall announcer's word for the dance that starts here, and the
             # seconds run from it.
-            self.announcer.speak(
+            self._playback.called_at_start = self.announcer.speak(
                 "PD", now=True, heat=self._heat_of(*self.win._playing_row()),
                 heat_only=self.play_panel.announce_heat_only())
         # 🎶 A bed still heard (✋ Manual: it came up after the last title)
@@ -458,10 +458,14 @@ class PdStopMixin(DeskHost):
         self.win.library.cache.clear_pd_highlights(path)
         self.win.library.cache.save()
         self.win.pd_highlights.pop(str(path), None)
-        self.pd_stop_at = None
+        on_deck = self._playback.path == path   # the list walks on under the question
+        if on_deck:
+            self.pd_stop_at = None
         self._refresh_pd_chips()
         self.win.statusBar().showMessage(
             "🎯 Highlights cleared — 🐂 auto-detection will run again.", 4000)
+        if not on_deck:
+            return
         if self._playback.dance == Dance.PD and self._pd_highlight()[0]:
             self._ensure_pd_highlights(path)
         elif self._playback.dance == Dance.PD:

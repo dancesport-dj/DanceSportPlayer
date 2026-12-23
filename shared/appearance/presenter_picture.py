@@ -24,6 +24,7 @@ from PySide6.QtCore import QBuffer, QByteArray, QIODevice, Qt
 from PySide6.QtGui import QColor, QFontDatabase, QImage
 
 from planner import config
+from planner.music.paths import is_foreign_network, is_probeable
 from shared.appearance.presenter_theme import (
     DEFAULT_KEY,
     PICTURE_KEY,
@@ -39,6 +40,7 @@ log = logging.getLogger("dancesport.gui.presenter")
 PICTURE_DIR = config.PRESENTER_PICTURE_DIR
 PICTURE_FILTER = f"Pictures ({' '.join('*' + ext for ext in config.PICTURE_EXTS)})"
 
+MAX_STEM = 100         # of a kept picture's file name; Windows ends at 255 with the rest
 SAMPLE = 48            # the picture is measured at 48×48 pixels
 LIGHT_FROM = 0.5       # mean luminance from which a picture counts as light
 SATURATED = 0.2        # a pixel with less saturation has no colour to give
@@ -89,7 +91,7 @@ def chosen_theme(key, picture: str = "", style: dict | None = None) -> Theme:
     theme of your own whose picture is gone is the default one too."""
     if key != PICTURE_KEY:
         theme = theme_for(key)
-        if theme.picture and not Path(theme.picture).is_file():
+        if theme.picture and not is_probeable(theme.picture):
             log.warning("🖼 Presenter picture missing\n"
                         "theme: %s\n"
                         "file: %s", theme.key, theme.picture)
@@ -160,9 +162,15 @@ def offered_fonts() -> list[str]:
     return [f for f in QFontDatabase.families() if not f.startswith("@")]
 
 
+def _read_picture(path: str) -> QImage:
+    """The picture at `path`, a null one when it can't be read. A foreign
+    share is not asked: its host would get the user's Windows login."""
+    return QImage() if is_foreign_network(path) else QImage(path)
+
+
 def picture_theme(path: str) -> Theme | None:
     """The theme made from the picture at `path`, or None when it can't be read."""
-    image = QImage(path)
+    image = _read_picture(path)
     if image.isNull():
         log.warning("🖼 Presenter picture unreadable\n"
                     "file: %s", path)
@@ -207,17 +215,21 @@ def keep_picture_data(name: str, data: bytes) -> str:
     """The picture `data`, named `name`, kept in the app's folder; its path."""
     src = Path(name)
     digest = hashlib.sha1(data).hexdigest()[:10]
-    kept = PICTURE_DIR / f"{src.stem}-{digest}{src.suffix.lower()}"
-    if not kept.is_file():
+    stem = config.NOT_ON_WINDOWS.sub("_", src.stem)[:MAX_STEM]
+    kept = PICTURE_DIR / f"{stem}-{digest}{src.suffix.lower()}"
+    # A copy cut short by a full disk or a kill has the name of a whole one.
+    # By its size: opening it fails while another program holds it.
+    if not kept.is_file() or kept.stat().st_size != len(data):
         PICTURE_DIR.mkdir(parents=True, exist_ok=True)
-        kept.write_bytes(data)
+        with config.replacing_file(kept) as tmp:
+            tmp.write_bytes(data)
     return str(kept)
 
 
 def landscape_references(path: str) -> list[dict] | None:
     """The flyer at `path` as the image model's reference picture, or None
     when it can't be read."""
-    if QImage(path).isNull():
+    if _read_picture(path).isNull():
         return None
     return [{"type": "image_url", "image_url": {"url": _data_url(path)}}]
 

@@ -20,6 +20,7 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 
 from gui.decks.deck_set import DeckSet
 from planner.playlist.checks import trailing_silence_secs
+from player.audio.between_dances import BetweenDances
 from player.audio.playback_state import PlaybackState
 
 
@@ -106,6 +107,7 @@ class BigPlayerLimitTest(unittest.TestCase):
         w._big_player = self._Big()
         w.pd_stop_at = None
         w._playback = PlaybackState()
+        w._between = BetweenDances()
         w._playback.path = "hochzeit_aktuell_v9.mp3"
         w.silences = {"hochzeit_aktuell_v9.mp3": spans} if spans else {}
         w.play_panel = self._Panel(timed, play_secs)

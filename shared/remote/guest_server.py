@@ -24,8 +24,8 @@ Kept small on purpose:
 - Every API call carries the event code from the QR code. A new code (each
   start, or "New code") turns every old link and photo of the QR away.
 - Each guest (a phone by the page's ID, else an address, an IPv6 one by its
-  /64) has a request budget, its address PHONES_PER_ADDRESS guests' worth,
-  and all guests together another one;
+  /64) has a request budget, its address PHONES_PER_ADDRESS guests' worth
+  (more while the tunnel is up), and all guests together another one;
   wrong codes count against the guest's budget too. Reading the title list
   and what is playing has a larger budget of its own.
 - At most MAX_CONNECTIONS connections are served at once; one more is closed
@@ -88,6 +88,12 @@ BODY_SECS = 5                # the whole body, not each read of it
 # page's own ID; a new ID costs nothing to make, so the address as a whole gets
 # this many phones' worth and no more.
 PHONES_PER_ADDRESS = 3
+# …and while the tunnel is up, when a hall's whole Wi-Fi comes from one address,
+# at most about three quarters of what everyone shares: of ALL_READS, of the
+# desk's inbox (200, at five titles a phone), of ALL_GUESTS.
+TUNNEL_READ_PHONES = 75
+TUNNEL_TITLE_PHONES = 30
+TUNNEL_REQUEST_PHONES = 9
 DEVICE_ID = re.compile(f"[0-9a-f]{{{DEVICE_ID_HEX}}}")
 
 
@@ -119,7 +125,7 @@ def address_of(guest: str) -> str:
 class Budget:
     """How many requests each guest, its address, and all guests together have
     left. A guest is a `guest_id`: one phone, or an address without one; the
-    address gets PHONES_PER_ADDRESS guests' worth, as a new ID costs nothing."""
+    address gets some guests' worth together, as a new ID costs nothing."""
 
     def __init__(self, per_guest: int = PER_GUEST, all_guests: int = ALL_GUESTS,
                  window: float = WINDOW_SECS, clock=time.monotonic):
@@ -132,8 +138,9 @@ class Budget:
         self.addresses: dict[str, deque[float]] = {}
         self.every: deque[float] = deque()
 
-    def spend(self, guest: str) -> bool:
-        """One request from `guest`: True while all three budgets allow it."""
+    def spend(self, guest: str, phones: int = PHONES_PER_ADDRESS) -> bool:
+        """One request from `guest`: True while all three budgets allow it, its
+        address having `phones` guests' worth."""
         address = guest_key(address_of(guest))
         phone = guest.partition("#")[2]
         guest = f"{address}#{phone}" if phone else address
@@ -145,7 +152,7 @@ class Budget:
             while self.every and self.every[0] <= cut:
                 self.every.popleft()
             if (len(mine) >= self.per_guest
-                    or len(here) >= self.per_guest * PHONES_PER_ADDRESS
+                    or len(here) >= self.per_guest * phones
                     or len(self.every) >= self.all):
                 return False
             for times in (mine, here, self.every):
@@ -201,7 +208,7 @@ class _Handler(LimitedHandler):
         """The guest, when the request may go on; otherwise None, refusal sent."""
         if (not lan_client(self.client_address[0])
                 or not desk_host(self.headers.get("Host"), self.app.tunnel_host)):
-            self.app.note("refused", self.client_address[0])
+            self.app.note_once_a_minute("refused", self.client_address[0])
             self.send_reply(403)
             return None
         return self._guest()
@@ -213,7 +220,8 @@ class _Handler(LimitedHandler):
             return None
         verdict = self.app.check_code(guest, self.headers.get(GUEST_CODE_HEADER, ""))
         if verdict != 200:
-            self.send_reply(verdict)
+            # Told apart from a spent budget: only a new scan helps the page here.
+            self.send_reply(verdict, b'{"by": "code"}' if verdict in (403, 429) else b"")
             return None
         return guest
 
@@ -232,8 +240,7 @@ class _Handler(LimitedHandler):
         if path in ("/", "/index.html"):
             guest = self._gate()
             if guest is not None:
-                if cast(_Server, self.server).note_page_view(guest):
-                    self.app.note("page", guest)
+                self.app.note_once_a_minute("page", address_of(guest))
                 self.send_reply(200, self.app.page, "text/html; charset=utf-8")
         elif path == "/api/catalog":
             if self._read_gate() is not None:
@@ -305,7 +312,8 @@ class GuestServer(LimitedService):
     With a title cap set (📨 auto mode) each guest may ask for that many
     different titles until the next code: the evening (Marcel, 2026-12-17).
     A guest is a phone, told apart by the page's 📱 ID (`guest_id`); one
-    address gets PHONES_PER_ADDRESS phones' worth of titles in all.
+    address gets PHONES_PER_ADDRESS phones' worth of titles in all
+    (TUNNEL_TITLE_PHONES while the tunnel is up).
     What the desk did with a guest's titles comes back to that guest only,
     in the answer to the page's poll (`publish_wishes`)."""
     SERVER = _Server
@@ -406,9 +414,13 @@ class GuestServer(LimitedService):
                 now = {**now, "left": round(max(0.0, self._now_end - time.monotonic()), 1)}
             return now
 
+    def _phones(self, in_tunnel: int) -> int:
+        """How many phones' worth one address gets: `in_tunnel` while it is up."""
+        return in_tunnel if self.tunnel_host else PHONES_PER_ADDRESS
+
     def _over_cap(self, guest: str, song: str) -> bool:
         """True when `song` would be one title too many for `guest`, or for its
-        address (PHONES_PER_ADDRESS phones' worth); otherwise it counts (asked
+        address (`_phones` phones' worth); otherwise it counts (asked
         again, it counts once)."""
         with self.lock:
             mine = self.asked.setdefault(guest, set())
@@ -416,7 +428,7 @@ class GuestServer(LimitedService):
             if self.title_cap and song not in mine and (
                     len(mine) >= self.title_cap
                     or (song not in here
-                        and len(here) >= self.title_cap * PHONES_PER_ADDRESS)):
+                        and len(here) >= self.title_cap * self._phones(TUNNEL_TITLE_PHONES))):
                 return True
             mine.add(song)
             here.add(song)
@@ -466,7 +478,7 @@ class GuestServer(LimitedService):
 
     def spend_read(self, guest: str) -> bool:
         """One read of the title list or what is playing: True while allowed."""
-        return self.reads.spend(guest)
+        return self.reads.spend(guest, self._phones(TUNNEL_READ_PHONES))
 
     def take(self, guest: str, msg) -> int:
         """One request from `guest`: 204 taken, 400 malformed, 429 over budget,
@@ -480,8 +492,8 @@ class GuestServer(LimitedService):
             known = song in self.ids
         if known == bool(text):     # exactly one of the two, and a valid one
             return 400
-        if not self.budget.spend(guest):
-            self.note("too_many", address_of(guest))
+        if not self.budget.spend(guest, self._phones(TUNNEL_REQUEST_PHONES)):
+            self.note_once_a_minute("too_many", address_of(guest))
             return 429
         if known and self.asked_already(guest, song):   # one guest, one ask a title
             self.note("asked_again", address_of(guest))
@@ -519,8 +531,8 @@ class GuestServer(LimitedService):
         text = clean_wish(msg.get("text"))
         if bool(song) == bool(text):
             return 400
-        if not self.reads.spend(guest):
-            self.note("too_many", address_of(guest))
+        if not self.spend_read(guest):
+            self.note_once_a_minute("too_many", address_of(guest))
             return 429
         with self.lock:
             mine = list(self.wishes.get(guest, ()))

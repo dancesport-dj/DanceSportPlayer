@@ -10,6 +10,7 @@ Flash could not be picked at all.
 """
 import os
 import tempfile
+import threading
 import unittest
 from unittest import mock
 
@@ -26,7 +27,7 @@ from gui.dialogs import settings_ai as tab
 from gui.dialogs.settings_dialog import SettingsDialog
 from planner import i18n
 from shared import ask
-from tests.qt_test_support import reap_widget
+from tests.qt_test_support import reap_widget, settle_path_looks
 
 MAMMOUTH = "https://api.mammouth.ai/v1"
 CFG = {"api_key": "sk-or-secret", "model": "deepseek/deepseek-v4-flash",
@@ -323,10 +324,61 @@ class OwnCommandTest(AiTabCase):
         dlg.ai_cli.setCurrentIndex(dlg.ai_cli.findData("own"))
         with mock.patch.object(tab.llm_backend, "own_where", return_value="C:/x/my-ai.exe"):
             dlg.ai_own_cmd.setText("my-ai")
+            settle_path_looks(dlg)
         self.assertEqual(dlg.ai_cli_where.text(), "C:/x/my-ai.exe")
         with mock.patch.object(tab.llm_backend, "own_where", return_value=None):
             dlg.ai_own_cmd.setText("my-ai2")
+            settle_path_looks(dlg)
         self.assertEqual(dlg.ai_cli_where.text(), "Not found on this PC.")
+
+    def test_the_program_is_never_looked_for_on_the_windows_thread(self):
+        """It may lie on a network drive that is gone (DB2)."""
+        seen = []
+
+        def own_where(command, shell):
+            seen.append((command, threading.current_thread() is threading.main_thread()))
+            return None
+
+        with mock.patch.object(tab.llm_backend, "own_where", side_effect=own_where):
+            dlg = self.build({**CFG, "cli": "own",
+                              "own_cli": {"command": "X:/a.exe", "shell": "program"}})
+            settle_path_looks(dlg)
+            dlg.ai_own_cmd.setText("X:/b")
+            dlg.ai_own_cmd.setText("X:/b.exe")
+            settle_path_looks(dlg)
+        self.assertEqual(seen, [("X:/a.exe", False), ("X:/b.exe", False)])
+
+    def test_a_cli_is_never_looked_for_on_the_windows_thread(self):
+        """Followup F26: PATH may name a network drive that is gone."""
+        seen = []
+
+        def resolve(name):
+            seen.append((name, threading.current_thread() is threading.main_thread()))
+            return "C:/y/codex.exe"
+
+        with mock.patch.object(tab.llm_backend, "resolve_cli_bin", side_effect=resolve):
+            dlg = self.build({**CFG, "cli": "codex"})
+            settle_path_looks(dlg)
+        self.assertEqual(seen, [("codex", False)])
+        self.assertEqual(dlg.ai_cli_where.text(), "C:/y/codex.exe")
+
+    def test_a_late_answer_does_not_land_on_another_cli(self):
+        gate = threading.Event()
+        self.addCleanup(gate.set)
+
+        def own_where(_command, _shell):
+            gate.wait(5)
+            return "C:/x/my-ai.exe"
+
+        with mock.patch.object(tab.llm_backend, "own_where", side_effect=own_where), \
+                mock.patch.object(tab.llm_backend, "resolve_cli_bin",
+                                  return_value="C:/y/codex.exe"):
+            dlg = self.build({**CFG, "cli": "own",
+                              "own_cli": {"command": "my-ai", "shell": "program"}})
+            dlg.ai_cli.setCurrentIndex(dlg.ai_cli.findData("codex"))
+            gate.set()
+            settle_path_looks(dlg)
+        self.assertEqual(dlg.ai_cli_where.text(), "C:/y/codex.exe")
 
     def test_a_claude_login_fills_in_its_line_and_shell(self):
         """Owner's request, 2026-12-20: each Claude login as a ready choice."""

@@ -94,6 +94,7 @@ class TableRegenMixin(PlaylistTableHost):
         `_dynamic_backups` overlay instead (matched by identity, else by path,
         as _discard_backup_entry does)."""
         old = meta.entry
+        self._hand_on_round(meta, new_entry)
         if meta.backup:
             backups = self.dynamic_backups.get(meta.slot()) or []
             for i, e in enumerate(backups):
@@ -104,6 +105,18 @@ class TableRegenMixin(PlaylistTableHost):
         elif self.playlist is not None and meta.round_name is not None:
             self.playlist[meta.round_name][meta.h_idx][meta.d_idx] = new_entry
         meta.entry = new_entry
+
+    def _hand_on_round(self, meta, new_entry):
+        """A running order's strips follow the titles' paths: `new_entry` takes
+        over the round of the row it is about to be put on."""
+        if not (self.player_list and self.player_sections):
+            return
+        round_name = self.round_at(self.row_meta.row_of(meta.uid))
+        if meta.entry is not None:
+            old_path = str(meta.entry.path)
+            if sum(str(e.path) == old_path for e in self.row_meta.entries()) == 1:
+                self.player_sections.pop(old_path, None)
+        self.player_sections[str(new_entry.path)] = round_name
 
     def _regen(self, row: int):
         try:
@@ -222,11 +235,28 @@ class TableRegenMixin(PlaylistTableHost):
             return
         song_rows = self.row_meta.song_rows()
         candidates = [(song_rows.index(r) + 1, self.row_meta[r].entry) for r in rows]
-        dlg = PromoteSwapDialog(self.row_meta[row].entry, candidates, self,
+        # The list can change while the window is open: rows are found again.
+        asked = self.row_meta[row]
+        offered = [self.row_meta[r] for r in rows]
+        held = [m.entry for m in (asked, *offered)]
+        uids = [m.uid for m in (asked, *offered)]
+        dlg = PromoteSwapDialog(asked.entry, candidates, self,
                                 play_cb=self.host.preview_cb() or self.play_cb)
-        if dlg.exec() != QDialog.DialogCode.Accepted or dlg.chosen is None:
+        accepted = dlg.exec() == QDialog.DialogCode.Accepted
+        dlg.deleteLater()
+        if not accepted or dlg.chosen is None:
             return
-        self._swap_song_rows(row, rows[dlg.chosen])
+        here, there = (self._row_still_holding(uids[i], held[i])
+                       for i in (0, dlg.chosen + 1))
+        if here < 0 or there < 0:
+            show_toast(self, i18n.t("The list changed meanwhile — nothing done"))
+            return
+        self._swap_song_rows(here, there)
+
+    def _row_still_holding(self, uid, entry) -> int:
+        """The row of placement `uid` while it holds `entry`, else -1."""
+        row = self.row_meta.row_of(uid)
+        return row if row >= 0 and self.row_meta[row].entry is entry else -1
 
     def _swap_trail_of(self, index: int, entry) -> list:
         """The titles the song at `index` held through ↺ in a row, `entry`
@@ -297,10 +327,7 @@ class TableRegenMixin(PlaylistTableHost):
         ea, eb = ma.entry, mb.entry
         playing = self.current_play_row
         swapped_in = eb if playing == a else ea if playing == b else None
-        song_rows = self.row_meta.song_rows()
-        entries = self.row_meta.entries()
-        entries[song_rows.index(a)], entries[song_rows.index(b)] = eb, ea
-        if not self._apply_song_reorder(entries, select=[eb]):
+        if not self._apply_song_reorder(self._swapped_order(a, b), select=[eb]):
             return
         if swapped_in is not None and self._preview_is_sounding():
             self._play_swapped_in(swapped_in)
@@ -341,7 +368,7 @@ class TableRegenMixin(PlaylistTableHost):
             ask.inform(self, "Regenerate",
                        "No alternative Practice track found.")
             return
-        meta.entry = new_entry
+        self._store_pick(meta, new_entry)
         # Striped by song, as load_warmup does: a section header has its own row.
         song_idx = self.row_meta.song_rows().index(row)
         bg = row_stripe(song_idx)
@@ -353,6 +380,30 @@ class TableRegenMixin(PlaylistTableHost):
             self.setFocus(Qt.FocusReason.OtherFocusReason)
             self.notify_changed()
         QTimer.singleShot(0, self, _after)
+
+    def _pick_another(self, meta, exclude: set, anchor, dup_index):
+        """A title for one row of a dance or round re-roll: another one than it
+        holds, its own only when nothing else is left (as `_regen`)."""
+        suggester = self.suggester
+        if suggester is None:
+            return None
+        r_cls, r_style = self._round_cls_style(meta.round_name)
+
+        def pick(held_out: set):
+            return suggester.regenerate(
+                meta.dance, r_cls, meta.tier, held_out,
+                prefer_fresh=meta.prefer_fresh,
+                round_name=meta.round_name,
+                use_timbre=self.use_timbre,
+                strategy=meta.strategy,
+                style=r_style,
+                candidates=self.round_pools_by_name.get(meta.round_name),
+                anchor=anchor,
+            )
+        if meta.dance in ALLOW_REPEAT:   # only a preference there: no copies to look up
+            return pick(exclude | {str(meta.entry.path)} if meta.entry else exclude)
+        return (pick(exclude | self._exclude_with_dupes([meta.entry], dup_index))
+                or pick(exclude))
 
     def _regen_dance(self, round_name: str, d_idx: int, dance: str):
         """Re-roll EVERY heat of one dance within one round.
@@ -390,19 +441,9 @@ class TableRegenMixin(PlaylistTableHost):
             seg_anchor = self._effective_anchor(round_name, replacing)
 
             picked_any = False
-            r_cls, r_style = self._round_cls_style(round_name)
             for r in target_rows:
                 meta = self.row_meta[r]
-                new_entry = self.suggester.regenerate(
-                    dance, r_cls, meta.tier, exclude,
-                    prefer_fresh=meta.prefer_fresh,
-                    round_name=meta.round_name,
-                    use_timbre=self.use_timbre,
-                    strategy=meta.strategy,
-                    style=r_style,
-                    candidates=self.round_pools_by_name.get(meta.round_name),
-                    anchor=seg_anchor,
-                )
+                new_entry = self._pick_another(meta, exclude, seg_anchor, dup_index)
                 if not new_entry:
                     continue
                 picked_any = True
@@ -475,19 +516,9 @@ class TableRegenMixin(PlaylistTableHost):
 
                 seg_anchor = self._effective_anchor(round_name, replacing)
 
-                r_cls, r_style = self._round_cls_style(round_name)
                 for r in seg_rows:
                     meta = self.row_meta[r]
-                    new_entry = self.suggester.regenerate(
-                        dance, r_cls, meta.tier, exclude,
-                        prefer_fresh=meta.prefer_fresh,
-                        round_name=round_name,
-                        use_timbre=self.use_timbre,
-                        strategy=meta.strategy,
-                        style=r_style,
-                        candidates=self.round_pools_by_name.get(round_name),
-                        anchor=seg_anchor,
-                    )
+                    new_entry = self._pick_another(meta, exclude, seg_anchor, dup_index)
                     if not new_entry:
                         continue
                     picked_any = True

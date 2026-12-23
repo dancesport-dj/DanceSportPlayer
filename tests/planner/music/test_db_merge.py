@@ -80,6 +80,16 @@ class MergeAnalysisTest(unittest.TestCase):
         _merge_analysis(self.src)
         self.assertEqual(self._rows("SELECT bpm FROM features WHERE fp = 'b'"), [(99.0,)])
 
+    def test_a_transcript_with_damaged_derived_data_is_left_out(self):
+        """It was merged unchecked, and its unreadable cell then stood in this
+        database (review 2026-12-22 MA4)."""
+        with contextlib.closing(sqlite3.connect(self.src)) as mac:
+            mac.execute("INSERT INTO lyrics (fp, text, derived, model, status, analysed_at) "
+                        "VALUES ('z', NULL, '{\"lang\": \"e', 'm', 'ok', 0)")
+            mac.commit()
+        _merge_analysis(self.src)
+        self.assertEqual(self._rows("SELECT fp FROM lyrics"), [("a",)])
+
     def test_merged_lyrics_are_found_by_the_search(self):
         _merge_analysis(self.src)
         self.assertEqual(store.search("vida"), {"a"})
@@ -337,6 +347,25 @@ class MergeUserDataTest(unittest.TestCase):
         self.assertEqual(self._conflicts({"kid_flags"}), {("kid_flags", "kid2"): (False, True)})
         self._merge(parts={"kid_flags"})
         self.assertEqual(store.kid_overrides(), {"kid": True, "kid2": False})
+
+    def test_two_copies_with_their_own_values_there_keep_them_here(self):
+        """MA3: each value was also written onto the other copy, the last one won."""
+        with contextlib.closing(sqlite3.connect(self.src)) as mac:
+            mac.executemany("INSERT INTO audio_fps (fp, afp) VALUES (?, 'one song')",
+                            [("k1",), ("k2",)])
+            mac.executemany("INSERT INTO tag_edits (fp, title) VALUES (?,?)",
+                            [("k1", "First"), ("k2", "Second")])
+            mac.executemany("INSERT INTO lyrics_override (fp, kid_unsuitable) VALUES (?,?)",
+                            [("k1", 1), ("k2", 0)])
+            mac.commit()
+        pdb.db().executemany("INSERT INTO audio_fps (fp, afp) VALUES (?, 'one song')",
+                             [("k1",), ("k2",)])
+        self.assertEqual(self._conflicts(), {})
+        self._merge()
+        self.assertEqual(self._rows("SELECT fp, title FROM tag_edits WHERE fp LIKE 'k_' "
+                                    "ORDER BY fp"), [("k1", "First"), ("k2", "Second")])
+        self.assertEqual({fp: v for fp, v in store.kid_overrides().items() if fp != "kid"},
+                         {"k1": True, "k2": False})
 
     def test_replacing_takes_a_backup_of_this_pcs_own_rows_first(self):
         store.set_kid_override("kid", False)

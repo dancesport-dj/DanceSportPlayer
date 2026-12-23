@@ -475,7 +475,7 @@ class ResumeTapTest(unittest.TestCase):
     """What a ⏯ on a standing player means — card, Space, presenter and
     taskbar all arrive here through the big player's `resume_cb`."""
 
-    def desk(self, held, round_pending, cued=False):
+    def desk(self, held, round_pending, cued=False, pause=False):
         from player.window.main_player_desk import PlayerDeskMixin
         d = PlayerDeskMixin.__new__(PlayerDeskMixin)
         d.win = d
@@ -489,6 +489,7 @@ class ResumeTapTest(unittest.TestCase):
 
         d._skip_pd_hold = answer("pd", held)
         d._start_next_round = answer("round", round_pending)
+        d._skip_pause = answer("pause", pause)
         d._start_cued = answer("cued", cued)
         return d
 
@@ -502,10 +503,15 @@ class ResumeTapTest(unittest.TestCase):
         self.assertTrue(d._resume_tap())
         self.assertEqual(d.asked, ["pd", "round"])
 
+    def test_then_the_pause_between_two_titles_gets_it(self):
+        d = self.desk(held=False, round_pending=False, pause=True)
+        self.assertTrue(d._resume_tap())
+        self.assertEqual(d.asked, ["pd", "round", "pause"])
+
     def test_then_a_cued_title_gets_it(self):
         d = self.desk(held=False, round_pending=False, cued=True)
         self.assertTrue(d._resume_tap())
-        self.assertEqual(d.asked, ["pd", "round", "cued"])
+        self.assertEqual(d.asked, ["pd", "round", "pause", "cued"])
 
     def test_with_neither_waiting_the_player_keeps_the_tap(self):
         """False → the big player restarts whatever is still loaded."""

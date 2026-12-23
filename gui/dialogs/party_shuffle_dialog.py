@@ -168,7 +168,11 @@ def ask_party_shuffle(parent, list_length: int, memory: dict,
         choice = dlg.choice()
     finally:
         dlg.deleteLater()      # a child of the window: kept, every ask adds one
-    memory[STATE_KEY] = asdict(replace(choice, heard_in=()))
+    kept = replace(choice, heard_in=())
+    if not choice.refresh or choice.head == min(last.head, list_length):
+        # Not asked for: a short list's limit is not the operator's length.
+        kept = replace(kept, head=last.head)
+    memory[STATE_KEY] = asdict(kept)
     del memory[STATE_KEY]["heard_in"]
     save_settings(memory)
     return choice

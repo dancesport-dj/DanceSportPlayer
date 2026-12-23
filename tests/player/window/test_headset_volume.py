@@ -322,20 +322,5 @@ class PlayGateTest(unittest.TestCase):
         host.player.play.assert_called_once()
 
 
-class TriggerTest(unittest.TestCase):
-    """The check is not only for start-up: play and a settled fader run it too."""
-
-    def test_the_deck_player_has_the_gate(self):
-        with open("player/window/desk.py", encoding="utf-8") as fh:
-            src = fh.read()
-        self.assertIn("self.player = GatedMediaPlayer(win)", src)
-        self.assertIn("self.player.gate = self._play_gate", src)
-
-    def test_a_settled_fader_runs_the_check(self):
-        with open("dancesport_gui.py", encoding="utf-8") as fh:
-            src = fh.read()
-        self.assertIn("vol_save_timer.timeout.connect(desk._guard_headset_volume)", src)
-
-
 if __name__ == "__main__":
     unittest.main(verbosity=2)

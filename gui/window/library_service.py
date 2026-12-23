@@ -91,9 +91,13 @@ class LibraryService(QObject):
     - `preloader`: the `cache_loader` started after startup to have
       `global_lib` ready before anyone asks; `whole_scan` the walk `ensure`
       started when the cache was cold.
-    - `global_gen`: counts every change of `global_lib`; `preload_gen` is the
-      count the preload started at, so a preload that finishes after a 🔄
-      rescan or a ⚙ Settings reset knows it loaded something older.
+    - `global_gen`: counts every change of `global_lib`; `preload_gen` and
+      `load_gen` are the count the preload and the load with the dialog
+      started at, so one that finishes after a 🔄 rescan or a ⚙ Settings
+      reset knows it loaded something older.
+    - `drops`: counts how often `global_lib` was thrown away (another folder
+      in ⚙ Settings); a walk that began before the last time is of the old
+      folder (`note_walk`, `walk_is_current`).
     - `drop_probes`: the files a drop's probes already decoded, and those
       still decoding (gui.window.drop_probes).
     - `waiters`: who waits for the 🌐 load running now; each one is called
@@ -112,6 +116,9 @@ class LibraryService(QObject):
         self._global_lib: MusicLibrary | None = None
         self.global_gen = 0
         self.preload_gen = 0
+        self.load_gen = 0
+        self.drops = 0
+        self.walk_drops = 0
         self.loader: LibraryLoader | None = None
         self.global_loader: GlobalLibraryLoader | None = None
         self.cache_loader: GlobalCacheLoader | None = None
@@ -153,6 +160,16 @@ class LibraryService(QObject):
     def global_lib(self, lib: MusicLibrary | None) -> None:
         self._global_lib = lib
         self.global_gen += 1
+        if lib is None:
+            self.drops += 1
+
+    def note_walk(self) -> None:
+        """A walk of the repository begins (one at a time: `global_loader`)."""
+        self.walk_drops = self.drops
+
+    def walk_is_current(self) -> bool:
+        """The walk that just ended read the folder the settings still name."""
+        return self.walk_drops == self.drops
 
     def resolver(self) -> MusicLibrary | None:
         """The library that turns a saved path into an entry.
@@ -230,6 +247,7 @@ class LibraryService(QObject):
         self.waiters.append(waiter)
         loader = self.ui.make_cache_loader()
         self.cache_loader = loader
+        self.load_gen = self.global_gen
         loader.done.connect(self._on_cache_loaded)
         loader.error.connect(self._on_load_error)
         loader.start()
@@ -259,6 +277,7 @@ class LibraryService(QObject):
         loader.done.connect(self._on_scanned)
         loader.error.connect(self._on_load_error)
         loader.cancelled.connect(self._on_cancelled)
+        self.note_walk()
         loader.start()
         return True
 
@@ -273,7 +292,7 @@ class LibraryService(QObject):
             self._take_cached(lib)
 
     def _serve_current(self) -> None:
-        """What the preload loaded is older than the index now: whoever
+        """What a load from the cache found is older than the index now: whoever
         waited gets the current one, or is told to ask again."""
         if self.global_lib is not None:
             self._serve(self.global_lib)
@@ -289,7 +308,10 @@ class LibraryService(QObject):
 
     def _on_cache_loaded(self, lib: MusicLibrary) -> None:
         self.ui.close_load_dialog()
-        self._take_cached(lib)
+        if self.global_gen != self.load_gen:
+            self._serve_current()
+        else:
+            self._take_cached(lib)
 
     def _take_cached(self, lib: MusicLibrary) -> None:
         if not lib.entries:   # a cold or empty cache: walk instead
@@ -305,6 +327,10 @@ class LibraryService(QObject):
 
     def _on_scanned(self, lib: MusicLibrary) -> None:
         self.ui.close_load_dialog()
+        if not self.walk_is_current():
+            self._end_waiters()
+            self.ui.show_repository_changed()
+            return
         self.install(lib)
         self.ui.show_scanned_repository(lib)
         self._serve(lib)

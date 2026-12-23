@@ -43,6 +43,19 @@ sys.stdout = sys.stderr = None
 dg.exit_app(4)
 """
 
+# Qt looks up the sound cards on a thread of its own, for about a second.
+CARD_LOOK_SCRIPT = r"""
+import os
+os.environ["QT_QPA_PLATFORM"] = "offscreen"
+from PySide6.QtMultimedia import QMediaDevices
+from PySide6.QtWidgets import QApplication
+import dancesport_gui as dg
+
+app = QApplication([])
+QMediaDevices.audioOutputs()
+dg.exit_app(5)
+"""
+
 
 class QuitFastTest(unittest.TestCase):
 
@@ -64,6 +77,16 @@ class QuitFastTest(unittest.TestCase):
                               cwd=ROOT, env=env, capture_output=True, text=True,
                               encoding="utf-8", timeout=60)
         self.assertEqual(proc.returncode, 4, proc.stderr[-2000:])
+
+    def test_exit_while_qt_looks_up_the_sound_cards(self):
+        """2026-12-23: Windows ends the threads first and then lets every DLL
+        clean up; Qt's waited for its own ended thread, and the process stayed
+        behind for good."""
+        env = dict(os.environ, PYTHONPATH=str(ROOT), PYTHONIOENCODING="utf-8")
+        proc = subprocess.run([sys.executable, "-c", CARD_LOOK_SCRIPT],
+                              cwd=ROOT, env=env, stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL, timeout=60)
+        self.assertEqual(proc.returncode, 5)
 
 
 if __name__ == "__main__":

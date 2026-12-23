@@ -55,6 +55,11 @@ class LyricsSearchTest(unittest.TestCase):
         self.browser.lyrics_btn.setChecked(True)
         self.assertEqual(self.shown("robarte un beso"), ["Besame"])
 
+    def test_ticked_the_search_finds_the_lyrics_while_a_word_is_typed(self):
+        self.browser.lyrics_btn.setChecked(True)
+        self.assertEqual(self.shown("robarte un be"), ["Besame"])
+        self.assertEqual(self.shown("noc"), ["Besame"])
+
     def test_unticked_the_lyrics_are_not_searched(self):
         self.assertFalse(self.browser.lyrics_btn.isChecked())
         self.assertEqual(self.shown("robarte un beso"), [])
@@ -72,6 +77,14 @@ class LyricsSearchTest(unittest.TestCase):
         title.setMinimumWidth(title.sizeHint().width())
         hdr.layout().invalidate()
         self.assertLessEqual(with_toggle, hdr.minimumSizeHint().width())
+
+    def test_a_title_is_found_with_and_without_its_apostrophe(self):
+        """The file says "Dont Stop", its tag may say "Don't Stop"."""
+        self.browser.set_entries([
+            MusicEntry(path=BESO, title="Dont Stop Believing", dance="JI", bpm=42),
+            MusicEntry(path=OTHER, title="Don’t Stop Me Now", dance="JI", bpm=42)])
+        for typed in ("dont stop", "don't stop", "Don’t stop"):
+            self.assertEqual(self.shown(typed), ["Dont Stop Believing", "Don’t Stop Me Now"])
 
     # ===== Core behavior =====
     def test_ticked_a_title_still_matches_by_its_name(self):

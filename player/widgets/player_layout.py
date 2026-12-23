@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QHBoxLayout, QSizePolicy, QVBoxLayout, QWidget
 
+from player.widgets.panel_parts import drop_body
 from player.widgets.player_parts import ClickSlider
 from player.widgets.waveform import WaveformStrip
 
@@ -104,12 +105,14 @@ class PlayerLayoutMixin(BigPlayerHost):
             QSizePolicy.Policy.Preferred)
         old, self.body = self.body, body
         self.outer.replaceWidget(old, body)
-        old.setParent(None)
-        old.deleteLater()
+        drop_body(old)
         # New body, same rule: the decks own Space / Ctrl+←→, so nothing in
-        # the card ever takes the keyboard.
+        # the card ever takes the keyboard. The guest in the strip keeps its
+        # own rule: the Playing panel has number boxes to type into.
+        guest = self.extra
         for w in self.findChildren(QWidget):
-            w.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            if guest is None or not (w is guest or guest.isAncestorOf(w)):
+                w.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 
     def _wide_row(self):
         """The wide arrangement: the player on the left, its settings right."""

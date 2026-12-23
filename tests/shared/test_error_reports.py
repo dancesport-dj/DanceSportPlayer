@@ -208,6 +208,25 @@ class ScrubPrivateFoldersTest(unittest.TestCase):
         self.assertEqual(out["exception"]["values"][0]["value"],
                          r"FileNotFoundError: '<music>\Walzer.mp3'")
 
+    def test_the_backup_line_names_neither_the_folder_nor_the_computer(self):
+        """Review 2026-12-22 SH2: a backup goes to <folder>/<computer>/, and
+        that line is among the breadcrumbs of a report."""
+        with mock.patch.object(error_reports.platform, "node", return_value="Someones-PC"):
+            error_reports.apply_settings({"backup_dir": r"E:\Familie Beispiel\Backups"})
+            out = error_reports.scrub({"message":
+                "User data backed up\n"
+                r"file: E:\Familie Beispiel\Backups\SOMEONES-PC\user-data-2026-12-22.db"})
+        self.assertEqual(out["message"], "User data backed up\n"
+                         r"file: <music>\<pc>\user-data-2026-12-22.db")
+
+    def test_the_computers_name_is_cut_as_a_whole_word_only(self):
+        event = {"message": "studio: Studiobuehne, studio-2, STUDIO."}
+        with mock.patch.object(error_reports.platform, "node", return_value="studio.local"):
+            self.assertEqual(error_reports.scrub(event)["message"],
+                             "<pc>: Studiobuehne, studio-2, <pc>.")
+        with mock.patch.object(error_reports.platform, "node", return_value=""):
+            self.assertEqual(error_reports.scrub(dict(event)), event)
+
     def test_a_drive_root_as_a_folder_cuts_nothing(self):
         error_reports.apply_settings({"library_dir": "F:\\"})
         event = {"message": r"F:\my music\SA 50.mp3"}

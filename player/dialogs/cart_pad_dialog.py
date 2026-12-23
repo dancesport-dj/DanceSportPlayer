@@ -27,7 +27,7 @@ from PySide6.QtWidgets import (
 from planner import i18n
 from planner.playing import cartwall as pc
 from shared.plain_text import plain_label
-from shared.widgets import TypedValue
+from shared.widgets import TypedValue, name_by_tip
 
 PAD_COLOURS = pc.PAD_COLOURS    # kept with the model, for ⚙ Settings too
 
@@ -167,6 +167,7 @@ class CartPadDialog(QDialog):
         clear_key.setText("✕")
         clear_key.setAutoRaise(True)
         clear_key.setToolTip("Back to this slot's default key")
+        name_by_tip(clear_key)
         clear_key.clicked.connect(self.key.clear)
         row = QHBoxLayout()
         row.addWidget(QLabel("Shortcut"))
@@ -287,6 +288,7 @@ class CartPadDialog(QDialog):
         self.play_btn.setCheckable(True)
         self.play_btn.setAutoRaise(True)
         self.play_btn.setToolTip("Listen to this pad while you set its level")
+        name_by_tip(self.play_btn)
         self.play_btn.toggled.connect(self._on_preview)
         row = QHBoxLayout()
         row.addWidget(QLabel("Volume"))

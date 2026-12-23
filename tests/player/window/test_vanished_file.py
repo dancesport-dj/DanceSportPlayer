@@ -62,6 +62,7 @@ class VanishedFileTest(unittest.TestCase):
 
         w = Win()
         w._is_playing_mode = lambda: False
+        w.cued = False
         w._settings = {}
         w._playback = PlaybackState()
         w._between = BetweenDances()   # no pause running

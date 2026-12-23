@@ -46,10 +46,7 @@ from planner.terms import dance_name
 from planner.themes import all_themes
 from shared import ask
 from shared.plain_text import plain_label
-from shared.widgets import (
-    hsep,
-    section_heading,
-)
+from shared.widgets import hsep, name_by_tip, section_heading
 
 log = logging.getLogger("dancesport.gui.config_panel")
 
@@ -439,8 +436,7 @@ class ConfigPanel(QWidget):
         self.ai_log_btn = QPushButton("💬")
         self.ai_log_btn.setToolTip(
             "Open the last conversation with the model again.\n"
-            "It is kept until the next AI run starts."
-        )
+            "It is kept until the next AI run starts.")
         self.ai_log_btn.setFixedWidth(36)
         self.ai_log_btn.setVisible(False)
         self.ai_log_btn.clicked.connect(self.ai_log_requested)
@@ -492,6 +488,8 @@ class ConfigPanel(QWidget):
         self.settings_btn.setToolTip("Settings — library paths, global search & analysis")
         self.settings_btn.clicked.connect(self.settings_requested)
         status_row.addWidget(self.settings_btn, alignment=Qt.AlignmentFlag.AlignTop)
+        self.build_all_btn.setAccessibleName(i18n.t("Build all caches"))
+        name_by_tip(self.ai_log_btn, self.details_btn, self.settings_btn)
         layout.addLayout(status_row)
         self.details_lbl = QLabel()
         self.details_lbl.setWordWrap(True)
@@ -652,14 +650,19 @@ class ConfigPanel(QWidget):
         self.rounds_edit.setToolTip("" if ok else i18n.t("Not a round pattern — fix it (e.g. 6-3-2-1)."))
 
     def _parse_rounds_while_typing(self, text: str):
-        """Rebuild on every valid pattern, keeping the strategy a round still
-        present had (by name), without a re-roll. A half-typed pattern waits
-        for editingFinished to be flagged."""
+        """Rebuild on every valid pattern, keeping the strategy and the 🎯 tick
+        a round still present had (by name), without a re-roll. A half-typed
+        pattern waits for editingFinished to be flagged."""
         if not rounds_from_pattern(text.strip()):
             return
         picked = {name: combo.currentData()
                   for name, combo in self.strategy_combos.items()}
+        scoped = {name: box.isChecked() for name, box in self.scope_checks.items()}
         self.parse_rounds()
+        for name, box in self.scope_checks.items():
+            box.blockSignals(True)
+            box.setChecked(scoped.get(name, True))
+            box.blockSignals(False)
         for name, combo in self.strategy_combos.items():
             if name in picked:
                 combo.blockSignals(True)   # a carried pick is not a user change

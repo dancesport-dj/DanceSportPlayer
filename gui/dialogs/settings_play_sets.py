@@ -31,6 +31,7 @@ from PySide6.QtWidgets import (
 
 from gui.dialogs.default_marks import ChangedMarks, Default, at_default, changed_signal
 from gui.dialogs.settings_look import DialogHost, add_reset_footer
+from gui.dialogs.settings_search import SettingsSearch
 from planner import i18n
 from planner.dances import TOURNAMENT_ORDER, Dance
 from planner.models import TEMPO_RANGES, TsoBand
@@ -100,6 +101,7 @@ class PlaySetsTabMixin(DialogHost):
 
     tabs: QTabWidget  # set by SettingsDialog, which builds the tab bar
     marks: ChangedMarks  # set by SettingsDialog once every tab is built
+    search: SettingsSearch  # set by SettingsDialog
 
     if TYPE_CHECKING:
         def _marked_defaults(self) -> list[Default]: ...
@@ -184,11 +186,12 @@ class PlaySetsTabMixin(DialogHost):
         scratch.removeTab(0)
         if fresh is None:
             return
-        page.setWidget(fresh)
-        guard_wheel(fresh)   # the dialog guarded only the widgets it opened with
-        self.play_sets_page = fresh
-        scratch.deleteLater()
-        self.marks.watch(self._marked_defaults())
+        with self.search.tab_rebuilt():
+            page.setWidget(fresh)
+            guard_wheel(fresh)   # the dialog guarded only the widgets it opened with
+            self.play_sets_page = fresh
+            scratch.deleteLater()
+            self.marks.watch(self._marked_defaults())
 
     def _play_set_defaults(self) -> list[Default]:
         """The sets' boxes and the per-dance inputs, each with the value the
@@ -445,6 +448,7 @@ class PlaySetsTabMixin(DialogHost):
             "How long the two titles play together — half-second steps")
         row.addWidget(xfade)
         curves = CrossfadeCurveButton()
+        curves.setAccessibleName(i18n.t("Shape of the crossfade"))
         curves.set_curve(str(cur["xfade_curve"]))
         row.addWidget(curves)
         xfade_view = CrossfadeView()

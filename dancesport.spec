@@ -30,9 +30,10 @@ brings, plus transformers. Its weights (~380 MB) download on first use.
 The app keeps its database + JSON files NEXT TO the .exe (planner.config._app_dir
 switches to the executable's folder when frozen), so audio_features.db,
 gui_settings.json, the caches and the playlists\\ output all live in the dist
-folder and persist across runs. Copy an existing audio_features.db into that
-folder to reuse already-analysed features. Model weights (htdemucs) are
-still downloaded on first use into the user's cache, not bundled.
+folder. PyInstaller empties that folder on every build, so a build stops while
+such files are in it (tools/dev/dist_guard.py). To use the app for real, copy
+the folder somewhere else. Model weights (htdemucs) are still downloaded on
+first use into the user's cache, not bundled.
 """
 
 import os
@@ -55,6 +56,12 @@ _flavor_caption = ("FULL (Demucs)" if FULL else
 # Plain ASCII — PyInstaller prints this through a cp1252 Windows console.
 print(f"Building the {_flavor_caption} flavor -> "
       f"dist{os.sep}{app_name}{'.app' if MACOS else ''}")
+
+# Before anything is built: PyInstaller deletes the output folder further down.
+sys.path.insert(0, SPECPATH)
+from tools.dev.dist_guard import refuse_user_data  # noqa: E402
+
+refuse_user_data(DISTPATH, app_name)
 
 datas = []
 binaries = []
@@ -204,7 +211,6 @@ datas += [(_flavor_file, ".")]
 # Which release this is (planner.version): the tag CI builds from, else
 # VERSION in the code. The app shows it in the title bar and 🐞 error reports carry it, so
 # a report names the build it came from. Into the build folder, like the DSN.
-sys.path.insert(0, SPECPATH)
 from planner.version import VERSION_FILE, build_version, numbers  # noqa: E402
 VERSION = build_version()
 VERSION_NUMBERS = ".".join(map(str, numbers(VERSION)))
@@ -435,7 +441,8 @@ if MACOS:
             # Numbers only, as macOS wants them; the full text is in the app.
             "CFBundleShortVersionString": VERSION_NUMBERS,
             "CFBundleVersion": VERSION_NUMBERS,
-            "LSMinimumSystemVersion": "11.0",
+            # What the av wheel needs (requirements.txt), every flavor bundles it.
+            "LSMinimumSystemVersion": "14.0",
             "NSHighResolutionCapable": True,
             "NSRemovableVolumesUsageDescription":
                 f"{display_name} reads your music from external drives and writes "

@@ -12,8 +12,10 @@ take_lead_in, cancel); these tests pin each step without a window or a clock.
 
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
-from player.audio.between_dances import BetweenDances
+from gui.decks.running_order import Row, RunningOrder
+from player.audio.between_dances import BetweenDances, ListPlace
 
 NEXT = ("deck", 3, Path("C:/music/next.mp3"))
 OTHER = ("deck", 4, Path("C:/music/other.mp3"))
@@ -42,6 +44,19 @@ class BetweenDancesTest(unittest.TestCase):
         self.assertEqual((b.held_left, b.advance_at), (5.0, 135.0))
         b.count_on()
         self.assertIsNone(b.held_left)
+
+    def test_after_a_sleep_of_the_pc_the_pause_has_the_seconds_it_had(self):
+        b = BetweenDances()
+        b.arm(NEXT, 30, now=100.0)
+        b.wake(now=100.2)
+        b.wake(now=3700.2)
+        self.assertEqual(b.advance_at, 3730.0)
+
+    def test_a_busy_moment_is_no_sleep(self):
+        b = BetweenDances()
+        b.arm(NEXT, 30, now=100.0)
+        b.wake(now=108.0)
+        self.assertEqual(b.advance_at, 130.0)
 
     def test_extending_a_held_pause_grows_the_held_seconds_too(self):
         b = BetweenDances()
@@ -88,6 +103,37 @@ class BetweenDancesTest(unittest.TestCase):
         b.arm(NEXT, 5, now=100.0)
         b.hold(now=200.0)
         self.assertEqual((b.held_left, b.advance_at), (0.0, 200.0))
+
+
+class ListPlaceTest(unittest.TestCase):
+    """Which title follows once the next one was taken out of its list."""
+
+    def setUp(self):
+        self.rows = [Row(entry=SimpleNamespace(path=f"{n}.mp3"), round_name="R")
+                     for n in range(5)]
+        self.order = RunningOrder(list(self.rows))
+        self.place = ListPlace.of(self.order, 1)
+
+    def test_an_emptied_slot_is_passed_by(self):
+        self.rows[1].entry = None
+        self.assertEqual(self.place.follower_row(self.order, 1), 2)
+
+    def test_a_slot_filled_again_is_what_comes(self):
+        self.rows[1].entry = SimpleNamespace(path="new.mp3")
+        self.assertEqual(self.place.follower_row(self.order, 1), 1)
+
+    def test_rows_taken_out_above_it_skip_nothing(self):
+        order = RunningOrder(self.rows[2:])
+        self.assertEqual(self.place.follower_row(order, 1), 0)
+
+    def test_behind_the_last_title_comes_nothing(self):
+        place = ListPlace.of(self.order, 4)
+        self.assertEqual(place.follower_row(RunningOrder(self.rows[:4]), 4), -1)
+
+    def test_a_list_that_only_lost_titles_is_the_same_list(self):
+        self.assertTrue(self.place.only_lost_titles(RunningOrder(self.rows[2:])))
+        self.assertFalse(self.place.only_lost_titles(RunningOrder([Row(entry=self.rows[0].entry)])))
+        self.assertFalse(self.place.only_lost_titles(RunningOrder([])))
 
 
 if __name__ == "__main__":

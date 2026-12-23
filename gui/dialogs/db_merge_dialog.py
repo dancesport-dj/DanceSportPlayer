@@ -97,7 +97,9 @@ class MergeDbDialog(QDialog):
 def ask_merge_parts(parent, name: str, stats: DbStats) -> set[str] | None:
     """The parts ticked, or None when the dialog is cancelled."""
     dlg = MergeDbDialog(parent, name, stats)
-    if dlg.exec() != QDialog.DialogCode.Accepted:
+    answer = dlg.exec()
+    dlg.deleteLater()   # else one hidden dialog per question stays on the parent
+    if answer != QDialog.DialogCode.Accepted:
         return None
     return dlg.chosen()
 
@@ -154,7 +156,9 @@ def ask_conflicts(parent, conflicts: list[Conflict]) -> set[tuple[str, str]] | N
         if c.part not in settled:
             left = sum(1 for later in conflicts[i + 1:] if later.part == c.part)
             dlg = ConflictDialog(parent, c, left)
-            if dlg.exec() != QDialog.DialogCode.Accepted:
+            answer = dlg.exec()
+            dlg.deleteLater()
+            if answer != QDialog.DialogCode.Accepted:
                 return None
             if dlg.for_all.isChecked():
                 settled[c.part] = dlg.take

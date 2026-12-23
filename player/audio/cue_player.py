@@ -8,6 +8,7 @@ player instead — the operator's headphones on a second card (or the second
 output pair of one) — and the music keeps running.
 """
 import logging
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -16,6 +17,7 @@ from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 
 from player.audio.fade_now import FadeNow
 from player.audio.pair_route import PairRoute
+from shared.audio.file_write import settled
 from shared.audio.playback import device_id, pair_label, prime_disconnect_notify, quiet_ffmpeg_log
 
 if TYPE_CHECKING:
@@ -41,6 +43,9 @@ class CuePlayer(QObject):
         self.player.setAudioOutput(self.out)
         prime_disconnect_notify(self.player, self.out)
         self.route = PairRoute(self.player, self.out, self)
+        self.route.on_gave_up = self._output_lost
+        # Told when the card refused the EQ or the channel pair (AudioDevice).
+        self.on_output_lost: Callable[[], None] | None = None
         self.player.mediaStatusChanged.connect(self._on_status)
         self.player.errorOccurred.connect(self._on_error)
         self._path: Path | None = None
@@ -75,7 +80,7 @@ class CuePlayer(QObject):
             # only on a change: it re-opens the card
             self.route.set_device(device, pair)
         self._path = Path(path)
-        self.player.setSource(QUrl.fromLocalFile(str(path)))
+        self.player.setSource(settled(QUrl.fromLocalFile(str(path))))
         self.player.play()
         log.info("🎧 Pre-listen\n"
                  "title: %s\n"
@@ -118,6 +123,10 @@ class CuePlayer(QObject):
     def set_eq(self, bands) -> None:
         """🎚 The pre-listen output's EQ (see PairRoute.set_eq)."""
         self.route.set_eq(bands)
+
+    def _output_lost(self) -> None:
+        if self.on_output_lost is not None:
+            self.on_output_lost()
 
     def seek(self, delta_ms: int) -> None:
         """Ctrl+←/→: move by delta_ms, kept inside the title."""

@@ -251,10 +251,16 @@ class PlayingMonkeyTest(LoadedWindow):
                 if m and m.entry and m.entry.dance == "PD"]
         self.assertTrue(rows, "no Paso Doble in the deck")
         monkey.rng = mock.Mock(choice=lambda _rows: rows[0])
-        self.addCleanup(win.desks[0]._on_stop_btn)
-        monkey.keep_playing()
-        self.assertTrue(monkey.playing())
-        self.assertIsNone(win.desks[0].pd_hold)
+        desk = win.desks[0]
+        self.addCleanup(desk._on_stop_btn)
+        # The call that starts the title, not the sound: how long the media
+        # backend takes to play after it is up to the machine.
+        with (mock.patch.object(desk, "_hold_pd_start", wraps=desk._hold_pd_start) as held,
+              mock.patch.object(desk.player, "play", wraps=desk.player.play) as play):
+            monkey.keep_playing()
+        held.assert_called_once()
+        play.assert_called()
+        self.assertIsNone(desk.pd_hold)
 
 
 class PlayerOnlyMonkeyTest(LoadedWindow):

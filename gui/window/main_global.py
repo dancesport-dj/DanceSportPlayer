@@ -39,8 +39,6 @@ from gui.dialogs import (  # auto-resolved
     forget_offline,
     keep_autosave_copy,
     media_backend_of,
-    restart_app,
-    start_detached,
 )
 from gui.dialogs.settings_cartwall import CART_WALL_KEYS
 from gui.dialogs.settings_dialog import SettingsCallbacks, SettingsDialog
@@ -54,6 +52,7 @@ from gui.window.main_allcache import (
 )
 from gui.window.main_analyze import AnalysisMixin
 from gui.window.main_embed import EmbeddingIndexMixin
+from gui.window.main_restart import RestartMixin
 from gui.window.main_upkeep import LibraryUpkeepMixin
 from gui.workers import (
     GlobalCacheLoader,
@@ -79,6 +78,7 @@ from planner.playing.announce_style import AnnounceStyle
 from planner.settings_defaults import setting
 from shared import error_reports
 from shared.appearance import theme
+from shared.audio import profiles
 from shared.stores import (
     save_settings_now,
 )
@@ -104,7 +104,8 @@ def look_changed_between(old: dict, new: dict) -> bool:
             or bool(new.get("german_dance_terms")) != bool(old.get("german_dance_terms")))
 
 
-class GlobalIndexMixin(AnalysisMixin, EmbeddingIndexMixin, AllCacheMixin, LibraryUpkeepMixin):
+class GlobalIndexMixin(AnalysisMixin, EmbeddingIndexMixin, AllCacheMixin, LibraryUpkeepMixin,
+                       RestartMixin):
     """The libraries themselves: the local one, the global one, the ≈ search, and
     ⚙ the Settings dialog that points them all at their folders.
 
@@ -334,7 +335,7 @@ class GlobalIndexMixin(AnalysisMixin, EmbeddingIndexMixin, AllCacheMixin, Librar
             self.show()
             apply_taskbar_icon(self)
             apply_relaunch_identity(self)
-        self.cfg.set_library_status(f"Error loading library:\n{msg}")
+        self.cfg.set_library_status(i18n.t("Error loading library:\n%s") % msg)
         self.statusBar().showMessage(i18n.t("Library error: %s") % msg)
         ask.error(self, "Library Load Error", msg)
 
@@ -423,11 +424,13 @@ class GlobalIndexMixin(AnalysisMixin, EmbeddingIndexMixin, AllCacheMixin, Librar
             return
         self.statusBar().showMessage(
             i18n.t("Found %d similar to %s (%s)") % (len(results), source.title[:40], scope))
-        SimilarTracksDialog(source, results, self, play_cb=self.prehear,
-                            lib=search_lib, cache=self.library.cache,
-                            seek_cb=self.prehear_seek,
-                            is_global=(search_lib is self.library.global_lib),
-                            wishlist_paths=self.current_wishlist_paths()).exec()
+        dlg = SimilarTracksDialog(source, results, self, play_cb=self.prehear,
+                                  lib=search_lib, cache=self.library.cache,
+                                  seek_cb=self.prehear_seek,
+                                  is_global=(search_lib is self.library.global_lib),
+                                  wishlist_paths=self.current_wishlist_paths())
+        dlg.exec()
+        dlg.deleteLater()
 
     def _on_similar_error(self, msg: str):
         if self._busy:
@@ -529,6 +532,7 @@ class GlobalIndexMixin(AnalysisMixin, EmbeddingIndexMixin, AllCacheMixin, Librar
         if bar is not None:
             loader.cancelled.connect(bar.finish)
             bar.start()
+        self.library.note_walk()
         loader.start()
 
     def _on_repository_scan_progress(self, done: int, total: int, _name: str, _reused: bool):
@@ -538,6 +542,9 @@ class GlobalIndexMixin(AnalysisMixin, EmbeddingIndexMixin, AllCacheMixin, Librar
     def _on_repository_rescanned(self, lib: MusicLibrary):
         if self.library.repo_bar is not None:
             self.library.repo_bar.finish()
+        if not self.library.walk_is_current():
+            self.show_repository_changed()
+            return
         self.library.install(lib)
         # The favorites on screen stay there; 🌐 shows the new index next time.
         if self.lib_browser.whole_shown:
@@ -563,7 +570,8 @@ class GlobalIndexMixin(AnalysisMixin, EmbeddingIndexMixin, AllCacheMixin, Librar
         return gdir if gdir and Path(gdir).exists() else None
 
     def make_cache_loader(self) -> GlobalCacheLoader:
-        return GlobalCacheLoader(self.library.cache, self, share_from=self.library.lib)
+        return GlobalCacheLoader(self.library.cache, self, share_from=self.library.lib,
+                                 folder=self.repository_folder())
 
     def make_repository_scanner(self, folder: str) -> GlobalLibraryLoader:
         return GlobalLibraryLoader(self.library.cache, folder, self,
@@ -754,6 +762,11 @@ class GlobalIndexMixin(AnalysisMixin, EmbeddingIndexMixin, AllCacheMixin, Librar
         # dict as it was when it opened, and the evening went on behind it —
         # the 🔕 guard's record of the devices it muted, the master fader.
         values = dlg.values()
+        # 🎧 A profile saved while the dialog was open runs already: picking the
+        # one before it again is an edit too.
+        given.update((k, self._settings[k]) for k in
+                     (profiles.OUTPUTS_KEY, profiles.PROFILES_KEY, profiles.ACTIVE_KEY)
+                     if k in self._settings)
         # 🎛 The wall's fade-out and colour are the wall's, kept in its own file.
         wall = {k: values.pop(k) for k in CART_WALL_KEYS if k in values}
         edited = {k: v for k, v in values.items()
@@ -843,6 +856,8 @@ class GlobalIndexMixin(AnalysisMixin, EmbeddingIndexMixin, AllCacheMixin, Librar
         if (new.get("global_dir") != old.get("global_dir")
                 or (new.get("hidden_folders") or []) != (old.get("hidden_folders") or [])):
             self.library.global_lib = None   # force a rebuild of the global index on next use
+            if self.lib_browser.whole_shown:
+                self.lib_browser.source_btn.click()   # back to ⭐: 🌐 lists what is gone now
         if new.get("playlist_dir") != old.get("playlist_dir") and new.get("playlist_dir"):
             # Apply right away: repoint the learning dir, then rebuild the
             # popularity / co-occurrence index from it (no library rescan).
@@ -914,82 +929,3 @@ class GlobalIndexMixin(AnalysisMixin, EmbeddingIndexMixin, AllCacheMixin, Librar
             presenter_preview_cb=self._presenter_preview,
             layout_reset_cb=self._reset_layout,
             reset_cb=self._reset_database)
-
-    def _offer_settings_restart(self, backend_changed, look_changed, hidden_changed=False):
-        """🔊/🎨/🙈 Offer the restart a startup-only setting needs, last of all."""
-        if backend_changed:
-            # Last, so everything else is applied and saved before the app may
-            # go down: the backend is picked at startup and nowhere else.
-            self._offer_restart(
-                "🔊 Audio backend",
-                "The audio backend is chosen when the app starts, so the new "
-                "one takes over after a restart.\n\n"
-                "Restart now?")
-        elif look_changed:
-            # Same reason: the stylesheet hook and the shared row colours are
-            # put in place before the first widget is built, so the windows
-            # already standing keep the look they were made with.
-            self._offer_restart(
-                "🎨 Look",
-                "The theme, the accent colour and the language are applied "
-                "while the app starts, so they take over after a restart.\n\n"
-                "Restart now?")
-        elif hidden_changed:
-            # The favorites are scanned once, at startup: the next load is
-            # what leaves the excluded folders out (or brings them back).
-            self._offer_restart(
-                "🙈 Excluded folders",
-                "The library is loaded when the app starts, so the excluded "
-                "folders change with the next start.\n\n"
-                "Restart now?")
-
-    def _offer_restart(self, title: str, question: str):
-        """Ask whether to restart for a setting that only takes effect at
-        startup, and do it. The window is closed FIRST — if the operator backs
-        out of that (an unsaved playlist, say), nothing is restarted and they
-        keep the app they were in."""
-        ans = ask.confirm(self, title, question)
-        if not ans:
-            self.statusBar().showMessage(
-                "Saved — it takes effect the next time you start the app.")
-            return
-        self._close_to_restart(title)
-
-    def install_update(self, command: tuple) -> None:
-        """🔔 Close the app, then start the downloaded setup: (program,
-        arguments) from shared.update_install. The setup starts the new
-        version itself once it is in place."""
-        self._close_to_restart("New version", command)
-
-    def _close_to_restart(self, title: str, command: tuple | None = None):
-        """Close the window, and once it is closed start `command`, or this
-        app again when there is none."""
-        # closeEvent restarts once the window is really closed: with music
-        # sounding that close is ignored while the music fades out, and the
-        # window closes itself after the fade (see _quit_after_fade).
-        self.closing.restart = title
-        self.closing.restart_command = command
-        if not self.close() and not self.closing.quitting:
-            self.closing.restart = None   # the operator backed out
-            self.closing.restart_command = None
-
-    def _restart_if_asked(self):
-        """The restart _offer_restart was answered Yes to, now that the window
-        has closed."""
-        title = self.closing.restart
-        if title is None:
-            return
-        command = self.closing.restart_command
-        self.closing.restart = None
-        self.closing.restart_command = None
-        started = start_detached(*command) if command else restart_app()
-        if started:
-            QApplication.quit()
-        elif command:
-            ask.warn(None, title, "Could not start the setup — please start "
-                                  "the app again yourself.")
-        else:
-            ask.warn(
-                None, title,
-                "Could not start a new instance — please start the app again "
-                "yourself.")

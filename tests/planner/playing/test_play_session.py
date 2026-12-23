@@ -43,6 +43,28 @@ class PlaySessionTest(unittest.TestCase):
         got = play_session.load(T0 + timedelta(minutes=3))
         self.assertEqual(got, self.session())
 
+    def test_a_stop_time_ahead_is_offered_even_with_nothing_played(self):
+        at = T0 + timedelta(minutes=50)   # 00:30, past midnight
+        self.save(self.session(played=[], stop_at=at))
+        got = play_session.load(T0 + timedelta(minutes=3))
+        assert got is not None
+        self.assertEqual(got.stop_at, at)
+
+    def test_a_stop_time_that_has_passed_is_dropped(self):
+        self.save(self.session(stop_at=T0 + timedelta(minutes=2)))
+        got = play_session.load(T0 + timedelta(minutes=3))
+        self.assertEqual(got, self.session())
+
+    def test_a_stop_time_of_another_evening_is_never_offered(self):
+        self.save(self.session(played=[], stop_at=T0 + timedelta(hours=20)))
+        self.assertIsNone(play_session.load(T0 + timedelta(hours=10)))
+
+    def test_a_broken_stop_time_leaves_the_played_titles(self):
+        for raw in ("half past ten", 5, None, [], "2026-10-25T00:30:00+02:00x"):
+            with self.subTest(raw):
+                self.store.write({**play_session.to_json(self.session()), "stop_at": raw})
+                self.assertEqual(play_session.load(T0), self.session())
+
     def test_no_file_no_evening(self):
         self.assertIsNone(play_session.load(T0))
 

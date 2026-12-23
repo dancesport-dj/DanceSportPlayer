@@ -70,9 +70,10 @@ HEADER_TOTAL_SECS = 20         # …all of them together, however they trickle i
 MAX_PER_ADDRESS = 30           # open at once from one address
 MAX_TUNNEL_CONNECTIONS = 150   # the tunnel's share: the rest stays for the LAN
 MAX_TRACKED = 1000             # addresses the lockout table remembers
-PAGE_NOTE_SECS = 60            # a page load is an event once a minute per address
+NOTE_SECS = 60                 # what costs a stranger nothing is an event this often per address
 IDLE_SECS = 600               # a phone that has shown the right PIN
 MAX_BODY = 1024
+MAX_PAD_ID = 64
 BODY_SECS = 5                 # the whole body, not each read of it
 PIN_DIGITS = 4
 TUNNEL_PIN_DIGITS = 8   # on a public address: 30 guesses in ten minutes find no 8-digit PIN
@@ -175,8 +176,7 @@ def lan_addresses() -> list[str]:
     The route-to-the-internet one first: that is the Wi-Fi the phone is on.
     Kept for a few seconds: the window asks at every guest event, and the host
     name lookup can take a while on a bad resolver."""
-    now = time.monotonic()
-    if LAN_CACHE and now - LAN_CACHE["at"] < LAN_TTL:
+    if LAN_CACHE and time.monotonic() - LAN_CACHE["at"] < LAN_TTL:
         return list(LAN_CACHE["addrs"])
     found = []
     with contextlib.suppress(OSError):
@@ -189,7 +189,7 @@ def lan_addresses() -> list[str]:
     for a in found:
         if a not in out and lan_client(a) and not a.startswith("127."):
             out.append(a)
-    LAN_CACHE.update(at=now, addrs=out)
+    LAN_CACHE.update(at=time.monotonic(), addrs=out)    # from its end: the look may be slow
     return list(out)
 
 
@@ -219,31 +219,6 @@ class LimitedServer(ThreadingHTTPServer):
         super().__init__(*args, **kwargs)
         self.per_addr: dict[str, int] = {}
         self.per_addr_lock = threading.Lock()
-        self.page_views: dict[str, float] = {}   # address → its last noted page load
-
-    def note_page_view(self, who: str) -> bool:
-        """Note a page load by `who`; True when it is worth an event: the
-        first in PAGE_NOTE_SECS. Noting and answering are one step under the
-        lock, so two loads at once make one event. The page costs no budget,
-        so a loop of GET / (through the public tunnel too) would otherwise
-        flood the desk's log. A table full of addresses still within their
-        minute notes nobody new."""
-        now = time.monotonic()
-        with self.per_addr_lock:
-            last = self.page_views.get(who)
-            if last is not None and now - last < PAGE_NOTE_SECS:
-                return False
-            if len(self.page_views) >= MAX_TRACKED and not self._forget_old_page_views(now):
-                return False
-            self.page_views[who] = now
-            return True
-
-    def _forget_old_page_views(self, now: float) -> bool:
-        """Drop the loads older than PAGE_NOTE_SECS; True when that made room.
-        Called with per_addr_lock held."""
-        self.page_views = {k: t for k, t in self.page_views.items()
-                           if now - t < PAGE_NOTE_SECS}
-        return len(self.page_views) < MAX_TRACKED
 
     def tunnelled(self) -> bool:
         return False
@@ -364,6 +339,8 @@ class LimitedService:
         self.tunnel_host = ""            # the tunnel's name while it is up
         self.httpd: ThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
+        self.noted: dict[str, dict[str, float]] = {}   # event kind → address → last noted
+        self.noted_lock = threading.Lock()
 
     @property
     def port(self) -> int:
@@ -385,6 +362,7 @@ class LimitedService:
         httpd = self.SERVER((self.host, self.want_port), self.HANDLER)
         httpd.daemon_threads = True
         setattr(httpd, self.OWNER_ATTR, self)
+        self.noted = {}
         httpd.slots = threading.BoundedSemaphore(self._max_connections())
         self.httpd = httpd
         self._thread = threading.Thread(target=httpd.serve_forever, args=(0.1,), daemon=True,
@@ -421,6 +399,30 @@ class LimitedService:
         except Exception as exc:
             self.LOG.debug("%s Event listener failed: %s", self.ICON, exc)
 
+    def note_once_a_minute(self, kind: str, address: str) -> None:
+        """`note` for what may be repeated without end (a page load, a refusal):
+        only the first of each kind and address in NOTE_SECS, or a loop would
+        push the useful lines out of the desk's log."""
+        if self._first_in_a_while(kind, guest_key(address)):
+            self.note(kind, address)
+
+    def _first_in_a_while(self, kind: str, key: str) -> bool:
+        """Record `key` for `kind` unless it was within NOTE_SECS. One step under
+        the lock, so two at once make one event. A kind whose table is full of
+        addresses still within their minute takes nobody new."""
+        now = time.monotonic()
+        with self.noted_lock:
+            seen = self.noted.setdefault(kind, {})
+            last = seen.get(key)
+            if last is not None and now - last < NOTE_SECS:
+                return False
+            if len(seen) >= MAX_TRACKED:
+                seen = self.noted[kind] = {k: t for k, t in seen.items() if now - t < NOTE_SECS}
+                if len(seen) >= MAX_TRACKED:
+                    return False
+            seen[key] = now
+            return True
+
 
 class _Server(LimitedServer):
     """The HTTP server, holding the RemoteServer its handlers answer to."""
@@ -456,7 +458,7 @@ class _Handler(LimitedHandler):
         """True when the request may go on; otherwise the refusal is sent."""
         if (not lan_client(self.client_address[0])
                 or not desk_host(self.headers.get("Host"), self.app.tunnel_host)):
-            self.app.note("refused", self.client_address[0])
+            self.app.note_once_a_minute("refused", self.client_address[0])
             self.send_reply(403)
             return False
         if not need_pin:
@@ -495,8 +497,7 @@ class _Handler(LimitedHandler):
         path = self.path.split("?", 1)[0]   # a scanner may append "?utm_..."
         if path in ("/", "/index.html"):
             if self._gate(need_pin=False):
-                if cast(_Server, self.server).note_page_view(self._phone()):
-                    self.app.note("page", self._phone())
+                self.app.note_once_a_minute("page", self._phone())
                 self.send_reply(200, self.app.page, "text/html; charset=utf-8")
         elif path == "/api/state":
             if self._gate(need_pin=True):
@@ -540,7 +541,7 @@ class _Handler(LimitedHandler):
             self.send_reply(400)
             return
         if (not isinstance(cmd, str) or cmd not in COMMANDS
-                or (cmd == "pad" and (type(arg) is not int or arg < 0))
+                or (cmd == "pad" and (type(arg) is not str or not 0 < len(arg) <= MAX_PAD_ID))
                 or (cmd in ("seek", "volume") and not _bar_point(arg))
                 or (cmd == "jump" and not _next_pick(arg))):
             self.send_reply(400)

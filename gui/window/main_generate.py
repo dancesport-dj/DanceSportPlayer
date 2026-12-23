@@ -34,7 +34,7 @@ from gui.pool_source import Source, wishlist_titles
 from gui.table.playlist_table import (  # auto-resolved
     PlaylistTable,
 )
-from gui.table.table_load import DeckCarry
+from gui.table.table_load import DeckCarry, HeatGrid
 from gui.window.main_ai import AiPlaylistMixin
 from gui.window.main_ask import AskAiMixin
 from gui.window.main_day_plan import DayPlanMixin
@@ -103,7 +103,8 @@ class GenerateMixin(EventPlanMixin, AiPlaylistMixin, AskAiMixin, WarmupMixin, Da
         """Blank the table when switching to a competition with no saved work yet."""
         if self._deckset.table.current_play_row >= 0:
             self._play_on_desk(None)
-        self._deckset.table.clear_rows()
+        self._deckset.table.clear_deck()
+        self._refresh_mode_btn(self._deckset.table)
         self.playlist = None
         self.replay_active = False
         self.cfg.save_btn.setEnabled(False)
@@ -120,25 +121,8 @@ class GenerateMixin(EventPlanMixin, AiPlaylistMixin, AskAiMixin, WarmupMixin, Da
         self._commit_inline_rename()
         if table.current_play_row >= 0 and not keep_playing:
             self._play_on_desk(None)
-        table.clear_rows()
+        table.clear_deck()
         table.current_play_row = -1
-        table.playlist = None
-        # Wiping a deck also drops its dynamic mode back to the default (static).
-        table.dynamic = False
-        table.dynamic_capacity = []
-        table.dynamic_dances = []
-        table.dynamic_backups = {}
-        table.round_ctx = {}
-        table.round_skip_dances = {}
-        # …and its 🔁 "potential replace" marks, so a later restore/refill can't
-        # resurrect orange rows the wipe was supposed to clear.
-        table.marked_paths = set()
-        table.pinned_paths = set()
-        table.m3u_path = None   # an empty deck is no file any more
-        # A blanked deck has no committed competition style — so the first track
-        # dropped in defines it and the cross-style guard doesn't fire spuriously
-        # against a stale "Latin"/"Standard" left over from the cleared list.
-        table._style = ""
         self._refresh_mode_btn(table)
         if table is not self._deckset.table:   # the focused deck's context is reset below
             self.deck(table).ctx = None
@@ -206,7 +190,7 @@ class GenerateMixin(EventPlanMixin, AiPlaylistMixin, AskAiMixin, WarmupMixin, Da
             finally:
                 dlg.finish()
             if not entries:
-                return None, "", f"No resolvable tracks in {Path(path).name}."
+                return None, "", i18n.t("No resolvable tracks in %s.") % Path(path).name
             return (lib.restricted_to(entries),
                     f"📂 {Path(path).name}", "")
         if kind == Source.FOLDERS:
@@ -559,43 +543,10 @@ class GenerateMixin(EventPlanMixin, AiPlaylistMixin, AskAiMixin, WarmupMixin, Da
             )
             return
 
-        # Hold every OTHER round's songs so the re-rolled round stays repeat-free.
-        used: set = set()
-        pd_used: set = set()
-        for rn, heats in self.playlist.items():
-            if rn == round_name:
-                continue
-            for heat in heats:
-                for e in heat:
-                    if e is None:
-                        continue
-                    if e.dance in ALLOW_REPEAT:
-                        pd_used.add(str(e.path))
-                    else:
-                        mark_used(used, e)
-
-        if self._deckset.table.current_play_row >= 0:
-            self._play_on_desk(None)
-
-        use_timbre = self.cfg.timbre_check.isChecked()
-        try:
-            self.playlist[round_name] = self.suggester.regenerate_round(
-                rc, self.dances, self.dance_class, used, pd_used,
-                use_timbre=use_timbre, style=self._style,
-            )
-        except Exception as exc:
-            self.statusBar().showMessage(i18n.t("Re-roll failed: %s") % exc)
+        if not self._reroll_round(rc, self.cfg.round_cfgs,
+                                  self._deckset.table.carry_over(self.cfg.round_cfgs),
+                                  use_timbre=self.cfg.timbre_check.isChecked()):
             return
-
-        table = self._deckset.table
-        table.load(
-            self.playlist, self.dances, self.cfg.round_cfgs, self.dance_class,
-            play_cb=self._play_on_desk,
-            suggester=self.suggester,
-            use_timbre=use_timbre,
-            style=self._style,
-            carry=table.carry_over(self.cfg.round_cfgs),
-        )
         label = i18n.t(STRATEGY_LABELS.get(Strategy.of(strategy), strategy))
         self.statusBar().showMessage(
             i18n.t("↻ %s re-rolled — %s") % (round_name, label))
@@ -650,11 +601,32 @@ class GenerateMixin(EventPlanMixin, AiPlaylistMixin, AskAiMixin, WarmupMixin, Da
                 if (self.replay_pools and ri < len(self.replay_pools)
                     and self.cfg.round_scope(round_name)) else None)
 
-        # Hold every OTHER round's songs so the re-rolled round stays repeat-free.
+        # The pools follow the scope ticks, not what the table held before.
+        carry = dataclasses.replace(self._deckset.table.carry_over(self.replay_rounds),
+                                    round_pools=self._effective_replay_pools())
+        if not self._reroll_round(rc, self.replay_rounds, carry,
+                                  use_timbre=self.replay_use_timbre, pool=pool):
+            return
+        scope = (i18n.t("this comp") if self.cfg.round_scope(round_name)
+                 else i18n.t("all playlists"))
+        label = i18n.t(STRATEGY_LABELS.get(Strategy.of(strategy), strategy))
+        self.statusBar().showMessage(
+            i18n.t("↻ %s re-rolled — %s · %s") % (round_name, label, scope))
+
+    def _reroll_round(self, rc, rounds: list, carry: DeckCarry, *, use_timbre: bool,
+                      pool: list | None = None) -> bool:
+        """Draw round `rc` of the focused deck again and render the deck.
+
+        Every OTHER round's songs are held out, so the round stays repeat-free.
+        `pool` is the round's history to draw from; None draws from the whole
+        library. False when it failed: the deck stays as it was."""
+        playlist, suggester = self.playlist, self.suggester
+        if playlist is None or suggester is None:
+            return False
         used: set = set()
         pd_used: set = set()
-        for rn, heats in self.playlist.items():
-            if rn == round_name:
+        for rn, heats in playlist.items():
+            if rn == rc.name:
                 continue
             for heat in heats:
                 for e in heat:
@@ -664,37 +636,39 @@ class GenerateMixin(EventPlanMixin, AiPlaylistMixin, AskAiMixin, WarmupMixin, Da
                         pd_used.add(str(e.path))
                     else:
                         mark_used(used, e)
+        table = self._deckset.table
+        # The spares stay on the deck, so their titles are taken as well. One
+        # whose heat the round no longer has goes with its heat.
+        spares = {(rn, h, d): entries for (rn, h, d), entries in table.dynamic_backups.items()
+                  if rn != rc.name or h < rc.heats}
+        for entries in spares.values():
+            for e in entries:
+                mark_used(used, e)
 
-        # Stop playback if a row in this round is currently playing.
-        if self._deckset.table.current_play_row >= 0:
+        # The deck's own order: a dragged dance header changes it, `self.dances` not.
+        dances = table.current_dances()
+        if table.current_play_row >= 0:
             self._play_on_desk(None)
-
         try:
-            self.playlist[round_name] = self.suggester.regenerate_round(
-                rc, self.dances, self.dance_class, used, pd_used,
-                use_timbre=self.replay_use_timbre, style=self._style,
+            playlist[rc.name] = suggester.regenerate_round(
+                rc, dances, self.dance_class, used, pd_used,
+                use_timbre=use_timbre, style=self._style,
                 candidates=pool,
             )
         except Exception as exc:
             self.statusBar().showMessage(i18n.t("Re-roll failed: %s") % exc)
-            return
-
-        table = self._deckset.table
+            return False
+        capacity = [len(heats) for heats in playlist.values()] if table.dynamic else []
         table.load(
-            self.playlist, self.dances, self.replay_rounds, self.dance_class,
+            playlist, dances, rounds, self.dance_class,
             play_cb=self._play_on_desk,
-            suggester=self.suggester,
-            use_timbre=self.replay_use_timbre,
+            suggester=suggester,
+            use_timbre=use_timbre,
             style=self._style,
-            # The pools follow the scope ticks, not what the table held before.
-            carry=dataclasses.replace(table.carry_over(self.replay_rounds),
-                                      round_pools=self._effective_replay_pools()),
+            carry=carry,
+            grid=HeatGrid(table.dynamic, capacity, spares),
         )
-        scope = (i18n.t("this comp") if self.cfg.round_scope(round_name)
-                 else i18n.t("all playlists"))
-        label = i18n.t(STRATEGY_LABELS.get(Strategy.of(strategy), strategy))
-        self.statusBar().showMessage(
-            i18n.t("↻ %s re-rolled — %s · %s") % (round_name, label, scope))
+        return True
 
     def _generate_theme(self):
         theme_key, theme_label, count = self.cfg.get_theme_config()
@@ -725,11 +699,13 @@ class GenerateMixin(EventPlanMixin, AiPlaylistMixin, AskAiMixin, WarmupMixin, Da
         self.cfg.generate_btn.setEnabled(True)
         if not entries:
             self._show_hints([])
-            # The rows AND what they stand for: Ctrl+S and the autosave read the
-            # rows' meta, so a deck that only looked empty still saved the old list.
+            # The rows AND what they stand for: Ctrl+S, the autosave and the next
+            # drop read that, so a deck that only looked empty kept the old list.
             if self._deckset.table.current_play_row >= 0:
                 self._play_on_desk(None)
-            self._deckset.table.clear_rows()
+            self._deckset.table.clear_deck()
+            self._refresh_mode_btn(self._deckset.table)
+            self.playlist = None
             self.cfg.save_btn.setEnabled(False)
             ask.inform(
                 self, "No Matches",
@@ -842,10 +818,11 @@ class GenerateMixin(EventPlanMixin, AiPlaylistMixin, AskAiMixin, WarmupMixin, Da
                 for name, seg in planner.playlist.m3u_import.running_order_rounds(entries, warmup=warmup)
                 for e in seg}
 
-    def _load_player_list_from_m3u(self, table, m3u_path):
+    def _load_player_list_from_m3u(self, table, m3u_path) -> bool:
         """Load an .m3u into a DECK of a player-only install as its flat running
         order — the file is the order the evening is played in, not a draw to
-        rebuild, and every later drop inserts straight into it."""
+        rebuild, and every later drop inserts straight into it. Returns
+        whether the file held anything to load."""
         dlg, tick = self._m3u_progress(m3u_path)
         try:
             entries = self._entries_from_m3u_file(m3u_path, progress_cb=tick,
@@ -853,7 +830,7 @@ class GenerateMixin(EventPlanMixin, AiPlaylistMixin, AskAiMixin, WarmupMixin, Da
             if not entries:
                 self.statusBar().showMessage(
                     i18n.t("🎧 Nothing loadable from %s") % Path(m3u_path).name)
-                return
+                return False
             label = Path(m3u_path).stem
             # Building the rows is the other half of the wait on a long list.
             tick(len(entries), len(entries), "building the list…")
@@ -875,6 +852,7 @@ class GenerateMixin(EventPlanMixin, AiPlaylistMixin, AskAiMixin, WarmupMixin, Da
                  ", ".join(dict.fromkeys(sections.values())) or "none — grouped by dance")
         self.statusBar().showMessage(
             i18n.t("%s — %d tracks") % (label, len(entries)))
+        return True
 
     # ── 🏆 Event: a whole day planned from its history ──────────────────────
 
@@ -893,6 +871,7 @@ class GenerateMixin(EventPlanMixin, AiPlaylistMixin, AskAiMixin, WarmupMixin, Da
             return
         dlg = LibraryGapsDialog(self.library.lib, self)
         dlg.exec()
+        dlg.deleteLater()
         if not dlg.jump_to:
             return
         # 📚 "show these tracks": ⚙ Settings is still open on top of us, so close

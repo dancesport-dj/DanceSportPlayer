@@ -20,6 +20,7 @@ from gui.common import BusyDialog, open_folder, sanitize_filename
 from gui.dialogs import UsbBundleFolderDialog, UsbExportDialog, default_save_dir
 from planner import i18n
 from planner.config import OUTPUT_DIR, playlist_dir
+from planner.music.paths import resolve_file
 from planner.playlist.m3u import export_flat_m3u, export_m3u, m3u_suffix
 from planner.playlist.m3u_bundle import copy_m3u_absolute, m3u_track_sizes, numbered_folder_m3u
 from planner.playlist.playlist_text import PLAYLIST_SUFFIXES
@@ -237,7 +238,9 @@ class BundleExportMixin(MainWindowHost):
             n_wish=len(wishes), n_party=len(party_entries),
             deck_names=[self.deck(t).name or "Playlist" for t in decks],
             wish_names=[self.deck(t).name or "Wishlist" for t in wishes])
-        if usb_dialog.exec() != QDialog.DialogCode.Accepted:
+        accepted = usb_dialog.exec() == QDialog.DialogCode.Accepted
+        usb_dialog.deleteLater()
+        if not accepted:
             return
         if usb_dialog.venue_pack():
             self._export_venue_pack()
@@ -257,6 +260,7 @@ class BundleExportMixin(MainWindowHost):
             jobs.append((title.replace("·", "-"), lambda out, e=entries:
                          Path(export_flat_m3u(e, out.stem, out_path=out))))
         sources = [getattr(t, "m3u_path", None) for t in selected + [f[0] for f in flat]]
+        in_use = []
         for p in usb_dialog.dropped_paths():
             # Pre-saved playlists: each dropped .m3u is copied into its folder
             # with its track lines made absolute (an earlier bundle names bare
@@ -264,11 +268,14 @@ class BundleExportMixin(MainWindowHost):
             # track names.
             jobs.append((p.stem, lambda out, src=p: copy_m3u_absolute(src, out)))
             sources.append(p)
+            in_use += self._m3u_track_paths(p)
         if not jobs:
             self.statusBar().showMessage("Nothing to export — all playlists are empty.")
             return
-        in_use = sources + [e.path for t in selected for e in t.wishlist_entries()]
+        in_use += sources + [e.path for t in selected for e in t.wishlist_entries()]
         in_use += [e.path for _t, _title, entries in flat for e in entries]
+        # …and the copy the app plays instead of a file that is gone.
+        in_use += [resolve_file(p, self._settings) for p in in_use if p]
         picked = self._pick_bundle_dir(bundle_name_guess(sources), in_use)
         if picked is None:
             return
@@ -288,15 +295,16 @@ class BundleExportMixin(MainWindowHost):
                 skipped.append(title)
                 continue
             if data.get("mode") == "Theme":
-                entries = [e for e in (self._resolve_entry(p)
-                                       for p in data.get("theme_entries", [])) if e]
+                entries = self._resolve_paths(data.get("theme_entries", []),
+                                              self._export_resolver(t))
                 if not entries:
                     skipped.append(title)
                     continue
                 jobs.append((title, lambda out, e=entries:
                              Path(export_flat_m3u(e, out.stem, out_path=out))))
                 continue
-            for comp, playlist, c_dances, c_cls in self._deck_export_jobs(data):
+            for comp, playlist, c_dances, c_cls in self._deck_export_jobs(
+                    data, self._export_resolver(t)):
                 jobs.append(((comp or title).replace("·", "-"),
                              lambda out, pl=playlist, dl=c_dances, cl=c_cls:
                              Path(export_m3u(pl, dl, out.stem, cl, out_path=out))))
@@ -318,7 +326,9 @@ class BundleExportMixin(MainWindowHost):
             return None
         root = Path(root)
         folder_dialog = UsbBundleFolderDialog(self, root, guess, os.path.ismount(root))
-        if folder_dialog.exec() != QDialog.DialogCode.Accepted:
+        accepted = folder_dialog.exec() == QDialog.DialogCode.Accepted
+        folder_dialog.deleteLater()
+        if not accepted:
             return None
         if folder_dialog.into_root():
             return root, False
@@ -423,7 +433,7 @@ class BundleExportMixin(MainWindowHost):
                  "folder: %s\n"
                  "playlist folders: %d\n"
                  "tracks copied: %d (%.0f MB)\n"
-                 "missing: %d", bundle, len(written), len(copied_files),
+                 "missing: %d", bundle.name, len(written), len(copied_files),
                  size_mb, missing_total)
         self.statusBar().showMessage(
             i18n.t("🧳 Bundle: %d playlist folder(s), %d track(s), %s MB → %s")

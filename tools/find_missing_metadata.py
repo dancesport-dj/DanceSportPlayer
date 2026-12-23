@@ -43,7 +43,7 @@ from planner import config
 from planner.dances import BEATS_PER_BAR as _BEATS_PER_BAR
 from planner.models import STYLE_FOLDERS, fold_text
 from planner.music.db import META_COLS, row_to_meta
-from planner.music.parsing import dance_from_folders, detect_bpm_tagged
+from planner.music.parsing import dance_from_path, detect_bpm_tagged
 
 CASA_SEARCH = "https://casa-musica.com/de/23-single-tracks?title={}"
 
@@ -171,7 +171,7 @@ def main() -> None:
         # A dance read off the folder is not cached (it follows the path), so
         # it is read off the path here the way the library does.
         dance = (m.get("dance") or "").strip() or (
-            "" if m.get("other_genre") else dance_from_folders(Path(path)) or "")
+            "" if m.get("other_genre") else dance_from_path(Path(path), m.get("tag_genre") or "") or "")
         title = m.get("title") or stem or "(untitled)"
 
         if not label_bpm and not meas:

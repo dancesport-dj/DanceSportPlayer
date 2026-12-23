@@ -291,9 +291,13 @@ class LyricsDialog(QDialog):
 
     def _jev_answered(self) -> None:
         # The window hears of the answer through KID_VERDICTS, also after close.
-        if not self.closed:
-            self._jev_ready()
-            self._show_summary()
+        if self.closed:
+            return
+        self._jev_ready()
+        self._show_summary()
+        worker = self.jev_worker
+        if worker is not None and worker.text != self.lyrics.text and self.lyrics.text.strip():
+            self._ask_jev()   # 🎙 Transcribe again replaced the text it answered on
 
     def _jev_failed(self, why: str) -> None:
         if self.closed:

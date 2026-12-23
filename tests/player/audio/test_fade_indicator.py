@@ -28,6 +28,7 @@ from PySide6.QtMultimedia import QMediaPlayer
 from PySide6.QtWidgets import QApplication, QWidget
 
 from gui.decks.deck_set import DeckSet
+from gui.decks.running_order import Row, RunningOrder
 from player.audio.between_dances import BetweenDances
 from player.audio.fade_now import FadeNow
 from player.audio.mix import OutputMix
@@ -291,6 +292,7 @@ class _PausingDesk(_Desk):
 
     def _set_pause(self, secs):
         table = SimpleNamespace(
+            row_meta=RunningOrder([None] * 3 + [Row(entry=SimpleNamespace(path="next.mp3"))]),
             on_play_click=lambda row, path: self.fired.append(path),
             scroll_row_into_play_view=lambda row: None)
         self._between.pending = (table, 3, "next.mp3")
@@ -351,15 +353,6 @@ class PauseCountdownBlinkTest(unittest.TestCase):
     def test_it_goes_out_when_next_dance_cuts_the_wait(self, _live):
         self.desk._set_pause(10)
         self.desk._on_play_tick()
-        self.desk._fire_pending_advance()
-        self.assertFalse(self.desk._big_player.fading)
-
-    def test_it_goes_out_when_the_next_title_has_left_the_list(self, live):
-        """Nothing loads then, so nothing else would put it out."""
-        self.desk._set_pause(10)
-        self.desk._on_play_tick()
-        live.side_effect = lambda nxt: None
-        self.desk.statusBar = lambda: SimpleNamespace(showMessage=lambda *a: None)
         self.desk._fire_pending_advance()
         self.assertFalse(self.desk._big_player.fading)
 

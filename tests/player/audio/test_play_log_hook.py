@@ -15,6 +15,7 @@ from PySide6.QtWidgets import QApplication
 from gui.decks.deck_set import DeckSet
 from planner.models import MusicEntry
 from planner.playing import play_counts, play_log
+from planner.playing.party_stop import PartyStop
 from player.audio.fade_now import FadeNow
 from player.audio.playback_state import PlaybackState
 from tests.db_support import use_scratch_db
@@ -76,7 +77,8 @@ class _Desk(windowAsDesk()):
         self.playing = playing
         self._between = SimpleNamespace(pending=None,
                                         xfade=SimpleNamespace(fading=False))
-        self.play_panel = SimpleNamespace(stop_fade_due=lambda now, played: False)
+        self.play_panel = SimpleNamespace(stop_fade_due=lambda now, played: False,
+                                          party_stop=PartyStop())
         self._fade_now = FadeNow()
         self.played_marked = False
         self.PLAYED_AFTER_MS = 10_000

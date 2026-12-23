@@ -24,6 +24,7 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 from PySide6.QtWidgets import QApplication
 
 from gui import tournament_tree as gt
+from planner.models import MusicEntry
 from planner.playlist.planned import path_key
 from planner.store import JsonStore
 from tests.qt_test_support import reap_widget
@@ -88,6 +89,13 @@ class TournamentRowsMissingTest(unittest.TestCase):
     # ===== Acceptance criteria =====
 
     def test_no_playlist_or_track_is_looked_up_on_the_window_thread(self):
+        # As the window sets it: each unknown track was read here (GB3).
+        reads = []
+
+        def read(path):
+            reads.append(threading.current_thread())
+            return MusicEntry(path=path, title="Waltz", dance="LW", bpm=30)
+        self.pane.resolve_entry = read
         calls, (p1, p2) = self._looks_on_this_thread(self.m3u, self.track)
         with p1, p2:
             self.pane._rebuild()
@@ -95,6 +103,30 @@ class TournamentRowsMissingTest(unittest.TestCase):
             self.pane._show_tracks()
             settle(self.pane)
         self.assertEqual(calls, [])
+        self.assertTrue(reads)
+        self.assertNotIn(threading.main_thread(), reads)
+        self.assertEqual(self.pane.table.item(0, 5).text(), "30")
+
+    def test_an_unknown_track_shows_its_line_until_its_file_is_read(self):
+        go = threading.Event()
+
+        def read(path):
+            go.wait(10)
+            return MusicEntry(path=path, title="Waltz", dance="LW", bpm=30)
+        self.pane.resolve_entry = read
+        gone = self.dir / "Tango.mp3"
+        self.m3u.write_text(f"#EXTM3U\n{self.track}\n{gone}\n", encoding="utf-8")
+        self.pane._rebuild()
+        self.pane.tree.setCurrentItem(self.pane.tree.topLevelItem(0))
+        table = self.pane.table
+        self.assertEqual([table.item(0, c).text() for c in (2, 4, 5)], ["", "Waltz", ""])
+        table.selectRow(0)
+        go.set()
+        settle(self.pane)
+        self.assertEqual([table.item(0, c).text() for c in (2, 4, 5)],
+                         ["Langsamer Walzer", "Waltz", "30"])
+        self.assertEqual({i.row() for i in table.selectedIndexes()}, {0})
+        self.assertEqual(table.item(1, 4).text(), "⚠  Tango")
 
     def test_a_playlist_file_that_is_gone_gets_its_mark_from_the_check(self):
         self.m3u.unlink()
@@ -103,6 +135,21 @@ class TournamentRowsMissingTest(unittest.TestCase):
         item = self.pane.tree.topLevelItem(0)
         self.assertEqual(item.text(0), "⚠  T1")
         self.assertIn("⚠ missing", item.toolTip(0))
+
+    def test_a_track_on_someone_elses_share_is_never_looked_up(self):
+        """A \\\\host\\share line of a foreign playlist opened that host, with the
+        user's Windows login (review 2026-12-22 GB13)."""
+        lines = [r"\\evil-host\share\Tango.mp3", r"\??\UNC\evil-host\share\Samba.mp3"]
+        self.m3u.write_text("#EXTM3U\n" + "\n".join(lines) + "\n", encoding="utf-8")
+        self.pane.resolve_entry = mock.Mock(return_value=None)
+        looks = []
+        with mock.patch.object(Path, "is_file", lambda p, *a, **kw: looks.append(str(p))), \
+                mock.patch("os.path.isfile", lambda p: looks.append(str(p))):
+            self._show()
+        self.assertFalse([p for p in looks if "evil-host" in p])
+        self.pane.resolve_entry.assert_not_called()
+        self.assertEqual([self.pane.table.item(r, 4).text() for r in range(2)],
+                         ["⚠  Tango", "⚠  Samba"])
 
     # ===== Core behavior =====
 
@@ -121,6 +168,51 @@ class TournamentRowsMissingTest(unittest.TestCase):
         title = self._show()
         self.assertEqual(title.text(), "Waltz")
         self.assertNotIn("⚠", title.toolTip())
+
+    def test_a_file_is_read_once_and_kept(self):
+        self.pane.resolve_entry = mock.Mock(return_value=None)   # unreadable
+        self._show()
+        self.pane.resolve_entry.reset_mock()
+        self._show()
+        self.pane.resolve_entry.assert_not_called()
+
+    def test_clicking_on_ends_the_reading_of_the_list_before(self):
+        go, reads = threading.Event(), []
+
+        def read(path):
+            reads.append(path.name)
+            go.wait(10)
+        self.pane.resolve_entry = read
+        more = self.dir / "Tango.mp3"
+        more.write_bytes(b"")
+        self.m3u.write_text(f"#EXTM3U\n{self.track}\n{more}\n", encoding="utf-8")
+        self.pane._rebuild()
+        self.pane.tree.setCurrentItem(self.pane.tree.topLevelItem(0))
+        late = self.pane.track_worker
+        self.pane.tree.setCurrentItem(None)
+        go.set()
+        late.join(10)
+        self.assertLessEqual(len(reads), 1)
+
+    def test_a_reading_from_before_the_library_changed_is_dropped(self):
+        go = threading.Event()
+
+        def old(path):
+            go.wait(10)
+            return MusicEntry(path=path, title="Waltz", dance="LW", bpm=1)
+        self.pane.resolve_entry = old
+        self.pane._rebuild()
+        self.pane.tree.setCurrentItem(self.pane.tree.topLevelItem(0))
+        late = self.pane.track_worker
+        self.pane.resolve_entry = lambda p: MusicEntry(path=p, title="Waltz", dance="LW", bpm=2)
+        self.pane.set_entries([])
+        settle(self.pane)
+        go.set()
+        late.join(10)
+        app.processEvents()
+        self.assertEqual(self.pane.table.item(0, 5).text(), "2")
+        self.pane._show_tracks()
+        self.assertEqual(self.pane.table.item(0, 5).text(), "2")
 
     def test_a_late_answer_for_a_list_shown_before_is_dropped(self):
         self.track.unlink()

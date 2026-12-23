@@ -21,7 +21,6 @@ from PySide6.QtCore import (
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen
 from PySide6.QtWidgets import (
     QAbstractButton,
-    QAbstractSpinBox,
     QComboBox,
     QDoubleSpinBox,
     QHBoxLayout,
@@ -36,7 +35,7 @@ from PySide6.QtWidgets import (
 
 # The Qt methods _ClickWheel calls, known to the type checker only: at run
 # time it must stay a plain class listed before the Qt one.
-SpinBase = QAbstractSpinBox if TYPE_CHECKING else object
+WheelBase = QWidget if TYPE_CHECKING else object
 
 
 def row_box(lyt) -> QWidget:
@@ -66,6 +65,17 @@ def move_to_layout(w: QWidget, lyt) -> None:
     if old is not None:
         old.removeWidget(w)
     lyt.addWidget(w)
+
+
+def drop_body(body: QWidget) -> None:
+    """Take a replaced body off the screen for good.
+
+    A body laid out a moment ago may still have Qt's queued show coming.
+    Without a parent it would come up as a window of its own then, and take
+    the keyboard from the main window. An explicit hide() cancels that show."""
+    body.hide()
+    body.setParent(None)
+    body.deleteLater()
 
 
 class Rows(QWidget):
@@ -110,8 +120,7 @@ class Rows(QWidget):
         # A widget built parentless starts hidden, and a group already on
         # screen has no show() left to come and reveal it.
         body.show()
-        old.setParent(None)
-        old.deleteLater()
+        drop_body(old)
 
 
 class FlowLayout(QLayout):
@@ -383,11 +392,12 @@ class FitLabel(QLabel):
             self.setFont(f)
 
 
-class _ClickWheel(SpinBase):
-    """A spin box that only takes the wheel once it has been clicked into.
+class _ClickWheel(WheelBase):
+    """A spin box or pick list that only takes the wheel once it has been
+    clicked into.
 
-    Qt steps a spin box on any wheel notch over it, focus or not, so a
-    two-finger scroll over the playing column that happens to pass a spin box
+    Qt steps such a box on any wheel notch over it, focus or not, so a
+    two-finger scroll over the playing column that happens to pass one
     changes a setting nobody meant to touch. Strong focus keeps the wheel from
     handing out focus; an unfocused box ignores the event, which passes the
     scroll on to the scroll area above it.
@@ -413,7 +423,11 @@ class ClickWheelDoubleSpinBox(_ClickWheel, QDoubleSpinBox):
     """`_ClickWheel` for decimals."""
 
 
-class RefreshingCombo(QComboBox):
+class ClickWheelComboBox(_ClickWheel, QComboBox):
+    """`_ClickWheel` for a pick list."""
+
+
+class RefreshingCombo(ClickWheelComboBox):
     """A combo that says when its list is about to open, so that the list can
     be brought up to date first. A double click on its text opens it for
     typing a value that is not on the list; Enter or leaving it says `typed`."""

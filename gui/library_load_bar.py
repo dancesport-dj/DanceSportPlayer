@@ -11,6 +11,7 @@ from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QProgressBar, QSizePolicy, QToolButton, QWidget
 
 from planner import i18n
+from shared.widgets import name_by_tip
 
 NEEDS_LIBRARY = "needs_library"
 
@@ -44,6 +45,7 @@ class LibraryLoadBar(QWidget):
                    "the next scan reads the rest") if repository else
             i18n.t("Stop the library scan and use the titles read so far; "
                    "the next start scans the rest"))
+        name_by_tip(self.stop_btn)
         self.stop_btn.clicked.connect(self._on_stop)
         row = QHBoxLayout(self)
         row.setContentsMargins(0, 0, 6, 0)
@@ -116,9 +118,10 @@ class LibraryLoadBar(QWidget):
         if self.repository:
             self.pause_btn.setToolTip(i18n.t("Go on with the repository scan") if on
                                       else i18n.t("Pause the repository scan"))
-            return
-        self.pause_btn.setToolTip(i18n.t("Go on with the library scan") if on
-                                  else i18n.t("Pause the library scan"))
+        else:
+            self.pause_btn.setToolTip(i18n.t("Go on with the library scan") if on
+                                      else i18n.t("Pause the library scan"))
+        name_by_tip(self.pause_btn)
 
     def _on_pause(self, on: bool) -> None:
         self._show_pause_state(on)

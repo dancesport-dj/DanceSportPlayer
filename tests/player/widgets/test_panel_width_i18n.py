@@ -22,7 +22,7 @@ from PySide6.QtWidgets import QApplication, QComboBox
 from planner import i18n
 from player.widgets.panel_parts import Toggle
 from player.widgets.play_mode_panel import PlayModePanel
-from tests.qt_test_support import reap_widget
+from tests.qt_test_support import reap_widget, windows_fonts
 
 # Two characters of slack: German is longer, but not by a word.
 SLACK_PX = 24
@@ -50,6 +50,7 @@ class PanelWidthTest(unittest.TestCase):
         i18n._restore_text_hook()
         return rows
 
+    @windows_fonts
     def test_no_german_switch_is_a_word_wider(self):
         english = self.widths("en")
         german = self.widths("de")

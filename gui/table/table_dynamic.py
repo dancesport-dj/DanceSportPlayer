@@ -4,6 +4,7 @@ Mixin of PlaylistTable — extracted 1:1 from gui/table/playlist_table.py in the
 big-module split; behaviour unchanged."""
 import dataclasses
 import logging
+from itertools import groupby
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -13,6 +14,7 @@ from PySide6.QtCore import (
 
 import planner.models
 from gui.decks.deck_snapshot import static_dances
+from gui.decks.running_order import Row, RunningOrder
 from gui.dialogs.drop_duplicates_dialog import ADD, REPLACE, SKIP
 from gui.table.table_dupes import DupScope
 from gui.table.table_dynamic_rounds import DynamicRoundsMixin
@@ -22,6 +24,7 @@ from planner.models import (
     MusicEntry,
     RoundConfig,
     RoundTier,
+    Strategy,
     default_round_name,
     round_names,
     tier_by_position,
@@ -48,6 +51,17 @@ log = logging.getLogger("dancesport.gui.playlist_table")
 # here isinstance-check drag sources against it at call time.
 if not TYPE_CHECKING:
     PlaylistTable = None
+
+
+def _runs(flags) -> list[tuple[int, int]]:
+    """(start, length) of each unbroken run of true `flags`."""
+    runs, row = [], 0
+    for on, group in groupby(flags):
+        n = len(list(group))
+        if on:
+            runs.append((row, n))
+        row += n
+    return runs
 
 
 class DynamicModeMixin(DynamicRoundsMixin):
@@ -90,12 +104,15 @@ class DynamicModeMixin(DynamicRoundsMixin):
         # Flattened to one path list first, so a whole dropped folder resolves in
         # a single pass under a single progress dialog (see _entries_for_paths).
         paths: list[Path] = []
+        m3u_lines: set[int] = set()
         for p in self._wishlist_droppables(e):
             if p.suffix.lower() in PLAYLIST_SUFFIXES:
-                paths += self._m3u_track_paths(p)
+                tracks = self._m3u_track_paths(p)
+                m3u_lines.update(range(len(paths), len(paths) + len(tracks)))
+                paths += tracks
             else:
                 paths.append(p)
-        return [ent for ent in self._entries_for_paths(paths) if ent is not None]
+        return [ent for ent in self._entries_for_paths(paths, m3u_lines) if ent is not None]
 
     def enter_dynamic(self, default_capacity: list[int]):
         """Flip this deck to dynamic mode. A deck with an existing (static) grid keeps
@@ -194,7 +211,7 @@ class DynamicModeMixin(DynamicRoundsMixin):
     def _dynamic_specs(self) -> list[tuple[str, int]]:
         """(round_name, capacity) per round, in order. Existing rounds keep their names;
         not-yet-created rounds borrow the standard names for the pattern length."""
-        caps = self.dynamic_capacity or [6, 3, 2, 1]
+        caps = self.dynamic_capacity or self._field_capacity()
         existing = list(self.playlist.keys()) if self.playlist else []
         names = round_names(len(caps))
         specs: list[tuple[str, int]] = []
@@ -209,17 +226,22 @@ class DynamicModeMixin(DynamicRoundsMixin):
         return specs
 
     def _dynamic_round_configs(self) -> list[RoundConfig]:
-        """RoundConfigs for the rounds that currently hold heats (in pattern order)."""
+        """RoundConfigs for the rounds that currently hold heats (in pattern order).
+        A round with a strategy picked for it keeps that; the others go by their tier."""
+        picked = {rc.name: rc for rc in self.loaded_rounds
+                  if rc.strategy != Strategy.DEFAULT}
         specs = self._dynamic_specs()
-        n = len(specs)
+        names = [name for name, _cap in specs]
         cfgs: list[RoundConfig] = []
-        for i, (name, _cap) in enumerate(specs):
+        for name, place in zip(names, self._places_in_competition(names), strict=True):
             if not self.playlist or name not in self.playlist:
                 continue
-            tier = tier_by_position(i, n)
+            tier = tier_by_position(place.position, place.n_rounds)
+            known = picked.get(name)
             cfgs.append(RoundConfig(
                 name=name, heats=len(self.playlist[name]), tier=tier,
-                prefer_fresh=(tier == RoundTier.PRE_SEMI)))
+                prefer_fresh=known.prefer_fresh if known else tier == RoundTier.PRE_SEMI,
+                strategy=known.strategy if known else Strategy.DEFAULT))
         return cfgs
 
     def _round_of_row(self, row: int) -> str | None:
@@ -364,6 +386,8 @@ class DynamicModeMixin(DynamicRoundsMixin):
                 return "dup"
             # soft duplicate (same filename, different file) → let the user decide
             elif self._ask_soft_duplicate(entry, existing) == "replace":
+                if self.keep_on_air(existing):
+                    return "dup"
                 if self._replace_planned_entry(existing, entry):
                     show_toast(self, i18n.t("🔁  Replaced “%s” with “%s”")
                                 % (existing.title, entry.title))
@@ -433,6 +457,8 @@ class DynamicModeMixin(DynamicRoundsMixin):
             show_toast(self, i18n.t("⚠  “%s” is already in this playlist — not replaced")
                         % entry.title, error=True)
             return False
+        if self.keep_on_air(old):
+            return False
         heats = self._dyn_playlist()[m.round_name]
         d_idx = self.dynamic_dances.index(slot_dance)
         if not (m.h_idx < len(heats)):
@@ -482,7 +508,9 @@ class DynamicModeMixin(DynamicRoundsMixin):
                 h[d_idx] = entry
                 return
         order = [n for n, _ in self._dynamic_specs()]
-        if order and rname == order[-1]:
+        places = dict(zip(order, self._places_in_competition(order), strict=True))
+        place = places.get(rname)
+        if place is not None and place.position == place.n_rounds - 1:
             self._add_backup(rname, len(heats) - 1, d_idx, entry)
             return
         heats.append(self._new_heat())
@@ -632,6 +660,9 @@ class DynamicModeMixin(DynamicRoundsMixin):
             # Only the first track is aimed at the cursor slot; the rest top up the
             # deck's existing empty slots of their dance before any heat is added.
             answer, held = chosen.get(id(ent), ("", None))
+            if answer == REPLACE and self.keep_on_air(held):
+                skipped.setdefault("dup", []).append(ent)
+                continue
             if answer == REPLACE and self._replace_planned_entry(held, ent):
                 placed += 1
                 replaced += 1
@@ -733,6 +764,9 @@ class DynamicModeMixin(DynamicRoundsMixin):
         Keeps the current scroll offset so edits don't jump the view to the top."""
         scroll = self.verticalScrollBar().value()
         rounds = self._dynamic_round_configs()
+        if self._edit_deck_in_place(rounds):
+            self._restore_scroll(scroll)
+            return
         self.load(
             self.playlist or {}, list(self.dynamic_dances),
             rounds, self.dance_class,
@@ -742,6 +776,68 @@ class DynamicModeMixin(DynamicRoundsMixin):
             grid=HeatGrid(True, list(self.dynamic_capacity), dict(self.dynamic_backups)),
         )
         self._restore_scroll(scroll)
+
+    def _edit_deck_in_place(self, rounds: list[RoundConfig]) -> bool:
+        """Show an edit of the grid by touching only the rows it changed: the
+        others stay as they are drawn, and move. False when the deck needs a
+        `load()`: other rows than the grid's, another dance order, or a folded
+        header, which a load folds out again."""
+        if (self.flat_mode or self.warmup or self.player_list or self.collapsed
+                or self.loaded_dances != self.dynamic_dances
+                or len(self.row_meta) != self.rowCount()
+                or any(m is not None and m.theme for m in self.row_meta)):
+            return False
+        self.round_pools_by_name = ({rc.name: self.round_pools_by_name.get(rc.name, [])
+                                     for rc in rounds} if self.round_pools_by_name else {})
+        self.loaded_rounds = [dataclasses.replace(rc) for rc in rounds]
+        lines = self.deck_lines(rounds)
+        # A slot and a header stand once in a grid, and in the same order after an
+        # edit, so the rows to keep are those found on both sides.
+        old_rows = [self._line_key(row) for row in range(self.rowCount())]
+        new_rows = [(ln.slot(), ln.backup_n) if isinstance(ln, Row)
+                    else (ln.round_name, ln.dance) for ln in lines]
+        stays, kept = set(new_rows), set(old_rows)
+        if [k for k in old_rows if k in stays] != [k for k in new_rows if k in kept]:
+            return False                      # the rounds changed places
+        self.selectionModel().clear()         # as a load leaves it
+        self._clear_find_marks()              # saved by row number, like the grey
+        self._ungrey_played_rows()
+        with self._rebuilding_rows() as playing:
+            drawn = {key: (meta, self.hdr_text_col.get(row, 0)) for row, (key, meta) in
+                     enumerate(zip(old_rows, self.row_meta, strict=True))}
+            for start, count in reversed(_runs(k not in stays for k in old_rows)):
+                self.model().removeRows(start, count)
+            for start, count in _runs(k not in kept for k in new_rows):
+                self.model().insertRows(start, count)
+            self.row_meta = RunningOrder()
+            self._reset_collapse_state()
+            for row, (key, line) in enumerate(zip(new_rows, lines, strict=True)):
+                self.place_line(row, line)
+                if key not in drawn:
+                    self.draw_line(row, line)
+                elif isinstance(line, Row):
+                    self._keep_song_row(row, line, drawn[key][0])
+                else:
+                    self.hdr_text_col[row] = drawn[key][1]
+                    self._set_header_text(row)
+        self.deck_drawn(playing)
+        return True
+
+    def _line_key(self, row: int) -> tuple:
+        """What the grid row `row` is, for finding it again after an edit."""
+        meta = self.row_meta.at(row)
+        if meta is not None:
+            return meta.slot(), meta.backup_n
+        return self.row_round_name.get(row), self.dance_hdr_dance.get(row, "")
+
+    def _keep_song_row(self, row: int, line: Row, before: Row) -> None:
+        """Leave a row drawn from `before` alone if `line` looks the same."""
+        if (before.drawn is None or before.drawn[0] is not line.entry
+                or before.drawn[1] != self.row_look(row, line)):
+            self.draw_line(row, line)
+            return
+        line.drawn = before.drawn
+        self._set_play_glyph(row, False)      # the marker is put back where it belongs
 
     def _reselect_song(self, path: str) -> bool:
         """Put the selection back on `path` after a re-render renumbered the rows.

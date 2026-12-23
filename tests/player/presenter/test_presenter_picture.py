@@ -13,6 +13,7 @@ import os
 import shutil
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
@@ -23,6 +24,8 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 
 from PySide6.QtGui import QColor, QImage
 
+from planner import config
+from planner.music import paths
 from shared.appearance import presenter_picture as pp
 from shared.appearance.presenter_theme import (
     DEFAULT_KEY,
@@ -105,9 +108,54 @@ class PictureThemeTest(_Folder):
         for path in ("", str(self.dir / "gone.jpg"), str(broken)):
             self.assertIs(pp.chosen_theme(PICTURE_KEY, path), THEMES[DEFAULT_KEY], path)
 
+    def test_a_picture_on_a_foreign_share_is_never_opened(self):
+        """Review 2026-12-22 SEC1: opening it hands the host the Windows login."""
+        paths.set_own_shares({})
+        self.addCleanup(paths.set_own_shares, {})
+        foreign = r"\\evil-host\share\x.jpg"
+        own = replace(THEMES["light"], key="own", picture=foreign)
+        with mock.patch.object(pp, "QImage", side_effect=lambda: QImage()), \
+                mock.patch.object(Path, "is_file", side_effect=AssertionError("looked")), \
+                mock.patch.object(pp, "theme_for", return_value=own):
+            self.assertIs(pp.chosen_theme(PICTURE_KEY, foreign), THEMES[DEFAULT_KEY])
+            self.assertIs(pp.chosen_theme("own", foreign), THEMES[DEFAULT_KEY])
+            self.assertIsNone(pp.landscape_references(foreign))
+
+    def test_a_picture_in_the_apps_own_folder_on_a_share_is_shown(self):
+        """The whole app on a NAS keeps its presenter_pictures there."""
+        paths.set_own_shares({})
+        self.addCleanup(paths.set_own_shares, {})
+        with mock.patch.object(config, "APP_DIR", Path(r"\\nas\apps\player")):
+            self.assertFalse(paths.is_foreign_network(
+                r"\\nas\apps\player\presenter_pictures\x.jpg"))
+            self.assertTrue(paths.is_foreign_network(r"\\nas\other\x.jpg"))
+
     def test_a_theme_key_ignores_the_picture(self):
         path = _picture(self.dir, "snow.jpg", "#dfe7f2")
         self.assertIs(pp.chosen_theme("light", path), THEMES["light"])
+
+    def test_a_copy_cut_short_is_written_again(self):
+        """A full disk or a killed app left half a picture under the final name."""
+        first = _picture(self.dir, "flyer.jpg", "#dfe7f2")
+        with mock.patch.object(pp, "PICTURE_DIR", self.dir / "store"):
+            kept = Path(pp.keep_picture(first))
+            kept.write_bytes(kept.read_bytes()[:10])
+            self.assertEqual(Path(pp.keep_picture(first)), kept)
+        self.assertEqual(kept.read_bytes(), Path(first).read_bytes())
+
+    def test_a_copy_that_fails_leaves_nothing_behind(self):
+        first = _picture(self.dir, "flyer.jpg", "#dfe7f2")
+        store = self.dir / "store"
+
+        def disk_full(path, data):
+            with open(path, "wb") as f:
+                f.write(data[:10])
+            raise OSError("disk full")
+        with mock.patch.object(pp, "PICTURE_DIR", store), \
+                mock.patch.object(Path, "write_bytes", disk_full), \
+                self.assertRaises(OSError):
+            pp.keep_picture(first)
+        self.assertEqual(list(store.iterdir()), [])
 
     def test_a_kept_copy_lives_in_the_app_folder_and_names_its_content(self):
         """A copy, so the flyer may move off the desktop. Its name carries a
@@ -154,6 +202,17 @@ class PresenterPictureTest(_Folder):
         self.assertGreater(bottom.blue(), bottom.red())  # the lower half: blue
         # …seen through the veil (a dark one: red and blue are dark colours).
         self.assertLess(top.red(), 200)
+
+    def test_the_picture_is_drawn_in_the_screens_own_pixels(self):
+        """On a monitor scaled to 150 % the picture was cut at two thirds of
+        the pixels and blown up again: soft."""
+        w = self._presenter()
+        w.resize(1600, 900)
+        with mock.patch.object(w, "devicePixelRatioF", return_value=1.5):
+            w.set_theme(PICTURE_KEY, _picture(self.dir, "flyer.jpg", "#dfe7f2"))
+        fill = w.ground.fill
+        self.assertEqual((fill.width(), fill.height()), (2400, 1350))
+        self.assertEqual(fill.devicePixelRatio(), 1.5)
 
     def test_the_lines_let_the_picture_through(self):
         w = self._presenter()

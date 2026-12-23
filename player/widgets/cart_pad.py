@@ -61,6 +61,7 @@ from player.widgets.player_parts import fmt_ms
 from shared import ask
 from shared.audio.audio_files import AUDIO_EXTS, music_browse_dir, remember_browse_dir
 from shared.plain_text import plain_tip
+from shared.widgets import name_by_tip
 
 PAD_MIME = "application/x-dancesport-cartpad"
 
@@ -279,6 +280,19 @@ def learn_duration(path: str) -> bool:
     return False
 
 
+def _drag_text(key: tuple[int, int, int]) -> str:
+    """The pad a drag carries, as "page,row,col": the wall may turn to another
+    page before the drop."""
+    return f"{key[0]},{pc.cell_key(key[1:])}"
+
+
+def _dragged_key(text: str) -> tuple[int, int, int] | None:
+    """The key _drag_text wrote. Anything else is no pad: None."""
+    page, _comma, cell_text = text.partition(",")
+    cell = pc.parse_cell(cell_text)
+    return (int(page), *cell) if page.isdecimal() and cell else None
+
+
 def _duration_text(path: str) -> str:
     """The sample's length, the way a PlayIt cart shows it while idle — as far
     as the file check has read it yet; no disk is touched here."""
@@ -340,7 +354,7 @@ class CartPadButton(QFrame):
 
     tapped = Signal(object)              # key
     assigned = Signal(object, list)      # key, [path, …] — a library multi-select
-    dropped_pad = Signal(object, object)  # source cell, this key
+    dropped_pad = Signal(object, object)  # the dragged pad's key, this key
     edit_requested = Signal(object)
     clear_requested = Signal(object)
     clear_one_requested = Signal(object)   # the ✕: this pad only, never the selection
@@ -417,6 +431,7 @@ class CartPadButton(QFrame):
         self.del_btn.setObjectName("cartDel")
         self.del_btn.setText("✕")
         self.del_btn.setToolTip("Clear this pad")
+        name_by_tip(self.del_btn)
         self.del_btn.setAutoRaise(True)
         self.del_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.del_btn.setFixedSize(16, 16)
@@ -813,7 +828,7 @@ class CartPadButton(QFrame):
             return
         self.press = None
         mime = QMimeData()
-        mime.setData(PAD_MIME, pc.cell_key(self._key[1:]).encode())
+        mime.setData(PAD_MIME, _drag_text(self._key).encode())
         mime.setUrls([QUrl.fromLocalFile(str(self._pad.path))])
         drag = QDrag(self)
         drag.setMimeData(mime)
@@ -952,8 +967,8 @@ class CartPadButton(QFrame):
             return
         mime = e.mimeData()
         if mime.hasFormat(PAD_MIME):
-            src = pc.parse_cell(bytes(mime.data(PAD_MIME)).decode())
-            if src is not None and src != self._key[1:]:
+            src = _dragged_key(bytes(mime.data(PAD_MIME)).decode())
+            if src is not None and src != self._key:
                 self.dropped_pad.emit(src, self._key)
             e.acceptProposedAction()
             return

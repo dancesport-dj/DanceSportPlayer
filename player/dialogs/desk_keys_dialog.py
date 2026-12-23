@@ -27,6 +27,7 @@ from planner.playing import controller as pctl
 from player.dialogs.controller_dialog import action_label
 from player.widgets.cart_keys import CartKeysPanel, KeyPicker
 from shared.plain_text import plain_label
+from shared.widgets import name_by_tip
 
 
 class KeysDialog(QDialog):
@@ -105,6 +106,7 @@ class DeskKeysPanel(QWidget):
             add.setText("＋")
             add.setAutoRaise(True)
             add.setToolTip("Another key for this action")
+            name_by_tip(add)
             add.clicked.connect(lambda _=False, a=action: self._add_key(a))
             grid.addWidget(QLabel(action_label(action)), row, 0,
                            Qt.AlignmentFlag.AlignTop)
@@ -203,6 +205,7 @@ class DeskKeysPanel(QWidget):
             minus.setText("−")
             minus.setAutoRaise(True)
             minus.setToolTip("Remove this key")
+            name_by_tip(minus)
             minus.setFixedWidth(self.add_buttons[action].sizeHint().width())
             minus.clicked.connect(
                 lambda _=False, a=action, h=holder: self._remove_key(a, h))

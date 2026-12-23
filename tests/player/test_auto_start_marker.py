@@ -54,6 +54,7 @@ class _Host:
         from player.window.main_advance import AutoAdvanceMixin
         self.win = self   # the desk's window is the host itself here
         self._fire_pending_advance = AutoAdvanceMixin._fire_pending_advance.__get__(self)
+        self._follow_the_list = AutoAdvanceMixin._follow_the_list.__get__(self)
         mixin = _mixin()
         for name in ("_start_failover", "_clear_resume",
                      "_resume_mark_for", "remember_pos"):

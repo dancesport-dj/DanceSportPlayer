@@ -118,6 +118,25 @@ class SocialGenreLabelTest(unittest.TestCase):
         self.assertIsNone(e.dance)
         self.assertEqual(e.other_genre, "Salsa")
 
+    def test_values_separated_by_a_slash_are_read(self):
+        # Review 2026-12-22 MB10: spec 010 says so.
+        self.assertEqual(_entry("Some Title", "Tango/Show").dance, "TG")
+        self.assertEqual(_entry("Some Title", "Slow Waltz/Pop").dance, "LW")
+        self.assertEqual(_entry("Some Title", "Pop;Ballroom SW/Show").dance, "LW")
+        self.assertEqual(_entry("Some Title", "Pop/SL").other_genre, "Salsa")
+
+    def test_a_label_with_a_slash_in_it_stays_whole(self):
+        self.assertEqual(_entry("Some Title", "Fanfare/Tusch").other_genre, "Fanfare/Tusch")
+        self.assertEqual(_entry("Some Title", "Pop;Fanfare/Tusch").other_genre, "Fanfare/Tusch")
+        self.assertEqual(_entry("Some Title", "WW/Weihn.").dance, "WW")
+
+    def test_the_common_dance_genres_are_known(self):
+        # Review 2026-12-22 MB9.
+        for genre, code in (("Slow Foxtrot", "SF"), ("Foxtrott", "SF"), ("Quick Step", "QS"),
+                            ("Cha-Cha-Cha", "CC"), ("ChaChaCha", "CC")):
+            with self.subTest(genre=genre):
+                self.assertEqual(_entry("Some Title", genre).dance, code)
+
     def test_no_tag_keeps_no_text(self):
         e = _entry("Some Title", None)
         self.assertIsNone(e.tag_genre)
@@ -130,6 +149,44 @@ def _um_entry(name: str, genre: str | None, dancestyle: str | None):
         tags.add(TXXX(encoding=3, desc="ultramixer_dancestyle", text=[dancestyle]))
     with mock.patch("planner.music.library.read_tags_once", return_value=(tags, 180)):
         return _entry(name, genre)
+
+
+class WaltzAloneTest(unittest.TestCase):
+    """"Waltz" or "Walzer" without a kind is the Slow Waltz, once nothing
+    clearer says which waltz it is (owner's decision, 2026-12-22)."""
+
+    def test_the_word_alone_is_a_slow_waltz(self):
+        for name, genre, folder in (
+                ("The Last Waltz", None, "others"), ("Walzer_Mix", None, "others"),
+                ("English Waltz 30", None, "others"), ("Moon River", "Waltz", "others"),
+                ("Moon River", "Ballroom Walzer", "others"), ("Moon River", None, "Walzer gut")):
+            with self.subTest(name=name, genre=genre, folder=folder):
+                self.assertEqual(_entry(name, genre, folder).dance, "LW")
+
+    def test_a_clearer_sign_wins(self):
+        for name, genre, folder, code in (
+                ("The Last Waltz", None, "Wiener Walzer", "WW"),
+                ("The Last Waltz (WW 58)", "Waltz", "others", "WW"),
+                ("The Last Waltz", "Viennese Waltz", "others", "WW"),
+                ("Moon River", "Waltz", "Wiener Walzer", "WW"),
+                ("Tango Waltz", None, "others", "TG")):
+            with self.subTest(name=name, genre=genre, folder=folder):
+                self.assertEqual(_entry(name, genre, folder).dance, code)
+
+    def test_another_spelling_of_the_viennese_waltz_is_no_slow_waltz(self):
+        for name in ("Vienna Waltz", "V. Waltz", "V-Waltz", "W. Walzer", "Waltz from Vienna",
+                     "Walzer aus Wien"):
+            with self.subTest(name=name):
+                self.assertIsNone(_entry(name, None).dance)
+
+    def test_a_word_that_only_contains_it_is_none(self):
+        for name in ("Schneewalzer", "Walzertraum"):
+            with self.subTest(name=name):
+                self.assertIsNone(_entry(name, None).dance)
+
+    def test_a_social_dance_stays_one(self):
+        self.assertEqual(_entry("Last Waltz", None, "Salsa").other_genre, "Salsa")
+        self.assertEqual(_entry("Last Waltz", "SL").other_genre, "Salsa")
 
 
 class UltraMixerDanceTest(unittest.TestCase):

@@ -7,6 +7,7 @@ and install it automatically incl. restart".
 """
 import os
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -16,8 +17,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_update_download_"))
 
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication, QDialog, QMessageBox, QProgressDialog, QWidget
+from PySide6.QtCore import QEvent, Qt
+from PySide6.QtWidgets import QApplication, QDialog, QMessageBox, QProgressDialog, QPushButton, QWidget
 
 from gui.dialogs import update_download, update_notice
 from shared import update_install
@@ -101,6 +102,11 @@ class NoticeButtonTest(_Case):
 
 
 class DownloadFlowTest(_Case):
+
+    def press_cancel(self):
+        """The button: the cancel() slot alone only hides the bar."""
+        bar = self.window.findChild(QProgressDialog, "updateDownload")
+        bar.findChild(QPushButton).click()
 
     # ===== Acceptance criteria =====
 
@@ -213,6 +219,68 @@ class DownloadFlowTest(_Case):
         self.assertEqual(progress.value(), 50)
         self.assertIn(f"Preparing version {VERSION}", progress.labelText())
         progress.cancel()
+
+    def test_cancel_while_it_is_unpacked_asks_nothing_more(self):
+        """REVIEW 2026-12-22 (DC2): the unpacking on Linux never looks at the
+        cancel, and the install question came up all the same."""
+        def slow(download, on_progress, stop):
+            stop.wait(2)
+            return download
+        fetch = self.downloads()
+        unpack = mock.patch.object(update_install, "unpack", side_effect=slow).start()
+        confirm = self.answer(True)
+        update_download.download_and_install(self.window, VERSION, PAGE)
+        self.pump_until(lambda: unpack.called)
+        self.press_cancel()
+        folder = fetch.call_args[0][1]
+        self.pump_until(lambda: confirm.called or not folder.exists())
+        self.pump_until(lambda: confirm.called, 0.1)
+        confirm.assert_not_called()
+        self.assertFalse(folder.exists())
+
+    def test_cancel_after_the_last_byte_asks_nothing_more(self):
+        """The end was already on its way to the window."""
+        fetch = self.downloads()
+        confirm = self.answer(True)
+        with mock.patch.object(update_download.threading, "Thread") as thread:
+            update_download.download_and_install(self.window, VERSION, PAGE)
+        worker = threading.Thread(target=update_download._fetch,
+                                  args=thread.call_args.kwargs["args"])
+        worker.start()
+        worker.join()
+        self.press_cancel()
+        self.pump_until(lambda: confirm.called, 0.2)
+        confirm.assert_not_called()
+        self.assertFalse(fetch.call_args[0][1].exists())
+
+    def test_closing_the_bar_as_the_download_ends_leaves_no_file(self):
+        """REVIEW 2026-12-22 (DC11): ✕ deletes the bar with the word of the
+        end still under way, and the file stayed in the temp folder."""
+        fetch = self.downloads()
+        confirm = self.answer(True)
+        with mock.patch.object(update_download.threading, "Thread") as thread:
+            update_download.download_and_install(self.window, VERSION, PAGE)
+        worker = threading.Thread(target=update_download._fetch,
+                                  args=thread.call_args.kwargs["args"])
+        worker.start()
+        worker.join()
+        self.window.findChild(QProgressDialog, "updateDownload").close()
+        self.app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        self.pump_until(lambda: confirm.called, 0.2)
+        confirm.assert_not_called()
+        self.assertFalse(fetch.call_args[0][1].exists())
+
+    def test_a_full_temp_folder_ends_the_download_with_its_reason(self):
+        self.downloads()
+        confirm = self.answer(False)
+        with mock.patch.object(update_download.tempfile, "mkdtemp",
+                               side_effect=OSError("disk full")), \
+                mock.patch.object(threading, "excepthook"):
+            update_download.download_and_install(self.window, VERSION, PAGE)
+            self.pump_until(lambda: confirm.called, 1.0)
+        confirm.assert_called_once()
+        self.assertIn("disk full", confirm.call_args[0][2])
+        self.assertTrue(self.no_progress_left())
 
     def test_cancel_reaches_the_download(self):
         def wait_for_cancel(setup, folder, on_progress, stop):

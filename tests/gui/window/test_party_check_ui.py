@@ -181,6 +181,20 @@ class PartyCheckUiTest(unittest.TestCase):
         self.assertEqual(host.jumped[0], song_rows[3],
                          "the link jumped to the wrong title")
 
+    def test_a_row_link_follows_its_title_through_an_edit(self):
+        """The report stays open to fix the list by: after a title above went,
+        every link further down pointed one row too low."""
+        host, t = self.table(('LW', 'TG', 'QS', 'CC', 'SA', 'JI'))
+        dlg = self.report(host)
+        label = next(w for w in dlg.findChildren(QLabel) if "<a href=" in w.text())
+        named = t.row_meta[t.row_meta.song_rows()[3]].entry
+        t.drop_running_order_rows({t.row_meta.song_rows()[0]})
+        label.linkActivated.emit("0")
+        self.assertIs(t.row_meta[host.jumped[0]].entry, named)
+        t.drop_running_order_rows({host.jumped[0]})
+        label.linkActivated.emit("0")
+        self.assertEqual(len(host.jumped), 1, "the link of a removed title jumped")
+
     def test_a_clean_list_still_opens_a_report(self):
         """It says so rather than doing nothing — a button that sometimes does
         nothing reads as broken."""

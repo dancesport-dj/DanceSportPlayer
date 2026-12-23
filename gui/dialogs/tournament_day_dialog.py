@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
 from planner import i18n
 from planner.models import DANCE_STYLES, rounds_from_pattern
 from shared import ask
-from shared.widgets import app_icon, hsep
+from shared.widgets import app_icon, hsep, name_by_tip
 
 
 class TournamentDayDialog(QDialog):
@@ -108,6 +108,7 @@ class TournamentDayDialog(QDialog):
         rm = QPushButton("✖")
         rm.setFixedWidth(24)
         rm.setToolTip("Remove this competition")
+        name_by_tip(rm)
         rm.clicked.connect(lambda: self._remove_row(row))
 
         hl.addWidget(style_cb, 2)

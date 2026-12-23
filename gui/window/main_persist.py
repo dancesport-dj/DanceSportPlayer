@@ -23,7 +23,7 @@ from gui.dialogs.clear_dialog import ask_clear
 from gui.table.playlist_table import (  # auto-resolved
     PlaylistTable,
 )
-from gui.table.table_load import DeckCarry
+from gui.table.table_load import DeckCarry, HeatGrid
 from gui.window.layout_store import (
     CART_DOCK_WIDTH,
     DEFAULT_SPLITTER_SIZES,
@@ -55,6 +55,8 @@ AUTOSAVE_SETTLE_MS = 800
 # Edits that keep coming under the debounce still reach the disk this long
 # after the first one that waits: a crash loses at most these seconds.
 AUTOSAVE_MAX_WAIT_S = 5.0
+# The red toast of a write that failed stays this long: two sentences to read.
+NOT_SAVED_TOAST_MS = 6000
 
 
 class PendingAutosave:
@@ -65,6 +67,7 @@ class PendingAutosave:
         self.env: dict | None = None
         self.since = 0.0   # monotonic() of the first edit that waits
         self.suspended = False   # MainWindow._autosave_held
+        self.failing = False   # the last write did not land, and was told
         self.timer = QTimer(parent)
         self.timer.setSingleShot(True)
         self.timer.setInterval(AUTOSAVE_SETTLE_MS)
@@ -208,7 +211,7 @@ class PersistenceMixin(ExportMixin, UndoMixin, RestoreMixin):
             "pools": self.replay_pools,
             "use_timbre": self.replay_use_timbre,
             "label": self.replay_label,
-            "dances": self.dances,
+            "dances": grid["dances"],   # in the order its columns are in
             "dance_class": self.dance_class,
             "style": self._style,
             "age": self.age,
@@ -254,6 +257,8 @@ class PersistenceMixin(ExportMixin, UndoMixin, RestoreMixin):
                 marked={str(p) for p in (grid.get("marked") or [])},
                 pinned={str(p) for p in (grid.get("pinned") or [])},
             ),
+            grid=HeatGrid(bool(grid.get("dynamic")), grid.get("dynamic_capacity") or [],
+                          self._backups_from_grid(grid.get("rounds") or [], len(dances))),
         )
         self.cfg.save_btn.setEnabled(True)
         total = sum(1 for hl in playlist.values()
@@ -295,6 +300,7 @@ class PersistenceMixin(ExportMixin, UndoMixin, RestoreMixin):
         t = self._deckset.warmup_table
         if not getattr(t, "warmup", False) or not t.row_meta:
             return {}
+        auto = getattr(t, "auto_params", None) if getattr(t, "player_list", False) else None
         return {
             "paths": [str(e.path) for e in t.wishlist_entries()],
             "player_list": bool(getattr(t, "player_list", False)),
@@ -303,11 +309,25 @@ class PersistenceMixin(ExportMixin, UndoMixin, RestoreMixin):
             "dance_class": getattr(t, "warmup_class", "") or "S",
             "relax": bool(getattr(t, "warmup_relax", True)),
             "heat_plan": [list(r) for r in getattr(t, "heat_plan", None) or []],
+            # ✋: what the automatic list was built with, for the way back.
+            "auto": [*auto[:3], [list(r) for r in auto[3]]] if auto else None,
             "label": getattr(t, "warmup_label", "") or self._warmup_default_name(),
             "m3u_path": str(t.m3u_path) if t.m3u_path else "",
             "folded": bool(getattr(self, "warmup_folded", False)),
             "closed": bool(getattr(self, "warmup_closed", False)),
         }
+
+    def _list_play_state(self) -> dict:
+        """The play values of every list that has been given some (see
+        `_list_vals`) — the 🤸 panel too, under its own key. A list not
+        listed is seeded afresh on its first use after the restart."""
+        desk = self._acting_desk()
+        return {
+            key: desk._list_vals(t).as_dict()
+            for key, t in zip(ALL_DECK_KEYS + WISH_KEYS + ("warmup",),
+                              self._deckset.decks + self._deckset.day_decks
+                              + self._deckset.wishlists + [self._deckset.warmup_table], strict=True)
+            if t.play_vals is not None}
 
     def _build_env(self) -> dict | None:
         """Snapshot the entire UI state (all decks + wishlists + names + view).
@@ -351,16 +371,7 @@ class PersistenceMixin(ExportMixin, UndoMixin, RestoreMixin):
                 key: self._deck_own_mode(t)
                 for key, t in zip(ALL_DECK_KEYS,
                                   self._deckset.decks + self._deckset.day_decks, strict=True)}
-            # The play values of every list that has been given some (see
-            # `_list_vals`) — the 🤸 panel too, under its own key. A list not
-            # listed is seeded afresh on its first use after the restart.
-            desk = self._acting_desk()
-            env["list_play"] = {
-                key: desk._list_vals(t).as_dict()
-                for key, t in zip(ALL_DECK_KEYS + WISH_KEYS + ("warmup",),
-                                  self._deckset.decks + self._deckset.day_decks
-                                  + self._deckset.wishlists + [self._deckset.warmup_table], strict=True)
-                if t.play_vals is not None}
+            env["list_play"] = self._list_play_state()
             # The .m3u each deck / wishlist was loaded from or last saved to (📂 on
             # its header).
             env["m3u_paths"] = {
@@ -392,7 +403,7 @@ class PersistenceMixin(ExportMixin, UndoMixin, RestoreMixin):
         self.autosave.drop()   # this snapshot is newer
         if not worth_writing:
             return True
-        return save_autosave(env)
+        return self._write_autosave(env)
 
     def _autosave_after_edit(self):
         """A grid edit's change report: the same snapshot and ↶ Undo step as
@@ -418,7 +429,25 @@ class PersistenceMixin(ExportMixin, UndoMixin, RestoreMixin):
         land."""
         env = self.autosave.env
         self.autosave.drop()
-        return True if env is None else save_autosave(env)
+        return True if env is None else self._write_autosave(env)
+
+    def _write_autosave(self, env: dict) -> bool:
+        """Write `env` to the autosave file and say when that failed: the status
+        line every time, the red toast once until a write lands again."""
+        landed = save_autosave(env)
+        if not landed:
+            self._tell_not_saved(toast=not self.autosave.failing)
+        self.autosave.failing = not landed
+        return landed
+
+    def _tell_not_saved(self, *, toast: bool) -> None:
+        """The file did not land (disk full, held open by a scanner): the
+        previous autosave is still the one on disk."""
+        msg = i18n.t("⚠  Session NOT saved — the autosave file could not "
+                     "be written. Check the disk and try again.")
+        self.statusBar().showMessage(msg)
+        if toast:
+            show_toast(self, msg, NOT_SAVED_TOAST_MS, error=True)
 
     def _snapshot_session(self) -> tuple[dict | None, bool]:
         """The derived refreshes an edit needs, the session snapshot and its
@@ -461,12 +490,7 @@ class PersistenceMixin(ExportMixin, UndoMixin, RestoreMixin):
         # button means what it says — nothing in the session is left unwritten.
         self._save_cartwall(edit=False)
         if landed is False:
-            # The file did not land (disk full, held open by a scanner): the
-            # previous autosave is still the one on disk. Say so, don't claim.
-            msg = i18n.t("⚠  Session NOT saved — the autosave file could not "
-                         "be written. Check the disk and try again.")
-            self.statusBar().showMessage(msg)
-            show_toast(self, msg)
+            self._tell_not_saved(toast=True)
             return
         msg = "📌 Session saved — decks, wishlists, 🎛 cartwall and layout."
         self.statusBar().showMessage(msg)

@@ -16,6 +16,7 @@ end of a title puts the cursor on the next one "under the finger"
 import os
 import tempfile
 import unittest
+import wave
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -37,7 +38,10 @@ def _settle():
 
 def _entry(folder: str, name: str, dance: str) -> MusicEntry:
     path = Path(folder) / f"{name}.mp3"
-    path.write_bytes(b"")
+    # It has to open: a cued title that fails leaves no title on air.
+    with wave.open(str(path), "wb") as wav:
+        wav.setparams((1, 2, 8000, 0, "NONE", ""))
+        wav.writeframes(bytes(2 * 8000 * 5))
     return MusicEntry(path=path, title=name, dance=dance, bpm=None, popularity=1)
 
 

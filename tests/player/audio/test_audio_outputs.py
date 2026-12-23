@@ -282,6 +282,60 @@ class MissingDeviceTest(_Test):
         self.assertEqual(len(self.desk.warnings), 2)
 
 
+class PulledCardTest(_Test):
+    """🔈 The music's card comes loose: the window hears it once,
+    before the music moves to the system default."""
+
+    def setUp(self):
+        self.desk = _Desk()
+        self.desk.choose("music", USB12)
+        self.desk.device.sync()
+        self.told = []
+        self.stops = True
+        self.desk.device.on_card_pulled = self.pulled
+
+    def pulled(self, card):
+        self.told.append((card, self.desk.music.dev))
+        return self.stops
+
+    def pull(self):
+        self.desk.devices.outputs.remove(USB12)
+        self.desk.device.on_outputs_changed()
+
+    def test_the_window_is_told_before_the_music_moves(self):
+        self.pull()
+        self.desk.device.on_outputs_changed()
+        self.desk.device.watch_default()
+        self.assertEqual(self.told, [("Out 1/2 (USB interface)", USB12)])
+        self.assertIs(self.desk.music.dev, SPEAKERS)
+        self.assertEqual(self.desk.warnings, [], "the window has said it already")
+
+    def test_with_nothing_playing_the_default_is_announced(self):
+        self.stops = False
+        with self.assertLogs("dancesport.gui.audio", level="WARNING"):
+            self.pull()
+        self.assertEqual(len(self.desk.warnings), 1)
+
+    def test_a_card_missing_at_the_start_was_not_pulled(self):
+        desk = _Desk({"music": {"id": "gone", "name": "Gone"}})
+        desk.device.on_card_pulled = self.pulled
+        desk.device.on_outputs_changed()
+        self.assertEqual(self.told, [])
+
+    def test_pulled_a_second_time_it_is_told_again(self):
+        self.pull()
+        self.desk.devices.outputs.append(USB12)
+        self.desk.device.on_outputs_changed()
+        self.pull()
+        self.assertEqual(len(self.told), 2)
+
+    def test_music_on_the_system_default_has_no_card_to_lose(self):
+        self.desk.choose("music", SYSTEM_DEFAULT)
+        self.desk.device.sync()
+        self.pull()
+        self.assertEqual(self.told, [])
+
+
 class RenumberedCardTest(_Test):
     """🔊 Windows numbers a USB card's instance — "(2- ESI Audio Device …)" —
     and hands it a new endpoint id, and the next number, when it enumerates
@@ -806,6 +860,98 @@ class TempoEngineSyncTest(_Test):
         stretch_engines.set_engine("rubberband")
         _Desk().device.sync()
         self.assertEqual(stretch_engines.chosen(), "qt")
+
+
+class RefusedCardTest(_Test):
+    """A card refuses the EQ or the channel pair: PairRoute falls back to the
+    whole device, and the next output event puts the source back."""
+
+    def setUp(self):
+        env = mock.patch.dict(os.environ)
+        env.start()
+        self.addCleanup(env.stop)
+        os.environ.pop("QT_MEDIA_BACKEND", None)
+        self.desk = _Desk()
+        cfg = equalizer.eq_of(self.desk.settings, "music")
+        cfg["on"] = True
+        self.desk.settings = equalizer.with_eq(self.desk.settings, "music", cfg)
+        self.desk.device.sync()
+        self.now = 1000.0
+        clock = mock.patch("player.audio.audio_device.time.monotonic", lambda: self.now)
+        clock.start()
+        self.addCleanup(clock.stop)
+
+    def refuse(self, route):
+        route.eq, route.pair = None, 0      # as PairRoute leaves itself
+        route.on_gave_up()
+
+    # ===== Acceptance criteria =====
+
+    def test_the_music_eq_comes_back_with_the_next_output_change(self):
+        route = self.desk.routes[0]
+        self.assertIsNotNone(route.eq)
+        self.refuse(route)
+        self.assertEqual(len(self.desk.warnings), 1)
+        self.assertIn(SPEAKERS.name, self.desk.warnings[0])
+        self.desk.device.on_outputs_changed()
+        self.assertIsNotNone(route.eq)
+
+    def test_the_cartwalls_pair_comes_back_and_is_said_once_for_all_voices(self):
+        self.desk.choose("cartwall", USB34)
+        self.desk.settings["audio_outputs"]["cartwall"]["pair"] = 1
+        self.desk.device.sync()
+        moves = self.desk.voices.moves
+        for _voice in range(8):
+            self.desk.voices.on_output_lost()
+        self.assertEqual(len(self.desk.warnings), 1)
+        self.desk.device.sync()
+        self.assertEqual(self.desk.voices.moves, moves + 1)
+        self.assertEqual(self.desk.voices.pair, 1)
+
+    # ===== Edge cases =====
+
+    def test_a_card_that_refuses_again_at_once_is_left_alone(self):
+        """A waking card reports a change every second, and off Windows a
+        timer looks every two: each try is a gap in the music."""
+        route = self.desk.routes[0]
+        self.refuse(route)
+        self.desk.device.sync()
+        self.now += 1
+        self.refuse(route)
+        self.desk.device.sync()
+        self.assertIsNone(route.eq)
+        self.assertEqual(len(self.desk.warnings), 1)
+
+    def test_a_card_that_refuses_again_much_later_is_tried_again(self):
+        route = self.desk.routes[0]
+        self.refuse(route)
+        self.desk.device.sync()
+        self.now += 3600
+        self.refuse(route)
+        self.desk.device.sync()
+        self.assertIsNotNone(route.eq)
+        self.assertEqual(len(self.desk.warnings), 2)
+
+    # ===== The players that own their route =====
+
+    def test_every_owner_passes_its_routes_refusal_on(self):
+        from PySide6.QtWidgets import QWidget
+
+        from player.audio.announce import DanceAnnouncer
+        from player.audio.cart_voices import CartVoices
+        from player.audio.cue_player import CuePlayer
+        window = QWidget()
+        self.addCleanup(window.deleteLater)
+        voices, cue = CartVoices(window, voices=1), CuePlayer(window)
+        announcer = DanceAnnouncer(window)
+        announcer._clip_engine()
+        for owner, route in ((voices, voices.pool[0].route), (cue, cue.route),
+                             (announcer, announcer.clip_route)):
+            with self.subTest(owner=type(owner).__name__):
+                told = []
+                owner.on_output_lost = lambda told=told: told.append(True)
+                route._on_gave_up("the card did not open")
+                self.assertEqual(told, [True])
 
 
 if __name__ == "__main__":

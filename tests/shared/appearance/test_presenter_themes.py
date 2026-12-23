@@ -122,6 +122,20 @@ class SaveAThemeTest(_Clean):
         self.assertEqual([t.key for t in kept], ["own_gut"])
         self.assertIn("colours.hero", logs.output[0])
 
+    def test_a_broken_entry_stays_in_the_file_when_another_theme_is_saved(self):
+        """A hand edit, or a later build's entry: the save used to delete it."""
+        good = presenter_themes.to_dict(presenter_themes.copy_of(THEMES["light"], "Gut"))
+        bad = {**good, "key": "own_neu", "colours": {**good["colours"], "hero": "red"}}
+        file = Path(self.state, presenter_themes.STORE.name)
+        file.write_text(json.dumps({"version": 1, "themes": [bad, "x", good, bad | good]}),
+                        encoding="utf-8")
+        presenter_themes.load_themes()
+        neu = self.saved(THEMES["light"], "Neu")
+        self.assertEqual(neu.key, "own_neu_2", "the broken entry holds its key")
+        presenter_themes.remove("own_gut")
+        themes = json.loads(file.read_text(encoding="utf-8"))["themes"]
+        self.assertEqual(themes, [presenter_themes.to_dict(neu), bad, "x"])
+
     def test_when_the_file_cannot_be_written_the_theme_is_not_kept(self):
         theme = presenter_themes.copy_of(THEMES["light"], "Nie")
         with mock.patch.object(presenter_themes.STORE, "write", return_value=False):
@@ -365,6 +379,21 @@ class ThemeInVenuePackTest(_WithPictures):
         self.assertEqual(presenter_picture.chosen_theme(landed["presenter_theme"]).label,
                          "Winterwonderland")
 
+    def test_a_pack_in_conflict_taken_in_every_evening_leaves_one_copy(self):
+        """Renamed at home, the theme keeps its key; the venue PC has another
+        under it. Each evening added one more "Ball 2026"."""
+        self.saved(THEMES["light"], "Ball")
+        carried = presenter_themes.to_dict(presenter_themes.OWN["own_ball"])
+        for hero in ("#111111", "#222222", "#333333"):
+            carried = {**carried, "name": "Ball 2026",
+                       "colours": {**carried["colours"], "hero": hero}}
+            settings = {"presenter_theme": "own_ball",
+                        presenter_themes.CARRIED_KEY: [carried]}
+            presenter_themes.adopt_carried_theme(settings)
+            self.assertEqual(settings["presenter_theme"], "own_ball_2026")
+        self.assertEqual([t.label for t in presenter_themes.mine()], ["Ball", "Ball 2026"])
+        self.assertEqual(presenter_themes.OWN["own_ball_2026"].hero, "#333333")
+
     def test_every_saved_theme_travels_not_only_the_picked_one(self):
         """Owner's request, 2026-12-20: the saved presenter themes go into
         the venue pack, so every one of them can be picked at the venue."""
@@ -393,6 +422,37 @@ class ThemeInVenuePackTest(_WithPictures):
                     presenter_themes.CARRIED_KEY: presenter_themes._payload(winter)}
         self.as_on_another_pc()
         self.assertTrue(presenter_themes.adopt_carried_theme(settings))
+        self.assertEqual(presenter_picture.chosen_theme(settings["presenter_theme"]).label,
+                         "Winterwonderland")
+
+    def test_a_picture_name_windows_refuses_is_kept_under_another(self):
+        """Review 2026-12-22 SH1: a Mac names a flyer 'Ball? "A" 2026.png';
+        writing it here raised before any window was up, at every start."""
+        winter = self.winter()
+        payload = presenter_themes._payload(winter)
+        for name in ('Ball? "A" 2026.png', "Ball\t|<1>*.png", "B" * 250 + ".png"):
+            with self.subTest(name=name):
+                self.as_on_another_pc()
+                settings = {"presenter_theme": winter.key,
+                            presenter_themes.CARRIED_KEY: [{**payload, "picture": name}]}
+                self.assertTrue(presenter_themes.adopt_carried_theme(settings))
+                shown = presenter_picture.chosen_theme(settings["presenter_theme"])
+                self.assertEqual(shown.label, "Winterwonderland")
+                self.assertRegex(Path(shown.picture).name, r'\AB[^<>:"/\\|?*\x00-\x1f]*\.png\Z')
+
+    def test_a_picture_that_cannot_be_written_waits_for_the_next_start(self):
+        """Review 2026-12-22 SH1: a full disk must not stop the app; the
+        other themes come in, and the one with the picture is tried again."""
+        winter = self.winter()
+        self.saved(THEMES["light"], "Sommerfest")
+        settings = presenter_themes.with_carried_theme({"presenter_theme": winter.key})
+        self.as_on_another_pc()
+        with mock.patch.object(presenter_picture, "keep_picture_data",
+                               side_effect=OSError("disk full")):
+            self.assertTrue(presenter_themes.adopt_carried_theme(settings))
+        self.assertEqual([t.label for t in presenter_themes.mine()], ["Sommerfest"])
+        self.assertTrue(presenter_themes.adopt_carried_theme(settings))
+        self.assertNotIn(presenter_themes.CARRIED_KEY, settings)
         self.assertEqual(presenter_picture.chosen_theme(settings["presenter_theme"]).label,
                          "Winterwonderland")
 

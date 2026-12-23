@@ -637,6 +637,21 @@ class PitchBeforePlayTest(unittest.TestCase):
         self._play_first(desk)
         self.assertEqual(desk.pitch_calls, 1)
 
+    def test_another_title_does_not_pause_at_a_stop_nobody_edited(self):
+        desk = self._desk()
+        self._play_first(desk)
+        desk._pd_verify_stop = True      # ✔ Done editing on the first title
+        self._play_nth(desk, 1)
+        self.assertFalse(desk._pd_verify_stop)
+
+    def test_the_edited_title_keeps_its_pause_when_it_starts_again(self):
+        desk = self._desk()
+        self._play_first(desk)
+        desk._pd_verify_stop = True
+        desk._seek_preloaded = lambda: None      # the same file is still open
+        self._play_first(desk)
+        self.assertTrue(desk._pd_verify_stop)
+
     def test_without_tso_nothing_is_pitched_at_all(self):
         desk = self._desk(tso=False)
         self._play_first(desk)

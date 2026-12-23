@@ -3,7 +3,8 @@ rem Wrap a finished build into a Windows installer (Inno Setup 6).
 rem   build_installer.bat        -> lite   (from dist\DanceSport-Planner-Player)
 rem   build_installer.bat full   -> full   (from dist\DanceSport-Planner-Player-Full)
 rem   build_installer.bat player -> player (from dist\DanceSport-Player)
-rem A build from another commit is built again first. The setup lands in
+rem A build from another commit, or any with uncommitted edits, is built again
+rem first. The setup lands in
 rem dist\installer\<name>-<version>-setup.exe; see installer\dancesport.iss.
 rem Plain ASCII on purpose - this prints through a cp1252 Windows console.
 setlocal
@@ -17,14 +18,17 @@ if /I "%~1"=="player" set FLAVOR=player
 if /I "%~1"=="player" set APP_NAME=DanceSport-Player
 
 rem The build must come from this very commit (build_exe.bat stamps it):
-rem an older dist folder would ship old code under the current version.
+rem an older dist folder would ship old code under the current version. With
+rem edits not committed yet, or without git, nothing says what is in it.
 set HEAD=
 for /f %%H in ('git rev-parse HEAD 2^>nul') do set HEAD=%%H
 set BUILT=
 if exist "%~dp0dist\%APP_NAME%\build_commit.txt" for /f "usebackq" %%H in ("%~dp0dist\%APP_NAME%\build_commit.txt") do set BUILT=%%H
 if not exist "%~dp0dist\%APP_NAME%\%APP_NAME%.exe" set BUILT=none
+if not defined HEAD set BUILT=none
+for /f "delims=" %%S in ('git status --porcelain -uno 2^>nul') do set BUILT=none
 if not "%BUILT%"=="%HEAD%" (
-  echo The build in dist\%APP_NAME% is not from this commit - building it first.
+  echo The build in dist\%APP_NAME% is not surely from this very code - building it first.
   rem build_exe.bat already paused on its own error.
   call "%~dp0build_exe.bat" %FLAVOR% || exit /b 1
 )

@@ -32,6 +32,7 @@ from player.audio.fade_now import FadeNow
 from player.audio.mix import OutputMix
 from player.audio.playback_state import PlaybackState
 from player.audio.resume_marks import ResumeMarks
+from player.window.main_player import PlayerControlMixin
 from tests.player.desk_support import windowAsDesk
 from tests.qt_test_support import reap_widget
 
@@ -271,6 +272,32 @@ class FadeOutStepTest(unittest.TestCase):
             _run(desk, clock, 5, 1.0)
         self.assertFalse(desk.ramp_timer.running)
         self.assertIsNone(desk.ended)
+
+    def test_planning_brings_a_fading_title_back_to_full(self):
+        clock = _Clock()
+        with mock.patch("time.monotonic", clock):
+            desk = self.desk(clock, start_secs=88.5)
+            desk._on_play_tick()
+            self.assertLess(desk._mix.fade, 1.0)
+            window = mock.MagicMock(desks=[desk], _mix=desk._mix)
+            with mock.patch("player.window.main_player.save_settings"):
+                PlayerControlMixin._set_play_mode(window, False)
+            desk._is_playing_mode = lambda: False
+            _run(desk, clock, 100, 1.0)      # fine steps before the next tick
+        self.assertEqual(desk._mix.fade, 1.0)
+
+    def test_the_fade_by_hand_goes_on_in_planning(self):
+        clock = _Clock()
+        with mock.patch("time.monotonic", clock):
+            desk = self.desk(clock, start_secs=10.0)
+            desk._fade_now.start(3.0)
+            desk._on_play_tick()
+            window = mock.MagicMock(desks=[desk], _mix=desk._mix)
+            with mock.patch("player.window.main_player.save_settings"):
+                PlayerControlMixin._set_play_mode(window, False)
+            desk._is_playing_mode = lambda: False
+            _run(desk, clock, 5, 6.0)
+        self.assertEqual(desk.ended, "fade-out finished")
 
     def test_a_pause_holds_the_level_between_ticks(self):
         """The ramp goes on by the clock, and a paused title's clock stands."""

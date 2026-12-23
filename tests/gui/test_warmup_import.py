@@ -24,7 +24,7 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 
 from PySide6.QtCore import QMimeData, QPointF, Qt, QUrl
 from PySide6.QtGui import QDropEvent
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QPushButton
 
 from planner.models import MusicEntry
 from planner.music.library import MusicLibrary
@@ -168,6 +168,51 @@ class WarmupImportTest(unittest.TestCase):
         self.win._restore_warmup_state({})
         self.win._restore_warmup_state(state)
         self.assertEqual(self.strips(), before)
+
+    def _manual_class_list(self):
+        """A Latin B warm-up on the panel, switched to ✋ by hand."""
+        self._m3u("built", ["SA", "CC", "RB"])
+        self.table.load_warmup(list(self.lib.entries), "Practice Latin B", "Latin", "B",
+                               False, play_cb=None, suggester=None)
+        self.win._warmup_toggle_manual(QPushButton())
+        self.assertTrue(self.table.player_list)
+
+    def _rules(self):
+        return self.table.warmup_style, self.table.warmup_class, self.table.warmup_relax
+
+    def test_a_dropped_order_does_not_go_automatic_by_the_list_before_it(self):
+        """✋ on the dropped list grouped it by the style and class the earlier
+        list was built with, and hid 🔀 and ✓."""
+        self._manual_class_list()
+        self.win._load_warmup_from_m3u(self.table, str(self._m3u("order", STD * 3)))
+        self.win._warmup_toggle_manual(QPushButton())
+        self.assertEqual(self._rules(), ("", "S", True))
+        self.assertTrue(self.table.party_swap())
+
+    def test_a_manual_list_goes_automatic_by_its_own_rules_after_an_undo_or_restart(self):
+        self._manual_class_list()
+        mine = json.loads(json.dumps(self.win._warmup_state()))   # as autosave
+        self.win._load_warmup_from_m3u(self.table, str(self._m3u("order", STD * 3)))
+        other = self.win._warmup_state()
+        self.win._restore_warmup_state(mine)
+        self.win._warmup_toggle_manual(QPushButton())
+        self.assertEqual(self._rules(), ("Latin", "B", False))
+        self.win._restore_warmup_state(mine)
+        self.win._restore_warmup_state(other)
+        self.win._warmup_toggle_manual(QPushButton())
+        self.assertEqual(self._rules(), ("", "S", True))
+
+    def test_a_manual_list_reads_the_same_after_a_restart(self):
+        """The undo timeline compares the restored state with the file's: a
+        difference would be an undo step nobody made."""
+        self._m3u("heats", ["SA"] * 3 + ["CC"] * 3 + ["SA", "CC"])
+        self.table.load_warmup(list(self.lib.entries), "Competition Training", "Latin",
+                               "S", True, play_cb=None, suggester=None,
+                               heat_plan=[("Runde 1", 3, 6), ("Finale", 1, 2)])
+        self.win._warmup_toggle_manual(QPushButton())
+        saved = json.loads(json.dumps(self.win._warmup_state()))   # as autosave
+        self.win._restore_warmup_state(saved)
+        self.assertEqual(self.win._warmup_state()["auto"], saved["auto"])
 
 
 if __name__ == "__main__":

@@ -45,7 +45,8 @@ REPO = Path(__file__).resolve().parents[2]
 # 198: both of the above (merge of main into item 31's P1, 2026-12-13).
 # 199: left_fold, the ◂/▸ fold of the 📝/▶ panel; the button owns its
 # folded flag and the divider to come back to (gui.window.left_fold).
-BUDGET = 199
+# 198: remote_pad_keys gone, the phone names a pad by its pad_id (RT1).
+BUDGET = 198
 
 
 def ownClasses() -> list[tuple[type, Path]]:

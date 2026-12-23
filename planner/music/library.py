@@ -64,7 +64,7 @@ from planner.music.parsing import (
     UNREAD,
     FailedRead,
     bpm_of_text,
-    dance_from_folders,
+    dance_from_path,
     detect_bpm_tagged,
     detect_dance,
     is_christmas,
@@ -152,7 +152,9 @@ def _genre_reading(raw_genre: str) -> tuple[str | None, str | None]:
         return None, None
     # A multi-value TCON frame arrives NUL-joined: ';' alone would
     # never separate its values.
-    parts = [raw_genre] + raw_genre.replace('\0', ';').split(';')
+    values = raw_genre.replace('\0', ';').split(';')
+    # Whole values first: 'Fanfare/Tusch' and 'WW/Weihn.' are names of their own.
+    parts = [raw_genre, *values, *(p for v in values if '/' in v for p in v.split('/'))]
     # 'Ballroom SW', 'Latin Cha Cha': the dance behind a category word
     parts += [GENRE_CATEGORY_RE.sub('', p.strip()) for p in parts]
     for part in parts:
@@ -167,7 +169,7 @@ def _genre_reading(raw_genre: str) -> tuple[str | None, str | None]:
 
 
 def _dance_reading(path: Path, name: str, raw: RawTags):
-    """(dance, social label, dance came off the folder, label came off the path)."""
+    """(dance, social label, dance came off the path, label came off the path)."""
     genre_dance, genre_other = _genre_reading(raw.genre)
     if genre_other:
         # A SOCIAL genre tag is just as authoritative as a dance one: the
@@ -180,8 +182,8 @@ def _dance_reading(path: Path, name: str, raw: RawTags):
     if dance is not None:
         return dance, None, False, False
     # Fallback layer: libraries organised by FOLDER (my music/standard/LW)
-    # instead of tags or coded filenames.
-    dance = dance_from_folders(path)
+    # instead of tags or coded filenames; then a bare "Waltz".
+    dance = dance_from_path(path, raw.genre)
     if dance is not None:
         return dance, None, True, False
     # Social dance without a genre tag → classify by path (folder /
@@ -484,8 +486,9 @@ class MusicLibrary(RoundHistoryMixin, SimilarTracksMixin, PlaylistIndexMixin):
         entry = self._make_entry_or_none(mp3, scan_cache)
         if entry is None:
             return Took.UNREADABLE
-        global_cache.put(mp3, {**entry_meta(entry),
-                               'duration': entry.duration or NO_LENGTH}, mtime=mtime)
+        if scan_cache.get(mp3) is not None:     # None: the read failed, try again next time
+            global_cache.put(mp3, {**entry_meta(entry),
+                                   'duration': entry.duration or NO_LENGTH}, mtime=mtime)
         self.entries.append(entry)
         return Took.READ
 
@@ -575,7 +578,8 @@ class MusicLibrary(RoundHistoryMixin, SimilarTracksMixin, PlaylistIndexMixin):
                 e.features = cache.get(e.path, hash_if_missing=False)
 
     def load_from_global_cache(
-        self, cache: AudioCache, global_cache: GlobalScanCache
+        self, cache: AudioCache, global_cache: GlobalScanCache,
+        folder: str | None = None,
     ) -> int:
         """Rebuild the whole-repo entry list straight from the persisted global cache.
 
@@ -584,9 +588,14 @@ class MusicLibrary(RoundHistoryMixin, SimilarTracksMixin, PlaylistIndexMixin):
         the repo instantly without the "indexing whole repository" window when the
         cache is already warm. New/changed files on disk are NOT picked up here (do a
         full ⚙ Settings rebuild for that). Returns the number of entries loaded.
+        `folder`: only what lies under it (the index may be of an earlier one).
         """
         self.entries = []
         rows = global_cache.all_entries()
+        if folder:
+            root = os.path.join(os.path.normcase(os.path.normpath(folder)), "")
+            rows = [r for r in rows
+                    if os.path.normcase(os.path.normpath(r[0])).startswith(root)]
         mtimes, created = listed_times({os.path.dirname(path_str) for path_str, _ in rows})
         first_seen = first_seen_by_path()
         cache.load_all_features()
@@ -728,7 +737,7 @@ class MusicLibrary(RoundHistoryMixin, SimilarTracksMixin, PlaylistIndexMixin):
         return self.scan_cache
 
     def rescan_tags(self, entry: MusicEntry, cache: AudioCache,
-                    file: Path | None = None) -> dict[str, tuple]:
+                    file: Path | None = None, read: tuple | None = None) -> dict[str, tuple]:
         """Re-read ONE file's ID3 tags and push the result onto `entry` in place.
 
         For the track whose tags were edited (mp3tag & co.) while the app was
@@ -738,10 +747,11 @@ class MusicLibrary(RoundHistoryMixin, SimilarTracksMixin, PlaylistIndexMixin):
         when that is a different object — rather than returned as a replacement.
         `file` is where the audio really is when the row keeps a path from
         another machine (`resolve_file`); the entry's own path stays as it was.
+        `read` is what `read_tags_once` gave a caller who has read it already.
         Returns {field: (old, new)} for everything the re-read changed."""
         path = Path(file or entry.path)
         scan_cache = self._get_scan_cache(cache)
-        read = read_tags_once(path)
+        read = read or read_tags_once(path)
         if isinstance(read, FailedRead):
             return {}       # the file is locked right now: keep what the row shows
         scan_cache.forget(path)

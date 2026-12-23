@@ -163,7 +163,7 @@ die Restzeit.
 | **\|◀** | Springt zurück auf 0:00 dieses Titels. |
 | **⏮ / ⏭** | Voriger / nächster Titel. |
 | **◀◀ / ▶▶** | 10 s zurück / vor. |
-| **⏯** | Pause / weiter. |
+| **⏯** | Pause / weiter. In der Pause zwischen zwei Titeln startet es den nächsten Titel, wie ⏭. |
 | **🔁** | Wiederholt *diesen* Titel endlos, wenn die Fläche noch voll ist oder eine Rede länger dauert. Das geht auch mit ausgeschaltetem ⏭ Auto. Schaltest du eine Liste auf ⏭ Auto, während das läuft, fragt das Programm, ob die Wiederholung ausgehen soll; sonst ginge die Liste nie weiter. Wiederholt er einen Titel, der ganz spielt, zählt das ▶ Feld bis zum eigenen Ende des Titels herunter (**🔁 m:ss**). Schaltest du ihn aus, nachdem die Ausblendung der Spiellänge begonnen hat, spielt der Titel bis zu seinem eigenen Ende weiter und blendet dort aus (**⏳ m:ss**); früher ausgeschaltet, gilt wieder die Spiellänge. |
 | Ausblend-Knopf (durchgestrichener Lautsprecher) | Blendet den Titel jetzt über die Ausblendzeit aus und beendet ihn dann. |
 | **☕** | Blendet den Titel über die 🔉↓-Rampe aus, die Karte blinkt dabei orange, und startet dann die Pause. Ein mit ⏯ angehaltener Titel geht direkt hinein. Nur da, solange **Pause zwischen den Titeln** an ist. |
@@ -362,7 +362,9 @@ Mit ausgeschaltetem Schalter ist ein Paso Doble ein gewöhnlicher Titel.
   Ein Titel wird nie abgeschnitten, außer eine *Um …*-Zeit ist aufs
   Ausblenden gestellt: er spielt zu Ende, dann wartet der nächste auf dem
   Player auf ⏯. Ein ⏭ zählt nicht als Ende. Der Stopp gilt nur für diesen
-  Abend und wird nicht gespeichert.
+  Abend. Eine Uhrzeit bietet die App [nach einem Absturz oder
+  Neustart](#-nach-einem-absturz-oder-neustart) wieder an, eine Anzahl Titel
+  nicht.
 - **🌙 Danach**: ein Rausschmeißer für nach dem geplanten Stopp, *Who moved
   the clock today* oder ähnlich. **📂** wählt ihn, **✕** entfernt ihn. Er
   spielt in der Lautstärke der Musik bis zu seinem Ende (🔉↓ blendet ihn
@@ -568,7 +570,8 @@ Titel vor, während der Saal die Musik hört. Wähl diesen Ausgang unter
 [⚙ Einstellungen ▸ 🔊 Ton ▸ 🔈 Ausgänge ▸ 🎧 Vorhören](06-settings.md#-ausgänge).
 
 - **▶** in der 📚 Bibliothek und im Bereich 🏆 Turniere spielt dann auf dem
-  Vorhör-Ausgang. Die Musik läuft weiter.
+  Vorhör-Ausgang, ebenso ▶ in den Fenstern für ähnliche Titel und Duplikate.
+  Die Musik läuft weiter.
 - Das Vorhören hat einen eigenen Mini-Player mit Suchbalken, ⏮ / ⏭ und
   Lautstärke, die zugleich die Hauptlautstärke ist: Der Regler zeigt und
   setzt denselben Pegel wie der des Players. **✕** darauf stoppt nur das
@@ -884,7 +887,9 @@ kannst du:
 - **🔈 Nächsten Tanz ansagen** ein- oder ausschalten. Es ist derselbe
   Schalter wie im Wiedergabe-Bereich, Stimme und Zeitpunkt folgen also;
 - zwischen **⏭ Auto** und **✋ Manuell** wechseln und **🔀 Überblenden**
-  ein- oder ausschalten. Es sind die Schalter des Wiedergabe-Bereichs. Unter
+  ein- oder ausschalten. Es sind die Schalter des Wiedergabe-Bereichs; sie
+  und 🔈 gelten immer für die Liste, die gerade spielt, auch wenn am Pult
+  eine andere ausgewählt ist. Unter
   ✋ Manuell oder mit einer Pause zwischen den Titeln zeigt das Handy keinen
   Überblenden-Knopf, so wie der Bereich dann keine Überblenden-Zeile zeigt;
 - den Fortschrittsbalken ziehen, um zu spulen. Die Stelle unter deinem
@@ -1025,7 +1030,9 @@ als Nächstes*.
 - Jeder Gast darf in zehn Minuten 20 Wünsche schicken, alle Gäste zusammen
   240. Einen Wunsch zurücknehmen geht immer, auch über dieses Limit hinaus. Ein Gast ist ein Handy: Die Seite legt darauf eine Zufallszahl ab, so
   zählen Gäste im Mobilfunknetz, die sich oft eine Adresse ihres Anbieters
-  teilen, getrennt. Eine Adresse bekommt höchstens so viel wie drei Handys.
+  teilen, getrennt. Eine Adresse bekommt höchstens so viel wie drei Handys,
+  mit dem Tunnel deutlich mehr, denn dort kommt das ganze WLAN eines Saals
+  von einer Adresse.
   Falsche oder alte Event-Codes zählen für sich, je Adresse.
 - Stoppen schließt die Seite für die Gäste. Wie die Handy-Fernbedienung
   laufen Gästewünsche nur so lange wie die App.
@@ -1233,7 +1240,9 @@ der Abend schon gespielt hatte; **Nein** lässt beides. Nach einem Neustart
 zwischen zwei Titeln fragt der Start für sich **▶ Den Abend fortsetzen?**:
 **▶ Fortsetzen** wechselt in den Abspielmodus und graut die Titel des Abends
 wieder aus, **Neu beginnen** lässt die Decks, wie sie sind, und löscht den
-gespeicherten Abend. Nichts startet von selbst, denn im Saal kann
+gespeicherten Abend. Beide Fragen nennen die Uhrzeit für **⏹ Stopp**, die du
+eingestellt hattest, solange sie noch kommt; **Ja** oder **▶ Fortsetzen**
+stellt sie wieder ein. Nichts startet von selbst, denn im Saal kann
 gerade eine Rede laufen: **⏯** spielt den bereitgelegten Titel. Ein Abend
 gilt bis vier Stunden nach seinem letzten Titel als derselbe, wie bei den
 [📜 gespielten Titeln](#-gespielte-titel).

@@ -41,8 +41,10 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QHBoxLayout, QTextEdit, QToolButton, QVBoxLayout, QWidget
 
 from planner import i18n
+from planner.playlist.playlist_text import PlaylistEncodingError, read_playlist_text
 from shared import ask
 from shared.appearance import icons
+from shared.widgets import name_by_tip
 
 NOTE_SUFFIXES = frozenset({".md", ".markdown", ".txt"})
 NOTE_FILTER = "Notes (*.md *.markdown *.txt);;All files (*)"
@@ -168,6 +170,8 @@ def _table_length(lines: list[str], i: int) -> int:
     end = i + 2
     while end < len(lines) and lines[end].lstrip().startswith("|"):
         end += 1
+    if not any(_row_cells(line) for line in [lines[i]] + lines[i + 2:end]):
+        return 0      # bare bars: no column to make a table of
     return end - i
 
 
@@ -260,7 +264,13 @@ def dropped_note_files(source: QMimeData) -> list[Path]:
 
 
 def read_note_file(path: Path) -> str:
-    return path.read_text(encoding="utf-8-sig", errors="replace")
+    """The text of a note file: UTF-8, else Windows' own encoding (cp1252) as
+    Notepad used to save it, else UTF-8 with its bad bytes replaced."""
+    try:
+        text, _encoding = read_playlist_text(path)
+    except PlaylistEncodingError:
+        text = path.read_bytes().decode("utf-8-sig", errors="replace")
+    return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
 def _toggled(bold: bool, italic: bool, stars: int) -> tuple[bool, bool]:
@@ -407,6 +417,7 @@ class NotepadPane(QWidget):
         self.dock_btn.setToolTip(
             "Put the notes back into the main window.\n"
             "They return to the edge they were last docked at.")
+        name_by_tip(self.dock_btn)
         self.dock_btn.setVisible(False)
         self.folder = ""            # where the last import or export went
         self.import_btn = self._file_button(
@@ -463,6 +474,7 @@ class NotepadPane(QWidget):
         side = b.fontMetrics().ascent()
         b.setIconSize(QSize(side, side))
         b.setToolTip(tip)
+        name_by_tip(b)
         b.setAutoRaise(True)
         b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         return b

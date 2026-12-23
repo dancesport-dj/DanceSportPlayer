@@ -4,6 +4,7 @@ follows a theme switch, and that an unknown theme name costs nothing.
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 # Offscreen BEFORE any QApplication, state files into a temp dir.
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -42,6 +43,15 @@ class ThemeDataTest(unittest.TestCase):
         label = theme_for(DEFAULT_KEY).label
         self.assertEqual(label, "Default (black)")
         self.assertEqual(lang_de.CATALOG[label], "Default (schwarz)")
+
+    def test_a_played_title_is_readable_but_quieter_than_the_dance_on_now(self):
+        from shared.appearance.theme import contrast_ratio
+        for theme in THEMES.values():
+            with self.subTest(theme=theme.label):
+                played = contrast_ratio(theme.past, theme.bg)
+                self.assertGreaterEqual(played, 3.0)
+                self.assertLess(played, contrast_ratio(theme.sub, theme.bg))
+                self.assertLess(played, contrast_ratio(theme.hero, theme.bg))
 
     def test_light_is_light(self):
         """A lit room, not a dark hall: SOFT ground, DARK text, GOLD accent —
@@ -99,6 +109,17 @@ class PresenterThemeTest(unittest.TestCase):
         # not on what resolved: under QT_QPA_PLATFORM=offscreen Qt sees no
         # system fonts at all, so `family()` would answer for the substitute.
         self.assertEqual(w.dance_lbl.font().families(), list(t.hero_families))
+
+    def test_the_duck_button_speaks_the_halls_language_like_the_others(self):
+        from player.presenter.presenter import PresenterWindow
+        with mock.patch("planner.terms.hall_language", return_value="de"):
+            w = PresenterWindow(lambda: ("LW", "Titel", ("00:10", "− 02:00", False, 0.1),
+                                         [], ("", "")))
+            self.addCleanup(reap_widget, w)
+            w.set_duck_level(30)
+        self.assertEqual(w.close_btn.toolTip(), "Den Moderations-Bildschirm schließen")
+        self.assertEqual(w.duck_btn.toolTip(),
+                         "Auf 30 % absenken, nochmal stumm, nochmal zurück auf voll")
 
     def test_switch_keeps_the_weight_css(self):
         """Re-styling must not drop the CSS the line was built with."""

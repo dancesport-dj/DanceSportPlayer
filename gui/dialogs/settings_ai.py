@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
 )
 
 from gui.ai_workers import OpenRouterModelsWorker
+from gui.dialogs.path_look import PathLook
 from gui.dialogs.settings_look import DialogHost
 from planner import i18n
 from planner.generate import ai, llm_backend
@@ -212,6 +213,11 @@ class AiTabMixin(DialogHost):
             "PowerShell script that reads $input gets umlauts in the console's\n"
             "code page; a program it starts gets them unchanged.")
         row.addWidget(self.ai_own_shell)
+        self.own_look = PathLook(
+            self, lambda asked: llm_backend.own_where(*asked),
+            lambda found: self.ai_cli_where.setText(found or i18n.t("Not found on this PC.")))
+        self.cli_look = PathLook(   # its own: a PATH folder may be on a drive that is gone
+            self, lambda name: llm_backend.resolve_cli_bin(name), self.own_look.show)
         self.ai_own_cmd.textChanged.connect(lambda _t: self._show_own_where())
         self.ai_own_shell.currentIndexChanged.connect(lambda _i: self._show_own_where())
         return self.ai_own_row
@@ -241,12 +247,12 @@ class AiTabMixin(DialogHost):
         self.ai_own_shell.setCurrentIndex(max(0, self.ai_own_shell.findData(shell)))
 
     def _show_own_where(self):
+        self.ai_cli_where.setText("")
         command = self.ai_own_cmd.text().strip()
-        if not command:
-            self.ai_cli_where.setText("")
-            return
-        found = llm_backend.own_where(command, self.ai_own_shell.currentData())
-        self.ai_cli_where.setText(found or i18n.t("Not found on this PC."))
+        if command:
+            self.own_look.ask((command, self.ai_own_shell.currentData()))
+        else:
+            self.own_look.forget()
 
     def _switch_cli(self, name: str):
         """Keep what was typed for the CLI left, show the one picked."""
@@ -260,16 +266,18 @@ class AiTabMixin(DialogHost):
         self.ai_cli_model.setHidden(own)
         self.ai_own_row.setHidden(not own)
         if own:
+            self.cli_look.forget()
             self._show_own_where()
             return
+        self.own_look.forget()
         self.ai_cli_model.clear()
         self.ai_cli_model.addItems(CLI_MODEL_ITEMS[name])
         self.ai_cli_model.setCurrentText(self.cli_models[name])
         edit = self.ai_cli_model.lineEdit()
         if edit is not None:   # an editable combo always has one
             edit.setPlaceholderText(CLI_MODEL_HINTS[name])
-        found = llm_backend.resolve_cli_bin(name)
-        self.ai_cli_where.setText(found or i18n.t("Not found on this PC."))
+        self.ai_cli_where.setText("")
+        self.cli_look.ask(name, now=True)
 
     def _cli_models_now(self) -> dict:
         models = dict(self.cli_models)

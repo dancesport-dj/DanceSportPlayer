@@ -13,15 +13,14 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from gui.decks.deck_snapshot import playlist_from_grid
 from gui.window.main_export import ExportMixin
 from planner.models import DAY_COMP_SEP
 from planner.playlist.m3u import export_m3u
 
 
 class _Host(ExportMixin):
-    def _playlist_from_grid(self, rounds_data, n_dances, progress_cb=None):
-        return playlist_from_grid(rounds_data, n_dances, lambda path: path)
+    def jobs(self, data):
+        return self._deck_export_jobs(data, resolve=lambda path: path)
 
 
 def comp_round(comp, grid, skip=()):
@@ -42,7 +41,7 @@ class DeckExportJobsTest(unittest.TestCase):
         grid = {"0": "sw", "1": "tg", "3": "sf", "4": "qs"}
         data = {"dances": ["SW", "TG", "SF", "QS"], "dance_class": "S",
                 "rounds": [comp_round("A", grid), comp_round("B", grid)]}
-        jobs = _Host()._deck_export_jobs(data)
+        jobs = _Host().jobs(data)
         self.assertEqual([j[0] for j in jobs], ["A", "B"])
         for _comp, playlist, dances, _cls in jobs:
             self.assertEqual(dances, ["SW", "TG", "SF", "QS"])
@@ -54,7 +53,7 @@ class DeckExportJobsTest(unittest.TestCase):
              "skip_dances": ["VW"]},
             {"name": "Finale", "heats": 1, "grid": {"0": {"0": "c", "1": "d"}},
              "skip_dances": ["VW"]}]}
-        [(_comp, playlist, dances, _cls)] = _Host()._deck_export_jobs(data)
+        [(_comp, playlist, dances, _cls)] = _Host().jobs(data)
         self.assertEqual(dances, ["SW", "TG"])
         self.assertEqual(playlist, {"Vorrunde": [["a", "b"]], "Finale": [["c", "d"]]})
 
@@ -67,7 +66,7 @@ class DeckExportJobsTest(unittest.TestCase):
         data = {"dances": ["SW", "VW"], "dance_class": "S", "rounds": [
             {"name": "Finale", "heats": 1, "grid": {"0": {"0": "a"}},
              "skip_dances": ["VW"]}]}
-        [(_c, playlist, dances, cls)] = _Host()._deck_export_jobs(data)
+        [(_c, playlist, dances, cls)] = _Host().jobs(data)
         playlist = {r: [[entry for _ in heat] for heat in heats]
                     for r, heats in playlist.items()}
         out = export_m3u(playlist, dances, "jobs", cls, out_path=song.with_suffix(".m3u"))
@@ -78,7 +77,7 @@ class DeckExportJobsTest(unittest.TestCase):
             {"name": "Vorrunde", "heats": 1, "grid": {"0": {"0": "a"}},
              "skip_dances": ["VW"]},
             {"name": "Finale", "heats": 1, "grid": {"0": {"0": "b", "1": "c"}}}]}
-        [(_c, playlist, dances, _cls)] = _Host()._deck_export_jobs(data)
+        [(_c, playlist, dances, _cls)] = _Host().jobs(data)
         self.assertEqual(dances, ["SW", "VW"])
         self.assertEqual(playlist["Finale"], [["b", "c"]])
 

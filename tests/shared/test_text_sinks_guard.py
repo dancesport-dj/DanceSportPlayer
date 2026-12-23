@@ -70,11 +70,12 @@ BASELINE: dict[str, tuple[int, int]] = {
     "gui/library_load_bar.py": (1, 3),
     "gui/notepad.py": (0, 2),   # the B / I and import / export buttons' own fixed tips
     "gui/table/find_bar.py": (0, 2),
+    "gui/table/playlist_table.py": (0, 1),
     "gui/table/table_drop_rows.py": (0, 1),
     "gui/table/table_load.py": (0, 1),
     "gui/table/table_play_marks.py": (0, 1),
     "gui/table/table_row_fill.py": (0, 5),
-    "gui/tournament_tiles.py": (1, 1),
+    "gui/tournament_tiles.py": (1, 0),
     "gui/tournament_tree.py": (0, 2),
     "gui/window/main_app_mode.py": (0, 1),
     "gui/window/main_deck_box.py": (0, 1),

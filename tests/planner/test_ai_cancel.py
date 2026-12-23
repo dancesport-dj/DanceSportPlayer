@@ -122,7 +122,11 @@ class CliCancelTest(unittest.TestCase):
         with mock.patch.object(llm_backend, "WINDOWS", True), self.assertRaises(llm_backend.Cancelled):
             self._run(proc, run=run, cancel=cancel, timeout=600)
         self.assertLess(time.monotonic() - started, 3)
-        self.assertEqual(run.call_args.args[0], ["taskkill", "/T", "/F", "/PID", "4242"])
+        program, *switches = run.call_args.args[0]
+        self.assertEqual(switches, ["/T", "/F", "/PID", "4242"])
+        # Review 2026-12-22 PG7: a bare name is looked up in the current folder first.
+        self.assertTrue(os.path.isabs(program), program)
+        self.assertEqual(os.path.basename(program), "taskkill.exe")
 
     def test_a_tree_that_outlives_the_kill_does_not_hang_the_stop(self):
         cancel = threading.Event()
@@ -251,18 +255,21 @@ class HttpCancelTest(unittest.TestCase):
         self.srv = socket.create_server(("127.0.0.1", 0))
         self.addCleanup(self.srv.close)
         self.hung_up = threading.Event()
+        self.first_bytes = b""
         threading.Thread(target=self._never_answer, daemon=True).start()
         self.base = f"http://127.0.0.1:{self.srv.getsockname()[1]}/v1"
 
     def _never_answer(self):
-        """Takes the request, says nothing, notes when the client hangs up."""
+        """Takes the request, sends no more than `first_bytes`, notes when the
+        client hangs up."""
         try:
             conn, _addr = self.srv.accept()
         except OSError:
             return
         with conn:
-            conn.settimeout(30)
+            conn.settimeout(10)
             try:
+                conn.sendall(self.first_bytes)
                 while conn.recv(65536):
                     pass
                 self.hung_up.set()
@@ -296,6 +303,30 @@ class HttpCancelTest(unittest.TestCase):
             llm._ask("s", "u", model="opus", config_dir="", timeout=30,
                      cancel=cancel)
         self.assertLess(time.monotonic() - started, 5, "not the 30 s timeout")
+
+    def _paint_until_stopped(self):
+        cancel = self._stop_soon()
+        cfg = {"api_key": "k", "model": "m", "base_url": self.base}
+        started = time.monotonic()
+        with mock.patch.object(llm, "call_cli_on_picture", side_effect=RuntimeError("no CLI")), \
+             mock.patch.object(ai, "load_openrouter_config", return_value=cfg), \
+             mock.patch.object(ai, "is_openrouter", return_value=True), \
+             mock.patch.object(ai, "IMAGE_TIMEOUT", 30), \
+             self.assertRaises(llm_backend.Cancelled):
+            llm.paint_picture("paint it", "flyer.jpg", [], image_model="img",
+                              check=lambda _data: None, model="opus", config_dir="",
+                              cancel=cancel)
+        self.assertLess(time.monotonic() - started, 5, "the picture was waited for")
+
+    def test_a_stop_while_the_host_paints_ends_the_run(self):
+        """Review 2026-12-22 PG8: ⏹ Stop stayed on "Stopping…" until the
+        picture was there, up to three minutes."""
+        self._paint_until_stopped()
+        self.assertTrue(self.hung_up.wait(5), "the host saw no hang-up")
+
+    def test_a_stop_while_the_picture_comes_in_ends_the_run(self):
+        self.first_bytes = b'HTTP/1.1 200 OK\r\nContent-Length: 9999\r\n\r\n{"data": ['
+        self._paint_until_stopped()
 
 
 if __name__ == "__main__":

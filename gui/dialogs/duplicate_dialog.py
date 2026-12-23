@@ -10,21 +10,18 @@ from pathlib import Path
 
 from PySide6.QtCore import (
     Qt,
-    QTimer,
 )
 from PySide6.QtGui import (
     QKeySequence,
     QShortcut,
 )
 from PySide6.QtWidgets import (
-    QApplication,
     QComboBox,
     QDialog,
     QGridLayout,
     QGroupBox,
     QHBoxLayout,
     QLabel,
-    QProgressBar,
     QPushButton,
     QScrollArea,
     QTabWidget,
@@ -55,7 +52,9 @@ from gui.common import (  # noqa: F401  (shared primitives)
     reveal_in_explorer,
     sanitize_filename,
 )
+from gui.dialogs.drop_check import FileDropCheckPanel
 from gui.dialogs.duplicate_reference import ReferenceTabMixin
+from gui.dialogs.preview import PREVIEW_NEWS, preview_over, release_decks, stop_own_preview
 from gui.dialogs.row_keys import RowKeys
 from gui.drop_widgets import DragTable, DroppedFilesList, DropZone, MultiFileDropZone, PathListWidget  # noqa: F401
 from planner import i18n
@@ -64,10 +63,6 @@ from shared import ask
 from shared.plain_text import plain_label, plain_tip
 
 log = logging.getLogger("dancesport.gui")
-
-
-class DropCheckStopped(Exception):
-    """Raised from the dropped-files check's progress: the dialog was closed."""
 
 
 class DuplicateResolveDialog(ReferenceTabMixin, QDialog):
@@ -104,9 +99,6 @@ class DuplicateResolveDialog(ReferenceTabMixin, QDialog):
         self.occ_seen = {}           # slot → state, dedup across sections
         self.cross_cliques = {}           # clique root → member copies (built per report)
         self.slot_clique = {}           # slot → clique root
-        self.drop_busy = False        # a tab-2 check is running
-        self.drop_dirty = False        # files arrived mid-check → re-run after
-        self.drop_stop = False         # the dialog was closed mid-check
         self.ref_path = None         # tab-3 reference .m3u
         self.ref_worker = None         # running ReferenceCleanWorker (kept alive)
         self.ref_result = None         # last comparison result (awaiting export)
@@ -114,6 +106,7 @@ class DuplicateResolveDialog(ReferenceTabMixin, QDialog):
         self.play_path = ""            # the file the ■ button started (#73)
         self.resolutions = []           # filled on accept
         self.finished.connect(lambda _=0: self._stop_preview())
+        PREVIEW_NEWS.stopped.connect(self._on_preview_news)
         self.finished.connect(self._let_ref_worker_go)
 
         # Ctrl+←/→ seek the previewed file ∓30 s — window-level so it fires even when
@@ -126,7 +119,7 @@ class DuplicateResolveDialog(ReferenceTabMixin, QDialog):
 
         deck_report = deck_report or {"within": [], "cross": []}
         self.has_dups = bool(deck_report.get("within") or deck_report.get("cross"))
-        self.drop_tab_w = None
+        self.drop_tab_w: FileDropCheckPanel | None = None
         self.ref_tab_w = None
 
         root = QVBoxLayout(self)
@@ -269,92 +262,37 @@ class DuplicateResolveDialog(ReferenceTabMixin, QDialog):
             for pe in cross:
                 iv.addWidget(self._cross_box(pe, resolvable))
 
-    def _build_drop_tab(self) -> QWidget:
+    def _build_drop_tab(self) -> FileDropCheckPanel:
         """Tab 2 — drag loose files in and report which are duplicates of each other."""
-        w = QWidget()
-        lyt = QVBoxLayout(w)
-        info = QLabel("Drag <b>.m3u playlists</b> here (audio files work too) to check "
-                      "whether any of their tracks are duplicates of <b>each other</b> — "
-                      "across the dropped playlists, by audio content, else title.")
-        info.setWordWrap(True)
-        lyt.addWidget(info)
-
-        self.drop_zone = MultiFileDropZone()
-        self.drop_zone.filesDropped.connect(lambda ps: self.drop_files.add_paths(ps))
-        lyt.addWidget(self.drop_zone)
-
-        self.drop_files = DroppedFilesList()
-        self.drop_files.changed.connect(self._refresh_drop_results)
-        lyt.addWidget(self.drop_files)
-
-        self.drop_pbar = QProgressBar()
-        self.drop_pbar.setVisible(False)
-        lyt.addWidget(self.drop_pbar)
-
-        self.drop_results = QScrollArea()
-        self.drop_results.setWidgetResizable(True)
-        lyt.addWidget(self.drop_results, stretch=1)
-        self._refresh_drop_results()
-        return w
-
-    def _drop_progress(self, done: int, total: int):
-        # Only bother showing the bar for sizeable loads — short ones finish instantly.
-        if total <= 12:
-            return
-        self.drop_pbar.setVisible(True)
-        self.drop_pbar.setRange(0, total)
-        self.drop_pbar.setValue(done)
-        QApplication.processEvents()
-        if self.drop_stop:
-            raise DropCheckStopped
+        return FileDropCheckPanel(
+            "Drag <b>.m3u playlists</b> here (audio files work too) to check "
+            "whether any of their tracks are duplicates of <b>each other</b> — "
+            "across the dropped playlists, by audio content, else title.",
+            run_fn=self._drop_report)
 
     def done(self, result: int):
         """Closed mid-check (the bar's processEvents lets that through): the
         check stops at its next file instead of reading them all."""
-        self.drop_stop = True
+        if self.drop_tab_w is not None:
+            self.drop_tab_w.cancel()
         super().done(result)
 
-    def _refresh_drop_results(self):
-        # processEvents() during the check can deliver another drop, re-entering here;
-        # defer it instead so the running pass finishes first.
-        if self.drop_busy:
-            self.drop_dirty = True
-            return
-        self.drop_busy = True
-        self.drop_stop = False
-        try:
-            self._run_drop_check()
-        except DropCheckStopped:
-            self.drop_dirty = False
-            log.info("⏹ Duplicate check of the dropped files stopped: dialog closed")
-        finally:
-            self.drop_busy = False
-            self.drop_pbar.setVisible(False)
-        if self.drop_dirty:
-            self.drop_dirty = False
-            QTimer.singleShot(0, self._refresh_drop_results)
-
-    def _run_drop_check(self):
-        paths = self.drop_files.paths()
-        n = len(paths)
-        report = (self.drop_check_fn([Path(p) for p in paths],
-                                      progress_cb=self._drop_progress)
-                  if n and self.drop_check_fn else {"within": [], "cross": []})
+    def _drop_report(self, paths: list[Path], progress_cb) -> QWidget:
+        """What the dropped files hold twice, for the panel to show."""
+        report = self.drop_check_fn(paths, progress_cb=progress_cb) if self.drop_check_fn else {}
         within, cross = report.get("within", []), report.get("cross", [])
+        n = len(paths)
+        if not within and not cross:
+            return QLabel((i18n.t("✅  No duplicates among the %d file added.") if n == 1
+                           else i18n.t("✅  No duplicates among the %d files added.")) % n)
         inner = QWidget()
         iv = QVBoxLayout(inner)
         iv.setContentsMargins(2, 2, 2, 2)
-        if not n:
-            iv.addWidget(QLabel("Drop some files above to check them."))
-        elif not within and not cross:
-            iv.addWidget(QLabel((i18n.t("✅  No duplicates among the %d file added.") if n == 1
-                                 else i18n.t("✅  No duplicates among the %d files added.")) % n))
-        else:
-            self._fill_report_layout(iv, within, cross,
-                                     "🔁  Doubled inside a playlist",
-                                     "🔀  Shared between playlists")
+        self._fill_report_layout(iv, within, cross,
+                                 "🔁  Doubled inside a playlist",
+                                 "🔀  Shared between playlists")
         iv.addStretch(1)
-        self.drop_results.setWidget(inner)
+        return inner
 
     @staticmethod
     def _section_heading(text: str) -> QLabel:
@@ -462,6 +400,7 @@ class DuplicateResolveDialog(ReferenceTabMixin, QDialog):
         if not (self.play_cb and path):
             return None
         btn = QPushButton("▶")
+        btn.setAccessibleName(i18n.t("Play / stop this file"))
         btn.setFixedSize(26, 20)
         btn.setStyleSheet("padding:0;")
         btn.setToolTip("Play / stop this file")
@@ -479,11 +418,19 @@ class DuplicateResolveDialog(ReferenceTabMixin, QDialog):
         if self.play_btn is not None:            # switch from another file
             with contextlib.suppress(RuntimeError):
                 self.play_btn.setText("▶")
+        release_decks(self)    # first: it reports the title before as over
         self.play_btn = btn
         self.play_path = path
         btn.setText("■")
-        self._release_decks()
         self.play_cb(Path(path))
+
+    def _on_preview_news(self):
+        """▶ back on the file that ran to its end."""
+        btn = self.play_btn
+        if btn is not None and preview_over(self, Path(self.play_path)):
+            self.play_btn = None
+            with contextlib.suppress(RuntimeError):     # rebuilt, as in _stop_preview
+                btn.setText("▶")
 
     def _pick_replacement(self, entry):
         """Open the replacement picker. A title being previewed stops first: it
@@ -491,15 +438,6 @@ class DuplicateResolveDialog(ReferenceTabMixin, QDialog):
         title's ▶ then needed a second click."""
         self._stop_preview()
         return self.pick_fn(entry)
-
-    def _release_decks(self):
-        """The preview takes the decks' shared player over — the row that was
-        running has to give its ■ back, or it keeps claiming the music (as in
-        SimilarTracksDialog)."""
-        host = self.parentWidget()
-        release = getattr(host.window(), "release_play_markers", None) if host else None
-        if release is not None:
-            release()
 
     def _stop_preview(self):
         """Stop the preview (its ■, or the dialog closing) — but only while the
@@ -510,11 +448,7 @@ class DuplicateResolveDialog(ReferenceTabMixin, QDialog):
             return
         with contextlib.suppress(RuntimeError):     # the report was rebuilt: the button is gone (#73)
             btn.setText("▶")
-        host = self.parentWidget()
-        deck_path = getattr(host.window(), "deck_path", None) if host else None
-        if deck_path is not None and deck_path() != Path(self.play_path):
-            return
-        self.play_cb(None)
+        stop_own_preview(self, Path(self.play_path), self.play_cb)
 
     @staticmethod
     def _build_cross_cliques(cross):

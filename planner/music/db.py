@@ -184,6 +184,11 @@ FP_TABLES = {
     "lyrics_translation": "text, source, translated_at",
 }
 
+# Of these, the ones holding nothing but the user's own word. They follow the
+# file from its last key (`AudioCache._move_user_rows`), as do the PD marks set
+# by hand; the others are measurements, right for every file with this audio.
+USER_TABLES = ("tag_edits", "lyrics_override")
+
 
 # ── Shared application database (SQLite, normalized schema) ────────────────────
 # One DB file holds everything. NORMALIZED (schema v2): paths live ONCE in `files`
@@ -237,6 +242,9 @@ SCHEMA_VERSION = 3   # v3: scan_meta re-keyed from file_id → content fingerpri
 #   v10 → a word ending in 't' before a number ('Hit50', 'Best40') is no takt
 #   v11 → + the raw genre tag (tag_genre), the Dance column's last fallback
 #   v12 → Boogie Woogie and Line Dance are dances (BW, LD), from tag or path
+#   v13 → 'Instruction' / 'Instrument' in a name is no instrumental marker;
+#         more dance spellings ('Samba_X', 'Tango29', 'Slow Foxtrott', 'RB_25');
+#         genre values separated by '/' ('Tango/Show')
 # (A dance or social label read off the folder is no longer cached: that one
 # drops only the rows it can concern, see drop_path_derived_meta.)
 #
@@ -246,7 +254,7 @@ SCHEMA_VERSION = 3   # v3: scan_meta re-keyed from file_id → content fingerpri
 # without stored values are read from their files. Bump THIS for a change in
 # what is made of the values; bump TAG_READ_VERSION for a change in how
 # they are taken out of the file.
-DANCE_DETECT_VERSION = 12
+DANCE_DETECT_VERSION = 13
 # Bump when what RawTags holds is READ differently (another frame, another
 # text cleanup, APEv2 or foreign tags converted otherwise): the stored values
 # are then not what a read gives, and every file is read again. A field ADDED

@@ -241,7 +241,7 @@ class FolderTree(QTreeWidget):
 
     def _keys_below(self, key: str) -> list[str]:
         """`key` and the keys of every folder below it that hold titles."""
-        below = key + os.sep
+        below = key.rstrip("\\/") + os.sep   # a drive root ends in one already
         return sorted(k for k in self._titles if k == key or k.startswith(below))
 
     def mousePressEvent(self, event):
@@ -281,4 +281,5 @@ class FolderTree(QTreeWidget):
         if first is not None:
             self.setCurrentItem(first)
         self.chosen = ""
+        self.wanted = ""
         self.blockSignals(False)

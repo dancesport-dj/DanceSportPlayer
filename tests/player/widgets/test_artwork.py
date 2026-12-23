@@ -168,6 +168,17 @@ class CoverTest(unittest.TestCase):
         self.assertIsNone(embedded_art(self.track))
         self.assertIsNone(embedded_art(None))
 
+    def test_a_title_on_someone_elses_share_is_not_opened_for_its_cover(self):
+        # A playlist line that stayed \\host\share opened that host for the
+        # picture, on the GUI thread (review 2026-12-22 SEC6).
+        from unittest import mock
+
+        import mutagen
+        for line in ("\\\\evil-host\\share\\x.mp3", "\\??\\UNC\\evil-host\\share\\x.mp3"):
+            with self.subTest(line=line), mock.patch.object(mutagen, "File") as opened:
+                self.assertIsNone(embedded_art(Path(line)))
+            opened.assert_not_called()
+
 
 class PlayerCardArtworkTest(unittest.TestCase):
     """The 🖼 option on the player card: off costs no width, on shows a cover."""

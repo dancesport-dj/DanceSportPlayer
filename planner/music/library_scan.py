@@ -22,7 +22,7 @@ from planner.music.db import fingerprints
 from planner.music.others_dance import others_dance_from_path
 from planner.music.parsing import (  # auto-resolved
     LIBRARY_EXTS,
-    dance_from_folders,
+    dance_from_path,
     get_comment_tag,
     get_title_artist_tags,
     is_christmas,
@@ -32,7 +32,7 @@ from planner.music.parsing import (  # auto-resolved
     read_duration,
     read_id3v1_comment,
 )
-from planner.music.paths import foreign_name
+from planner.music.paths import foreign_name, unwalked
 from planner.system_info import UsageMeter
 
 
@@ -87,7 +87,7 @@ def _walk_entry(de: os.DirEntry, walk: LibraryWalk, walked: set[str]) -> str | N
     to walk is returned. An entry that cannot be read is noted as unlisted."""
     try:
         if de.is_dir(follow_symlinks=False):
-            return _unwalked(de, walked)
+            return unwalked(de, walked)
         if de.name.lower().endswith(LIBRARY_EXTS):
             st = de.stat()
             # st_birthtime is the real creation time (Windows/macOS);
@@ -99,16 +99,6 @@ def _walk_entry(de: os.DirEntry, walk: LibraryWalk, walked: set[str]) -> str | N
         walk.unlisted.append(de.path)
     return None
 
-
-def _unwalked(de: os.DirEntry, walked: set[str]) -> str | None:
-    """The folder's path, or None for a junction leading somewhere already walked."""
-    if not de.is_junction():
-        return de.path
-    real = os.path.normcase(os.path.realpath(de.path))
-    if real in walked:
-        return None
-    walked.add(real)
-    return de.path
 
 def listed_times(folders) -> tuple[dict[str, int], dict[str, float]]:
     """(mtimes, created): str(path) → mtime and → creation time of every music
@@ -296,8 +286,10 @@ class ReadAhead:
         if self.pool is not None:
             # Wait only when no read is stuck: a read hanging on an evicted file
             # must not hold up the end of the scan (it touches no database, so
-            # it can run out alone).
-            stuck = any(not f.done() for f in self._late.values())
+            # it can run out alone). Reads running just now get a moment.
+            running = [f for _path, f in self.window if not f.cancel()]
+            stuck = (any(not f.done() for f in self._late.values())
+                     or bool(futures_wait(running, library.LOCKED_WAIT_SECS).not_done))
             self.pool.shutdown(wait=not stuck, cancel_futures=True)
 
     def ready(self, path, timeout: float = 0.0) -> bool:
@@ -319,6 +311,8 @@ class ReadAhead:
         try:
             return future.result(timeout=library.STALL_SECS)
         except FutureTimeout:
+            if future.done():       # the read's own TimeoutError: it failed
+                return None, None
             self._late[path] = future
             return library.STALLED, None
         except Exception:       # not only OSError: the scan thread reads it again
@@ -332,7 +326,10 @@ class ReadAhead:
             try:
                 return future.result(timeout=0.5)
             except FutureTimeout:
+                if future.done():   # the read's own TimeoutError, not the wait's
+                    return None, None
                 if should_quit():
+                    self._late[path] = future   # still stuck: __exit__ must not wait
                     return None, None
             except Exception:
                 return None, None
@@ -365,7 +362,7 @@ def heal_cached(path, cached, scan_cache, *, mtime: int | None = None):
     # 📁 The folder's dance is read off THIS path on every hit and never
     # stored: the row is keyed by content and name, so a stored folder dance
     # followed a file moved to another dance folder (BUG_REVIEW B6.2).
-    folder_dance = (dance_from_folders(path) if cached.get('dance') is None
+    folder_dance = (dance_from_path(path, cached.get('tag_genre') or '') if cached.get('dance') is None
                     and not cached.get('other_genre') else None)
     # 📁 The social label read off the path (a Forró folder) likewise.
     path_other = None

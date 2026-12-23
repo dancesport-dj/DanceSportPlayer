@@ -5,6 +5,7 @@ module reached the 1000-line gate: reading a dropped .m3u, resolving its
 lines (with a progress dialog for a big drop) and telling which files could
 not be read."""
 import time
+from collections.abc import Set
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -53,10 +54,13 @@ class TableDropResolveMixin(PlaylistTableHost):
     # hundred of those look exactly like a hung app without it.
     DROP_PROGRESS_AFTER = 0.5
 
-    def _entries_for_paths(self, paths: list[Path]) -> list[MusicEntry | None]:
+    def _entries_for_paths(self, paths: list[Path],
+                           m3u_lines: Set[int] = frozenset()) -> list[MusicEntry | None]:
         """Resolve audio paths to MusicEntries — one result per input path, None
         where the file couldn't be read, so a caller can pair them up by zip() and
-        still tell WHICH path failed.
+        still tell WHICH path failed. `m3u_lines`: the positions that came out of a
+        playlist. A line written on another PC is looked up where it is on this one,
+        so the library's own entry (measured tempo, tags) is found.
 
         Cancelling the progress dialog stops the resolve where it stands and the
         list comes back SHORT: zip() then simply yields the ones that were done,
@@ -65,7 +69,8 @@ class TableDropResolveMixin(PlaylistTableHost):
         with DropProgress(self.host.dialog_parent(), len(paths),
                           self.DROP_PROGRESS_AFTER) as progress:
             for i, p in enumerate(paths, 1):
-                out.append(self._entry_for(p))
+                out.append(self._entry_for(
+                    self.host.resolve_file(p) if i - 1 in m3u_lines else p))
                 progress.step(i, p.name)
                 if progress.cancelled:
                     break
@@ -79,17 +84,15 @@ class TableDropResolveMixin(PlaylistTableHost):
         todo: list[tuple[Path, bool]] = []   # (path, came out of an .m3u)
         for p in files:
             if p.suffix.lower() in PLAYLIST_SUFFIXES:
-                # A line written on another PC is looked up where it is on this
-                # one, so the library's own entry (measured tempo, tags) is found.
-                todo += [(self.host.resolve_file(tp), True)
-                         for tp in self._m3u_track_paths(p)]
+                todo += [(tp, True) for tp in self._m3u_track_paths(p)]
             else:
                 todo.append((p, False))
         out: list[MusicEntry] = []
         unreadable: list[Path] = []
         # Not strict: a cancelled resolve comes back short (see _entries_for_paths).
         for (p, from_m3u), ent in zip(todo, self._entries_for_paths(
-                [tp for tp, _ in todo]), strict=False):
+                [tp for tp, _ in todo],
+                {i for i, (_, line) in enumerate(todo) if line}), strict=False):
             if ent is not None:
                 out.append(ent)
             elif not from_m3u:

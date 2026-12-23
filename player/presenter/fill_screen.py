@@ -13,6 +13,7 @@ import logging
 import sys
 
 from PySide6.QtCore import QRect, Qt
+from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QWidget
 
 log = logging.getLogger(__name__)
@@ -76,9 +77,10 @@ def toggle(win: QWidget) -> None:
 def _set_frame(win: QWidget, framed: bool) -> None:
     """A changed window flag makes the native window anew, tied to its
     parent as a transient again: untie it, as the desk did when it made the
-    screen, or a window-modal ⚙ Settings would block it."""
+    screen, or a window-modal ⚙ Settings would block it. create(), not
+    winId(): that one gives every part of the parent a native window too."""
     win.setWindowFlag(Qt.WindowType.FramelessWindowHint, not framed)
-    win.winId()
+    win.create()
     handle = win.windowHandle()
     if handle is not None:
         handle.setTransientParent(None)  # pyright: ignore[reportArgumentType]  # the stub wants a QWindow, PySide6 takes None
@@ -86,7 +88,10 @@ def _set_frame(win: QWidget, framed: bool) -> None:
 
 def _set_level(win: QWidget, level: int) -> None:
     """[[view window] setLevel:level] on the window's NSView, through the
-    Objective-C runtime: Qt names no level above the menu bar."""
+    Objective-C runtime: Qt names no level above the menu bar. Only the cocoa
+    plugin has an NSView; another plugin's winId() would crash the runtime."""
+    if QGuiApplication.platformName() != "cocoa":
+        return
     try:
         objc = ctypes.cdll.LoadLibrary(ctypes.util.find_library("objc") or "libobjc.dylib")
         objc.sel_registerName.restype = ctypes.c_void_p

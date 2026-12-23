@@ -82,14 +82,23 @@ def set_source(frame: str | None, desc: str = "") -> bool:
     if value == _stored_source():
         return False
     conn = db()
+    # All or nothing: a mapping stored without its values cleared would keep
+    # them for good, as setting it again changes nothing.
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        if value is None:
+            conn.execute("DELETE FROM app_meta WHERE key = ?", (KEY,))
+        else:
+            conn.execute("INSERT OR REPLACE INTO app_meta (key, value) VALUES (?, ?)",
+                         (KEY, value))
+        conn.execute("UPDATE scan_meta SET custom = NULL")
+        conn.execute("UPDATE global_meta SET custom = NULL")
+        conn.execute("COMMIT")
+    except BaseException:
+        if conn.in_transaction:
+            conn.execute("ROLLBACK")
+        raise
     _forget_stored_source()
-    if value is None:
-        conn.execute("DELETE FROM app_meta WHERE key = ?", (KEY,))
-    else:
-        conn.execute("INSERT OR REPLACE INTO app_meta (key, value) VALUES (?, ?)",
-                     (KEY, value))
-    conn.execute("UPDATE scan_meta SET custom = NULL")
-    conn.execute("UPDATE global_meta SET custom = NULL")
     return True
 
 

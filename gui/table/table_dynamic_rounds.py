@@ -1,7 +1,8 @@
 """The heats, rounds and backups of a dynamic (tournament) deck: added,
 removed, reordered and kept in step with the round list."""
 
-from typing import TYPE_CHECKING
+from collections import Counter
+from typing import TYPE_CHECKING, NamedTuple
 
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -10,6 +11,7 @@ from PySide6.QtWidgets import (
 from gui.table.table_dupes import TableDupesMixin
 from planner import i18n
 from planner.models import (
+    DAY_COMP_SEP,
     MusicEntry,
     round_names,
 )
@@ -22,6 +24,17 @@ if TYPE_CHECKING:
     from gui.window.hosts import PlaylistTableHost
 else:
     PlaylistTableHost = object
+
+
+class RoundPlace(NamedTuple):
+    """The place of a round within its competition, counted from 0."""
+    label: str   # "" on a deck that stacks no competitions
+    position: int
+    n_rounds: int
+
+    def round_name(self) -> str:
+        name = round_names(self.n_rounds)[self.position]
+        return f"{self.label}{DAY_COMP_SEP}{name}" if self.label else name
 
 
 class DynamicRoundsMixin(TableDupesMixin):
@@ -40,13 +53,15 @@ class DynamicRoundsMixin(TableDupesMixin):
         heats = (self.playlist or {}).get(rname)
         if heats is None or not (0 <= h_idx < len(heats)):
             return
-        if not self.confirm_delete(
-                "Remove heat",
-                i18n.t("Remove this whole heat (all dances) from %s?") % rname):
+        question = i18n.t("Remove this whole heat (all dances) from %s?") % rname
+        backups = sum(len(entries) for (r, hi, _di), entries in self.dynamic_backups.items()
+                      if (r, hi) == (rname, h_idx))
+        if backups and len(heats) > 1:   # after the last heat they become the heats
+            question += "\n\n" + i18n.t("Its backup titles (%d) go with it.") % backups
+        if not self.confirm_delete("Remove heat", question):
             return
-        if self.current_play_row == row and self.play_cb:
-            self.play_cb(None)
-            self.current_play_row = -1
+        # The playing title may move up and stay: the desk stops it on `loaded`,
+        # only when it is gone from the deck.
         moved = self._move_up_from_heat(heats, h_idx)
         del heats[h_idx]
         if moved:
@@ -59,7 +74,20 @@ class DynamicRoundsMixin(TableDupesMixin):
             # re-progress the remaining round names (Vorrunde, Zwischenrunde…, Finale).
             self._pop_round(rname)
             self._resync_dynamic_rounds()
+        self._rebuild_after_removal()
+
+    def _rebuild_after_removal(self):
+        """Re-render without the removed rows. The desk plays on while the deck
+        holds the playing file anywhere, so the marker goes to a place it has
+        left; of several the last, as the ids are handed back from the first on."""
+        playing = self.row_meta.at(self.current_play_row)
         self._rebuild_dynamic()
+        if playing is None or self.current_play_row >= 0:
+            return
+        left = [r for r, m in self.row_meta.numbered() if m.path_str == playing.path_str]
+        if left:
+            self.current_play_row = left[-1]
+            self.sync_play_glyph()
 
     @staticmethod
     def _move_up_from_heat(heats: list, h_idx: int) -> int:
@@ -110,13 +138,13 @@ class DynamicRoundsMixin(TableDupesMixin):
             self.current_play_row = -1
         self._pop_round(rname)
         self._resync_dynamic_rounds()
-        self._rebuild_dynamic()
+        self._rebuild_after_removal()
 
     def _pop_round(self, rname: str):
         """Take one round out of the grid and out of every table kept per
         round: its capacity (by position, so the rounds after it keep their
-        own sizes), its stacked backups, skipped dances, context and
-        candidate pool. _resync_dynamic_rounds then renames the survivors,
+        own sizes), its stacked backups, skipped dances, context, candidate
+        pool and strategy. _resync_dynamic_rounds then renames the survivors,
         and nothing of the gone round is left to land on a renamed one."""
         grid = self._dyn_playlist()
         pos = list(grid).index(rname)
@@ -130,6 +158,7 @@ class DynamicRoundsMixin(TableDupesMixin):
         for per_round in (self.round_skip_dances, self.round_ctx,
                           self.round_pools_by_name):
             per_round.pop(rname, None)
+        self.loaded_rounds = [rc for rc in self.loaded_rounds if rc.name != rname]
 
     def _remove_dance_from_round(self, round_name: str, dance: str):
         """Remove ONE dance from a SINGLE round (e.g. Quickstep out of the Vorrunde):
@@ -320,6 +349,7 @@ class DynamicRoundsMixin(TableDupesMixin):
         # 1-heat Vorrunde + 1-heat Finale takes just two clicks.)
         default_cap = 1
         rounds = list(self.playlist.keys())
+        self._join_competition(new_key, rounds[pos - 1] if pos else "")
         rounds.insert(pos, new_key)
         self.playlist[new_key] = [self._new_heat() for _ in range(default_cap)]
         # In place: the window holds this same dict as the deck's playlist.
@@ -335,6 +365,31 @@ class DynamicRoundsMixin(TableDupesMixin):
         new_name = keys[pos] if 0 <= pos < len(keys) else (keys[-1] if keys else "")
         self._focus_round(new_name)         # move the view/selection to the new round
         return new_name
+
+    def _join_competition(self, new_round: str, neighbour: str):
+        """On a stacked day-plan deck a round added after `neighbour` belongs to
+        the same competition, and hides the dances that one does not dance."""
+        ctx = self.round_ctx.get(neighbour)
+        if not ctx:
+            return
+        hidden = [self.round_skip_dances.get(name, set())
+                  for name, other in self.round_ctx.items()
+                  if other.get("comp") == ctx.get("comp")]
+        self.round_ctx[new_round] = dict(ctx)
+        if absent := set.intersection(*hidden):
+            self.round_skip_dances[new_round] = absent
+
+    def _places_in_competition(self, rounds: list[str]) -> list[RoundPlace]:
+        """Where each of `rounds` stands within its own competition. A deck that
+        stacks no competitions (📅 day plan) is one competition without a label."""
+        labels = [self.round_ctx.get(name, {}).get("comp") or "" for name in rounds]
+        sizes = Counter(labels)
+        reached: Counter[str] = Counter()
+        places = []
+        for label in labels:
+            places.append(RoundPlace(label, reached[label], sizes[label]))
+            reached[label] += 1
+        return places
 
     def _focus_round(self, name: str):
         """Scroll the new/target round into view and select its header row, so the
@@ -358,7 +413,8 @@ class DynamicRoundsMixin(TableDupesMixin):
     def _resync_dynamic_rounds(self):
         """Keep the dynamic structure self-consistent: the capacity pattern tracks the
         round count, and rounds are renamed positionally to the standard progression
-        (`ROUND_NAMES[count]`: Vorrunde, Zwischenrunde…, Halbfinale, Finale). Heat
+        (`ROUND_NAMES[count]`: Vorrunde, Zwischenrunde…, Halbfinale, Finale), each
+        stacked competition by itself and under its own label. Heat
         contents and stacked backups follow their round to the new name."""
         rounds = list((self.playlist or {}).keys())
         n = len(rounds)
@@ -370,14 +426,16 @@ class DynamicRoundsMixin(TableDupesMixin):
         self.dynamic_capacity = caps[:n]
         if n == 0:
             return
-        names = round_names(n)
-        if rounds == names[:n]:
+        names = [place.round_name() for place in self._places_in_competition(rounds)]
+        if rounds == names:
             return   # already correctly named
         mapping = {old: names[i] for i, old in enumerate(rounds)}
         grid = self._dyn_playlist()
         renamed = {names[i]: grid[old] for i, old in enumerate(rounds)}
         grid.clear()
         grid.update(renamed)
+        for rc in self.loaded_rounds:
+            rc.name = mapping.get(rc.name, rc.name)
         if self.dynamic_backups:
             self.dynamic_backups = {
                 (mapping.get(r, r), h, d): v

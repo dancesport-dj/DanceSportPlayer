@@ -76,12 +76,15 @@ class DayPlanMixin(MainWindowHost):
             style=style or "Latin", age=age or "Hauptgruppe", cls=cls or "S",
             pattern=self.cfg.rounds_edit.text().strip() or "6-3-2-1",
             parent=self)
-        if dlg.exec() != QDialog.DialogCode.Accepted:
+        accepted = dlg.exec() == QDialog.DialogCode.Accepted
+        dlg.deleteLater()
+        if not accepted:
             return
         comps = dlg.competitions()
         if not comps:
             return
 
+        used_today: set = set()   # paths played in ANY earlier competition today
         if old_day:
             ret = ask.confirm(self, "Replace day plan",
                 "The Tournament-day tab still holds an earlier day plan.\n\n"
@@ -93,6 +96,9 @@ class DayPlanMixin(MainWindowHost):
                         if self._serialize_playlist_state(t) is None]
             elif not free:
                 return
+            else:       # planned beside the kept decks: their titles are spent too
+                for t in old_day:
+                    self._mark_played(t.row_meta.entries(), used_today)
 
         # More competitions than free decks → stack several per deck (contiguous
         # chunks keep the day's order readable top-to-bottom).
@@ -103,7 +109,6 @@ class DayPlanMixin(MainWindowHost):
         busy = BusyDialog(self, message="📅 Planning tournament day…")
         busy.show_after(250)
 
-        used_today: set = set()   # paths played in ANY earlier competition today
         built = 0
         done = 0
         decks_used = 0
@@ -181,9 +186,13 @@ class DayPlanMixin(MainWindowHost):
         """Add every title of `playlist` but Paso Doble to the day's spent set."""
         for heats in playlist.values():
             for heat in heats:
-                for e in heat:
-                    if e is not None and e.dance not in ALLOW_REPEAT:
-                        used_today.add(str(e.path))
+                self._mark_played(heat, used_today)
+
+    @staticmethod
+    def _mark_played(entries, used_today: set):
+        """The same for a plain run of titles (None: an empty slot)."""
+        used_today.update(str(e.path) for e in entries
+                          if e is not None and e.dance not in ALLOW_REPEAT)
 
     def _load_day_deck(self, deck: PlaylistTable, parts: list[dict],
                        use_timbre: bool):

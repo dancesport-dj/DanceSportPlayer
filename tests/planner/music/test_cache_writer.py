@@ -42,7 +42,7 @@ class _HeldWriter:
     def __init__(self):
         self.ops = []
 
-    def post(self, sql, params=()):
+    def post(self, sql, params=(), keep=False):
         self.ops.append((sql, params))
 
     def flush(self, timeout=10.0):
@@ -85,6 +85,20 @@ class CacheWriterTest(unittest.TestCase):
             return [r[0] for r in conn.execute("SELECT lufs FROM loudness")]
         finally:
             conn.close()
+
+    @staticmethod
+    def _locked_for(times: int):
+        """A `db` whose first statements fail as after the busy timeout."""
+        left = [times]
+
+        def connection():
+            if left[0] <= 0:
+                return db()
+            left[0] -= 1
+            locked = sqlite3.OperationalError("database is locked")
+            locked.sqlite_errorcode = sqlite3.SQLITE_BUSY
+            return mock.Mock(execute=mock.Mock(side_effect=locked))
+        return connection
 
     # ===== Acceptance criteria =====
 
@@ -187,6 +201,34 @@ class CacheWriterTest(unittest.TestCase):
             self.assertTrue(self.writer.flush(10))
         self.assertIn("💾 Audio cache write lost", logs.output[0])
         self.assertEqual(self._stored_lufs(), [-6.0])
+
+    def test_a_hand_set_mark_waits_out_a_lock_longer_than_the_timeout(self):
+        # Review 2026-12-22 MA6: the mark was dropped, and gone at the next start.
+        self.cache.fingerprint(self.track)
+        self.assertTrue(self.writer.flush(10))
+        with mock.patch.object(cache_writer, "db", self._locked_for(2)):
+            self.cache.put_pd_highlights(self.track, [1.0, 2.0, 3.0], manual=True)
+            self.cache.put_lufs(self.track, -6.0)
+            self.assertTrue(self.writer.flush(10))
+        self.assertTrue(AudioCache().is_pd_manual(self.track))
+        self.assertEqual(self._stored_lufs(), [-6.0])
+
+    def test_a_removed_mark_waits_too(self):
+        self.cache.put_pd_highlights(self.track, [1.0, 2.0, 3.0], manual=True)
+        self.assertTrue(self.writer.flush(10))
+        with mock.patch.object(cache_writer, "db", self._locked_for(2)):
+            self.cache.clear_pd_highlights(self.track)
+            self.assertTrue(self.writer.flush(10))
+        self.assertFalse(AudioCache().is_pd_manual(self.track))
+
+    def test_a_lock_that_never_goes_ends_in_an_error(self):
+        self.cache.fingerprint(self.track)
+        self.assertTrue(self.writer.flush(10))
+        with mock.patch.object(cache_writer, "db", self._locked_for(10_000)), \
+                self.assertLogs("dancesport.db", "ERROR") as logs:
+            self.cache.put_pd_highlights(self.track, [1.0, 2.0, 3.0], manual=True)
+            self.assertTrue(self.writer.flush(10))
+        self.assertIn("pd_highlights", logs.output[0])
 
     def test_a_new_cache_sees_the_writes_still_queued(self):
         writer = _HeldWriter()

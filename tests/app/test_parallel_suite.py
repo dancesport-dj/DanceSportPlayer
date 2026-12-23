@@ -10,6 +10,7 @@ stay red. That is what is pinned down here, with the processes faked.
 import contextlib
 import io
 import os
+import subprocess
 import tempfile
 import time
 import unittest
@@ -20,8 +21,8 @@ import psutil
 
 from tools.dev import parallel_suite as ps
 
-GREEN = (0, "Ran 3 tests in 0.1s\n\nOK\n")
-RED = (1, "Ran 3 tests in 0.1s\n\nFAILED (failures=1)\n")
+GREEN = (0, "...  [100%]\n3 passed in 0.10s\n")
+RED = (1, "FAILED test_x.py::test_it\n1 failed, 1 passed, 1 skipped, 2 warnings in 0.10s\n")
 CRASH = (0xC0000005, "🎛 No free cartwall voice\n")
 WORK = [["tests.gui.test_a"], ["tests.player.test_b"], ["tests.app.test_c"]]
 
@@ -117,9 +118,32 @@ class BatchTest(unittest.TestCase):
             os.environ["QT_QPA_PLATFORM"] = "windows"
             self.assertEqual(ps.child_env()["QT_QPA_PLATFORM"], "windows")
 
-    def test_tests_ran_reads_the_unittest_tail(self):
+    def test_each_child_knows_it_runs_beside_others(self):
+        with mock.patch.dict(os.environ):
+            os.environ.pop(ps.PARALLEL_MARK, None)
+            self.assertTrue(ps.in_a_parallel_run(ps.child_env()))
+
+    def test_a_pytest_xdist_worker_counts_as_a_parallel_run(self):
+        self.assertTrue(ps.in_a_parallel_run({"PYTEST_XDIST_WORKER": "gw3"}))
+
+    def test_a_run_on_its_own_is_not_parallel(self):
+        self.assertFalse(ps.in_a_parallel_run({}))
+
+    def test_tests_ran_reads_the_last_line_of_pytest(self):
         self.assertEqual(ps.tests_ran(RED[1]), 3)
         self.assertEqual(ps.tests_ran(CRASH[1]), 0)
+
+
+class ModuleLevelTestTest(unittest.TestCase):
+
+    def test_a_red_test_outside_a_class_makes_its_batch_red(self):
+        """unittest collects no module-level `def test_`: a file that holds only
+        those (test_guest_queue.py) was reported green without one test run."""
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (root / "test_plain.py").write_text("def test_it():\n    assert 1 == 2\n")
+        with mock.patch.object(ps, "ROOT", root):
+            code, output = ps.run_batch(["test_plain"])
+        self.assertEqual((code, ps.tests_ran(output)), (1, 1), output)
 
 
 class HangTest(unittest.TestCase):
@@ -138,15 +162,31 @@ class HangTest(unittest.TestCase):
             "                                 stdout=sys.stdout)\n"
             f"        open({str(pid_file)!r}, 'w').write(str(child.pid))\n"
             "        time.sleep(60)\n", encoding="utf-8")
-        start = time.monotonic()
-        with mock.patch.object(ps, "ROOT", root), mock.patch.object(ps, "BATCH_TIMEOUT", 5):
+        started: list[psutil.Process] = []
+
+        class HungOnce(subprocess.Popen):
+            """The batch's clock starts once the grandchild runs: how long
+            pytest takes to start is not what is tested here."""
+
+            def communicate(self, input=None, timeout=None):
+                if timeout is not None and not started:
+                    while not (pid_file.exists() and pid_file.read_text()):
+                        if self.poll() is not None:
+                            raise AssertionError("the batch ended before it hung")
+                        time.sleep(0.05)
+                    started.append(psutil.Process(int(pid_file.read_text())))
+                return super().communicate(input, timeout)
+
+        with mock.patch.object(ps, "ROOT", root), mock.patch.object(ps, "BATCH_TIMEOUT", 1), \
+                mock.patch.object(ps.subprocess, "Popen", HungOnce):
             code, output = ps.run_batch(["test_wedged"])
         self.assertEqual(code, ps.HUNG)
-        self.assertIn("timed out after 5 s: test_wedged", output)
-        self.assertLess(time.monotonic() - start, 30)
-        grandchild = int(pid_file.read_text())
-        self.assertFalse(psutil.pid_exists(grandchild)
-                         and psutil.Process(grandchild).status() != psutil.STATUS_ZOMBIE)
+        self.assertIn("timed out after 1 s: test_wedged", output)
+        # Not the 60 s the grandchild holds the pipe when only the child is killed.
+        self.assertLess(time.time() - started[0].create_time(), 30)
+        # Killed means told to end; Windows takes a moment. Left alone it sleeps
+        # for 60 s, and wait() raises TimeoutExpired.
+        started[0].wait(timeout=20)
 
     def test_a_hang_is_retried_once_and_passes(self):
         code, out, calls = run_with({"tests.player.test_b": [(ps.HUNG, "timed out"), GREEN]})

@@ -118,6 +118,27 @@ class DropPanelCancelTest(unittest.TestCase):
         panel.refresh()
         self.assertEqual(panel.results.widget().text(), "all done")
 
+    def test_cancel_also_drops_the_check_a_new_file_asked_for(self):
+        """A file dropped during the pass had the whole check start again right
+        after Cancel, and a second Cancel was needed (DA9)."""
+        runs = []
+
+        def run(paths, progress_cb):
+            runs.append(len(paths))
+            if len(runs) == 1:
+                panel.files.add_paths(["C:/t/b.m3u"])
+                panel.cancel_btn.click()
+            progress_cb(1, 40)
+            return QLabel("all done")
+
+        panel = self._panel(run)
+        panel.refresh()
+        app.processEvents()
+        self.assertEqual(runs, [1])
+        self.assertIn("cancelled", panel.results.widget().text())
+        panel.refresh()
+        self.assertEqual(runs, [1, 2])
+
     def test_a_short_check_still_pumps_events(self):
         fired = []
 

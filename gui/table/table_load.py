@@ -40,6 +40,7 @@ from planner.playlist.playlist_text import PLAYLIST_SUFFIXES
 from planner.terms import dance_name
 from shared import ask
 from shared.columns import COL_HEAT, COL_REGEN, COL_TITLE, N_COLS
+from shared.widgets import name_by_tip
 
 if TYPE_CHECKING:
     from gui.window.hosts import PlaylistTableHost
@@ -54,10 +55,12 @@ log = logging.getLogger("dancesport.gui.playlist_table")
 C_MISSING_BG = QColor(255, 222, 222)
 
 
-class RowPlace(NamedTuple):
-    """The header rows a song row sits under (-1: none)."""
-    round_hdr: int
-    dance_hdr: int
+class HeaderLine(NamedTuple):
+    """A round's header row in a deck, or with a `dance` the header of that dance."""
+    round_name: str
+    text: str
+    dance: str = ""
+    d_idx: int = -1
 
 
 @dataclasses.dataclass
@@ -151,43 +154,60 @@ class TableLoadMixin(PlaylistTableHost):
                     self.round_pools_by_name[rc.name] = pool
             self._reset_collapse_state()
             self.setRowCount(0)
+            lines = self.deck_lines(rounds)
+            self.setRowCount(len(lines))
+            for row, line in enumerate(lines):
+                self.place_line(row, line)
+                self.draw_line(row, line)
+        self.deck_drawn(playing)
 
-            rc_map = {rc.name: rc for rc in rounds}
-            for round_name, heats in playlist.items():
-                self._add_round(round_name, heats, rc_map.get(round_name))
+    def deck_drawn(self, playing: bool) -> None:
+        """The rows of a deck stand: the playing and the played marks, the change
+        and `loaded`. `playing` as `_rebuilding_rows` gave it."""
         self.update_play_row_hl()
         self._grey_played_rows()   # re-apply played greys after the rebuild
         self.notify_changed()
         self._emit_loaded(playing)
 
-    def _add_round(self, round_name: str, heats: list, rc: RoundConfig | None) -> None:
-        """One round of a load: its header, then each dance's header and heats."""
-        tier = rc.tier if rc else RoundTier.EARLY
-        multi = len(heats) > 1
-        round_hdr = self._add_round_header(round_name, heats)
-        for d_idx, dance in enumerate(self.loaded_dances):
-            # A dance explicitly removed from THIS round is not rendered (its slots
-            # stay None in the data, d_idx stays aligned for the other rounds).
-            if dance in self.round_skip_dances.get(round_name, ()):
-                continue
-            dance_hdr = self._add_dance_header(round_name, d_idx, dance, round_hdr)
-            for h_idx, heat in enumerate(heats):
-                meta = Row(
-                    round_name=round_name,
-                    dance=dance,
-                    h_idx=h_idx,
-                    d_idx=d_idx,
-                    tier=tier,
-                    prefer_fresh=rc.prefer_fresh if rc else False,
-                    strategy=rc.strategy if rc else Strategy.DEFAULT,
-                    entry=heat[d_idx],
-                    multi=multi,
-                )
-                self._add_song_rows(meta, RowPlace(round_hdr, dance_hdr))
+    def deck_lines(self, rounds: list[RoundConfig]) -> list[HeaderLine | Row]:
+        """The rows the deck's playlist is shown as, from the top: each round's
+        header, then each dance's header and heats, with the final-round backups
+        stacked under their slot. Compact view has no dance headers (the songs
+        fall under the round's), without grouping there are none at all."""
+        rc_map = {rc.name: rc for rc in rounds}
+        lines: list[HeaderLine | Row] = []
+        for round_name, heats in (self.playlist or {}).items():
+            rc = rc_map.get(round_name)
+            if not self.nogroup:
+                lines.append(HeaderLine(round_name, self._round_title(round_name, heats)))
+            for d_idx, dance in enumerate(self.loaded_dances):
+                # A dance explicitly removed from THIS round is not rendered (its slots
+                # stay None in the data, d_idx stays aligned for the other rounds).
+                if dance in self.round_skip_dances.get(round_name, ()):
+                    continue
+                if not (self.compact or self.nogroup):
+                    lines.append(HeaderLine(round_name, f"    {dance_name(dance, dance)}",
+                                            dance, d_idx))
+                for h_idx, heat in enumerate(heats):
+                    slot = Row(
+                        round_name=round_name,
+                        dance=dance,
+                        h_idx=h_idx,
+                        d_idx=d_idx,
+                        tier=rc.tier if rc else RoundTier.EARLY,
+                        prefer_fresh=rc.prefer_fresh if rc else False,
+                        strategy=rc.strategy if rc else Strategy.DEFAULT,
+                        entry=heat[d_idx],
+                        multi=len(heats) > 1,
+                    )
+                    lines.append(slot)
+                    lines.extend(slot.spare(entry, n) for n, entry in
+                                 enumerate(self.dynamic_backups.get(slot.slot(), []), 1))
+        return lines
 
-    def _add_round_header(self, round_name: str, heats: list) -> int:
-        """── The round header (spans all columns); -1 when the songs stand
-        ungrouped."""
+    @staticmethod
+    def _round_title(round_name: str, heats: list) -> str:
+        """The label of a round's header row."""
         total = sum(1 for h in heats for e in h if e is not None)
         # Total play time of the round; "~" because tracks without a probed
         # duration count as 0 (and timed fade-out may cut songs early anyway).
@@ -195,54 +215,45 @@ class TableLoadMixin(PlaylistTableHost):
                          for h in heats for e in h if e is not None)
         time_s = f",  ~{fmt_track_secs(round_secs)}" if round_secs else ""
         heat_s = "heat" if len(heats) == 1 else "heats"
-        if self.nogroup:
-            return -1   # no grouping: the songs stand on their own
-        round_hdr = self._add_span_row(
-            f"  ═══  {terms.round_name(round_name).upper()}   "
-            f"({len(heats)} {heat_s},  {total} songs{time_s})  ═══",
-            C_ROUND_BG, C_ROUND_FG, bold=True, collapsible=True,
-            regen_cb=(lambda rn=round_name: self._regen_round(rn)),
-            regen_tip="Regenerate every dance in this round",
-        )
-        self.round_hdr_rows.add(round_hdr)
-        self.row_round_name[round_hdr] = round_name
-        return round_hdr
+        return (f"  ═══  {terms.round_name(round_name).upper()}   "
+                f"({len(heats)} {heat_s},  {total} songs{time_s})  ═══")
 
-    def _add_dance_header(self, round_name: str, d_idx: int, dance: str,
-                          round_hdr: int) -> int:
-        """── The dance header, with a per-dance ↺ that re-rolls every heat of
-        THIS dance in THIS round, respecting the round strategy. Compact view
-        drops it entirely: song rows fall under the round header (which still
-        collapses them) and keep their Dance column."""
-        if self.compact or self.nogroup:
-            return round_hdr
-        dance_hdr = self._add_span_row(
-            f"    {dance_name(dance, dance)}", C_DANCE_BG, C_DANCE_FG, bold=False,
-            regen_cb=(lambda rn=round_name, di=d_idx, dc=dance:
-                      self._regen_dance(rn, di, dc)),
-            collapsible=True,
-        )
-        self.dance_hdr_rows.add(dance_hdr)
-        self.dance_hdr_dance[dance_hdr] = dance
-        self.row_round_hdr[dance_hdr] = round_hdr   # collapsing round hides it
-        self.row_round_name[dance_hdr] = round_name
-        return dance_hdr
+    def place_line(self, row: int, line: HeaderLine | Row) -> None:
+        """Note what `row`, the next one from the top, holds and which headers
+        it stands under."""
+        if isinstance(line, Row):
+            self.row_meta.append(line)
+            round_hdr = max(self.round_hdr_rows, default=-1)
+            self.row_round_hdr[row] = round_hdr
+            self.row_dance_hdr[row] = max(self.dance_hdr_rows, default=round_hdr)
+            return
+        self.row_meta.append(None)
+        self.row_round_name[row] = line.round_name
+        self.hdr_base_text[row] = line.text
+        if line.dance:
+            self.row_round_hdr[row] = max(self.round_hdr_rows)   # collapsing round hides it
+            self.dance_hdr_rows.add(row)
+            self.dance_hdr_dance[row] = line.dance
+        else:
+            self.round_hdr_rows.add(row)
 
-    def _add_song_rows(self, meta: Row, place: RowPlace) -> None:
-        """A song row, and the final-round backups stacked, indented under its slot."""
-        bg = row_stripe(meta.h_idx)
-        self._add_song_row(meta, place, bg)
-        backups = self.dynamic_backups.get((meta.round_name, meta.h_idx, meta.d_idx), [])
-        for bn, bentry in enumerate(backups, 1):
-            self._add_song_row(meta.spare(bentry, bn), place, bg)
-
-    def _add_song_row(self, meta: Row, place: RowPlace, bg: QColor) -> None:
-        row = self.rowCount()
-        self.insertRow(row)
-        self.row_meta.append(meta)
-        self.row_round_hdr[row] = place.round_hdr
-        self.row_dance_hdr[row] = place.dance_hdr
-        self.fill_song_row(row, meta, bg)
+    def draw_line(self, row: int, line: HeaderLine | Row) -> None:
+        """Fill the cells of an existing row with a placed line."""
+        if isinstance(line, Row):
+            self.fill_song_row(row, line, row_stripe(line.h_idx))
+        elif line.dance:
+            # A ↺ that re-rolls every heat of THIS dance in THIS round,
+            # respecting the round strategy.
+            self._paint_span_row(
+                row, line.text, C_DANCE_BG, C_DANCE_FG, bold=False,
+                regen_cb=lambda: self._regen_dance(line.round_name, line.d_idx, line.dance),
+                collapsible=True,
+                regen_tip="Regenerate every heat of this dance (this round only)")
+        else:
+            self._paint_span_row(
+                row, line.text, C_ROUND_BG, C_ROUND_FG, bold=True,
+                regen_cb=lambda: self._regen_round(line.round_name),
+                collapsible=True, regen_tip="Regenerate every dance in this round")
 
     def _emit_loaded(self, playing: bool):
         """`loaded`, with `_play_dropped` set while it runs: this table was
@@ -254,6 +265,25 @@ class TableLoadMixin(PlaylistTableHost):
         finally:
             self.play_dropped = False
 
+    def _is_theme_list(self) -> bool:
+        """Does this deck hold a 🎬 theme: titles in a row, without heats or slots?"""
+        return (not self.flat_mode and not self.warmup
+                and any(m.theme for _r, m in self.row_meta.numbered()))
+
+    def _theme_header(self, entries: list[MusicEntry]) -> str:
+        secs = sum(getattr(e, "duration", 0) or 0 for e in entries)
+        time_s = f",  ~{fmt_track_secs(secs)}" if secs else ""
+        return f"  ═══  {self.theme_label}   ({len(entries)} tracks{time_s})  ═══"
+
+    def _drop_theme_rows(self, row_set, select_after: bool = False) -> bool:
+        """Take titles out of a theme list. There is no slot to keep under them,
+        so the rows go, and the header counts what is left."""
+        if not self.remove_rows(set(self.row_meta.song_rows()) & set(row_set), select_after):
+            return False
+        self.hdr_plain_text[0] = self._theme_header(self.row_meta.entries())
+        self._set_header_text(0)
+        return True
+
     def load_theme(
         self,
         entries: list[MusicEntry],
@@ -263,6 +293,7 @@ class TableLoadMixin(PlaylistTableHost):
     ):
         """Load a flat themed playlist (no rounds / heats)."""
         self.playlist = None
+        self.m3u_path = None   # a theme comes from no file
         self.warmup = False
         self.player_list = False
         # A theme has no heat grid: a grid deck's state left here would autosave
@@ -282,12 +313,8 @@ class TableLoadMixin(PlaylistTableHost):
             self._reset_collapse_state()
             self.setRowCount(0)
 
-            theme_secs = sum(getattr(e, "duration", 0) or 0 for e in entries)
-            time_s = f",  ~{fmt_track_secs(theme_secs)}" if theme_secs else ""
-            self._add_span_row(
-                f"  ═══  {theme_label}   ({len(entries)} tracks{time_s})  ═══",
-                C_ROUND_BG, C_ROUND_FG, bold=True,
-            )
+            self.theme_label = theme_label
+            self._add_span_row(self._theme_header(entries), C_ROUND_BG, C_ROUND_FG, bold=True)
             for i, e in enumerate(entries):
                 meta = Row(dance=e.dance or "", entry=e, theme=True)
                 row = self.rowCount()
@@ -355,7 +382,8 @@ class TableLoadMixin(PlaylistTableHost):
     def load_warmup(self, entries: list[MusicEntry], label: str,
                     style: str, dance_class: str, relax: bool,
                     play_cb, suggester: PlaylistSuggester | None,
-                    running_order: bool = False, heat_plan: list | None = None):
+                    running_order: bool = False, heat_plan: list | None = None,
+                    ids: list | None = None):
         """Load a flat warm-up ("Eintanzen") list as its OWN category. Like a theme,
         but each row keeps a 'warmup' tag so the ↺ button re-rolls a timbre-matched,
         TSO-conform track of the same dance and a drag-drop can replace a slot.
@@ -367,7 +395,9 @@ class TableLoadMixin(PlaylistTableHost):
         grouping the next Eintanzen list by rounds it no longer has.
 
         `heat_plan` is a competition training list's [(round, heats, songs)]:
-        its strips are those rounds, not one strip per pass through the dances."""
+        its strips are those rounds, not one strip per pass through the dances.
+
+        `ids`: the row ids an edit of this list hands on (RunningOrder.adopt)."""
         self.heat_plan = list(heat_plan or [])
         self.player_list = bool(running_order)
         if not running_order:
@@ -385,7 +415,7 @@ class TableLoadMixin(PlaylistTableHost):
         self.play_cb = play_cb
         self.suggester = suggester
         self.use_timbre = True
-        with self._rebuilding_rows() as playing:
+        with self._rebuilding_rows(ids) as playing:
             self.row_meta = RunningOrder()
             self.played_saved.clear()   # rows are rebuilt with fresh colors
             self._drop_find_marks()      # …and so is the find tint
@@ -450,7 +480,8 @@ class TableLoadMixin(PlaylistTableHost):
             plan.extend(("S", e) for e in songs)
         return plan
 
-    def _warmup_edit_in_place(self, entries: list[MusicEntry]) -> bool:
+    def _warmup_edit_in_place(self, entries: list[MusicEntry],
+                              ids: list | None = None) -> bool:
         """Show an edit to a warm-up / running-order list by touching only the
         rows that actually changed. True when that was possible.
 
@@ -492,7 +523,7 @@ class TableLoadMixin(PlaylistTableHost):
 
         # The find tint is saved by row number, and the rows are about to move.
         self._clear_find_marks()
-        with self._rebuilding_rows() as playing:
+        with self._rebuilding_rows(ids) as playing:
             for _ in gone:
                 self.removeRow(head)
             for i in range(len(added)):
@@ -863,6 +894,7 @@ class TableLoadMixin(PlaylistTableHost):
             btn.setStyleSheet("padding: 0;")
             btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)   # keep keyboard focus on the table
             btn.setToolTip(regen_tip)
+            name_by_tip(btn)
             btn.clicked.connect(lambda _: regen_cb())
             # Centered like the song rows' painted ↺, not top-left as Qt puts a cell widget.
             holder = QWidget()

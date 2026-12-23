@@ -35,7 +35,7 @@ def genre_parts(text) -> tuple:
     if not text:
         return None, None
     key = fold_text(text)
-    dance = GENRE_TO_DANCE.get(key)
+    dance = GENRE_TO_DANCE.get(key) or ('LW' if key in ('waltz', 'walzer') else None)
     if dance:
         return dance, None
     return None, OTHER_GENRE_LABELS.get(key, text)

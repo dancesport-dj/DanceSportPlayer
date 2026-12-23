@@ -19,6 +19,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import traceback
 import unittest
 import urllib.error
@@ -442,6 +443,11 @@ class ExceptionTrap:
             print(self.caught[-1], file=sys.stderr, flush=True)
 
 
+# Only ends a load that hangs: a start on the silent library takes a second or
+# two, and about ten on a core shared with a busy process.
+LOAD_GUARD_S = 120
+
+
 class LoadedWindow(unittest.TestCase):
     """A real MainWindow on the silent library, inside the sandbox."""
 
@@ -474,6 +480,8 @@ class LoadedWindow(unittest.TestCase):
         import dancesport_gui
         import gui.dialogs
         import gui.window.main_global
+        import gui.workers
+        import planner.music.library
         import shared.error_reports
         import shared.remote.guest_server
         import shared.remote.remote_server
@@ -551,6 +559,10 @@ class LoadedWindow(unittest.TestCase):
             # Thirty seconds into the walk this would load librosa, and the
             # seconds it takes come out of the steps timed for the music.
             (dancesport_gui.MainWindow, "_analyze_new_titles", lambda _self: None),
+            # The scan runs below everything else in the app. At that priority
+            # a full machine hardly lets it run, and every test here waits for it.
+            (gui.workers, "lower_thread_priority", lambda: None),
+            (planner.music.library, "lower_thread_priority", lambda: None),
             # A CLI and a key on every machine, so both AI backends get as far
             # as the refusals above (CI has neither; this machine has both).
             (llm_backend, "resolve_claude_bin", lambda: "claude"),
@@ -588,12 +600,16 @@ class LoadedWindow(unittest.TestCase):
         """The real LibraryLoader scans the silent library in its thread; the
         window shows once it has, and enables Generate a few deferred steps
         later."""
-        for _ in range(3000):
+        deadline = time.monotonic() + LOAD_GUARD_S
+        while time.monotonic() < deadline:
             QTest.qWait(10)
             if (self.win.isVisible() and not self.win.loading_dlg.isVisible()
                     and self.win.cfg.generate_btn.isEnabled()):
                 return
-        self.fail("the window never finished loading the test library")
+        self.fail(f"the window did not finish loading the test library in {LOAD_GUARD_S} s: "
+                  f"scan running {self.win.library.loader.isRunning()}, "
+                  f"splash up {self.win.loading_dlg.isVisible()}, "
+                  f"Generate on {self.win.cfg.generate_btn.isEnabled()}")
 
     @contextmanager
     def walking(self, monkey: Monkey, unit: str = "steps"):

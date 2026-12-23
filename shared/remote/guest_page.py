@@ -222,7 +222,7 @@ let limit = MAX_HITS;
 // Sent, not yet in the server's "Your requests": shown at once as sent.
 let pending = [];
 let lastMine = [];
-// Each title's last state from the server, to tell a DJ answer once.
+// Each request's last states from the server (`keyOf`), to tell a DJ answer once.
 let seenStates = new Map();
 let msgTimer = 0;
 let nowAt = 0;
@@ -285,7 +285,16 @@ function call(path, body) {
   return fetch(path, opt);
 }
 
-function refusal(status) {
+// Whether a refusal is about the event code: a new one was made. Past some
+// wrong codes the desk answers 429, and says there too that it is the code.
+async function codeIsOld(r) {
+  if (r.status !== 403 && r.status !== 429) return false;
+  try { return (await r.json()).by === "code"; } catch (e) { return false; }
+}
+
+async function refusal(r) {
+  const status = r.status;
+  if (await codeIsOld(r)) return L.old_code;
   if (status === 429) return L.too_many;
   if (status === 409) return L.cap_reached;
   if (status === 410) return L.closed;
@@ -373,7 +382,7 @@ async function send(body, btn, title) {
       setTimeout(loadNow, 500);
       return true;
     }
-    say(r.status === 409 ? await capSaid(r) : refusal(r.status), false);
+    say(r.status === 409 ? await capSaid(r) : await refusal(r), false);
   } catch (e) {
     say(L.offline, false);
   } finally {
@@ -385,7 +394,7 @@ async function send(body, btn, title) {
 async function loadSongs() {
   try {
     const r = await call("api/catalog");
-    if (!r.ok) { $("hits").textContent = refusal(r.status); return; }
+    if (!r.ok) { $("hits").textContent = await refusal(r); return; }
     const data = await r.json();
     songs = (data.songs || []).map(([id, title, artist, dance]) => ({
       id, title, artist, dance, key: fold([title, artist, dance].join(" ")) }));
@@ -480,18 +489,22 @@ function stateLine(w) {
   return line;
 }
 
+// Which request a row is: two versions of a title share its name.
+const keyOf = (w) => w.song || fold(w.title || "");
+
 // A title whose state turned into a DJ answer since the last list is told as
 // a toast. The first list after loading tells nothing: it is no news.
 function tellAnswers(mine) {
   const before = new Map(seenStates);
-  for (const p of pending) if (!before.has(fold(p.title))) before.set(fold(p.title), "sent");
+  for (const p of pending) if (!before.has(keyOf(p))) before.set(keyOf(p), new Set(["sent"]));
+  // The same words asked for again stand twice, each with its own state.
+  for (const w of mine) seenStates.set(keyOf(w), new Set());
   const news = [];
   for (const w of mine) {
-    const key = fold(w.title || "");
-    const was = before.get(key);
-    seenStates.set(key, w.state);
-    if (was === undefined || was === w.state || !ANSWER[w.state]) continue;
-    if (w.state === "played" && was === "playing") continue;
+    const was = before.get(keyOf(w));
+    seenStates.get(keyOf(w)).add(w.state);
+    if (was === undefined || was.has(w.state) || !ANSWER[w.state]) continue;
+    if (w.state === "played" && was.has("playing")) continue;
     news.push({ line: (w.title || "") + ": " + stateLine(w), bad: w.state === "dropped" });
   }
   if (news.length) say(news.map((n) => n.line).join("\\n"), news.every((n) => n.bad) ? "note" : true);
@@ -506,12 +519,12 @@ async function takeBack(w, btn) {
     const r = await call("api/withdraw", w.song ? { song: w.song } : { text: w.title || "" });
     if (r.ok) {
       say(L.taken_back, true);
-      seenStates.delete(fold(w.title || ""));
+      seenStates.delete(keyOf(w));
       renderMine(lastMine.filter((x) => x !== w));
       setTimeout(loadNow, 500);
       return;
     }
-    say(r.status === 409 ? L.take_back_late : refusal(r.status), false);
+    say(r.status === 409 ? L.take_back_late : await refusal(r), false);
   } catch (e) {
     say(L.offline, false);
   } finally {
@@ -529,8 +542,9 @@ function renderMine(mine) {
   if (moved && top < 0) window.scrollBy(0, moved);
 }
 
-// The library titles this phone asked for and still waits on or got: a
-// dismissed one may be asked for again, so it is not marked.
+// The library titles this phone asked for and still waits on or got. A
+// dismissed one is not coming, so it is not marked; the server still turns
+// a second ask for it away until New code or Reset counts.
 function askedSongs() {
   return new Set([...lastMine, ...pending]
     .filter((w) => w.song && w.state !== "dropped").map((w) => w.song));
@@ -543,8 +557,8 @@ let shownAsked = "";
 function fillMine(mine) {
   tellAnswers(mine);
   lastMine = mine;
-  const known = new Set(mine.map((w) => fold(w.title || "")));
-  pending = pending.filter((p) => !known.has(fold(p.title)));
+  const known = new Set(mine.map(keyOf));
+  pending = pending.filter((p) => !known.has(keyOf(p)));
   const asked = [...askedSongs()].sort().join(" ");
   if (asked !== shownAsked) {
     shownAsked = asked;
@@ -580,7 +594,19 @@ function fillMine(mine) {
   $("minecard").hidden = !mine.length && !pending.length;
 }
 
+// New code on the desk: only a new scan helps, so the page says so once and
+// asks no more (each ask costs this network one of its wrong codes).
+let outdated = false;
+function endPage() {
+  outdated = true;
+  clearTimeout(endTimer);
+  $("nowcard").hidden = true;
+  $("next").textContent = L.old_code;
+  say(L.old_code, false);
+}
+
 async function loadNow() {
+  if (outdated) return;
   nowAt = Date.now();
   try {
     const r = await call("api/now");
@@ -599,7 +625,7 @@ async function loadNow() {
         endTimer = setTimeout(loadNow, (now.left + 2.5) * 1000);
       renderNext(now.next || []);
       renderMine(now.mine || []);
-    }
+    } else if (await codeIsOld(r) && !outdated) endPage();
   } catch (e) { /* the next poll tries again */ }
 }
 
@@ -630,6 +656,8 @@ function poll() { if (!document.hidden) loadNow(); }
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && Date.now() - nowAt > 5000) loadNow();
 });
+// The new QR code opened in this same tab: only the part after "#" changes.
+addEventListener("hashchange", () => location.reload());
 loadSongs();
 loadNow();
 setInterval(poll, __POLL_MS__);

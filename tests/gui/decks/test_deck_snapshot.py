@@ -103,6 +103,20 @@ class GridTest(unittest.TestCase):
                 self.assertEqual(got[0], ["a"])
                 self.assertLessEqual(len(got), 100)
 
+    def test_a_round_of_more_than_a_hundred_heats_comes_back_whole(self):
+        # Review TA3: a folder of 120 waltzes dropped on one round makes a heat
+        # per title; the limit against broken files cut the last 20.
+        rows = [Row(entry(f"w{h}") if h != 60 else None, "LW", "Vorrunde", h, 0)
+                for h in range(120)]
+        rounds = serialize_deck(table(rows), META)["rounds"]
+        got = playlist_from_grid(rounds, 1, resolve=lambda path: Path(path).stem)
+        self.assertEqual(got["Vorrunde"],
+                         [[f"w{h}" if h != 60 else None] for h in range(120)])
+
+    def test_a_far_heat_number_in_a_broken_file_is_no_freeze(self):
+        rounds = [{"name": "R", "heats": 2e6, "grid": {"0": {"0": "a"}, "1999999": {"0": "b"}}}]
+        self.assertLessEqual(len(playlist_from_grid(rounds, 1, resolve=str)["R"]), 100)
+
     def test_a_generated_deck_keeps_its_seed(self):
         t = table(grid_rows(), suggester=SimpleNamespace(seed=81723))
         self.assertEqual(serialize_deck(t, META)["seed"], 81723)

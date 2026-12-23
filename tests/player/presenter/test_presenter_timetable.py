@@ -17,6 +17,7 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 
 from PySide6.QtCore import QCoreApplication, QEvent, QPropertyAnimation, QTime
 
+from player.presenter.presenter_widgets import ScrollLabel
 from player.presenter.timetable import (
     DEFAULT_ROTATE_SECS,
     DEFAULT_TITLE,
@@ -98,6 +99,19 @@ def _gold(w) -> list:
     up = w.time_page.theme.up
     return [what.text() for _row, _time, what, _note in w.time_page.rows
             if up in what.styleSheet()]
+
+
+def _scrolls(lbl) -> bool:
+    timer = getattr(lbl, "timer", None)
+    return timer is not None and timer.isActive()
+
+
+def _first_ink_row(lbl) -> int:
+    """The top pixel row the red text of a label reaches."""
+    img = lbl.grab().toImage()
+    return next(y for y in range(img.height()) for x in range(img.width())
+                if img.pixelColor(x, y).red() > 200
+                and img.pixelColor(x, y).green() < 60)
 
 
 def _at(hh, mm):
@@ -560,6 +574,88 @@ class PresenterPageTest(unittest.TestCase):
         self.assertIn(t.past, what0.styleSheet())
         self.assertIn(t.up, what1.styleSheet())
         self.assertIn(t.hero, what2.styleSheet())
+
+    def test_a_long_line_scrolls_instead_of_being_cut_off(self):
+        """The text of a line, and its note, stood cut off mid-word at the
+        column's edge for the whole hall."""
+        w = _presenter()
+        self.addCleanup(reap_widget, w)
+        long = "Einlass und Sektempfang im Foyer mit der Tanzschule"
+        w.set_timetable(Timetable(entries=[
+            Entry("18:00", long, note=long * 2), Entry("19:00", "Dinner")]))
+        _resize(w, 1280, 720)
+        w._show_timetable(True, fade=False)
+        w.show()
+        w.timer.stop()      # the real clock stays out of it
+        qapp().processEvents()
+        (_r, _t, what, note), (_r, _t, short, _n) = w.time_page.rows
+        for lbl in (what, note):
+            self.assertGreater(lbl.sizeHint().width(), lbl.width())
+            self.assertTrue(_scrolls(lbl), lbl.text())
+        self.assertFalse(_scrolls(short))
+
+    def test_a_line_that_only_fits_until_it_turns_bold_scrolls_then(self):
+        w = _presenter()
+        self.addCleanup(reap_widget, w)
+        w.set_timetable(Timetable(entries=[Entry("18:00", "Sekt"),
+                                           Entry("19:00", "mmmm mmmm mmmm")]))
+        w._show_timetable(True, fade=False)
+        w.show()
+        w.timer.stop()      # the real clock stays out of it
+        qapp().processEvents()
+        w.time_page.sync_now(_at(18, 15))
+        what = w.time_page.rows[1][2]
+        w.time_page.set_column_width(
+            w.time_page.col.width() - what.width() + what.sizeHint().width() + 1)
+        qapp().processEvents()
+        self.assertFalse(_scrolls(what))
+        # The test font runs as wide in bold; a real one does not.
+        with mock.patch.object(
+                ScrollLabel, "_word_width",
+                lambda lbl: what.width() + (1 if lbl.font().bold() else -1)):
+            w.time_page.sync_now(_at(19, 15))
+        self.assertTrue(_scrolls(what))
+
+    def test_a_line_nobody_sees_does_not_scroll(self):
+        """Every row off the screen kept a 30 ms timer running, all evening:
+        a long programme cost more than the page the hall was looking at."""
+        w = _presenter()
+        self.addCleanup(reap_widget, w)
+        w.set_timetable(Timetable(entries=[
+            Entry(f"{h}:00", "Einlass und Sektempfang im Foyer " * 4)
+            for h in range(12, 22)]))
+        w.show()
+        w.timer.stop()      # the real clock stays out of it
+        lines = [what for _r, _t, what, _n in w.time_page.rows]
+
+        def scrolling():
+            qapp().processEvents()
+            return [i for i, lbl in enumerate(lines) if _scrolls(lbl)]
+
+        self.assertEqual(scrolling(), [], "the music page is on the screen")
+        w._show_timetable(True, fade=False)
+        w.time_page.sync_now(_at(11, 0))
+        self.assertEqual(scrolling(), [0, 1, 2, 3])
+        w.time_page.sync_now(_at(15, 30))
+        self.assertEqual(scrolling(), [2, 3, 4, 5])
+        w.hide()
+        self.assertEqual(scrolling(), [])
+        w.show()
+        self.assertEqual(scrolling(), [2, 3, 4, 5])
+
+    def test_a_scrolling_line_stays_on_the_times_baseline(self):
+        """The row pads the text down to the time's baseline; a line that
+        scrolls keeps that padding."""
+        lbl = ScrollLabel("#ff0000")
+        self.addCleanup(reap_widget, lbl)
+        lbl.setContentsMargins(0, 40, 0, 0)
+        lbl.set_full_text("HHHHHHHHHHHH")
+        lbl.resize(600, 80)
+        still = _first_ink_row(lbl)
+        lbl.resize(30, 80)
+        lbl.show()
+        self.assertTrue(_scrolls(lbl))
+        self.assertEqual(_first_ink_row(lbl), still)
 
     def test_a_free_text_time_is_not_cut_off(self):
         """The time column is one width, but taken from the widest time typed:

@@ -61,6 +61,7 @@ from shared.columns import (
     COL_TITLE,
 )
 from shared.plain_text import plain_tip
+from shared.widgets import name_by_tip
 
 if TYPE_CHECKING:
     from gui.window.hosts import MainWindowHost
@@ -358,6 +359,7 @@ class MusicCheckMixin(MusicReportMixin, TagEditMixin, KidsCheckMixin):
         dlg = MusicSpeedDialog(entry.title or p.stem, dance, bpb, int(file_takt),
                                tag_bpm, measured, self.TEMPO_RATIOS, self)
         dlg.exec()
+        dlg.deleteLater()
 
     def _playlist_structure_issues(self, table) -> list[str]:
         """Round-structure warnings for a deck, as plain strings."""
@@ -716,6 +718,7 @@ class MusicCheckMixin(MusicReportMixin, TagEditMixin, KidsCheckMixin):
             pb.setFixedSize(26, 22)
             pb.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             pb.setToolTip("Listen to this track")
+            name_by_tip(pb)
             pb.clicked.connect(lambda _=False, p=e.path, b=pb: on_play(p, b))
             t.setCellWidget(r, 0, pb)
             pl_it = QTableWidgetItem(pname)
@@ -812,28 +815,34 @@ class MusicCheckMixin(MusicReportMixin, TagEditMixin, KidsCheckMixin):
         """Empty every open-deck slot holding `path` (incl. ↳ backups).
         Returns the number of slots cleared."""
         n = 0
-        for table in self._checkable_deck_tables():
-            rows = {r for r, m in enumerate(table.row_meta)
-                    if m and m.entry is not None
-                    and str(m.entry.path) == str(path)}
-            if rows and table.clear_slots_at(rows):
-                n += len(rows)
+        with self._autosave_held():
+            for table in self._checkable_deck_tables():
+                rows = {r for r, m in enumerate(table.row_meta)
+                        if m and m.entry is not None
+                        and str(m.entry.path) == str(path)}
+                if rows and table.clear_slots_at(rows):
+                    n += len(rows)
+        if n:
+            self._autosave_playlist()
         return n
 
     def _replace_track_everywhere(self, path, new_entry) -> int:
         """Swap every open-deck occurrence of `path` for `new_entry`.
         Returns the number of slots replaced."""
         n = 0
-        for table in self._checkable_deck_tables():
-            hit = False
-            for r, m in enumerate(table.row_meta):
-                if (m and m.entry is not None
-                        and str(m.entry.path) == str(path)
-                        and self._replace_occurrence(table, r, new_entry)):
-                    n += 1
-                    hit = True
-            if hit:
-                table.notify_changed()
+        with self._autosave_held():
+            for table in self._checkable_deck_tables():
+                hit = False
+                for r, m in enumerate(table.row_meta):
+                    if (m and m.entry is not None
+                            and str(m.entry.path) == str(path)
+                            and self._replace_occurrence(table, r, new_entry)):
+                        n += 1
+                        hit = True
+                if hit:
+                    table.notify_changed()
+        if n:
+            self._autosave_playlist()
         return n
 
     # ── 🎉 The party check: the rules the Eintanzen list was built from ────────
@@ -916,8 +925,16 @@ class MusicCheckMixin(MusicReportMixin, TagEditMixin, KidsCheckMixin):
 
         # Song row N of the engine is table row song_rows[N] — the ═══ section
         # headers sit between them and are rows of their own.
-        song_rows = self._deckset.warmup_table.row_meta.song_rows()
+        # A link keeps the title's uid: the rows move while the list is fixed.
+        order = self._deckset.warmup_table.row_meta
+        song_rows = order.song_rows()
         targets: list[int] = []
+
+        def follow(href: str) -> None:
+            # Looked up in the list as it is now: a reload builds a new one.
+            at = self._deckset.warmup_table.row_meta.row_of(targets[int(href)])
+            if at >= 0:     # -1: the title was removed since
+                self._reveal_warmup_row(at)
 
         # The panels scroll, the head and the buttons stay: a list of 400
         # titles can hold hundreds of findings.
@@ -939,15 +956,14 @@ class MusicCheckMixin(MusicReportMixin, TagEditMixin, KidsCheckMixin):
                     if row is None or row >= len(song_rows):
                         parts.append(esc)
                     else:
-                        targets.append(song_rows[row])
+                        targets.append(order[song_rows[row]].uid)
                         parts.append(f'<a href="{len(targets) - 1}">{esc}</a>')
                 lines.append("&nbsp;&nbsp;• " + "".join(parts))
             lbl = QLabel(f"<b>{i18n.t(title)}</b><br>" + "<br>".join(lines))
             lbl.setWordWrap(True)
             lbl.setStyleSheet(f"background:{bg}; border:1px solid {border};"
                               "border-radius:4px; padding:6px;")
-            lbl.linkActivated.connect(
-                lambda href: self._reveal_warmup_row(targets[int(href)]))
+            lbl.linkActivated.connect(follow)
             body_lyt.addWidget(lbl)
 
         for category, title, bg, border in self.PARTY_GROUPS:

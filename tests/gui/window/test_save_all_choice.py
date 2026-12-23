@@ -50,6 +50,9 @@ class _Answer:
         _Answer.shown = list(names)
         _Answer.last_dir = last_dir
 
+    def deleteLater(self):
+        pass
+
     def exec(self):
         return (QDialog.DialogCode.Accepted if self.accepted
                 else QDialog.DialogCode.Rejected)

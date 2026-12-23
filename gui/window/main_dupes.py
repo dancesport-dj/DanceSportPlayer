@@ -155,6 +155,31 @@ class DuplicateCheckMixin(MainWindowHost):
                         fps.add(fp)
         return paths, fps
 
+    def fingerprints_for(self, entries, paths: set, fps: set):
+        """The lookup `is_planned` needs to hold `entries` against the index
+        (`paths`, `fps`): what is on record. A title that needs one and has none
+        is read first, in a worker behind the please-wait bar: on a sleeping
+        drive each read is a wait. None without a cache."""
+        cache = self.library.cache
+        if cache is None:
+            return None
+        unread = {Path(e.path) for e in entries
+                  if fps and getattr(e, "path", None)
+                  and (getattr(e, "dance", None) or "") not in ALLOW_REPEAT
+                  and path_key(e.path) not in paths
+                  and cache.recorded_fingerprint(e.path) is None}
+
+        def read(_say) -> None:
+            for path in unread:
+                try:
+                    cache.fingerprint(path)
+                except Exception as exc:    # counts as no match, as in is_planned
+                    log.debug("🔑 Fingerprinting failed for %s: %s", path, exc)
+        if unread:
+            self._run_behind_busy(
+                i18n.t("🧹  Comparing titles with the other playlists…"), read)
+        return cache.recorded_fingerprint
+
     def _clean_deck_against_others(self, table) -> int:
         """🧹 Empty every slot of `table` holding a track another OPEN playlist plans.
 
@@ -176,8 +201,7 @@ class DuplicateCheckMixin(MainWindowHost):
             show_toast(self, "✅  No other open playlist to compare against")
             return 0
         paths, fps = self.deck_dedup_index(exclude=table)
-        # hashed on demand
-        fingerprint = self.library.cache.fingerprint if self.library.cache is not None else None
+        fingerprint = self.fingerprints_for(table.row_meta.entries(), paths, fps)
         rows = []
         for r, m in table.row_meta.numbered():
             e = m.entry
@@ -351,7 +375,7 @@ class DuplicateCheckMixin(MainWindowHost):
             if not report.get("within"):
                 return          # nothing to resolve there: the files stay
             dlg = DuplicateResolveDialog(report, self, self._pick_dup_replacement,
-                                         play_cb=self._play_on_desk, seek_cb=self._seek_on_desk,
+                                         play_cb=self.prehear, seek_cb=self.prehear_seek,
                                          single_list=True)
         else:
             report = self._deck_dup_report()
@@ -360,7 +384,7 @@ class DuplicateCheckMixin(MainWindowHost):
             dlg = DuplicateResolveDialog(report, self, self._pick_dup_replacement,
                                          drop_check_fn=self._check_dropped_duplicates,
                                          ref_clean_factory=self._make_reference_clean_worker,
-                                         play_cb=self._play_on_desk, seek_cb=self._seek_on_desk)
+                                         play_cb=self.prehear, seek_cb=self.prehear_seek)
         # show(), not exec(): on the tabs for dragged-in files it stays open beside
         # the decks (see _sync_modality), which can be worked on meanwhile —
         # `_apply_dup_resolutions` finds each copy where it sits by then.
@@ -549,6 +573,7 @@ class DuplicateCheckMixin(MainWindowHost):
             pick_cb=lambda e: holder.__setitem__("entry", e))
         dlg.setModal(True)
         dlg.exec()
+        dlg.deleteLater()
         return holder["entry"]
 
     def _apply_dup_resolutions(self, resolutions: list):
@@ -667,6 +692,7 @@ class DuplicateCheckMixin(MainWindowHost):
         elif isinstance(playlist, dict) and rn in playlist:
             with contextlib.suppress(IndexError, KeyError, TypeError):
                 playlist[rn][h][d] = new_entry
+        table._hand_on_round(meta, new_entry)
         meta.entry = new_entry
         if meta.theme or meta.warmup:
             # A flat list has no heats; its stripes count songs (_restripe_song_rows).

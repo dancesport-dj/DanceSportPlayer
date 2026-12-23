@@ -7,7 +7,7 @@ import html
 import re
 import unicodedata
 
-from planner.lyrics.store import SEARCH_WORD
+from planner.lyrics.search_phrases import SEARCH_WORD, Phrase, phrases
 from planner.lyrics.text_checks import lists_language, masked_hits, maybe_hits, profanity_hits
 
 # Each mark sets its own text colour: a dark theme's text is light.
@@ -57,15 +57,32 @@ def _spans(text: str, hits: list[str], style: str) -> list[tuple[int, int, str]]
 def _search_spans(text: str, search: str) -> list[tuple[int, int, str]]:
     """Where `search`'s words stand in `text` one after the other, compared as
     the search index does (FTS5 unicode61 remove_diacritics): case and
-    accents aside."""
-    wanted = [_folded(w) for w in SEARCH_WORD.findall(search)]
-    if not wanted:
-        return []
+    accents aside, the last word perhaps unfinished (store.search_typed)."""
     words = list(SEARCH_WORD.finditer(text))
     folded = [_folded(m.group()) for m in words]
-    n = len(wanted)
-    return [(words[i].start(), words[i + n - 1].end(), SEARCH_STYLE)
-            for i in range(len(words) - n + 1) if folded[i:i + n] == wanted]
+    spans = []
+    for phrase in phrases(search):
+        for i in _places(folded, phrase):
+            last = words[i + len(phrase.words) - 1]
+            end = last.start() + _typed_length(last.group(), phrase.words[-1])
+            spans.append((words[i].start(), end, SEARCH_STYLE))
+    return spans
+
+
+def _typed_length(word: str, typed: str) -> int:
+    """How many letters of the sung `word` the `typed` beginning covers."""
+    wanted = _folded(typed)
+    return next(n for n in range(1, len(word) + 1) if _folded(word[:n]).startswith(wanted))
+
+
+def _places(folded: list[str], phrase: Phrase) -> list[int]:
+    """The words of the text, by number, where `phrase` begins."""
+    *whole, last = [_folded(w) for w in phrase.words]
+    n = len(phrase.words)
+    return [i for i in range(len(folded) - n + 1)
+            if folded[i:i + n - 1] == whole
+            and (folded[i + n - 1] == last
+                 or (phrase.open_end and folded[i + n - 1].startswith(last)))]
 
 
 def _folded(word: str) -> str:

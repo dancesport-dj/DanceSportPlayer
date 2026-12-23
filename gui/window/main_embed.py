@@ -234,7 +234,7 @@ class EmbeddingIndexMixin(MainWindowHost):
             ask.inform(self, name, "Audio cache not ready yet — try again shortly.")
             return
         # Let the user choose which library this index should cover.
-        scope = self._ask_index_scope(f"Build {name} index")
+        scope = self._ask_index_scope(i18n.t("Build %s index") % name)
         if scope is None:
             return
         # Repo scopes need the global library in memory — load it first if missing,

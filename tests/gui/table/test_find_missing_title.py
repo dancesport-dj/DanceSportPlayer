@@ -128,6 +128,31 @@ class FindMissingTitleTest(unittest.TestCase):
             self.menu(t, self.row_of(t, red.title), pick=FIND)
         self.assertEqual(self.titles(t), [cut.title])
 
+    def test_every_place_of_the_missing_file_gets_the_found_one(self):
+        """One Paso in two rounds: the first one was replaced, whichever was
+        clicked, and the clicked one stayed red."""
+        red = self.entry("Espana Cani", dance="PD", exists=False)
+        ok = self.entry("Moon River (LW 29)")
+        cut = self.entry("Espana Cani_cut", dance="PD")
+        t = self.party([red, ok, red], [cut, ok])
+        with self.pick_item():
+            self.menu(t, t.row_meta.song_rows()[2], pick=FIND)
+        self.assertEqual(self.titles(t), [cut.title, ok.title, cut.title])
+
+    def test_a_list_that_moved_on_while_the_chooser_was_open_is_read_again(self):
+        first = self.entry("Moon River (LW 29)")
+        red = self.entry("A New Life (LW 29)", exists=False)
+        last = self.entry("Fly Me (LW 29)")
+        cut = self.entry("1-14 A New Life (LW 29)_cut")
+        t = self.party([first, red, last], [cut])
+
+        def getItem(_parent, _title, _label, items, *_a, **_kw):
+            t.drop_running_order_rows({self.row_of(t, first.title)})
+            return items[0], True
+        with mock.patch.object(table_menu.QInputDialog, "getItem", getItem):
+            self.menu(t, self.row_of(t, red.title), pick=FIND)
+        self.assertEqual(self.titles(t), [cut.title, last.title])
+
     def test_nothing_is_replaced_when_the_chooser_is_cancelled(self):
         red = self.entry("A New Life (LW 29)", exists=False)
         cut = self.entry("1-14 A New Life (LW 29)_cut")

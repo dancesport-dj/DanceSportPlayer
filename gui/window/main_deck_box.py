@@ -29,7 +29,7 @@ from gui.common import (
     fmt_track_secs,
     plain_tooltip,
     platform_keys,
-    reveal_in_explorer,
+    reveal_own_file,
 )
 from gui.table.playlist_table import (  # auto-resolved
     PlaylistTable,
@@ -162,6 +162,7 @@ class DeckBoxMixin(MainWindowHost):
         self.warmup_shuffle_btn.setToolTip(
             "Shuffle — the whole list at random, or refresh the proven\n"
             "start with titles from further down (asks how).")
+        self.warmup_shuffle_btn.setAccessibleName(i18n.t("Shuffle the party list"))
         self.warmup_shuffle_btn.clicked.connect(
             lambda _=False: self._ask_and_shuffle_warmup())
         hb.addWidget(self.warmup_shuffle_btn)
@@ -176,6 +177,7 @@ class DeckBoxMixin(MainWindowHost):
         self.warmup_check_btn.setToolTip(
             "Check the party list — rounds, the late WW / PD rules,\n"
             "duplicates, takt and over-long titles.")
+        self.warmup_check_btn.setAccessibleName(i18n.t("Check the party list"))
         self.warmup_check_btn.clicked.connect(
             lambda _=False: self._check_party_list())
         hb.addWidget(self.warmup_check_btn)
@@ -207,6 +209,7 @@ class DeckBoxMixin(MainWindowHost):
             i18n.t("Compact the %s panel to its header tab —\n"
                    "click the tab (or this arrow) to open it again.")
             % self._warmup_default_name())
+        self.warmup_fold_btn.setAccessibleName(i18n.t("Fold the panel to its header"))
         self.warmup_fold_btn.clicked.connect(
             lambda _=False: self._toggle_warmup_fold())
         hb.addWidget(self.warmup_fold_btn)
@@ -312,7 +315,7 @@ class DeckBoxMixin(MainWindowHost):
                 if chosen is ren:
                     self._begin_inline_rename(table)
                 elif chosen is reveal and m3u is not None:
-                    reveal_in_explorer(m3u, self)
+                    reveal_own_file(m3u, self)
                 elif chosen in save_acts:
                     save_acts[chosen]()
                 elif chosen in mode_acts:
@@ -350,7 +353,7 @@ class DeckBoxMixin(MainWindowHost):
                 if chosen is ren:
                     self._begin_inline_rename(table)
                 elif chosen is reveal and m3u is not None:
-                    reveal_in_explorer(m3u, self)
+                    reveal_own_file(m3u, self)
                 elif chosen in save_acts:
                     save_acts[chosen]()
                 elif chosen is fold:

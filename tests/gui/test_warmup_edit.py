@@ -369,14 +369,14 @@ class GreyedTest(_EditTest):
         """A drag inside the list moves the tracks between rows that stay put,
         and re-fills the rows it changed with fresh colours — the played track
         has to come out of it grey on its new row."""
-        e = self.entries
-        self.table._apply_song_reorder([e[0], e[1], e[3], e[2]])   # TG 2 up
+        r = self.table.row_meta.song_rows()
+        self.table._apply_song_reorder([r[0], r[1], r[3], r[2]])   # TG 2 up
         self.assertEqual(self.titles(), ["LW 1", "LW 2", "TG 2", "TG 1"])
         self.assertEqual(self.greyed(), {"TG 2"})
 
     def test_planning_mode_after_a_reorder_leaves_no_grey_behind(self):
-        e = self.entries
-        self.table._apply_song_reorder([e[0], e[1], e[3], e[2]])
+        r = self.table.row_meta.song_rows()
+        self.table._apply_song_reorder([r[0], r[1], r[3], r[2]])
         self.table.set_play_highlight_enabled(False)
         self.assertEqual(self.greyed(), set())
 

@@ -12,7 +12,9 @@ library knows about their titles and everything switches on.
 """
 import os
 import shutil
+import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -70,6 +72,32 @@ class LoaderOrderTest(_ScratchCase):
     def test_the_scan_runs_below_the_gui_and_the_player(self):
         self.run_loader(lambda loader: loader.go())
         self.lowered.assert_called_once_with()
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows thread priorities")
+    def test_a_cancelled_scan_ends_at_normal_priority(self):
+        """At lowest priority, with every core busy, Windows let the cancelled
+        scan wait ~4 s for its starvation boost before it ran again: the quit
+        sat out its 5 s worker wait, "Worker would not stop at quit"."""
+        import ctypes
+        kernel32 = ctypes.WinDLL("kernel32")
+        kernel32.GetCurrentThread.restype = ctypes.c_void_p
+        kernel32.GetThreadPriority.argtypes = [ctypes.c_void_p]
+        in_scan, cancelled, seen = threading.Event(), threading.Event(), []
+
+        def scan(*a, **kw):
+            in_scan.set()
+            cancelled.wait(10)
+            seen.append(kernel32.GetThreadPriority(kernel32.GetCurrentThread()))
+
+        loader = workers.LibraryLoader(music_dir=self.music.parent)
+        with mock.patch.object(workers.MusicLibrary, "scan", side_effect=scan):
+            loader.start()
+            loader.go()
+            self.assertTrue(in_scan.wait(10))
+            loader.cancel()
+            cancelled.set()
+            self.assertTrue(loader.wait(10_000))
+        self.assertEqual(seen, [0], "THREAD_PRIORITY_NORMAL")
 
     def test_pause_and_stop_reach_the_scan(self):
         loader = workers.LibraryLoader(music_dir=self.music.parent)

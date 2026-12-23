@@ -105,11 +105,29 @@ class DroppedFilesCheckClosedTest(unittest.TestCase):
                                      drop_check_fn=check)
         self.addCleanup(reap_widget, dlg)
         dlg.show()
-        dlg.drop_files.add_paths([f"C:/m/list{i}.m3u" for i in range(40)])
+        dlg.drop_tab_w.files.add_paths([f"C:/m/list{i}.m3u" for i in range(40)])
 
         self.assertEqual(read, [1, 2, 3, 4, 5])
-        self.assertFalse(dlg.drop_busy)
-        self.assertFalse(dlg.drop_pbar.isVisible())
+        self.assertFalse(dlg.drop_tab_w.busy())
+        self.assertFalse(dlg.drop_tab_w.pbar.isVisible())
+
+    def test_a_check_that_fails_does_not_leave_the_old_result_up(self):
+        """The file dropped last looked checked and clean (DA6)."""
+        dlg = DuplicateResolveDialog({"within": [], "cross": []}, None, lambda e: None,
+                                     drop_check_fn=lambda ps, progress_cb=None:
+                                     {"within": [], "cross": []})
+        self.addCleanup(reap_widget, dlg)
+        dlg.drop_tab_w.files.add_paths(["C:/m/a.m3u"])
+
+        def broken(paths, progress_cb=None):
+            raise OSError("share went away")
+
+        dlg.drop_check_fn = broken
+        with self.assertLogs("dancesport.gui", "ERROR"):
+            dlg.drop_tab_w.files.add_paths(["C:/m/b.m3u"])
+        self.assertEqual(dlg.drop_tab_w.results.widget().text(),
+                         "Check failed — share went away")
+        self.assertFalse(dlg.drop_tab_w.busy())
 
     def test_a_reopened_check_runs_to_its_end(self):
         read = []
@@ -126,7 +144,7 @@ class DroppedFilesCheckClosedTest(unittest.TestCase):
         dlg.show()
         dlg.reject()
         dlg.show()
-        dlg.drop_files.add_paths([f"C:/m/list{i}.m3u" for i in range(20)])
+        dlg.drop_tab_w.files.add_paths([f"C:/m/list{i}.m3u" for i in range(20)])
 
         self.assertEqual(len(read), 20)
 

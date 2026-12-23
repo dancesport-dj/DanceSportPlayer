@@ -37,6 +37,7 @@ Settings say so, and ask first.
 Filler, cartwall, announcements and pre-listen have no tempo fader.
 """
 import logging
+from collections.abc import Callable
 
 import numpy as np
 from PySide6.QtCore import QCoreApplication, QObject, QThread, QTimer, Signal, Slot
@@ -492,11 +493,37 @@ class PairRoute(QObject):
         self.tap: QAudioBufferOutput | None = None
         self.pump: _Pump | None = None
         self.sent_level = 0.0   # the level the pump has
+        # Told when the card refused this way and the route went back to Qt's.
+        self.on_gave_up: Callable[[], None] | None = None
 
     @property
     def tapped(self) -> bool:
         """Whether the audio is taken off before Qt's output."""
         return bool(self.pair) or self.eq_bands is not None
+
+    @property
+    def lag_ms(self) -> int:
+        """How long after the player the hall hears it."""
+        return LOW_MS if self.tapped else 0
+
+    # An owner that ends a sound says so before it pauses or stops the player:
+    # the player is there `lag_ms` before the hall.
+
+    def finish(self) -> None:
+        """The sound ends here, as if its file did: what is queued is heard."""
+        if self.tapped:
+            self._end()
+
+    def play_out(self) -> None:
+        """A loop's round ends here: what is queued is heard, then the next."""
+        if self.tapped:
+            self.end_now.emit()
+
+    def cut_tail(self) -> None:
+        """Another sound takes over: nothing queued is to be heard at its level."""
+        if self.tapped:
+            self.ended = False
+            self.drop_now.emit("taken over")
 
     def set_device(self, device, pair: int = 0) -> None:
         """Play on `device`: the whole of it, or its channels 2·pair+1 and
@@ -663,6 +690,8 @@ class PairRoute(QObject):
         self.eq_bands = None
         if not self.released:
             self._attach()
+        if self.on_gave_up is not None:
+            self.on_gave_up()
 
     # ── following the player ─────────────────────────────────────────────────
 
@@ -672,12 +701,16 @@ class PairRoute(QObject):
     def _apply_volume(self, *_):
         if not self.tapped:
             return
+        if self.ended:
+            # The tail keeps the level it was played at: a pad's voice is
+            # muted the moment its file ends. The next play sends it.
+            return
         level = self._volume()
         if (level > self.sent_level and self.player.playbackState()
                 == QMediaPlayer.PlaybackState.StoppedState):
             # Held until the next play: the stop's queue goes a moment later
             # (_after_stop), and a level raised before that played the old
-            # title's tail loud. A title that ran out keeps its tail's level.
+            # title's tail loud.
             return
         self._send_level(level)
 
@@ -692,7 +725,11 @@ class PairRoute(QObject):
     def _on_state(self, state):
         if not self.tapped:
             return
-        if state == QMediaPlayer.PlaybackState.PausedState:
+        if state == QMediaPlayer.PlaybackState.PausedState and self.ended:
+            # A pad's voice is paused when its sound ends: the tail plays on,
+            # with a piece that still came in after the end.
+            self.end_now.emit()
+        elif state == QMediaPlayer.PlaybackState.PausedState:
             self.paused_ms = self.player.position()
             self.paused.emit(True)
         elif state == QMediaPlayer.PlaybackState.PlayingState:
@@ -706,14 +743,19 @@ class PairRoute(QObject):
             self.ended = False
             self._send_level(self._volume())   # one held while stopped
             self.paused.emit(False)
+        elif 0 < self.player.duration() <= self.player.position():
+            # Ran out: known here, before EndOfMedia. The owner's handler for
+            # that may be connected before this route's, and pauses the
+            # player, plays it again or loads the next title inside it.
+            self._end()
         else:
-            # Qt reports Stopped before EndOfMedia, so only after both have
-            # landed can a stop be told apart from the title running out.
+            # Where the position does not tell, only after EndOfMedia has had
+            # its turn can a stop be told apart from the title running out.
             self.stopped = True
             QTimer.singleShot(0, self._after_stop)
 
     def _on_position(self, ms):
-        if not self.tapped or (self.player.playbackState()
+        if not self.tapped or self.ended or (self.player.playbackState()
                                != QMediaPlayer.PlaybackState.PausedState):
             return
         if abs(ms - self.paused_ms) > JUMP_US // 1000:
@@ -725,6 +767,8 @@ class PairRoute(QObject):
 
     def _after_stop(self):
         self.stopped = False
+        if self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
+            return   # its status may still be the last title's EndOfMedia
         # Ordered with the next title's pieces: a drop sent here goes out
         # while the player is still stopped, before anything new is decoded,
         # and a play that came first leaves the player playing (no drop).
@@ -739,7 +783,9 @@ class PairRoute(QObject):
         if not self.tapped:
             return
         if status == QMediaPlayer.MediaStatus.EndOfMedia:
-            self._end()
+            if (self.player.playbackState()
+                    != QMediaPlayer.PlaybackState.PlayingState):   # not yet replayed
+                self._end()
         elif status == QMediaPlayer.MediaStatus.LoadingMedia and not self.ended:
             # A new title loads over one that was cut off (⏭, a fade's end):
             # what that one still queued goes now. _after_stop would come too

@@ -50,15 +50,23 @@ def build_import_remap_report(res: dict, name: str) -> dict | None:
         return None
     lines = []
     if moved:
-        lines.append(f"🧭  {len(moved)} track{'' if len(moved) == 1 else 's'} "
-                     f"in {name} named a folder this machine does not have. "
-                     "They were found under the search folders and the deck "
-                     "points at those files now.")
+        lines.append(
+            i18n.t("🧭  1 track in %s named a folder this machine does not have. "
+                   "It was found under the search folders and the deck "
+                   "points at that file now.") % name
+            if len(moved) == 1 else
+            i18n.t("🧭  %d tracks in %s named a folder this machine does not have. "
+                   "They were found under the search folders and the deck "
+                   "points at those files now.") % (len(moved), name))
     if missing:
-        lines.append(f"⚠  {missing} track{'' if missing == 1 else 's'} could "
-                     "not be found at all — those slots stay in the deck but "
-                     "have no file.\nAdd the folder your music is in under "
-                     "Settings → search folders, then import again.")
+        lines.append(
+            i18n.t("⚠  1 track could not be found at all — that slot stays in the "
+                   "deck but has no file.\nAdd the folder your music is in under "
+                   "Settings → search folders, then import again.")
+            if missing == 1 else
+            i18n.t("⚠  %d tracks could not be found at all — those slots stay in "
+                   "the deck but have no file.\nAdd the folder your music is in under "
+                   "Settings → search folders, then import again.") % missing)
     return {"text": "\n\n".join(lines),
             "details": "\n".join(f"{old}\n   →  {new}" for old, new in moved),
             "moved": len(moved), "missing": missing}
@@ -259,9 +267,9 @@ class ImportMixin(DuplicateCheckMixin, MusicCheckMixin, PathFixMixin, PrintMixin
                 return
             paths = paths[:len(free)]
 
-        self._import_into_decks(list(zip(paths, free, strict=False)))
-        show_toast(self, i18n.t("📂  Imported %d playlists into %d free slot(s)")
-                    % (len(paths), len(paths)))
+        n = self._import_into_decks(list(zip(paths, free, strict=False)))
+        if n:
+            show_toast(self, i18n.t("📂  Imported %d playlists into %d free slot(s)") % (n, n))
 
     def _ask_import_alongside(self, table: PlaylistTable, paths: list[str]):
         """Several files picked in `table`'s 📂 Import M3U: Yes puts them into it
@@ -298,14 +306,16 @@ class ImportMixin(DuplicateCheckMixin, MusicCheckMixin, PathFixMixin, PrintMixin
                 % (len(left), "\n".join(Path(p).name for p in left)))
         if not plan:
             return
-        self._import_into_decks(plan)
+        n = self._import_into_decks(plan)
         self.set_active_table(table)
-        show_toast(self, i18n.t("📂  Imported %d playlist file(s)") % len(plan))
+        if n:
+            show_toast(self, i18n.t("📂  Imported %d playlist file(s)") % n)
 
-    def _import_into_decks(self, plan: list[tuple[str, PlaylistTable]]):
+    def _import_into_decks(self, plan: list[tuple[str, PlaylistTable]]) -> int:
         """Each (file, deck) of `plan`: the deck is loaded from the file, the deck
         view grows until every one of them is on screen, and one report at the
-        end says what had to be re-rooted."""
+        end says what had to be re-rooted. Returns how many files were imported:
+        one that fails has said so itself."""
         highest = max(self._deckset.decks.index(deck) for _path, deck in plan)
         want = 8 if highest >= 4 else 4 if highest >= 2 else 2 if highest >= 1 else 1
         want = min(want, self._max_decks())
@@ -314,20 +324,22 @@ class ImportMixin(DuplicateCheckMixin, MusicCheckMixin, PathFixMixin, PrintMixin
             self._apply_deck_view()
 
         self.pending_import_reports = []
+        n = 0
         try:
             for path, deck in plan:
                 if deck.plays_flat():
                     # A player-only install's deck: the file is its running order.
-                    self._load_player_list_from_m3u(deck, path)
+                    n += bool(self._load_player_list_from_m3u(deck, path))
                     continue
                 self.set_active_table(deck)
-                self._import_playlist_path(path, report=False)
+                n += bool(self._import_playlist_path(path, report=False))
         finally:
             # One file that raises still leaves the decks before it filled:
             # they are saved and their report shown before the error goes on.
             self._autosave_playlist()
             self._show_import_remap_report(self.pending_import_reports)
             self.pending_import_reports = []
+        return n
 
     def _show_import_remap_report(self, reports: list):
         """🧭 The one dialog for what an import had to re-root, or could not find.
@@ -422,15 +434,16 @@ class ImportMixin(DuplicateCheckMixin, MusicCheckMixin, PathFixMixin, PrintMixin
         style = style or meta.get("style") or "Standard"
         return age, cls, style
 
-    def _import_playlist_path(self, path: str, report: bool = True):
+    def _import_playlist_path(self, path: str, report: bool = True) -> bool:
         """Import the .m3u at `path` into the currently focused deck (self._table).
+        Returns whether it was imported; a failure is reported here.
 
         `report=False` holds the 🧭 path report back for the caller to show once
         (see `_import_m3u_multi`), instead of a dialog per file."""
         if self._library_still_loading():
-            return
+            return False
         if not self.library.lib:
-            return
+            return False
         self._stash_active_replay()   # preserve any worked competition grid first
         self.statusBar().showMessage(i18n.t("Importing %s …") % Path(path).name)
         QApplication.processEvents(QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents)
@@ -455,7 +468,7 @@ class ImportMixin(DuplicateCheckMixin, MusicCheckMixin, PathFixMixin, PrintMixin
             dlg.finish()
             self.statusBar().showMessage(i18n.t("Import failed: %s") % exc)
             ask.error(self, "Import Error", str(exc))
-            return
+            return False
         dlg.finish()
 
         dances = res["dances"]
@@ -466,7 +479,7 @@ class ImportMixin(DuplicateCheckMixin, MusicCheckMixin, PathFixMixin, PrintMixin
                 self, "Nothing imported",
                 "Couldn't detect any danceable tracks in that playlist.")
             self.statusBar().showMessage("Import: no tracks detected")
-            return
+            return False
 
         cls = res["dance_class"]
         latin = {'CC', 'SA', 'RB', 'PD', 'JI'}
@@ -517,6 +530,7 @@ class ImportMixin(DuplicateCheckMixin, MusicCheckMixin, PathFixMixin, PrintMixin
 
         # Last, with the deck already on screen behind it: what the paths did.
         self._queue_remap_report(res, path, report)
+        return True
 
     def _queue_remap_report(self, res, path, report):
         """🧭 The import's path report: shown now, or held for the caller."""

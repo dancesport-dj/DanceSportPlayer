@@ -171,6 +171,17 @@ class EnsureTest(_Base):
         self.assertEqual(self.ui.shown[1:], ["closed", ("cached", repo)])
         self.assertEqual(request.answers, [("ready", repo)])
 
+    def test_a_rescan_finished_meanwhile_is_not_overwritten(self):
+        """Review 2026-12-22 WA6: 🌐 clicked during a 🔄 rescan. The cache was
+        read before the rescan ended, and its older index won."""
+        request, _ = self.ask()
+        newer = _lib(5)
+        self.service.install(newer)
+        self.ui.loaders[0].finish(_lib(3))
+        self.assertIs(self.service.global_lib, newer)
+        self.assertEqual(request.answers, [("ready", newer)])
+        self.assertEqual(self.ui.shown, ["load dialog", "closed"])
+
     def test_a_cold_cache_walks_the_repository(self):
         self.count.return_value = 0
         request, wait = self.ask()
@@ -185,6 +196,21 @@ class EnsureTest(_Base):
         self.assertEqual(self.ui.shown, ["scan dialog", ("progress", 3, 10), "closed",
                                          ("scanned", repo)])
         self.assertEqual(request.answers, [("ready", repo)])
+
+    def test_a_walk_of_a_folder_changed_meanwhile_is_thrown_away(self):
+        """Review 2026-12-22 WB9: the old folder's index was installed."""
+        self.count.return_value = 0
+        request, _ = self.ask()
+        self.service.global_lib = None     # ⚙ Settings: another folder
+        self.ui.scanners[0].finish(_lib(4))
+        self.assertIsNone(self.service.global_lib)
+        self.assertEqual(request.answers, ["ended"])
+        self.assertEqual(self.ui.shown, ["scan dialog", "closed", "changed"])
+
+    def test_a_cache_load_does_not_outdate_a_walk(self):
+        self.service.note_walk()
+        self.service.install(_lib(3))
+        self.assertTrue(self.service.walk_is_current())
 
     def test_a_second_request_joins_the_walk(self):
         self.count.return_value = 0

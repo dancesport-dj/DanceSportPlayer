@@ -24,6 +24,7 @@ in its own version, so a v2.3 tag stays readable for the players that want one
 and frames mutagen doesn't know survive. Only a v2.2 tag, which mutagen can't
 write, becomes v2.3; a file without a tag gets a v2.3 one.
 """
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -37,6 +38,7 @@ from mutagen.id3 import (
     ID3NoHeaderError,
     PairedTextFrame,
     TextFrame,
+    TimeStampTextFrame,
     UrlFrame,
 )
 
@@ -45,6 +47,7 @@ from planner.music.parsing import (
     CLASS_ORDER,
     INSTR_WORDS,
     WMP_POPM_EMAIL,
+    ape_of,
     comment_parts,
     get_comment_tag,
     is_marker_noise,
@@ -52,6 +55,10 @@ from planner.music.parsing import (
     read_id3v1_comment,
     stars_popm,
 )
+
+# What a v2.4 date frame can hold: the year alone or an ISO date, with a time.
+TIMESTAMP = re.compile(
+    r"\d{4}(-\d{1,2}(-\d{1,2}([T ]\d{1,2}(:\d{1,2}(:\d{1,2})?)?)?)?)?")
 
 SEP = "; "
 SUMMARY_LEN = 200
@@ -126,12 +133,25 @@ def _read_tag(path: Path) -> tuple[ID3, int]:
     try:
         tags = ID3(path, translate=False, load_v1=False)
     except ID3NoHeaderError:
-        return ID3(), 3
+        return _ape_as_id3(path) or ID3(), 3
     if tags.version[1] == 4:
         return tags, 4
     if tags.version[1] < 3:     # v2.2 frame ids (TT2) can't be written
         tags = ID3(path, v2_version=3, load_v1=False)
     return tags, 3
+
+
+def _ape_as_id3(path: Path) -> ID3 | None:
+    """The APEv2 tag of an MP3 with no ID3 one, in the frames a v2.3 tag spells
+    it with: once an ID3 tag is written, nothing reads the APEv2 one any more."""
+    tags = ape_of(path)
+    if tags is None:
+        return None
+    tags.update_to_v23()        # the year: TDRC → TYER
+    for frame in tags.getall("POPM"):
+        tags.delall("POPM")     # the one rating, where the app writes its own
+        tags.add(POPM(email=WMP_POPM_EMAIL, rating=frame.rating, count=0))
+    return tags
 
 
 def _editable(frame) -> bool:
@@ -221,7 +241,7 @@ def sample_custom(paths, limit: int = SAMPLE) -> tuple[int, dict]:
         try:
             tags = ID3(Path(path), load_v1=False)
         except ID3NoHeaderError:
-            tags = None
+            tags = _ape_as_id3(Path(path))
         except Exception:       # not an MP3, gone: just not counted
             continue
         v1 = read_id3v1_comment(Path(path))
@@ -267,6 +287,18 @@ def _rating(key: str, value: str) -> int:
     return rating
 
 
+def _check_date(frame_id: str, values: list[str]) -> None:
+    """Refuse a date mutagen would drop without a word ("1999?") or write as
+    another one ("19.05.1999" as 0019-05-1999). '' removes the frame. A v2.3
+    year (TYER) is plain text and takes anything."""
+    if not issubclass(Frames[frame_id], TimeStampTextFrame):
+        return
+    for value in values:
+        if value.strip() and not TIMESTAMP.fullmatch(value.strip()):
+            raise ValueError(f"{frame_id}: the year must be 4 digits, or a date like "
+                             f"1999-05-19, not {value!r}")
+
+
 def _set(frame, value: str) -> None:
     if isinstance(frame, POPM):
         frame.rating = _rating(frame.HashKey, value)
@@ -276,6 +308,7 @@ def _set(frame, value: str) -> None:
         return
     text = ([v.strip() for v in value.split(";") if v.strip()]
             if len(frame.text) > 1 else [value])
+    _check_date(frame.FrameID, text)
     if frame.encoding == Encoding.LATIN1:
         try:
             "".join(text).encode("latin-1")
@@ -291,6 +324,7 @@ def _new_frame(frame_id: str, desc: str, value: str, version: int):
         return COMM(encoding=Encoding.UTF8, lang="eng", desc=desc, text=[value])
     if frame_id not in addable_frames(version):
         raise ValueError(f"{frame_id} can't be added here")
+    _check_date(frame_id, [value])
     return Frames[frame_id](encoding=Encoding.UTF8, text=[value])
 
 

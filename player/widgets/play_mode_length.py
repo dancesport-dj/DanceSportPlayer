@@ -211,8 +211,10 @@ class LengthRowMixin(PlayModePanelHost):
 
     def _refresh_len_lbl(self):
         secs = self._shown_secs()
-        self.len_lbl.setText("full" if secs == 0
-                             else f"{secs // 60}:{secs % 60:02d}")
+        # Under the open editor it stays empty: two lengths would overlap.
+        if self.len_edit is None or self.len_edit.isHidden():
+            self.len_lbl.setText("full" if secs == 0
+                                 else f"{secs // 60}:{secs % 60:02d}")
         self.len_plus.setEnabled(secs != 0)
         self._sync_celebrate_enabled()
         dance = self.dance_len

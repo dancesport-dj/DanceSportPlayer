@@ -30,7 +30,7 @@ from gui.window.music_report import MusicReportDialog
 from planner import i18n
 from planner.terms import dance_name
 from shared.plain_text import plain_tip
-from shared.widgets import show_toast
+from shared.widgets import name_by_tip, show_toast
 
 if TYPE_CHECKING:
     from gui.window.hosts import MainWindowHost
@@ -359,6 +359,7 @@ class MusicReportMixin(MainWindowHost):
         pb.setFixedSize(26, 22)
         pb.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         pb.setToolTip("Listen to this track")
+        name_by_tip(pb)
         pb.clicked.connect(lambda _=False, row=r, p=e.path: on_play(row, p))
         t.setCellWidget(r, 0, pb)
         pl_txt = ", ".join(pnames)
@@ -391,10 +392,12 @@ class MusicReportMixin(MainWindowHost):
         rm.setFixedSize(26, 22)
         rm.setToolTip("Remove from the playlist(s) — the slot stays "
                       "empty (Ctrl+Z undoes)")
+        name_by_tip(rm)
         rm.clicked.connect(lambda _=False, row=r, ent=e: on_remove(row, ent))
         rp = QPushButton("↺")
         rp.setFixedSize(26, 22)
         rp.setToolTip("Replace via the similar-tracks picker")
+        name_by_tip(rp)
         rp.clicked.connect(lambda _=False, row=r, ent=e: on_replace(row, ent))
         ah.addWidget(rm)
         ah.addWidget(rp)

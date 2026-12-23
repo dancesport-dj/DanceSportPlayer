@@ -65,13 +65,18 @@ class ImportAlongsideTest(unittest.TestCase):
         self.loaded = []
         self.active = None
         self.win.set_active_table = lambda t: setattr(self, "active", t)
-        self.win._import_playlist_path = lambda p, report=True: self.loaded.append(
-            (self.decks.index(self.active) + 1, Path(p).stem))
-        self.win._load_player_list_from_m3u = lambda t, p: self.loaded.append(
-            (self.decks.index(t) + 1, Path(p).stem, "flat"))
+        self.unreadable = ""      # the file names whose import fails
+        self.win._import_playlist_path = lambda p, report=True: self.load(
+            p, self.decks.index(self.active) + 1, Path(p).stem)
+        self.win._load_player_list_from_m3u = lambda t, p: self.load(
+            p, self.decks.index(t) + 1, Path(p).stem, "flat")
         self.win._autosave_playlist = lambda: None
         self.questions = []
         self.notes = []
+
+    def load(self, path, *what) -> bool:
+        self.loaded.append(what)
+        return Path(path).stem not in self.unreadable
 
     def pick(self, deck_no, names, answer=YES):
         picked = [self.files["ABCDE".index(n)] for n in names]
@@ -83,7 +88,7 @@ class ImportAlongsideTest(unittest.TestCase):
                 mock.patch("gui.window.main_import.QMessageBox.question", side_effect=question), \
                 mock.patch.object(ask, "inform",
                            side_effect=lambda _p, _t, text: self.notes.append(text)), \
-                mock.patch("gui.window.main_import.show_toast"):
+                mock.patch("gui.window.main_import.show_toast") as self.toast:
             self.win._import_m3u_into(self.decks[deck_no - 1])
 
     def test_yes_fills_the_clicked_playlist_and_the_ones_after_it(self):
@@ -130,6 +135,32 @@ class ImportAlongsideTest(unittest.TestCase):
         self.pick(1, "AB")
         self.assertIn((2, "B", []), self.asked)
         self.assertEqual(self.loaded, [(1, "A"), (3, "B")])
+
+    def test_the_toast_counts_only_what_was_imported(self):
+        """Review 2026-12-22 WB8: an unreadable file counted as imported."""
+        self.unreadable = "B"
+        self.pick(1, "ABC")
+        self.assertIn("Imported 2 playlist file(s)", self.toast.call_args.args[1])
+
+    def test_nothing_imported_no_toast(self):
+        self.unreadable = "AB"
+        self.pick(1, "AB")
+        self.toast.assert_not_called()
+
+    def test_the_free_slots_count_only_what_was_imported(self):
+        self.unreadable = "B"
+        with mock.patch("gui.window.main_import.show_toast") as toast, \
+                mock.patch.object(self.win, "_serialize_playlist_state", return_value=None):
+            self.win._import_m3u_multi(self.files[:3])
+        self.assertIn("Imported 2 playlists into 2 free slot(s)", toast.call_args.args[1])
+
+    def test_the_real_import_says_whether_it_worked(self):
+        del self.win._import_playlist_path, self.win._load_player_list_from_m3u
+        with mock.patch.object(ask, "warn"), mock.patch.object(ask, "error"):
+            self.assertFalse(self.win._import_playlist_path(self.files[0]))
+            self.assertFalse(self.win._import_playlist_path(str(self.dir / "gone.m3u")))
+            self.assertFalse(
+                self.win._load_player_list_from_m3u(self.decks[0], self.files[0]))
 
     def test_a_player_only_deck_loads_every_file_flat(self):
         for deck in self.decks:

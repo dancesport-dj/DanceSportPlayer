@@ -47,6 +47,10 @@ log = logging.getLogger("dancesport.gui.audio")
 # 📝 A card waking up reports a change every second or so. Measured in a real
 # session.log: 68 of 69 gaps inside a burst were 3 s or less, the longest 5 s.
 OUTPUT_BURST_MS = 5000
+# A card that refuses the EQ or the channel pair again within this is not
+# tried once more by itself: every try is a gap in the music, and a waking card
+# reports a change every second.
+REFUSED_AGAIN_S = 60
 
 
 class AudioDevice:
@@ -69,6 +73,10 @@ class AudioDevice:
     # 🎚 ⚙ Settings' EQ edits, heard before OK: laid over the settings in
     # sync_eq, never written into them (None value: a key to be without).
     eq_preview: dict | None = None
+    # 🔈 The card chosen for the music was pulled: told its name. True when
+    # the music stopped for it, which the window then says itself; None =
+    # nobody listens.
+    on_card_pulled: Callable[[str], bool] | None = None
 
     def __init__(self, player, audio_out, *,
                  mix: OutputMix,
@@ -97,6 +105,7 @@ class AudioDevice:
             # start and end count for the system-sound mute and the idle clock.
             cue.media_player.playbackStateChanged.connect(
                 lambda _state: self.on_activity())
+            cue.on_output_lost = lambda: self._on_output_lost("cue")
         self.audio_out = audio_out
         self._mix = mix
         self._settings = settings
@@ -115,6 +124,8 @@ class AudioDevice:
         # outputs already reported missing (said once, until they are back).
         self.applied: dict[str, tuple[bytes, int]] = {}
         self._missing: set[str] = set()
+        # Source → when its card last refused the EQ or the channel pair.
+        self.refused_at: dict[str, float] = {}
         # Changes left out of the log since a burst's first line; None between bursts.
         self.burst_folded: int | None = None
         if player is not None:
@@ -173,6 +184,7 @@ class AudioDevice:
             else:
                 self.out_id = dev.id()
                 log.info("🔊 Default audio device changed → %s", dev.description())
+        self._report_pulled_card()
         self.sync()
         # 🔕 While muted, a backend that mutes per device mutes the one
         # plugged in just now.
@@ -192,7 +204,21 @@ class AudioDevice:
         if dev is not None and not dev.isNull() and dev.id() != self.out_id:
             self.on_outputs_changed()
         else:
+            self._report_pulled_card()
             self.sync()
+
+    def _report_pulled_card(self):
+        """🔈 Tell the window that the card chosen for the music is gone, once
+        and before the music moves to the system default: a title that plays
+        stops there, or it would go on in another room."""
+        choice = self._choice("music")
+        want = choice.get("id")
+        if (self.on_card_pulled is None or not want or want == SYSTEM_DEFAULT
+                or want in self._missing
+                or self._chosen_device(want, choice.get("name")) is not None):
+            return
+        if self.on_card_pulled(choice.get("name") or want):
+            self._missing.add(want)   # said: target() has nothing to add
 
     # ── 🔊 One output per source ──────────────────────────────────────────────
 
@@ -398,6 +424,7 @@ class AudioDevice:
                 from player.audio.pair_route import PairRoute
                 self.make_route = PairRoute
             route = self.routes[id(player)] = self.make_route(player, out)
+            route.on_gave_up = lambda: self._on_output_lost("music")
         return route
 
     def _hold(self, player, out, on: bool):
@@ -420,7 +447,29 @@ class AudioDevice:
                 return route.set_device
             return lambda dev, _pair: self.audio_out.setDevice(dev)
         owner = self.cart_voices() if source == "cartwall" else self.announcer()
-        return None if owner is None else owner.set_device
+        if owner is None:
+            return None
+        owner.on_output_lost = lambda: self._on_output_lost(source)
+        return owner.set_device
+
+    def _on_output_lost(self, source: str):
+        """`source`'s card refused the EQ or the channel pair, and it plays on
+        the whole device without them. What it was last given is forgotten, so
+        the next output or settings change puts it back. Not from here: a card
+        that keeps refusing would be tried in a loop."""
+        now = time.monotonic()
+        last, self.refused_at[source] = self.refused_at.get(source), now
+        if last is not None and now - last < REFUSED_AGAIN_S:
+            return
+        self.applied.pop(source, None)
+        self.eq_sent.pop(source, None)
+        if source == "music":
+            self.music_eq = None
+        dev = self._lookup(source)
+        if self.warn is not None and dev is not None:
+            self.warn(i18n.t("🔈 %s refused the channel pair or the equalizer — "
+                              "playing on the whole device without them.")
+                      % dev.description())
 
     def sync(self):
         """Put every source on its target, touching only those that moved:

@@ -36,6 +36,7 @@ from planner import system_info
 from player.audio import pair_route, stretch_engines
 from player.audio.eq import Band
 from player.audio.pair_route import PairRoute
+from tools.dev.parallel_suite import in_a_parallel_run
 
 SECONDS = 3.0
 RATE = 44100
@@ -182,6 +183,10 @@ class RealPlaybackTest(unittest.TestCase):
     def test_qts_own_output_plays_it_through(self):
         self.assert_played(*self.play())
 
+    # Ran the card dry under 8 test processes on every core (2026-12-22), even
+    # at the app's priority; on its own it plays through. The owner chose to
+    # run it only outside the parallel run.
+    @unittest.skipIf(in_a_parallel_run(), "needs the cores to itself; run the module on its own")
     def test_the_eq_path_plays_it_through(self):
         self.assert_played(*self.play(eq=(Band("peak", 1000.0, 4.0, 1.0),)))
 

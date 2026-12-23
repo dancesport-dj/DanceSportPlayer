@@ -1,6 +1,5 @@
 """📱 The phone page's PIN field holds a whole 8-digit tunnel PIN, measured
 in a real browser engine rather than read off the CSS."""
-import json
 import os
 import tempfile
 import unittest
@@ -11,28 +10,16 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 
 from shared.remote import remote_server as rs
 from shared.remote.remote_page import DEFAULT_LABELS, page_html
+from tests.qt_test_support import windows_fonts
+from tests.web_page_support import close_view, run_page
+
+tearDownModule = close_view
 
 
 def _render(js: str, width: int = 390):
-    """Run `js` on the phone page in a QWebEngineView `width` px wide and
-    return its result."""
-    from PySide6.QtCore import QEventLoop, QTimer, QUrl
-    from PySide6.QtWebEngineWidgets import QWebEngineView
-
-    from tests.qt_test_support import qapp, reap_widget
-    qapp()
-    view = QWebEngineView()
-    view.resize(width, 800)
-    view.show()
-    loop = QEventLoop()
-    out = {}
-    view.loadFinished.connect(lambda ok: view.page().runJavaScript(
-        js, 0, lambda r: (out.setdefault("r", r), loop.quit())))
-    QTimer.singleShot(20000, loop.quit)
-    view.setHtml(page_html(DEFAULT_LABELS), QUrl("http://127.0.0.1/"))
-    loop.exec()
-    reap_widget(view)
-    return json.loads(out["r"]) if out.get("r") else None
+    """Run `js` on the phone page in a view `width` px wide and return its
+    result."""
+    return run_page(page_html(DEFAULT_LABELS), [js], width=width)
 
 
 FILL = """(() => {
@@ -46,6 +33,7 @@ FILL = """(() => {
 
 class PinFieldTest(unittest.TestCase):
 
+    @windows_fonts
     def test_eight_digits_fit_without_scrolling(self):
         """📱 Marcel: "make sure phone remote pin box is wide enough for pin
         with 8 letters"."""
@@ -57,6 +45,7 @@ class PinFieldTest(unittest.TestCase):
                              f"{pin} scrolls inside the field ({scroll_w} > {client_w})")
         self.assertLessEqual(right, page_w, "the field stays on a phone screen")
 
+    @windows_fonts
     def test_a_small_phone_keeps_the_field_on_screen(self):
         r = _render(FILL % ("8" * rs.TUNNEL_PIN_DIGITS), width=320)
         self.assertIsNotNone(r, "the page did not render")

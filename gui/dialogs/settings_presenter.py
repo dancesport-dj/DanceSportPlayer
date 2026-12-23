@@ -92,6 +92,7 @@ class PresenterTabMixin(DialogHost):
         # Planning side only, like the 🤖 AI tab where its key is set.
         self.picture_style = dict(setting(settings, "presenter_picture_style") or {})
         self.style_fonts: list[str] = []
+        self.picture_runs: set[str] = set()   # "style", "landscape": the AI is at it
         self.presenter_style_btn = QPushButton("🤖 Colours and font by AI")
         self.presenter_style_btn.setToolTip(
             "Shows the picture to the AI of ⚙ Settings → 🤖 AI (the chosen CLI\n"
@@ -319,7 +320,12 @@ class PresenterTabMixin(DialogHost):
                                presenter_picture.PICTURE_FILTER)
         if not source:
             return
-        self.presenter_picture_path = presenter_picture.keep_picture(source)
+        try:
+            self.presenter_picture_path = presenter_picture.keep_picture(source)
+        except OSError as exc:
+            ask.warn(self, "Picture for the presenter screen",
+                     i18n.t("The picture could not be copied:\n%s") % exc)
+            return
         self._show_presenter_picture()
         self.presenter_theme_combo.setCurrentIndex(
             self.presenter_theme_combo.findData(PICTURE_KEY))
@@ -330,8 +336,9 @@ class PresenterTabMixin(DialogHost):
         if name and self.presenter_picture_style():
             name += " · 🤖 " + self.picture_style.get("font", "AI colours")
         self.presenter_picture_lbl.setText(name or "No picture chosen")
-        self.presenter_style_btn.setEnabled(bool(self.presenter_picture_path))
-        self.presenter_landscape_btn.setEnabled(bool(self.presenter_picture_path))
+        chosen = bool(self.presenter_picture_path)
+        self.presenter_style_btn.setEnabled(chosen and "style" not in self.picture_runs)
+        self.presenter_landscape_btn.setEnabled(chosen and "landscape" not in self.picture_runs)
 
     def presenter_picture(self) -> str:
         """The kept copy of the picture for the presenter screen, or ''."""
@@ -354,6 +361,7 @@ class PresenterTabMixin(DialogHost):
             ask.warn(self, title, i18n.t("The picture cannot be read."))
             return
         system, parts = question
+        self.picture_runs.add("style")
         self.presenter_style_btn.setEnabled(False)
         self.presenter_style_btn.setText("🤖 Asking…")
         chat = PictureStyleWorker(system, parts, self.presenter_picture_path,
@@ -383,6 +391,7 @@ class PresenterTabMixin(DialogHost):
                  i18n.t("The AI did not answer:") + "\n\n" + message)
 
     def _style_answered(self):
+        self.picture_runs.discard("style")
         self.presenter_style_btn.setText("🤖 Colours and font by AI")
         self._show_presenter_picture()
 
@@ -393,6 +402,7 @@ class PresenterTabMixin(DialogHost):
         if references is None:
             ask.warn(self, title, i18n.t("The picture cannot be read."))
             return
+        self.picture_runs.add("landscape")
         self.presenter_landscape_btn.setEnabled(False)
         self.presenter_landscape_btn.setText("🤖 Painting…")
         flyer = self.presenter_picture_path
@@ -437,10 +447,18 @@ class PresenterTabMixin(DialogHost):
 
     def _take_presenter_landscape(self, data: bytes):
         flyer = self.sender().property("picture")
-        self.presenter_picture_path = presenter_picture.keep_landscape(flyer, data)
-        self.presenter_theme_combo.setCurrentIndex(
-            self.presenter_theme_combo.findData(PICTURE_KEY))
-        self._presenter_changed()
+        try:
+            landscape = presenter_picture.keep_landscape(flyer, data)
+        except OSError as exc:
+            self._landscape_answered()
+            ask.warn(self, "Landscape without text by AI",
+                     i18n.t("The file could not be written:\n%s") % exc)
+            return
+        if flyer == self.presenter_picture_path:   # else another was chosen meanwhile
+            self.presenter_picture_path = landscape
+            self.presenter_theme_combo.setCurrentIndex(
+                self.presenter_theme_combo.findData(PICTURE_KEY))
+            self._presenter_changed()
         self._landscape_answered()
 
     def _presenter_landscape_failed(self, message: str):
@@ -449,5 +467,6 @@ class PresenterTabMixin(DialogHost):
                  i18n.t("The AI did not answer:") + "\n\n" + message)
 
     def _landscape_answered(self):
+        self.picture_runs.discard("landscape")
         self.presenter_landscape_btn.setText("🤖 Landscape without text by AI")
         self._show_presenter_picture()

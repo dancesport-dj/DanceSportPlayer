@@ -32,6 +32,7 @@ from planner.terms import rules_name
 from player.window.main_controller import controller_devices
 from shared import ask
 from shared.plain_text import plain_label
+from shared.widgets import name_by_tip
 
 COL_ACTION, COL_CONTROL, COL_LEARN, COL_CLEAR = range(4)
 # What Windows refuses in a file name; a ":" would even write into a
@@ -86,6 +87,7 @@ class ControllerDialog(QDialog):
         dev_row.addWidget(self.device, stretch=1)
         refresh = QPushButton("↻")
         refresh.setToolTip("Look for devices again")
+        name_by_tip(refresh)
         refresh.clicked.connect(self._fill_devices)
         dev_row.addWidget(refresh)
         lyt.addLayout(dev_row)
@@ -137,6 +139,7 @@ class ControllerDialog(QDialog):
             self.learn_btns[action] = learn
             clear = QPushButton("✕")
             clear.setToolTip("Unbind this action")
+            name_by_tip(clear)
             clear.clicked.connect(lambda _c=False, a=action: self._clear(a))
             self.table.setCellWidget(row, COL_CLEAR, clear)
             self.clear_btns[action] = clear

@@ -195,7 +195,9 @@ lists can be picked, on Windows, macOS and Linux.
   pair the app makes the tempo itself (see ⏩ Tempo
   above), so the pitch stays; it costs a little more CPU.
 - A card that is not plugged in plays on the system default, with one
-  message, and the sound goes back to the card when it is back. The
+  message, and the sound goes back to the card when it is back. When the
+  music's card is pulled out while a title plays, the music stops and a
+  message says so; ▶ then plays on the system default. The
   pre-listen is the exception when that default is the music's output: it is
   refused, so nothing meant for the headphones reaches the PA. With one
   output only, there is no other to choose, and the pre-listen plays there.

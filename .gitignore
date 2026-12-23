@@ -29,6 +29,7 @@ session.prev.log
 audio_features*.db
 audio_features*.db-shm
 audio_features*.db-wal
+audio_features*.db.*
 # Daily backups of the user's own rows (tag edits, hand-set PD marks)
 /backups/
 *.json.bak
@@ -44,6 +45,9 @@ themes.json
 cartwall.json
 tournaments.json
 presenter_timetable.json
+/notepad.json
+/presenter_themes.json
+/presenter_pictures/
 # 🎛 controller profiles saved from the controller window
 /controllers/
 
@@ -87,6 +91,7 @@ relay/relay-state.json
 
 # Model review notes, fix TODOs, parked questions and lyrics notes (local working notes)
 REVIEW-*.md
+REPORT-*.md
 TODO-*.md
 PARKED-*.md
 LYRICS-*.md

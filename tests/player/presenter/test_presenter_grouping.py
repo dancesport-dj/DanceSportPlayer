@@ -126,6 +126,18 @@ class GroupingViewTest(unittest.TestCase):
         self.assertFalse(any(t.isRowHidden(r) for r in songs))
 
 
+    def test_a_folded_dance_is_open_again_under_a_collapsed_round(self):
+        """Collapse all forgets which dances were folded; their headers kept
+        the ▶, so the first click on one folded it instead."""
+        t = _deck()
+        t._on_header_click(min(t.dance_hdr_rows), 0)
+        t.collapse_all()
+        for r in sorted(t.round_hdr_rows):
+            t._on_header_click(r, 0)
+        for r in t.dance_hdr_rows:
+            self.assertTrue(t.item(r, 0).text().startswith("▼"), t.item(r, 0).text())
+
+
 class GroupingSelectionTest(unittest.TestCase):
     """🗜 Cycling the header view keeps the selection on the same SONG.
 

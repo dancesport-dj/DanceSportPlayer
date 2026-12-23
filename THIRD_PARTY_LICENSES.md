@@ -52,15 +52,21 @@ contains.
 The Windows folder also contains `ffmpeg.exe`: the essentials build
 of [FFmpeg](https://ffmpeg.org/) 9.0.2 from [gyan.dev](https://www.gyan.dev/ffmpeg/builds/).
 It is configured with `--enable-gpl --enable-version3` and is therefore under
-**GPL-3.0**. It runs as a separate program; the app only calls it. Its source code is at
-<https://ffmpeg.org/download.html>, and its license text is `GPL-3.0.txt`.
+**GPL-3.0**. It runs as a separate program; the app only calls it. The build's own
+README names its source code as
+<https://github.com/FFmpeg/FFmpeg/commit/946fcce07b> and lists the libraries compiled in
+(x264, x265 and others); its license text is `GPL-3.0.txt`.
 
 It may also contain `fpcalc.exe` from [Chromaprint](https://acoustid.org/chromaprint)
 1.6.2 (LGPL-2.1-or-later), which reads an audio fingerprint for the duplicate
 check. It runs as a separate program; the app only calls it. Its source is at
 <https://github.com/acoustid/chromaprint>. The release build carries its own
-copy of the audio decoding code of FFmpeg, whose licence terms for that build
-have not been checked here yet.
+copy of the audio decoding code of FFmpeg 8.0 (libavcodec 62.11.100). Chromaprint's
+release script takes that copy from <https://github.com/acoustid/ffmpeg-build>
+(tag `v8.0-1`), whose configure options switch on neither the GPL nor the version 3
+nor the nonfree parts, so it is under FFmpeg's default licence, **LGPL-2.1-or-later**.
+The build recipe is there, FFmpeg's source at
+<https://ffmpeg.org/releases/ffmpeg-8.0.tar.gz>; the license text is `LGPL-2.1.txt`.
 
 mutagen is GPL-2.0-or-later, and the player build bundles and imports it, so the
 distributed build as a whole falls under the GPL's terms. The app's own MIT

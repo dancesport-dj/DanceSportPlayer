@@ -14,6 +14,7 @@ import contextlib
 import io
 import os
 import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -190,29 +191,60 @@ class LeadTest(_Stubbed):
                          f"adelay={eq.announce.PREROLL_MS}:all=1")
 
 
+def measure_leads(ffmpeg, clips) -> tuple[dict[str, int], list[str]]:
+    """The silence ahead of each clip's word in ms, and the clips whose probe
+    gave no answer (`lead_of` calls those 0 ms, the same as no silence)."""
+    leads, unmeasured = {}, []
+    for clip in clips:
+        name = f"{clip.parent.parent.name}/{clip.parent.name}/{clip.stem}"
+        said = eq.announce._silencedetect(ffmpeg, clip)
+        if said is None:
+            unmeasured.append(name)
+        else:
+            leads[name] = eq.announce.lead_silence_ms(said)
+    return leads, unmeasured
+
+
+class MeasureLeadsTest(unittest.TestCase):
+
+    def test_a_probe_that_times_out_is_no_clip_without_silence(self):
+        with mock.patch.object(eq.announce.subprocess, "run",
+                               side_effect=subprocess.TimeoutExpired("ffmpeg", 20)):
+            leads, unmeasured = measure_leads("ffmpeg", [Path("german/female/SB.mp3")])
+        self.assertEqual((leads, unmeasured), ({}, ["german/female/SB"]))
+
+
 class InstalledClipsTest(unittest.TestCase):
     """The clips that ship: each one has the silence ahead of its word, so a
     take recorded again (the speech script writes straight over the file)
     cannot bring the stutter back unnoticed. Run --apply after recording."""
 
-    def leads(self) -> dict:
+    measured: dict[str, int]
+    unmeasured: list[str]
+
+    @classmethod
+    def setUpClass(cls):
         ffmpeg = eq.find_ffmpeg()
         if not ffmpeg:
-            self.skipTest("no ffmpeg to measure the clips with")
-        clips = sorted(eq.announce.CLIP_DIR.glob("*/*/*.mp3"))
-        self.assertTrue(clips)
-        return {f"{c.parent.parent.name}/{c.parent.name}/{c.stem}":
-                eq.lead_of(ffmpeg, c) for c in clips}
+            raise unittest.SkipTest("no ffmpeg to measure the clips with")
+        cls.measured, cls.unmeasured = measure_leads(
+            ffmpeg, sorted(eq.announce.CLIP_DIR.glob("*/*/*.mp3")))
+
+    def test_every_clip_could_be_measured(self):
+        """A probe that timed out on a busy computer says nothing about its clip;
+        taken as "0 ms of silence" it called a good clip bad."""
+        self.assertTrue(self.measured)
+        self.assertEqual(self.unmeasured, [], "ffmpeg gave no answer (busy?): measure again")
 
     def test_every_clip_starts_with_silence_for_the_backend(self):
-        short = {c: lead for c, lead in self.leads().items()
+        short = {c: lead for c, lead in self.measured.items()
                  if lead < eq.announce.PREROLL_MS - 20}
         self.assertEqual(short, {})
 
     def test_no_clip_makes_playback_seek_deep(self):
         """Playback seeks past what a clip has beyond the lead; deep seeks hole
         the word after them (see LeadTest)."""
-        long = {c: lead for c, lead in self.leads().items()
+        long = {c: lead for c, lead in self.measured.items()
                 if lead > eq.announce.PREROLL_MS + 30}
         self.assertEqual(long, {})
 

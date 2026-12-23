@@ -557,7 +557,9 @@ class _Desk(CartwallMixin):
         me.cart_voices.set_level(1.0)
         me.cart_voices.padStopped.connect(self._on_cart_pad_stopped)
         me.cart_voices.padEnded.connect(self._on_cart_pad_ended)
+        me.cart_voices.padFailed.connect(self._on_cart_pad_failed)
         me.cart_voices.bedsBack.connect(self._on_beds_back)
+        wall.padCleared.connect(me.cart_voices.stop)
         wall.padClicked.connect(self._on_pad_clicked)
         wall.stopAll.connect(self._on_cart_stop_all)
         status = _Status()
@@ -639,6 +641,26 @@ class QueueRunTest(_QueueWallCase):
         self.w.stopAll.emit()
         self.assertIsNone(self.w.queue_run())
 
+    def test_clearing_the_running_pad_ends_the_run(self):
+        self.tap((0, 0, 1))
+        self.w._on_clear((0, 0, 1))
+        self.assertIsNone(self.w.queue_run(), "no pause would start music again")
+
+    def test_a_file_dropped_on_the_running_pad_ends_the_run(self):
+        self.tap((0, 0, 1))
+        self.w._on_assigned((0, 0, 1), [self.files["a"]])
+        self.assertIsNone(self.w.queue_run())
+
+    def test_clearing_another_pad_leaves_the_run_alone(self):
+        self.tap((0, 0, 1))
+        self.w._on_clear((0, 1, 0))
+        self.assertEqual(self.w.queue_run()[0], (0, 0, 1))
+
+    def test_a_file_that_will_not_play_ends_the_run(self):
+        self.tap((0, 0, 1))
+        self.v._voice_for((0, 0, 1)).player.errorOccurred.emit(None, "no decoder")
+        self.assertIsNone(self.w.queue_run())
+
     def test_a_pad_that_stops_the_others_ends_the_run(self):
         self.ctrl_click((0, 0, 0))               # a out of the queue…
         self.w.pad_at((0, 0, 0)).stops_others = True   # …and taking the floor
@@ -674,6 +696,33 @@ class QueueRunTest(_QueueWallCase):
         self.assertEqual(self.playing(), [(0, 0, 1)])   # it plays to its end
         self.run_out((0, 0, 1))
         self.assertEqual(self.playing(), [(0, 1, 0)])
+
+
+class ListenTest(_QueueWallCase):
+    """▶ in the pad dialog: heard while the dialog is open."""
+
+    def setUp(self):
+        super().setUp()
+        self.desk: Any = _Desk(self.w)
+        self.v = self.desk.cart_voices
+        self.addCleanup(self.v.shutdown)
+        self.key = (0, 0, 1)
+
+    def test_a_pad_that_already_plays_is_left_alone(self):
+        self.v.fire(self.key, self.w.pad_at(self.key))
+        player = self.v._voice_for(self.key).player
+        player.setPosition(5000)
+        self.v.last_fire.clear()
+        self.desk._on_cart_preview_fire(self.key, True)
+        self.assertEqual(player.position(), 5000)
+        self.desk._on_cart_preview_fire(self.key, False)   # the dialog closes
+        self.assertTrue(self.v.is_playing(self.key))
+
+    def test_a_pad_the_dialog_started_stops_with_it(self):
+        self.desk._on_cart_preview_fire(self.key, True)
+        self.assertTrue(self.v.is_playing(self.key))
+        self.desk._on_cart_preview_fire(self.key, False)
+        self.assertFalse(self.v.is_playing(self.key))
 
 
 class HeldPadMarkTest(_QueueWallCase):
@@ -994,6 +1043,34 @@ class EndlessPadHoldsThePauseTest(_QueueWallCase):
         self.v._finish_fade(self.v._voice_for((0, 1, 1)))
         self.assertEqual(self.playing(), [(0, 0, 0)])
         self.assertEqual(self.w.queue_run()[0], (0, 0, 0))
+
+    def fade_out(self, key):
+        self.v._finish_fade(self.v._voice_for(key))
+
+    def test_its_own_tap_brings_the_queue(self):
+        QTest.mouseClick(self.button((0, 1, 1)), Qt.MouseButton.LeftButton)
+        self.fade_out((0, 1, 1))
+        self.assertEqual(self.playing(), [(0, 0, 0)])
+
+    def test_stop_all_brings_silence_not_the_queue(self):
+        self.w.stopAll.emit()
+        self.fade_out((0, 1, 1))
+        self.assertEqual(self.playing(), [])
+        self.assertIsNone(self.w.queue_run())
+
+    def test_a_pad_that_stops_the_others_has_the_floor_alone(self):
+        self.w.pad_at((0, 1, 0)).stops_others = True
+        QTest.mouseClick(self.button((0, 1, 0)), Qt.MouseButton.LeftButton)
+        self.fade_out((0, 1, 1))
+        self.assertEqual(self.playing(), [(0, 1, 0)])
+
+    def test_after_a_stop_all_a_new_tap_and_stop_bring_the_queue_again(self):
+        self.w.stopAll.emit()
+        self.v.last_fire.clear()       # not the second half of a double-click
+        QTest.mouseClick(self.button((0, 1, 1)), Qt.MouseButton.LeftButton)   # back up
+        QTest.mouseClick(self.button((0, 1, 1)), Qt.MouseButton.LeftButton)   # and down
+        self.fade_out((0, 1, 1))
+        self.assertEqual(self.playing(), [(0, 0, 0)])
 
     def test_stopped_with_no_pause_running_the_queue_stays_off(self):
         self.desk._start_pause_pads()

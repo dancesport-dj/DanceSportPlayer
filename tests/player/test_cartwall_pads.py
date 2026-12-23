@@ -270,10 +270,21 @@ class CartPadWidgetTest(unittest.TestCase):
             (0, 0): pc.CartPad(path="a.mp3"),
             (1, 1): pc.CartPad(path="b.mp3")})])
         mime = QMimeData()
-        mime.setData(cp.PAD_MIME, b"0,0")
+        mime.setData(cp.PAD_MIME, b"0,0,0")
         _drop(self.w.buttons[(0, 1, 1)], mime)
         self.assertEqual(self.w.pad_at((0, 1, 1)).path, "a.mp3")
         self.assertEqual(self.w.pad_at((0, 0, 0)).path, "b.mp3")
+
+    def test_a_page_turn_during_the_drag_still_moves_the_pad_that_was_picked_up(self):
+        self.w.set_wall(pc.DEFAULT_GRID, [
+            pc.Page(pads={(0, 0): pc.CartPad(path="a.mp3")}),
+            pc.Page(pads={(0, 0): pc.CartPad(path="b.mp3")})])
+        self.w.show_page(1)         # the wall turned while the pad was held
+        mime = QMimeData()
+        mime.setData(cp.PAD_MIME, b"0,0,0")
+        _drop(self.w.buttons[(1, 1, 1)], mime)
+        self.assertEqual(self.w.pad_at((1, 1, 1)).path, "a.mp3")
+        self.assertEqual(self.w.pad_at((1, 0, 0)).path, "b.mp3")
 
     def test_a_sounding_pad_dragged_onto_a_cell_stays_lit_there(self):
         """#25: the voice map followed turns and page moves but not a drag, so
@@ -285,7 +296,7 @@ class CartPadWidgetTest(unittest.TestCase):
         moved = []
         self.w.padsMoved.connect(moved.append)
         mime = QMimeData()
-        mime.setData(cp.PAD_MIME, b"0,0")
+        mime.setData(cp.PAD_MIME, b"0,0,0")
         _drop(self.w.buttons[(0, 1, 1)], mime)
         self.assertEqual(self.w.live, {(0, 1, 1)})
         self.assertEqual(moved, [{(0, 0, 0): (0, 1, 1), (0, 1, 1): (0, 0, 0)}])
@@ -313,7 +324,7 @@ class CartPadWidgetTest(unittest.TestCase):
             (1, 1): pc.CartPad(path="b.mp3")})])
         self.w.set_playing((0, 0, 0), True)
         mime = QMimeData()
-        mime.setData(cp.PAD_MIME, b"0,0")
+        mime.setData(cp.PAD_MIME, b"0,0,0")
         _drop(self.w.buttons[(0, 1, 1)], mime)
         self.assertTrue(self.w.buttons[(0, 1, 1)].playing)
         self.assertFalse(self.w.buttons[(0, 0, 0)].playing)
@@ -326,7 +337,7 @@ class CartPadWidgetTest(unittest.TestCase):
             (1, 1): pc.CartPad(path="b.mp3")})])
         self.w.selected = {(0, 0, 0), (0, 0, 1)}
         mime = QMimeData()
-        mime.setData(cp.PAD_MIME, b"0,0")
+        mime.setData(cp.PAD_MIME, b"0,0,0")
         _drop(self.w.buttons[(0, 1, 1)], mime)
         self.assertNotIn((0, 0, 0), self.w.selected)
 

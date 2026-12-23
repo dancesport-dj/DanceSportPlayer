@@ -129,6 +129,48 @@ class CloseWhenUnsavedTest(unittest.TestCase):
         self.assertFalse(win.closing.quitting)
         self.assertIsNone(win.closing.restart)
 
+    # ===== Windows signs out: saved without a close (GA6) =====
+
+    def test_a_sign_out_saves_what_waits_and_leaves_the_app_running(self):
+        """Qt closes no window then, and the sign-out can still be cancelled."""
+        from player.widgets.eq_card import EqCardController
+        win = self._window(True)
+        win._notepad_shutdown = mock.Mock()
+        win.play_log_writer = mock.Mock()
+        ctl = EqCardController(win, mock.Mock(), dict)
+        with mock.patch("player.widgets.eq_card.save_settings") as saved, \
+                mock.patch.object(dg.NOTE, "remove") as note_gone, \
+                mock.patch.object(dg, "SETTINGS_WRITER") as settings, \
+                mock.patch.object(dg, "CACHE_WRITER") as cache, \
+                mock.patch.object(ask.QMessageBox, "question") as asked:
+            ctl.apply({"equalizer": {"music": {}}})
+            win.save_at_session_end()
+        for written in (win._save_on_quit, win._notepad_shutdown, saved, settings.flush,
+                        win.play_log_writer.drain, cache.flush):
+            written.assert_called_once()
+        for untouched in (asked, note_gone, win._stop_workers, win._cartwall_shutdown,
+                          win._quit_after_fade):
+            untouched.assert_not_called()
+        self.assertFalse(win.closing.quitting)
+
+    def test_a_sign_out_asks_nothing_when_the_session_does_not_land(self):
+        win = self._window(False)
+        win._notepad_shutdown = mock.Mock()
+        with mock.patch.object(ask.QMessageBox, "question") as asked:
+            win.save_at_session_end()
+        asked.assert_not_called()
+        win._notepad_shutdown.assert_called_once()
+
+    def test_staying_open_takes_the_closing_window_down(self):
+        """Review 2026-12-22 GA3: "The app closes in a moment" stayed up."""
+        from player.widgets.quit_fade import QuitFadeDialog
+        win = self._window(False)
+        win._show_quit_fade(1000)         # ✕ with music: the fade ran
+        self._close(win, QMessageBox.StandardButton.No)
+        self.assertFalse([d for d in win.findChildren(QuitFadeDialog)
+                          if not d.isHidden() or d.timer.isActive()])
+        self.assertIsNone(win.closing.fade_window)
+
     def test_a_session_that_did_not_land_still_closes_on_yes(self):
         win = self._window(False)
         event, asked = self._close(win, QMessageBox.StandardButton.Yes)

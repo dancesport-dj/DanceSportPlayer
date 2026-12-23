@@ -19,7 +19,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_syssnd_"))
 
-from PySide6.QtCore import QObject, Signal
+from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtMultimedia import QMediaPlayer
 
 from player.audio import system_sounds
@@ -380,6 +380,7 @@ class PreListenTest(unittest.TestCase):
             system_sounds=SystemSoundGuard(WindowsBackend(w)),
             cue=cue)
         device.player = _FakePlayer()
+        device.idle_timer = QTimer()
         cue.media_player.set_state(QMediaPlayer.PlaybackState.PlayingState)
         self.assertTrue(w.muted[1])
         cue.media_player.set_state(QMediaPlayer.PlaybackState.StoppedState)

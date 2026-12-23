@@ -157,6 +157,15 @@ class StopAbandonsLoudnessWaitTest(unittest.TestCase):
             self.win.desks[0]._on_stop_btn()
         stop.assert_called()
 
+    def test_the_closing_song_stopped_by_hand_is_a_plain_title_afterwards(self):
+        """🌙 Played next from a list, the same file kept the closing song's
+        rules: no dance, no call, no length, and the list stood at its end."""
+        desk = self.win.desks[0]
+        desk._playback.closing = desk._playback.path = self.path
+        desk._on_stop_btn()
+        desk._adopt_track(self.path)   # ▶ on its row
+        self.assertIsNone(desk._playback.closing)
+
     def test_a_waiting_title_already_counts_as_on_the_deck(self):
         """The Similar-Tracks window asks `deck_path()` whether the player is
         still on its preview before it stops it; a title held back by the
@@ -170,6 +179,21 @@ class StopAbandonsLoudnessWaitTest(unittest.TestCase):
         # Drop the wait, or its timer fires into a torn-down window later.
         self.win.desks[0].pending_load = None
         self.win.desks[0].lufs_pending = None
+
+    def test_an_ended_title_is_on_the_deck_but_no_longer_sounding(self):
+        """REVIEW 2026-12-22 (DB7): the preview windows ask which title still
+        plays; the card keeps the path of the one that ended."""
+        from PySide6.QtMultimedia import QMediaPlayer
+        desk = self.win.desks[0]
+        desk._playback.path = self.path
+        self.addCleanup(setattr, desk._playback, "path", None)
+        for status, sounding in (("BufferedMedia", self.path), ("LoadingMedia", self.path),
+                                 ("EndOfMedia", None), ("NoMedia", None)):
+            with self.subTest(status=status), mock.patch.object(
+                    desk.player, "mediaStatus",
+                    return_value=getattr(QMediaPlayer.MediaStatus, status)):
+                self.assertEqual(self.win.deck_path(), self.path)
+                self.assertEqual(self.win.prehear_sounding(), sounding)
 
     def test_the_wait_timeout_dies_with_the_window(self):
         """PL9: without the window as its context, the timeout ran against

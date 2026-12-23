@@ -37,6 +37,19 @@ COLOR_TOKENS = tuple(f.name for f in dataclasses.fields(looks.Tokens)
 OPTIONAL_COLORS = ("surface_top", "header_top")
 RADIUS_MAX = 20
 HEX = re.compile(r"#[0-9a-fA-F]{6}")
+# The entries of looks.json this build cannot read, as they stand there: a hand
+# edit, or a later build's. Written back with every save, not deleted.
+LEFT_OUT: list = []
+
+
+def entry_key(entry) -> str:
+    """The key a raw entry of the file names, '' when it names none."""
+    return str(entry.get("key") or "") if isinstance(entry, dict) else ""
+
+
+def still_left_out(entries: list, taken: set[str]) -> list:
+    """`entries` without those whose key a readable one has, or had until now."""
+    return [e for e in entries if entry_key(e) not in taken]
 
 
 def is_dark_window(window: str) -> bool:
@@ -106,7 +119,7 @@ def new_key(name: str) -> str:
     """A key for a new look of that name that no theme uses yet."""
     base = KEY_PREFIX + (slug(name) or "look")
     key, n = base, 2
-    while theme.is_theme(key):
+    while theme.is_theme(key) or key in map(entry_key, LEFT_OUT):
         key, n = f"{base}_{n}", n + 1
     return key
 
@@ -131,6 +144,7 @@ def load_looks() -> list[looks.Look]:
     the app falls back to light."""
     for look in mine():
         del looks.LOOKS[look.key]
+    LEFT_OUT.clear()
     doc = STORE.read({})
     entries = doc.get("looks") if isinstance(doc, dict) else None
     for entry in entries if isinstance(entries, list) else []:
@@ -140,6 +154,7 @@ def load_looks() -> list[looks.Look]:
             log.warning("🎨 Own look left out\n"
                         "file: %s\n"
                         "error: %s", STORE.name, exc)
+            LEFT_OUT.append(entry)
             continue
         if theme.is_theme(look.key):
             log.warning("🎨 Own look left out\n"
@@ -151,12 +166,14 @@ def load_looks() -> list[looks.Look]:
 
 
 def _save_looks() -> bool:
-    return STORE.write({"version": VERSION, "looks": [to_dict(lk) for lk in mine()]})
+    return STORE.write({"version": VERSION,
+                        "looks": [to_dict(lk) for lk in mine()] + LEFT_OUT})
 
 
 def _save_or_undo(before: dict) -> bool:
     """Save; when the file cannot be written, put the registry back as it was,
     so the looks the app shows are the ones on disk."""
+    LEFT_OUT[:] = still_left_out(LEFT_OUT, before.keys() | looks.LOOKS.keys())
     if _save_looks():
         return True
     looks.LOOKS.clear()

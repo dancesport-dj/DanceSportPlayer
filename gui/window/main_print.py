@@ -53,7 +53,9 @@ class PrintMixin(MainWindowHost):
         with dance / heat / artist / title / album / BPM / length. A small dialog picks
         the source: the focused deck, every open deck, or .m3u/audio files dragged in."""
         dlg = PrintExportDialog(self, deck_count=len(self._visible_deck_tables()))
-        if dlg.exec() != QDialog.DialogCode.Accepted:
+        accepted = dlg.exec() == QDialog.DialogCode.Accepted
+        dlg.deleteLater()
+        if not accepted:
             return
         mode = dlg.mode()
         if mode == "all":

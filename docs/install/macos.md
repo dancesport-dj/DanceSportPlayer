@@ -2,7 +2,7 @@
 
 (Deutsch: siehe unten.)
 
-For Macs with Apple silicon (M1 or newer).
+For Macs with Apple silicon (M1 or newer) and macOS 14 or newer.
 
 ## Install
 
@@ -23,7 +23,7 @@ the first start and has to be told once that it may open it:
 3. Click **Open Anyway** and confirm with your password or Touch ID.
 4. Click **Open Anyway** once more in the dialog that follows.
 
-From then on the app starts normally. On macOS 14 or older it is shorter:
+From then on the app starts normally. On macOS 14 it is shorter:
 Control-click the app in the Applications folder, choose **Open**, then **Open**
 again.
 
@@ -63,7 +63,7 @@ account); otherwise install the new .dmg by hand.
 
 # DanceSport Player für macOS
 
-Für Macs mit Apple-Chip (M1 oder neuer).
+Für Macs mit Apple-Chip (M1 oder neuer) ab macOS 14.
 
 ## Installieren
 
@@ -85,7 +85,7 @@ Deshalb blockiert macOS den ersten Start, und man muss ihn einmal erlauben:
 3. Auf **Trotzdem öffnen** klicken und mit Passwort oder Touch ID bestätigen.
 4. Im folgenden Dialog noch einmal **Trotzdem öffnen** klicken.
 
-Danach startet die App ganz normal. Unter macOS 14 oder älter geht es kürzer:
+Danach startet die App ganz normal. Unter macOS 14 geht es kürzer:
 im Programme-Ordner mit gedrückter Ctrl-Taste auf die App klicken, **Öffnen**
 wählen, dann noch einmal **Öffnen**.
 

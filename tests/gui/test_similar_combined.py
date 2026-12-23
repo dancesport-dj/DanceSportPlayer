@@ -84,6 +84,59 @@ class SimilarCombinedTest(unittest.TestCase):
         self.dlg._on_worker_done(self.f.anchor, [(0.99, others[0])])
         self.assertIs(self.dlg.row_entries[0], self.f.alike)
 
+    def test_a_dropped_file_ranks_by_librosa_when_that_is_the_method(self):
+        """The drop worker ranks by Gaussian/KL; its list showed under any
+        other method's name (DC6)."""
+        self.choose("librosa")
+        own = [e.path for e in self.dlg.row_entries]
+        self.dlg._on_worker_done(self.f.anchor, [(0.99, self.others()[0])])
+        self.assertEqual([e.path for e in self.dlg.row_entries], own)
+        self.assertEqual(self.dlg.method_combo.currentData(), "librosa")
+        self.assertTrue(self.dlg.status.text().startswith("Refreshed"))
+
+    def test_a_dropped_file_goes_to_the_embedding_rank(self):
+        self.choose("gaussian_kl")
+        self.dlg._set_method("mert")
+        dropped = self.f.alike
+        def rank_runs():
+            self.dlg.emb_busy = mock.Mock()
+        with mock.patch.object(self.dlg, "_run_embedding_rank", side_effect=rank_runs) as rank, \
+                mock.patch.object(ae, "mert_available", lambda: True), \
+                mock.patch.object(self.dlg, "_get_store") as store:
+            store().fps.return_value = {"fp"}
+            self.dlg.cache.recorded_fingerprint.return_value = "fp"
+            self.dlg._on_worker_done(dropped, [(0.99, self.others()[0])])
+        rank.assert_called_once()
+        self.assertFalse(self.dlg.status.text().startswith("Refreshed"))
+        self.assertIs(self.dlg._source, dropped)
+        self.dlg._on_embedding_ranked(dropped, [])       # no vector for the dropped file
+        self.assertEqual(self.dlg.row_entries, [])
+        self.assertIn("No MERT matches yet", self.dlg.status.text())
+
+    def test_a_dropped_file_without_a_match_leaves_no_list_of_the_title_before(self):
+        self.choose("gaussian_kl")
+        self.assertTrue(self.dlg.row_entries)
+        dropped = self.f.alike
+        self.dlg._on_worker_done(dropped, [])
+        self.assertEqual(self.dlg.row_entries, [])
+        self.assertIs(self.dlg._source, dropped)
+        self.assertEqual(self.dlg.status.text(), "No similar tracks found for that file.")
+
+    def test_a_drop_in_history_mode_frees_the_method_again(self):
+        """📋 went off, but Method stayed grey and "(not used in playlist
+        mode)" until 📋 was ticked and unticked by hand (DC7)."""
+        self.dlg.behavior_chk.setChecked(True)
+        self.assertFalse(self.dlg.method_combo.isEnabled())
+        self.dlg._on_worker_done(self.f.anchor, [(0.99, self.others()[0])])
+        self.assertFalse(self.dlg.behavior_chk.isChecked())
+        self.assertTrue(self.dlg.method_combo.isEnabled())
+        self.assertTrue(self.dlg.method_lbl.isEnabled())
+        self.assertEqual(self.dlg.method_lbl.text(), "Method:")
+
+    def others(self):
+        return [e for e in self.f.lib.entries
+                if e is not self.f.anchor and e is not self.f.alike]
+
     def test_the_other_methods_still_rank_alone(self):
         self.choose("combined")
         self.choose("gaussian_kl")

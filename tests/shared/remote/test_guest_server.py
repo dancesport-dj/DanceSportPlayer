@@ -8,6 +8,7 @@ import unittest
 from unittest import mock
 
 from shared.remote import guest_server as gs
+from shared.remote import remote_server as rs
 from shared.remote.guest_page import (
     GUEST_CODE_HEADER,
     GUEST_DEVICE_HEADER,
@@ -15,6 +16,7 @@ from shared.remote.guest_page import (
     POLL_SECS,
     guest_page_html,
 )
+from tests.http_support import HANG_GUARD_S, LocalConnection
 
 SONGS = [("a1b2c3d4", "Moon River", "Andy Williams", "Slow Waltz"),
          ("0f0f0f0f", "Senorita", "Shawn Mendes", "Samba")]
@@ -39,7 +41,7 @@ class ServerTest(unittest.TestCase):
         self.assertIs(self.srv.httpd, first)
 
     def _req(self, method, path, body=None, code: str | None = "ABC234", headers=None):
-        conn = http.client.HTTPConnection("127.0.0.1", self.srv.port, timeout=5)
+        conn = LocalConnection(self.srv.port)
         h = dict(headers or {})
         if code is not None:
             h[GUEST_CODE_HEADER] = code
@@ -60,6 +62,38 @@ class ServerTest(unittest.TestCase):
             self._req("GET", "/", code=None)
         self.assertEqual([e for e in self.events if e[0] == "page"],
                          [("page", "127.0.0.1", "")])
+
+    def test_made_up_phone_ids_do_not_add_page_events(self):
+        for phone in range(5):
+            self._req("GET", "/", code=None, headers={GUEST_DEVICE_HEADER: f"{phone:032x}"})
+        self.assertEqual(self._events("page"), [("page", "127.0.0.1", "")])
+
+    def _events(self, kind: str) -> list:
+        return [e for e in self.events if e[0] == kind]
+
+    def test_repeated_refusals_are_one_event_a_minute(self):
+        """Review 2026-12-22 SEC4: a loop of them pushed the useful lines out
+        of the desk's log. A page load before does not hide the refusal."""
+        self._req("GET", "/", code=None)
+        for _ in range(5):
+            self.assertEqual(self._req("GET", "/", code=None, headers={"Host": "evil.example"})[0], 403)
+        self.assertEqual(self._events("refused"), [("refused", "127.0.0.1", "")])
+
+    def test_a_refusal_after_the_minute_is_an_event_again(self):
+        with mock.patch.object(rs, "NOTE_SECS", 0):
+            for _ in range(2):
+                self._req("GET", "/", code=None, headers={"Host": "evil.example"})
+        self.assertEqual(len(self._events("refused")), 2)
+
+    def test_a_spent_budget_is_one_event_a_minute(self):
+        self.srv.budget = gs.Budget(per_guest=0)
+        self.srv.reads = gs.Budget(per_guest=0)
+        for _ in range(3):
+            self.assertEqual(self.srv.take("10.0.0.9", {"text": "a wish"}), 429)
+            self.assertEqual(self.srv.withdraw("10.0.0.9", {"text": "a wish"}), 429)
+        self.srv.take("10.0.0.10", {"text": "a wish"})
+        self.assertEqual(self._events("too_many"),
+                         [("too_many", "10.0.0.9", ""), ("too_many", "10.0.0.10", "")])
 
     def test_a_204_carries_no_content_length(self):
         status, headers, _ = self._req("POST", "/api/request", {"song": "a1b2c3d4"})
@@ -183,7 +217,7 @@ class ServerTest(unittest.TestCase):
     def test_connections_past_the_cap_get_no_thread(self):
         """R5: every connection started a thread, however many were open."""
         self._own_server(MAX_CONNECTIONS=1)
-        idle = socket.create_connection(("127.0.0.1", self.srv.port), timeout=3)
+        idle = socket.create_connection(("127.0.0.1", self.srv.port), timeout=HANG_GUARD_S)
         self.addCleanup(idle.close)
         time.sleep(0.3)                       # accepted, its thread waits for a line
         with self.assertRaises((ConnectionError, http.client.HTTPException)):
@@ -207,11 +241,62 @@ class ServerTest(unittest.TestCase):
             self.assertEqual(self._req("POST", "/api/request", {"text": "hi"},
                                        headers=hdr)[0], 429)
 
+    def _hall(self, phones, per_phone, send):
+        """`phones` pages on one Wi-Fi, all behind the hall's one address."""
+        self.srv.set_tunnel("https://quiet-river-1234.trycloudflare.com")
+        return [send({**self._phone(n), "CF-Connecting-IP": "203.0.113.7"}, n, i)
+                for n in range(phones) for i in range(per_phone)]
+
+    def test_a_hall_behind_the_tunnel_keeps_reading(self):
+        """Review 2026-12-22 (RT2): from the 7th phone on one Wi-Fi the page
+        froze: the address had three phones' reads, for polls 10 s apart."""
+        self.srv.set_tunnel("https://quiet-river-1234.trycloudflare.com")
+        polls = gs.WINDOW_SECS // POLL_SECS
+        self.assertTrue(all(self.srv.spend_read(gs.guest_id("203.0.113.7", f"{n:032x}"))
+                            for n in range(60) for _poll in range(polls)))
+
+    def test_a_hall_behind_the_tunnel_asks_for_more_than_three_phones_titles(self):
+        """Review 2026-12-22 (RT2): the fourth guest on one Wi-Fi got nothing."""
+        self.srv.set_catalog([(f"id{i}", f"Song {i}", "", "Samba") for i in range(150)])
+        self.srv.set_title_cap(5)
+        self.assertEqual(self._hall(30, 5, lambda hdr, n, i: self._req(
+            "POST", "/api/request", {"song": f"id{n * 5 + i}"}, headers=hdr)[0]), [204] * 150)
+
+    def test_one_address_behind_the_tunnel_never_has_it_all(self):
+        """An ID costs nothing to make: the rest of the guests keep a share of
+        every budget all of them draw on."""
+        for phones, each, everyone in (
+                (gs.TUNNEL_REQUEST_PHONES, gs.PER_GUEST, gs.ALL_GUESTS),
+                (gs.TUNNEL_READ_PHONES, gs.READS_PER_GUEST, gs.ALL_READS)):
+            self.assertLessEqual(phones * each, 0.75 * everyone)
+
+    def test_the_tunnels_end_brings_three_phones_an_address_back(self):
+        self.srv.set_catalog([(f"id{i}", f"Song {i}", "", "Samba") for i in range(9)])
+        self.srv.set_title_cap(1)
+        self._hall(4, 1, lambda hdr, n, i: self._req(
+            "POST", "/api/request", {"song": f"id{n}"}, headers=hdr))
+        self.srv.set_tunnel("")
+        self.assertEqual([self._req("POST", "/api/request", {"song": f"id{n}"},
+                                    headers=self._phone(n))[0] for n in range(4)],
+                         [204, 204, 204, 409])
+
     def test_guessing_the_code_runs_out(self):
         for _ in range(gs.PER_GUEST):
             self.assertEqual(self._req("GET", "/api/catalog", code="WRONG1")[0], 403)
         self.assertEqual(self._req("GET", "/api/catalog", code="WRONG1")[0], 429)
         self.assertEqual(sum(1 for e in self.events if e[0] == "bad_code"), gs.PER_GUEST)
+
+    def test_a_refused_code_is_told_apart_from_a_spent_budget(self):
+        """Review 2026-12-22 (RT11): both came as a bare 429, and the page
+        told the guest to wait where only a new scan helps."""
+        self._own_server(READS_PER_GUEST=1)
+        self.srv.wrong = gs.Budget(per_guest=1)
+        for status in (403, 429):
+            got, _h, body = self._req("GET", "/api/now", code="WRONG1")
+            self.assertEqual((got, json.loads(body)), (status, {"by": "code"}))
+        self._req("GET", "/api/now")
+        got, _h, body = self._req("GET", "/api/now")
+        self.assertEqual((got, body), (429, b""))
 
     def test_a_new_code_turns_the_old_link_away(self):
         self.srv.set_code("NEW567")
@@ -236,14 +321,14 @@ class ServerTest(unittest.TestCase):
     def test_a_post_to_an_unknown_path_is_answered_not_reset(self):
         # Closing on an unread body resets the connection on Windows, and a
         # client that reads a moment later sees that instead of the 404.
-        conn = http.client.HTTPConnection("127.0.0.1", self.srv.port, timeout=5)
+        conn = LocalConnection(self.srv.port)
         self.addCleanup(conn.close)
         conn.request("POST", "/api/cmd", body=b"x" * 60_000, headers={GUEST_CODE_HEADER: "ABC234"})
         time.sleep(0.3)
         self.assertEqual(conn.getresponse().status, 404)
 
     def _head_only(self, code):
-        sock = socket.create_connection(("127.0.0.1", self.srv.port), timeout=3)
+        sock = socket.create_connection(("127.0.0.1", self.srv.port), timeout=HANG_GUARD_S)
         self.addCleanup(sock.close)
         sock.sendall((f"POST /api/request HTTP/1.1\r\nHost: 127.0.0.1\r\n"
                       f"{GUEST_CODE_HEADER}: {code}\r\nContent-Length: 100\r\n\r\n")
@@ -536,7 +621,7 @@ class GuestAddressTest(unittest.TestCase):
                              code="ABC234")
         srv.start()
         self.addCleanup(srv.stop)
-        conn = http.client.HTTPConnection("127.0.0.1", srv.port, timeout=5)
+        conn = LocalConnection(srv.port)
         conn.request("GET", "/", headers={"Host": "evil.example"})
         self.assertEqual(conn.getresponse().status, 403)
         conn.close()

@@ -20,7 +20,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from planner.music.parsing import AUDIO_EXTS
 from planner.playlist.playlist_text import PLAYLIST_SUFFIXES
+from shared.plain_text import plain_tip
 from shared.widgets import FlowLayout
 
 # Where a tree item sits in the node list, as "0/2/1". NOT the node dict
@@ -59,6 +61,7 @@ class TourneyTree(QTreeWidget):
         super().__init__(parent)
         self.dragged: list[dict] | None = None   # the nodes of the drag now under way
         self.spot: tuple | None = None            # (target node | None, where) it would drop at
+        self.takes_files = False                  # the files dragged over it hold a playlist
 
     def keyPressEvent(self, event):
         if (event.matches(QKeySequence.StandardKey.SelectAll)
@@ -70,13 +73,16 @@ class TourneyTree(QTreeWidget):
     def _m3u_urls(mime) -> list[Path]:
         """The dropped .m3u files AND folders — a whole competition folder
         dropped in is the fastest way to get a weekend into the tree, and the
-        folder itself says how it is organised."""
+        folder itself says how it is organised. Asks the disk for what neither
+        a playlist's nor a track's name gives away."""
         out = []
         for u in mime.urls():
             if not u.isLocalFile():
                 continue
             p = Path(u.toLocalFile())
-            if p.is_dir() or p.name.lower().endswith(PLAYLIST_SUFFIXES):
+            name = p.name.lower()
+            if name.endswith(PLAYLIST_SUFFIXES) or (
+                    not name.endswith(AUDIO_EXTS) and p.is_dir()):
                 out.append(p)
         return out
 
@@ -119,7 +125,9 @@ class TourneyTree(QTreeWidget):
             super().dragEnterEvent(event)   # Qt's drag state: drop line, auto-scroll
             event.acceptProposedAction()
             return
-        if self._m3u_urls(event.mimeData()):
+        # Once per drag: thousands of titles cost seconds at every mouse move.
+        self.takes_files = bool(self._m3u_urls(event.mimeData()))
+        if self.takes_files:
             event.acceptProposedAction()
             return
         event.ignore()
@@ -133,7 +141,7 @@ class TourneyTree(QTreeWidget):
             else:
                 event.acceptProposedAction()
             return
-        if self._m3u_urls(event.mimeData()):
+        if self.takes_files:
             event.acceptProposedAction()
             return
         event.ignore()
@@ -255,7 +263,7 @@ class _SlotTile(QFrame):
             meta["name"], Qt.TextElideMode.ElideRight, SLOT_W - 20))
         self.round_lbl.setText(self.round_lbl.fontMetrics().elidedText(
             meta.get("rounds", ""), Qt.TextElideMode.ElideRight, SLOT_W - 20))
-        self.setToolTip(meta["tip"])
+        self.setToolTip(plain_tip(meta["tip"]))    # titles come from the playlist
         self._paint()
 
     def _paint(self):

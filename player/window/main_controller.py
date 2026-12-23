@@ -184,6 +184,7 @@ class ControllerMixin(MainWindowHost):
         connected, device = self.controller_status()
         # i18n: data — the device's own name
         hub.badge.setText(f"🎛 {device}")
+        hub.badge.setAccessibleName(f"{i18n.t('🎛  Controller')} {device}")
         hub.badge.setVisible(connected)
 
     def set_controller_listener(self, listener):

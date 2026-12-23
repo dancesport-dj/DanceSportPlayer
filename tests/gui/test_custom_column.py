@@ -201,14 +201,48 @@ class CustomColumnTest(unittest.TestCase):
 
             def exec(self):
                 return 0
+
+            def deleteLater(self):
+                pass
         with mock.patch.object(main_tags, "TagEditDialog", _Dlg):
             self.win._edit_entry_tags([self.cha], focus="title")
         self.assertEqual(seen["focus"], "title")
 
+    def test_a_long_selection_is_read_off_the_gui_thread(self):
+        """REVIEW 2026-12-22 (DC3): Ctrl+A, Ctrl+T read every MP3 of the
+        library on the GUI thread; the window stood still until the end."""
+        import threading
+        from types import SimpleNamespace
+        from unittest import mock
+
+        from gui.window import main_tags
+        entries = [SimpleNamespace(path=Path(self.dir, f"{n}.mp3")) for n in range(20)]
+        read_on, seen = [], {}
+
+        def read(todo):
+            read_on.append((len(todo), threading.current_thread()))
+            return {}, None
+
+        class _Dlg:
+            def __init__(self, *_a, **kw):
+                seen.update(kw)
+
+            def exec(self):
+                return 0
+
+            def deleteLater(self):
+                pass
+        with mock.patch.object(main_tags, "TagEditDialog", _Dlg), \
+                mock.patch.object(main_tags, "read_mp3_tags", read, create=True):
+            self.win._edit_entry_tags(entries)
+        self.assertEqual([n for n, _thread in read_on], [20])
+        self.assertIsNot(read_on[0][1], threading.main_thread())
+        self.assertEqual(seen["tags"], ({}, None))
+
     def _writes(self, changes):
         """What the ticked editor's Save writes into the MP3, per file."""
         writes = []
-        self.win._write_into_mp3 = lambda e, write, what: writes.append(what) or []
+        self.win._write_into_mp3 = lambda e, write, what, *_: writes.append(what) or []
         self.win._apply_tag_dialog([self.cha], self._Answer(changes, write_app=True,
                                                                   mp3s=[self.cha]))
         return writes
@@ -296,6 +330,9 @@ class CustomColumnTest(unittest.TestCase):
 
             def exec(self):
                 return 0
+
+            def deleteLater(self):
+                pass
         with mock.patch.object(main_tags, "CustomSourceDialog", _Dlg):
             self.assertIsNone(self.win._ask_custom_source())
         read, found = seen["samples"]

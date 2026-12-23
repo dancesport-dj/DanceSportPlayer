@@ -55,6 +55,13 @@ def _needs_whisper(model: str, status: str) -> bool:
     return model not in transcriber.MODEL_TAGS or status == store.STATUS_FAILED
 
 
+def _worth_keeping(lyrics) -> bool:
+    """Read before by some engine, or skipped by its name: a later attempt
+    that fails must not take its place."""
+    return lyrics is not None and lyrics.status in (
+        store.STATUS_OK, store.STATUS_LOOP, store.STATUS_SKIPPED)
+
+
 def _sung(status: str, derived: dict | None) -> bool:
     """A transcript worth the AI's look: one came out, and it is not an
     instrumental."""
@@ -165,8 +172,16 @@ class LyricsAnalyzer(LibraryPass):
         if needs_whisper:
             before = lyrics
             if self.proc is None:
+                if self._cancel:       # cancel() had no process to kill yet
+                    return False
                 self.proc = LyricsProcess()
-                self.proc.start()      # WorkerError: no model; the run reports it
+                try:
+                    self.proc.start()  # WorkerError: no model; the run reports it
+                except (WorkerError, OSError, ValueError):
+                    if not self._cancel:   # else cancel() killed it while it loaded
+                        raise
+                if self._cancel:
+                    return False
             started = time.monotonic()
             try:
                 lyrics = self.proc.analyse(path, timeout=track_wait(path))
@@ -174,10 +189,15 @@ class LyricsAnalyzer(LibraryPass):
                 if self._cancel:       # cancel() killed the process under us
                     return False
                 lyrics = self._process_died(path, exc)
-            store.put(fp, lyrics)
-            if before is not None and before.text != lyrics.text:
-                store.drop_ai(fp)      # Jev's answer read the old text
             _log_track(path, lyrics, time.monotonic() - started)
+            if lyrics.status == store.STATUS_FAILED and _worth_keeping(before):
+                log.warning("📝 Lyrics: the title keeps the transcript made before\n"
+                            "file: %s", path)
+                return False
+            store.put(fp, lyrics)
+            # Jev's answer read the old text; a damaged row lost its own.
+            if before is None or before.text != lyrics.text:
+                store.drop_ai(fp)
         self._ai_check(fp, lyrics, path.stem)
         if lyrics.status == store.STATUS_FAILED:
             self.failed.append(path)

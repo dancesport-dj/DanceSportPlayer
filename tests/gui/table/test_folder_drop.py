@@ -276,6 +276,20 @@ class ProgressTest(_FolderTest):
         self.assertTrue(got, "what had already been found was thrown away")
         self.assertLess(len(got), 50)
 
+    def test_a_playlist_s_lines_are_looked_up_under_the_progress_dialog(self):
+        """TA5: all lines were searched for before the dialog could show, so
+        a list from another PC froze the window with nothing to cancel."""
+        self.table.DROP_PROGRESS_AFTER = 0
+        _RecordingBusy.cancel_at_once = True
+        m3u = self.root / "other pc.m3u"
+        m3u.write_text("".join(f"X:\\gone\\{i}.mp3\n" for i in range(50)), encoding="utf-8")
+        self.addCleanup(m3u.unlink)
+        with mock.patch("gui.table.table_host.TableHost.resolve_file",
+                        side_effect=Path) as resolve:
+            got = self.table._resolve_drop_entries([m3u])
+        self.assertTrue(got)
+        self.assertEqual(resolve.call_count, len(got))
+
     def test_a_cancelled_slot_drop_does_not_raise(self):
         self.table.DROP_PROGRESS_AFTER = 0
         _RecordingBusy.cancel_at_once = True

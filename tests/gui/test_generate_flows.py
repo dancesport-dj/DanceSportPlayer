@@ -158,7 +158,7 @@ class ReplayTabsTest(Case):
         h._deckset.table.current_play_row = 3
         h._clear_replay_grid()
         h._play_on_desk.assert_called_once_with(None)
-        h._deckset.table.clear_rows.assert_called_once_with()
+        h._deckset.table.clear_deck.assert_called_once_with()
         h.cfg.save_btn.setEnabled.assert_called_once_with(False)
         h._show_hints.assert_called_once_with([])
         self.assertIsNone(h.playlist)
@@ -186,8 +186,7 @@ class BlankDeckTest(Case):
         h.deck.return_value.default_name = "Playlist 1"
         h._blank_deck(table)
         h._play_on_desk.assert_called_once_with(None)
-        table.clear_rows.assert_called_once_with()
-        self.assertEqual((table.dynamic, table._style, table.m3u_path), (False, "", None))
+        table.clear_deck.assert_called_once_with()
         h.set_deck_name.assert_called_once_with(table, "Playlist 1")
         self.assertEqual((h.mode, h.age, h.replay_active), ("Favorites", "", False))
         h.cfg.reset_to_defaults.assert_called_once()
@@ -434,8 +433,9 @@ class TournamentDayTest(Case):
     def setUp(self):
         super().setUp()
         self.free = SimpleNamespace(state=None)
-        self.full = SimpleNamespace(state="old")
+        self.full = SimpleNamespace(state="old", row_meta=mock.MagicMock())
         self.h = _host("_plan_tournament_day", "_plan_day_decks", "_mark_day_played")
+        self.h._mark_played = day.DayPlanMixin._mark_played
         self.h._serialize_playlist_state = lambda t: t.state
         self.h._favorites_deck_name = lambda age, cls, style: f"{style} {age} {cls}"
         self.h.cfg.get_config.return_value = ("Latin", "H", "S", [], [], False)
@@ -457,6 +457,7 @@ class TournamentDayTest(Case):
 
             def suggest(*_a, **_kw):
                 calls.append(1)
+                self.excluded = set(_kw.get("exclude") or ())
                 if len(calls) in fail_on:
                     raise RuntimeError("no songs")
                 return {"Final": [[_e(f"T{len(calls)}")]]}
@@ -496,6 +497,20 @@ class TournamentDayTest(Case):
         self.plan([self.good])
         self.h._blank_deck.assert_not_called()
         self.h._load_day_deck.assert_called_once()
+
+    def test_beside_a_kept_plan_its_titles_are_spent(self):
+        """Review 2026-12-22 WA4: the new competition did not know the kept
+        decks' titles, so one could play twice that day."""
+        self.h._deckset.day_decks = [self.full, self.free]
+        pasodoble = _e("Espana", "PD")
+        self.full.row_meta.entries.return_value = [_e("Kept"), pasodoble]
+        for answer, spent in ((self.box.StandardButton.No, True),
+                              (self.box.StandardButton.Yes, False)):
+            with self.subTest(spent=spent):
+                self.box.question.return_value = answer
+                self.plan([self.good])
+                self.assertEqual(str(_e("Kept").path) in self.excluded, spent)
+                self.assertNotIn(str(pasodoble.path), self.excluded)
 
     def test_a_no_with_every_deck_taken_stops_there(self):
         self.h._deckset.day_decks = [self.full]
@@ -753,14 +768,15 @@ class ReplayGenerateTest(Case):
 
 class StrategyTest(Case):
     def favorites(self, **attrs):
-        self.rc = SimpleNamespace(name="R1", strategy=None, prefer_fresh=False)
+        self.rc = SimpleNamespace(name="R1", heats=1, strategy=None, prefer_fresh=False)
         playlist = {"R1": [[_e("Mine")]],
                     "R2": [[_e("Other"), None, _e("Pd", PD)]]}
-        h = _host("_on_favorites_strategy_changed", mode="Favorites",
+        h = _host("_on_favorites_strategy_changed", "_reroll_round", mode="Favorites",
                   playlist=playlist, suggester=mock.MagicMock(), dances=["SA"],
                   dance_class="S", _style="Latin", **attrs)
         h.cfg.round_cfgs = [self.rc]
         h.cfg.auto_reroll_check.isChecked.return_value = True
+        h._deckset.table.dynamic_backups = {}
         h.cfg.timbre_check.isChecked.return_value = False
         return h
 
@@ -831,13 +847,14 @@ class StrategyTest(Case):
         self.assertIn("Re-roll failed", _status(h))
 
     def replay(self, pools=("P1", "P2")):
-        self.rc = SimpleNamespace(name="R1", strategy=None, prefer_fresh=False)
+        self.rc = SimpleNamespace(name="R1", heats=1, strategy=None, prefer_fresh=False)
         playlist = {"R1": [[_e("Mine")]], "R2": [[_e("Other"), None, _e("Pd", PD)]]}
-        h = _host("_on_replay_strategy_changed", replay_active=True,
+        h = _host("_on_replay_strategy_changed", "_reroll_round", replay_active=True,
                   playlist=playlist, suggester=mock.MagicMock(), dances=["SA"],
                   dance_class="S", _style="Latin", replay_use_timbre=False,
                   replay_rounds=[self.rc], replay_pools=list(pools) if pools else None)
         h.cfg.auto_reroll_check.isChecked.return_value = True
+        h._deckset.table.dynamic_backups = {}
         h.cfg.round_scope.return_value = True
         h._deckset.table.carry_over.return_value = DeckCarry()
         return h
@@ -928,7 +945,7 @@ class ThemeTest(Case):
         self.h._deckset.table.current_play_row = 0
         self.run_theme([])
         self.h._play_on_desk.assert_called_once_with(None)
-        self.h._deckset.table.clear_rows.assert_called_once_with()
+        self.h._deckset.table.clear_deck.assert_called_once_with()
         self.h.cfg.save_btn.setEnabled.assert_called_with(False)
         self.assertIn("No tracks matched theme 'Christmas'", self.box.information.call_args.args[2])
         self.assertEqual(_status(self.h), "No tracks matched 'Christmas'.")

@@ -78,16 +78,36 @@ class PlayStartMixin(PlaylistTableHost):
         self.play_uid = m.uid if m is not None else None
         self.play_hint = row if m is not None else -1
 
+    def on_air_rows(self) -> set[int]:
+        """The rows whose title may not be taken away under the music: the one
+        that plays or is paused, and the one a desk waits to go on with. A title
+        that is only cued is not one, so `current_play_row >= 0` says too much.
+        The music goes on while a question is open: ask this after the answer."""
+        rows = {self.row_meta.refind(row, str(path))
+                for row, path in self.host.waiting_titles()}
+        if not self.host.title_cued():
+            rows.add(self.current_play_row)
+        return {r for r in rows if r is not None and r >= 0}
+
+    def keep_on_air(self, entry) -> bool:
+        """True, with a toast, when `entry` is on the air here (`on_air_rows`):
+        a Replace or a clean-up leaves it where it is."""
+        if not any(self.row_meta.entry_at(r) is entry for r in self.on_air_rows()):
+            return False
+        show_toast(self, i18n.t("“%s” is playing or comes next — it stays in the list")
+                   % entry.title, WARN_TOAST_MS, error=True)
+        return True
+
     @contextmanager
-    def _rebuilding_rows(self):
+    def _rebuilding_rows(self, ids=None):
         """Rebuild the rows inside this block and every title keeps the id
         its placement had, so the ■ marker follows the playing one wherever
-        it lands. Yields whether a title was playing, asked before the rows
+        it lands; `ids` as in RunningOrder.adopt. Yields whether a title was playing, asked before the rows
         change: the cursor is looked up through them."""
         placed = self.row_meta.placements()
         playing = self.current_play_row >= 0
         yield playing
-        self.row_meta.adopt(placed)
+        self.row_meta.adopt(placed, ids)
         self._follow_play_row()
 
     def _follow_play_row(self):

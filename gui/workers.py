@@ -140,6 +140,11 @@ class LibraryLoader(QThread):
         five-second wait _stop_workers would otherwise sit through."""
         self._cancel = True
         self._go.set()   # a loader still waiting for go() is let out to quit
+        # Back to normal so it gets to the cancel: at lowest, with every core
+        # busy, Windows left it unscheduled until its starvation boost ~4 s on,
+        # and the quit sat out its whole worker wait.
+        if self.isRunning():
+            self.setPriority(QThread.Priority.NormalPriority)
 
     def run(self):
         # The window is open while it scans: the GUI and the player go first.
@@ -256,10 +261,11 @@ class GlobalCacheLoader(QThread):
     done = Signal(object)   # MusicLibrary
     error = Signal(str)
 
-    def __init__(self, cache, parent=None, share_from=None):
+    def __init__(self, cache, parent=None, share_from=None, folder=None):
         super().__init__(parent)
         self.cache = cache
         self.share_from = share_from
+        self.folder = folder   # the repository; None: all the index holds
 
     def run(self):
         # Normal priority, unlike the other loaders: its seconds of pure-Python work
@@ -268,7 +274,7 @@ class GlobalCacheLoader(QThread):
         # after startup or behind a load dialog, rarely under music.
         try:
             lib = MusicLibrary()
-            lib.load_from_global_cache(self.cache, GlobalScanCache())
+            lib.load_from_global_cache(self.cache, GlobalScanCache(), self.folder)
             _adopt_playlist_index(lib, self.share_from)
             self.done.emit(lib)
         except Exception as exc:
@@ -340,7 +346,8 @@ KID_VERDICTS = KidVerdictNews()
 class JevAskWorker(QThread):
     """📝🤖 Asks Jev about one transcript (planner.lyrics.ai_check) and
     stores the answer here, off the UI thread, so it is kept even when the
-    dialog that asked is closed. ai_check.ask times out on its own."""
+    dialog that asked is closed — but not when 🎙 Transcribe again replaced
+    the text meanwhile. ai_check.ask times out on its own."""
     done = Signal()
     failed = Signal(str)
 
@@ -354,7 +361,11 @@ class JevAskWorker(QThread):
     def run(self):
         try:
             answers = ai_check.ask(self.api_key, self.text, self.title)
-            store_lyrics.put_ai(self.fp, ai_check.MODEL, answers)
+            stored = store_lyrics.get(self.fp)
+            if stored is None or stored.text == self.text:
+                store_lyrics.put_ai(self.fp, ai_check.MODEL, answers)
+            else:
+                log.info("📝🤖 Jev's answer dropped: the title was transcribed again meanwhile")
         except (ai_check.AiCheckError, sqlite3.Error) as exc:
             log.warning("📝🤖 Asking Jev failed\nerror: %s", exc)
             self.failed.emit(str(exc))

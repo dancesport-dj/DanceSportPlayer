@@ -174,6 +174,8 @@ CATALOG = {
         "Zoeken naar vergelijkbare nummers werkt nu over al deze bestanden.",
     "Audio index cancelled — %s files analyzed so far (progress is cached).":
         "Audio-index geannuleerd — tot nu toe %s bestanden geanalyseerd (de voortgang blijft bewaard).",
+    "🧹  Comparing titles with the other playlists…":
+        "🧹  Titels worden met de andere playlists vergeleken…",
     "🧹  Checking which files are still on disk…":
         "🧹  Controleren welke bestanden nog op de schijf staan…",
     "🧱  Looking for ffmpeg and the AI backends…":
@@ -929,8 +931,6 @@ CATALOG = {
         "Zet hier opgeslagen .m3u-afspeellijsten neer, of klik om te bladeren",
     "Drop playlists above to check them.":
         "Zet afspeellijsten hierboven neer om ze te controleren.",
-    "Drop some files above to check them.":
-        "Zet bestanden hierboven neer om ze te controleren.",
     "Saved playlists dragged in (.m3u)…":
         "Binnengesleepte opgeslagen afspeellijsten (.m3u)…",
     "Choose an .m3u file…": "Een .m3u-bestand kiezen…",
@@ -1189,7 +1189,6 @@ CATALOG = {
     "🧭  Fix (overwrite)": "🧭  Herstellen (overschrijven)",
     "🧭  Fix (swap in playlists)": "🧭  Herstellen (in afspeellijsten wisselen)",
     "🧱  Build ALL caches…": "🧱  ALLE caches opbouwen…",
-    "🧠  Rebuild index…": "🧠  Index opnieuw opbouwen…",
     "🤖  AI Playlist…": "🤖  AI-afspeellijst…",
     "🤖  AI playlist": "🤖  AI-afspeellijst",
     "🤖  Build": "🤖  Maken",
@@ -1603,6 +1602,8 @@ CATALOG = {
         "🤖 Bezig met vragen…",
     "Colours and font by AI":
         "Kleuren en lettertype door AI",
+    "The picture could not be copied:\n%s":
+        "De afbeelding kon niet worden gekopieerd:\n%s",
     "The picture cannot be read.":
         "De afbeelding kan niet worden gelezen.",
     "The AI sent no colours:":
@@ -2229,6 +2230,18 @@ CATALOG = {
         "startklasse en of de bibliotheek die tempo's echt heeft.",
     "No matching tracks for the chosen options — check the class, the source and that the library / .m3u actually has those dances.":
         "Geen passende nummers voor de gekozen opties — controleer de klasse, de bron en of de bibliotheek / .m3u die dansen echt heeft.",
+    "No resolvable tracks in %s.":
+        "Geen enkel nummer in %s kon worden gevonden.",
+    "Error loading library:\n%s":
+        "Fout bij het laden van de bibliotheek:\n%s",
+    "🧭  1 track in %s named a folder this machine does not have. It was found under the search folders and the deck points at that file now.":
+        "🧭  1 nummer uit %s stond in een map die deze computer niet heeft. Het is in de zoekmappen gevonden en de afspeellijst verwijst nu naar dat bestand.",
+    "🧭  %d tracks in %s named a folder this machine does not have. They were found under the search folders and the deck points at those files now.":
+        "🧭  %d nummers uit %s stonden in een map die deze computer niet heeft. Ze zijn in de zoekmappen gevonden en de afspeellijst verwijst nu naar die bestanden.",
+    "⚠  1 track could not be found at all — that slot stays in the deck but has no file.\nAdd the folder your music is in under Settings → search folders, then import again.":
+        "⚠  1 nummer is nergens gevonden. De plek blijft in de afspeellijst, maar zonder bestand.\nVoeg de map met je muziek toe onder Instellingen → zoekmappen en importeer opnieuw.",
+    "⚠  %d tracks could not be found at all — those slots stay in the deck but have no file.\nAdd the folder your music is in under Settings → search folders, then import again.":
+        "⚠  %d nummers zijn nergens gevonden. De plekken blijven in de afspeellijst, maar zonder bestand.\nVoeg de map met je muziek toe onder Instellingen → zoekmappen en importeer opnieuw.",
     "No resolvable tracks in that .m3u file.":
         "Geen enkel nummer in dat .m3u-bestand kon worden gevonden.",
     "Paste a schedule and click 'Parse schedule', then pick a competition.":
@@ -3001,6 +3014,12 @@ CATALOG = {
     "🔬 Measured": "🔬 Gemeten",
     "🔀  Shared between playlists": "🔀  Gedeeld tussen afspeellijsten",
     "Action": "Actie",
+    "“%s” is playing or was changed while the model was working, and "
+    "no deck is free.\n\nReplace its list with the new one?":
+        "“%s” speelt of is gewijzigd terwijl het model bezig was, en er is geen "
+        "deck vrij.\n\nDe lijst vervangen door de nieuwe?",
+    "The list was not used — the decks were left alone.":
+        "De lijst is niet gebruikt — de decks zijn ongemoeid gelaten.",
     "Nothing usable — the decks were left alone.":
         "Niets bruikbaars — de decks zijn ongemoeid gelaten.",
     "Issue(s)": "Probleem/problemen",
@@ -3256,8 +3275,8 @@ CATALOG = {
         "Na … nummers",
     "At …":
         "Om …",
-    "Let the music stop by itself: after the title playing now,\nafter a number of titles (the one playing now is the first),\nor with the first title that ends at or after a time of day.\n\nA title is not cut: it plays to its end, then the next one\nwaits on the player for ⏯ — unless an \"At …\" time is set to\nfade it. A ⏭ skip does not count as an end.\n\nSet for this evening only — it is not saved.\n\nNeeds ⏭ auto-advance.":
-        "De muziek vanzelf laten stoppen: na het nummer dat nu speelt,\nna een aantal nummers (het huidige is het eerste)\nof met het eerste nummer dat om of na een tijdstip eindigt.\n\nEen nummer wordt niet afgekapt: het speelt tot het einde, daarna\nwacht het volgende in de speler op ⏯ — tenzij een „Om …”-tijd op\nuitfaden staat. Een ⏭ sprong telt niet als einde.\n\nAlleen voor deze avond — wordt niet opgeslagen.\n\nVereist ⏭ automatisch doorgaan.",
+    "Let the music stop by itself: after the title playing now,\nafter a number of titles (the one playing now is the first),\nor with the first title that ends at or after a time of day.\n\nA title is not cut: it plays to its end, then the next one\nwaits on the player for ⏯ — unless an \"At …\" time is set to\nfade it. A ⏭ skip does not count as an end.\n\nSet for this evening only. After a crash or a restart\nthe app offers to set a time again.\n\nNeeds ⏭ auto-advance.":
+        "De muziek vanzelf laten stoppen: na het nummer dat nu speelt,\nna een aantal nummers (het huidige is het eerste)\nof met het eerste nummer dat om of na een tijdstip eindigt.\n\nEen nummer wordt niet afgekapt: het speelt tot het einde, daarna\nwacht het volgende in de speler op ⏯ — tenzij een „Om …”-tijd op\nuitfaden staat. Een ⏭ sprong telt niet als einde.\n\nAlleen voor deze avond. Na een crash of herstart\nbiedt de app aan een tijdstip opnieuw in te stellen.\n\nVereist ⏭ automatisch doorgaan.",
     "play it to its end":
         "tot het einde spelen",
     "fade out at the time":
@@ -3282,6 +3301,12 @@ CATALOG = {
         "De avond brak %d min geleden af, met %d gespeelde nummers.",
     "Grey them out again? Nothing starts by itself.":
         "Weer grijs maken? Niets start vanzelf.",
+    "The music was set to stop at %s.":
+        "De muziek zou om %s stoppen.",
+    "Set this time again? Nothing starts by itself.":
+        "Dit tijdstip weer instellen? Niets start vanzelf.",
+    "The music stops at %s again.":
+        "De muziek stopt weer om %s.",
     "The %d titles played this evening grey out again.":
         "De %d vanavond gespeelde nummers worden weer grijs.",
     "▶ Pick up the evening?":
@@ -3368,6 +3393,18 @@ CATALOG = {
     "Next title": "Volgend nummer",
     "Position in the title": "Positie in het nummer",
     "Over to the break music": "Naar de pauzemuziek",
+    "Back 10 s": "10 s terug",
+    "Forward 10 s": "10 s vooruit",
+    "Extend the pause": "Pauze verlengen",
+    "Fade out and hold": "Uitfaden en stilhouden",
+    "Duck the music": "Muziek dempen",
+    "Waveform": "Golfvorm",
+    "Pin the tempo": "Tempo vastzetten",
+    "Number of titles": "Aantal nummers",
+    "Time of the stop": "Tijd van de stop",
+    "How the last title ends": "Hoe het laatste nummer eindigt",
+    "Shape of the crossfade": "Verloop van het overvloeien",
+    "Screen for the presenter": "Scherm voor de presentatie",
     "Time": "Tijd",
     "Until": "Tot",
     "What": "Wat",
@@ -3574,6 +3611,26 @@ CATALOG = {
         "De feestlijst controleren — rondes, de regels ‘Weense wals laat’ / ‘Paso Doble laat’,\n"
         "dubbele nummers, maat en te lange titels.",
     "Party list": "Feestlijst",
+    "Undo": "Ongedaan maken",
+    "Redo": "Opnieuw",
+    "Search the transcribed lyrics too": "Ook in de uitgeschreven songteksten zoeken",
+    "Collapse every folder": "Alle mappen inklappen",
+    "Open every folder": "Alle mappen openen",
+    "Shuffle the party list": "Feestlijst schudden",
+    "Check the party list": "Feestlijst controleren",
+    "Fold the panel to its header": "Het paneel tot zijn kopregel inklappen",
+    "Back to the automatic party list": "Terug naar de automatische feestlijst",
+    "Edit the party list by hand": "Feestlijst met de hand bewerken",
+    "Fold this playlist to a tab": "Deze afspeellijst tot een tabblad inklappen",
+    "Fold the library and the tournaments away": "Bibliotheek en toernooien inklappen",
+    "Fold the panel on the left away": "Het linkerpaneel inklappen",
+    "Forget this title's highlights": "Hoogtepunten van deze titel vergeten",
+    "Pick the closing song": "Afsluiter kiezen",
+    "The evening's running order": "Het verloop van de avond",
+    "Guest requests": "Verzoekjes van gasten",
+    "Relaxed": "Gezellig",
+    "Reset the tempo": "Tempo herstellen",
+    "Tempo check and equalizer": "Tempocontrole en equalizer",
     "🎉 <b>%s</b> — %d titles, 1 finding":
         "🎉 <b>%s</b> — %d titels, 1 bevinding",
     "🎉 <b>%s</b> — %d titles, %d findings":
@@ -3678,6 +3735,10 @@ CATALOG = {
         "Breekt de muziek, elke pad en het voorbeluisteren meteen af, zonder uitfaden.",
     "🔈 %s is not connected — playing on the system default until it is back.":
         "🔈 %s is niet aangesloten — het speelt op de systeemstandaard tot het terug is.",
+    "🔈 %s was unplugged — the music has stopped. ▶ plays on the system default until it is back.":
+        "🔈 %s is losgekoppeld — de muziek is gestopt. ▶ speelt op de systeemstandaard tot het terug is.",
+    "🔈 %s refused the channel pair or the equalizer — playing on the whole device without them.":
+        "🔈 %s weigerde het kanaalpaar of de equalizer — het speelt zonder allebei op het hele apparaat.",
     # ⚙ Settings → 🔊 Sound: 🎧 pre-listen.
     "🎧  Pre-listen:":
         "🎧  Voorbeluisteren:",
@@ -3946,6 +4007,10 @@ CATALOG = {
     "Value": "Waarde",
     "➕  Add field": "➕  Veld toevoegen",
     "Only for an MP3 file on disk": "Alleen voor een MP3-bestand op de schijf",
+    "🏷  Reading the tags of %d titles…": "🏷  De tags van %d titels worden gelezen…",
+    "🏷  Writing the tags…": "🏷  De tags worden geschreven…",
+    "🏷  Stopped after %d of %d titles. The others are unchanged.":
+        "🏷  Gestopt na %d van %d titels. De andere zijn ongewijzigd.",
     "Couldn't read the MP3 tags: %s":
         "De MP3-tags konden niet gelezen worden: %s",
     "Can only be removed, not edited here":
@@ -4553,6 +4618,50 @@ CATALOG = {
         " — %d nummer(s) zonder bekende dans weggelaten",
     "🔒 Static mode — a drop now replaces a single slot":
         "🔒 Statische modus — neerzetten vervangt nu één plek",
+    "Show the tracks of one playlist instead of the slots —\n"
+    "the whole tree on the left, the titles of whatever is\n"
+    "picked on the right (click again for the slots)":
+        "De nummers van één afspeellijst tonen in plaats van de plekken —\n"
+        "links de hele boom, rechts de nummers van wat gekozen is\n"
+        "(klik nogmaals voor de plekken)",
+    "Back to the slots —\n"
+    "the folders on the left, their playlists as tiles\n"
+    "to drag (click again for the tracks)":
+        "Terug naar de plekken —\n"
+        "links de mappen, rechts hun afspeellijsten als tegels\n"
+        "om te slepen (klik nogmaals voor de nummers)",
+    "Static deck — drops replace a single slot.\n"
+    "Click to switch to Dynamic: drag songs in to\n"
+    "build rounds & heats automatically.":
+        "Statisch deck — neerzetten vervangt één plek.\n"
+        "Klik om over te schakelen naar Dynamisch: sleep nummers hierheen\n"
+        "en de rondes & heats worden vanzelf opgebouwd.",
+    "Dynamic deck — drag songs in to build rounds & heats.\n"
+    "Click to switch to Free order: one running order,\n"
+    "every row draggable anywhere (like the party list).":
+        "Dynamisch deck — sleep nummers hierheen om rondes & heats op te bouwen.\n"
+        "Klik om over te schakelen naar Vrije volgorde: één volgorde,\n"
+        "elke rij kan overal heen gesleept worden (zoals de feestlijst).",
+    "Free order — one running order, drag any row anywhere\n"
+    "and a dropped song lands where you drop it.\n"
+    "Click to go back to a planned Static grid.":
+        "Vrije volgorde — één volgorde, sleep elke rij waarheen je wilt\n"
+        "en een neergezet nummer komt precies daar terecht.\n"
+        "Klik om terug te gaan naar een gepland statisch raster.",
+    "Remove the selected entry from the tree —\n"
+    "the playlist file on disk is left alone (Del)":
+        "Het gekozen item uit de boom verwijderen —\n"
+        "het afspeellijstbestand op de schijf blijft staan (Del)",
+    "New folder — a day, a venue, a competition":
+        "Nieuwe map — een dag, een locatie, een wedstrijd",
+    "Add playlist files (.m3u) to the selected folder":
+        "Afspeellijstbestanden (.m3u) aan de gekozen map toevoegen",
+    "Rename the selected entry (F2)":
+        "Het gekozen item hernoemen (F2)",
+    "Regenerate every dance in this round":
+        "Alle dansen in deze ronde opnieuw genereren",
+    "Regenerate every heat of this dance (this round only)":
+        "Alle heats van deze dans opnieuw genereren (alleen in deze ronde)",
     "🔓 Dynamic mode — drag songs from the wishlist or another deck to build rounds & heats":
         "🔓 Dynamische modus — sleep nummers uit de wensenlijst of een ander deck om rondes & heats op te bouwen",
     "✋ Free order — every row can be dragged anywhere, and a dropped song lands where you drop it":
@@ -4768,7 +4877,6 @@ CATALOG = {
     "Similar to: %s": "Vergelijkbaar met: %s",
     "📋 Learned from your playlists — %d often played together.":
         "📋 Geleerd uit je afspeellijsten — %d vaak samen gespeeld.",
-    "🧠  Rebuild %s index…": "🧠  %s-index opnieuw opbouwen…",
     "%s vectors for these %d tracks haven't been built yet.\n"
     "\n"
     "Building analyses each track once (slow the first time, then cached).\n"
@@ -4916,6 +5024,8 @@ CATALOG = {
         "Toch vervangen?",
     "Remove this whole heat (all dances) from %s?":
         "Deze hele heat (alle dansen) uit %s verwijderen?",
+    "Its backup titles (%d) go with it.":
+        "De reservenummers van deze heat (%d) gaan ook weg.",
     "⬆  %d song(s) moved up into empty slots":
         "⬆  %d nummer(s) doorgeschoven naar vrije plekken",
     "Remove the entire round “%s” and all %d of its heats?":
@@ -5678,6 +5788,8 @@ CATALOG = {
     "%d track(s) included.": "%d nummer(s) meegenomen.",
     "⚠ %d track(s) were missing on disk and are not in the pack.":
         "⚠ %d nummer(s) ontbraken op de schijf en zitten niet in het pakket.",
+    "⚠ %d track(s) of the pack were not unpacked: this PC cannot take their file names. They keep the path of the other PC.":
+        "⚠ %d nummer(s) uit het pakket zijn niet uitgepakt: deze pc staat hun bestandsnamen niet toe. Ze houden het pad van de andere pc.",
     "This is no venue pack:": "Dit is geen zaalpakket:",
     "The pack carries %d music file(s).\n"
     "\n"
@@ -6144,8 +6256,8 @@ CATALOG = {
         "Zolang verzoeken open zijn, toont het presentatiescherm de code in\nde hoek — gasten scannen hem vanaf de dansvloer.",
     "🎉  Put requested titles into the party list by themselves":
         "🎉  Gevraagde nummers vanzelf in de feestlijst zetten",
-    "A requested title takes the place of a planned title of its dance in the\nnext round that has one (a social dance: the next social round), one\nrequest per round, guests in turn. ↶ Undo takes it back.\nEach guest's phone can ask for %d titles; New code or ↺ Reset counts\nstarts again. One network address gets three phones' worth at most.\nWishes in words, and titles the list has no place for, stay in the inbox.":
-        "Een gevraagd nummer neemt de plaats in van een gepland nummer van zijn dans\nin de volgende ronde met die dans (een socialdans: de volgende socialronde),\néén verzoek per ronde, de gasten om de beurt. ↶ Ongedaan maken draait het terug.\nDe telefoon van elke gast kan %d nummers vragen; ‘Nieuwe code’ of ↺ ‘Tellers resetten’\nbegint opnieuw. Eén netwerkadres krijgt hooguit wat drie telefoons krijgen.\nWensen in woorden en nummers waarvoor de lijst geen plek heeft, blijven in de inbox.",
+    "A requested title takes the place of a planned title of its dance in the\nnext round that has one (a social dance: the next social round), one\nrequest per round, guests in turn. ↶ Undo takes it back.\nEach guest's phone can ask for %d titles; New code or ↺ Reset counts\nstarts again. One network address gets three phones' worth at most,\nwith the tunnel thirty.\nWishes in words, and titles the list has no place for, stay in the inbox.":
+        "Een gevraagd nummer neemt de plaats in van een gepland nummer van zijn dans\nin de volgende ronde met die dans (een socialdans: de volgende socialronde),\néén verzoek per ronde, de gasten om de beurt. ↶ Ongedaan maken draait het terug.\nDe telefoon van elke gast kan %d nummers vragen; ‘Nieuwe code’ of ↺ ‘Tellers resetten’\nbegint opnieuw. Eén netwerkadres krijgt hooguit wat drie telefoons krijgen,\nmet de tunnel wat dertig krijgen.\nWensen in woorden en nummers waarvoor de lijst geen plek heeft, blijven in de inbox.",
     "Set aside for guest requests": "Opzijgezet voor verzoeken van gasten",
     "🎉 Guest request into the party list: %s":
         "🎉 Verzoek van een gast in de feestlijst: %s",
@@ -6616,6 +6728,8 @@ CATALOG = {
         'De lijst is intussen veranderd — niets gedaan',
     '“%s” is playing now — nothing replaced':
         '‘%s’ speelt nu — niets vervangen',
+    '“%s” is playing or comes next — it stays in the list':
+        '‘%s’ speelt nu of komt hierna — het nummer blijft in de lijst',
     'What a party list is for. It is sent with the task, after the rules,\nand says which of the rules do not apply. Each mode keeps its own text.':
         'Waar een feestlijst voor dient. Hij wordt met de taak na de regels\nmeegestuurd en zegt welke regels niet gelden. Elke modus houdt zijn eigen tekst.',
     'What a warm-up list is for. It is sent with the task, after the\nrules, and says which of the rules do not apply. Each mode keeps\nits own text.':
@@ -6764,8 +6878,8 @@ CATALOG = {
         "🤸  Party-/wedstrijdlijst (%d titels)",
     "Put every value on the 🎛 Cartwall tab back on the default? Nothing is saved until you press OK.":
         "Alle waarden op het tabblad 🎛 Cartwall terugzetten naar de standaard? Er wordt pas iets opgeslagen als je op OK drukt.",
-    "Put the fade times, the duck and the pre-roll back on the default? Nothing is saved until you press OK.":
-        "De fadetijden, de ducking en de voorloop terugzetten naar de standaard? Er wordt pas iets opgeslagen als je op OK drukt.",
+    "Put the fade times, the duck, the pre-roll, the celebration and the player position back on the default? Nothing is saved until you press OK.":
+        "De fadetijden, de ducking, de voorloop, de viering en de positie van de speler terugzetten naar de standaard? Er wordt pas iets opgeslagen als je op OK drukt.",
     "Every title of that source is already in a deck.":
         "Elke titel van die bron staat al in een deck.",
     "The chosen folders hold no titles.":
@@ -6774,8 +6888,8 @@ CATALOG = {
         "Kies eerst minstens één bibliotheekmap.",
     "Puts everything on this tab back on the values the program\nships with. Pads keep their own settings. Nothing is saved\nuntil you press OK.":
         "Zet alles op dit tabblad terug op de waarden waarmee het programma\nwordt geleverd. Pads behouden hun eigen instellingen. Er wordt pas\niets opgeslagen als je op OK drukt.",
-    "Puts the fade times, the duck and the pre-roll back on the values the program ships with. Nothing is saved until you press OK.":
-        "Zet de fadetijden, de ducking en de voorloop terug op de waarden waarmee het programma wordt geleverd. Er wordt pas iets opgeslagen als je op OK drukt.",
+    "Puts the fade times, the duck, the pre-roll, the celebration and the player position back on the values the program ships with. Nothing is saved until you press OK.":
+        "Zet de fadetijden, de ducking, de voorloop, de viering en de positie van de speler terug op de waarden waarmee het programma wordt geleverd. Er wordt pas iets opgeslagen als je op OK drukt.",
     "Draw only from the titles in the library folders you tick. A folder counts for the titles directly in it, not below it.":
         "Alleen trekken uit de titels van de aangevinkte bibliotheekmappen. Een map telt voor de titels die er direct in staan, niet voor die eronder.",
     "Leave out the titles another deck already holds — planned or played (played ones stay in their deck, greyed).":

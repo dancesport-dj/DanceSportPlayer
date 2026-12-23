@@ -34,7 +34,7 @@ from PySide6.QtWidgets import (
 from planner import i18n
 from planner.playing import equalizer as eqs
 from shared import ask
-from shared.widgets import TypedValue
+from shared.widgets import TypedValue, name_by_tip
 
 # What each of the five bands is called, in their fixed order.
 BAND_CAPTIONS = ("Low cut", "Bass", "Low mid", "Presence", "Treble")
@@ -137,11 +137,13 @@ class EqPanel(QWidget):
         self.save_btn.setText("💾")
         self.save_btn.setToolTip(i18n.t(
             "Keep these four gains as a preset of your own, for every tab."))
+        name_by_tip(self.save_btn)
         self.save_btn.clicked.connect(self._on_save_preset)
         row.addWidget(self.save_btn)
         self.delete_btn = QToolButton()
         self.delete_btn.setText("🗑")
         self.delete_btn.setToolTip(i18n.t("Delete this preset of your own."))
+        name_by_tip(self.delete_btn)
         self.delete_btn.clicked.connect(self._on_delete_preset)
         row.addWidget(self.delete_btn)
         return row
@@ -164,6 +166,7 @@ class EqPanel(QWidget):
             self.freq_lbls.append(freq)
             on = _BandSwitch()
             on.setToolTip(i18n.t("This band on or off"))
+            name_by_tip(on)
             on.toggled.connect(lambda checked, i=col: self._on_band_on(i, checked))
             grid.addWidget(on, 2, col, Qt.AlignmentFlag.AlignHCenter)
             self.band_on.append(on)
@@ -343,10 +346,11 @@ class EqPanel(QWidget):
 
     def _on_advanced(self, on: bool):
         self._cfg["advanced"] = on
-        if not on:
-            # What the model does without it: back to the default frequencies,
-            # widths and switches, so the panel shows what is heard.
-            self.set_cfg(eqs.eq_of({"equalizer": {self.source: self._cfg}}, self.source))
+        # On: the fields and switches show what the low cut's list set. Off:
+        # what the model does without it, back to the default frequencies,
+        # widths and switches. Either way the panel shows what is heard.
+        self.set_cfg(self._cfg if on else
+                     eqs.eq_of({"equalizer": {self.source: self._cfg}}, self.source))
         self._edited()
 
     def _on_preset(self, index: int):

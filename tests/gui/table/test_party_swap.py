@@ -226,6 +226,9 @@ class PromoteSwapTest(_PartyBase):
             def exec(self):
                 return QDialog.DialogCode.Accepted if choice is not None else 0
 
+            def deleteLater(self):
+                pass
+
         patcher = mock.patch("gui.table.table_regen.PromoteSwapDialog", _Dialog)
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -338,6 +341,36 @@ class SwapSelectedTest(_PartyBase):
         t = self.table(style="Latin")
         self.select(t, "LW 1", "LW 3")
         self.assertIsNotNone(t._swappable_pair())
+
+
+class SwapFromAboveTest(_PartyBase):
+    """Followup F24: the list can change while the window is open (a guest's
+    wish is placed, a timer edits it), and the rows were taken before."""
+
+    def swap_after(self, t, row, change):
+        """↺ further up on `row`: `change` runs while the window is open, then
+        the first title offered is taken."""
+        def exec_(dlg):
+            change()
+            dlg.chosen = 0
+            return QDialog.DialogCode.Accepted
+        with mock.patch("gui.table.table_regen.PromoteSwapDialog.exec", exec_):
+            t._swap_from_above(row)
+
+    def test_the_titles_asked_about_swap_after_a_row_above_went(self):
+        t = self.table()
+        self.swap_after(t, self.row_of(t, "LW 3"),
+                        lambda: t.remove_rows([self.row_of(t, "TG 1")]))
+        titles = self.titles(t)
+        self.assertLess(titles.index("LW 3"), titles.index("QS 1"))
+        self.assertGreater(titles.index("LW 1"), titles.index("RB 2"))
+
+    def test_nothing_swaps_when_one_of_the_two_is_gone(self):
+        t = self.table()
+        self.swap_after(t, self.row_of(t, "LW 3"),
+                        lambda: t.remove_rows([self.row_of(t, "LW 1")]))
+        self.assertEqual(self.titles(t),
+                         [x for x in self.titles(self.table()) if x != "LW 1"])
 
 
 if __name__ == "__main__":

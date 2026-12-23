@@ -94,6 +94,18 @@ class StallWatchdogTest(unittest.TestCase):
         self.now += secs
         self.desk._on_play_tick()
 
+    def test_the_sleep_of_the_pc_is_not_a_stall(self):
+        """User story 2026-12-23: on waking the position stood where it was
+        and the clock had moved on. The title was reloaded, and given up after
+        a second sleep."""
+        self.tick_after(0.2)
+        for _ in range(2):
+            self.tick_after(3600)
+            self.assertEqual(self.desk.player.calls, [])
+        for _ in range(26):   # it stands still from then on: a stall after all
+            self.tick_after(0.2)
+        self.assertIn("play", self.desk.player.calls)
+
     def test_a_title_still_opening_is_not_a_stall(self):
         """B14: a sleeping NAS/USB disk spins up for seconds while the backend
         is still loading the file. That read as a frozen decoder: reload at

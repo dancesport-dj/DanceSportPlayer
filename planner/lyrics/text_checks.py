@@ -24,6 +24,7 @@ import zlib
 from pathlib import Path
 
 from planner.lyrics.themes import THEME_MIN_HITS, THEMES
+from planner.music.parsing import title_marks_instrumental
 
 LANGUAGES = ("en", "de", "es", "ru")
 
@@ -88,7 +89,7 @@ SUBTITLE_PHRASES = re.compile(
     r"|forget to subscribe|hit the bell|bf-watch", re.IGNORECASE)
 
 
-INSTRUMENTAL_NAME = re.compile(r"instrumental|\binstr\b\.?|karaoke", re.IGNORECASE)
+KARAOKE_NAME = re.compile(r"karaoke", re.IGNORECASE)
 
 
 EXPLICIT_NAME = re.compile(r"\bexplicit\b", re.IGNORECASE)
@@ -260,7 +261,7 @@ def themes_present(counts: dict[str, int]) -> list[str]:
 
 def instrumental_by_name(name: str) -> bool:
     """Before transcribing: the title or path says it has no singing."""
-    return bool(INSTRUMENTAL_NAME.search(name))
+    return title_marks_instrumental(name) or bool(KARAOKE_NAME.search(name))
 
 
 def explicit_by_name(name: str) -> bool:

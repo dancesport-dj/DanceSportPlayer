@@ -217,7 +217,8 @@ Betriebssystem listet, lässt sich wählen, unter Windows, macOS und Linux.
   das kostet etwas mehr CPU.
 - Eine Karte, die nicht angeschlossen ist, spielt mit einer Meldung auf dem
   Systemstandard, und der Ton geht zurück auf die Karte, sobald sie wieder da
-  ist. Das Vorhören ist die Ausnahme, wenn dieser Standard der Ausgang der
+  ist. Wird die Karte der Musik ausgesteckt, während ein Titel läuft, hält die
+  Musik an und eine Meldung sagt es; ▶ spielt dann auf dem Systemstandard. Das Vorhören ist die Ausnahme, wenn dieser Standard der Ausgang der
   Musik ist: es wird abgelehnt, damit nichts, was für die Kopfhörer gedacht
   ist, über die Anlage geht. Mit nur einem Ausgang gibt es keinen anderen zur
   Wahl, und das Vorhören spielt dort.

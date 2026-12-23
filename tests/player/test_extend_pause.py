@@ -47,6 +47,7 @@ class ExtendPauseTest(unittest.TestCase):
         w._between_tick = PlayTickMixin._between_tick.__get__(w)
         w._deck_advance = lambda _deck: True
         w._looping = lambda: False
+        w._follow_the_list = lambda: True
         w._is_playing_mode = lambda: False     # ✏️ planning is open
         w._set_fade_indicator = lambda _on: None
         w._between.advance_at = time.monotonic() + 10.0

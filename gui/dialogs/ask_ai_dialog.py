@@ -38,7 +38,7 @@ from gui.ai_workers import AskPlanWorker, AskRateWorker
 from gui.chat_input import ChatInput
 from gui.dialogs.ai_transcript import Bubble
 from gui.dialogs.ask_ai_table import AskResultTable
-from gui.dialogs.preview import release_decks, stop_own_preview
+from gui.dialogs.preview import PREVIEW_NEWS, preview_over, release_decks, stop_own_preview
 from gui.workers import adopt_running
 from planner import i18n
 from planner.generate import ask_ai, ask_plan
@@ -47,6 +47,7 @@ from planner.playlist.m3u import export_flat_m3u
 from shared import ask
 from shared.plain_text import plain_label, plain_tip
 from shared.stores import save_settings
+from shared.widgets import name_by_tip
 
 log = logging.getLogger("dancesport.ask_ai")
 
@@ -123,6 +124,7 @@ class AskAiDialog(QDialog):
         self.host = host
         self.play_cb = play_cb
         self.started: Path | None = None      # the title this window put on the player
+        PREVIEW_NEWS.stopped.connect(self._on_preview_news)
         self.request = ""                     # the request the current run answers
         self.question = ""                    # what the model asked back, if anything
         self.run: ask_plan.AskRun | None = None
@@ -193,6 +195,7 @@ class AskAiDialog(QDialog):
         self.history_btn = QToolButton()
         self.history_btn.setText("🕘")
         self.history_btn.setToolTip("Your last questions")
+        name_by_tip(self.history_btn)
         self.history_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.history_menu = QMenu(self.history_btn)
         self.history_btn.setMenu(self.history_menu)
@@ -273,7 +276,7 @@ class AskAiDialog(QDialog):
         self.rules_edit.setPlaceholderText(i18n.t("Rules for every question, e.g. “no titles "
                                                   "under 2:30”, “no remixes”."))
         self.rules_edit.setMaximumHeight(90)
-        box, self.rules_btn = folding("📜  My rules", self.rules_edit)
+        box, _btn = folding("📜  My rules", self.rules_edit)
         return box
 
     def _conversation_area(self) -> QWidget:
@@ -332,7 +335,7 @@ class AskAiDialog(QDialog):
         with the thinking line. After the layout took the new line in, or the
         bar's maximum and the bubble's place are old."""
         self._scroll_to_reply()
-        QTimer.singleShot(0, self._scroll_to_reply)
+        QTimer.singleShot(0, self, self._scroll_to_reply)
 
     def _scroll_to_reply(self):
         """Also run when the bar's range changes: a new bubble is laid out a
@@ -363,7 +366,7 @@ class AskAiDialog(QDialog):
         self.history_menu.clear()
         with i18n.verbatim():   # the questions are the operator's words, not chrome
             for question in history:
-                self.history_menu.addAction(history_caption(question),
+                self.history_menu.addAction(history_caption(question).replace("&", "&&"),
                                             lambda q=question: self._recall_question(q))
         self.history_btn.setEnabled(bool(history))
 
@@ -382,7 +385,7 @@ class AskAiDialog(QDialog):
             self._ask(f"{self.request}\nYou asked: {self.question}\nAnswer: {text}")
             return
         if self.run is not None:
-            self.previous = (self.request, self.run)
+            self.previous = (self.run_request, self.run)
         self._ask(text)
 
     def _turn_running(self) -> bool:
@@ -457,17 +460,16 @@ class AskAiDialog(QDialog):
         self.plan_lbl.setText("Stopped — nothing was changed.")
 
     def _put_rating_back(self):
-        """A rating that failed or was stopped: the scores its finished batches
-        wrote go, and Rate / Skip come back, so the run can still be rated or
-        finished."""
-        if self.unrated is None:
-            return
-        for item, rating, unknown, hint in self.unrated:
-            item.rating, item.unknown, item.hint = rating, unknown, hint
-        self.unrated = None
-        if self.run is not None:
-            self.table.show_items(self.run.items)
-        self._show_rate_question(True)
+        """A turn that failed or was stopped: the scores a rating's finished
+        batches wrote go, and Rate / Skip come back, so the run on show can
+        still be rated or finished."""
+        if self.unrated is not None:
+            for item, rating, unknown, hint in self.unrated:
+                item.rating, item.unknown, item.hint = rating, unknown, hint
+            self.unrated = None
+            if self.run is not None:
+                self.table.show_items(self.run.items)
+        self._ask_open_rating()
 
     def _pick_reference(self):
         start = str(self.host.ask_sources().playlist_dir or "")
@@ -477,7 +479,7 @@ class AskAiDialog(QDialog):
         self.picked_references = tuple(Path(p) for p in paths)
         if len(paths) == 1:
             with i18n.verbatim():   # a file name, not chrome
-                self.reference_btn.setText("📂  " + Path(paths[0]).name)
+                self.reference_btn.setText("📂  " + Path(paths[0]).name.replace("&", "&&"))
         else:
             self.reference_btn.setText(i18n.t("📂  %d playlists") % len(paths))
         self.reference_btn.setToolTip(plain_tip("\n".join(p.name for p in self.picked_references)))
@@ -533,11 +535,15 @@ class AskAiDialog(QDialog):
         self.follow_up.setPlaceholderText(i18n.t("Follow-up, e.g. “only the Cha Chas”"))
         self.table.clear_sort()
         self._show_result()
-        if run.rate is not None and run.items:
-            self._ask_to_rate(len(run.items))
-        elif run.rate is not None and self.sources is not None:
+        if run.rate is not None and not run.items and self.sources is not None:
             ask_plan.skip_rating(run, self.sources)
             self._show_result()
+        self._ask_open_rating()
+
+    def _ask_open_rating(self):
+        """Rate / Skip for the run on show, while its rating is unanswered."""
+        if self.run is not None and self.run.rate is not None and self.run.items:
+            self._ask_to_rate(len(self.run.items))
 
     def _ask_to_rate(self, count: int):
         text = i18n.t("%d titles, rate them?") % count
@@ -551,29 +557,31 @@ class AskAiDialog(QDialog):
             w.setVisible(shown)
 
     def _rate(self):
-        if self.run is None or self.sources is None:
+        """Rates the run on show with its own request and sources: a later
+        question that failed left others in `request` and `sources`."""
+        if self.run is None or self.run_sources is None:
             return
         self._show_rate_question(False)
         self.unrated = [(it, it.rating, it.unknown, it.hint) for it in self.run.items]
         self.reply_bubble = None
         self.plan_lbl.setText(self.plan_lbl.text() + "\n" + i18n.t("Rating…"))
-        worker = AskRateWorker(self.run, self.request, self._setup(),
-                               sound=self.sources.sound, lyrics=self.sources.lyrics,
+        worker = AskRateWorker(self.run, self.run_request, self._setup(),
+                               sound=self.run_sources.sound, lyrics=self.run_sources.lyrics,
                                parent=self)
         self._start(worker, self._on_rated)
 
     def _on_rated(self, run: ask_plan.AskRun, message: str):
         self.unrated = None
-        if self.sources is not None:
-            ask_plan.finish_plan(run, self.sources)
+        if self.run_sources is not None:
+            ask_plan.finish_plan(run, self.run_sources)
         self.table.clear_sort()   # best first, as the plan line says
         self._show_result(message)
 
     def _skip_rating(self):
-        if self.run is None or self.sources is None:
+        if self.run is None or self.run_sources is None:
             return
         self._show_rate_question(False)
-        ask_plan.skip_rating(self.run, self.sources)
+        ask_plan.skip_rating(self.run, self.run_sources)
         self._show_result()
 
     def _go_back(self):
@@ -583,11 +591,13 @@ class AskAiDialog(QDialog):
             return
         self.run_request, self.run, self.run_sources = self.earlier.pop()
         self.sources = self.run_sources
+        self.waiting_reply = None   # the question behind it is given up
         self.request, self.question, self.previous = self.run_request, "", None
         self._show_rate_question(False)
         self.add_step("note", "↩ " + self.run_request.splitlines()[0], "")
         self.table.clear_sort()
         self._show_result()
+        self._ask_open_rating()
         self.back_btn.setEnabled(bool(self.earlier))
 
     # ── the result ───────────────────────────────────────────────────────────
@@ -622,7 +632,7 @@ class AskAiDialog(QDialog):
 
     def _add_as_new_list(self):
         if entries := self._checked_or_say():
-            label = "✨ " + self.request.splitlines()[0][:40]
+            label = "✨ " + self.run_request.splitlines()[0][:40]
             self.action_lbl.setText(self.host.ask_add_as_new_list(entries, label))
 
     def _save_m3u(self):
@@ -631,9 +641,16 @@ class AskAiDialog(QDialog):
             return
         start = Path(self.host.ask_sources().playlist_dir or "") / "Ask AI.m3u"
         path = ask.save_file(self, "Save as M3U", str(start), "Playlists (*.m3u *.m3u8)")
-        if path:
+        if not path:
+            return
+        self.action_lbl.clear()   # an earlier "saved" is not this file's
+        try:
             out = export_flat_m3u(entries, Path(path).stem, out_path=Path(path))
-            self.action_lbl.setText(i18n.t("💾 %d titles saved to %s") % (len(entries), out.name))
+        except OSError as exc:
+            log.warning("💾 Ask AI could not save %s: %s", path, exc)
+            ask.error(self, "Save as M3U", i18n.t("Could not write file:\n%s") % exc)
+            return
+        self.action_lbl.setText(i18n.t("💾 %d titles saved to %s") % (len(entries), out.name))
 
     def _copy_text(self):
         if entries := self._checked_or_say():
@@ -649,10 +666,16 @@ class AskAiDialog(QDialog):
         if path == self.started:
             self._stop_preview()
             return
+        release_decks(self)      # first: it reports the title before as over
         self.started = path
         self.table.mark_playing(path)
-        release_decks(self)
         self.play_cb(path)
+
+    def _on_preview_news(self):
+        """▶ back on the row whose title ran to its end."""
+        if self.started is not None and preview_over(self, self.started):
+            self.started = None
+            self.table.mark_playing(None)
 
     def _stop_preview(self):
         self.table.mark_playing(None)
@@ -661,13 +684,17 @@ class AskAiDialog(QDialog):
 
     def done(self, result: int):
         """Close, ✕ and Esc all end here: give the player back, let a running
-        turn finish on its own."""
+        turn finish on its own. The window shows this same dialog again, so it
+        is left the way a stop leaves it: the turn's own signals are gone."""
         self._stop_preview()
+        unfinished = self.waiting_reply is not None or self._turn_running()
         self.waiting_reply = None
         if self.worker is not None:
             adopt_running(self.worker)
             self.worker = None
             self._set_busy(False)
+        if unfinished:
+            self._on_cancelled()
         super().done(result)
 
 

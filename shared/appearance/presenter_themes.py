@@ -26,7 +26,7 @@ from planner import config
 from planner.store import JsonStore
 from shared.appearance import presenter_picture
 from shared.appearance.presenter_theme import OWN, PICTURE_KEY, THEMES, Theme
-from shared.appearance.user_looks import slug
+from shared.appearance.user_looks import entry_key, slug, still_left_out
 
 log = logging.getLogger("dancesport.gui.presenter")
 
@@ -46,6 +46,9 @@ COLOUR = re.compile(r"#[0-9a-f]{6}|rgba\(\d{1,3},\d{1,3},\d{1,3},(?:0|1|0?\.\d+|
 # The veil over a picture, #AARRGGBB as presenter_picture lays it.
 VEIL = re.compile(r"#[0-9a-f]{8}")
 TRANSPARENT = "transparent"
+# The entries of the file this build cannot read, written back with every save
+# (see user_looks.LEFT_OUT).
+LEFT_OUT: list = []
 
 
 def to_dict(theme: Theme) -> dict:
@@ -101,7 +104,8 @@ def new_key(name: str) -> str:
     """A key for a new theme of that name that no theme uses yet."""
     base = KEY_PREFIX + (slug(name) or "theme")
     key, n = base, 2
-    while key in THEMES or key in OWN or key == PICTURE_KEY:
+    while (key in THEMES or key in OWN or key == PICTURE_KEY
+           or key in map(entry_key, LEFT_OUT)):
         key, n = f"{base}_{n}", n + 1
     return key
 
@@ -123,6 +127,7 @@ def load_themes() -> list[Theme]:
     """Read presenter_themes.json into the registry beside the built-in
     themes, before a screen or the settings ask for one by its key."""
     OWN.clear()
+    LEFT_OUT.clear()
     doc = STORE.read({})
     entries = doc.get("themes") if isinstance(doc, dict) else None
     for entry in entries if isinstance(entries, list) else []:
@@ -132,6 +137,7 @@ def load_themes() -> list[Theme]:
             log.warning("🖥 Own presenter theme left out\n"
                         "file: %s\n"
                         "error: %s", STORE.name, exc)
+            LEFT_OUT.append(entry)
             continue
         if theme.key in OWN:
             log.warning("🖥 Own presenter theme left out\n"
@@ -145,7 +151,8 @@ def load_themes() -> list[Theme]:
 def _save_or_undo(before: dict) -> bool:
     """Save; when the file cannot be written, put the registry back as it was,
     so the themes the settings offer are the ones on disk."""
-    if STORE.write({"version": VERSION, "themes": [to_dict(t) for t in mine()]}):
+    LEFT_OUT[:] = still_left_out(LEFT_OUT, before.keys() | OWN.keys())
+    if STORE.write({"version": VERSION, "themes": [to_dict(t) for t in mine()] + LEFT_OUT}):
         return True
     OWN.clear()
     OWN.update(before)
@@ -271,12 +278,15 @@ def adopt_carried_theme(settings: dict) -> bool:
     point `settings` at the picked one; True when `settings` changed. The same
     theme coming again (key and name alike) replaces its copy, so a pack
     taken in every evening leaves one each. A theme of this PC under that key
-    stays, and the carried one gets a key of its own. A damaged theme is left
-    out. When presenter_themes.json cannot be written, the settings keep what
-    the pack carried, and the next start tries again."""
+    stays, and the carried one gets a key of its own, the same one every
+    evening (`_earlier_copy`). A damaged theme is left
+    out. One whose picture cannot be written stays in the settings, and the
+    next start tries again; so does everything the pack carried when
+    presenter_themes.json cannot be written."""
     data = settings.get(CARRIED_KEY)
     if data is None:
         return False
+    waiting = []
     for item in data if isinstance(data, list) else [data]:
         try:
             if not isinstance(item, dict):
@@ -286,15 +296,32 @@ def adopt_carried_theme(settings: dict) -> bool:
             log.warning("🖥 Presenter theme from the venue pack left out\n"
                         "error: %s", exc)
             continue
+        except OSError as exc:
+            log.warning("🖥 Presenter theme from the venue pack not kept, tried again at the next start\n"
+                        "theme: %s\n"
+                        "error: %s", item.get("name"), exc)
+            waiting.append(item)
+            continue
         here = OWN.get(theme.key)
         if here is not None and here.label != theme.label:
-            theme = replace(theme, key=new_key(theme.label))
+            theme = replace(theme, key=_earlier_copy(theme.label) or new_key(theme.label))
         if not put(theme):
             return False
         if settings.get("presenter_theme") == item.get("key"):
             settings["presenter_theme"] = theme.key
-    del settings[CARRIED_KEY]
+    if waiting:
+        settings[CARRIED_KEY] = waiting
+    else:
+        del settings[CARRIED_KEY]
     return True
+
+
+def _earlier_copy(name: str) -> str | None:
+    """The key of the theme called `name` that got its key from that name, as
+    a carried theme in conflict does: the copy the last evening's pack left."""
+    own_key = re.compile(re.escape(KEY_PREFIX + (slug(name) or "theme")) + r"(_\d+)?")
+    return next((key for key, own in OWN.items()
+                 if own.label == name and own_key.fullmatch(key)), None)
 
 
 def _unpacked(data: dict) -> Theme:

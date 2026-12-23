@@ -28,6 +28,10 @@ on:
         required: false
         type: string
 
+# The builds install third-party packages: only the release job may write.
+permissions:
+  contents: read
+
 jobs:
   # The manual as a PDF, English and German, printed once and handed to both
   # builds - the same job as in build-player.yml, for the same reasons.
@@ -95,6 +99,22 @@ jobs:
           Copy-Item $exe.FullName ffmpeg.exe
           .\ffmpeg.exe -hide_banner -version | Select-Object -First 1
 
+      # Chromaprint's fpcalc, for the same-recording duplicate search. Like
+      # ffmpeg: pinned, put where build_exe.bat looks for it. The hash is the one
+      # GitHub lists for the v1.6.2 asset; a new version needs its own here.
+      - name: Fetch fpcalc
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://github.com/acoustid/chromaprint/releases/download/v1.6.2/chromaprint-fpcalc-1.6.2-windows-x86_64.zip -OutFile fpcalc.zip
+          $hash = (Get-FileHash fpcalc.zip -Algorithm SHA256).Hash
+          if ($hash -ne "B74369726676670AF3AB0EADFF45F960CF969FDF4A87A971BA37EAF8D530E874") {
+            throw "fpcalc.zip is not the 1.6.2 release: SHA-256 $hash"
+          }
+          Expand-Archive fpcalc.zip -DestinationPath fpcalc-unpacked
+          $exe = Get-ChildItem fpcalc-unpacked -Recurse -Filter fpcalc.exe | Select-Object -First 1
+          Copy-Item $exe.FullName fpcalc.exe
+          .\fpcalc.exe -version
+
       - name: Build
         env:
           DANCEPLAYLIST_ERROR_DSN: ${{ secrets.DANCEPLAYLIST_ERROR_DSN }}
@@ -110,6 +130,9 @@ jobs:
             if (-not (Test-Path "dist/DanceSport-Planner-Player-Full/_internal/$pdf")) {
               throw "no $pdf in the build"
             }
+          }
+          foreach ($exe in "ffmpeg.exe", "fpcalc.exe") {
+            if (-not (Test-Path "dist/DanceSport-Planner-Player-Full/$exe")) { throw "no $exe in the build" }
           }
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -336,7 +336,8 @@ class RestoredCounts(NamedTuple):
 def restore_user_data(src: Path) -> RestoredCounts:
     """Merge a `backup_user_data` file back in: its tag edits, hand-set PD
     highlights and kid flags replace this DB's rows for the same tracks, and
-    also land on every local copy with the same audio (a re-tagged file). A
+    also land on every local copy with the same audio (a re-tagged file) that
+    has no row of its own in the backup. A
     title left out of lyrics runs is left out again, unless its transcript
     has worked since. Plays
     missing from the 📜 play log are added. Other rows stay. The in-memory
@@ -372,18 +373,21 @@ def restore_user_data(src: Path) -> RestoredCounts:
     except sqlite3.DatabaseError as exc:
         raise ValueError(f"{src} is no user data backup: {exc}") from exc
     marks = [(fp, times) for fp, times in marks if _valid_stored_mark(fp, times)]
+    cache_writer.CACHE_WRITER.flush()   # a mark still queued would replace a restored one
     conn = db()
     local_cols = {r[1] for r in conn.execute("PRAGMA table_info(tag_edits)")}
     if edit_cols[:1] != ["fp"] or not set(edit_cols) <= local_cols:
         raise ValueError(f"{src} is no user data backup: unknown tag edit columns")
 
-    def targets(fp: str) -> set:
+    def targets(fp: str, own: set[str]) -> set:
+        """`fp` and each local key with its audio, but for those with a row of
+        their `own` in the backup: that one is theirs."""
         afp = afps.get(fp)
         if not afp:
             return {fp}
         conn.execute("INSERT OR IGNORE INTO audio_fps (fp, afp) VALUES (?,?)", (fp, afp))
         return {fp} | {r[0] for r in conn.execute(
-            "SELECT fp FROM audio_fps WHERE afp = ?", (afp,))}
+            "SELECT fp FROM audio_fps WHERE afp = ?", (afp,)) if r[0] not in own}
 
     insert_edit = (f"INSERT OR REPLACE INTO tag_edits ({', '.join(edit_cols)}) "
                    f"VALUES ({', '.join('?' * len(edit_cols))})")
@@ -391,19 +395,23 @@ def restore_user_data(src: Path) -> RestoredCounts:
     # waiting, when another thread committed in between (review 5.B).
     conn.execute("BEGIN IMMEDIATE")
     try:
+        own = {row[0] for row in edits}
         for row in edits:
-            for t in targets(row[0]):
+            for t in targets(row[0], own):
                 conn.execute(insert_edit, (t, *row[1:]))
+        own = {fp for fp, _times in marks}
         for fp, times in marks:
-            for t in targets(fp):
+            for t in targets(fp, own):
                 conn.execute("INSERT OR REPLACE INTO pd_highlights (fp, times, manual) "
                              "VALUES (?,?,1)", (t, times))
+        own = {fp for fp, _unsuitable in kids}
         for fp, unsuitable in kids:
-            for t in targets(fp):
+            for t in targets(fp, own):
                 conn.execute("INSERT OR REPLACE INTO lyrics_override (fp, kid_unsuitable) "
                              "VALUES (?,?)", (t, unsuitable))
+        own = set(excluded)
         for fp in excluded:
-            for t in targets(fp):
+            for t in targets(fp, own):
                 conn.execute("INSERT INTO lyrics (fp, status) VALUES (?,?) ON CONFLICT (fp) "
                              "DO UPDATE SET status = ? WHERE lyrics.status = ?",
                              (t, STATUS_EXCLUDED, STATUS_EXCLUDED, STATUS_FAILED))

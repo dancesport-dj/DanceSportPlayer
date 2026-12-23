@@ -7,6 +7,7 @@ import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from planner.playing import play_log
 from planner.playlist.planned import path_key
@@ -171,6 +172,11 @@ class PlayLogTest(unittest.TestCase):
         self.play(at(3, 20, 3), "b")
         got = play_log.plays(play_log.evenings()[0])
         self.assertEqual([p.composer for p in got], ["Henry Mancini", ""])
+
+    def test_a_title_on_someone_elses_share_is_not_opened_for_its_composer(self):
+        with mock.patch.object(play_log, "MutagenFile") as opened:
+            self.assertEqual(play_log.composer_of(r"\\evil-host\share\x.mp3"), "")
+        opened.assert_not_called()
 
     def test_the_folder_of_the_list_is_kept_with_the_play(self):
         play_log.record(at(3, 20, 0), Path(r"C:\music\a.mp3"), "A", "a", "LW", "Party",

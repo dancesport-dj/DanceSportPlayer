@@ -87,7 +87,7 @@ class PreviewColumnMixin(WidgetHost):
         if it is None:
             return
         if it.text() == "■":
-            it.setText("▶")
+            self.on_playback_stopped()
             self.playRequested.emit(None, -1)
             return
         self._start_row(row)
@@ -417,11 +417,18 @@ class LibTable(QTableWidget):
             return
         super().keyPressEvent(event)
 
+    def shown_selected_rows(self) -> list[int]:
+        """The selected rows a filter has not hidden, top to bottom. From the
+        ranges: selectedIndexes() makes an index per cell, 2 s after a Ctrl+A
+        over 50,000 titles."""
+        picked = self.selectionModel().selection()
+        ranges = [picked.at(i) for i in range(picked.count())]
+        rows = {r for span in ranges for r in range(span.top(), span.bottom() + 1)}
+        return sorted(r for r in rows if not self.isRowHidden(r))
+
     def startDrag(self, _actions):
-        rows = sorted({i.row() for i in self.selectedIndexes()
-                       if not self.isRowHidden(i.row())})
         paths = [it.data(Qt.ItemDataRole.UserRole)
-                 for r in rows if (it := self.item(r, 0))]
+                 for r in self.shown_selected_rows() if (it := self.item(r, 0))]
         paths = [p for p in paths if p]
         if not paths:
             return

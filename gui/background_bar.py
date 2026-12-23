@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 
 from gui.common import fmt_duration
 from planner import i18n
+from shared.widgets import name_by_tip
 
 
 class BackgroundAnalysisBar(QWidget):
@@ -36,6 +37,7 @@ class BackgroundAnalysisBar(QWidget):
         self.stop_btn.setAutoRaise(True)
         self.stop_btn.setToolTip(i18n.t("Stop the analysis of the new titles; "
                                         "the title in work still ends"))
+        name_by_tip(self.stop_btn)
         self.stop_btn.clicked.connect(self._on_stop)
         row = QHBoxLayout(self)
         row.setContentsMargins(0, 0, 6, 0)

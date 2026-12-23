@@ -27,7 +27,7 @@ from planner.models import (
 )
 from planner.music.audio_cache import AudioCache
 from planner.music.library import MusicLibrary
-from planner.music.parsing import detect_dance
+from planner.music.parsing import detect_dance, slow_waltz_alone
 from planner.music.paths import foreign_name, is_local_file
 from planner.playlist.m3u import WARMUP_MIN_ROUNDS
 from planner.playlist.planned import path_key
@@ -109,7 +109,7 @@ def dance_from_header(name: str) -> str | None:
     for dance, full in DANCE_NAMES.items():
         if fold_text(full) == folded:
             return dance
-    return detect_dance(name)
+    return detect_dance(name) or slow_waltz_alone(name)
 
 
 def _entry_dance_for_import(entry: MusicEntry, extinf_title: str) -> str | None:
@@ -121,7 +121,7 @@ def _entry_dance_for_import(entry: MusicEntry, extinf_title: str) -> str | None:
         d = detect_dance(src)
         if d:
             return d
-    return None
+    return slow_waltz_alone(entry.path.stem)
 
 
 def playlist_text_paths(text: str, base: Path | None) -> list[Path]:
@@ -148,6 +148,8 @@ def resolve_import_path(path_str: str, lib: MusicLibrary, cache: AudioCache | No
     Returns (entry, found_on_disk, re-rooted path or None)."""
     path_str = path_str.strip().strip('"')
     p = playlist_line_path(path_str, base)
+    if path_str[:5].lower() == "file:":
+        path_str = str(p)   # decoded: the search and the title take it as a path
     ent = lib.entry_for(p)    # exact, then case-folded — off the path index
     if ent is not None:
         return ent, True, None

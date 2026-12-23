@@ -42,7 +42,7 @@ from player.widgets.cart_pages import REVEAL_MS, CartPagesMixin
 from player.widgets.player_parts import VOL_STEP, ClickSlider
 from shared.appearance import icons
 from shared.audio.playback import CUT_TAKE_BACK_DB
-from shared.widgets import ClickableLabel, FlowLayout, TypedValue
+from shared.widgets import ClickableLabel, FlowLayout, TypedValue, name_by_tip
 
 log = logging.getLogger("dancesport.gui.cartwall")
 
@@ -101,6 +101,7 @@ class CartwallWidget(CartPadEditMixin, CartPagesMixin, QWidget):
         self.filesChecked.connect(self._onFilesChecked)
         self.live = set()      # keys sounding right now, kept across rebuilds
         self.held = set()      # ⏸ of those, the 🎶 pads paused under a title
+        self.fading = set()    # of those, the pads on their way out
         # ▶ The queue's run while it plays: the key it fired last and that pad's
         # queue number — the number is what pc.queue_next goes on from.
         self.run: tuple[tuple[int, int, int], int] | None = None
@@ -239,8 +240,7 @@ class CartwallWidget(CartPadEditMixin, CartPagesMixin, QWidget):
         self.file_btn = QToolButton()
         self.file_btn.setText("🗂")
         self.file_btn.setAutoRaise(True)
-        # The ▾ takes no width of its own: the row flows, and the few pixels
-        # it adds were enough to push the button onto a second row.
+        # The ▾ takes no width of its own: it pushed the button onto a second row.
         self.file_btn.setFixedWidth(self.file_btn.sizeHint().width())
         self.file_btn.setText("🗂▾")
         self.file_btn.setToolTip("Export or import this wall")
@@ -256,13 +256,11 @@ class CartwallWidget(CartPadEditMixin, CartPagesMixin, QWidget):
             lambda: self.file_menu.popup(
                 self.file_btn.mapToGlobal(self.file_btn.rect().bottomLeft())))
         bar.addWidget(self.file_btn)
-        # After ⏹, not after the fader: there it flowed onto a row of its
-        # own under the slider. Beside ⏹ it shares the first row.
+        # Beside ⏹ it shares the first row; after the fader it got its own.
         bar.addWidget(self._build_level())
 
         # Only up while the wall floats. Qt's own way back is a drag or a
-        # double-click on the title bar, and neither is findable mid-heat —
-        # this is, and it sits where the operator is already looking.
+        # double-click on the title bar, and neither is findable mid-heat.
         self.dock_btn = QToolButton()
         self.dock_btn.setIcon(icons.icon("pin"))
         self.dock_btn.setAutoRaise(True)
@@ -272,6 +270,8 @@ class CartwallWidget(CartPadEditMixin, CartPagesMixin, QWidget):
         self.dock_btn.clicked.connect(self.dockRequested.emit)
         self.dock_btn.setVisible(False)
         bar.addWidget(self.dock_btn)
+        name_by_tip(self.prev_btn, self.next_btn, self.add_btn, self.rm_btn, self.keys_btn, self.stop_btn,
+                    self.file_btn, self.dock_btn, self.mute_btn, self.level_down_btn, self.level_up_btn)
         self.set_active(0)
         return bar
 
@@ -437,6 +437,7 @@ class CartwallWidget(CartPadEditMixin, CartPagesMixin, QWidget):
             "Switch off before the tournament so nothing moves by accident."
             if self.edit else
             "Locked: pads only fire. Click to edit the wall.")
+        name_by_tip(self.edit_btn)
         # The grid combo is NOT locked: reshaping the wall to the dock you just
         # dragged is a view decision, and it never loses a pad.
         if not self.edit:
@@ -496,6 +497,7 @@ class CartwallWidget(CartPadEditMixin, CartPagesMixin, QWidget):
                     moved[old] = (p, row, col)
         self.live = {moved.get(k, k) for k in self.live}
         self.held = {moved.get(k, k) for k in self.held}
+        self.fading = {moved.get(k, k) for k in self.fading}
         if self.run is not None:
             self.run = (moved.get(self.run[0], self.run[0]), self.run[1])
         return moved
@@ -714,6 +716,7 @@ class CartwallWidget(CartPadEditMixin, CartPagesMixin, QWidget):
         for key, button in self.buttons.items():
             button.set_playing(key in self.live)
             button.set_held(key in self.held)
+            button.set_fading(key in self.live & self.fading)
 
     def _paint_queue(self) -> None:
         ranks = pc.queue_ranks(self._pages)
@@ -727,8 +730,8 @@ class CartwallWidget(CartPadEditMixin, CartPagesMixin, QWidget):
         if playing:
             self.live.add(key)
         else:
-            self.live.discard(key)
-            self.held.discard(key)
+            for state in (self.live, self.held, self.fading):
+                state.discard(key)
         button = self.buttons.get(key)
         if button is not None:
             button.set_playing(playing)
@@ -743,6 +746,10 @@ class CartwallWidget(CartPadEditMixin, CartPagesMixin, QWidget):
             button.set_held(held)
 
     def set_fading(self, key, fading: bool) -> None:
+        if fading:
+            self.fading.add(key)
+        else:
+            self.fading.discard(key)
         button = self.buttons.get(key)
         if button is not None:
             button.set_fading(fading)
@@ -778,6 +785,7 @@ class CartwallWidget(CartPadEditMixin, CartPagesMixin, QWidget):
             # change — the operator has to see what they still have to stop.
             button.set_playing(key in self.live)
             button.set_held(key in self.held)
+            button.set_fading(key in self.live & self.fading)
             button.tapped.connect(self._fire)
             button.assigned.connect(self._on_assigned)
             button.dropped_pad.connect(self._on_pad_dropped)
@@ -820,6 +828,7 @@ class CartwallWidget(CartPadEditMixin, CartPagesMixin, QWidget):
             button.show_pad(key, page.pads.get((row, col)),
                             missing=(self.page, (row, col)) in self._missing,
                             playing=key in self.live, held=key in self.held)
+            button.set_fading(key in self.live & self.fading)
             self.buttons[key] = button
         self._paint_page([self._page_name(i) for i in range(len(self._pages))])
 
@@ -926,9 +935,7 @@ class CartwallWidget(CartPadEditMixin, CartPagesMixin, QWidget):
         self.pick_key = key
         self.pick_moved_at = time.monotonic()
         if key[0] != self.page:
-            self.page = key[0]
-            self._turn_page()
-            self.changed.emit()     # the page on screen is saved, see step_page
+            self.show_page(key[0])
         else:
             self._paint_pick()
 

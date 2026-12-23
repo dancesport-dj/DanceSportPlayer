@@ -56,7 +56,7 @@ from gui.common import (  # noqa: F401  (shared primitives)
     sanitize_filename,
     stopwatch_header,
 )
-from gui.dialogs.preview import release_decks, stop_own_preview
+from gui.dialogs.preview import PREVIEW_NEWS, preview_over, release_decks, stop_own_preview
 from gui.dialogs.similar_ranking import SimilarRankingMixin
 from gui.drop_widgets import DragTable, DroppedFilesList, DropZone, MultiFileDropZone, PathListWidget  # noqa: F401
 from gui.workers import adopt_running_children
@@ -68,6 +68,7 @@ from planner.music.song_titles import song_title_key
 from planner.music.vocals import entry_is_instrumental
 from planner.terms import dance_name
 from shared.plain_text import plain_label
+from shared.widgets import name_by_tip
 
 log = logging.getLogger("dancesport.gui")
 
@@ -100,6 +101,7 @@ class SimilarTracksDialog(SimilarRankingMixin, QDialog):
         # Close and Esc end the window through accept() / reject(), which send
         # no closeEvent — and it still deletes itself on close.
         self.finished.connect(self._shut_down)
+        PREVIEW_NEWS.stopped.connect(self._on_preview_news)
         # Tall by default so a long result list (up to 100 rows) is mostly visible without
         # scrolling — capped to ~90% of the screen so it still fits on smaller displays.
         screen = self.screen() or QApplication.primaryScreen()
@@ -142,7 +144,6 @@ class SimilarTracksDialog(SimilarRankingMixin, QDialog):
         self.method = "gaussian_kl"        # "gaussian_kl" | "librosa" | "mert" | "chroma2dftm" | "combined" | "combined_mert"
         self.sound = {}                    # the SoundAlike behind each combined method, built on first use
         self.method_lbl: QLabel | None = None
-        self.reindex_btn: QPushButton | None = None
         self.emb_store = None
         self.idx_worker: EmbeddingIndexWorker | None = None
         self.rank_worker: EmbeddingRankWorker | None = None
@@ -202,6 +203,7 @@ class SimilarTracksDialog(SimilarRankingMixin, QDialog):
         self.base_btn.setFixedSize(26, 20)
         self.base_btn.setStyleSheet("padding: 0;")
         self.base_btn.setToolTip("Play / stop the base track these results are based on")
+        name_by_tip(self.base_btn)
         self.base_btn.clicked.connect(self._toggle_play_base)
         self.base_btn.setEnabled(bool(self.play_cb and source and source.path))
         head_row = QHBoxLayout()
@@ -644,7 +646,7 @@ class SimilarTracksDialog(SimilarRankingMixin, QDialog):
         if self.hide_fn is not None:
             results = self.hide_fn(results)
         results = self._without_source(source, results)
-        results, off_wishlist = self._filter_to_wishlist(results)
+        results, _off_wishlist = self._filter_to_wishlist(results)
         results, _off_round = self._filter_to_round_history(results)
         results, off_instr = self._filter_to_instrumental(results)
         results, off_fresh = self._filter_to_fresh(results)
@@ -689,6 +691,7 @@ class SimilarTracksDialog(SimilarRankingMixin, QDialog):
             play_btn.setFixedSize(26, 20)
             play_btn.setStyleSheet("padding: 0;")
             play_btn.setToolTip(tip)
+            play_btn.setAccessibleName(i18n.t("Play / stop this title"))
             if self.play_cb:
                 play_btn.clicked.connect(lambda _, rr=r: self._toggle_play(rr))
             else:
@@ -746,8 +749,12 @@ class SimilarTracksDialog(SimilarRankingMixin, QDialog):
 
     # ── Mode switch (timbre ↔ playlist behaviour) ───────────────────────────────
     def _on_mode_toggled(self, behavior: bool):
+        self._grey_method(behavior)
+        self._recompute()
+
+    def _grey_method(self, behavior: bool):
         # Playlist-history mode uses ONLY the playlists (no audio method at all),
-        # so grey out the method picker + its rebuild button while it's active.
+        # so grey out the method picker while it's active.
         # setEnabled(False) alone is barely visible in Fusion, so also restyle the
         # combo (greyed text/background + "not used" hint) for an obvious off-state.
         if self.method_lbl is not None:
@@ -762,11 +769,6 @@ class SimilarTracksDialog(SimilarRankingMixin, QDialog):
                 "QComboBox:disabled { color:#999; background:#e6e6e6; "
                 "font-style:italic; border:1px solid #cfcfcf; }"
                 if behavior else "")
-        if self.reindex_btn is not None:
-            self.reindex_btn.setEnabled(
-                not behavior and self.method in self.EMBED_METHODS)
-        self._recompute()
-
     def _toggle_play(self, row: int):
         if not self.play_cb:
             return
@@ -781,8 +783,9 @@ class SimilarTracksDialog(SimilarRankingMixin, QDialog):
         self.cur_row = row
         self._set_btn(row, "■")
         if 0 <= row < len(self.paths):
-            self.started = self.paths[row]
+            self.started = None      # the title before gives way
             self._release_decks()
+            self.started = self.paths[row]
             self.play_cb(self.paths[row])
 
     def _toggle_play_base(self):
@@ -798,9 +801,19 @@ class SimilarTracksDialog(SimilarRankingMixin, QDialog):
             self.cur_row = -1
         self.base_playing = True
         self.base_btn.setText("■")
-        self.started = self._source.path
+        self.started = None          # the title before gives way
         self._release_decks()
+        self.started = self._source.path
         self.play_cb(self._source.path)
+
+    def _on_preview_news(self):
+        """▶ back on the row, or the base track, that ran to its end."""
+        if self.started is None or not preview_over(self, self.started):
+            return
+        self.started = None
+        self._set_btn(self.cur_row, "▶")
+        self.cur_row = -1
+        self._reset_base_btn()
 
     def _release_decks(self):
         release_decks(self)

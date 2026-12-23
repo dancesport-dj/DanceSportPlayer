@@ -59,5 +59,28 @@ class ClaudeBinShadowTests(unittest.TestCase):
         self.assertEqual(Path(found).resolve(), real.resolve())
 
 
+@unittest.skipUnless(os.name == "nt", "PowerShell is offered on Windows only")
+class PowerShellShadowTests(ClaudeBinShadowTests):
+    """Review 2026-12-22 PG7: an own command's PowerShell came from a plain
+    which(), which takes a powershell.exe in the current folder."""
+
+    NAME = "powershell.exe"
+
+    def test_a_copy_in_the_current_folder_does_not_hide_the_one_on_path(self):
+        self.tool_in(self.cwd)
+        real = self.tool_in(self.elsewhere)
+        with mock.patch.dict(os.environ, {"PATH": str(self.elsewhere)}):
+            started = llm_backend.own_argv("claude -p", "powershell")[0]
+            shown = llm_backend.own_where("claude -p", "powershell")
+        self.assertEqual([Path(started).resolve(), Path(shown or "").resolve()], [real.resolve()] * 2)
+
+    def test_a_copy_in_the_current_folder_alone_is_not_started(self):
+        self.tool_in(self.cwd)
+        with mock.patch.dict(os.environ, {"PATH": str(self.elsewhere)}):
+            self.assertIsNone(llm_backend.own_where("claude -p", "powershell"))
+            with self.assertRaisesRegex(RuntimeError, "no PowerShell"):
+                llm_backend.own_argv("claude -p", "powershell")
+
+
 if __name__ == "__main__":
     unittest.main()

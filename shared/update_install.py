@@ -63,6 +63,10 @@ DOWNLOAD_TIMEOUT_SECS = 30
 # running, and start the app again at the end (see installer/dancesport.iss).
 SETUP_ARGS = ["/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS",
               "/RELAUNCH=1"]
+# Where Windows lists the installed player: the AppId of its flavor in
+# installer/dancesport.iss, with Inno Setup's ending.
+UNINSTALL_KEY = (r"Software\Microsoft\Windows\CurrentVersion\Uninstall"
+                 r"\{AAFE0720-EE5E-4413-8104-7B048C563E4A}_is1")
 # The Linux tar.gz holds this one folder, with the program of the same name in
 # it (build_linux.sh); `uname -m` names the release asset (arm64 for aarch64).
 LINUX_APP = "DanceSport-Player"
@@ -413,13 +417,36 @@ def discard(prepared: Path) -> None:
                   ignore_errors=True)
 
 
+def _registered_mode() -> str | None:
+    """The setup switch for the way this Windows copy was installed: Inno
+    Setup lists an all-users install under HKLM and a per-user one under HKCU,
+    and finds an earlier copy only in the same mode. None without an entry for
+    this folder."""
+    try:
+        import winreg
+    except ImportError:         # not Windows
+        return None
+    own = os.path.normcase(os.path.normpath(config.INSTALL_DIR))
+    for hive, mode in ((winreg.HKEY_LOCAL_MACHINE, "/ALLUSERS"),
+                       (winreg.HKEY_CURRENT_USER, "/CURRENTUSER")):
+        for view in (winreg.KEY_WOW64_64KEY, winreg.KEY_WOW64_32KEY):
+            try:
+                with winreg.OpenKey(hive, UNINSTALL_KEY, 0, winreg.KEY_READ | view) as key:
+                    folder = winreg.QueryValueEx(key, "InstallLocation")[0]
+            except OSError:
+                continue
+            if folder and os.path.normcase(os.path.normpath(folder)) == own:
+                return mode
+    return None
+
+
 def install_command(setup_file: Path) -> tuple[str, list[str]]:
     """(program, arguments) that installs `setup_file` (what `unpack` gave)
     over this copy. The new macOS .app is swapped in by MAC_SCRIPT once this
     process has ended, an unpacked Linux folder copied in by LINUX_SCRIPT. A
-    Windows copy under Program Files was installed for all users and is
-    updated the same way (Windows asks for admin rights); any other one for
-    this user only."""
+    Windows copy is updated in its own folder, for all users (Windows asks for
+    admin rights) or for this user only, as it was installed; without an entry
+    in the registry a copy under Program Files counts as one for all users."""
     if setup_file.name == MAC_NEW:
         return SHELL, ["-c", MAC_SCRIPT, "sh", str(os.getpid()), str(setup_file),
                        str(_mac_bundle(config.INSTALL_DIR)), str(MAC_LAUNCH_WAIT_SECS),
@@ -430,5 +457,5 @@ def install_command(setup_file: Path) -> tuple[str, list[str]]:
     program_files = [Path(p) for p in (os.environ.get("ProgramW6432"),
                                        os.environ.get("ProgramFiles")) if p]
     for_all = any(config.INSTALL_DIR.is_relative_to(p) for p in program_files)
-    mode = "/ALLUSERS" if for_all else "/CURRENTUSER"
-    return str(setup_file), [*SETUP_ARGS, mode]
+    mode = _registered_mode() or ("/ALLUSERS" if for_all else "/CURRENTUSER")
+    return str(setup_file), [*SETUP_ARGS, mode, f"/DIR={config.INSTALL_DIR}"]

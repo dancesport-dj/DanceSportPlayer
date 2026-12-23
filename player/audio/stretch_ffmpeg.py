@@ -164,6 +164,10 @@ class _Process:
     def alive(self) -> bool:
         return self.proc.poll() is None
 
+    def lost(self) -> bool:
+        """It will never be ready: gone, or it did not connect in time."""
+        return not self.alive() or (self.connected.is_set() and self.conn is None)
+
     def send(self, frames: np.ndarray) -> None:
         if self.conn is None:   # sent only once ready(): ffmpeg never connected
             raise OSError("ffmpeg is not connected")
@@ -272,7 +276,8 @@ class FfmpegStretch:
         with self.lock:
             if self.closed or self.failed or self.spawning:
                 return
-            if self.spare is not None and self.spare.rate == self._rate:
+            if (self.spare is not None and self.spare.rate == self._rate
+                    and not self.spare.lost()):
                 return
             self.spawning = True
         threading.Thread(target=self._spawn, args=(self._rate,), daemon=True,

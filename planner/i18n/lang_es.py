@@ -177,6 +177,8 @@ CATALOG = {
         "La búsqueda de similares ahora compara entre todos ellos.",
     "Audio index cancelled — %s files analyzed so far (progress is cached).":
         "Índice de audio cancelado — %s archivos analizados hasta ahora (el progreso queda en caché).",
+    "🧹  Comparing titles with the other playlists…":
+        "🧹  Comparando los títulos con las otras listas…",
     "🧹  Checking which files are still on disk…":
         "🧹  Comprobando qué archivos siguen en el disco…",
     "🧱  Looking for ffmpeg and the AI backends…":
@@ -939,8 +941,6 @@ CATALOG = {
         "Suelta aquí listas .m3u guardadas, o haz clic para buscar",
     "Drop playlists above to check them.":
         "Suelta listas arriba para comprobarlas.",
-    "Drop some files above to check them.":
-        "Suelta archivos arriba para comprobarlos.",
     "Saved playlists dragged in (.m3u)…":
         "Listas guardadas arrastradas (.m3u)…",
     "Choose an .m3u file…": "Elegir un archivo .m3u…",
@@ -1198,7 +1198,6 @@ CATALOG = {
     "🧭  Fix (overwrite)": "🧭  Corregir (sobrescribir)",
     "🧭  Fix (swap in playlists)": "🧭  Corregir (cambiar en las listas)",
     "🧱  Build ALL caches…": "🧱  Crear TODAS las cachés…",
-    "🧠  Rebuild index…": "🧠  Reconstruir índice…",
     "🤖  AI Playlist…": "🤖  Lista por IA…",
     "🤖  AI playlist": "🤖  Lista por IA",
     "🤖  Build": "🤖  Crear",
@@ -1612,6 +1611,8 @@ CATALOG = {
         "🤖 Preguntando…",
     "Colours and font by AI":
         "Colores y fuente por IA",
+    "The picture could not be copied:\n%s":
+        "No se pudo copiar la imagen:\n%s",
     "The picture cannot be read.":
         "No se puede leer la imagen.",
     "The AI sent no colours:":
@@ -2240,6 +2241,18 @@ CATALOG = {
         "clase de inicio y que la biblioteca tenga de verdad esos tempos.",
     "No matching tracks for the chosen options — check the class, the source and that the library / .m3u actually has those dances.":
         "No hay temas que encajen con las opciones elegidas — revisa la clase, la fuente y que la biblioteca / el .m3u tenga de verdad esos bailes.",
+    "No resolvable tracks in %s.":
+        "Ningún tema de %s se pudo resolver.",
+    "Error loading library:\n%s":
+        "Error al cargar la biblioteca:\n%s",
+    "🧭  1 track in %s named a folder this machine does not have. It was found under the search folders and the deck points at that file now.":
+        "🧭  1 tema de %s estaba en una carpeta que no existe en este equipo. Se encontró en las carpetas de búsqueda y la lista apunta ahora a ese archivo.",
+    "🧭  %d tracks in %s named a folder this machine does not have. They were found under the search folders and the deck points at those files now.":
+        "🧭  %d temas de %s estaban en una carpeta que no existe en este equipo. Se encontraron en las carpetas de búsqueda y la lista apunta ahora a esos archivos.",
+    "⚠  1 track could not be found at all — that slot stays in the deck but has no file.\nAdd the folder your music is in under Settings → search folders, then import again.":
+        "⚠  1 tema no se encontró en ninguna parte: su hueco sigue en la lista, pero sin archivo.\nAñade la carpeta de tu música en Ajustes → carpetas de búsqueda e importa de nuevo.",
+    "⚠  %d tracks could not be found at all — those slots stay in the deck but have no file.\nAdd the folder your music is in under Settings → search folders, then import again.":
+        "⚠  %d temas no se encontraron en ninguna parte: sus huecos siguen en la lista, pero sin archivo.\nAñade la carpeta de tu música en Ajustes → carpetas de búsqueda e importa de nuevo.",
     "No resolvable tracks in that .m3u file.":
         "Ningún tema de ese archivo .m3u se pudo resolver.",
     "Paste a schedule and click 'Parse schedule', then pick a competition.":
@@ -3012,6 +3025,12 @@ CATALOG = {
     "🔬 Measured": "🔬 Medido",
     "🔀  Shared between playlists": "🔀  Compartido entre listas",
     "Action": "Acción",
+    "“%s” is playing or was changed while the model was working, and "
+    "no deck is free.\n\nReplace its list with the new one?":
+        "«%s» está sonando o se cambió mientras el modelo trabajaba, y no hay "
+        "ningún deck libre.\n\n¿Reemplazar su lista por la nueva?",
+    "The list was not used — the decks were left alone.":
+        "La lista no se usó — los decks no se tocaron.",
     "Nothing usable — the decks were left alone.":
         "Nada aprovechable — los decks no se tocaron.",
     "Issue(s)": "Problema(s)",
@@ -3260,8 +3279,8 @@ CATALOG = {
         "Tras … títulos",
     "At …":
         "A las …",
-    "Let the music stop by itself: after the title playing now,\nafter a number of titles (the one playing now is the first),\nor with the first title that ends at or after a time of day.\n\nA title is not cut: it plays to its end, then the next one\nwaits on the player for ⏯ — unless an \"At …\" time is set to\nfade it. A ⏭ skip does not count as an end.\n\nSet for this evening only — it is not saved.\n\nNeeds ⏭ auto-advance.":
-        "Dejar que la música se detenga sola: tras el título que suena,\ntras un número de títulos (el que suena es el primero)\no con el primer título que termine a una hora o después.\n\nUn título no se corta: suena hasta el final y el siguiente\nespera en el reproductor a ⏯, salvo que una hora «A las …»\nesté puesta en fundido. Saltar con ⏭ no cuenta como final.\n\nSolo para esta noche — no se guarda.\n\nNecesita ⏭ avance automático.",
+    "Let the music stop by itself: after the title playing now,\nafter a number of titles (the one playing now is the first),\nor with the first title that ends at or after a time of day.\n\nA title is not cut: it plays to its end, then the next one\nwaits on the player for ⏯ — unless an \"At …\" time is set to\nfade it. A ⏭ skip does not count as an end.\n\nSet for this evening only. After a crash or a restart\nthe app offers to set a time again.\n\nNeeds ⏭ auto-advance.":
+        "Dejar que la música se detenga sola: tras el título que suena,\ntras un número de títulos (el que suena es el primero)\no con el primer título que termine a una hora o después.\n\nUn título no se corta: suena hasta el final y el siguiente\nespera en el reproductor a ⏯, salvo que una hora «A las …»\nesté puesta en fundido. Saltar con ⏭ no cuenta como final.\n\nSolo para esta noche. Tras un fallo o un reinicio\nla aplicación ofrece volver a poner la hora.\n\nNecesita ⏭ avance automático.",
     "play it to its end":
         "tocarlo hasta el final",
     "fade out at the time":
@@ -3286,6 +3305,12 @@ CATALOG = {
         "La noche se interrumpió hace %d min, con %d títulos sonados.",
     "Grey them out again? Nothing starts by itself.":
         "¿Volver a mostrarlos en gris? Nada empieza solo.",
+    "The music was set to stop at %s.":
+        "La música debía detenerse a las %s.",
+    "Set this time again? Nothing starts by itself.":
+        "¿Volver a poner esta hora? Nada empieza solo.",
+    "The music stops at %s again.":
+        "La música vuelve a detenerse a las %s.",
     "The %d titles played this evening grey out again.":
         "Los %d títulos sonados esta noche vuelven a verse en gris.",
     "▶ Pick up the evening?":
@@ -3373,6 +3398,18 @@ CATALOG = {
     "Next title": "Tema siguiente",
     "Position in the title": "Posición en el tema",
     "Over to the break music": "Pasar a la música de pausa",
+    "Back 10 s": "Retroceder 10 s",
+    "Forward 10 s": "Avanzar 10 s",
+    "Extend the pause": "Alargar la pausa",
+    "Fade out and hold": "Fundir y detener",
+    "Duck the music": "Bajar la música",
+    "Waveform": "Forma de onda",
+    "Pin the tempo": "Fijar el tempo",
+    "Number of titles": "Número de temas",
+    "Time of the stop": "Hora de la parada",
+    "How the last title ends": "Cómo termina el último tema",
+    "Shape of the crossfade": "Forma del fundido cruzado",
+    "Screen for the presenter": "Pantalla para la presentación",
     "Time": "Hora",
     "Until": "Hasta",
     "What": "Qué",
@@ -3591,6 +3628,26 @@ CATALOG = {
         "Revisar la lista de fiesta — rondas, las reglas «vals vienés tarde» / «Paso Doble tarde»,\n"
         "duplicados, compás y títulos demasiado largos.",
     "Party list": "Lista de fiesta",
+    "Undo": "Deshacer",
+    "Redo": "Rehacer",
+    "Search the transcribed lyrics too": "Buscar también en las letras transcritas",
+    "Collapse every folder": "Contraer todas las carpetas",
+    "Open every folder": "Abrir todas las carpetas",
+    "Shuffle the party list": "Mezclar la lista de fiesta",
+    "Check the party list": "Revisar la lista de fiesta",
+    "Fold the panel to its header": "Plegar el panel a su cabecera",
+    "Back to the automatic party list": "Volver a la lista de fiesta automática",
+    "Edit the party list by hand": "Editar la lista de fiesta a mano",
+    "Fold this playlist to a tab": "Plegar esta lista en una pestaña",
+    "Fold the library and the tournaments away": "Plegar la biblioteca y los torneos",
+    "Fold the panel on the left away": "Plegar el panel de la izquierda",
+    "Forget this title's highlights": "Olvidar los clímax de este título",
+    "Pick the closing song": "Elegir la canción de cierre",
+    "The evening's running order": "El programa de la velada",
+    "Guest requests": "Peticiones de invitados",
+    "Relaxed": "Tranquilo",
+    "Reset the tempo": "Restablecer el tempo",
+    "Tempo check and equalizer": "Control de tempo y ecualizador",
     "🎉 <b>%s</b> — %d titles, 1 finding":
         "🎉 <b>%s</b> — %d títulos, 1 hallazgo",
     "🎉 <b>%s</b> — %d titles, %d findings":
@@ -3697,6 +3754,10 @@ CATALOG = {
         "Corta la música, cada pad y la preescucha al instante, sin fundido.",
     "🔈 %s is not connected — playing on the system default until it is back.":
         "🔈 %s no está conectado — suena en el predeterminado del sistema hasta que vuelva.",
+    "🔈 %s was unplugged — the music has stopped. ▶ plays on the system default until it is back.":
+        "🔈 %s se ha desconectado — la música se ha detenido. ▶ suena en el predeterminado del sistema hasta que vuelva.",
+    "🔈 %s refused the channel pair or the equalizer — playing on the whole device without them.":
+        "🔈 %s rechazó el par de canales o el ecualizador — suena en todo el dispositivo sin ellos.",
     # ⚙ Settings → 🔊 Sound: 🎧 pre-listen.
     "🎧  Pre-listen:":
         "🎧  Preescucha:",
@@ -4022,6 +4083,10 @@ CATALOG = {
     "Value": "Valor",
     "➕  Add field": "➕  Añadir campo",
     "Only for an MP3 file on disk": "Solo para un archivo MP3 en el disco",
+    "🏷  Reading the tags of %d titles…": "🏷  Leyendo las etiquetas de %d títulos…",
+    "🏷  Writing the tags…": "🏷  Escribiendo las etiquetas…",
+    "🏷  Stopped after %d of %d titles. The others are unchanged.":
+        "🏷  Detenido tras %d de %d títulos. Los demás no han cambiado.",
     "Couldn't read the MP3 tags: %s":
         "No se pudieron leer las etiquetas MP3: %s",
     "Can only be removed, not edited here":
@@ -4626,6 +4691,50 @@ CATALOG = {
         " — %d tema(s) sin baile conocido omitido(s)",
     "🔒 Static mode — a drop now replaces a single slot":
         "🔒 Modo estático — soltar ahora reemplaza un solo hueco",
+    "Show the tracks of one playlist instead of the slots —\n"
+    "the whole tree on the left, the titles of whatever is\n"
+    "picked on the right (click again for the slots)":
+        "Mostrar los temas de una lista en lugar de los huecos —\n"
+        "el árbol entero a la izquierda, los temas de lo elegido\n"
+        "a la derecha (otro clic vuelve a los huecos)",
+    "Back to the slots —\n"
+    "the folders on the left, their playlists as tiles\n"
+    "to drag (click again for the tracks)":
+        "Volver a los huecos —\n"
+        "las carpetas a la izquierda, sus listas como fichas\n"
+        "para arrastrar (otro clic vuelve a los temas)",
+    "Static deck — drops replace a single slot.\n"
+    "Click to switch to Dynamic: drag songs in to\n"
+    "build rounds & heats automatically.":
+        "Deck estático — soltar reemplaza un solo hueco.\n"
+        "Haz clic para pasar a Dinámico: arrastra temas aquí\n"
+        "y las rondas y grupos se montan solos.",
+    "Dynamic deck — drag songs in to build rounds & heats.\n"
+    "Click to switch to Free order: one running order,\n"
+    "every row draggable anywhere (like the party list).":
+        "Deck dinámico — arrastra temas aquí para montar rondas y grupos.\n"
+        "Haz clic para pasar a Orden libre: un solo orden,\n"
+        "cada fila se arrastra a cualquier sitio (como la lista de fiesta).",
+    "Free order — one running order, drag any row anywhere\n"
+    "and a dropped song lands where you drop it.\n"
+    "Click to go back to a planned Static grid.":
+        "Orden libre — un solo orden, arrastra cualquier fila a cualquier sitio\n"
+        "y un tema soltado queda justo donde lo sueltas.\n"
+        "Haz clic para volver a la cuadrícula estática planificada.",
+    "Remove the selected entry from the tree —\n"
+    "the playlist file on disk is left alone (Del)":
+        "Quitar del árbol la entrada seleccionada —\n"
+        "el archivo de la lista en el disco no se toca (Supr)",
+    "New folder — a day, a venue, a competition":
+        "Nueva carpeta — un día, un lugar, una competición",
+    "Add playlist files (.m3u) to the selected folder":
+        "Añadir archivos de lista (.m3u) a la carpeta seleccionada",
+    "Rename the selected entry (F2)":
+        "Renombrar la entrada seleccionada (F2)",
+    "Regenerate every dance in this round":
+        "Regenerar todos los bailes de esta ronda",
+    "Regenerate every heat of this dance (this round only)":
+        "Regenerar todos los grupos de este baile (solo en esta ronda)",
     "🔓 Dynamic mode — drag songs from the wishlist or another deck to build rounds & heats":
         "🔓 Modo dinámico — arrastra temas desde la lista de deseos u otro deck para montar rondas y grupos",
     "✋ Free order — every row can be dragged anywhere, and a dropped song lands where you drop it":
@@ -4841,7 +4950,6 @@ CATALOG = {
     "Similar to: %s": "Similar a: %s",
     "📋 Learned from your playlists — %d often played together.":
         "📋 Aprendido de tus listas — %d tocados a menudo juntos.",
-    "🧠  Rebuild %s index…": "🧠  Reconstruir el índice %s…",
     "%s vectors for these %d tracks haven't been built yet.\n"
     "\n"
     "Building analyses each track once (slow the first time, then cached).\n"
@@ -4990,6 +5098,8 @@ CATALOG = {
         "¿Reemplazar de todos modos?",
     "Remove this whole heat (all dances) from %s?":
         "¿Quitar este grupo entero (todos los bailes) de %s?",
+    "Its backup titles (%d) go with it.":
+        "Sus temas de reserva (%d) también se quitan.",
     "⬆  %d song(s) moved up into empty slots":
         "⬆  %d tema(s) subido(s) a huecos libres",
     "Remove the entire round “%s” and all %d of its heats?":
@@ -5755,6 +5865,8 @@ CATALOG = {
     "%d track(s) included.": "%d tema(s) incluido(s).",
     "⚠ %d track(s) were missing on disk and are not in the pack.":
         "⚠ Faltaban %d tema(s) en el disco y no están en el paquete.",
+    "⚠ %d track(s) of the pack were not unpacked: this PC cannot take their file names. They keep the path of the other PC.":
+        "⚠ No se han extraído %d tema(s) del paquete: este PC no admite sus nombres de archivo. Conservan la ruta del otro PC.",
     "This is no venue pack:": "Esto no es un paquete de sala:",
     "The pack carries %d music file(s).\n"
     "\n"
@@ -6224,8 +6336,8 @@ CATALOG = {
         "Mientras las peticiones están abiertas, la pantalla del presentador\nmuestra el código en su esquina — los invitados lo escanean desde la pista.",
     "🎉  Put requested titles into the party list by themselves":
         "🎉  Poner los temas pedidos en la lista de fiesta automáticamente",
-    "A requested title takes the place of a planned title of its dance in the\nnext round that has one (a social dance: the next social round), one\nrequest per round, guests in turn. ↶ Undo takes it back.\nEach guest's phone can ask for %d titles; New code or ↺ Reset counts\nstarts again. One network address gets three phones' worth at most.\nWishes in words, and titles the list has no place for, stay in the inbox.":
-        "Un tema pedido ocupa el lugar de un tema previsto de su baile en la\nsiguiente ronda que lo tenga (un baile social: la siguiente ronda social),\nuna petición por ronda, los invitados por turnos. ↶ Deshacer lo revierte.\nEl móvil de cada invitado puede pedir %d temas; «Código nuevo» o ↺ «Reiniciar contadores»\nempiezan de nuevo. Una dirección de red recibe como máximo lo de tres móviles.\nLos deseos escritos y los temas sin sitio en la lista se quedan en la bandeja de entrada.",
+    "A requested title takes the place of a planned title of its dance in the\nnext round that has one (a social dance: the next social round), one\nrequest per round, guests in turn. ↶ Undo takes it back.\nEach guest's phone can ask for %d titles; New code or ↺ Reset counts\nstarts again. One network address gets three phones' worth at most,\nwith the tunnel thirty.\nWishes in words, and titles the list has no place for, stay in the inbox.":
+        "Un tema pedido ocupa el lugar de un tema previsto de su baile en la\nsiguiente ronda que lo tenga (un baile social: la siguiente ronda social),\nuna petición por ronda, los invitados por turnos. ↶ Deshacer lo revierte.\nEl móvil de cada invitado puede pedir %d temas; «Código nuevo» o ↺ «Reiniciar contadores»\nempiezan de nuevo. Una dirección de red recibe como máximo lo de tres móviles,\ncon el túnel lo de treinta.\nLos deseos escritos y los temas sin sitio en la lista se quedan en la bandeja de entrada.",
     "Set aside for guest requests": "Apartado por peticiones de invitados",
     "🎉 Guest request into the party list: %s":
         "🎉 Petición de invitado en la lista de fiesta: %s",
@@ -6704,6 +6816,8 @@ CATALOG = {
         'La lista cambió mientras tanto — no se hizo nada',
     '“%s” is playing now — nothing replaced':
         '«%s» está sonando ahora — no se reemplazó nada',
+    '“%s” is playing or comes next — it stays in the list':
+        '«%s» está sonando o es el siguiente — se queda en la lista',
     'What a party list is for. It is sent with the task, after the rules,\nand says which of the rules do not apply. Each mode keeps its own text.':
         'Para qué sirve una lista de fiesta. Se envía con la tarea, después de las reglas,\ny dice qué reglas no se aplican. Cada modo conserva su propio texto.',
     'What a warm-up list is for. It is sent with the task, after the\nrules, and says which of the rules do not apply. Each mode keeps\nits own text.':
@@ -6852,8 +6966,8 @@ CATALOG = {
         "🤸  Lista de fiesta / competición (%d títulos)",
     "Put every value on the 🎛 Cartwall tab back on the default? Nothing is saved until you press OK.":
         "¿Restablecer todos los valores de la pestaña 🎛 Cartwall a los predeterminados? No se guarda nada hasta que pulses OK.",
-    "Put the fade times, the duck and the pre-roll back on the default? Nothing is saved until you press OK.":
-        "¿Restablecer los tiempos de fundido, el descenso y la pre-escucha a los predeterminados? No se guarda nada hasta que pulses OK.",
+    "Put the fade times, the duck, the pre-roll, the celebration and the player position back on the default? Nothing is saved until you press OK.":
+        "¿Restablecer los tiempos de fundido, el descenso, la pre-escucha, la celebración y la posición del reproductor a los predeterminados? No se guarda nada hasta que pulses OK.",
     "Every title of that source is already in a deck.":
         "Todos los títulos de esa fuente ya están en un deck.",
     "The chosen folders hold no titles.":
@@ -6862,8 +6976,8 @@ CATALOG = {
         "Elige primero al menos una carpeta de la biblioteca.",
     "Puts everything on this tab back on the values the program\nships with. Pads keep their own settings. Nothing is saved\nuntil you press OK.":
         "Restablece todo lo de esta pestaña a los valores con los que se\nentrega el programa. Los pads conservan sus propios ajustes. No se\nguarda nada hasta que pulses OK.",
-    "Puts the fade times, the duck and the pre-roll back on the values the program ships with. Nothing is saved until you press OK.":
-        "Restablece los tiempos de fundido, el descenso y la pre-escucha a los valores con los que se entrega el programa. No se guarda nada hasta que pulses OK.",
+    "Puts the fade times, the duck, the pre-roll, the celebration and the player position back on the values the program ships with. Nothing is saved until you press OK.":
+        "Restablece los tiempos de fundido, el descenso, la pre-escucha, la celebración y la posición del reproductor a los valores con los que se entrega el programa. No se guarda nada hasta que pulses OK.",
     "Draw only from the titles in the library folders you tick. A folder counts for the titles directly in it, not below it.":
         "Sacar solo de los títulos de las carpetas de la biblioteca que marques. Una carpeta cuenta por los títulos que contiene directamente, no por los de debajo.",
     "Leave out the titles another deck already holds — planned or played (played ones stay in their deck, greyed).":

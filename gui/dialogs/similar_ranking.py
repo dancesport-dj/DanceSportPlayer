@@ -8,7 +8,7 @@ import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from PySide6.QtWidgets import QCheckBox, QComboBox, QLabel, QPushButton
+from PySide6.QtWidgets import QCheckBox, QComboBox, QLabel
 
 from gui.analysis_workers import EmbeddingIndexWorker, EmbeddingRankWorker, SimilarFromFileWorker
 from gui.common import BusyDialog
@@ -34,12 +34,12 @@ class SimilarRankingMixin(DialogHost):
     cache: Any
     lib: Any
     method_combo: QComboBox | None
-    reindex_btn: QPushButton | None
     same_dance: bool
     sound: dict
     status: QLabel
 
     if TYPE_CHECKING:
+        def _grey_method(self, behavior: bool) -> None: ...
         def _limits(self) -> tuple[int, float]: ...
         def _populate(self, source: MusicEntry | None, results) -> None: ...
         def _searches_all(self) -> bool: ...
@@ -91,14 +91,15 @@ class SimilarRankingMixin(DialogHost):
 
     def _populate_ranked(self, source: MusicEntry | None, results):
         """Show `source`'s matches by the current method. The callers and the
-        drop worker rank by Gaussian/KL, so the combined methods rank anew — and keeps
-        their list when no view can place the title (not analysed yet)."""
-        if self.method not in self.COMBINED:
+        drop worker rank by Gaussian/KL, so every other method ranks anew — and keeps
+        their list when it cannot place the title (not analysed yet). An embedding
+        ranks on its worker, which fills the table itself."""
+        if self.method == "gaussian_kl":
             self._populate(source, results)
             return
         self._source = source
         self._recompute()
-        if not self.all_results and results:
+        if self.emb_busy is None and not self.all_results and results:
             self._set_method("gaussian_kl")
             self.status.setText("")
             self._populate(source, results)
@@ -131,28 +132,6 @@ class SimilarRankingMixin(DialogHost):
                 self.method_combo.blockSignals(True)
                 self.method_combo.setCurrentIndex(idx)
                 self.method_combo.blockSignals(False)
-        # Rebuild-index button only applies to the embedding methods (and only when
-        # the audio method is actually in use, i.e. playlist-history mode is off).
-        if self.reindex_btn is not None:
-            behavior = self.behavior_chk is not None and self.behavior_chk.isChecked()
-            is_emb = key in self.EMBED_METHODS
-            self.reindex_btn.setEnabled(is_emb and not behavior)
-            if is_emb:
-                _, _, name = self._emb_info(key)
-                self.reindex_btn.setText(i18n.t("🧠  Rebuild %s index…") % name)
-            else:
-                self.reindex_btn.setText("🧠  Rebuild index…")
-
-    def _on_reindex_clicked(self):
-        """Force a (re)build of the current embedding method's index over the pool."""
-        if self.method not in self.EMBED_METHODS:
-            return
-        from planner.music import embeddings as ae
-        model, available, name = self._emb_info(self.method)
-        if not available:
-            ask.inform(self, i18n.t("%s not installed") % name, ae.install_hint(model))
-            return
-        self._build_embedding(self._emb_pool())
 
     def _on_method_changed(self, _idx: int):
         key = self.method_combo.currentData() if self.method_combo else "librosa"
@@ -322,10 +301,13 @@ class SimilarRankingMixin(DialogHost):
             self.behavior_chk.blockSignals(True)
             self.behavior_chk.setChecked(False)
             self.behavior_chk.blockSignals(False)
-        if not results:
+            self._grey_method(False)
+        self._populate_ranked(source, results)
+        if self.emb_busy is not None:
+            return                  # the embedding rank reports for itself
+        if not self.all_results:
             self.status.setText("No similar tracks found for that file.")
             return
-        self._populate_ranked(source, results)
         self.status.setText(i18n.t("Refreshed — %d similar to %s")
                              % (len(self.all_results), source.title[:40]))
 

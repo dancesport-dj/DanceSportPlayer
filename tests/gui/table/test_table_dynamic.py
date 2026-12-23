@@ -30,7 +30,13 @@ import gui.table.table_dynamic as dyn
 import gui.table.table_dynamic_rounds as dyn_rounds
 from gui.table.playlist_table import PlaylistTable
 from gui.table.table_load import DeckCarry, HeatGrid
-from planner.models import MusicEntry, RoundConfig
+from planner.models import (
+    MusicEntry,
+    RoundConfig,
+    RoundTier,
+    Strategy,
+    merge_day_playlists,
+)
 from tests.qt_test_support import reap_widget
 
 app = QApplication.instance() or QApplication(sys.argv)
@@ -129,7 +135,26 @@ class GridBasicsTest(_Base):
         self.patch(t, "_m3u_track_paths", return_value=[folder / "a.mp3"])
         resolve = self.patch(t, "_entries_for_paths", return_value=[_e("LW", 1), None])
         self.assertEqual([e.title for e in t._collect_drop_entries(_Ev(mime=mime))], ["LW 1"])
-        resolve.assert_called_once_with([folder / "a.mp3"])
+        resolve.assert_called_once_with([folder / "a.mp3"], {0})
+
+    def test_only_the_lines_of_a_dropped_playlist_are_looked_up(self):
+        """Review 2026-12-22 F3: a list from another PC brought its titles into
+        a wishlist, but nothing into a dynamic deck."""
+        t = self.table()
+        folder = Path(tempfile.mkdtemp(prefix="dp_table_dynamic_"))
+        song, m3u = folder / "own.mp3", folder / "list.m3u"
+        song.write_bytes(b"")
+        m3u.write_text("X:\\gone\\a.mp3\n", encoding="utf-8")
+        mime = QMimeData()
+        from PySide6.QtCore import QUrl
+        mime.setUrls([QUrl.fromLocalFile(str(p)) for p in (song, m3u)])
+        self.patch(t, "_entry_for",
+                   side_effect=lambda p: MusicEntry(path=p, title=p.stem, dance="LW", bpm=None))
+        with mock.patch("gui.table.table_host.TableHost.resolve_file",
+                        return_value=folder / "found.mp3") as resolve:
+            got = t._collect_drop_entries(_Ev(mime=mime))
+        self.assertEqual([e.title for e in got], ["own", "found"])
+        resolve.assert_called_once()
 
     def test_an_empty_deck_enters_dynamic_with_the_field_pattern(self):
         t = self.table()
@@ -532,6 +557,24 @@ class RemoveTest(_Base):
         t._remove_dynamic_heat(row)
         rebuild.assert_not_called()
 
+    def test_the_question_names_the_backups_that_go_with_the_heat(self):
+        t = self.deck(playlist={"Finale": [[_e("LW", 1), _e("TG", 2)],
+                                           [_e("LW", 3), _e("TG", 4)]]},
+                      capacity=(2,),
+                      backups={("Finale", 0, 0): [_e("LW", 8)],
+                               ("Finale", 1, 0): [_e("LW", 9)],
+                               ("Finale", 1, 1): [_e("TG", 9)]})
+        confirm = self.confirm(t, answer=False)
+        t._remove_dynamic_heat(self.row_of(t, "LW 3"))
+        self.assertIn("backup titles (2)", confirm.call_args.args[1])
+
+    def test_backups_that_take_over_the_last_heat_are_not_named(self):
+        t = self.deck(backups={("Finale", 0, 0): [_e("LW", 9)]})
+        confirm = self.confirm(t)
+        t._remove_dynamic_heat(self.row_of(t, "LW 3"))
+        self.assertNotIn("backup", confirm.call_args.args[1])
+        self.assertEqual(self.titles(t, "Finale"), [["LW 9", None]])
+
     def test_adding_a_heat_to_the_round_of_a_row(self):
         t = self.deck()
         t._add_dynamic_heat(self.row_of(t, "TG 4"))
@@ -790,15 +833,105 @@ class RoundStructureTest(_Base):
         t._resync_dynamic_rounds()
         self.assertEqual(t.dynamic_capacity, [])
 
+    def strategies(self, t):
+        return {m.round_name: m.strategy for m in t.row_meta if m}
+
+    def test_a_grid_edit_keeps_the_strategy_of_every_round(self):
+        """A re-render built the rounds anew without it, so the next re-roll
+        drew from the default pool, and the saved deck lost it too."""
+        t = self.deck()
+        t.update_strategy("Vorrunde", Strategy.FRESH, True)
+        t._add_dynamic_heat(self.row_of(t, "LW 3"))
+        self.assertEqual(self.strategies(t), {"Vorrunde": Strategy.FRESH,
+                                              "Finale": Strategy.DEFAULT})
+        self.assertTrue(t.row_meta[self.row_of(t, "LW 1")].prefer_fresh)
+
+    def test_a_strategy_follows_its_round_to_the_new_name(self):
+        t = self.deck()
+        t.update_strategy("Finale", Strategy.FRESH, True)
+        t._insert_dynamic_round(None)
+        self.assertEqual(self.strategies(t), {"Vorrunde": Strategy.DEFAULT,
+                                              "Zwischenrunde": Strategy.FRESH,
+                                              "Finale": Strategy.DEFAULT})
+
+    def test_the_strategy_of_a_removed_round_goes_with_it(self):
+        t = self.deck({n: [[_e("LW", i), _e("TG", i)]] for i, n in
+                       enumerate(("Vorrunde", "Zwischenrunde", "Finale"))}, (1, 1, 1))
+        t.update_strategy("Vorrunde", Strategy.FRESH, True)
+        self.confirm(t)
+        t._remove_dynamic_round(self.row_of(t, "LW 0"))
+        self.assertEqual(self.strategies(t), {"Vorrunde": Strategy.DEFAULT,
+                                              "Finale": Strategy.DEFAULT})
+
     def test_a_resync_moves_the_day_plan_context_with_its_round(self):
         """Renamed rounds kept their competition context under the old name: a
         re-roll, the saved deck and the report then lost it."""
         t = self.table()
-        t.playlist = {"A": [[None]], "B": [[None]], "C": [[None]]}
-        t.round_ctx = {"C": {"comp": "HGR S STD", "cls": "S"}, "A": {"comp": "x"}}
+        hgr, sen = {"comp": "HGR S", "cls": "S"}, {"comp": "SEN I B", "cls": "B"}
+        t.playlist = {n: [[None]] for n in ("A", "B", "C")}
+        t.round_ctx = {"A": hgr, "B": hgr, "C": sen}
         t._resync_dynamic_rounds()
-        self.assertEqual(t.round_ctx, {"Finale": {"comp": "HGR S STD", "cls": "S"},
-                                        "Vorrunde": {"comp": "x"}})
+        self.assertEqual(t.round_ctx, {"HGR S — Vorrunde": hgr, "HGR S — Finale": hgr,
+                                       "SEN I B — Finale": sen})
+
+    def day_deck(self):
+        """Two competitions of a day plan stacked on one dynamic deck: one
+        dances LW and TG, the other LW only."""
+        rounds = [RoundConfig("Vorrunde", 1, RoundTier.SEMI),
+                  RoundConfig("Finale", 1, RoundTier.FINAL)]
+        comps = [{"label": label, "dances": dances, "rounds": rounds, "cls": cls,
+                  "style": "Standard",
+                  "playlist": {rc.name: [[_e(d, f"{cls}{i}") for d in dances]]
+                               for i, rc in enumerate(rounds)}}
+                 for label, cls, dances in (("HGR B", "B", ["LW", "TG"]),
+                                            ("SEN I D", "D", ["LW"]))]
+        playlist, dances, merged, skip, ctx = merge_day_playlists(comps)
+        t = self.table()
+        t.load(playlist, dances, merged, "B", play_cb=None, suggester=None,
+               use_timbre=False, style="Standard",
+               grid=HeatGrid(dynamic=True, capacity=[1] * len(merged)),
+               carry=DeckCarry(round_skip_dances=skip, round_ctx=ctx))
+        return t
+
+    def test_every_stacked_competition_keeps_its_own_final(self):
+        """The tier came from the place in the whole stack, so the first
+        competition's final was re-rolled like an early round."""
+        t = self.day_deck()
+        t._add_dynamic_heat(self.row_of(t, "LW D1"))
+        self.assertEqual({m.round_name: m.tier for m in t.row_meta if m},
+                         {"HGR B — Vorrunde": RoundTier.SEMI,
+                          "HGR B — Finale": RoundTier.FINAL,
+                          "SEN I D — Vorrunde": RoundTier.SEMI,
+                          "SEN I D — Finale": RoundTier.FINAL})
+
+    def test_an_extra_in_any_competitions_final_stacks_as_a_backup(self):
+        """Followup F32: only the last round of the whole stack counted as a
+        final, so the first competition's final grew a second heat."""
+        t = self.day_deck()
+        for final in ("HGR B — Finale", "SEN I D — Finale"):
+            with self.subTest(final):
+                t._dynamic_extend_round(final, "LW", _e("LW", f"extra {final[:3]}"))
+                self.assertEqual(len(t.playlist[final]), 1)
+                self.assertEqual([e.title for e in t.dynamic_backups[(final, 0, 0)]],
+                                 [f"LW extra {final[:3]}"])
+
+    def test_a_round_added_to_a_stacked_competition_belongs_to_it(self):
+        t = self.day_deck()
+        new = t._insert_dynamic_round(self.row_of(t, "LW D0"))
+        self.assertEqual(new, "SEN I D — Zwischenrunde")
+        self.assertEqual(list(t.playlist), [
+            "HGR B — Vorrunde", "HGR B — Finale",
+            "SEN I D — Vorrunde", "SEN I D — Zwischenrunde", "SEN I D — Finale"])
+        self.assertEqual(t.round_ctx[new]["cls"], "D")
+        self.assertEqual(t.round_skip_dances[new], {"TG"})
+
+    def test_a_deck_emptied_of_its_rounds_starts_with_the_field_pattern(self):
+        t = self.deck()
+        t.capacity_provider = lambda: [4, 2, 1]
+        self.confirm(t)
+        for title in ("LW 1", "LW 3"):
+            t._remove_dynamic_round(self.row_of(t, title))
+        self.assertEqual([cap for _name, cap in t._dynamic_specs()], [4, 2, 1])
 
 
 class CrossStyleTest(_Base):

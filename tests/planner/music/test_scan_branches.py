@@ -27,6 +27,7 @@ from planner.music import audio_cache
 from planner.music.library import MusicLibrary, ScanCancelled, ScanHooks
 from planner.music.scan_caches import GlobalScanCache
 from tests.db_support import use_scratch_db
+from tests.library_support import only_stuck
 
 FILES = 6
 
@@ -129,7 +130,7 @@ class ScanBranchesTest(unittest.TestCase):
             stop["on"] = True
             return real_late(ahead, *args)
 
-        with mock.patch.object(library, "STALL_SECS", 0.2), \
+        with only_stuck(stuck.name), \
                 mock.patch.object(library, "read_new_file", read), \
                 mock.patch.object(library.ReadAhead, "late", late):
             lib = self.scan(should_stop=lambda: stop["on"])

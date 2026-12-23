@@ -26,6 +26,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_crash_resume_"))
 
+from PySide6.QtCore import QUrl
 from PySide6.QtMultimedia import QMediaPlayer
 from PySide6.QtWidgets import QMessageBox
 
@@ -92,6 +93,7 @@ class CrashResumeTest(unittest.TestCase):
         player.position.return_value = pos
         player.duration.return_value = 180_000
         player.playbackRate.return_value = 1.0
+        player.source.return_value = QUrl.fromLocalFile(str(SONGS[song].path))
         win.desks[0].player = player
         # Stopped again before the window goes, or its close asks to quit.
         self.addCleanup(setattr, player.playbackState, "return_value",
@@ -205,6 +207,55 @@ class CrashResumeTest(unittest.TestCase):
         load.assert_called_once_with(SONGS[2].path, False)
         self.assertEqual(self.deck.played_paths, {str(SONGS[0].path), str(SONGS[1].path)})
         self.assertEqual(self.deck.current_play_row, self.rows[2])
+
+    def stop_time_set(self, *songs) -> datetime:
+        """An evening with those titles played and a ⏹ time an hour ahead."""
+        at = datetime.now().replace(second=0, microsecond=0) + timedelta(hours=1)
+        play_session.STORE.write(play_session.to_json(play_session.Session(
+            datetime.now() - timedelta(minutes=4), [str(SONGS[i].path) for i in songs], at)))
+        return at
+
+    def test_a_stop_time_is_written_down_and_taken_out_again(self):
+        panel = self.win.desks[0].play_panel
+        at = datetime.now().replace(second=0, microsecond=0) + timedelta(hours=1)
+        panel.restore_stop_time(at)
+        kept = play_session.load(datetime.now())
+        assert kept is not None
+        self.assertEqual(kept.stop_at, at)
+        panel.stop_combo.setCurrentIndex(panel.stop_combo.findData("never"))
+        self.assertIsNone(play_session.load(datetime.now()))
+
+    def test_after_a_crash_the_stop_time_comes_back_with_the_title(self):
+        at = self.stop_time_set()
+        ON_AIR.write({"table": self.index, "row": self.rows[2],
+                      "path": str(SONGS[2].path)})
+        box = self.offer()
+        assert box is not None
+        self.assertIn(at.strftime("%H:%M"), box.text())
+        self.assertNotIn("0", box.text().replace(at.strftime("%H:%M"), ""))
+        with mock.patch.object(self.win.desks[0], "_load_track"):
+            box.button(QMessageBox.StandardButton.Yes).click()
+        self.assertEqual(self.win.desks[0].play_panel.party_stop.at, at)
+
+    def test_with_nothing_played_the_stop_time_is_asked_alone(self):
+        at = self.stop_time_set()
+        box = self.offer()
+        assert box is not None
+        self.assertIn(at.strftime("%H:%M"), box.text())
+        self.assertNotIn("Grey", box.text())
+        next(b for b in box.buttons()
+             if box.buttonRole(b) == QMessageBox.ButtonRole.AcceptRole).click()
+        self.assertEqual(self.win.desks[0].play_panel.party_stop.at, at)
+        self.assertEqual(play_session.STORE.read()["stop_at"], at.isoformat())
+
+    def test_start_fresh_leaves_no_stop_time(self):
+        self.stop_time_set(0)
+        box = self.offer()
+        assert box is not None
+        next(b for b in box.buttons()
+             if box.buttonRole(b) == QMessageBox.ButtonRole.RejectRole).click()
+        self.assertIsNone(self.win.desks[0].play_panel.party_stop.kind)
+        self.assertIsNone(play_session.load(datetime.now()))
 
     def test_no_after_a_crash_forgets_the_evening_too(self):
         self.evening(0)

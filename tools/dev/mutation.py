@@ -20,7 +20,9 @@ a type annotation: Python 3.14 does not evaluate one unless asked, so
 cosmic-ray changes the module on disk for every mutant, so nothing runs in
 this checkout: each worker gets its own copy of the tracked tree in a temp
 folder. The session database stays in .mutation/ and a run that is stopped
-picks up its pending mutants the next time; --fresh starts over. The tests
+picks up its pending mutants the next time; --fresh starts over. A session
+belongs to the module text and the --diff it was made with: when either differs,
+the run refuses, since its mutants are found by their number in that text. The tests
 run once unmutated first: they must pass, and their time sets the per-mutant
 timeout (a mutant that loops forever counts as killed).
 
@@ -28,6 +30,7 @@ timeout (a mutant that loops forever counts as killed).
 """
 import argparse
 import ast
+import hashlib
 import json
 import os
 import queue
@@ -66,6 +69,26 @@ def test_command(python: str, tests: list[str]) -> str:
 
 def session_path(module: str) -> Path:
     return SESSIONS / (Path(module).with_suffix("").as_posix().replace("/", ".") + ".sqlite")
+
+
+def session_basis(root: Path, module: str, diff: str | None) -> dict[str, str | None]:
+    """What the mutants of a session were made from."""
+    return {"module": hashlib.sha256((root / module).read_bytes()).hexdigest(), "diff": diff}
+
+
+def basis_path(session: Path) -> Path:
+    return session.with_suffix(".basis.json")
+
+
+def check_basis(session: Path, basis: dict[str, str | None]) -> None:
+    """Refuse a session made from another module text or --diff. One without a
+    record (older, or stopped while it was made) cannot be trusted either."""
+    if not session.exists():
+        return
+    record = basis_path(session)
+    if not record.exists() or json.loads(record.read_text(encoding="utf-8")) != basis:
+        raise SystemExit(f"The session {session.name} was made from another version of the module or "
+                         "another --diff: run with --fresh to start over.")
 
 
 def tracked_files(root: Path) -> list[str]:
@@ -284,6 +307,8 @@ def main(argv=None) -> int:
     SESSIONS.mkdir(exist_ok=True)
     if args.fresh:
         session.unlink(missing_ok=True)
+    basis = session_basis(ROOT, module, args.diff)
+    check_basis(session, basis)
 
     files = tracked_files(ROOT)
     copies = [make_copy(ROOT, files)]
@@ -306,6 +331,7 @@ def main(argv=None) -> int:
             cosmic_ray("cr-filter-pragma", str(session), cwd=copies[0])
             if args.diff:
                 cosmic_ray("cr-filter-git", "--config", str(config), str(session), cwd=ROOT)
+            basis_path(session).write_text(json.dumps(basis), encoding="utf-8")
         with use_db(str(session), WorkDB.Mode.open) as db:
             print(f"{skip_annotations(db, copies[0])} mutants in annotations skipped")
             todo = db.num_work_items - db.num_results

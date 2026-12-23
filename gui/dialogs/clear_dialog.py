@@ -56,7 +56,7 @@ class ClearDialog(QDialog):
         if len(lists) < 2:
             return
         for name in lists:
-            tick = QCheckBox(name)
+            tick = QCheckBox(name.replace("&", "&&"))   # not a mnemonic
             tick.setChecked(True)
             tick.setStyleSheet("margin-left:24px;")
             tick.toggled.connect(self._sync_ok)

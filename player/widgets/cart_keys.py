@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 from planner import i18n
 from planner.playing import cartwall as pc
 from shared.plain_text import plain_label, plain_tip
+from shared.widgets import name_by_tip
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -68,6 +69,7 @@ class KeyPicker(QWidget):
         clear.setText("✕")
         clear.setAutoRaise(True)
         clear.setToolTip("No key")
+        name_by_tip(clear)
         clear.clicked.connect(self._on_clear)
         row.addWidget(clear)
         # Never squeezed below a readable field: a crowded list scrolls.

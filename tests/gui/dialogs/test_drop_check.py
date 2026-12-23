@@ -70,7 +70,7 @@ class IssueMarksTest(unittest.TestCase):
             def window(self):
                 return self.win
 
-            def fill_song_row(self, r, m, bg):
+            def _refill_row(self, r, m):
                 self.repainted.append(r)
         cls.FakeTable = FakeTable
 

@@ -5,7 +5,7 @@ Split off gui.table.playlist_table, whose PlaylistTable composes it.
 """
 
 import html
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
@@ -86,6 +86,27 @@ C_WISH_BG = QColor(221, 216, 251)
 C_ISSUE_BG = QColor(255, 183, 183)
 
 
+class RowLook(NamedTuple):
+    """What a song row shows beside its title's tags, 🔁 plays and 🧒 mark: those
+    repaint their cells themselves when they change."""
+    slot: tuple
+    backup_n: int
+    multi: bool
+    dance_text: str
+    dance_class: str
+    missing: bool
+    marked: bool
+    pinned: bool
+    wished: bool
+    issue_text: str | None
+    resume_ms: int | None
+    sim: float | None
+    length: tuple[int, bool, int]
+    popularity: int
+    bpm: int | None
+    features: int                 # id(): the measured features, for the tooltip
+
+
 class RowFillMixin(PlaylistTableHost):
     """Filling one song row: its cells, flags, tooltips and buttons."""
 
@@ -112,26 +133,25 @@ class RowFillMixin(PlaylistTableHost):
 
         ctr = Qt.AlignmentFlag.AlignCenter
         is_backup = meta.backup
-        sim = (self.suggester.similarity(entry, meta.round_name)
-               if entry and self.suggester else None)
-        missing, marked, pinned = self._row_flags(entry)
+        look = self.row_look(row, meta)
+        sim, missing, marked, pinned = look.sim, look.missing, look.marked, look.pinned
         # Live Check-Music issue (play length / takt / round tempo spread): the
         # row stays RED until the issue is resolved. Red outranks the orange
         # replace-mark; a genuinely missing file keeps its own styling.
-        issue_text = self.issue_slots.get(meta.issue_key()) if entry is not None else None
+        issue_text = look.issue_text
         if missing:
             bg = C_MISSING_BG
         elif issue_text:
             bg = C_ISSUE_BG
         elif marked and not missing:
             bg = C_MARK_BG
-        elif entry is not None and str(entry.path) in self.wish_marks:
+        elif look.wished:
             bg = C_WISH_BG
         elif pinned:
             bg = C_PIN_BG
 
         # Dance column (also holds path for drag)
-        cell(COL_DANCE, "" if is_backup else self._dance_cell_text(meta))
+        cell(COL_DANCE, "" if is_backup else look.dance_text)
 
         # Heat column
         if is_backup:
@@ -145,7 +165,7 @@ class RowFillMixin(PlaylistTableHost):
             pin = "📌 " if pinned else ""
             shown = display_title(entry)
             title_txt = ("    " + pin + shown[:61]) if is_backup else pin + shown[:65]
-            resume_ms = self.resume_marks.get(str(entry.path))
+            resume_ms = look.resume_ms
             if resume_ms:
                 title_txt += f"   ↩ {fmt_track_secs(resume_ms // 1000)}"
             cell(COL_TITLE, title_txt,
@@ -154,8 +174,7 @@ class RowFillMixin(PlaylistTableHost):
                      else C_NEW_FG if is_backup else C_DEFAULT))
             # Hover the title → same rich track description as the Similar-Tracks window.
             title_it = self.item(row, COL_TITLE)
-            if (title_it is not None and self.wish_icon is not None
-                    and str(entry.path) in self.wish_marks):
+            if title_it is not None and self.wish_icon is not None and look.wished:
                 title_it.setIcon(self.wish_icon)      # 📨 a guest asked for it
             if title_it is not None:
                 if missing:
@@ -174,7 +193,7 @@ class RowFillMixin(PlaylistTableHost):
             bpm_fg = QColor(200, 130, 80) if bpm_s.endswith("*") else C_DEFAULT
             cell(COL_BPM, bpm_s, fg=bpm_fg, align=ctr).setToolTip(bpm_tooltip(entry))
 
-            self._fill_length_cell(row, cell, entry, ctr)
+            self._fill_length_cell(cell, entry, look.length, ctr)
 
             if entry.popularity:
                 cell(COL_POP, f"★{entry.popularity}", fg=C_POP_FG, align=ctr)
@@ -208,6 +227,27 @@ class RowFillMixin(PlaylistTableHost):
             self.played_saved.pop((row, c), None)
             self.find_saved.pop((row, c), None)
         self._grey_row_if_played(row, meta)
+        meta.drawn = (entry, look)
+
+    def row_look(self, row: int, meta: Row) -> RowLook:
+        """What the song row `row` has to show now."""
+        entry = meta.entry
+        path = meta.path_str
+        missing, marked, pinned = self._row_flags(entry)
+        return RowLook(
+            slot=meta.slot(), backup_n=meta.backup_n, multi=meta.multi,
+            dance_text=self._dance_cell_text(meta), dance_class=self.dance_class,
+            missing=missing, marked=marked, pinned=pinned,
+            wished=entry is not None and path in self.wish_marks,
+            issue_text=(self.issue_slots.get(meta.issue_key())
+                        if entry is not None else None),
+            resume_ms=self.resume_marks.get(path) if entry is not None else None,
+            sim=(self.suggester.similarity(entry, meta.round_name)
+                 if entry and self.suggester else None),
+            length=self._length_look(row, entry),
+            popularity=entry.popularity if entry is not None else 0,
+            bpm=entry.bpm if entry is not None else None,
+            features=id(getattr(entry, "features", None)))
 
     def _fill_class_cell(self, cell, entry, sim, ctr):
         """Class column: ≈ for a sound-alike, then the classes it suits."""
@@ -259,22 +299,29 @@ class RowFillMixin(PlaylistTableHost):
                    "</b></div><hr>" + tip)
         return tip
 
-    def _fill_length_cell(self, row: int, cell, entry, ctr):
+    def _length_look(self, row: int, entry) -> tuple[int, bool, int]:
+        """(seconds it plays, long silence trimmed, configured play length)."""
+        secs = int(getattr(entry, "duration", 0) or 0)
+        if not secs:
+            return 0, False, 0
+        play = self.play_secs_cb(entry) if self.play_secs_cb else None
+        play_secs = int(play) if play is not None else secs
+        # Red is for an edge long enough to notice on the floor, not for
+        # every file with a couple of seconds of room tone (which is
+        # most of them). The tooltip still reports any trim.
+        edge = self.edge_silence_cb(entry) if self.edge_silence_cb else 0.0
+        meta = self.row_meta.at(row)
+        limit = (self.short_secs_cb(meta.dance if meta is not None else "",
+                                    self.round_at(row))
+                 if self.short_secs_cb else 0)
+        return play_secs, play_secs != secs and edge >= FLAG_EDGE_SILENCE, limit
+
+    def _fill_length_cell(self, cell, entry, length: tuple[int, bool, int], ctr):
         """The ⏱ cell: the length, amber when it plays short or trims long silence."""
         secs = int(getattr(entry, "duration", 0) or 0)
         if secs:
-            play = self.play_secs_cb(entry) if self.play_secs_cb else None
-            play_secs = int(play) if play is not None else secs
+            play_secs, flagged, limit = length
             trimmed = play_secs != secs
-            # Red is for an edge long enough to notice on the floor, not for
-            # every file with a couple of seconds of room tone (which is
-            # most of them). The tooltip still reports any trim.
-            edge = self.edge_silence_cb(entry) if self.edge_silence_cb else 0.0
-            flagged = trimmed and edge >= FLAG_EDGE_SILENCE
-            meta = self.row_meta.at(row)
-            limit = (self.short_secs_cb(meta.dance if meta is not None else "",
-                                       self.round_at(row))
-                     if self.short_secs_cb else 0)
             too_short = bool(limit) and play_secs < limit
             # Orange, not red: red in this table is a file that is MISSING,
             # and a track that merely ends early is not that. Both length

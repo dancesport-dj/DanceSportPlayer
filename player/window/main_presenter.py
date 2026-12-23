@@ -61,8 +61,9 @@ class PresenterMixin(MainWindowHost):
             self.presenter.closed.connect(self._on_presenter_closed)
             # Owned by this window, yet not tied to it as a transient: a
             # window-modal ⚙ Settings then leaves the screen on the other
-            # monitor usable, its ✕ and Esc included.
-            self.presenter.winId()
+            # monitor usable, its ✕ and Esc included. create(), not winId():
+            # that one gives every part of this window a native window too.
+            self.presenter.create()
             self.presenter.windowHandle().setTransientParent(None)  # pyright: ignore[reportArgumentType]  # the stub wants a QWindow, PySide6 takes None
             # 🎛 The optional transport on the screen itself, for the desk that
             # drives the presenter machine — same actions as the player card.

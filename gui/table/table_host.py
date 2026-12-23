@@ -77,6 +77,19 @@ class TableHost:
         """Fully stopped — a cued title, not a paused one."""
         return bool(self._desk_call("_is_player_stopped"))
 
+    def title_cued(self) -> bool:
+        """The desk's title is only loaded, not started: a list marks its first
+        row that way."""
+        return bool(getattr(self._desk(), "cued", False))
+
+    def waiting_titles(self) -> list[tuple[int, Path]]:
+        """(row, path) of each title of this table a desk waits to go on with:
+        the pause before the next title, a 🏁 round-end stop."""
+        waiting = [spot for desk in getattr(self._win(), "desks", ())
+                   for spot in (desk._between.pending, desk._between.round_start)]
+        return [(spot[1], spot[2]) for spot in waiting
+                if spot is not None and spot[0] is self.table]
+
     def preview_cb(self):
         """How a preview window opened from the table plays a title: the
         window's 🎧 pre-listen route, which falls back to the deck's player

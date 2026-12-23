@@ -16,6 +16,7 @@ from PySide6.QtCore import (
 )
 
 from planner import i18n
+from player.audio.between_dances import ASLEEP_SECS
 from player.audio.mix import hard_end_fade_secs
 from player.window.main_audio import (
     pendingWork,
@@ -101,7 +102,8 @@ class PlayTickMixin(DeskHost):
         # fades out now — its end is then the planned stop. Not while a
         # crossfade has the next title coming in already.
         if (not self._between.xfade.fading
-                and self.play_panel.stop_fade_due(datetime.now(), self._heard_secs())):
+                and self.play_panel.stop_fade_due(datetime.now(), self._heard_secs())
+                and self._playing_advance()):
             self._fade_out_now()
             return
         if self._celebration_tick():
@@ -304,7 +306,9 @@ class PlayTickMixin(DeskHost):
         pb = self._playback
         token, pos, now = pb.token, player.position(), time.monotonic()
         seen_token, seen_pos, since = pb.stall_seen
-        if token != seen_token or pos != seen_pos:
+        slept = now - pb.stall_looked > ASLEEP_SECS
+        pb.stall_looked = now
+        if token != seen_token or pos != seen_pos or slept:
             pb.stall_seen = (token, pos, now)
             return False
         path = pb.path
@@ -361,6 +365,9 @@ class PlayTickMixin(DeskHost):
             self._stop_play_timer()   # turned off during the pause → cancel
             player.setSource(QUrl())   # release the preloaded file
             self._set_fade_indicator(False)   # no ⏭ ramp runs on into nothing
+            return
+        self._between.wake(time.monotonic())
+        if not self._follow_the_list():
             return
         if not self.win._is_playing_mode():
             # Planning opened over the pause holds it: nothing starts by itself

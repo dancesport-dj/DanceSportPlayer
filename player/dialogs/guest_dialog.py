@@ -185,13 +185,15 @@ class GuestDialog(QDialog):
             "next round that has one (a social dance: the next social round), one\n"
             "request per round, guests in turn. ↶ Undo takes it back.\n"
             "Each guest's phone can ask for %d titles; New code or ↺ Reset counts\n"
-            "starts again. One network address gets three phones' worth at most.\n"
+            "starts again. One network address gets three phones' worth at most,\n"
+            "with the tunnel thirty.\n"
             "Wishes in words, and titles the list has no place for, stay in the inbox.")
             % TITLES_PER_GUEST)
         self.auto.setChecked(self.desk.auto_on())
         self.auto.toggled.connect(self.desk.set_auto)
         lyt.addWidget(self.auto)
         lyt.addWidget(QLabel("Inbox"))
+        self.shown: list[dict] = []     # the requests in the rows, as last drawn
         self.inbox = QListWidget()
         self.inbox.setMinimumHeight(140)
         self.inbox.currentRowChanged.connect(lambda _r: self._sync_buttons())
@@ -213,6 +215,10 @@ class GuestDialog(QDialog):
         menu.addAction("Other…", self._on_drop_other)
         menu.addSeparator()
         menu.addAction("No reason", lambda: self._on_drop(""))
+        # The request the menu was opened on: its guest may take it back while
+        # the menu is open, and the selection then moves to another one.
+        self._asked: dict | None = None
+        menu.aboutToShow.connect(self._remember_asked)
         self.drop_btn.setMenu(menu)
         btns.addWidget(self.drop_btn)
         btns.addStretch(1)
@@ -236,9 +242,12 @@ class GuestDialog(QDialog):
         if item is not None and item.get("entry") is not None:
             self.desk.take(item)
 
+    def _remember_asked(self):
+        self._asked = self._selected()
+
     def _on_drop(self, reason: str, note: str = ""):
-        item = self._selected()
-        if item is not None:
+        item = self._asked
+        if item is not None and any(i is item for i in self.desk.inbox):
             self.desk.drop(item, reason, note)
 
     def _on_drop_other(self):
@@ -282,6 +291,11 @@ class GuestDialog(QDialog):
         self.new_code_btn.setEnabled(running)
         self.reset_btn.setEnabled(running)
         row = self.inbox.currentRow()
+        # A guest taking a request back moves the rows below it up: the
+        # selection stays with its request, or its place once that is gone.
+        picked = self.shown[row] if 0 <= row < len(self.shown) else None
+        self.shown = list(self.desk.inbox)
+        row = next((n for n, item in enumerate(self.shown) if item is picked), row)
         self.inbox.clear()
         for item in self.desk.inbox:
             self.inbox.addItem(QListWidgetItem(inbox_row(item)))  # i18n: data — a request

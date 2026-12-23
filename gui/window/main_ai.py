@@ -19,6 +19,7 @@ from shared import ask
 from shared.stores import save_settings
 
 if TYPE_CHECKING:
+    from gui.table.playlist_table import PlaylistTable
     from gui.window.hosts import MainWindowHost
 else:
     MainWindowHost = object
@@ -119,10 +120,7 @@ class AiPlaylistMixin(MainWindowHost):
     def _start_ai_run(self, opts, task, candidates, cls, used_paths, ctx):
         """💬 The transcript window and the worker that asks the model."""
         ctx["candidates"] = candidates
-        # The deck this run belongs to, pinned NOW: `self._table` follows the
-        # focus and a run takes minutes, so a click on another deck while the
-        # model thinks must not send the answer into that deck's playlist.
-        ctx["table"] = self._deckset.table
+        self._pin_ai_deck(ctx)
         self.ai_ctx = ctx
         # The exchange goes into a window of its own instead of behind a
         # spinner: two prompts, two replies and the query pass between them,
@@ -215,17 +213,51 @@ class AiPlaylistMixin(MainWindowHost):
             log_dlg.finish("Stopped — nothing was changed.")
         self.statusBar().showMessage("AI playlist stopped.")
 
-    def _back_to_ai_deck(self, ctx: dict):
-        """Make the deck the run was started on the active one again.
+    def _pin_ai_deck(self, ctx: dict):
+        """The deck this run belongs to, pinned NOW: `self._table` follows the
+        focus and a run takes minutes, so a click on another deck while the
+        model thinks must not send the answer into that deck's playlist. What
+        it holds is kept too: a list worked on meanwhile is not replaced."""
+        ctx["table"] = self._deckset.table
+        ctx["held"] = self._serialize_playlist_state(ctx["table"])
+
+    def _ai_answer_deck(self, ctx: dict) -> PlaylistTable | None:
+        """The deck the answer goes on: the one that asked, or the first free
+        one when that is playing or was changed since. None: no deck is free
+        and the user wants to keep the list."""
+        asked = ctx.get("table") or self._deckset.table
+        if not (self._deck_on_air(asked)
+                or self._serialize_playlist_state(asked) != ctx.get("held")):
+            return asked
+        free = next((t for t in self._deckset.decks[:self._max_decks()]
+                     if self._serialize_playlist_state(t) is None
+                     and not self._deck_on_air(t)), None)
+        if free is not None:
+            return free
+        replace = ask.confirm(
+            self, "AI playlist",
+            i18n.t("“%s” is playing or was changed while the model was working, and "
+                   "no deck is free.\n\nReplace its list with the new one?")
+            % self.deck(asked).name, default=False)
+        return asked if replace else None
+
+    def _back_to_ai_deck(self, ctx: dict) -> bool:
+        """Make the deck the answer goes on the active one. False when there is
+        none: the answer is dropped, and that is said.
 
         Called only once the answer is going to be written: a run that came
         back with nothing leaves the focus where the user put it. Going
         through `_reveal_deck` stashes the deck we are leaving and brings this
         deck's own generation context back, so everything after this writes to
-        the deck that asked for the playlist."""
-        table = ctx.get("table")
-        if table is not None and table is not self._deckset.table:
+        that deck."""
+        table = self._ai_answer_deck(ctx)
+        if table is None:
+            self._finish_ai_log("The list was not used — the decks were left alone.")
+            self.statusBar().showMessage("The list was not used — the decks were left alone.")
+            return False
+        if table is not self._deckset.table:
             self._reveal_deck(table)
+        return True
 
     def _on_ai_playlist_done(self, picks, notes: str, backend: str):
         ctx = getattr(self, "ai_ctx", None) or {}
@@ -245,7 +277,8 @@ class AiPlaylistMixin(MainWindowHost):
                 self._finish_ai_log("Nothing usable — the decks were left alone.")
                 self.statusBar().showMessage("AI playlist: nothing usable.")
                 return
-            self._back_to_ai_deck(ctx)
+            if not self._back_to_ai_deck(ctx):
+                return
             self.suggester = PlaylistSuggester(self.library.lib)
             self._stash_active_replay()
             self.replay_label = None
@@ -291,7 +324,8 @@ class AiPlaylistMixin(MainWindowHost):
                 self._finish_ai_log("Nothing usable — the decks were left alone.")
                 self.statusBar().showMessage("AI playlist: nothing usable.")
                 return
-            self._back_to_ai_deck(ctx)
+            if not self._back_to_ai_deck(ctx):
+                return
             self.suggester = PlaylistSuggester(self.library.lib)
             self._load_flat_list(entries, ctx.get("label") or "🤖 AI playlist")
             head = i18n.t("🤖 %d tracks by %s") % (len(entries), backend)
@@ -314,6 +348,10 @@ class AiPlaylistMixin(MainWindowHost):
 
     def _load_flat_list(self, entries: list, label: str):
         """Load `entries` onto the active deck as one flat running order."""
+        self._stash_active_replay()   # keep any worked competition grid before we replace it
+        self.replay_label = None
+        self.replay_active = False
+        self._clear_replay_sources()
         self.mode = "Theme"
         self.ui_mode = "Theme"
         self.playlist = None

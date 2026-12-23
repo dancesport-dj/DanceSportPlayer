@@ -215,6 +215,29 @@ class PartyShuffleDialogTest(unittest.TestCase):
         self.assertEqual(choice.heard_in, (LAKESIDE,))
         self.assertNotIn("heard_in", memory[dialog_mod.STATE_KEY])
 
+    def test_a_short_list_does_not_shorten_the_remembered_start(self):
+        """REVIEW 2026-12-22 (DB6): OK on a list of 40 titles saved 40 over a
+        remembered start of 100, also for Random."""
+        for refresh in (False, True):
+            with self.subTest(refresh=refresh):
+                memory = {dialog_mod.STATE_KEY: {"refresh": refresh, "head": 100}}
+                with mock.patch.object(PartyShuffleDialog, "exec",
+                                       return_value=QDialog.DialogCode.Accepted), \
+                        mock.patch.object(dialog_mod, "save_settings"):
+                    choice = ask_party_shuffle(None, 40, memory)
+                self.assertEqual(choice.head, 40)
+                self.assertEqual(memory[dialog_mod.STATE_KEY]["head"], 100)
+
+    def test_a_start_the_operator_types_is_remembered(self):
+        def answer(dlg):
+            dlg.head_spin.setValue(25)
+            return QDialog.DialogCode.Accepted
+        memory = {dialog_mod.STATE_KEY: {"refresh": True, "head": 100}}
+        with mock.patch.object(PartyShuffleDialog, "exec", answer), \
+                mock.patch.object(dialog_mod, "save_settings"):
+            ask_party_shuffle(None, 40, memory)
+        self.assertEqual(memory[dialog_mod.STATE_KEY]["head"], 25)
+
     def test_summary_names_how_many_come_from_below(self):
         dlg = PartyShuffleDialog(None, 200, ShuffleChoice(refresh=True, head=120))
         self.addCleanup(reap_widget, dlg)

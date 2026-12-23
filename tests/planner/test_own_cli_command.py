@@ -123,6 +123,12 @@ class WhereTest(unittest.TestCase):
         found = llm_backend.own_where(f'"{sys.executable}" -c pass', "program")
         self.assertEqual(Path(found), Path(sys.executable))
 
+    def test_a_program_on_a_share_is_named_without_asking_for_it(self):
+        with mock.patch.object(llm_backend.os.path, "isfile") as asked:
+            found = llm_backend.own_where(r'"\\nas-x1\tools\ai.exe" --fast', "program")
+        self.assertEqual(found, r"\\nas-x1\tools\ai.exe")
+        asked.assert_not_called()
+
     def test_an_unknown_program_is_not_found(self):
         self.assertIsNone(llm_backend.own_where("no-such-program-x1 run", "program"))
 

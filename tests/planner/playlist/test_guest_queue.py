@@ -8,8 +8,11 @@ of its own dance in the next round that has one, one wish per round, guests
 in turn. These tests build the list from plain stand-ins; the desk side (Qt,
 undo, the rows) is tested in tests/player/window/test_guest_auto_queue.py.
 """
+import random
 from itertools import count
 from types import SimpleNamespace
+
+import pytest
 
 from planner.playlist.guest_queue import GuestQueue, Wish, place_wishes
 
@@ -280,6 +283,19 @@ def test_a_planned_title_loaded_as_its_own_copy_says_how_soon():
         {"title": asked.title, "state": "planned", "in": 4}]
 
 
+def test_a_planned_title_the_dj_deleted_is_not_put_back():
+    """Followup F36: asked for while it was planned, then deleted by the DJ,
+    it came back into the list with the next wish."""
+    entries = party("LW TG QS", "SA CC JI", "LW TG QS")
+    asked = entries[7]
+    q = GuestQueue()
+    q.add(asked, "a")
+    assert q.replan(entries, playing=-1) is None
+    del entries[7]
+    assert q.replan(entries, playing=-1) is None
+    assert q.feedback(entries, playing=-1)["a"][0]["state"] == "inbox"
+
+
 def test_a_title_two_guests_ask_for_is_one_wish_told_to_both():
     entries = party("LW TG QS", "SA CC JI")
     q = GuestQueue()
@@ -369,6 +385,174 @@ def test_a_swapped_title_gives_its_place_to_a_later_guests_first_wish():
     assert entries[23].title == "b's first"
     assert entries[29] is far             # …a's jive is back where it was planned
     assert entries[17] is near and sum(e is near for e in entries) == 1
+
+
+def test_a_swapped_out_title_is_not_replaced_by_the_next_wish_of_its_dance():
+    """Review 2026-12-22 PG1: with a Paso Doble in rounds 2 and 8 only, the
+    second Paso wish overwrote the title the first one had swapped away."""
+    entries = party("LW TG QS", "SA CC PD", *["LW TG QS", "SA CC JI"] * 2,
+                    "LW TG QS", "SA CC PD")
+    near, far = entries[5], entries[23]
+    q = GuestQueue()
+    q.add(far, "a")
+    entries = apply(entries, q.replan(entries, playing=0))
+    assert (entries[5], entries[23]) == (far, near)
+    q.add(song("PD", "b's paso"), "b")
+    entries = apply(entries, q.replan(entries, playing=0))
+    assert (entries[5], entries[23]) == (far, near) and len(entries) == 24
+    assert q.feedback(entries, playing=0)["b"][0]["state"] == "waiting"
+
+
+def test_the_round_a_title_was_swapped_out_to_still_takes_another_dance():
+    entries = party("LW TG QS", "SA CC PD", *["LW TG QS", "SA CC JI"] * 2,
+                    "LW TG QS", "SA RB PD")
+    q = GuestQueue()
+    q.add(entries[23], "a")
+    rumba = song("RB", "b's rumba")
+    q.add(rumba, "b")
+    entries = apply(entries, q.replan(entries, playing=0))
+    assert entries[22] is rumba
+
+
+def with_a_wish_placed() -> tuple[GuestQueue, list, SimpleNamespace]:
+    """A queue that put a wished tango on row 1 and the planned one at the end."""
+    entries = party("LW TG QS", "SA CC JI", "LW TG QS", "SA CC JI", "LW TG QS")
+    q, planned = GuestQueue(), entries[1]
+    q.add(song("TG", "wished"), "a")
+    return q, apply(entries, q.replan(entries, playing=-1)), planned
+
+
+def test_a_title_put_aside_that_the_dj_moves_forward_stands_once():
+    """Review 2026-12-22 PG2: the next replan appended it at the end again."""
+    q, entries, planned = with_a_wish_placed()
+    entries.insert(4, entries.pop())              # dragged from the end to row 4
+    q.add(song("QS", "next"), "b")
+    after = apply(entries, q.replan(entries, playing=-1))
+    assert after[4] is planned and after.count(planned) == 1
+    assert after[1].title == "wished"
+    assert q.replan(after, playing=-1) is None
+
+
+def test_a_title_the_dj_adds_at_the_end_does_not_double_the_one_put_aside():
+    q, entries, planned = with_a_wish_placed()
+    entries.append(song("LW", "last waltz"))
+    q.add(song("QS", "next"), "b")
+    after = apply(entries, q.replan(entries, playing=-1))
+    assert after.count(planned) == 1
+    assert [e.title for e in after].count("last waltz") == 1
+
+
+def test_a_title_put_aside_that_the_dj_deletes_stays_away():
+    q, entries, planned = with_a_wish_placed()
+    entries.pop()
+    q.add(song("QS", "next"), "b")
+    after = apply(entries, q.replan(entries, playing=-1))
+    assert planned not in after and after[1].title == "wished"
+
+
+def test_a_wish_whose_put_aside_title_is_the_djs_again_is_not_put_back_either():
+    q, entries, planned = with_a_wish_placed()
+    entries.insert(4, entries.pop())
+    q.replan(entries, playing=-1)
+    del entries[1]                                # now the wish itself goes
+    assert q.replan(entries, playing=-1) is None
+    assert q.feedback(entries, playing=-1)["a"][0]["state"] == "inbox"
+
+
+def test_a_wish_never_replaces_a_title_another_guest_asked_for():
+    """Review 2026-12-22 PG3: a tango planned in the next round and asked for
+    went to the list's end when a second guest asked for another tango."""
+    entries = party("LW TG QS", "SA CC JI", "LW TG QS")
+    planned, other = entries[1], song("TG", "b's tango")
+    q = GuestQueue()
+    q.add(planned, "a")
+    entries = apply(entries, q.replan(entries, playing=-1))
+    q.add(other, "b")
+    entries = apply(entries, q.replan(entries, playing=-1))
+    assert entries[1] is planned and entries[7] is other
+    assert entries.count(planned) == 1
+
+
+def test_a_replaced_title_a_guest_asks_for_gets_its_place_back():
+    """The other order: the wish that took its place goes a round further."""
+    entries = party("LW TG QS", "SA CC JI", "LW TG QS")
+    planned, other = entries[1], song("TG", "b's tango")
+    q = GuestQueue()
+    q.add(other, "b")
+    entries = apply(entries, q.replan(entries, playing=-1))
+    q.add(planned, "a")
+    entries = apply(entries, q.replan(entries, playing=-1))
+    assert entries[1] is planned and entries[7] is other
+    assert entries.count(planned) == 1
+
+
+def test_a_replaced_title_asked_for_too_late_to_get_its_place_back_stands_once():
+    """The wish that took its place is on air already: it comes in the next
+    round with its dance, not there and at the list's end."""
+    entries = party("LW TG QS", "SA CC JI", "LW TG QS")
+    planned = entries[1]
+    q = GuestQueue()
+    q.add(song("TG", "b's tango"), "b")
+    entries = apply(entries, q.replan(entries, playing=-1))
+    asked = SimpleNamespace(**vars(planned))      # the library's own copy
+    q.add(asked, "a")
+    entries = apply(entries, q.replan(entries, playing=1))
+    assert entries[7] is asked
+    assert [e.path for e in entries].count(planned.path) == 1
+
+
+def test_a_title_asked_for_that_is_loaded_next_gets_no_second_place():
+    entries = party("LW TG QS", "SA CC JI", "LW TG QS")
+    q = GuestQueue()
+    q.add(entries[1], "a")
+    assert q.replan(entries, playing=0) is None
+    assert q.feedback(entries, playing=0)["a"][0]["state"] == "planned"
+
+
+def test_a_planned_title_keeps_its_place_once_it_is_on_air():
+    entries = party("LW TG QS", "SA CC JI", "LW TG QS")
+    q = GuestQueue()
+    q.add(entries[2], "a")
+    assert q.replan(entries, playing=0) is None
+    for playing in (1, 2, 3):             # loaded next, on air, skipped past
+        assert q.replan(entries, playing=playing) is None
+
+
+def evening(seed: int):
+    """One evening by chance: guests ask, titles play, the DJ moves, deletes
+    and adds rows. Yields each list the queue made and the DJ's own titles."""
+    rng = random.Random(seed)
+    entries = party(*["LW TG QS", rng.choice(["SA CC JI", "SA RB PD", "SALSA"])] * 5)
+    q, own, playing, played = GuestQueue(), list(entries), -1, set()
+    for _ in range(25):
+        step = rng.choice(["ask new", "ask new", "ask planned", "play", "move", "delete", "add"])
+        ahead = range(playing + 2, len(entries))
+        if step == "ask new":
+            q.add(song(rng.choice(["LW", "TG", "QS", "SA", "CC", "RB", "PD", "JI", "SALSA"])), rng.choice("abc"))
+        elif step == "ask planned":
+            q.add(rng.choice(entries), rng.choice("abc"))
+        elif step == "play" and playing + 1 < len(entries):
+            playing += 1
+            played.add(entries[playing].path)
+        elif step == "move" and len(ahead) > 1:
+            entries.insert(rng.choice(ahead), entries.pop(rng.choice(ahead)))
+        elif step == "delete" and ahead:
+            gone = entries.pop(rng.choice(ahead))
+            own = [e for e in own if e is not gone]
+        elif step == "add":
+            entries.append(song(rng.choice(["LW", "JI"])))
+            own.append(entries[-1])
+        on_air = entries[max(playing, 0):playing + 2]
+        entries = apply(entries, q.replan(entries, playing, played))
+        assert entries[max(playing, 0):playing + 2] == on_air
+        yield entries, own
+
+
+@pytest.mark.parametrize("seed", range(60))
+def test_no_title_is_lost_or_stands_twice_whatever_the_evening_brings(seed):
+    for entries, own in evening(seed):
+        assert len({id(e) for e in entries}) == len(entries), "a title stands twice"
+        assert all(any(e is o for e in entries) for o in own), "a title is lost"
 
 
 def test_a_replan_without_a_new_wish_changes_nothing():

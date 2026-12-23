@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QFrame, QGraphicsDropShadowEffect, QHBoxLayout, QL
 from gui.common import platform_keys
 from planner import i18n
 from shared.appearance.icons import icon
+from shared.widgets import name_by_tip
 
 
 class FindBar(QFrame):
@@ -72,6 +73,7 @@ class FindBar(QFrame):
         btn.setIconSize(QSize(14, 14))
         btn.setAutoRaise(True)
         btn.setToolTip(tip)
+        name_by_tip(btn)
         btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)   # the cursor stays in the field
         btn.clicked.connect(slot)
         lyt.addWidget(btn)

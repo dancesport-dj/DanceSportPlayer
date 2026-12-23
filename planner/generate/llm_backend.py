@@ -16,6 +16,7 @@ import time
 from collections.abc import Sequence
 from pathlib import Path
 
+from planner.music.paths import is_foreign_network
 from planner.path_lookup import which_outside_cwd
 
 log = logging.getLogger("dancesport.llm")
@@ -117,6 +118,12 @@ WINDOWS = os.name == "nt"
 DRAIN_SECS = 5
 
 
+def _taskkill() -> str:
+    """Windows' own taskkill by its full path: a bare name is looked up in the
+    current folder first."""
+    return os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "taskkill.exe")
+
+
 def _kill_cli(proc) -> None:
     """Kill the CLI and whatever it started, then drain its pipes without hanging.
 
@@ -125,7 +132,7 @@ def _kill_cli(proc) -> None:
     for node forever. taskkill /T takes the whole tree."""
     if WINDOWS:
         try:
-            subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)],
+            subprocess.run([_taskkill(), "/T", "/F", "/PID", str(proc.pid)],
                            capture_output=True, timeout=DRAIN_SECS,
                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         except (OSError, subprocess.SubprocessError) as e:
@@ -506,9 +513,11 @@ def own_program(command: str) -> str:
 
 
 def own_where(command: str, shell: str) -> str | None:
-    """Where the program or shell of an own command is, or None."""
+    """Where the program or shell of an own command is, or None. A program on
+    a network share is named as typed: asking for it would send this user's
+    login to a host that may be half typed."""
     if shell == "powershell":
-        return shutil.which("powershell")
+        return which_outside_cwd("powershell")
     if shell == "cmd":
         return os.environ.get("COMSPEC") or shutil.which("cmd")
     if shell == "bash":
@@ -517,6 +526,8 @@ def own_where(command: str, shell: str) -> str | None:
         first = shlex.split(command, posix=os.name != "nt")[0].strip('"')
     except (ValueError, IndexError):
         return None
+    if is_foreign_network(first):
+        return first
     return first if os.path.isfile(first) else which_outside_cwd(first)
 
 
@@ -547,9 +558,12 @@ def own_argv(command: str, shell: str):
     """What Popen starts for an own command. A Windows program line goes as
     it stands: splitting it would keep its quotes inside the parts."""
     if shell == "powershell":
+        powershell = which_outside_cwd("powershell")
+        if not powershell:
+            raise RuntimeError("own command: no PowerShell found")
         # PowerShell writes its own text (a cmdlet's output, its errors) in
         # the console's code page; the answer is read as UTF-8.
-        return [shutil.which("powershell") or "powershell", "-NoProfile", "-NonInteractive",
+        return [powershell, "-NoProfile", "-NonInteractive",
                 "-Command", "[Console]::OutputEncoding = [Text.Encoding]::UTF8; " + command]
     if shell == "cmd":
         return f'"{os.environ.get("COMSPEC") or "cmd.exe"}" /d /s /c "{command}"'

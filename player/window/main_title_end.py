@@ -139,6 +139,8 @@ class TitleEndMixin(DeskHost):
                     "backend length: %d ms\n"
                     "replaying from a repaired copy: %s",
                     path.name, worker.backend_ms, copy)
+        self._between.lead_in_again(
+            self._playback.called_in_pause or self._playback.called_at_start)
         self._play_or_stop(path)
 
     def _title_unreadable(self, path, backend_ms: int):

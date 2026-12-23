@@ -10,7 +10,6 @@ from PySide6.QtCore import QEvent, QObject, Qt, QTimer
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
     QCheckBox,
-    QComboBox,
     QHBoxLayout,
     QLabel,
     QPushButton,
@@ -33,6 +32,7 @@ from planner.playing.play_sets import (
 )
 from planner.settings_defaults import setting
 from player.widgets.panel_parts import (
+    ClickWheelComboBox,
     ClickWheelDoubleSpinBox,
     ClickWheelSpinBox,
     FitLabel,
@@ -42,7 +42,7 @@ from player.widgets.panel_parts import (
     Toggle,
     row_box,
 )
-from shared.widgets import hsep
+from shared.widgets import hsep, name_by_tip
 from shared.xfade_view import CrossfadeCurveButton, CrossfadeView
 
 # ✏️ lit orange while edit mode is on.
@@ -62,7 +62,8 @@ class _MarkValueOnFocus(QObject):
 
     def eventFilter(self, box, event):
         if event.type() == QEvent.Type.FocusIn:
-            QTimer.singleShot(0, box.selectAll)   # after the click set its cursor
+            # After the click set its cursor; not at all once the box is gone.
+            QTimer.singleShot(0, box, box.selectAll)
         return False
 
 
@@ -88,6 +89,7 @@ class PlayModeSetupMixin(PlayModePanelHost):
         self.len_plus.setToolTip(
             i18n.t("Longer by %s s — past %s the title plays to its end")
             % (LEN_STEP, f"{LEN_MAX // 60}:{LEN_MAX % 60:02d}"))
+        name_by_tip(self.len_minus, self.len_plus)
         self.len_minus.clicked.connect(lambda: self._step_len(-1))
         self.len_plus.clicked.connect(lambda: self._step_len(+1))
         len_row.addWidget(self.len_minus)
@@ -258,6 +260,7 @@ class PlayModeSetupMixin(PlayModePanelHost):
         self.pd_clear_btn.setToolTip(
             "Forget this title's highlights and let 🐂 auto-detection\n"
             "find them again now. Your own marks are lost.")
+        self.pd_clear_btn.setAccessibleName(i18n.t("Forget this title's highlights"))
         self.pd_clear_btn.clicked.connect(self.pdClearRequested.emit)
         pd_learn_row.addWidget(self.pd_clear_btn)
         self.pd_learn_box = row_box(pd_learn_row)
@@ -341,7 +344,7 @@ class PlayModeSetupMixin(PlayModePanelHost):
         stop_row = QHBoxLayout()
         stop_row.setSpacing(4)
         stop_row.addWidget(QLabel("⏹  Stop:"))
-        self.stop_combo = QComboBox()
+        self.stop_combo = ClickWheelComboBox()
         for text, key in (("Never", "never"), ("After this title", "this"),
                           ("After … titles", "count"), ("At …", "time")):
             self.stop_combo.addItem(text, key)
@@ -352,7 +355,8 @@ class PlayModeSetupMixin(PlayModePanelHost):
             "A title is not cut: it plays to its end, then the next one\n"
             "waits on the player for ⏯ — unless an \"At …\" time is set to\n"
             "fade it. A ⏭ skip does not count as an end.\n\n"
-            "Set for this evening only — it is not saved.\n\n"
+            "Set for this evening only. After a crash or a restart\n"
+            "the app offers to set a time again.\n\n"
             "Needs ⏭ auto-advance.")
         stop_row.addWidget(self.stop_combo)
         self.stop_count_spin = ClickWheelSpinBox()
@@ -380,7 +384,7 @@ class PlayModeSetupMixin(PlayModePanelHost):
         stop_row.addWidget(self.stop_time_combo)
         # How the "At …" time ends the title on air — unlike the rule this is
         # a preference, and saved.
-        self.stop_at_mode_combo = QComboBox()
+        self.stop_at_mode_combo = ClickWheelComboBox()
         for text, key in (("play it to its end", "end"),
                           ("fade out at the time", "fade"),
                           ("hybrid: fade if ≥ 1:30 played", "hybrid")):
@@ -422,12 +426,14 @@ class PlayModeSetupMixin(PlayModePanelHost):
             "\"Who moved the clock today\". It plays at the music's volume to\n"
             "its end (🔉↓ fades it); then the next title waits for ⏯.\n"
             "Only after the planned stop, never after ⏹ by hand.")
+        pick.setAccessibleName(i18n.t("Pick the closing song"))
         pick.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         pick.clicked.connect(self._pick_closing_song)
         closing_row.addWidget(pick)
         clear = QToolButton()
         clear.setText("✕")
         clear.setToolTip("No closing song")
+        name_by_tip(clear)
         clear.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         clear.clicked.connect(lambda: self._set_closing_song(""))
         closing_row.addWidget(clear)
@@ -728,7 +734,7 @@ class PlayModeSetupMixin(PlayModePanelHost):
             " font-weight:bold; border-radius:3px; }")
         self.presenter_btn.toggled.connect(self.presenterToggled.emit)
         pres_row.addWidget(self.presenter_btn, stretch=1)
-        self.presenter_screen_combo = QComboBox()
+        self.presenter_screen_combo = ClickWheelComboBox()
         self.presenter_screen_combo.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.presenter_screen_combo.setToolTip(
             "Which monitor the presenter screen fills. Same screen as the app\n"
@@ -744,6 +750,7 @@ class PlayModeSetupMixin(PlayModePanelHost):
             "dance is — as a second page on the presenter screen.\n\n"
             "Type it here; on the screen itself, T (or its 🕒 button) switches\n"
             "to it, and it can fade between the two pages by itself.")
+        self.timetable_btn.setAccessibleName(i18n.t("The evening's running order"))
         self.timetable_btn.clicked.connect(self.timetableRequested.emit)
         pres_row.addWidget(self.timetable_btn)
         lyt.addWidget(row_box(pres_row))
@@ -808,6 +815,7 @@ class PlayModeSetupMixin(PlayModePanelHost):
         self.settings_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.settings_btn.setToolTip(
             "Settings — app mode, library paths & analysis")
+        name_by_tip(self.settings_btn)
         self.settings_btn.clicked.connect(self.settingsRequested)
         self.gear_box = QWidget()
         glyt = QVBoxLayout(self.gear_box)
@@ -821,11 +829,27 @@ class PlayModeSetupMixin(PlayModePanelHost):
         self.gear_box.setVisible(False)
         lyt.addWidget(self.gear_box)
 
+    def _name_controls(self):
+        """What a screen reader says for the number boxes and pick lists."""
+        for w, name in (
+                (self.fade_spin, i18n.t("Fade out")),
+                (self.pd_spin, i18n.t("Stop after highlight:")),
+                (self.pd_delay_spin, i18n.t("Start after:")),
+                (self.pause_spin, i18n.t("Pause between songs:")),
+                (self.stop_combo, i18n.t("⏹  Stop:")),
+                (self.stop_count_spin, i18n.t("Number of titles")),
+                (self.stop_time_combo, i18n.t("Time of the stop")),
+                (self.stop_at_mode_combo, i18n.t("How the last title ends")),
+                (self.xfade_spin, i18n.t("Crossfade")),
+                (self.xfade_curves, i18n.t("Shape of the crossfade")),
+                (self.presenter_screen_combo, i18n.t("Screen for the presenter"))):
+            w.setAccessibleName(name)
+
     def _connect_signals(self, settings):
         """Every control's change reaches settingsChanged; initial sync."""
         self.mark_on_focus = _MarkValueOnFocus(self)
         for box in (self.fade_spin, self.pd_spin, self.pd_delay_spin,
-                    self.pause_spin, self.stop_count_spin):
+                    self.pause_spin, self.stop_count_spin, self.xfade_spin):
             # A typed value counts once entered, not with every digit on the way.
             box.setKeyboardTracking(False)
             box.installEventFilter(self.mark_on_focus)
@@ -847,7 +871,7 @@ class PlayModeSetupMixin(PlayModePanelHost):
         # "stop everything automatic". A play set or a restored setting sets
         # this box too, and those carry their own announce value.
         self.advance_check.clicked.connect(self._follow_advance_with_announce)
-        # Not settingsChanged: the stop rule is never saved.
+        # Not settingsChanged: the stop rule is no setting.
         self.stop_combo.currentIndexChanged.connect(lambda _: self._on_stop_mode())
         self.stop_count_spin.valueChanged.connect(lambda _: self._on_stop_rule())
         self.stop_time_combo.activated.connect(lambda _: self._on_stop_rule())

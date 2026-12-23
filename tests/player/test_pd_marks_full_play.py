@@ -21,6 +21,7 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_pd_full_"))
 
 from gui.decks.deck_set import DeckSet
+from player.audio.between_dances import BetweenDances
 from player.audio.playback_state import PlaybackState
 
 PATH = Path(r"F:\music\15 Espana Cani (PD 60).mp3")
@@ -89,6 +90,7 @@ def _win(dance="PD", stored=STORED):
     w = Win()
     w._big_player = _Big()
     w._playback = PlaybackState()
+    w._between = BetweenDances()
     w._playback.path = PATH
     w._playback.dance = dance
     w._playback.offset_ms = 0

@@ -95,6 +95,7 @@ class LibraryRowsMixin(PreviewColumnMixin, WidgetHost):
     marked: set
 
     row_entries: list[MusicEntry]
+    playing_path: str | None
 
     if TYPE_CHECKING:
         def _rows_by_path_key(self) -> dict[str, list[int]]: ...
@@ -184,8 +185,8 @@ class LibraryRowsMixin(PreviewColumnMixin, WidgetHost):
         retag_act = menu.addAction("🏷  Re-read MP3 tags")
         # Inside a selection the editor takes the whole selection, outside it
         # only the row under the mouse — the decks' rule.
-        sel = self._shown_selected_rows()
-        rows = sorted(sel) if row in sel else [row]
+        sel = self.table.shown_selected_rows()
+        rows = sel if row in sel else [row]
         edit_paths = {str(p) for p in map(self.row_path, rows) if p}
         edit_act = menu.addAction(with_key(
             i18n.t("🏷  Edit tags of %d tracks…") % len(edit_paths)
@@ -216,20 +217,16 @@ class LibraryRowsMixin(PreviewColumnMixin, WidgetHost):
         elif chosen is edit_act:
             self._edit_tags(edit_paths)
         elif chosen is caches_act:
-            self._window_call("_build_caches_for", [Path(p) for p in sorted(edit_paths)])
+            self._window_call("_build_caches_for",
+                              [e for e in self.entries if str(e.path) in edit_paths])
         elif chosen is lyrics_act:
             self._show_lyrics_of(row)
         elif chosen is not None and chosen is similar_act:
             self._window_call("find_similar_to_picked_file")
 
-    def _shown_selected_rows(self) -> set[int]:
-        """The selected rows a filter has not hidden."""
-        return {ix.row() for ix in self.table.selectedIndexes()
-                if not self.table.isRowHidden(ix.row())}
-
     def _edit_selected_tags(self) -> None:
         """🏷 Ctrl+T: the tags of the selected titles, as in the decks."""
-        paths = {str(p) for p in map(self.row_path, sorted(self._shown_selected_rows())) if p}
+        paths = {str(p) for p in map(self.row_path, self.table.shown_selected_rows()) if p}
         if paths:
             self._edit_tags(paths)
 
@@ -273,8 +270,13 @@ class LibraryRowsMixin(PreviewColumnMixin, WidgetHost):
         path = it.data(Qt.ItemDataRole.UserRole) if it else None
         if it is not None and path:
             self.on_playback_stopped()
+            self.playing_path = str(path)
             it.setText("■")
             self.playRequested.emit(path, row)
+
+    def on_playback_stopped(self):
+        self.playing_path = None
+        super().on_playback_stopped()
 
     def current_play_row(self) -> int:
         """Visual row currently marked ■ (playing), -1 when none."""

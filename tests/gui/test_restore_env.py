@@ -324,6 +324,27 @@ class IncompleteRestoreTest(_WindowCase):
         self.assertEqual(list(self.kept.parent.glob(self.kept.stem + "*.json")),
                          [self.kept])
 
+    def test_an_older_copy_that_cannot_be_read_does_not_stop_the_new_one(self):
+        """A locked older copy ended the whole thing: nothing was kept, and the
+        thinned desk went over the good autosave (DA7)."""
+        self._launch({"version": 4, "wishlist": [HERE, GONE]})
+        locked = self.kept
+        self.assertTrue(locked.exists())
+        dialogs.AUTOSAVE.write({"version": 4, "note": "the next session"})
+        read = Path.read_bytes
+
+        def read_bytes(path):
+            if path == locked:
+                raise PermissionError("locked by the virus scanner")
+            return read(path)
+
+        with mock.patch.object(Path, "read_bytes", read_bytes):
+            kept = dialogs.keep_autosave_copy()
+        self.assertIsNotNone(kept)
+        self.addCleanup(kept.unlink, missing_ok=True)
+        self.assertNotEqual(kept, locked)
+        self.assertEqual(kept.read_bytes(), dialogs.AUTOSAVE.path.read_bytes())
+
     def test_only_the_newest_kept_sessions_stay(self):
         """Every launch with tracks missing kept one more copy, and none was
         ever removed: they piled up beside the autosave."""
@@ -638,6 +659,17 @@ class UndoKeepsPlayingTest(_WindowCase):
         env = dict(self.env, deck_a=None)
         self.win._apply_env(env)
         self.assertEqual(self.calls[:1], [None])
+
+    def test_a_party_list_the_snapshot_does_not_have_stops_its_title(self):
+        """The panel emptied and hid, and its title played on with no row marked."""
+        win, panel = self.win, self.win._deckset.warmup_table
+        self.a.current_play_row = -1
+        panel.load_warmup([_song("Jive", "JV")], "Party", "", "S", True, play_cb=None,
+                          suggester=None)
+        panel.current_play_row = self._row_of(panel, "Jive")
+        win._apply_env(self.env)
+        self.assertEqual(self.calls, [None])
+        self.assertEqual(panel.row_meta.entries(), [])
 
     def test_a_marker_left_on_an_emptied_slot_does_not_break_the_undo(self):
         """Del on a deck without a play callback empties the slot but keeps the

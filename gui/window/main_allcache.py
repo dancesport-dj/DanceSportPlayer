@@ -158,21 +158,18 @@ class AllCacheMixin(MainWindowHost):
             return
         self._build_caches_over(pool, label)
 
-    def _build_caches_for(self, paths: list):
-        """🧱 from the library's context menu: every cache, for these tracks."""
-        if self.library.cache is None or self.library.lib is None:
+    def _build_caches_for(self, entries: list):
+        """🧱 from the library's context menu: every cache, for these tracks.
+
+        The pane hands over its own entries: under 🌐 Whole library most of them
+        are not in the favorites, where a lookup by path would find nothing."""
+        if self.library.cache is None:
             ask.inform(
                 self, "Build all caches",
                 "Audio cache not ready yet — try again shortly.")
             return
-        wanted = {str(p) for p in paths}
-        pool, seen = [], set()
-        for e in self.library.lib.entries:
-            if str(e.path) in wanted and str(e.path) not in seen:
-                seen.add(str(e.path))
-                pool.append(e)
-        if pool:
-            self._build_caches_over(pool, i18n.t("the selected tracks"))
+        pool = list({str(e.path): e for e in entries}.values())
+        self._build_caches_over(pool, i18n.t("the selected tracks"))
 
     def _build_caches_over(self, pool: list, label: str):
         """Ask, then run every buildable cache over `pool`, one step after another."""

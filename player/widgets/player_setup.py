@@ -46,7 +46,7 @@ from shared.appearance.icons import boxed_icon, glyph_pixmap
 from shared.appearance.icons import button as icon_button
 from shared.appearance.icons import pixmap as icon_pixmap
 from shared.audio.playback import CUT_TAKE_BACK_DB
-from shared.widgets import TypedValue
+from shared.widgets import TypedValue, name_by_tip
 
 if TYPE_CHECKING:
     from gui.window.hosts import BigPlayerHost
@@ -353,6 +353,9 @@ class BigPlayerSetupMixin(BigPlayerHost):
         # The primary controls (prev / play-pause / next) are enlarged so the
         # operator can hit them at a glance; the fine controls stay smaller.
         primary = {"prev", "play_circle", "next"}
+        spoken = {"prev": i18n.t("Previous title"), "rewind": i18n.t("Back 10 s"),
+                  "play_circle": i18n.t("Play / pause"),
+                  "forward": i18n.t("Forward 10 s"), "next": i18n.t("Next title")}
         for name, tip, cb in (
                 ("prev", "Previous title", self.prevRequested.emit),
                 ("rewind", "Back 10 s", lambda: self.skip(-SKIP_MS)),
@@ -364,6 +367,7 @@ class BigPlayerSetupMixin(BigPlayerHost):
             big = name in primary
             icon_button(b, name, 24 if big else 16, CARD_INK)
             b.setToolTip(tip)
+            b.setAccessibleName(spoken[name])
             b.clicked.connect(cb)
             if big:
                 b.setStyleSheet("QToolButton { padding:5px 7px; }")
@@ -487,6 +491,7 @@ class BigPlayerSetupMixin(BigPlayerHost):
                 "At 100 %%: each click takes back %g dB of the cut 🔊 Equalize "
                 "volume put on this title, up to its full level") % CUT_TAKE_BACK_DB
         b.setToolTip(tip)
+        name_by_tip(b)
         b.setAutoRepeat(True)
         b.setAutoRepeatDelay(400)
         b.setAutoRepeatInterval(110)
@@ -670,6 +675,28 @@ class BigPlayerSetupMixin(BigPlayerHost):
         info_row.addWidget(self.tools_btn)
         return info_row
 
+    def _name_controls(self):
+        """What a screen reader says for the controls that show no words. The
+        transport row names its own (`_build_transport`)."""
+        for w, name in (
+                (self.cue_btn, i18n.t("Jump back to the start (0:00) of this track")),
+                (self.loop_btn, i18n.t("Endless repeat")),
+                (self.fade_btn, i18n.t("Fade out")),
+                (self.topause_btn, i18n.t("Over to the break music")),
+                (self.extend_btn, i18n.t("Extend the pause")),
+                (self.skip_pause_btn, i18n.t("Next dance")),
+                (self.panic_btn, i18n.t("Fade out and hold")),
+                (self.duck_btn, i18n.t("Duck the music")),
+                (self.slider, i18n.t("Position in the title")),
+                (self.wave, i18n.t("Waveform")),
+                (self.vol, i18n.t("Master volume")),
+                (self.tempo, i18n.t("Tempo")),
+                (self.gem_btn, i18n.t("Relaxed")),
+                (self.tempo_reset, i18n.t("Reset the tempo")),
+                (self.tools_btn, i18n.t("Tempo check and equalizer")),
+                (self.tempo_pin, i18n.t("Pin the tempo"))):
+            w.setAccessibleName(name)
+
     def _tempo_step_btn(self, text: str, delta: int, word: str) -> QToolButton:
         """One of the − / + buttons beside the tempo fader."""
         b = QToolButton()
@@ -679,6 +706,7 @@ class BigPlayerSetupMixin(BigPlayerHost):
         # number is a number in every language anyway.
         b.setToolTip(i18n.t("Tempo %s %s — hold to glide")
                      % (f"{TEMPO_STEP / 10:.1f} %", word))
+        name_by_tip(b)
         b.setAutoRepeat(True)
         b.setAutoRepeatDelay(400)
         b.setAutoRepeatInterval(110)

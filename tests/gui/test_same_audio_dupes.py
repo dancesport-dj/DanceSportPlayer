@@ -22,9 +22,9 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_sameaudio_"))
 
-from PySide6.QtCore import QObject, QTimer
+from PySide6.QtCore import QObject, Qt, QTimer
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QWidget
 
 from gui.dialogs.drop_duplicates_dialog import ADD, REMOVE_HELD, REMOVE_NEW, LateTwinsDialog
 from gui.table.playlist_table import PlaylistTable
@@ -176,6 +176,24 @@ class AddIsRefusedTest(_ScratchDbTest):
         self.assertEqual(t.insert_drop_files([f1, f2], t.rowCount()), 1)
         self.assertEqual(self.songs(t), [str(c2), str(f1)])
 
+    def test_a_title_that_left_while_the_question_was_open_stays_out(self):
+        """The box does not stop the player: a finished title can be taken out
+        of the list behind it, and the answer put it back in."""
+        for kind in (self.wishlist_with, self.player_list_with):
+            with self.subTest(kind.__name__):
+                c1, c2, f1, f2 = self.two_pairs()
+                c3 = self.file("C", "C (LW 3)", AUDIO[7:] + AUDIO[:7])
+                t = kind(c1, c2, c3)
+
+                def leaves(_pairs, t=t, first=c1):
+                    t.drop_title_rows({r for r, m in t.row_meta.numbered()
+                                       if m.entry.path == first})
+                    return ["skip", "add"]
+                insert = (t.insert_drop_files if t.flat_mode else t._insert_warmup_files)
+                with mock.patch.object(t, "_ask_drop_duplicates", side_effect=leaves):
+                    self.assertEqual(insert([f1, f2], t.row_meta.song_rows()[2]), 1)
+                self.assertEqual(self.songs(t), [str(c2), str(f2), str(c3)])
+
     def test_cancel_adds_nothing_of_the_drop(self):
         c1, c2, f1, _f2 = self.two_pairs()
         new = self.file("F", "Fly Me (LW 3)", AUDIO[::-1])
@@ -183,6 +201,24 @@ class AddIsRefusedTest(_ScratchDbTest):
         self.answer(None)
         self.assertEqual(t.insert_drop_files([f1, new], t.rowCount()), 0)
         self.assertEqual(self.songs(t), [str(c1), str(c2)])
+
+    def test_a_drop_that_added_nothing_only_says_held_when_it_was(self):
+        """Cancel and an unreadable file were reported as "Already in the list"."""
+        c1, c2, f1, f2 = self.two_pairs()
+        drop = mock.Mock()
+        drop.modifiers.return_value = Qt.KeyboardModifier.NoModifier
+        for answers, readable, says in ((["skip", "skip"], True, True),
+                                        (None, True, False), (None, False, False)):
+            with self.subTest(answers=answers, readable=readable):
+                t = self.player_list_with(c1, c2)
+                if not readable:
+                    t._resolve_drop_entries = lambda files: []
+                t._wishlist_droppables = lambda _e, files=(f1, f2): list(files)
+                t._drop_index = lambda _e, t=t: t.rowCount()
+                with mock.patch.object(t, "_ask_drop_duplicates", return_value=answers), \
+                        mock.patch("gui.table.table_drop_rows.show_toast") as toast:
+                    t._drop_static(drop, -1)
+                self.assertEqual(toast.called, says)
 
     def test_a_player_list_drop_is_asked_and_can_add_too(self):
         c1, c2, f1, f2 = self.two_pairs()
@@ -327,7 +363,7 @@ class ChromaOnDropTest(_FakeFpcalcTest):
         writer = _HeldWriter()
         posted = []
         real_post = writer.post
-        writer.post = lambda sql, params=(): posted.append(sql) or real_post(sql, params)
+        writer.post = lambda sql, *args: posted.append(sql) or real_post(sql, *args)
         with mock.patch.object(cache_writer, "CACHE_WRITER", writer):
             t._prime_chroma([self.entry(f), self.entry(c)])
             dup = t._find_duplicate(self.entry(f))
@@ -605,6 +641,20 @@ class LateRecordingCheckTest(_FakeFpcalcTest):
 
     # ===== Core behavior =====
 
+    def test_a_title_playing_by_the_time_of_the_answer_stays(self):
+        """The window does not block: the music goes on behind it, and taking
+        the title out would stop it (follow-up F4)."""
+        offered = []
+        t, c, f = self.wishlist_with_cut(offered)
+        t.insert_drop_files([f], t.rowCount())
+        self.read_in_background()
+        t.play_cb = mock.Mock()
+        t.current_play_row = 0
+        t._apply_late_twins(offered[0], [REMOVE_HELD])
+        t.play_cb.assert_not_called()
+        self.assertEqual(self.songs(t), [str(c), str(f)])
+        self.assertEqual(t.current_play_row, 0)
+
     def test_keep_both_is_the_default(self):
         c, f = self.twin_files()
         dlg = LateTwinsDialog(None, [(self.entry(f), self.entry(c), False)])
@@ -695,6 +745,12 @@ class LateRecordingCheckTest(_FakeFpcalcTest):
         win.can_read_chroma_later = lambda: True
         for name in ("_store_chroma", "_read_chroma_on", "_prefill_batch", "_prefill_chroma"):
             setattr(win, name, MethodType(getattr(main_dupes.DuplicateCheckMixin, name), win))
+        batch, win.chain_ended = win._prefill_batch, False
+
+        def next_batch(paths):
+            win.chain_ended = not paths   # the last batch's end hands on nothing
+            batch(paths)
+        win._prefill_batch = next_batch
         read = []
 
         def fake(_fp, path, on_proc=None):
@@ -710,14 +766,15 @@ class LateRecordingCheckTest(_FakeFpcalcTest):
         return win, read
 
     def run_prefill(self, win, paths):
-        """Load a list holding `paths` into `win` and wait until every one is
-        on record or 5 s passed."""
+        """Load a list holding `paths` into `win` and wait for the end of its
+        batches and for the writer to have them on record. The minute only
+        ends a hang."""
         table = SimpleNamespace(row_meta=SimpleNamespace(
             entries=lambda: [None] + [SimpleNamespace(path=p) for p in paths]))
         win._prefill_chroma(table)
-        deadline = time.monotonic() + 5
-        while (any(self.cache.get_chroma(p) is None for p in paths)
-               and time.monotonic() < deadline):
+        hung = time.monotonic() + 60
+        while not win.chain_ended or any(self.cache.get_chroma(p) is None for p in paths):
+            self.assertLess(time.monotonic(), hung, "the prefill hangs")
             QTest.qWait(20)
 
     def test_a_loaded_list_gets_the_chromaprints_it_lacks(self):
@@ -810,6 +867,15 @@ class CleanupTest(_ScratchDbTest):
         self.assertEqual(self.songs(t), [str(other), str(f)])
         self.assertIn("Moon River", t.asked)
 
+    def test_a_theme_list_loses_the_earlier_copy(self):
+        c = self.file("C", "Moon River (LW 29)")
+        f = self.file("F", "Moon River (LW 29)")
+        t = self.table()
+        t.load_theme([self.entry(c), self.entry(f)], "Movies", None, None)
+        self.ask(t)
+        self.assertEqual(t.remove_duplicate_titles(), 1)
+        self.assertEqual(self.songs(t), [str(f)])
+
     def test_of_three_identical_copies_only_the_last_stays(self):
         c = self.file("C", "Moon River (LW 29)")
         f = self.file("F", "Moon River (LW 29)")
@@ -878,6 +944,9 @@ class CleanupTest(_ScratchDbTest):
 
             def keeps_identical(self):
                 return True
+
+            def deleteLater(self):
+                pass
         with mock.patch.object(dtd, "DuplicateTitlesDialog", _Kept):
             self.assertEqual(t.remove_duplicate_titles(), 0)
         self.assertEqual(len(self.songs(t)), 4)
@@ -1126,6 +1195,21 @@ class ChoiceDialogTest(unittest.TestCase):
         dlg.play_buttons[2].click()
         self.assertEqual(played[-1], None)
         self.assertEqual(dlg.play_buttons[2].text(), "▶")
+
+    def test_closing_leaves_a_title_the_desk_started_since_playing(self):
+        """The phone or ⏭ Auto put another title on after the ▶ here: closing
+        the dialog stopped the music on the floor (DA8)."""
+        played = []
+        dlg = self.dialog(play_cb=played.append)
+        desk = QWidget()
+        self.addCleanup(reap_widget, desk)
+        desk.deck_path = lambda: Path("C:/m/on the floor.mp3")
+        dlg.setParent(desk, dlg.windowFlags())
+        dlg.play_buttons[3].click()
+        dlg.reject()
+        self.assertEqual(len(played), 1)
+        self.assertIsNotNone(played[0])
+        self.assertEqual(dlg.play_buttons[3].text(), "▶")
 
     def test_closing_the_dialog_stops_the_preview(self):
         played = []

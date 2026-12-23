@@ -565,13 +565,15 @@ class StopOnReloadTest(_Table):
         return _Desk(playing=Path(rf"C:\music\{playing}.mp3"))
 
     def test_a_new_list_in_the_playing_deck_stops_the_music(self):
-        desk = self.desk_for("gone")     # not among the deck's two rows
+        desk = self.desk_for("gone", play_row=-1)   # not among the deck's two rows
+        self.t.play_dropped = True                  # as load() says while it emits
         desk._stop_if_playing_from(self.t)
         self.assertIn((None, True), desk.calls)
         self.assertIsNone(desk._between.pending)
 
     def test_the_stop_clears_the_card_so_the_new_first_track_can_be_cued(self):
-        desk = self.desk_for("gone")
+        desk = self.desk_for("gone", play_row=-1)
+        self.t.play_dropped = True
         desk._stop_if_playing_from(self.t)
         desk._cue_first_track(self.t)
         self.assertEqual(desk.calls[-1], (Path(r"C:\music\first.mp3"), False))
@@ -698,6 +700,7 @@ class AdvanceTargetFollowsTheTitleTest(_Table):
     def test_a_title_gone_from_the_deck_starts_nothing(self):
         desk, desk._between.pending = self._armed("second")
         self._reload("new one", "new two", "new three")
+        desk._reset_playback_ui = lambda _message: desk._between.cancel()
         desk._fire_pending_advance()
         self.assertEqual(self.t.current_play_row, -1)
         self.assertIsNone(desk._between.pending)

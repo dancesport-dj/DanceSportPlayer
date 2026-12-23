@@ -30,6 +30,7 @@ from gui.dialogs.tag_edit_dialog import (
 )
 from gui.table import table_menu
 from planner.models import MusicEntry
+from planner.music import id3_frames
 from tests.qt_test_support import reap_widget
 
 C = Qt.CheckState
@@ -284,6 +285,24 @@ class RawTabTest(_DlgTest):
         self.assertEqual(dlg.raw_edits(), {"sets": {}, "deletes": [],
                                            "adds": [("TXXX", "my_note", "slow intro")]})
 
+    def test_a_frame_removed_and_added_again_keeps_the_typed_value(self):
+        """➖ cannot be taken back, so the way back is ➕ with the same frame:
+        the value typed there is what the file holds after Save, the old value
+        typed again included (DC1)."""
+        key = "TXXX:ultramixer_meter"
+        for typed in ("4/4", "3/4"):
+            with self.subTest(typed=typed):
+                dlg = self.dialog(self.entry)
+                dlg.raw.selectRow(self.row(dlg, key))
+                dlg.raw_remove_btn.click()
+                dlg.raw_add_btn.click()
+                r = dlg.raw.rowCount() - 1
+                dlg.raw.item(r, 1).setText("ultramixer_meter")
+                dlg.raw.item(r, 2).setText(typed)
+                id3_frames.write_tags(self.path, raw=dlg.raw_edits())
+                values = {f.key: f.value for f in id3_frames.read_fields(self.path)}
+                self.assertEqual(values.get(key), typed)
+
     def test_a_standard_frame_has_no_description(self):
         dlg = self.dialog(self.entry)
         dlg.raw_add_btn.click()
@@ -427,6 +446,19 @@ class SeveralRawTest(_DlgTest):
         dlg.raw.item(r, 1).setText("only_b")
         dlg.raw.item(r, 2).setText("z")
         # b has that frame already: it gets the value instead of a second one.
+        self.assertEqual(dlg.raw_edits(self.a), {
+            "sets": {}, "deletes": [], "adds": [("TXXX", "only_b", "z")]})
+        self.assertEqual(dlg.raw_edits(self.b), {
+            "sets": {"TXXX:only_b": "z"}, "deletes": [], "adds": []})
+
+    def test_a_removed_frame_added_again_goes_into_each(self):
+        dlg = self.dialog(self.a, self.b)
+        dlg.raw.selectRow(self.row(dlg, "TXXX:only_b"))
+        dlg.raw_remove_btn.click()
+        dlg.raw_add_btn.click()
+        r = dlg.raw.rowCount() - 1
+        dlg.raw.item(r, 1).setText("only_b")
+        dlg.raw.item(r, 2).setText("z")
         self.assertEqual(dlg.raw_edits(self.a), {
             "sets": {}, "deletes": [], "adds": [("TXXX", "only_b", "z")]})
         self.assertEqual(dlg.raw_edits(self.b), {

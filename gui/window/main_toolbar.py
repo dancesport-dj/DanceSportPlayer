@@ -31,6 +31,7 @@ class ToolbarMixin(MainWindowHost):
         to an icon-only square when the toolbar gets too narrow."""
         full = btn.text()
         btn.setProperty("fullText", full)
+        btn.setAccessibleName(full)   # its icon alone says nothing
         btn.setProperty("iconText", self._toolbar_icon_text(btn, full))
         if not btn.toolTip():
             btn.setToolTip(full)
@@ -58,6 +59,7 @@ class ToolbarMixin(MainWindowHost):
         if btn.property("pickList"):
             full = i18n.t(full) + "  ▾"
         btn.setProperty("fullText", full)
+        btn.setAccessibleName(full)
         btn.setProperty("iconText", self._toolbar_icon_text(btn, full))
         iconized = (self.toolbar_compact >= 2
                     or (self.toolbar_compact == 1 and btn in self.toolbar_icon_btns))

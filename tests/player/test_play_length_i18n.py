@@ -54,6 +54,15 @@ class PlayLengthReadoutTest(unittest.TestCase):
         self.assertEqual(parse_play_length("komplett"), 0)
         self.assertEqual(parse_play_length("Komplett"), 0)
 
+    def test_each_language_takes_the_word_its_readout_shows(self):
+        """Review 2026-12-22 (PC2): "completo", "volledig" and "полностью"
+        were refused, and the title was still cut."""
+        for language in ("en", "de", "es", "nl", "ru"):
+            with self.subTest(language=language):
+                word = self.panel(language, 0).len_lbl.text()
+                self.assertEqual(parse_play_length(word), 0)
+                self.assertEqual(parse_play_length("full"), 0)
+
     def test_typing_komplett_into_the_readout_stops_the_cut(self):
         p = self.panel("de", 90)
         p._on_len_typed()

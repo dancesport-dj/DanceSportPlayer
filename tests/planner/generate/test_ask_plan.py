@@ -210,6 +210,18 @@ class AskPlanTest(unittest.TestCase):
         self.assertIn('"events"', system)
         self.assertNotIn(str(self.playlists), user)
 
+    def test_the_recipe_for_a_list_from_earlier_events_keeps_its_titles(self):
+        """Review 2026-12-22 PG4: the plan the contract itself tells the model
+        to write gave an empty list, each title being its own duplicate."""
+        copy = entry("LW", "Moon River", folder="copies")
+        lib = [*self.lib, copy]
+        write_m3u(self.event("Widafe 2024"), "KIN.m3u", [self.lib[0], self.lib[2], copy])
+        plan = [{"op": "reference", "events": ["Widafe"], "names": ["KIN"]},
+                {"op": "filter", "root": "reference"},
+                {"op": "duplicates", "exclude": True}]
+        run = ask_plan.run_plan(plan, sources(lib, playlist_dir=self.playlists))
+        self.assertEqual(titles(run), ["Moon River", "Cha One"])
+
     # ===== Core behavior =====
     def test_years_pick_the_event_by_the_year_in_its_folder_name(self):
         write_m3u(self.event("Widafe 2023"), "KIN.m3u", [self.lib[0]])
@@ -419,6 +431,18 @@ class AskPlanTest(unittest.TestCase):
         got = llm_reply.parse_plan('{"plan": [{"op": "limit", "n": 3}]} '
                                    '{"clarify": "Which year?"}')
         self.assertEqual(got, {"clarify": "Which year?"})
+
+    def test_a_frame_that_reaches_back_past_1970_takes_everything(self):
+        """Review 2026-12-22 PG5: Windows has no unix time for it, and the run
+        ended with "[Errno 22] Invalid argument"."""
+        for frame in ("1970-01-01", "1970-01-02", "1960-01-01", "100 years", "9999 weeks"):
+            with self.subTest(frame):
+                self.assertEqual(llm_catalog.since_cutoff(frame, NOW), 0.0)
+
+    def test_a_frame_no_clock_can_hold_is_unreadable(self):
+        for frame in ("9999-12-31", "9999 years"):
+            with self.subTest(frame), self.assertRaises(ValueError):
+                llm_catalog.since_cutoff(frame, NOW)
 
     # ===== Coverage and null checks =====
     def test_an_answer_without_a_plan_raises(self):

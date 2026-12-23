@@ -73,17 +73,20 @@ class KidsCheckMixin(MainWindowHost):
 
     def _show_kid_titles(self, deck_is_for, title: str) -> None:
         """🧒 / 🧑 The ready check's button: the titles behind its line, ▶ on
-        the 🎧 pre-listen (never the hall), 📝 lyrics in the row menu."""
+        the 🎧 pre-listen player, 📝 lyrics in the row menu."""
         dlg = getattr(self, "ready_dlg", None)
 
         def prehearing(path) -> bool:
             cue = self._cue_player()
             return cue is not None and cue.path == path
 
-        def changed() -> None:
-            if dlg is not None:
-                dlg.refresh()
-        KidTitlesDialog(i18n.t(title), lambda: self._kid_title_rows(deck_is_for),
-                        prehear=lambda path: self.prehear(path, always=True),
-                        prehearing=prehearing, show_lyrics=self._show_lyrics,
-                        changed=changed, parent=dlg or self).exec()
+        changes: list[bool] = []
+        titles = KidTitlesDialog(i18n.t(title), lambda: self._kid_title_rows(deck_is_for),
+                                 prehear=lambda path: self.prehear(path, always=True),
+                                 prehearing=prehearing, show_lyrics=self._show_lyrics,
+                                 changed=lambda: changes.append(True), parent=dlg or self)
+        titles.exec()
+        titles.deleteLater()
+        # Only now: grading again replaces the button whose click runs this.
+        if changes and dlg is not None:
+            dlg.refresh()

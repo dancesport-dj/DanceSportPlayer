@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Tests for leaving a cartwall.json this build cannot read alone.
+"""Tests for the wall's file: a wall comes back after a restart, and a
+cartwall.json this build cannot read is left alone.
 
 Run:  py -m unittest tests.player.test_cartwall_file_guard -v
 
@@ -43,6 +44,37 @@ class _Host(CartwallMixin, QMainWindow):
         self._settings = {}
         self.cartwall_shown = True
         self._build_cartwall()
+
+
+class WallComesBackTest(unittest.TestCase):
+    """What the operator set on the wall is there after a restart."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def host(self):
+        host = _Host()
+        self.addCleanup(reap_widget, host)
+        return host
+
+    def test_an_edited_wall_comes_back_after_a_restart(self):
+        self.addCleanup(stores.CARTWALL.remove)
+        pages = [pc.Page("Show"),
+                 pc.Page("Fanfares", {(1, 2): pc.CartPad("tusch.mp3", label="Tusch",
+                                                         volume=0.5, loop=True)})]
+        keys = ("F1", *pc.SLOT_KEYS[1:])
+        before = self.host().cartwall
+        before.set_wall((3, 8), pages, 1, "#ff8800", 2500, keys)
+        before.changed.emit()
+
+        after = self.host().cartwall
+        self.assertEqual(after.pages(), pages)
+        self.assertEqual(after.grid(), (3, 8))
+        self.assertEqual(after.current_page(), 1)
+        self.assertEqual(after.default_colour(), "#ff8800")
+        self.assertEqual(after.fade_ms(), 2500)
+        self.assertEqual(after.slot_keys(), keys)
 
 
 class NewerWallFileTest(unittest.TestCase):

@@ -39,6 +39,7 @@ class _FailDesk(_Desk):
         super().__init__(table, **settings)
         self.playing = playing
         self._playback = PlaybackState()
+        self.cued = False
         self.resets = []
 
     def _is_playing_mode(self) -> bool:
@@ -101,6 +102,28 @@ class FailoverTest(_Fixture):
         desk, _rows, _p = self.failing_desk(0, playing=False)
         self.break_play(desk)
         self.assertEqual(self.started, [])
+
+    def test_a_title_waiting_for_play_starts_nothing_when_it_fails(self):
+        desk, _rows, broken = self.failing_desk(0)
+        desk.cued = True              # loaded with start=False: ⏯ was not pressed
+        self.break_play(desk)
+        self.assertEqual(self.started, [], "music started on a deck waiting for ⏯")
+        self.assertIn(str(broken), desk._playback.failed)
+
+    def test_a_cued_title_that_fails_after_play_was_pressed_hands_over(self):
+        desk, rows, broken = self.failing_desk(0)
+        desk.cued = True
+        desk.player.stop = lambda: None
+        # The real load, up to the wait for the title's level.
+        with mock.patch.multiple(desk, _stop_background_analysis=mock.Mock(),
+                                 _remember_stop_point=mock.Mock(),
+                                 _stop_play_timer=mock.Mock(),
+                                 _crossfade_takes=mock.Mock(),
+                                 _await_loudness=mock.Mock(return_value=True),
+                                 create=True):
+            desk._load_track(broken, True)       # what ⏯ on a cued title runs
+        self.break_play(desk)
+        self.assertEqual([r for r, _p in self.started], [rows[1]])
 
     def test_a_title_that_loads_again_loses_its_mark(self):
         desk, _rows, broken = self.failing_desk(0)

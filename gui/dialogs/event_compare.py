@@ -66,7 +66,7 @@ SAME_AS_REFERENCE = ("'Last year, renewed' found no sound-alike to swap here —
 def _data_action(menu: QMenu, text: str):
     """A menu entry whose text is a title — data, not a catalog key."""
     with i18n.verbatim():
-        return menu.addAction(text)
+        return menu.addAction(text.replace("&", "&&"))   # not a mnemonic
 
 
 class _MarkedTabBar(QTabBar):
@@ -249,6 +249,7 @@ class EventCompareDialog(QDialog):
         self.seek_cb = seek_cb
         self.started = None      # the title this window put on the player
         self.tables = []
+        self.notes: list[QLabel] = []
         self.playing = None      # (competition, row, col) of the cell that plays
         self.icons = {playing: self.style().standardIcon(
             QStyle.StandardPixmap.SP_MediaStop if playing
@@ -332,6 +333,8 @@ class EventCompareDialog(QDialog):
         """Show `result` — also the answer to asking again, in place."""
         if result is not getattr(self, "_result", None):
             self._undo, self._redo = [], []   # its steps were taken in the plan before
+        if [c.spec for c in cands_list] != [c.spec for c in getattr(self, "cands", [])]:
+            self.choice.clear()   # a tab's number is another competition now
         self._result = result
         self.cands = cands_list
         self.profiles = list(result.variants)
@@ -346,6 +349,7 @@ class EventCompareDialog(QDialog):
                 page.deleteLater()
         self.tabs.clear()
         self.tables = []
+        self.notes = []
         self.slots = []
         self.tab_bar.marked = {i for i in range(len(cands_list))
                                       if not self._has_history(i)}
@@ -357,6 +361,7 @@ class EventCompareDialog(QDialog):
             notes = QLabel(self._notes(i))
             notes.setWordWrap(True)
             v.addWidget(notes)
+            self.notes.append(notes)
             mark = ("⏳ " if i in result.pending
                     else "⚠ " if i in result.failed else "")
             if not self._has_history(i):
@@ -496,8 +501,12 @@ class EventCompareDialog(QDialog):
         """Show the slot anew — and its renewed title, whose colour follows the reference."""
         self._fill(i, row, col)
         renewed = self._renewed_col()
-        if renewed is not None and col == self.profiles.index(REFERENCE):
+        if renewed is None:
+            return
+        if col == self.profiles.index(REFERENCE):
             self._fill(i, row, renewed)
+        self.tables[i].setColumnHidden(renewed, self._renews_nothing(i))
+        self.notes[i].setText(self._notes(i))
 
     def _has_history(self, i: int) -> bool:
         """Whether the event's earlier editions had a list of competition `i`."""
@@ -829,8 +838,8 @@ class EventCompareDialog(QDialog):
     def _playing_ours(self) -> bool:
         host = self.parentWidget()
         win = host.window() if host else None
-        # 🎧 prehear_path: the pre-listen title while that is what ▶ plays.
-        deck_path = (getattr(win, "prehear_path", None)
+        # 🎧 prehear_sounding: the pre-listen title while that is what ▶ plays.
+        deck_path = (getattr(win, "prehear_sounding", None)
                      or getattr(win, "deck_path", None))
         return deck_path is None or deck_path() == self.started
 

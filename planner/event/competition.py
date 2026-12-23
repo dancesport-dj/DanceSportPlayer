@@ -531,7 +531,8 @@ def parse_competition_schedule(
         if named_rounds:
             label = ' '.join(p for p in parts[:i + 1] if p.strip())
         else:
-            label = re.sub(r'[\d\s\-,]+$', '', core).strip()
+            # Whole numbers only: the "21" of "U21" is no heat count.
+            label = re.sub(r'(?:(?:^|[\s\-,]+)\d+)+[\s\-,]*$', '', core).strip()
         label = re.sub(r'\s+', ' ', label).strip()
 
         dance_class = comp_class(label) or 'S'

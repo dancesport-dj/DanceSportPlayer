@@ -123,14 +123,19 @@ def parse_swaps(text: str) -> dict:
     """{"swaps": [...], "notes": {variant: str}} out of an event-refine answer.
 
     Swaps that miss a field are dropped here; whether one may be applied is the
-    planner's business. Raises when the answer holds no JSON at all."""
+    planner's business. Raises when the answer holds no JSON at all, or none that
+    speaks of swaps: a cut-off answer keeps only the swap objects inside it, and
+    half a list must not count as the model's answer."""
     cleaned = FENCE_RE.sub("", text or "").strip()
     objects = _json_objects(cleaned)
     if not objects:
         raise RuntimeError(f"no JSON in the answer: {cleaned[:200]}")
     # As with a playlist, the last complete answer is the one it stands by.
-    answers = [o for o in objects if isinstance(o.get("swaps"), list)]
-    payload = answers[-1] if answers else objects[-1]
+    answers = ([o for o in objects if isinstance(o.get("swaps"), list)]
+               or [o for o in objects if "swaps" in o or "notes" in o])
+    if not answers:
+        raise RuntimeError(f"the answer was cut off or held no swaps: {cleaned[:200]}")
+    payload = answers[-1]
     swaps = []
     items = payload.get("swaps")
     for item in items if isinstance(items, list) else []:

@@ -157,13 +157,13 @@ and publishes them as a release for every `v*` tag.
 ```powershell
 .venv\Scripts\python.exe -m pytest                                   # whole suite as CI runs it, ~2 min
 .venv\Scripts\python.exe -m tools.dev.parallel_suite                     # whole suite, ~2 min
-.venv\Scripts\python.exe -m unittest discover -p "test_*.py"         # whole suite, serial, ~7 min
+.venv\Scripts\python.exe -m pytest -n0                               # whole suite, serial, ~7 min
 .venv\Scripts\python.exe -m unittest tests.player.test_cartwall -v   # one module
 .venv\Scripts\python.exe -m ruff check .
 .venv\Scripts\basedpyright --pythonpath .venv\Scripts\python.exe   # app types
 ```
 
-The full test suite needs `requirements.txt`, and pytest needs
+The full test suite needs `requirements.txt`, and pytest and the git hooks need
 `requirements-dev.txt`. Tests are plain `unittest`, which pytest runs
 unchanged on every core (`-n auto` in `pyproject.toml`); CI runs pytest too,
 since the root `conftest.py` only applies under it. GUI tests drive Qt through

@@ -15,13 +15,18 @@ away from an hour of work.
 import os
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
+
+from PySide6.QtWidgets import QWidget
 
 from gui.decks.deck import Deck
 from gui.decks.running_order import Row, RunningOrder
 from planner.models import MusicEntry
+from tests.qt_test_support import qapp
 
 
 def _dupes_module():
@@ -60,7 +65,7 @@ class _Table:
         return bool(rows)
 
 
-class DeckCleanTest(unittest.TestCase):
+class _DeckClean(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
@@ -91,6 +96,9 @@ class DeckCleanTest(unittest.TestCase):
 
     def _win(self, *tables):
         return self.Win(tables)
+
+
+class DeckCleanTest(_DeckClean):
 
     def test_a_title_the_other_playlist_has_is_cleared_from_this_one(self):
         a = _Table([_e("Waltz A"), _e("Waltz B")])
@@ -189,6 +197,88 @@ class DeckCleanTest(unittest.TestCase):
         b = _Table([_e("Waltz B")])
         self.assertEqual(self._win(a, b)._clean_deck_against_others(a), 0)
         self.assertIsNone(a.cleared)
+
+
+class _Cache:
+    """What the clean asks of the audio cache; notes which thread hashed what."""
+
+    def __init__(self, recorded, on_disk):
+        self.recorded = dict(recorded)
+        self.on_disk = on_disk
+        self.hashed = []
+
+    def recorded_fingerprint(self, path):
+        return self.recorded.get(Path(path).stem)
+
+    def fingerprint(self, path):
+        name = Path(path).stem
+        self.hashed.append((name, threading.current_thread() is threading.main_thread()))
+        self.recorded[name] = self.on_disk.get(name)
+        return self.recorded[name]
+
+
+class CopiesNeverReadTest(_DeckClean):
+    """A copy under another name is known by its fingerprint; reading the files
+    that have none yet must not hold the window up."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.app = qapp()
+        from gui.window.main_allcache import AllCacheMixin
+        from gui.window.main_wish import WishlistMixin
+
+        class Win(cls.Win, AllCacheMixin, WishlistMixin, QWidget):
+            def __init__(self, tables):
+                QWidget.__init__(self)
+                self.library = SimpleNamespace(cache=None)
+                self.tables = list(tables)
+
+        cls.Win = Win
+
+    def setUp(self):
+        super().setUp()
+        self.cache = _Cache({"Waltz A": "a", "Waltz B": "b"}, {"Copy of B": "b"})
+
+    def test_a_recorded_title_is_not_read_again(self):
+        a = _Table([_e("Waltz A"), _e("Waltz B")])
+        win = self._win(a, _Table([_e("Waltz B")]))
+        win.library.cache = self.cache
+        self.assertEqual(win._clean_deck_against_others(a), 1)
+        self.assertEqual(self.cache.hashed, [])
+
+    def test_a_copy_never_read_is_hashed_off_the_gui_thread(self):
+        a = _Table([_e("Waltz A"), _e("Copy of B")])
+        win = self._win(a, _Table([_e("Waltz B")]))
+        win.library.cache = self.cache
+        self.assertEqual(win._clean_deck_against_others(a), 1)
+        self.assertEqual(a.cleared, [1])
+        self.assertEqual(self.cache.hashed, [("Copy of B", False)])
+
+    def test_a_file_that_cannot_be_read_does_not_stop_the_clean(self):
+        a = _Table([_e("Broken"), _e("Copy of B")])
+        win = self._win(a, _Table([_e("Waltz B")]))
+        win.library.cache = self.cache
+        read = self.cache.fingerprint
+
+        def fingerprint(path):
+            if Path(path).stem == "Broken":
+                raise ValueError("no such format")
+            return read(path)
+        self.cache.fingerprint = fingerprint
+        self.assertEqual(win._clean_deck_against_others(a), 1)
+        self.assertEqual(a.cleared, [1])
+
+    def test_the_wishlist_clean_reads_the_same_way(self):
+        wish = _Table([_e("Waltz A"), _e("Copy of B")])
+        wish.flat_mode = True
+        wish.remove_rows = mock.Mock()
+        self.enterContext(mock.patch("gui.window.main_wish.show_toast"))
+        win = self._win(_Table([_e("Waltz B")]))
+        win.library.cache = self.cache
+        self.assertEqual(win._clean_wishlist_against_playlists(wish), 1)
+        wish.remove_rows.assert_called_once_with([1])
+        self.assertEqual(self.cache.hashed, [("Copy of B", False)])
 
 
 class MenuLabelTest(unittest.TestCase):

@@ -298,7 +298,7 @@ class GlobalLibraryTest(_TestBase):
         self.assertEqual(win.repository_folder(), gdir)
         win.make_cache_loader()
         self.cache_loader.assert_called_once_with(win.library.cache, win,
-                                                  share_from=win.library.lib)
+                                                  share_from=win.library.lib, folder=gdir)
         win.make_repository_scanner(gdir)
         self.scanner.assert_called_once_with(win.library.cache, gdir, win,
                                              share_from=win.library.lib)

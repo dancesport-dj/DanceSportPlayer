@@ -116,13 +116,11 @@ class TableRemoveMixin(TableMenuMixin):
 
         Right-clicking inside a selection means the selection; right-clicking
         outside one means only the row under the mouse. Shared by the context
-        menu of every deck so the two cannot disagree about it. Every wishlist
-        row is a theme row: there it is a title like any other, not a slot."""
+        menu of every deck so the two cannot disagree about it."""
         sel = {ix.row() for ix in self.selectedIndexes()}
         if row in sel:
             rows = {r for r in sel
                     if 0 <= r < len(self.row_meta) and self.row_meta[r]
-                    and (self.flat_mode or not self.row_meta[r].theme)
                     and self.row_meta[r].entry is not None}
             if rows:
                 return rows
@@ -131,8 +129,8 @@ class TableRemoveMixin(TableMenuMixin):
     def _remove_titles_caption(self, n: int) -> str:
         """The menu entry that takes n titles out of this list. Same f-string
         problem as the prompt below, same answer."""
-        if self.player_list:
-            # Free order: the row itself goes, nothing stays behind.
+        if self.player_list or self._is_theme_list():
+            # Free order, theme: the row itself goes, nothing stays behind.
             return (i18n.t("🗑  Remove %d selected titles") % n
                     if n > 1
                     else i18n.t("🗑  Remove this title"))
@@ -155,6 +153,8 @@ class TableRemoveMixin(TableMenuMixin):
             return (i18n.t("Remove %d songs from the running order?") % n
                     if n > 1
                     else i18n.t("Remove this song from the running order?"))
+        if self._is_theme_list():
+            return i18n.t("Remove %d songs?") % n if n > 1 else i18n.t("Remove this song?")
         return (i18n.t("Remove %d songs from their slots? The slots stay empty.") % n
                 if n > 1
                 else i18n.t("Remove this song from its slot? The slot stays empty."))
@@ -193,12 +193,12 @@ class TableRemoveMixin(TableMenuMixin):
     def _clear_selected_slots(self) -> bool:
         """Deck helper: empty every selected heat slot — the track is removed but the
         slot stays in the grid (renders "⚠ No song found"), ready for a new pick or
-        drop. Header / theme rows are skipped. Asks for confirmation first. Returns
-        True if the key was handled (incl. a cancelled confirm), False if nothing
-        was eligible to clear."""
+        drop. A theme list loses the rows. Header rows are skipped. Asks for
+        confirmation first. Returns True if the key was handled (incl. a cancelled
+        confirm), False if nothing was eligible to clear."""
         # A stacked '↳ backup N' row counts: clear_slots_at drops it from the
         # overlay rather than emptying the slot under it.
-        songs = {r for r, m in self.row_meta.numbered() if not m.theme}
+        songs = set(self.row_meta.song_rows())
         eligible = {ix.row() for ix in self.selectedIndexes()} & songs
         if not eligible:
             return False
@@ -268,11 +268,13 @@ class TableRemoveMixin(TableMenuMixin):
             return 0
         n = len(rows)
         if self.flat_mode:
-            self.remove_rows(rows)
+            gone = self.remove_rows(rows)
         elif self.warmup:
-            self.drop_running_order_rows(rows)
+            gone = self.drop_running_order_rows(rows)
         else:
-            self.clear_slots_at(rows)
+            gone = self.clear_slots_at(rows)
+        if not gone:
+            return 0
         log.info("♊ Duplicate titles removed\n"
                  "list: %s\n"
                  "removed: %d\n"
@@ -294,8 +296,10 @@ class TableRemoveMixin(TableMenuMixin):
             self,
             identical=[(entry(r), entry(first)) for r, first in identical],
             groups=[[(r, entry(r)) for r in g] for g in groups],
-            play_cb=self.play_cb)
-        if dlg.exec() != QDialog.DialogCode.Accepted:
+            play_cb=self.host.preview_cb() or self.play_cb)
+        accepted = dlg.exec() == QDialog.DialogCode.Accepted
+        dlg.deleteLater()
+        if not accepted:
             return None
         gone = set() if dlg.keeps_identical() else {r for r, _first in identical}
         return gone | dlg.removed_rows()
@@ -310,13 +314,15 @@ class TableRemoveMixin(TableMenuMixin):
 
     def clear_slots_at(self, row_set, select_after: bool = False) -> bool:
         """Empty the given heat slots (static: slot stays as "⚠ No song found"; dynamic:
-        a '↳ backup N' row drops from the overlay; free order: the row goes altogether).
+        a '↳ backup N' row drops from the overlay; free order, theme: the row goes altogether).
         Shared by the Del key (selection) and the deck→wishlist MOVE (dragged rows).
         Returns True if anything was cleared. select_after → leave the source's cursor
         on the (first) emptied slot, so moving a track OUT keeps the selection where it
         was."""
         if self.player_list:
             return self.drop_running_order_rows(row_set, select_after)
+        if self._is_theme_list():
+            return self._drop_theme_rows(row_set, select_after)
         rows = sorted({r for r in row_set if 0 <= r < len(self.row_meta)})
         cleared = False
         dropped_backup = False
@@ -324,7 +330,7 @@ class TableRemoveMixin(TableMenuMixin):
             if not (0 <= r < len(self.row_meta)):
                 continue
             m = self.row_meta[r]
-            if not m or m.theme or m.entry is None:
+            if not m or m.entry is None:
                 continue
             if r == self.current_play_row and self.play_cb:
                 self.play_cb(None)
@@ -386,8 +392,8 @@ class TableRemoveMixin(TableMenuMixin):
         if self.current_play_row in rows and self.play_cb:
             self.play_cb(None)
             self.current_play_row = -1
-        self.reload_warmup([m.entry for r, m in self.row_meta.numbered()
-                             if r not in rows])
+        kept = [m for r, m in self.row_meta.numbered() if r not in rows]
+        self.reload_warmup([m.entry for m in kept], ids=[m.uid for m in kept])
         if select_after and self.rowCount():
             self._focus_rows([min(min(rows), self.rowCount() - 1)])
         return True

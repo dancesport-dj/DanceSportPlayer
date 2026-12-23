@@ -23,7 +23,22 @@ from shared.audio import audio_probes
 
 RATE = 48000
 PIECE = 1250
-READY_S = 5.0
+# Only ends a test whose ffmpeg never comes up or never answers.
+HANG_GUARD_S = 60.0
+
+
+def _patient(test, *names: str):
+    """For the rest of `test`, the player's own deadlines `names` do not cut
+    off a healthy ffmpeg that a full machine makes slow."""
+    for name in names:
+        patcher = mock.patch.object(sf, name, HANG_GUARD_S)
+        patcher.start()
+        test.addCleanup(patcher.stop)
+
+
+def _wait_ready(test, stretch):
+    test.assertTrue(stretch.ready(HANG_GUARD_S),
+                    f"no ffmpeg connected at tempo {stretch.rate} (up to {HANG_GUARD_S:.0f} s)")
 
 
 def _sine(seconds: float, freq: float = 440.0) -> np.ndarray:
@@ -58,6 +73,7 @@ class _Standin:
 class FfmpegStretchTest(unittest.TestCase):
 
     def setUp(self):
+        _patient(self, "CONNECT_TIMEOUT_S", "SEND_TIMEOUT_S", "FIRST_OUTPUT_S", "DRAIN_TIMEOUT_S")
         self.standin = _Standin()
         self.stretch = sf.FfmpegStretch(RATE, standin=self.standin)
 
@@ -66,7 +82,7 @@ class FfmpegStretchTest(unittest.TestCase):
 
     def _ready_at(self, rate: float):
         self.stretch.set_rate(rate)
-        self.assertTrue(self.stretch.ready(READY_S))
+        _wait_ready(self, self.stretch)
 
     # ===== Acceptance criteria =====
 
@@ -93,14 +109,15 @@ class FfmpegStretchTest(unittest.TestCase):
     def test_a_tempo_change_between_titles_starts_a_spare_at_it(self):
         self._ready_at(1.0)
         self.stretch.set_rate(0.95)
-        self.assertTrue(self.stretch.ready(READY_S))
+        _wait_ready(self, self.stretch)
         self.assertEqual(self.stretch.spare.rate, 0.95)
 
     def test_a_title_ffmpeg_is_not_ready_for_goes_through_the_standin(self):
         self._ready_at(1.0)
-        self.stretch.set_rate(1.05)   # the spare at 1.05 is not there yet
         title = _sine(2.0)
-        out = _run(self.stretch, title)
+        with mock.patch.object(self.stretch, "_want_spare"):   # no spare at 1.05 yet
+            self.stretch.set_rate(1.05)
+            out = _run(self.stretch, title)
         self.assertEqual(self.standin.made, 1)
         self.assertAlmostEqual(len(out), len(title) / 1.05, delta=RATE * 0.01)
         self.assertFalse(self.stretch.failed)
@@ -112,7 +129,7 @@ class FfmpegStretchTest(unittest.TestCase):
         out = [self.stretch.process(title[i:min(i + PIECE, half)])
                for i in range(0, half, PIECE)]
         # The change goes out once ffmpeg has answered: wait for that here.
-        deadline = time.monotonic() + READY_S
+        deadline = time.monotonic() + HANG_GUARD_S
         while not self.stretch.proc.output_started and time.monotonic() < deadline:
             time.sleep(0.01)
         self.stretch.set_rate(1.25)
@@ -132,7 +149,7 @@ class FfmpegStretchTest(unittest.TestCase):
     def test_the_next_title_gets_a_fresh_process(self):
         self._ready_at(1.0)
         _run(self.stretch, _sine(1.0))
-        self.assertTrue(self.stretch.ready(READY_S))
+        _wait_ready(self, self.stretch)
         out = _run(self.stretch, _sine(1.0))
         self.assertAlmostEqual(len(out), RATE, delta=RATE * 0.005)
         self.assertEqual(self.standin.made, 0)
@@ -149,6 +166,29 @@ class FfmpegStretchTest(unittest.TestCase):
         self.assertTrue(self.stretch.failed)
         self.assertEqual(self.standin.made, 1)
         self.assertLess(len(out), 3 * len(piece))
+
+    def _title_after_losing_the_spare(self):
+        """One title without the spare, then one more when a new one is up."""
+        _run(self.stretch, _sine(0.5))
+        self.assertEqual(self.standin.made, 1)
+        deadline = time.monotonic() + HANG_GUARD_S
+        while not self.stretch.ready() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        _run(self.stretch, _sine(0.5))
+        self.assertEqual(self.standin.made, 1, "the next title went to the stand-in too")
+
+    def test_a_dead_spare_is_replaced_for_the_title_after(self):
+        """A killed one was kept: Rubber Band was off until the tempo changed."""
+        self._ready_at(1.05)
+        self.stretch.spare.proc.kill()
+        self.stretch.spare.proc.wait(5)
+        self._title_after_losing_the_spare()
+
+    def test_a_spare_that_never_connected_is_replaced_too(self):
+        self._ready_at(1.05)
+        conn, self.stretch.spare.conn = self.stretch.spare.conn, None
+        self.addCleanup(conn.close)
+        self._title_after_losing_the_spare()
 
     # ===== Coverage and null checks =====
 
@@ -189,6 +229,7 @@ class StalledFfmpegTest(unittest.TestCase):
         def popen(cmd, **kw):
             return real_popen([sys.executable, script, *cmd[1:]], **kw)
 
+        _patient(self, "CONNECT_TIMEOUT_S")
         for patch in (mock.patch.object(sf, "_ffmpeg", return_value="ffmpeg"),
                       mock.patch.object(sf, "available", return_value=True),
                       mock.patch.object(sf.subprocess, "Popen", popen)):
@@ -198,7 +239,7 @@ class StalledFfmpegTest(unittest.TestCase):
         self.stretch = sf.FfmpegStretch(RATE, standin=self.standin)
         self.addCleanup(self.stretch.close)
         self.stretch.set_rate(1.05)
-        self.assertTrue(self.stretch.ready(READY_S))
+        _wait_ready(self, self.stretch)
 
     # ===== Acceptance criteria =====
 
@@ -247,6 +288,7 @@ class SilentFfmpegTest(unittest.TestCase):
         def popen(cmd, **kw):
             return real_popen([sys.executable, script, *cmd[1:]], **kw)
 
+        _patient(self, "CONNECT_TIMEOUT_S", "SEND_TIMEOUT_S")
         for patch in (mock.patch.object(sf, "_ffmpeg", return_value="ffmpeg"),
                       mock.patch.object(sf, "available", return_value=True),
                       mock.patch.object(sf.subprocess, "Popen", popen),
@@ -257,7 +299,12 @@ class SilentFfmpegTest(unittest.TestCase):
         self.stretch = sf.FfmpegStretch(RATE, standin=self.standin)
         self.addCleanup(self.stretch.close)
         self.stretch.set_rate(1.05)
-        self.assertTrue(self.stretch.ready(READY_S))
+        _wait_ready(self, self.stretch)
+        # From here on the player's clock goes only when the test moves it.
+        self.now = 0.0
+        clock = mock.patch.object(sf.time, "monotonic", lambda: self.now)
+        clock.start()
+        self.addCleanup(clock.stop)
 
     # ===== Acceptance criteria =====
 
@@ -267,7 +314,7 @@ class SilentFfmpegTest(unittest.TestCase):
         with self.assertLogs("dancesport.gui.audio", "WARNING"):
             for _ in range(40):   # 2 s of the title, in about 1 s
                 out.append(self.stretch.process(piece))
-                time.sleep(0.025)
+                self.now += 0.025
         self.assertTrue(self.stretch.failed)
         self.assertEqual(self.standin.made, 1)
         self.assertGreater(len(np.vstack(out)), 0, "the title goes on")
@@ -285,7 +332,7 @@ class SilentFfmpegTest(unittest.TestCase):
     def test_a_pause_before_ffmpeg_answers_is_no_failure(self):
         """No pieces while paused: the wall clock alone makes no deadline."""
         self.stretch.process(_sine(0.05))
-        time.sleep(0.4)
+        self.now += 0.4
         self.stretch.process(_sine(0.05))
         self.assertFalse(self.stretch.failed)
         self.assertEqual(self.standin.made, 0)
@@ -305,10 +352,11 @@ class AvailabilityTest(unittest.TestCase):
 
 
 class _SlowToExit:
-    """A killed process that takes a second to be reaped."""
+    """A killed process that is gone only once `exit` is set."""
 
     def __init__(self):
         self.killed = False
+        self.exit = threading.Event()
         self.reaped = threading.Event()
 
     def poll(self):
@@ -318,7 +366,7 @@ class _SlowToExit:
         self.killed = True
 
     def wait(self, timeout=None):
-        time.sleep(1.0)
+        self.exit.wait(5)     # no longer: a kill() that waits here must come back
         self.reaped.set()
         return -9
 
@@ -335,14 +383,13 @@ class KillTest(unittest.TestCase):
         proc.stdout = mock.Mock()
         proc.proc = _SlowToExit()
 
-        started = time.monotonic()
         proc.kill()
-        took = time.monotonic() - started
 
         self.assertTrue(proc.proc.killed)
-        self.assertLess(took, 0.2)
-        self.assertTrue(proc.proc.reaped.wait(5))
-        deadline = time.monotonic() + 5
+        self.assertFalse(proc.proc.reaped.is_set(), "kill() waited for the process")
+        proc.proc.exit.set()
+        self.assertTrue(proc.proc.reaped.wait(HANG_GUARD_S), "nobody reaped the process")
+        deadline = time.monotonic() + HANG_GUARD_S
         while not proc.stdout.close.called and time.monotonic() < deadline:
             time.sleep(0.01)
         proc.stdout.close.assert_called_once_with()

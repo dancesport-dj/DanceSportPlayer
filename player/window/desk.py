@@ -119,6 +119,7 @@ class Desk(TitleLimitMixin, HeatTempoMixin, TitleEndMixin, PlayTickMixin,
         panel.tournamentSetRequested.connect(self._apply_tournament_set)
         panel.announceDanceWanted.connect(self._say_the_dance_too)
         panel.stopRuleChanged.connect(self._refresh_next_up)
+        panel.stopRuleChanged.connect(self.win._note_session)
 
     def setup_card(self):
         """▶ This desk's big player card, when there is a player.

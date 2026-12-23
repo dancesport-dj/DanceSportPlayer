@@ -2,8 +2,10 @@
 titles, or at a time of day.
 
 No Qt. The ▶ panel sets it, the player asks it at every title end. It lives
-for the evening only and is never saved: a "stop at 23:30" left over from last
-Saturday would silence the next party without anyone having asked for it.
+for the evening only and is no setting: a "stop at 23:30" left over from last
+Saturday would silence the next party without anyone having asked for it. A
+time still ahead is kept with the evening (play_session), so that the question
+after a crash or a restart can offer it again.
 
 A stop never cuts a title unless asked to: the one that is playing when the
 condition is met plays to its end, then nothing follows. Only the "At …" rule

@@ -72,7 +72,8 @@ class WarmupEstimateBox(QWidget):
     Call `refresh()` when an option changes, `stop()` before the dialog goes.
 
     `songsNeeded(n)` hands the list length on to the dialog's Max tracks — only
-    once the hours were changed, never for the default nobody picked."""
+    once the hours were changed, never for the default nobody picked, and no
+    longer once `length_typed()` said the operator put in one of their own."""
     songsNeeded = Signal(int)
 
     def __init__(self, lengths, options_cb, parent=None):
@@ -121,6 +122,10 @@ class WarmupEstimateBox(QWidget):
         self.hours_picked = True
         self.refresh()
 
+    def length_typed(self):
+        """Max tracks was changed: it stays, until the hours change again."""
+        self.hours_picked = False
+
     def refresh(self):
         self.debounce.start()
 
@@ -144,6 +149,8 @@ class WarmupEstimateBox(QWidget):
             self.label.setText(estimate_text(counts, total, self.hours_spin.value()))
             if self.hours_picked:
                 self.songsNeeded.emit(round(total[0]))
+                # Setting Max tracks came back as length_typed; that was us.
+                self.hours_picked = True
 
     def _on_failed(self):
         # The error is in the log; "calculating…" would wait forever.

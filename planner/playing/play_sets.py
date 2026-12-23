@@ -8,6 +8,7 @@ import contextlib
 from collections.abc import Mapping
 from dataclasses import dataclass
 
+from planner import i18n
 from planner.dances import TOURNAMENT_ORDER
 from planner.models import RoundName, round_name_kind
 
@@ -505,13 +506,13 @@ def parse_play_length(text: str) -> int | None:
     """Seconds out of a typed play length, or None if it is not one.
 
     Takes "1:37", "97", "2:00" and — because that is what the label itself
-    shows in the off position — "full" (German: "komplett"), which is 0.
+    shows in the off position — "full" (in the app's language too), which is 0.
     Returns None rather than guessing at anything else, so a slip leaves the
     length untouched."""
     text = (text or "").strip().lower()
     if not text:
         return None
-    if text in ("full", "komplett", "voll", "0"):
+    if text in ("full", "komplett", "voll", i18n.t("full").lower()):
         return 0
     if ":" in text:
         mins, _, secs = text.partition(":")
@@ -522,4 +523,4 @@ def parse_play_length(text: str) -> int | None:
         total = int(text)
     else:
         return None
-    return max(LEN_TYPED_MIN, min(LEN_TYPED_MAX, total))
+    return max(LEN_TYPED_MIN, min(LEN_TYPED_MAX, total)) if total else 0

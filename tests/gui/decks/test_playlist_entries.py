@@ -43,6 +43,10 @@ class PlaylistPathsTest(unittest.TestCase):
         lines = ["file:///C:/m/a%20b.mp3", '"C:\\m\\c.mp3"']
         self.assertEqual(playlist_paths(lines), [Path("C:/m/a b.mp3"), Path(r"C:\m\c.mp3")])
 
+    def test_a_file_url_with_a_raw_hash_keeps_its_name(self):
+        self.assertEqual(playlist_paths(["file:///C:/M/Song #1.mp3"]),
+                         [Path("C:/M/Song #1.mp3")])
+
     def test_a_bare_name_sits_next_to_the_playlist(self):
         """BUG_REVIEW B5.4: the 🧳 USB bundle writes bare names; dropped onto a
         list they named files in the working directory, and nothing was added."""

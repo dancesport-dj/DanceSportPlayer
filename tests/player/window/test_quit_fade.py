@@ -87,6 +87,7 @@ def _desk(state=PLAYING, fade=3.0, pad_ms=None):
     d._fade_timer = _Timer()
     d.cart_voices = _Voices(pad_ms) if pad_ms is not None else None
     d.cartwall = SimpleNamespace(end_queue_run=lambda: None)  # built with the voices
+    d._hush_pads = lambda: None   # CartwallMixin's
     d._between = BetweenDances()
     d._pv = {"fade": fade}.__getitem__
     d.play_panel = SimpleNamespace(fade_secs=lambda: fade)
@@ -103,6 +104,7 @@ def _in_the_pause(d):
     d._deck_advance = lambda deck: True
     d._set_countdown = lambda text: None
     d._fire_pending_advance = mock.Mock()
+    d._follow_the_list = lambda: True   # the next title is still in its list
     return d
 
 

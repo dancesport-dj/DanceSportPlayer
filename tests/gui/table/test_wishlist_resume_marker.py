@@ -72,6 +72,13 @@ class WishlistResumeMarkerTest(unittest.TestCase):
         self.assertIn("↩ 0:30", self.title_cell(t, "A"))
         self.assertNotIn("↩", self.title_cell(t, "B"))
 
+    def test_a_theme_list_shows_it_as_well(self):
+        t = self.wishlist()
+        t.flat_mode = False
+        t.load_theme([_e("A")], "Movies", mock.Mock(), None)
+        t.set_resume_marks({str(_e("A").path): 30000})
+        self.assertIn("↩ 0:30", self.title_cell(t, "A"))
+
     def test_the_badge_goes_when_the_marker_does(self):
         t = self.wishlist("A")
         t.set_resume_marks({str(_e("A").path): 30000})

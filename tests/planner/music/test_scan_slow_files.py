@@ -19,6 +19,7 @@ import planner.music.library as library
 from planner.music import audio_cache
 from planner.music.library import MusicLibrary, ScanCancelled, ScanHooks
 from tests.db_support import use_scratch_db
+from tests.library_support import only_stuck
 
 FILES = 12
 
@@ -76,7 +77,7 @@ class ScanSlowFilesTest(unittest.TestCase):
             return real_late(self_, path, should_quit)
 
         self.addCleanup(release.set)
-        with mock.patch.object(library, "STALL_SECS", 0.2), \
+        with only_stuck(slow), \
                 mock.patch.object(library, "read_new_file", read), \
                 mock.patch.object(library.ReadAhead, "late", late):
             lib = self.scan()
@@ -177,6 +178,49 @@ class ScanSlowFilesTest(unittest.TestCase):
         threading.Timer(0.6, lambda: cancel.update(on=True)).start()
         with mock.patch.object(library, "STALL_SECS", 0.2),                 mock.patch.object(library, "read_new_file", read),                 self.assertRaises(ScanCancelled):
             self.scan(should_cancel=should_cancel)
+
+
+class ReadAheadStopTest(unittest.TestCase):
+    """Review 2026-12-22 MB5, MB6: a read that hangs or fails while the scan stops."""
+
+    def setUp(self):
+        self.go = threading.Event()
+        self.addCleanup(self.go.set)
+
+    def test_a_stop_does_not_wait_for_a_set_aside_read_that_hangs(self):
+        with mock.patch.object(library, "STALL_SECS", 0.05):
+            with library.ReadAhead(["a"], lambda _p: self.go.wait(20)) as ahead:
+                self.assertIs(ahead.take("a")[0], library.STALLED)
+                self.assertEqual(ahead.late("a", lambda: True), (None, None))
+                began = time.monotonic()
+            self.assertLess(time.monotonic() - began, 5)
+
+    def test_a_stop_does_not_wait_for_a_read_nobody_came_to_yet(self):
+        with library.ReadAhead(["a", "b"], lambda _p: self.go.wait(20)):
+            began = time.monotonic()
+        self.assertLess(time.monotonic() - began, 5)
+
+    def test_a_read_failing_with_a_timeout_is_a_failed_read(self):
+        def read(_path):
+            self.go.wait(20)
+            raise TimeoutError("10060")
+        asked = []
+
+        def quit_after_a_while():
+            asked.append(1)
+            return len(asked) > 50
+        with mock.patch.object(library, "STALL_SECS", 0.05), \
+                library.ReadAhead(["a"], read) as ahead:
+            self.assertIs(ahead.take("a")[0], library.STALLED)
+            self.go.set()
+            self.assertEqual(ahead.late("a", quit_after_a_while), (None, None))
+        self.assertLess(len(asked), 5)
+
+    def test_a_read_failing_with_a_timeout_at_once_is_not_set_aside(self):
+        def read(_path):
+            raise TimeoutError("10060")
+        with library.ReadAhead(["a"], read) as ahead:
+            self.assertEqual(ahead.take("a"), (None, None))
 
 
 if __name__ == "__main__":

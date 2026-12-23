@@ -203,10 +203,11 @@ PRESETS = {
 
 def midi_control(status: int, data1: int, data2: int) -> tuple[str, float] | None:
     """A MIDI short message → (control, value 0…1), or None for anything
-    that is not a key, a controller or a bend (clock, aftertouch, …)."""
+    that is not a key, a controller or a bend (clock, aftertouch, …). A key is
+    down or up: how hard it was hit does not count, a soft hit is a press too."""
     kind, ch = status & 0xF0, status & 0x0F
     if kind == 0x90:
-        return f"note:{ch}:{data1}", data2 / 127
+        return f"note:{ch}:{data1}", 1.0 if data2 else 0.0
     if kind == 0x80:
         return f"note:{ch}:{data1}", 0.0
     if kind == 0xB0:

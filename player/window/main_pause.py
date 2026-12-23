@@ -180,9 +180,8 @@ class PauseMusicMixin(DeskHost):
         return True
 
     def _pending_announces(self) -> bool:
-        """🔈 as the list of the armed advance has it. No row is marked ▶
-        in the pause, so `_pv` would read the list the panel shows — a tab
-        the operator clicked meanwhile, not the one the next title is from."""
+        """🔈 as the list of the armed advance has it: the one the next title
+        is from, not a tab the operator clicked meanwhile."""
         pending = self._between.pending
         return pending is not None and self._list_vals(pending[0])["announce"]
 
@@ -249,10 +248,11 @@ class PauseMusicMixin(DeskHost):
     def _speak_start_call(self) -> bool:
         """Name the dance that is starting ("Langsamer Walzer", not "Nächster
         Tanz: …"). False when nothing was said."""
-        return self.announcer.speak(
+        self._playback.called_at_start = self.announcer.speak(
             self._playback.dance, now=True,
             heat=self._heat_of(*self.win._playing_row()),
             heat_only=self.play_panel.announce_heat_only())
+        return self._playback.called_at_start
 
     def _announce_start_first(self, ent) -> bool:
         """⏳ Call the dance into silence and hold the music for it.

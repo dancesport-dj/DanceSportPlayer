@@ -10,6 +10,7 @@ import contextlib
 import json
 import logging
 import os
+import re
 import sys
 import tempfile
 import time
@@ -181,6 +182,8 @@ APP_DIR = BASE_DIR   # public alias for the GUI / other modules
 # 🖼 The presenter's pictures: kept by the Look tab, unpacked by a venue pack.
 PRESENTER_PICTURE_DIR = APP_DIR / "presenter_pictures"
 PICTURE_EXTS = (".jpg", ".jpeg", ".jfif", ".png", ".webp", ".bmp")
+# What Windows refuses in a file name; a Mac or Linux library may hold it.
+NOT_ON_WINDOWS = re.compile(r'[<>:"|?*\x00-\x1f]')
 PATH_CONFIG_FILE = BASE_DIR / "planner_config.json"
 
 

@@ -107,6 +107,7 @@ class CartwallMixin(MainWindowHost):
             self.cart_voices = CartVoices(self)
             self.cart_voices.padStopped.connect(self._on_cart_pad_stopped)
             self.cart_voices.padEnded.connect(self._on_cart_pad_ended)
+            self.cart_voices.padFailed.connect(self._on_cart_pad_failed)
             self.cart_voices.padPlayed.connect(self._on_cart_pad_played)
             self.cart_voices.padFading.connect(self.cartwall.set_fading)
             self.cart_voices.padHeld.connect(self.cartwall.set_held)
@@ -202,6 +203,7 @@ class CartwallMixin(MainWindowHost):
                 "🔇 No audio backend — the cartwall cannot play here.")
             return
         run = self.cartwall.queue_run()
+        self.cart_voices.hushed -= {key}   # tapped: from here on it is on its own again
         if self.cart_voices.is_playing(key):
             if run is not None and run[0] == key:
                 self.cartwall.end_queue_run()   # stopping the run's pad stops the run
@@ -224,6 +226,8 @@ class CartwallMixin(MainWindowHost):
             log.warning("🎛 Pad file is gone\n"
                         "path: %s", pad.path)
             return
+        if pad.stops_others:
+            self._hush_pads(but=key)
         # The copy found fires; the pad keeps its own path for when the stick
         # comes back under its old letter.
         fired = self.cart_voices.fire(key, replace(pad, path=str(found)))
@@ -254,6 +258,8 @@ class CartwallMixin(MainWindowHost):
         for _ in range(len(pc.queued(self.cartwall.pages()))):
             found = resolve_file(pad.path, self._settings)
             if found is not None:
+                if pad.stops_others:
+                    self._hush_pads(but=key)
                 fired = voices.fire(
                     key, replace(pad, path=str(found), loop=False), tapped=tapped)
                 if fired:
@@ -374,6 +380,14 @@ class CartwallMixin(MainWindowHost):
         page, (row, col), pad = hit
         self._cart_run_from((page, row, col), pad, tapped=False)
 
+    def _on_cart_pad_failed(self, key):
+        """The run's pad will not play: the run is over, not stuck on it, or
+        no later pause would start its music. Handing on could go round in
+        circles when no file of the queue plays."""
+        run = self.cartwall.queue_run()
+        if run is not None and run[0] == key:
+            self.cartwall.end_queue_run()
+
     def _on_cart_pad_played(self, pad, heard: float):
         """📜 A pad that was heard for as long as a song must be goes into the
         play log under "Cartwall", like a title — a Tusch stays out, a birthday
@@ -391,6 +405,11 @@ class CartwallMixin(MainWindowHost):
         self.cartwall.set_playing(key, False)
         # 🔁 The endless pad that held the pause is down: the queue is next, if
         # the pause is still running.
+        # Not when it went down with the others: silence was asked for, or the
+        # floor for one pad.
+        if self.cart_voices is not None and key in self.cart_voices.hushed:
+            self.cart_voices.hushed -= {key}
+            return
         pad = self.cartwall.pad_at(key)
         pausing = any(getattr(desk, "_between", None) is not None
                       and desk._between.pending is not None for desk in self.desks)
@@ -515,7 +534,14 @@ class CartwallMixin(MainWindowHost):
     def _on_cart_stop_all(self):
         self.cartwall.end_queue_run()
         if self.cart_voices is not None:
+            self._hush_pads()
             self.cart_voices.stop_all()
+
+    def _hush_pads(self, but=None):
+        """Every pad sounding now, except `but`, is about to be taken down:
+        the pause music does not start in the place of an endless one."""
+        if self.cart_voices is not None:
+            self.cart_voices.hushed = frozenset(self.cart_voices.playing_keys()) - {but}
 
     def _on_cart_pad_refreshed(self, key, pad):
         """Volume / loop changed in the pad dialog — apply it to a live voice at
@@ -537,18 +563,23 @@ class CartwallMixin(MainWindowHost):
 
     def _on_cart_preview_fire(self, key, on: bool):
         """▶ in the pad dialog. It goes through the normal fire path, so a pad
-        that is already running is left alone and the duck behaves as usual."""
+        that is already running is left alone, on closing the dialog too, and
+        the duck behaves as usual."""
         if self.cart_voices is None:
             self.statusBar().showMessage(
                 "🔇 No audio backend — the cartwall cannot play here.")
             return
         if on:
+            if self.cart_voices.is_playing(key):
+                return
             pad = self.cartwall.pad_at(key)
             found = resolve_file(pad.path, self._settings) if pad is not None else None
             if (pad is not None and found is not None
                     and self.cart_voices.fire(key, replace(pad, path=str(found)))):
                 self.cartwall.set_playing(key, True)
-        elif self.cart_voices.is_playing(key):
+                self.cart_voices.previewed = key
+        elif self.cart_voices.previewed == key:
+            self.cart_voices.previewed = None
             self.cart_voices.stop(key)
 
     def _on_cart_wall_fade(self, ms: int):

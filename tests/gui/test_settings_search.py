@@ -15,7 +15,7 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QDialog, QTabWidget
+from PySide6.QtWidgets import QApplication, QDialog, QTabWidget, QWidget
 
 from gui.dialogs.settings_dialog import SettingsDialog
 from gui.dialogs.settings_search import CURRENT_CSS, MATCH_CSS
@@ -68,6 +68,26 @@ class SettingsSearchTest(unittest.TestCase):
         self.assertGreater(len({dlg.tree.tab_of(hit) for hit in dlg.search.hits}), 1)
         self.assertTrue(all(MATCH_CSS in hit.styleSheet() or CURRENT_CSS in hit.styleSheet()
                             for hit in dlg.search.hits))
+
+    def test_the_search_goes_on_after_the_playsets_tab_was_reset(self):
+        """↺ Reset builds that tab anew: the search still held the old tab's
+        widgets, and raised on Enter and on every search after it (DC5)."""
+        dlg = self.dialog()
+        self.find(dlg, "crossfade")
+        dlg.search._next_hit()
+        self.app.processEvents()   # the scroll to the match comes a turn later
+        page, count = self.current_page(dlg), dlg.search.count.text()
+        dlg._confirm_reset = lambda: True
+        dlg.play_sets_reset_btn.click()
+        self.assertIs(self.current_page(dlg), page)
+        self.assertEqual(dlg.search.count.text(), count)
+        self.assertTrue(any(dlg.play_sets_page.isAncestorOf(hit) for hit in dlg.search.hits))
+        self.assertEqual([CURRENT_CSS in hit.styleSheet() for hit in dlg.search.hits],
+                         [i == dlg.search.at for i in range(len(dlg.search.hits))])
+        dlg.search._next_hit()
+        self.find(dlg, "")
+        self.assertFalse(any(MATCH_CSS in w.styleSheet() or CURRENT_CSS in w.styleSheet()
+                             for w in dlg.play_sets_page.findChildren(QWidget)))
 
     def test_a_fold_hiding_a_match_opens_before_the_match_is_jumped_to(self):
         """🔎 "fade" first jumps to 🔊 Sound; the ▸ Advanced on ▶ Player

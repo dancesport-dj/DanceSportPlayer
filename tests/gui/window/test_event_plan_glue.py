@@ -41,12 +41,14 @@ class FakeWindow(GenerateMixin, QObject):
         self.library = types.SimpleNamespace(lib=object())
         self.grid = types.SimpleNamespace()
         self.runs = []
+        self.event_worker = mock.Mock(opts={}, isRunning=lambda: False)
         self.store = mock.Mock()
 
     def statusBar(self):
         return types.SimpleNamespace(showMessage=self.shown.append)
 
-    def _event_run(self, worker, intro):
+    def _event_run(self, worker, intro, opts):
+        self.event_worker.opts = opts
         self.runs.append((worker, intro))
 
     def _play_or_stop(self, path, start=True):
@@ -146,7 +148,7 @@ class EventGlueTest(unittest.TestCase):
         worker = mock.Mock()
         with mock.patch("gui.window.main_event.AiTranscriptDialog"):
             self.win.cfg = mock.Mock()
-            GenerateMixin._event_run(self.win, worker, "intro")
+            GenerateMixin._event_run(self.win, worker, "intro", {})
         dlg.set_busy.assert_called_once_with(True)
         done = [c.args[0] for c in worker.finished.connect.call_args_list]
         for slot in done:
@@ -293,6 +295,40 @@ class PlanEventTest(unittest.TestCase):
         self.assertEqual(worker.new_share, 0.2)
         self.assertEqual(worker.rare_share, 0.15)
         self.assertFalse(worker.ask_ai)
+
+    def test_a_new_plan_drops_a_question_still_waiting(self):
+        """Review 2026-12-22 WB6: the waiting timer asked about the new
+        plan's competitions by the old plan's numbers."""
+        retry = self.win.event_retry = mock.Mock()
+        self.plan()
+        retry.stop.assert_called_once_with()
+        self.assertIsNone(self.win.event_retry)
+
+    def test_a_run_that_does_not_finish_leaves_the_kept_plans_options(self):
+        """Review 2026-12-22 WB7: applying the kept plan titled the day after
+        the event whose run was stopped."""
+        kept = self.win.event_opts = self.opts(series_name="Kept")
+        self.plan(series_name="Stopped")
+        self.assertIs(self.win.event_opts, kept)
+
+    def test_a_finished_run_brings_its_options(self):
+        self.plan(series_name="Kept")
+        with mock.patch.object(event_refine, "describe_result", return_value=""), \
+                mock.patch.object(self.win, "_show_event_compare", create=True):
+            self.win._on_event_plan_done(event_refine.RefineResult({"variety": []}), [])
+        self.assertEqual(self.win.event_opts["event"]["series_name"], "Kept")
+
+    def test_asking_again_after_a_stopped_run_keeps_the_kept_plans_options(self):
+        kept = self.win.event_opts = self.opts(series_name="Kept")
+        self.plan(series_name="Stopped")
+        self.win.event_result = result = event_refine.RefineResult({"variety": []})
+        self.win.event_cands = _cands(["HGR S STD"])
+        self.win._continue_event_plan([0])
+        self.addCleanup(self.win.runs[-1][0].deleteLater)
+        with mock.patch.object(event_refine, "describe_result", return_value=""), \
+                mock.patch.object(self.win, "_show_event_compare", create=True):
+            self.win._on_event_plan_done(result, self.win.event_cands)
+        self.assertIs(self.win.event_opts, kept)
 
     def test_sound_alikes_hear_timbre_groove_and_melody(self):
         """Marcel: the chroma cover match counts too, from its built index."""

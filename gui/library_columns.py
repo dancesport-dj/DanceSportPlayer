@@ -236,19 +236,28 @@ class LibraryColumnsMixin(WidgetHost):
         self._date_only = on
         t = self.table
         by_path = {str(e.path): e for e in self.entries}
-        for r in range(t.rowCount()):
-            play_it = t.item(r, LIB_COL_PLAY)
-            if play_it is None:
-                continue
-            e = by_path.get(str(play_it.data(Qt.ItemDataRole.UserRole)))
-            if e is None:
-                continue
-            for col, ts in ((LIB_COL_ADDED, getattr(e, "added", None)),
-                            (LIB_COL_CREATED, getattr(e, "created", None)),
-                            (LIB_COL_MODIFIED, getattr(e, "modified", None))):
-                cell = t.item(r, col)
-                if cell is not None:
-                    cell.setText(file_time_text(ts, on))
+        model = t.model()
+        model.blockSignals(True)   # as in set_short_dances
+        try:
+            for r in range(t.rowCount()):
+                play_it = t.item(r, LIB_COL_PLAY)
+                if play_it is None:
+                    continue
+                e = by_path.get(str(play_it.data(Qt.ItemDataRole.UserRole)))
+                if e is None:
+                    continue
+                for col, ts in ((LIB_COL_ADDED, getattr(e, "added", None)),
+                                (LIB_COL_CREATED, getattr(e, "created", None)),
+                                (LIB_COL_MODIFIED, getattr(e, "modified", None))):
+                    cell = t.item(r, col)
+                    if cell is not None:
+                        cell.setText(file_time_text(ts, on))
+        finally:
+            model.blockSignals(False)
+        if t.rowCount():
+            for col in (LIB_COL_ADDED, LIB_COL_CREATED, LIB_COL_MODIFIED):
+                model.dataChanged.emit(model.index(0, col),
+                                       model.index(t.rowCount() - 1, col))
 
     def _dance_label(self, e) -> str:
         """What the Dance column says for a track: the full name, or the Σ

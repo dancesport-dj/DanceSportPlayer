@@ -69,6 +69,14 @@ class CartwallPickTest(_PickCase):
 
     # ===== Acceptance criteria =====
 
+    def test_turning_the_page_mid_blink_leaves_no_frame_behind(self):
+        self.w.move_pick(1)
+        self.w.reveal((1, 0, 1))        # 🎶 a pad on page 2 blinks
+        self.w.move_pick(-1)            # the knob goes back to page 1
+        self.assertEqual(self.w.current_page(), 0)
+        self.assertEqual([k for k, b in self.w.buttons.items() if b.flashing], [])
+        self.assertFalse(self.w.reveal_timer.isActive())
+
     def test_a_turn_moves_the_cursor_and_the_push_plays_that_pad(self):
         self.w.move_pick(1)
         self.assertEqual(self._lit(), [(0, 0, 0)])

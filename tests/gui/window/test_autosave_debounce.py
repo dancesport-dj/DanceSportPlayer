@@ -20,7 +20,7 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 from PySide6.QtWidgets import QApplication
 
 import dancesport_gui as gui
-from gui.window import main_persist, main_restore
+from gui.window import main_persist
 from tests.qt_test_support import reap_widget
 
 
@@ -43,10 +43,9 @@ class AutosaveDebounceTest(unittest.TestCase):
         self.n = 0
         self.win._build_env = self._next_env
         self.written = []
-        for module in (main_persist, main_restore):
-            p = mock.patch.object(module, "save_autosave", self._write)
-            p.start()
-            self.addCleanup(p.stop)
+        p = mock.patch.object(main_persist, "save_autosave", self._write)
+        p.start()
+        self.addCleanup(p.stop)
 
     def _next_env(self):
         self.n += 1
@@ -114,10 +113,23 @@ class AutosaveDebounceTest(unittest.TestCase):
     def test_a_restore_writes_the_pending_state_before_its_own(self):
         self.edit()
         self.win._apply_env(self.real_env)
-        self.assertEqual(self.written[0], 1)
+        self.assertEqual(self.written, [1, None], "the restored state has no edit number")
         self.assertFalse(self.win.autosave.timer.isActive())
         self.win.autosave.timer.timeout.emit()
         self.assertEqual(self.written.count(1), 1, "the old state came back over the restore")
+
+    def test_a_restore_writes_the_play_values_the_lists_have_now(self):
+        """An undo leaves them alone, but its file brought the old ones back at
+        the next start."""
+        table = self.win._deckset.tableA
+        vals = self.win._acting_desk()._list_vals(table)
+        vals.set("advance", True)
+        old = main_persist.PersistenceMixin._build_env(self.win)
+        vals.set("advance", False)
+        with mock.patch.object(main_persist, "save_autosave") as save:
+            self.win._apply_env(old)
+        self.assertIs(save.call_args.args[0]["list_play"]["deck_a"]["advance"], False)
+        self.assertIs(old["list_play"]["deck_a"]["advance"], True, "the undo step changed")
 
     def test_an_explicit_save_takes_the_pending_write_along(self):
         self.edit()

@@ -121,6 +121,30 @@ class DetectDanceTest(unittest.TestCase):
         # TA is an alias for Tango
         self.assertEqual(detect_dance("TA 33 El Choclo"), 'TG')
 
+    def test_the_common_spellings_name_the_dance(self):
+        # Review 2026-12-22 MB9.
+        for name, code in (("Samba_Do_Brasil", "SA"), ("Tango29", "TG"), ("X (RB_25)", "RB"),
+                           ("SW 29 X", "LW"), ("ChaChaCha 30", "CC"), ("Cha Cha Cha", "CC"),
+                           ("Quick Step 50 X", "QS"), ("Slow Foxtrott", "SF"),
+                           ("Slow_Foxtrot", "SF"), ("Paso 60", "PD"), ("X_RB25", "RB"),
+                           ("Slow_Waltz_29", "LW"), ("Wiener_Walzer_Mix", "WW")):
+            with self.subTest(name=name):
+                self.assertEqual(detect_dance(name), code)
+
+    def test_two_letters_in_a_slug_are_no_dance(self):
+        # A download name has a '_' between all its words: only a tempo behind
+        # the code makes it one.
+        for name in ("Je_Ne_Serai_Jamais_Ta_Parisienne", "Ch_01_Intro", "Qu_est_ce_que",
+                     "Sa_Voix", "Vol_Ps_2", "SW Radio Mix", "SW 2019", "RB_250"):
+            with self.subTest(name=name):
+                self.assertIsNone(detect_dance(name))
+
+    def test_words_that_only_contain_a_dance_are_none(self):
+        for name in ("Jivestar", "Un Paso Adelante", "Paso a Paso", "Tangoed",
+                     "Discofoxtrott", "Waltz", "Walzer", "Mercedes Sambal"):
+            with self.subTest(name=name):
+                self.assertIsNone(detect_dance(name))
+
     def test_no_dance(self):
         self.assertIsNone(detect_dance("Some Random Pop Song"))
 
@@ -295,6 +319,16 @@ class ParseCompetitionScheduleTest(unittest.TestCase):
         self.assertEqual(specs[0].style, 'Standard')
         self.assertEqual(specs[0].heats, [4, 4, 3, 2, 1])
         self.assertEqual(specs[0].couples, 50)
+
+    def test_a_category_ending_in_digits_keeps_them(self):
+        """Review 2026-12-22 (PC3): "U21" right before the heats became "U"."""
+        for line, label in (("Std U21 4-3-2-1", "Std U21"), ("U21 (LW; TG; WW) 3-2-1", "U21"),
+                            ("LAT U21 - 3, 2, 1", "LAT U21"), ("SEN I LAT 6-3-2-1", "SEN I LAT"),
+                            ("(LW; TG) 3-2-1", "")):
+            with self.subTest(line=line):
+                spec = parse_competition_schedule(line)[0]
+                self.assertEqual(spec.label, label)
+                self.assertEqual(spec.heats[-2:], [2, 1])
 
     def test_multiline_skips_invalid(self):
         text = (

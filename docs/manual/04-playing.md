@@ -153,7 +153,7 @@ the time left.
 | **\|◀** | Jumps back to 0:00 of this title. |
 | **⏮ / ⏭** | Previous / next title. |
 | **◀◀ / ▶▶** | Back / forward 10 s. |
-| **⏯** | Pause / resume. |
+| **⏯** | Pause / resume. In the pause between two titles it goes on to the next one, like ⏭. |
 | **🔁** | Repeats *this* title endlessly, for when the floor is still full or a speech runs long. It works with ⏭ Auto off, too. Switching a list to ⏭ Auto while it runs asks whether the repeat should go, or the list would never move on. While it repeats a title that plays in full, the ▶ panel counts down to the title's own end (**🔁 m:ss**). Switched off once the play length's fade has begun, the title plays on to its own end and fades out there (**⏳ m:ss**); switched off earlier, the play length holds again. |
 | fade button (muted speaker) | Fades the title out now, over the fade time, then ends it. |
 | **☕** | Fades the title out over the 🔉↓ ramp, the card blinking orange meanwhile, then starts the pause. A title held with ⏯ goes straight in. Only there while **Pause between songs** is on. |
@@ -341,7 +341,9 @@ With the switch off, a Paso Doble is an ordinary title.
 
   A title is never cut, unless an *At …* time is set to fade it: it plays to
   its end, then the next one waits on the player for ⏯. A ⏭ skip does not
-  count as an end. The stop is set for this evening only and is not saved.
+  count as an end. The stop is set for this evening only. A time is
+  offered again [after a crash or a restart](#-after-a-crash-or-a-restart); a
+  number of titles is not.
 - **🌙 Then**: a closing song for after the planned stop, *Who moved the
   clock today* or the like. **📂** picks it, **✕** removes it. It plays at
   the music's volume to its end (🔉↓ fades it); then the next title waits for
@@ -531,7 +533,8 @@ a title while the hall hears the music. Pick that output in
 [⚙ Settings ▸ 🔊 Sound ▸ 🔈 Outputs ▸ 🎧 Pre-listen](06-settings.md#-outputs).
 
 - **▶** in the 📚 Library and in the 🏆 Tournaments pane then plays on the
-  pre-listen output. The music keeps running.
+  pre-listen output, and so does ▶ in the windows for similar titles and
+  duplicates. The music keeps running.
 - The pre-listen has a mini player of its own, with a seek bar, ⏮ / ⏭ and
   its volume, which is the master volume: the slider shows and sets the
   same level as the player's. **✕** on it stops only the pre-listen;
@@ -817,7 +820,8 @@ as the PC. There is no app to install. From the phone you can:
 - switch between **⏭ Auto** and **✋ Manual**, and **🔀 Crossfade** on or
   off. They are the Playing panel's own switches. Under ✋ Manual or a pause
   between songs the phone shows no crossfade button, as the panel shows no
-  crossfade row;
+  crossfade row. These three and 🔈 always belong to the list that
+  is playing, also while another list is selected at the desk;
 - drag the progress bar to seek. The spot under your finger is the spot the
   floor hears;
 - fire the pads of the cartwall page on screen, or stop them all.
@@ -944,7 +948,8 @@ minutes when the play lengths are known, or *up next*.
 - Each guest may send 20 requests in ten minutes, and all guests together
   240. Taking a request back always works, even past that limit. A guest is a phone: the page keeps a random number on it, so guests
   on mobile data, who often share one address of their provider, count
-  apart. One address gets three phones' worth at most. Wrong or old event
+  apart. One address gets three phones' worth at most; with the
+  tunnel, where a whole hall's Wi-Fi is one address, far more. Wrong or old event
   codes have a count of their own, per address.
 - Stopping closes the page for guests. Like the phone remote, guest
   requests run only as long as the app.
@@ -1135,7 +1140,9 @@ on its row, from its start, in playing mode, and greys out the titles the
 evening had already played; **No** leaves both. After a restart between two
 titles the start asks **▶ Pick up the evening?** on its own: **▶ Pick up**
 switches to Playing mode and greys the evening's titles out again,
-**Start fresh** leaves the decks as they are and deletes the saved evening. Nothing starts by itself, since the hall may be in the middle of a
+**Start fresh** leaves the decks as they are and deletes the saved evening.
+Both questions name the **⏹ Stop** time you had set, as long as it is still to
+come, and **Yes** or **▶ Pick up** sets it again. Nothing starts by itself, since the hall may be in the middle of a
 speech: **⏯** plays the cued title. An evening counts as the same one for
 four hours after its last title, as in the [📜 played titles](#-played-titles).
 

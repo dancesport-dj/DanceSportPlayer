@@ -12,13 +12,14 @@ import sys
 from pathlib import Path
 
 import shiboken6
-from PySide6.QtCore import QThread, QTimer, QtMsgType, qInstallMessageHandler
+from PySide6.QtCore import QSysInfo, QThread, QTimer, QtMsgType, qInstallMessageHandler
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 import planner.config
 from gui.common import APP_USER_MODEL_ID
 from gui.dialogs import load_settings
 from planner import i18n
+from planner.system_info import runs_as
 from shared import app_logging, ask
 
 log = logging.getLogger("dancesport.gui")
@@ -33,8 +34,24 @@ def take_instance_lock():
     lives as long as the returned object is referenced."""
     from PySide6.QtCore import QLockFile
     lock = QLockFile(str(planner.config.APP_DIR / "app.lock"))
-    lock.tryLock(0)
+    lock.tryLock(500)       # a scanner may hold a leftover file for a moment
     return lock
+
+
+def _lock_owner_runs(lock) -> bool:
+    """🔒 Whether the instance named in app.lock may still be running.
+
+    Every quit leaves the file behind, and Windows can't delete it while a
+    sync tool or virus scanner has it open: Qt then answers as if another
+    instance held it. A live instance's file is always readable, so one that
+    names nobody has no owner. Whether another PC runs the app can't be seen
+    from here: it counts as running."""
+    if sys.platform != "win32":
+        return True
+    pid, host, name = lock.getLockInfo()
+    if not pid:
+        return False
+    return host != QSysInfo.machineHostName() or runs_as(pid, name)
 
 
 def already_running(lock) -> bool:
@@ -45,7 +62,7 @@ def already_running(lock) -> bool:
     if lock.isLocked():
         return False
     from PySide6.QtCore import QLockFile
-    if lock.error() != QLockFile.LockError.LockFailedError:
+    if lock.error() != QLockFile.LockError.LockFailedError or not _lock_owner_runs(lock):
         # Not another instance: the folder is unwritable, or a sync tool or
         # virus scanner holds app.lock. Quitting with "already running" would
         # leave the operator with no app at all.

@@ -10,6 +10,8 @@ placed: the same time of day came twice and nothing told them apart.
 import logging
 import os
 import re
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -20,6 +22,7 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_session_log_"))
 
 from loguru import logger
+from PySide6.QtCore import QSysInfo
 
 import planner.config
 from gui import app_start
@@ -159,6 +162,37 @@ class SecondInstanceTest(unittest.TestCase):
                 self.assertLogs("dancesport.gui", "WARNING"):
             self.assertFalse(app_start.already_running(lock))
         told.assert_not_called()
+
+    def _start_with_a_lock_held_open(self, content: str) -> bool:
+        """Whether the app takes `content`, held open in app.lock by a sync
+        tool or a virus scanner, for another running instance."""
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, \
+                mock.patch.object(planner.config, "APP_DIR", Path(tmp)), \
+                mock.patch.object(ask, "inform"), \
+                mock.patch.object(app_start.i18n, "apply_settings"), \
+                self.assertLogs("dancesport.gui", "WARNING"):
+            path = Path(tmp) / "app.lock"
+            path.write_text(content, encoding="utf-8")
+            with open(path, "rb"):
+                return app_start.already_running(app_start.take_instance_lock())
+
+    @unittest.skipUnless(sys.platform == "win32", "only Windows refuses to delete an open file")
+    def test_a_leftover_lock_held_open_lets_the_app_start(self):
+        """Review 2026-12-22 GA1: every quit leaves app.lock behind, and with
+        the file held open Qt answers as if another instance had it."""
+        ended = subprocess.run([sys.executable, "-c", "import os; print(os.getpid())"],
+                               capture_output=True, text=True, check=True).stdout.strip()
+        host = QSysInfo.machineHostName()
+        for name, content in {
+                "its process ended": f"{ended}\npython\n{host}\n",
+                "its number went to another program": f"{os.getpid()}\nDanceSport\n{host}\n",
+                "names nobody": "junk"}.items():
+            with self.subTest(name):
+                self.assertFalse(self._start_with_a_lock_held_open(content))
+
+    def test_an_instance_on_another_pc_still_blocks(self):
+        """The app folder on a share: whether that PC runs it can't be seen here."""
+        self.assertTrue(self._start_with_a_lock_held_open("1\npython\nother-pc\n"))
 
     def test_the_previous_crash_is_kept_as_crash_prev_log(self):
         """The start reads the last session's crash.log, shows it once and

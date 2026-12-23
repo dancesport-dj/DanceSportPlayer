@@ -2,7 +2,8 @@
 
 Marcel 2026-12-06: "a dialog which shows a table where we can see which
 title markes how", with the lyrics in the row menu and a play button. ▶ is
-the 🎧 pre-listen, never the hall's music: this is a check before the event.
+the 🎧 pre-listen player, not the deck's: this is a check before the event.
+Without a pre-listen output it plays on the music's, so the hall hears it.
 The rows come from the window (MainWindow._kid_title_rows), counted exactly
 like the ready check's line, and are read again after the lyrics dialog,
 where a title's flag may change.
@@ -25,6 +26,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+from gui.dialogs.preview import PREVIEW_NEWS
 from planner import i18n
 from planner.lyrics import kids
 
@@ -51,7 +53,7 @@ class KidTitle(NamedTuple):
 class KidTitlesDialog(QDialog):
     """`rows()` gives the titles; `prehear(path)` plays one on the 🎧 pre-listen
     (None stops it), `prehearing(path)` says whether it plays, `show_lyrics`
-    opens a title's 📝 dialog and `changed()` grades the ready check again."""
+    opens a title's 📝 dialog and `changed()` says a flag may have changed there."""
 
     def __init__(self, title: str, rows: Callable[[], list[KidTitle]], *,
                  prehear: Callable[[Path | None], None],
@@ -88,6 +90,7 @@ class KidTitlesDialog(QDialog):
         buttons.rejected.connect(self.reject)
         lyt.addWidget(buttons)
         self._fill()
+        PREVIEW_NEWS.stopped.connect(self._show_listening)
 
     def _fill(self) -> None:
         """The rows, worst first: not for kids, maybe, no transcript, fine."""
@@ -96,6 +99,7 @@ class KidTitlesDialog(QDialog):
         for row, title in enumerate(self.shown):
             play = QToolButton()
             play.setAutoRaise(True)
+            play.setAccessibleName(i18n.t("Play / stop this title"))
             play.clicked.connect(lambda _c=False, r=row: self._toggle_listen(r))
             self.table.setCellWidget(row, COL_PLAY, play)
             verdict = f"{title.mark or '—'} {i18n.t(KIND_TEXT[title.kind])}"
@@ -124,8 +128,8 @@ class KidTitlesDialog(QDialog):
         self._show_listening()
 
     def _lyrics_of(self, row: int) -> None:
-        """📝 The title's lyrics; its flag may change there, so the rows and
-        the ready check's line are read again once the dialog closes."""
+        """📝 The title's lyrics; its flag may change there, so the rows are
+        read again once the dialog closes."""
         self.show_lyrics(self.shown[row].path)
         self._fill()
         self.changed()

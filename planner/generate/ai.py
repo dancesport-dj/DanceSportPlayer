@@ -378,12 +378,13 @@ IMAGE_TIMEOUT = 180    # painting a picture takes a minute or more
 
 
 def openrouter_image(api_key: str, model: str, prompt: str, references: list[dict],
-                     base_url: str = '', timeout: int = IMAGE_TIMEOUT) -> bytes:
+                     base_url: str = '', timeout: int = IMAGE_TIMEOUT, cancel=None) -> bytes:
     """A 16:9 picture from OpenRouter's image API; its bytes (PNG or JPEG).
 
     `references` are pictures the model works from, each
     {"type": "image_url", "image_url": {"url": ...}}. The image API is
-    OpenRouter's own, so another host is not asked at all."""
+    OpenRouter's own, so another host is not asked at all. Setting `cancel`
+    ends the request with an error (see _read)."""
     host = api_host(base_url)
     if not api_key:
         raise RuntimeError(f"No API key set for {host}.")
@@ -398,7 +399,8 @@ def openrouter_image(api_key: str, model: str, prompt: str, references: list[dic
     req.add_header('HTTP-Referer', 'https://localhost/danceplaylist')
     req.add_header('X-Title', 'Dancesport Playlist Planner')
     try:
-        data = _read(req, timeout, lambda resp: json.loads(resp.read().decode('utf-8')))
+        data = _read(req, timeout, lambda resp: json.loads(resp.read().decode('utf-8')),
+                     cancel)
     except urllib.error.HTTPError as ex:
         detail = ex.read().decode('utf-8', 'replace')[:300]
         raise RuntimeError(f"{host} HTTP {ex.code}: {detail}") from ex

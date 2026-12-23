@@ -60,6 +60,15 @@ class PadInputTest(unittest.TestCase):
             QTest.mouseMove(self.b, QPoint(90, 60))
         drag.return_value.exec.assert_called_once_with(Qt.DropAction.CopyAction)
 
+    def test_a_drag_names_the_page_its_pad_was_picked_up_on(self):
+        self.w._set_edit(True)
+        with mock.patch.object(cp, "QDrag") as drag:
+            QTest.mousePress(self.b, Qt.MouseButton.LeftButton, pos=QPoint(5, 5))
+            QTest.mouseMove(self.b, QPoint(60, 40))
+            QTest.mouseMove(self.b, QPoint(90, 60))
+        mime = drag.return_value.setMimeData.call_args.args[0]
+        self.assertEqual(bytes(mime.data(cp.PAD_MIME)), b"0,0,0")
+
     def test_the_x_clears_only_its_own_pad(self):
         """#124: it used to clear the whole selection with no warning."""
         self.w._set_edit(True)

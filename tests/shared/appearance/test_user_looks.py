@@ -130,6 +130,25 @@ class OwnLookCheckTest(_Clean):
         self.assertEqual([lk.key for lk in loaded], ["own_good"])
         self.assertIn("tokens.base", logs.output[0])
 
+    def test_a_broken_entry_stays_in_the_file_when_another_look_is_saved(self):
+        """A hand edit, or a later build's entry: the save used to delete it."""
+        good = self.entry(key="own_good", name="Good")
+        bad = self.entry(key="own_hall", name="Hall", tokens={"base": "nope"})
+        user_looks.STORE.write({"version": 1, "looks": [bad, good]})
+        user_looks.load_looks()
+        hall = self.made(name="Hall")
+        self.assertEqual(hall.key, "own_hall_2", "the broken entry holds its key")
+        user_looks.remove("own_good")
+        self.assertEqual(user_looks.STORE.read({})["looks"], [user_looks.to_dict(hall), bad])
+
+    def test_a_readable_look_replaces_a_broken_entry_of_its_key(self):
+        good = self.entry(key="own_good", name="Good")
+        user_looks.STORE.write({"version": 1, "looks": [
+            self.entry(key="own_good", tokens={"base": "nope"}), good]})
+        user_looks.load_looks()
+        user_looks.remove("own_good")
+        self.assertEqual(user_looks.STORE.read({})["looks"], [])
+
     def test_a_family_of_the_wrong_type_is_left_out_too(self):
         """L3: a list or dict there raised TypeError (unhashable) — past the
         ValueError the import and the start-up read catch."""

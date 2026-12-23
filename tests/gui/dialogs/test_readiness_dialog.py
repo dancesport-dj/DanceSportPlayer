@@ -259,6 +259,9 @@ class KidsLineTest(_ReadyBase):
     def setUp(self):
         super().setUp()
         self.win.library.cache = mock.Mock()
+        # Nothing measured yet: loading a title asks for these.
+        for name in ("get_silences", "get_lufs", "get_tp", "get_waveform"):
+            getattr(self.win.library.cache, name).return_value = None
 
     def kids_line(self, age, found=([], [])):
         with mock.patch.object(self.win, "_deck_meta", return_value={"age": age}), \
@@ -293,6 +296,23 @@ class KidsLineTest(_ReadyBase):
         table.assert_called_once()
         self.assertEqual(table.call_args.kwargs["parent"], dlg)
         table.return_value.exec.assert_called_once()
+
+    def test_the_line_is_graded_again_once_the_kids_table_is_closed(self):
+        """REVIEW 2026-12-22 (DB4): the lyrics of a title graded the ready
+        check at once, which destroyed the button whose click was running."""
+        green = readiness.kids_finding(1, [], [])
+        with mock.patch.object(self.win, "_readiness_findings", return_value=[green]) as grade:
+            dlg = self.open_dialog()
+            button = dlg.fix_buttons["kids"]
+            with mock.patch("gui.window.main_kids_check.KidTitlesDialog") as table:
+                def exec_():
+                    table.call_args.kwargs["changed"]()
+                    self.assertIs(dlg.fix_buttons["kids"], button)
+                table.return_value.exec.side_effect = exec_
+                graded = grade.call_count
+                button.click()
+            self.assertEqual(grade.call_count, graded + 1)
+        self.assertIsNot(dlg.fix_buttons["kids"], button)
 
     def test_the_table_lists_each_title_with_its_mark_and_decks(self):
         rude, fine = self.entry("Rude"), self.entry("Fine")

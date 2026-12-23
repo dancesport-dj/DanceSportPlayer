@@ -231,6 +231,16 @@ class PartyDropTest(_Base):
         self.assertEqual(self.titles(src), ["Stuck on You"])
 
 
+    def test_the_header_view_may_change_while_a_swap_is_asked(self):
+        t = self.party("Used to Love", "Other", "Stuck on You")
+        t._ask_held_drop = mock.Mock()
+        self.drop(t, "Stuck on You", gap=self.first_gap(t))
+        t.set_grouping(2)
+        t._ask_held_drop.call_args.args[3]("swap")
+        app.processEvents()
+        self.assertEqual(self.titles(t), ["Stuck on You", "Other", "Used to Love"])
+
+
 class ShiftDropTest(_Base):
     """Shift+drop on a party list overwrites the title under the cursor."""
 
@@ -242,6 +252,16 @@ class ShiftDropTest(_Base):
         self.drop(t, "Stuck on You", row=self.row_of(t, "Used to Love"),
                   mods=self.SHIFT)
         self.assertEqual(self.titles(t), ["Stuck on You", "Other"])
+
+    def test_replace_leaves_no_empty_row_at_the_old_place(self):
+        """The question says the title leaves the list, and an emptied row of a
+        party list is a hole nothing fills."""
+        t = self.party("Used to Love", "Other", "Stuck on You")
+        self.answer(t, "replace")
+        self.drop(t, "Stuck on You", row=self.row_of(t, "Used to Love"),
+                  mods=self.SHIFT)
+        self.assertEqual([m.entry and m.entry.title for m in t.row_meta if m],
+                         ["Stuck on You", "Other"])
 
     def test_swap(self):
         t = self.party("Used to Love", "Other", "Stuck on You")
@@ -292,6 +312,20 @@ class SlotDropTest(_Base):
         self.assertEqual(t.playlist["Finale"][0][0].title, "LW 1")
         self.assertIsNone(t.playlist["Vorrunde"][0][0])
 
+    def test_replace_keeps_the_other_place_of_the_title_it_overwrites(self):
+        """One Paso Doble stands in several rounds as one object: the place the
+        Replace overwrote was looked up by that object and found the first."""
+        t = self.table()
+        paso, other = _e("PD A", "PD"), _e("PD B", "PD")
+        playlist = {"Vorrunde": [[paso]], "Zwischenrunde": [[paso]], "Finale": [[other]]}
+        t.load(playlist, ["PD"], [RoundConfig(name=n, heats=1, tier="final") for n in playlist],
+               "S", style="Latin", play_cb=None, suggester=_Suggester(), use_timbre=False)
+        self.answer(t, "replace")
+        _first, second = (r for r, m in t.row_meta.numbered() if m.entry is paso)
+        t._settle_held_slot(self.row_of(t, "PD B"), second)
+        self.assertEqual({n: h[0][0] and h[0][0].title for n, h in t.playlist.items()},
+                         {"Vorrunde": "PD A", "Zwischenrunde": "PD B", "Finale": None})
+
     def test_a_refused_move_loses_no_title(self):
         """A slot only holds its own dance: the swap says so and stays put, and
         the Replace behind it must not go on to empty the old slot."""
@@ -312,11 +346,49 @@ class SlotDropTest(_Base):
         self.assertEqual(t.playlist["Finale"][0][0].title, "LW 1")
         self.assertIsNone(t.playlist["Vorrunde"][0][0])
 
+    def test_the_header_view_may_change_while_the_question_is_open(self):
+        """Compact view drops the dance headers, so every row number asked
+        about pointed elsewhere: the target was cleared, nothing had moved."""
+        for held, onto, choice, grid in (
+                ("LW 2", "LW 1", "replace", [["LW 2", "TG 1"], [None, "TG 2"]]),
+                ("LW 2", "LW 1", "swap", [["LW 2", "TG 1"], ["LW 1", "TG 2"]]),
+                ("LW 2", None, "move", [["LW 2", "TG 1"], [None, "TG 2"]])):
+            with self.subTest(choice):
+                t = self.deck()
+                row = self.row_of(t, "LW 1")
+                if onto is None:
+                    t.clear_slots_at({row})
+                t._ask_held_drop = mock.Mock()
+                self.drop(t, held, row=row)
+                t.set_grouping(1)
+                t._ask_held_drop.call_args.args[3](choice)
+                app.processEvents()
+                self.assertEqual([[e and e.title for e in heats[0]]
+                                  for heats in t.playlist.values()], grid)
+
     def test_do_nothing_leaves_the_grid(self):
         t = self.deck()
         self.answer(t, "")
         self.drop(t, "LW 1", row=self.row_of(t, "LW 2"))
         self.assertEqual(self.titles(t), ["LW 1", "TG 1", "LW 2", "TG 2"])
+
+    def test_a_replace_in_a_multi_drop_is_not_overwritten_by_the_next_file(self):
+        """Review TA4: "LW 1 (cut)" replaced "LW 1" in the slot under the
+        cursor, and the drop's other title went into that very slot after it."""
+        t = self.deck()
+        t.clear_slots_at({self.row_of(t, "LW 2")})
+        target = self.row_of(t, "LW 1")
+        held = t.row_meta[target].entry
+        cut, new = _e("LW 1 (cut)"), _e("LW 9")
+        t.suggester.lib.known.update({str(e.path): e for e in (cut, new)})
+        t._wishlist_droppables = lambda _e: [new.path, cut.path]
+        t._drop_dup_pairs = lambda dropped, _held: [
+            (next(e for e in dropped if e.title == cut.title), held, False)]
+        with mock.patch.object(t, "_ask_drop_duplicates", return_value=["replace"]), \
+                mock.patch("gui.table.table_drop_rows.show_toast") as toast:
+            t._drop_static(_Ev(), target)
+        self.assertEqual(self.titles(t), ["LW 1 (cut)", "TG 1", "LW 9", "TG 2"])
+        self.assertIn("2", toast.call_args.args[1])
 
     def test_the_extra_titles_of_a_multi_drop_are_not_asked_about(self):
         """They were not aimed at any row, a title nobody pointed at."""

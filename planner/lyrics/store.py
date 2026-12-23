@@ -22,13 +22,13 @@ import contextlib
 import hashlib
 import json
 import logging
-import re
 import sqlite3
 import time
 import zlib
 from dataclasses import dataclass, field
 from pathlib import PurePath
 
+from planner.lyrics.search_phrases import phrases
 from planner.music.db import db
 from planner.music.paths import foreign_name
 
@@ -56,8 +56,6 @@ STATUS_FAILED = "failed"
 # transcribed afresh. Nothing was heard: it counts as unchecked for kids.
 STATUS_EXCLUDED = "excluded"
 
-
-SEARCH_WORD = re.compile(r"\w+")
 
 
 @dataclass
@@ -109,9 +107,11 @@ def _unindex(conn: sqlite3.Connection, fp: str) -> None:
 
 def _index(conn: sqlite3.Connection, fp: str) -> None:
     row = conn.execute("SELECT id, text FROM lyrics WHERE fp = ?", (fp,)).fetchone()
-    if row is not None and row[1]:
-        conn.execute("INSERT INTO lyrics_fts (rowid, text) VALUES (?, ?)",
-                     (row[0], zlib.decompress(row[1]).decode("utf-8")))
+    if row is None or not row[1]:
+        return
+    text = unpacked(row[1])
+    if text:
+        conn.execute("INSERT INTO lyrics_fts (rowid, text) VALUES (?, ?)", (row[0], text))
 
 
 def reindex(fp: str) -> None:
@@ -124,21 +124,37 @@ def reindex(fp: str) -> None:
         _index(conn, fp)
 
 
+def json_object(raw: str | None, fp: str) -> dict | None:
+    """A stored JSON object, {} for an empty cell. None when the cell is
+    damaged: its row then counts as not analysed, and the others stay."""
+    try:
+        found = json.loads(raw or "{}")
+    except (TypeError, ValueError):
+        found = None
+    if isinstance(found, dict):
+        return found
+    log.warning("📝 Lyrics: stored data unreadable, the title counts as not analysed\n"
+                "fp: %s", fp)
+    return None
+
+
 def get(fp: str) -> Lyrics | None:
     row = db().execute("SELECT text, derived, model, status FROM lyrics WHERE fp = ?",
                        (fp,)).fetchone()
     if row is None:
         return None
-    text = zlib.decompress(row[0]).decode("utf-8") if row[0] else ""
-    return Lyrics(text=text, derived=json.loads(row[1] or "{}"), model=row[2] or "",
-                  status=row[3] or STATUS_OK)
+    text = unpacked(row[0]) if row[0] else ""
+    derived = json_object(row[1], fp)
+    if text is None or derived is None:
+        return None
+    return Lyrics(text=text, derived=derived, model=row[2] or "", status=row[3] or STATUS_OK)
 
 
 def derived_all() -> dict[str, dict]:
     """{fp: derived data} of every analysed track, for a filter over the
     whole library in one read."""
     rows = db().execute("SELECT fp, derived FROM lyrics").fetchall()
-    return {fp: json.loads(d or "{}") for fp, d in rows}
+    return {fp: derived for fp, d in rows if (derived := json_object(d, fp)) is not None}
 
 
 def derivable() -> list[tuple[str, str, dict]]:
@@ -154,7 +170,9 @@ def derivable() -> list[tuple[str, str, dict]]:
             log.warning("📝 Lyrics: transcript unreadable, left as it is\n"
                         "fp: %s", fp)
             continue
-        out.append((fp, text, json.loads(d or "{}")))
+        derived = json_object(d, fp)
+        if derived is not None:
+            out.append((fp, text, derived))
     return out
 
 
@@ -213,22 +231,39 @@ def languages() -> dict[str, str]:
 
 
 def analysed() -> dict[str, tuple[str, str]]:
-    """{fp: (model, status)} of every analysed track: what still needs a run."""
-    return {fp: (model or "", status or STATUS_OK) for fp, model, status
-            in db().execute("SELECT fp, model, status FROM lyrics")}
+    """{fp: (model, status)} of every analysed track: what still needs a run.
+    One whose derived data is damaged is not among them, so a run repairs it."""
+    return {fp: (model or "", status or STATUS_OK) for fp, model, status, derived
+            in db().execute("SELECT fp, model, status, derived FROM lyrics")
+            if json_object(derived, fp) is not None}
 
 
 def search(query: str) -> set[str]:
     """The fingerprints whose lyrics sing `query`, its words in that order.
 
     The query may come from the model, so it is never read as FTS syntax:
-    only its words go in, as one quoted phrase. No word, no hit."""
-    words = SEARCH_WORD.findall(query or "")
-    if not words:
+    only its words go in, as quoted phrases, with and without an apostrophe
+    ("dont" and "don't" find each other). No word, no hit."""
+    return _singing([_quoted(p.words) for p in phrases(query or "")])
+
+
+def search_typed(query: str) -> set[str]:
+    """`search` for a box that searches while it is typed in: the last word
+    may be unfinished, "midni" finds "midnight"."""
+    return _singing([_quoted(p.words) + ("*" if p.open_end else "")
+                     for p in phrases(query)])
+
+
+def _quoted(words: tuple[str, ...]) -> str:
+    return '"' + " ".join(words) + '"'
+
+
+def _singing(wanted: list[str]) -> set[str]:
+    """The fingerprints whose lyrics hold one of these FTS phrases."""
+    if not wanted:
         return set()
-    phrase = '"' + " ".join(words) + '"'
     rows = db().execute("SELECT l.fp FROM lyrics_fts f JOIN lyrics l ON l.id = f.rowid "
-                        "WHERE lyrics_fts MATCH ?", (phrase,)).fetchall()
+                        "WHERE lyrics_fts MATCH ?", (" OR ".join(wanted),)).fetchall()
     return {fp for (fp,) in rows}
 
 
@@ -268,14 +303,17 @@ def drop_ai(fp: str) -> None:
 
 def ai_model(fp: str) -> str | None:
     """The model that checked this track, None when none did."""
-    row = db().execute("SELECT model FROM lyrics_ai WHERE fp = ?", (fp,)).fetchone()
-    return None if row is None else row[0]
+    found = ai_of(fp)
+    return None if found is None else found[0]
 
 
 def ai_of(fp: str) -> tuple[str, dict] | None:
     """(model, answers) of the AI check on one track, None when it had none."""
     row = db().execute("SELECT model, answers FROM lyrics_ai WHERE fp = ?", (fp,)).fetchone()
-    return None if row is None else (row[0] or "", json.loads(row[1] or "{}"))
+    if row is None:
+        return None
+    answers = json_object(row[1], fp)
+    return None if answers is None else (row[0] or "", answers)
 
 
 def put_translation(fp: str, transcript: str, english: str) -> None:
@@ -292,7 +330,7 @@ def translation(fp: str, transcript: str) -> str | None:
                        (fp,)).fetchone()
     if row is None or row[1] != _source_hash(transcript):
         return None
-    return zlib.decompress(row[0]).decode("utf-8")
+    return unpacked(row[0])
 
 
 def _source_hash(transcript: str) -> str:
@@ -301,12 +339,14 @@ def _source_hash(transcript: str) -> str:
 
 def ai_all() -> dict[str, tuple[str, dict]]:
     """{fp: (model, answers)} of every track the AI checked."""
-    return {fp: (model or "", json.loads(answers or "{}"))
-            for fp, model, answers in db().execute("SELECT fp, model, answers FROM lyrics_ai")}
+    return {fp: (model or "", answers)
+            for fp, model, raw in db().execute("SELECT fp, model, answers FROM lyrics_ai")
+            if (answers := json_object(raw, fp)) is not None}
 
 
 def kid_rows() -> dict[str, tuple[dict, str]]:
     """{fp: (derived data, status)} of every analysed track: what the kid
     verdict (planner.lyrics.verdict) is decided from, in one read."""
-    return {fp: (json.loads(derived or "{}"), status or STATUS_OK) for fp, derived, status
-            in db().execute("SELECT fp, derived, status FROM lyrics")}
+    return {fp: (derived, status or STATUS_OK) for fp, raw, status
+            in db().execute("SELECT fp, derived, status FROM lyrics")
+            if (derived := json_object(raw, fp)) is not None}

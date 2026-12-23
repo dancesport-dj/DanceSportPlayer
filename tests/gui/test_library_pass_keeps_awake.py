@@ -71,6 +71,30 @@ class PassKeepsAwakeTest(unittest.TestCase):
         self.assertFalse(held["on"])
         self.assertEqual(held["reason"], p.label)
 
+    def test_the_neural_index_is_built_while_the_system_is_held_awake(self):
+        """Review 2026-12-22 GA4."""
+        from planner.music import embeddings
+        held = {"on": False}
+        seen = []
+
+        @contextmanager
+        def fake_hold(reason):
+            held["on"], held["reason"] = True, reason
+            yield
+            held["on"] = False
+
+        def build_index(*_args, **_kwargs):
+            seen.append(held["on"])
+            return 1, 0, ""
+
+        worker = analysis_workers.EmbeddingIndexWorker(None, embeddings.MODEL_CHROMA, [object()])
+        with mock.patch.object(analysis_workers, "system_kept_awake", fake_hold), \
+                mock.patch.object(embeddings, "build_index", build_index):
+            worker.run()
+        self.assertEqual(seen, [True])
+        self.assertFalse(held["on"])
+        self.assertEqual(held["reason"], "🧠 Chroma index")
+
     def test_the_audio_feature_analysis_runs_while_the_system_is_held_awake(self):
         held = {"on": False}
         seen = []

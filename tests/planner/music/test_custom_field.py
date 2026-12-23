@@ -100,6 +100,21 @@ class SourceTest(_ScratchDb):
         row = conn.execute(f"SELECT {cols} FROM scan_meta").fetchone()
         self.assertIsNone(pdb.row_to_meta(row)["custom"])
 
+    def test_a_mapping_that_failed_half_way_can_be_set_again(self):
+        # Review 2026-12-22 MA5: the mapping was stored before the old values
+        # were cleared, so the retry found nothing to do.
+        custom_field.set_source("TXXX", "a")
+        conn = pdb.db()
+        conn.execute("INSERT INTO scan_meta (ckey, custom) VALUES ('fp::x', 'old')")
+        conn.execute("CREATE TRIGGER no BEFORE UPDATE ON scan_meta "
+                     "BEGIN SELECT RAISE(ABORT, 'locked'); END")
+        with self.assertRaises(sqlite3.Error):
+            custom_field.set_source("TXXX", "b")
+        conn.execute("DROP TRIGGER no")
+        self.assertEqual(custom_field.source(), ("TXXX", "a"))
+        self.assertTrue(custom_field.set_source("TXXX", "b"))
+        self.assertEqual(conn.execute("SELECT custom FROM scan_meta").fetchall(), [(None,)])
+
     def test_the_frames_a_mapping_can_name(self):
         """The custom ones, then standard text frames the form doesn't own —
         Title or Year mapped to Custom would be edited in two places."""

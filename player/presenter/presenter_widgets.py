@@ -56,17 +56,20 @@ class PictureGround:
     def load(self, path: str) -> None:
         self.picture = QPixmap(path) if path else None
 
-    def fit(self, size) -> None:
+    def fit(self, size, dpr: float) -> None:
         """The picture scaled to cover the whole screen, the overhang cut off
-        evenly on both sides: a portrait flyer on a beamer keeps its middle."""
+        evenly on both sides: a portrait flyer on a beamer keeps its middle.
+        Cut in the screen's own pixels, or a scaled monitor shows it soft."""
         if self.picture is None or self.picture.isNull():
             self.fill = None
             return
+        size = size * dpr
         scaled = self.picture.scaled(size, Qt.AspectRatioMode.KeepAspectRatioByExpanding,
                                      Qt.TransformationMode.SmoothTransformation)
         self.fill = scaled.copy((scaled.width() - size.width()) // 2,
                                 (scaled.height() - size.height()) // 2,
                                 size.width(), size.height())
+        self.fill.setDevicePixelRatio(dpr)
 
     def paint(self, widget, veil: str) -> bool:
         """The picture under its veil over the whole widget; False when there
@@ -139,7 +142,7 @@ class ScrollLabel(Label):
 
     Nothing is cut off and nothing shrinks: the whole title reaches the floor,
     it just takes a moment. Short lines are plain labels — the scroll timer
-    only runs while something really doesn't fit."""
+    only runs while something really doesn't fit and can be seen."""
 
     GAP = 120        # px of clear space before the text comes round again
     STEP_MS = 30
@@ -277,14 +280,16 @@ class ScrollLabel(Label):
             return self.width() - self._text_width()
         return 0
 
+    def _too_long(self) -> bool:
+        return self._text_width() > self.width()
+
     def sync_scroll(self):
         """Start / stop the scroll for the current text, font and width."""
-        if self._text_width() > self.width():
-            if not self.timer.isActive():
-                self.timer.start()
-        else:
+        if not self._too_long():
             self.timer.stop()
             self.offset = 0
+        elif self.isVisible() and not self.timer.isActive():
+            self.timer.start()
         self.update()
 
     def _advance(self):
@@ -296,6 +301,14 @@ class ScrollLabel(Label):
         super().resizeEvent(event)
         self.sync_scroll()
 
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.sync_scroll()
+
+    def hideEvent(self, event):
+        super().hideEvent(event)
+        self.timer.stop()   # a row off the screen, the other page, a closed window
+
     def _draw_run(self, p: QPainter, x: int, span: int):
         """One pass of icon + text + badge, with its left edge at x."""
         icon_x, word_x, badge_x = self.layout_at(x)
@@ -305,19 +318,20 @@ class ScrollLabel(Label):
         badge = self._badge_shown()
         if badge is not None:
             p.drawPixmap(int(badge_x), round(self.badge_top()), badge)
-        p.drawText(word_x, 0, span, self.height(),
+        room = self.contentsRect()      # the running order pads its lines down
+        p.drawText(word_x, room.top(), span, room.height(),
                    int(Qt.AlignmentFlag.AlignVCenter
                        | Qt.AlignmentFlag.AlignLeft), self.full)
 
     def paintEvent(self, event):
-        if self.icon is None and self._badge_shown() is None and not self.timer.isActive():
+        if self.icon is None and self._badge_shown() is None and not self._too_long():
             super().paintEvent(event)   # fits — plain label, honours alignment
             return
         span = self._text_width() + self.GAP
         p = QPainter(self)
         p.setFont(self.font())
         p.setPen(self.color)
-        if self.timer.isActive():
+        if self._too_long():
             for x in (-self.offset, -self.offset + span):
                 self._draw_run(p, x, span)
             return
@@ -462,15 +476,13 @@ class TimetableView(QWidget):
         col = QVBoxLayout()
         col.setContentsMargins(0, 0, 0, 0)
         col.setSpacing(0)
-        what_lbl = Label(entry.what)
-        what_lbl.setSizePolicy(QSizePolicy.Policy.Ignored,
-                               QSizePolicy.Policy.Preferred)
+        what_lbl = ScrollLabel(self.theme.hero)
+        what_lbl.set_full_text(entry.what)
         col.addWidget(what_lbl)
         note_lbl = None
         if entry.note.strip():
-            note_lbl = Label(entry.note)
-            note_lbl.setSizePolicy(QSizePolicy.Policy.Ignored,
-                                   QSizePolicy.Policy.Preferred)
+            note_lbl = ScrollLabel(self.theme.sub)
+            note_lbl.set_full_text(entry.note)
             col.addWidget(note_lbl)
         rl.addWidget(time_lbl)
         rl.addLayout(col, 1)
@@ -567,10 +579,10 @@ class TimetableView(QWidget):
             else:
                 col, weight = t.hero, "400"
             time_lbl.setStyleSheet(f"color:{t.up if i == cur else t.sub};")
-            what_lbl.setStyleSheet(f"color:{col};font-weight:{weight};")
+            what_lbl.restyle(col, f"font-weight:{weight};")
+            what_lbl.sync_scroll()      # bold runs wider
             if note_lbl is not None:
-                note_lbl.setStyleSheet(
-                    f"color:{t.past if i in spent else t.sub};")
+                note_lbl.restyle(t.past if i in spent else t.sub)
 
     def apply_fonts(self, h: int, scale: float):
         """Size the page off the window height — and off how many rows there
@@ -635,6 +647,9 @@ class TimetableView(QWidget):
             t_pad, w_pad = baseline_pads(time_lbl.font(), what_lbl.font())
             time_lbl.setContentsMargins(0, t_pad, 0, 0)
             what_lbl.setContentsMargins(0, w_pad, 0, 0)
+            what_lbl.sync_scroll()
+            if note_lbl is not None:
+                note_lbl.sync_scroll()
         # One width for every time, so the column is a column — but taken from
         # the widest one actually typed, not from "HH:MM": "ca. 02 Uhr" is a
         # time somebody really writes, and it may not come out as ". 02 Uhr".

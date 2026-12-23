@@ -12,6 +12,7 @@ Run:  py -m unittest tests.player.test_pd_clear_redetects -v
 import os
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -109,6 +110,20 @@ class ClearRedetectsTest(unittest.TestCase):
         self.desk.play_panel.pd_highlight_stop = lambda: False
         self.desk._clear_pd_highlight()
         self.assertEqual(_Worker.started, [str(PATH)])
+
+    def test_a_title_that_took_over_during_the_question_keeps_its_own_stop(self):
+        """The old title's stop was armed on it: it could end anywhere."""
+        self.desk.pd_highlights[str(PATH)] = [40.0, 80.0, 120.0]
+
+        def next_title_starts(*_a, **_kw):
+            self.desk._playback.path = Path(r"C:\music\next.mp3")
+            self.desk.pd_stop_at = 95.0
+            return True
+
+        self.confirm.side_effect = next_title_starts
+        self.desk._clear_pd_highlight()
+        self.assertEqual(self.desk.pd_stop_at, 95.0)
+        self.assertNotIn(str(PATH), self.desk.pd_highlights)
 
     # ===== Minor cases =====
 

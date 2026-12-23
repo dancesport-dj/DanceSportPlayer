@@ -49,6 +49,22 @@ class ListShapeTests(unittest.TestCase):
                 self.assertEqual(llm_reply.parse_swaps('{"swaps": %s}' % value)["swaps"], [])
 
 
+class CutOffSwapsTests(unittest.TestCase):
+    """Review 2026-12-22 PG6: an event-check answer cut off inside its list
+    counted as "no swaps", so nobody asked again."""
+
+    def test_an_answer_cut_off_inside_the_list_raises(self):
+        with self.assertRaisesRegex(RuntimeError, "cut off"):
+            llm_reply.parse_swaps('{"swaps": [{"n": 3, "round": "Final"}, {"n": 4, "rou')
+
+    def test_an_answer_with_notes_only_has_no_swaps(self):
+        self.assertEqual(llm_reply.parse_swaps('{"notes": {"balanced": "All fine."}}'),
+                         {"swaps": [], "notes": {"balanced": "All fine."}})
+
+    def test_an_empty_list_is_an_answer(self):
+        self.assertEqual(llm_reply.parse_swaps('{"swaps": []}')["swaps"], [])
+
+
 class QueriesTests(unittest.TestCase):
     def test_trailing_sentence_with_braces(self):
         text = '{"queries": [{"dance": "TG"}]}\nHope {this} helps.'

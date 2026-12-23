@@ -13,7 +13,10 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_len_"))
 
-from PySide6.QtGui import QFontMetrics
+import shiboken6
+from PySide6.QtCore import QEvent, Qt
+from PySide6.QtGui import QFocusEvent, QFontMetrics
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QToolTip
 
 from planner.playing.play_sets import LEN_TYPED_MAX, LEN_TYPED_MIN, parse_play_length
@@ -34,7 +37,7 @@ class ParsePlayLengthTest(unittest.TestCase):
         self.assertEqual(parse_play_length("97"), 97)
 
     def test_full_is_the_off_position_the_label_names(self):
-        for text in ("full", "FULL", " full ", "voll", "0"):
+        for text in ("full", "FULL", " full ", "voll", "0", "0:00", "00"):
             self.assertEqual(parse_play_length(text), 0, text)
 
     def test_surrounding_space_does_not_matter(self):
@@ -55,6 +58,30 @@ class ParsePlayLengthTest(unittest.TestCase):
     def test_seconds_past_sixty_are_still_seconds(self):
         """'90' is a length, not a malformed 1:30 — both mean the same thing."""
         self.assertEqual(parse_play_length("90"), 90)
+
+
+class MarkOnFocusTest(unittest.TestCase):
+
+    def test_a_number_typed_after_a_click_replaces_the_crossfade_seconds(self):
+        """The click lands behind the " s", where Qt refuses every digit."""
+        panel = PlayModePanel({})
+        self.addCleanup(panel.deleteLater)
+        spin = panel.xfade_spin
+        spin.setEnabled(True)
+        app.sendEvent(spin, QFocusEvent(QEvent.Type.FocusIn))
+        app.processEvents()
+        QTest.keyClicks(spin, "7")
+        self.assertNotEqual(spin.value(), 7)    # not saved with every digit
+        QTest.keyClick(spin, Qt.Key.Key_Return)
+        self.assertEqual(spin.value(), 7)
+
+    def test_a_box_gone_before_its_value_is_marked_is_left_alone(self):
+        """The marking waits for the click to set its cursor; a panel closed
+        in between took the box with it, and the late call hit a dead one."""
+        panel = PlayModePanel({})
+        app.sendEvent(panel.fade_spin, QFocusEvent(QEvent.Type.FocusIn))
+        shiboken6.delete(panel)
+        app.processEvents()    # conftest.py: an exception in a slot fails this
 
 
 class TypedLengthSurvivesTest(unittest.TestCase):
@@ -103,6 +130,14 @@ class TypeInPlaceTest(unittest.TestCase):
         self.panel._on_len_typed()
         self.panel.len_edit.setText(text)
         self.panel._commit_len_typed()
+
+    def test_a_dance_coming_on_leaves_the_readout_under_the_editor_empty(self):
+        self.panel._on_len_typed()
+        self.assertEqual(self.panel.len_lbl.text(), "")
+        self.panel.set_dance_len("TG", "Tango", 95)
+        self.assertEqual(self.panel.len_lbl.text(), "")
+        self.panel._close_len_edit()
+        self.assertEqual(self.panel.len_lbl.text(), "1:35")
 
     def test_the_editor_opens_over_the_readout_showing_what_is_set(self):
         """It has to start from the current value — the desk is nudging 1:45 to

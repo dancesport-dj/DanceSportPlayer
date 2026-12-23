@@ -22,6 +22,9 @@ class PlaybackState:
     token: int = 0
     # It came out of a pause with seconds to it, so the pause named its dance.
     called_in_pause: bool = False
+    # Its dance was called as it started, so a replay from the repaired copy
+    # (`_on_repair_done`) does not name it again.
+    called_at_start: bool = False
     # File time the 🔇 stillness skip jumped over on this title. It counts as
     # position but nobody danced to it, so the timed cut subtracts it again
     # (see audible_played_secs) — otherwise a silent intro shortens the round.
@@ -78,6 +81,8 @@ class PlaybackState:
     # 🧊 The stall watchdog: token, position and since-when it last saw the
     # title stand, and the token of the title it has already reloaded once.
     stall_seen: tuple = (None, 0, 0.0)
+    # When it last looked at all: a long gap is the PC's sleep, not a stall.
+    stall_looked: float = 0.0
     stall_reloaded: int | None = None
     # 🧊 Token and since-when the watchdog has seen this title still opening.
     loading_seen: tuple = (None, 0.0)

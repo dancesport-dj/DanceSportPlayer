@@ -20,6 +20,7 @@ from PySide6.QtWidgets import QApplication, QDialog, QRadioButton
 
 from gui.dialogs import UsbExportDialog
 from gui.window import main_bundle, main_export
+from gui.window.main_dupes import m3u_track_paths
 from planner.models import MusicEntry
 
 SONG = MusicEntry(path=Path("C:/music/a.mp3"), title="A")
@@ -143,6 +144,7 @@ class ExportTest(unittest.TestCase):
         party.row_meta.entries.return_value = [SONG]
         party.deck.name = "Party · night"
         host = mock.Mock()
+        host._settings = {}
         host._deckset.decks = [deck]
         host._deckset.day_decks = [day]
         host._deckset.wishlists = [wish]
@@ -150,6 +152,7 @@ class ExportTest(unittest.TestCase):
         host._warmup_has_content.return_value = True
         host._pick_bundle_dir.return_value = (Path("E:/Gala"), True)
         host.deck.side_effect = lambda t: t.deck
+        host._m3u_track_paths.side_effect = m3u_track_paths
         host._bundle_jobs_for_decks.side_effect = lambda ds: (
             [(f"deck{i}", None) for i, _d in enumerate(ds)], [])
         return host
@@ -235,6 +238,36 @@ class ExportTest(unittest.TestCase):
         self.assertEqual((len(copied), missing), (1, 0))
         self.assertEqual(copied[0].read_bytes(), b"ID3 waltz")
         self.assertEqual(copied[0].parent, new)
+
+    def test_the_tracks_of_a_dragged_in_file_count_as_read(self):
+        """Review 2026-12-22 WA5: only the .m3u itself was named, so Replace was
+        offered for the old bundle holding its tracks and deleted them first."""
+        old = Path(tempfile.mkdtemp(prefix="dp_usb_oldbundle_"))
+        track = old / "Final" / "0_0_1 - Waltz SW29.mp3"
+        saved = Path(tempfile.mkdtemp(prefix="dp_usb_pc_")) / "Saved.m3u"
+        saved.write_text(f"#EXTM3U\n#EXTINF:90,Waltz\n{track}\nbeside.mp3\n",
+                         encoding="utf-8")
+        host = self.host()
+        self.run_export(host, dropped=[saved])
+        _guess, in_use = host._pick_bundle_dir.call_args.args
+        self.assertIn(track, in_use)
+        self.assertIn(saved.parent / "beside.mp3", in_use)
+        self.assertTrue(main_bundle._holds_any(old, in_use))
+
+    def test_a_title_found_through_a_search_folder_counts_as_read(self):
+        """Followup F11: only the stored path was compared, so Replace was
+        offered for the old bundle holding the copy the app plays."""
+        old = Path(tempfile.mkdtemp(prefix="dp_usb_oldbundle_"))
+        (old / "Final").mkdir()
+        copy = old / "Final" / "Moon River.mp3"
+        copy.write_bytes(b"ID3")
+        host = self.host()
+        host._settings = {"remap_paths": [str(old)]}
+        gone = MusicEntry(path=Path("C:/no/such/folder/Moon River.mp3"), title="Moon")
+        host._deckset.wishlists[0].wishlist_entries.return_value = [gone]
+        self.run_export(host, wish=True)
+        in_use = host._pick_bundle_dir.call_args.args[1]
+        self.assertTrue(main_bundle._holds_any(old, in_use))
 
     def test_the_bundle_name_looks_at_the_party_list_too(self):
         host = self.host()

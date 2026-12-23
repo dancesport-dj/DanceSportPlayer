@@ -841,9 +841,13 @@ class PlayValuesWindowMixin(MainWindowHost):
         return self._acting_desk()._panel_list()
 
     def _engine_list(self):
-        """The list playback runs on: the one playing, else the one on the
+        """The list playback runs on: the one playing, in a pause (no row is
+        marked ▶ then) the one its next title comes from, else the one on the
         panel — which is then what the next ▶ will most likely start."""
         t, _row = self._playing_row()
+        if t is None:
+            pending = self._acting_desk()._between.pending
+            t = pending[0] if pending is not None else None
         return t if t is not None else self._panel_list()
 
     def _round_secs(self, dance: str, round_name: str) -> int | None:

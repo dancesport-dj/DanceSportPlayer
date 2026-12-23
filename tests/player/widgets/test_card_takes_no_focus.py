@@ -28,6 +28,7 @@ from PySide6.QtMultimedia import QMediaPlayer
 from PySide6.QtWidgets import QApplication, QWidget
 
 from gui.window.main_keys import TYPED_INTO
+from player.widgets.play_mode_panel import PlayModePanel
 from player.widgets.player import BigPlayerWidget
 from tests.qt_test_support import reap_widget
 
@@ -51,6 +52,22 @@ class CardFocusTest(unittest.TestCase):
         card = BigPlayerWidget(QMediaPlayer())
         self.addCleanup(reap_widget, card)
         self.assertEqual(_focus_takers(card), [])
+
+    def test_the_playing_panel_in_the_wide_strip_can_still_be_typed_into(self):
+        """The panel is the card's guest there: its number boxes keep the
+        focus they need for typing, in the strip and after going back."""
+        card = BigPlayerWidget(QMediaPlayer())
+        self.addCleanup(reap_widget, card)
+        panel = PlayModePanel({})
+        self.addCleanup(reap_widget, panel)
+        card.set_extra_widget(panel)
+        card.set_wide(True)
+        self.assertTrue(card.isAncestorOf(panel))
+        self.assertEqual(panel.fade_spin.focusPolicy(), Qt.FocusPolicy.StrongFocus)
+        self.assertEqual(card.vol.focusPolicy(), Qt.FocusPolicy.NoFocus)
+        card.set_wide(False)
+        card.set_extra_widget(None)
+        self.assertEqual(panel.fade_spin.focusPolicy(), Qt.FocusPolicy.StrongFocus)
 
     # ===== Coverage and null checks =====
 

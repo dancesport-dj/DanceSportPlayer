@@ -43,6 +43,7 @@ from planner import i18n
 from planner.generate.scoring import PROVEN_MIN_POP
 from planner.generate.warmup import warmup_code
 from planner.music.parsing import bpm_source
+from planner.music.paths import is_foreign_network
 from planner.music.vocals import entry_is_instrumental
 from planner.terms import DANCE_SHORT, dance_name  # noqa: F401 (DANCE_SHORT: re-exported)
 from shared import ask
@@ -91,6 +92,9 @@ def apply_taskbar_icon(window) -> None:
         return
     try:
         import ctypes
+        # Before winId(): without a window of its own yet, that one would give
+        # every part of the parent window a native window too.
+        window.create()
         hwnd = int(window.winId())
         user32 = ctypes.windll.user32
         ico = str(ICON_ICO)
@@ -612,6 +616,9 @@ def open_in_default_player(path: Path, parent: QWidget | None = None) -> None:
         ask.warn(parent, "Open file",
                  i18n.t("This is not an audio file, so it won't be opened:\n%s") % path)
         return
+    if is_foreign_network(path):       # counts as missing, its host is not asked
+        ask.warn(parent, "Open file", i18n.t("File not found:\n%s") % path)
+        return
     open_with_default_app(path, parent)
 
 
@@ -712,9 +719,19 @@ def platform_keys(text: str) -> str:
 
 
 def reveal_in_explorer(path, parent: QWidget | None = None) -> None:
+    """📂 for a title: like `reveal_own_file`, but one on a foreign share
+    counts as missing and its host is not asked."""
+    if is_foreign_network(path):
+        ask.warn(parent, "Show in Explorer", i18n.t("File not found:\n%s") % path)
+        return
+    reveal_own_file(path, parent)
+
+
+def reveal_own_file(path, parent: QWidget | None = None) -> None:
     """Open the OS file manager with the file selected/highlighted (focused).
     Windows: the shell API, falling back to explorer /select; macOS: open -R;
-    Linux: open the parent dir."""
+    Linux: open the parent dir. For a file the user picked or saved, on any
+    share: never hand it a path from a playlist."""
     path = Path(path)
     if not path.exists():
         ask.warn(parent, "Show in Explorer",

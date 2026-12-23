@@ -17,6 +17,7 @@ from gui.dialogs import (  # auto-resolved
     app_mode_of,
     warmup_name,
 )
+from gui.dialogs.preview import PREVIEW_NEWS
 from gui.table.playlist_table import (  # auto-resolved
     PlaylistTable,
 )
@@ -36,6 +37,7 @@ from shared import ask
 from shared.stores import (
     save_settings,
 )
+from shared.widgets import name_by_tip
 
 log = logging.getLogger("dancesport.gui.decks")
 
@@ -82,6 +84,17 @@ class DeckLayoutMixin(LibraryPaneMixin, FoldMixin, WishlistMixin, DeckTabsMixin,
         """True for any full playlist deck — the normal decks A–H AND the 📅 day
         decks (wishlists and the Eintanzen panel are not decks)."""
         return table in self._deckset.decks or table in self._deckset.day_decks
+
+    def _deck_on_air(self, table: PlaylistTable) -> bool:
+        """The music comes from this list: one of its rows plays or is paused,
+        or a desk waits to go on in it (the pause before its next title, a 🏁
+        round-end stop). A title that is only cued does not count. Ask this
+        before an answer that arrives late replaces a list."""
+        if table.current_play_row >= 0 and not self._acting_desk().cued:
+            return True
+        waiting = [spot for desk in self.desks
+                   for spot in (desk._between.pending, desk._between.round_start)]
+        return any(spot is not None and spot[0] is table for spot in waiting)
 
     # ── Deck grid geometry (2×2 grids: A/C·B/D on tab 1, E/G·F/H on tab 2, and
     #    two more of 📅 day decks on the Tournament-day tab's sub-tabs) ──
@@ -384,10 +397,6 @@ class DeckLayoutMixin(LibraryPaneMixin, FoldMixin, WishlistMixin, DeckTabsMixin,
         )
         return lost
 
-    def _toggle_deck_dynamic(self, table: PlaylistTable, on: bool):
-        """Flip one deck between static and dynamic mode (keeps its current grid)."""
-        self._set_deck_mode(table, "dynamic" if on else "static")
-
     def _refresh_mode_btn(self, table: PlaylistTable):
         """Sync a deck's mode button to its current mode."""
         btn = self.deck(table).mode_btn
@@ -402,6 +411,7 @@ class DeckLayoutMixin(LibraryPaneMixin, FoldMixin, WishlistMixin, DeckTabsMixin,
         mode = self._deck_mode(table)
         btn.setText(self.DECK_MODE_GLYPH[mode])
         btn.setToolTip(self.DECK_MODE_TIP[mode])
+        name_by_tip(btn)
 
     def _warmup_has_content(self) -> bool:
         """True when the Eintanzen panel holds a warm-up list (something to show)."""
@@ -794,7 +804,9 @@ class DeckLayoutMixin(LibraryPaneMixin, FoldMixin, WishlistMixin, DeckTabsMixin,
         event plan and the BPM-check dialog — the shared player stopped or
         another widget took it over. `keep` is the pane that just STARTED
         playing, if any. While 🎧 pre-listen plays, the panes' ■ is its
-        own: only a pane starting one moves it."""
+        own: only a pane starting one moves it. The open windows with ▶
+        buttons hear of it too, and look whether their title is over."""
+        PREVIEW_NEWS.stopped.emit()
         cue = getattr(getattr(self, "audio_device", None), "cue", None)
         if keep is None and cue is not None and cue.path is not None:
             return

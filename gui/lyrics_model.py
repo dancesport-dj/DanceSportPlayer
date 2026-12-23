@@ -26,5 +26,5 @@ class ModelDownload(QThread):
     def run(self):
         try:
             model_fetch.fetch(self.dest, self.progressed.emit, lambda: self.cancelled)
-        except model_fetch.FetchError as exc:
+        except (model_fetch.FetchError, OSError) as exc:   # a full disk, a file held open
             self.failed.emit(str(exc))

@@ -41,6 +41,7 @@ class ResetTest(unittest.TestCase):
         fid = c.execute("INSERT INTO files (path) VALUES ('C:/a.mp3')").lastrowid
         c.execute("INSERT INTO fingerprints (file_id, mtime, fp) VALUES (?, 1, 'fp')", (fid,))
         c.execute("INSERT INTO scan_meta (ckey) VALUES ('fp::a')")
+        c.execute("INSERT INTO scan_raw (ckey, raw, detect) VALUES ('fp::a', '{}', 1)")
         c.execute("INSERT INTO global_meta (file_id, mtime) VALUES (?, 1)", (fid,))
         c.execute("INSERT INTO audio_fps (fp, afp) VALUES ('fp', 'afp')")
         c.execute("INSERT INTO playlist_index (root, pl_id, sig, mkeys) "
@@ -68,7 +69,7 @@ class ResetTest(unittest.TestCase):
 
     def test_the_tags_read_go_and_the_analysis_stays(self):
         upkeep.reset_database({"scan"})
-        for table in ("files", "fingerprints", "scan_meta", "global_meta",
+        for table in ("files", "fingerprints", "scan_meta", "scan_raw", "global_meta",
                       "audio_fps", "playlist_index"):
             self.assertEqual(self.count(table), 0, table)
         self.assertEqual(self.count("app_meta", "key LIKE 'playlist_index_dance:%'"), 0)

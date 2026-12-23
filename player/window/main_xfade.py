@@ -33,6 +33,7 @@ from PySide6.QtCore import QTimer, QUrl
 
 from planner.playing.play_sets import crossfade_curve, crossfade_secs
 from player.audio.gated_player import GatedMediaPlayer
+from shared.audio.file_write import settled
 from shared.audio.playback import (
     crossfade_levels,
     prime_disconnect_notify,
@@ -175,7 +176,7 @@ class CrossfadeMixin(DeskHost):
             url = self._source_url(nxt[2])
             xf.preloaded = (key, url)
         if spare.source() != url:
-            spare.setSource(url)
+            spare.setSource(settled(url))
             # No pause gives its probe room, as before a dance: a title nobody
             # measured would come in at its own level.
             self._await_loudness(Path(nxt[2]), False)

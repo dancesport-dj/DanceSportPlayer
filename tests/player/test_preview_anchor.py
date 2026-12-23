@@ -17,7 +17,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_anchor_"))
 
-from PySide6.QtCore import QCoreApplication, QEvent, QPoint
+from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QUrl
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtWidgets import QApplication, QMenu, QTableWidget, QTableWidgetItem, QToolButton
 
@@ -26,6 +26,50 @@ from player.widgets.player import PreviewOverlay
 from tests.qt_test_support import reap_widget
 
 app = QApplication.instance() or QApplication([])
+
+
+class HeldSeekTest(unittest.TestCase):
+    """The seek handle held while the title under it goes: letting go must
+    not send the title now playing to the old one's position."""
+
+    def setUp(self):
+        self.old, self.new = QMediaPlayer(), QMediaPlayer()
+        self.ov = PreviewOverlay(self.old, QAudioOutput())
+        self.addCleanup(reap_widget, self.ov)
+        self.ov.slider.setRange(0, 200_000)
+
+    def _hold(self):
+        self.ov.slider.sliderPressed.emit()
+        self.ov.slider.setValue(90_000)
+
+    def _seeks_on_release(self, player) -> list:
+        with mock.patch.object(player, "setPosition") as seek:
+            self.ov.slider.sliderReleased.emit()
+        return [call.args[0] for call in seek.call_args_list]
+
+    def test_a_crossfade_under_the_held_handle_does_not_seek_the_new_deck(self):
+        self._hold()
+        self.ov.set_player(self.new)
+        self.ov.slider.setRange(0, 200_000)
+        self.ov.slider.setValue(90_000)
+        self.assertEqual(self._seeks_on_release(self.new), [])
+
+    def test_the_next_title_under_the_held_handle_is_not_seeked(self):
+        self._hold()
+        self.old.sourceChanged.emit(QUrl("file:///next.mp3"))
+        self.assertEqual(self._seeks_on_release(self.old), [])
+
+    def test_the_new_decks_next_title_is_noticed_too(self):
+        self.ov.set_player(self.new)
+        self.ov.slider.setRange(0, 200_000)
+        self._hold()
+        self.new.sourceChanged.emit(QUrl("file:///next.mp3"))
+        self.assertEqual(self._seeks_on_release(self.new), [])
+
+    def test_a_seek_on_the_same_title_still_lands(self):
+        self.old.sourceChanged.emit(QUrl("file:///this.mp3"))
+        self._hold()
+        self.assertEqual(self._seeks_on_release(self.old), [90_000])
 
 
 class PreviewAnchorTest(unittest.TestCase):

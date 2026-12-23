@@ -60,6 +60,9 @@ class Row:
     # number. Not part of what a row says: two rows compare by their data.
     uid: int = field(default_factory=lambda: next(uids), init=False,
                      compare=False, repr=False)
+    # The track and the look (RowFillMixin.row_look) the table last drew this row
+    # with: an edit in place keeps a row that would come out the same.
+    drawn: tuple | None = field(default=None, init=False, compare=False, repr=False)
 
     @property
     def filled(self) -> bool:
@@ -170,6 +173,11 @@ class RunningOrder:
     def has_songs(self) -> bool:
         return any(r is not None and r.filled for r in self.rows)
 
+    def song_ids(self) -> list:
+        """The id of every row holding a track, in playing order: parallel to
+        entries(), for an edit that hands them on to `adopt`."""
+        return [r.uid for r in self.songs()]
+
     def song_count(self) -> int:
         return len(self.songs())
 
@@ -241,20 +249,35 @@ class RunningOrder:
         hands the ids back from once the rows are rebuilt or reshuffled."""
         return [(r.uid, r.entry, r.path_str, r.slot()) for r in self.songs()]
 
-    def adopt(self, placements):
+    def adopt(self, placements, ids=None):
         """Give every track row the id its track had in `placements`.
+
+        `ids`, from an edit that knows which row went where, names the id of
+        each track row in order, None for a new one. Without it (a list built
+        anew) the ids are matched:
 
         Matched from the surest to the loosest: the same track in the same
         slot, then the same track anywhere, then the same file in the same
         slot, then the same file (an undo or a restore builds the tracks anew
         from their paths). The slot is what tells two placements of one track
         apart — a Paso Doble danced in the Vorrunde and again in the Finale.
-        Each id goes to one row; every row left over is a new placement."""
+        A running order has no such slot: a title that stands twice in it needs
+        `ids`. Each id goes to one row; every row left over is a new placement."""
+        rows = self.songs()
+        if ids is None or len(ids) != len(rows):
+            ids = self._matched(placements, rows)
+        handed = {id(r): uid for r, uid in zip(rows, ids, strict=True) if uid is not None}
+        for r in self.rows:
+            if r is not None:
+                r.uid = handed[id(r)] if id(r) in handed else next(uids)
+
+    @staticmethod
+    def _matched(placements, rows) -> list:
+        """The id in `placements` each of `rows` had, None for a new row."""
         keys = (lambda uid, e, p, s: (id(e), s),
                 lambda uid, e, p, s: id(e),
                 lambda uid, e, p, s: (p, s) if p else None,
                 lambda uid, e, p, s: p or None)
-        rows = self.songs()
         taken = set()
         got = {}
         for key in keys:
@@ -274,6 +297,4 @@ class RunningOrder:
                     uid = ids.pop(0)
                     taken.add(uid)
                     got[id(r)] = uid
-        for r in self.rows:
-            if r is not None:
-                r.uid = got[id(r)] if id(r) in got else next(uids)
+        return [got.get(id(r)) for r in rows]

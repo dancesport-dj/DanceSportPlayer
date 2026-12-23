@@ -110,22 +110,6 @@ def forward(px: int, color: str) -> QPixmap:
     return _pair(px, color, BOX[0], BOX[2])
 
 
-def forward_end(px: int, color: str) -> QPixmap:
-    """'forward.end.fill' — the ⏭ of the up-next header: two chevrons run into
-    the end-stop, so they get the room the bar takes."""
-    left, top, right, bot = BOX
-    bar_w = 0.105
-    stop = right - bar_w
-    mid = (left + stop) / 2
-    gap = 0.012
-    pm, p = _canvas(px)
-    for a, b in ((left, mid - gap), (mid + gap, stop - 0.022)):
-        _soft(p, _triangle(px, a, b, top, bot), color, px)
-    _soft(p, _bar(px, stop, bar_w, top, bot, 0.035), color, px, 0.0)
-    p.end()
-    return pm
-
-
 def _knockout(p: QPainter, px: int, color: str):
     """Start a filled disc that the glyph is then punched out of — SF's
     '.circle.fill' look, and transparent rather than black, so it sits on any

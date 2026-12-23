@@ -515,6 +515,7 @@ class PaneTrackListTest(_PaneCase):
             path=p, title="Tango B", dance="TG", bpm=32)
         self.pane._on_files_dropped(None, [m3u])
         self.pane.tree.setCurrentItem(self.pane.tree.topLevelItem(0))
+        settle(self.pane)   # read off the window thread
         self.assertEqual(self.pane.table.item(0, 2).text(), "Tango")
         self.assertEqual(self.pane.table.item(0, 5).text(), "32")
 
@@ -959,6 +960,18 @@ class PaneSlotBoardTest(_PaneCase):
         self.assertEqual(tiles[0].sub_lbl.text(), "2 ♪  ·  LW TG")
         self.assertEqual(tiles[0]._style, "Standard")
         self.assertEqual(tiles[1]._style, "Latin")
+
+    def test_a_title_with_markup_shows_as_text_in_the_tiles_tooltip(self):
+        """`&lt;` in the file name made Qt read the tooltip as HTML, and an
+        image tag in an #EXTINF title then opened the host it names
+        (review 2026-12-22 SEC7)."""
+        from PySide6.QtGui import Qt as GuiQt
+        m3u = _m3u(self.dir, "T &lt;1", [(r"C:\music\a.mp3", r"<img src='\\evil-host\s\p.png'>")])
+        self.pane._on_files_dropped(None, [m3u])
+        tip = next(iter(self.pane.board.tiles.values())).toolTip()
+        self.assertTrue(GuiQt.mightBeRichText(tip))
+        self.assertNotIn("<img", tip)
+        self.assertIn("&lt;img", tip)
 
     def test_a_playlist_whose_file_is_gone_is_marked_on_its_tile(self):
         self.pane.nodes.append({"name": "Freitag", "children": [

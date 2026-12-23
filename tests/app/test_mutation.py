@@ -1,4 +1,5 @@
 """tools.dev.mutation: which tests a module gets, and how a session is counted."""
+import contextlib
 import io
 import os
 import shlex
@@ -43,6 +44,58 @@ class TestCommandTest(unittest.TestCase):
 class SessionPathTest(unittest.TestCase):
     def test_one_session_per_module(self):
         self.assertEqual(mu.session_path("planner/music/parsing.py").name, "planner.music.parsing.sqlite")
+
+
+class SessionBasisTest(unittest.TestCase):
+    """Review 2026-12-22 RT10: a session went on after the module changed, and
+    its old results were printed as current."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        (self.root / "m.py").write_text("a = 1\n", encoding="utf-8")
+        self.sessions = self.root / ".mutation"
+        self.made = []
+
+    def _run(self, *argv: str) -> None:
+        """One run of the tool with cosmic-ray and the tests stubbed out."""
+        def cosmic_ray(*args, cwd):
+            if args[1] == "init":
+                self.made.append(args)
+                with use_db(args[3], WorkDB.Mode.create):
+                    pass
+
+        with (mock.patch.multiple(mu, ROOT=self.root, SESSIONS=self.sessions, cosmic_ray=cosmic_ray,
+                                  baseline=lambda copy, command: 1.0,
+                                  tracked_files=lambda root: ["m.py"]),
+              contextlib.redirect_stdout(io.StringIO())):
+            mu.main(["m.py", "--tests", "tests", *argv])
+
+    def test_an_unchanged_module_goes_on_with_its_session(self):
+        self._run()
+        self._run()
+        self.assertEqual(len(self.made), 1)
+
+    def test_a_changed_module_is_refused_until_fresh(self):
+        self._run()
+        (self.root / "m.py").write_text("a = 2\n", encoding="utf-8")
+        with self.assertRaisesRegex(SystemExit, "--fresh"):
+            self._run()
+        self._run("--fresh")
+        self._run()
+        self.assertEqual(len(self.made), 2)
+
+    def test_another_diff_is_refused(self):
+        self._run()
+        with self.assertRaisesRegex(SystemExit, "--fresh"):
+            self._run("--diff", "main")
+
+    def test_a_session_without_a_record_is_refused(self):
+        self.sessions.mkdir()
+        (self.sessions / "m.sqlite").touch()
+        with self.assertRaisesRegex(SystemExit, "--fresh"):
+            self._run()
 
 
 def item(job_id: str, line: int) -> WorkItem:

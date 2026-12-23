@@ -2,7 +2,9 @@
 build_flavor.txt marker), the writable data dir, and write_json_atomic."""
 import importlib.metadata
 import json
+import os
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -175,6 +177,75 @@ class InstallerTest(unittest.TestCase):
         self.assertIn("build_commit.txt", self.bat)
         self.assertIn('call "%~dp0build_exe.bat"', self.bat)
 
+    def rebuilds(self, *, stamp="HEAD", edited=False, git=True):
+        """Whether build_installer.bat builds again, in a throwaway checkout
+        whose build_exe.bat only says it was called."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            app = root / "dist" / "DanceSport-Player"
+            app.mkdir(parents=True)
+            (app / "DanceSport-Player.exe").write_bytes(b"")
+            (root / "build_installer.bat").write_text(self.bat, encoding="utf-8")
+            (root / "build_exe.bat").write_text("@echo BUILDS AGAIN\n@exit /b 1\n", encoding="utf-8")
+            (root / ".gitignore").write_text("dist/\n", encoding="utf-8")
+            head = ""
+            if git:
+                run = ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+                       "-c", "core.hooksPath=none"]
+                for args in (["init", "-q"], ["add", "."], ["commit", "-q", "-m", "x"]):
+                    subprocess.run([*run, *args], cwd=root, check=True, capture_output=True)
+                head = subprocess.run([*run, "rev-parse", "HEAD"], cwd=root, check=True,
+                                      capture_output=True, text=True).stdout.strip()
+            (app / "build_commit.txt").write_text(head if stamp == "HEAD" else stamp,
+                                                  encoding="utf-8")
+            if edited:
+                (root / ".gitignore").write_text("dist/\n#\n", encoding="utf-8")
+            # No Inno Setup anywhere: a script that goes on stops at its message.
+            env = {**os.environ, "LOCALAPPDATA": tmp, "ProgramFiles": tmp,
+                   "ProgramFiles(x86)": tmp, "GIT_CEILING_DIRECTORIES": str(root.parent)}
+            out = subprocess.run(["cmd", "/c", str(root / "build_installer.bat"), "player"],
+                                 cwd=root, env=env, stdin=subprocess.DEVNULL,
+                                 capture_output=True, encoding="ascii", errors="replace",
+                                 timeout=60).stdout
+        self.assertNotEqual("BUILDS AGAIN" in out, "Inno Setup 6 not found" in out, out)
+        return "BUILDS AGAIN" in out
+
+    # Review 2026-12-22 BU6: the setup wrapped a build made before the edits
+    # that were not committed yet.
+    @unittest.skipUnless(sys.platform == "win32", "a Windows script")
+    def test_only_a_clean_build_of_this_commit_is_wrapped_as_it_is(self):
+        self.assertFalse(self.rebuilds())
+        self.assertTrue(self.rebuilds(stamp="0" * 40))
+        self.assertTrue(self.rebuilds(edited=True))
+        self.assertTrue(self.rebuilds(stamp="uncommitted changes"))
+        self.assertTrue(self.rebuilds(git=False))
+
+    @unittest.skipUnless(sys.platform == "win32", "a Windows script")
+    def test_a_build_with_uncommitted_changes_is_stamped_as_one(self):
+        """Taken back later, the tree is clean at the same commit again, but
+        the build still holds the edit."""
+        exe_bat = (Path(config.__file__).resolve().parent.parent / "build_exe.bat").read_text(
+            encoding="utf-8")
+        stamping = re.search(r'^git rev-parse HEAD > .*?(?=^echo\.)', exe_bat, re.S | re.M).group(0)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "dist" / "App").mkdir(parents=True)
+            (root / "stamp.bat").write_text(
+                "@echo off\nset APP_NAME=App\n" + stamping + "\nexit /b 0\n", encoding="utf-8")
+            (root / ".gitignore").write_text("dist/\n", encoding="utf-8")
+            run = ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+                   "-c", "core.hooksPath=none"]
+            for args in (["init", "-q"], ["add", "."], ["commit", "-q", "-m", "x"]):
+                subprocess.run([*run, *args], cwd=root, check=True, capture_output=True)
+
+            def stamp():
+                subprocess.run(["cmd", "/c", str(root / "stamp.bat")], cwd=root, check=True,
+                               stdin=subprocess.DEVNULL, capture_output=True, timeout=60)
+                return (root / "dist" / "App" / "build_commit.txt").read_text(encoding="utf-8")
+            self.assertRegex(stamp(), r"^[0-9a-f]{40}\s*$")
+            (root / ".gitignore").write_text("dist/\n#\n", encoding="utf-8")
+            self.assertNotRegex(stamp(), r"[0-9a-f]{40}")
+
     def test_the_build_folder_is_never_shipped_whole(self):
         # A folder the app was started from holds that user's database.
         self.assertNotIn('Source: "{#Source}\\*"', self.iss)
@@ -204,8 +275,18 @@ class DmgTest(unittest.TestCase):
     to it, which is what Finder shows as the place to drag the app to."""
 
     def setUp(self):
-        root = Path(config.__file__).resolve().parent.parent
-        self.script = (root / "build_app.sh").read_text(encoding="utf-8")
+        self.root = Path(config.__file__).resolve().parent.parent
+        self.script = (self.root / "build_app.sh").read_text(encoding="utf-8")
+
+    # Review 2026-12-22 BU8: the app said it ran from macOS 11 on.
+    def test_the_app_asks_for_the_macos_its_wheels_need(self):
+        needed = re.search(r"macOS arm64 wheel needs macOS (\d+)",
+                           (self.root / "requirements.txt").read_text(encoding="utf-8")).group(1)
+        self.assertIn(f'"LSMinimumSystemVersion": "{needed}.0"',
+                      (self.root / "dancesport.spec").read_text(encoding="utf-8"))
+        guide = (self.root / "docs" / "install" / "macos.md").read_text(encoding="utf-8")
+        self.assertIn(f"macOS {needed} or newer", guide)
+        self.assertIn(f"ab macOS {needed}", guide)
 
     def test_the_dmg_holds_a_link_to_the_applications_folder(self):
         self.assertIn('ln -s /Applications "$STAGE/Applications"', self.script)
@@ -243,6 +324,14 @@ class LinuxPackTest(unittest.TestCase):
         # and a desk build cannot drift apart.
         self.assertIn("./build_linux.sh player tar", self.job)
         self.assertNotIn("dancesport.spec", self.job)
+
+    # Review 2026-12-22 BU10: the list in BUILD.md had fallen behind.
+    def test_the_guide_installs_the_libraries_ci_installs(self):
+        guide = (self.ROOT / "BUILD.md").read_text(encoding="utf-8")
+        wanted = re.search(r"apt-get install -y (libxcb-cursor0.*?)\n\n", self.job, re.S).group(1)
+        for package in re.findall(r"lib[\w.-]+", wanted):
+            with self.subTest(package=package):
+                self.assertIn(package, guide)
 
     def test_the_script_is_executable(self):
         import subprocess
@@ -369,6 +458,17 @@ def _locked(name):
     return pins
 
 
+def _locked_versions(name):
+    """{package: every version a lock file pins it at}; a lock can hold one a system."""
+    path = Path(config.__file__).resolve().parent.parent / name
+    pins = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        m = LOCK_LINE.match(line)
+        if m:
+            pins.setdefault(m.group(1).lower().replace("_", "-"), set()).add(m.group(2))
+    return pins
+
+
 class LockFileTest(unittest.TestCase):
     """H3: builds and CI install from the hash-locked files, so a tag built
     weeks later bundles what was tested. A pin moved in a requirements file
@@ -390,6 +490,19 @@ class LockFileTest(unittest.TestCase):
                 for pkg, version in _pins(source).items():
                     with self.subTest(lock=lock, pkg=pkg):
                         self.assertEqual(locked.get(pkg), version)
+
+    # transformers asks for older ones than faster-whisper brings in.
+    OLDER_IN_FULL = {"tokenizers", "huggingface-hub"}
+
+    def test_the_other_locks_bundle_what_the_suite_ran_on(self):
+        """Review 2026-12-22 BU5: a package the suite's lock holds too has the
+        same version in the player and the full lock, on every system."""
+        tested = _locked_versions("requirements.lock")
+        for lock, known in (("requirements-player.lock", set()),
+                            ("requirements-full.lock", self.OLDER_IN_FULL)):
+            with self.subTest(lock=lock):
+                self.assertEqual({pkg for pkg, versions in _locked_versions(lock).items()
+                                  if tested.get(pkg, versions) != versions}, known)
 
     def test_every_locked_package_carries_a_hash(self):
         for lock in self.LOCKS:
@@ -519,6 +632,37 @@ class CiPinningTest(unittest.TestCase):
                     with self.subTest(flow=flow.name, line=line.strip()):
                         # owner/repo, or owner/repo/path for an action in a subfolder (actions/cache/save)
                         self.assertRegex(line, r"uses: [\w.-]+/[\w.-]+(/[\w.-]+)*@[0-9a-f]{40} # v\d")
+
+    # Review 2026-12-22 BU4: without the line the repository's default counts,
+    # and that may hand every installed package a token that writes.
+    def test_only_the_release_job_may_write_to_the_repository(self):
+        for flow in sorted((self.ROOT / ".github" / "workflows").glob("*.yml")):
+            text = flow.read_text(encoding="utf-8")
+            with self.subTest(flow=flow.name):
+                self.assertIn("\npermissions:\n  contents: read\n\njobs:\n", text)
+                self.assertEqual(text.count("contents: write"), "gh release create" in text)
+
+    def windows_job(self, name):
+        flow = (self.ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8")
+        return flow.split("\n  windows:\n")[1].split("\n  macos:\n")[0]
+
+    # Review 2026-12-22 BU3: the candidate and the tester build had no fpcalc,
+    # so testers could not try the same-recording search before the release.
+    def test_every_windows_build_brings_the_same_helper_programs(self):
+        def fetches(name):
+            return re.findall(r"- name: (Fetch \w+)\n.*?run: \|\n(.*?)\n\n",
+                              self.windows_job(name), re.S)
+        released = fetches("build-player.yml")
+        self.assertEqual([step for step, _ in released], ["Fetch ffmpeg", "Fetch fpcalc"])
+        for name in ("build-rc.yml", "build-tester.yml"):
+            with self.subTest(flow=name):
+                self.assertEqual(fetches(name), released)
+
+    def test_a_windows_build_without_a_helper_program_fails(self):
+        for name in ("build-player.yml", "build-rc.yml", "build-tester.yml"):
+            build = self.windows_job(name).split("- name: Build\n")[1].split("\n\n")[0]
+            with self.subTest(flow=name):
+                self.assertRegex(build, r'foreach \(\$\w+ in [^)]*"ffmpeg\.exe", "fpcalc\.exe"\)')
 
     def test_the_ffmpeg_zip_is_checked_before_it_is_unpacked(self):
         flow = (self.ROOT / ".github" / "workflows" / "build-player.yml").read_text(encoding="utf-8")

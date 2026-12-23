@@ -177,7 +177,7 @@ class UsbExportDialog(QDialog):
                                         (wish_names, self.wish_ticks, self.cb_wish)):
                 if box is owner and len(names) > 1:
                     for name in names:
-                        tick = QCheckBox(name)
+                        tick = QCheckBox(name.replace("&", "&&"))   # not a mnemonic
                         tick.setChecked(True)
                         tick.setStyleSheet("margin-left:24px;")
                         tick.toggled.connect(self._sync_state)
@@ -387,7 +387,7 @@ class SaveAllDialog(QDialog):
         lyt.addWidget(QLabel("What should be saved?"))
         self.ticks = []
         for name in names:
-            tick = QCheckBox(name)
+            tick = QCheckBox(name.replace("&", "&&"))   # not a mnemonic
             tick.setChecked(True)
             tick.toggled.connect(self._sync_state)
             lyt.addWidget(tick)

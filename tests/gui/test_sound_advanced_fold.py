@@ -18,7 +18,7 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 
 from PySide6.QtWidgets import QApplication
 
-from tests.qt_test_support import reap_widget
+from tests.qt_test_support import reap_widget, windows_fonts
 
 
 class AdvancedFoldTest(unittest.TestCase):
@@ -60,6 +60,7 @@ class AdvancedFoldTest(unittest.TestCase):
         self.assertEqual(vals["duck_pct"], 25)
         self.assertEqual(vals["hand_fade_secs"], 4.0)
 
+    @windows_fonts
     def test_it_sits_right_above_the_player_position(self):
         """Marcel: the fold belongs above ▶ Player position, under the
         card rows, not at the foot of the tab below 📚 Library."""

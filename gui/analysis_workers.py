@@ -21,6 +21,7 @@ from PySide6.QtCore import QThread, Signal
 from planner import i18n
 from planner.music.analysis import probe_decode_backend, probe_decode_backend_any
 from planner.music.audio_cache import AudioCache
+from planner.music.paths import is_foreign_network
 from planner.system_info import lower_thread_priority, system_kept_awake
 from shared.audio.audio_probes import detect_pd_highlights, detect_silences, measure_loudness
 from shared.audio.chromaprint import fingerprint_file
@@ -133,7 +134,7 @@ class AudioAnalyzer(QThread):
 
         def note(path: Path, exc: Exception):
             nonlocal skipped
-            if not path.exists():
+            if is_foreign_network(path) or not path.exists():
                 why = "not on disk any more"
                 skipped += 1
             else:
@@ -379,7 +380,7 @@ class LibraryPass(QThread):
         still lists a deleted track does not colour a run that did everything it
         could do.
         """
-        if not path.exists():
+        if is_foreign_network(path) or not path.exists():
             return False, "not on disk any more"
         return True, self.fail_hint
 
@@ -693,12 +694,14 @@ class EmbeddingIndexWorker(QThread):
             name = {ae.MODEL_CHROMA: "Chroma"}.get(self.model, "MERT")
             self.runlog = _RunLog(f"🧠 {name} index")
             self.runlog.start(len(self.entries))
-            computed, errors, first_error = ae.build_index(
-                self.entries, self.model, self.store,
-                progress_cb=self._emit_progress,
-                should_cancel=lambda: self._cancel,
-                download_cb=self._emit_download,
-                scan_cb=self.scanning.emit)
+            # A whole library takes hours with nobody at the machine.
+            with system_kept_awake(self.runlog.label):
+                computed, errors, first_error = ae.build_index(
+                    self.entries, self.model, self.store,
+                    progress_cb=self._emit_progress,
+                    should_cancel=lambda: self._cancel,
+                    download_cb=self._emit_download,
+                    scan_cb=self.scanning.emit)
             if self._cancel:
                 self.runlog.stopped(computed)
                 self.cancelled.emit(computed)

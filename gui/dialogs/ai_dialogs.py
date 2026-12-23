@@ -294,6 +294,7 @@ class AiSuggestDialog(QDialog):
             self.row_paths.append(entry.path if entry else None)
 
             play_btn = QPushButton("▶")
+            play_btn.setAccessibleName(i18n.t("Play / stop this title"))
             play_btn.setFixedSize(26, 20)
             play_btn.setStyleSheet("padding: 0;")
             if entry and self.play_cb:

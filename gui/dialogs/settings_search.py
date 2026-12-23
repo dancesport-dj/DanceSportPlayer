@@ -8,6 +8,8 @@ jumped to stronger than the rest; a fold that hides one opens at once.
 """
 import html
 import re
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer
 from PySide6.QtWidgets import (
@@ -82,7 +84,29 @@ class SettingsSearch(QObject):
         self._reveal(self.hits[self.at])
         self._show_count()
 
+    @contextmanager
+    def tab_rebuilt(self) -> Iterator[None]:
+        """Around building a tab anew: the marks come off the old widgets
+        first, and the new ones are searched without a jump."""
+        at = self.at
+        self._unmark()
+        self.hits = []
+        try:
+            yield
+        finally:
+            self._collect(self.field.text())
+            if self.hits:
+                self.at = min(at, len(self.hits) - 1)
+                self._mark(self.hits[self.at], CURRENT_CSS)
+            self._show_count()
+
     def _find(self, text: str) -> None:
+        self._collect(text)
+        self._next_hit()
+        self._show_count()
+
+    def _collect(self, text: str) -> None:
+        """Every match for the text, marked, with none of them jumped to yet."""
         needle = text.strip().casefold()
         self.hits = [] if len(needle) < MIN_CHARS else [
             w for w in self._candidates() if needle in caption_of(w).casefold()]
@@ -95,8 +119,6 @@ class SettingsSearch(QObject):
             self.tree.clear_filter()
         else:
             self.tree.filter_to(self.hits)
-        self._next_hit()
-        self._show_count()
 
     def _show_count(self) -> None:
         if len(self.field.text().strip()) < MIN_CHARS:

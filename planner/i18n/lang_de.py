@@ -196,6 +196,8 @@ CATALOG = {
     "(progress is cached).":
         "Audio-Index abgebrochen — bisher %s Dateien analysiert "
         "(der Fortschritt bleibt gespeichert).",
+    "🧹  Comparing titles with the other playlists…":
+        "🧹  Titel werden mit den anderen Playlists verglichen…",
     "🧹  Checking which files are still on disk…":
         "🧹  Prüfen, welche Dateien noch auf der Platte sind…",
     "🧱  Looking for ffmpeg and the AI backends…":
@@ -1019,8 +1021,6 @@ CATALOG = {
         "Gespeicherte .m3u-Wiedergabelisten hierher ziehen oder klicken zum Suchen",
     "Drop playlists above to check them.":
         "Wiedergabelisten oben ablegen, um sie zu prüfen.",
-    "Drop some files above to check them.":
-        "Dateien oben ablegen, um sie zu prüfen.",
     "Saved playlists dragged in (.m3u)…":
         "Hineingezogene gespeicherte Wiedergabelisten (.m3u)…",
     "Choose an .m3u file…": "Eine .m3u-Datei wählen…",
@@ -1274,7 +1274,6 @@ CATALOG = {
     "🧭  Fix (overwrite)": "🧭  Reparieren (überschreiben)",
     "🧭  Fix (swap in playlists)": "🧭  Reparieren (in Wiedergabelisten tauschen)",
     "🧱  Build ALL caches…": "🧱  ALLE Caches aufbauen…",
-    "🧠  Rebuild index…": "🧠  Index neu aufbauen…",
     "🤖  AI Playlist…": "🤖  KI-Wiedergabeliste…",
     "🤖  AI playlist": "🤖  KI-Wiedergabeliste",
     "🤖  Build": "🤖  Erzeugen",
@@ -1784,6 +1783,8 @@ CATALOG = {
         "🤖 Frage läuft…",
     "Colours and font by AI":
         "Farben und Schrift von der KI",
+    "The picture could not be copied:\n%s":
+        "Das Bild ließ sich nicht kopieren:\n%s",
     "The picture cannot be read.":
         "Das Bild lässt sich nicht lesen.",
     "The AI sent no colours:":
@@ -2517,6 +2518,18 @@ CATALOG = {
     "and that the library / .m3u actually has those dances.":
         "Keine passenden Titel für die gewählten Optionen — prüfe die Startklasse, "
         "die Quelle und ob die Bibliothek / .m3u diese Tänze überhaupt hat.",
+    "No resolvable tracks in %s.":
+        "In %s ließ sich kein Titel auflösen.",
+    "Error loading library:\n%s":
+        "Fehler beim Laden der Bibliothek:\n%s",
+    "🧭  1 track in %s named a folder this machine does not have. It was found under the search folders and the deck points at that file now.":
+        "🧭  1 Titel aus %s lag in einem Ordner, den es auf diesem Rechner nicht gibt. Er wurde in den Suchordnern gefunden, die Playlist verweist jetzt auf diese Datei.",
+    "🧭  %d tracks in %s named a folder this machine does not have. They were found under the search folders and the deck points at those files now.":
+        "🧭  %d Titel aus %s lagen in einem Ordner, den es auf diesem Rechner nicht gibt. Sie wurden in den Suchordnern gefunden, die Playlist verweist jetzt auf diese Dateien.",
+    "⚠  1 track could not be found at all — that slot stays in the deck but has no file.\nAdd the folder your music is in under Settings → search folders, then import again.":
+        "⚠  1 Titel wurde nirgends gefunden. Sein Platz bleibt in der Playlist, hat aber keine Datei.\nTrage den Ordner mit deiner Musik unter Einstellungen → Suchordner ein und importiere noch einmal.",
+    "⚠  %d tracks could not be found at all — those slots stay in the deck but have no file.\nAdd the folder your music is in under Settings → search folders, then import again.":
+        "⚠  %d Titel wurden nirgends gefunden. Ihre Plätze bleiben in der Playlist, haben aber keine Datei.\nTrage den Ordner mit deiner Musik unter Einstellungen → Suchordner ein und importiere noch einmal.",
     "No resolvable tracks in that .m3u file.":
         "In dieser .m3u-Datei ließ sich kein Titel auflösen.",
     "Paste a schedule and click 'Parse schedule', then pick a competition.":
@@ -3376,6 +3389,12 @@ CATALOG = {
     "🔬 Measured": "🔬 Gemessen",
     "🔀  Shared between playlists": "🔀  In mehreren Wiedergabelisten",
     "Action": "Aktion",
+    "“%s” is playing or was changed while the model was working, and "
+    "no deck is free.\n\nReplace its list with the new one?":
+        "„%s“ läuft oder wurde geändert, während das Modell gearbeitet hat, und "
+        "kein Deck ist frei.\n\nDie Liste durch die neue ersetzen?",
+    "The list was not used — the decks were left alone.":
+        "Die Liste wurde nicht verwendet — die Decks blieben unverändert.",
     "Nothing usable — the decks were left alone.":
         "Nichts Verwertbares — die Decks blieben unverändert.",
     "Issue(s)": "Probleme",
@@ -3663,8 +3682,8 @@ CATALOG = {
         "Nach … Titeln",
     "At …":
         "Um …",
-    "Let the music stop by itself: after the title playing now,\nafter a number of titles (the one playing now is the first),\nor with the first title that ends at or after a time of day.\n\nA title is not cut: it plays to its end, then the next one\nwaits on the player for ⏯ — unless an \"At …\" time is set to\nfade it. A ⏭ skip does not count as an end.\n\nSet for this evening only — it is not saved.\n\nNeeds ⏭ auto-advance.":
-        "Die Musik von selbst anhalten lassen: nach dem laufenden Titel,\nnach einer Anzahl Titel (der laufende ist der erste)\noder mit dem ersten Titel, der um oder nach einer Uhrzeit endet.\n\nEin Titel wird nicht abgeschnitten: Er spielt zu Ende, dann wartet\nder nächste im Player auf ⏯ — außer eine „Um …“-Zeit ist auf\nAusblenden gestellt. Ein ⏭ Überspringen zählt nicht als Ende.\n\nGilt nur für diesen Abend — wird nicht gespeichert.\n\nBraucht den ⏭ Autovorlauf.",
+    "Let the music stop by itself: after the title playing now,\nafter a number of titles (the one playing now is the first),\nor with the first title that ends at or after a time of day.\n\nA title is not cut: it plays to its end, then the next one\nwaits on the player for ⏯ — unless an \"At …\" time is set to\nfade it. A ⏭ skip does not count as an end.\n\nSet for this evening only. After a crash or a restart\nthe app offers to set a time again.\n\nNeeds ⏭ auto-advance.":
+        "Die Musik von selbst anhalten lassen: nach dem laufenden Titel,\nnach einer Anzahl Titel (der laufende ist der erste)\noder mit dem ersten Titel, der um oder nach einer Uhrzeit endet.\n\nEin Titel wird nicht abgeschnitten: Er spielt zu Ende, dann wartet\nder nächste im Player auf ⏯ — außer eine „Um …“-Zeit ist auf\nAusblenden gestellt. Ein ⏭ Überspringen zählt nicht als Ende.\n\nGilt nur für diesen Abend. Nach einem Absturz oder Neustart\nbietet die App an, eine Uhrzeit wieder zu setzen.\n\nBraucht den ⏭ Autovorlauf.",
     "play it to its end":
         "zu Ende spielen",
     "fade out at the time":
@@ -3679,6 +3698,8 @@ CATALOG = {
         "Die Liste hat sich inzwischen geändert — nichts getan.",
     "“%s” is playing now — nothing replaced":
         "„%s“ läuft gerade — nichts ersetzt.",
+    "“%s” is playing or comes next — it stays in the list":
+        "„%s“ läuft gerade oder kommt als Nächstes — der Titel bleibt in der Liste.",
     "Find a folder…":
         "Ordner suchen…",
     "Sort the folders":
@@ -3717,6 +3738,12 @@ CATALOG = {
         "Der Abend brach vor %d Min. ab, %d Titel waren gespielt.",
     "Grey them out again? Nothing starts by itself.":
         "Wieder grau markieren? Nichts startet von selbst.",
+    "The music was set to stop at %s.":
+        "Die Musik sollte um %s stoppen.",
+    "Set this time again? Nothing starts by itself.":
+        "Diese Uhrzeit wieder setzen? Nichts startet von selbst.",
+    "The music stops at %s again.":
+        "Die Musik stoppt wieder um %s.",
     "The %d titles played this evening grey out again.":
         "Die %d heute Abend gespielten Titel werden wieder grau.",
     "▶ Pick up the evening?":
@@ -3820,6 +3847,18 @@ CATALOG = {
     "Next title": "Nächster Titel",
     "Position in the title": "Position im Titel",
     "Over to the break music": "Hinüber zur Pausenmusik",
+    "Back 10 s": "10 s zurück",
+    "Forward 10 s": "10 s vor",
+    "Extend the pause": "Pause verlängern",
+    "Fade out and hold": "Ausblenden und anhalten",
+    "Duck the music": "Musik absenken",
+    "Waveform": "Wellenform",
+    "Pin the tempo": "Tempo festhalten",
+    "Number of titles": "Anzahl der Titel",
+    "Time of the stop": "Uhrzeit für den Stopp",
+    "How the last title ends": "Wie der letzte Titel endet",
+    "Shape of the crossfade": "Verlauf der Überblendung",
+    "Screen for the presenter": "Bildschirm für die Präsentation",
     "Time": "Zeit",
     "Until": "Bis",
     "What": "Was",
@@ -4098,6 +4137,26 @@ CATALOG = {
         "Die Partyliste prüfen — Runden, die Regeln „Wiener Walzer spät“ /\n"
         "„Paso Doble spät“, Doppelte, Takt und zu lange Titel.",
     "Party list": "Partyliste",
+    "Undo": "Rückgängig",
+    "Redo": "Wiederholen",
+    "Search the transcribed lyrics too": "Auch in den erkannten Liedtexten suchen",
+    "Collapse every folder": "Alle Ordner einklappen",
+    "Open every folder": "Alle Ordner öffnen",
+    "Shuffle the party list": "Partyliste mischen",
+    "Check the party list": "Partyliste prüfen",
+    "Fold the panel to its header": "Den Bereich auf seine Kopfzeile einklappen",
+    "Back to the automatic party list": "Zurück zur automatischen Partyliste",
+    "Edit the party list by hand": "Partyliste von Hand bearbeiten",
+    "Fold this playlist to a tab": "Diese Wiedergabeliste auf einen Reiter einklappen",
+    "Fold the library and the tournaments away": "Bibliothek und Turniere einklappen",
+    "Fold the panel on the left away": "Den linken Bereich einklappen",
+    "Forget this title's highlights": "Höhepunkte dieses Titels vergessen",
+    "Pick the closing song": "Rausschmeißer auswählen",
+    "The evening's running order": "Ablauf des Abends",
+    "Guest requests": "Gästewünsche",
+    "Relaxed": "Gemütlich",
+    "Reset the tempo": "Tempo zurücksetzen",
+    "Tempo check and equalizer": "Taktmessung und Equalizer",
     "🎉 <b>%s</b> — %d titles, 1 finding":
         "🎉 <b>%s</b> — %d Titel, 1 Befund",
     "🎉 <b>%s</b> — %d titles, %d findings":
@@ -4228,6 +4287,10 @@ CATALOG = {
         "Schneidet die Musik, jedes Pad und das Vorhören sofort ab, ohne Ausblenden.",
     "🔈 %s is not connected — playing on the system default until it is back.":
         "🔈 %s ist nicht angeschlossen — es läuft auf dem Systemstandard, bis es wieder da ist.",
+    "🔈 %s was unplugged — the music has stopped. ▶ plays on the system default until it is back.":
+        "🔈 %s wurde ausgesteckt — die Musik wurde angehalten. ▶ spielt auf dem Systemstandard, bis es wieder da ist.",
+    "🔈 %s refused the channel pair or the equalizer — playing on the whole device without them.":
+        "🔈 %s hat das Kanalpaar oder den Equalizer abgelehnt — es läuft ohne beides auf dem ganzen Gerät.",
     # ⚙ Settings → 🔊 Sound: 🎧 pre-listen.
     "🎧  Pre-listen:":
         "🎧  Vorhören:",
@@ -4606,6 +4669,10 @@ CATALOG = {
     "➕  Add field": "➕  Feld hinzufügen",
     "Only for an MP3 file on disk": "Nur für eine MP3-Datei auf dem Datenträger",
     "Couldn't read the MP3 tags: %s": "Die MP3-Tags konnten nicht gelesen werden: %s",
+    "🏷  Reading the tags of %d titles…": "🏷  Die Tags von %d Titeln werden gelesen…",
+    "🏷  Writing the tags…": "🏷  Tags werden geschrieben…",
+    "🏷  Stopped after %d of %d titles. The others are unchanged.":
+        "🏷  Nach %d von %d Titeln angehalten. Die übrigen sind unverändert.",
     "Can only be removed, not edited here": "Lässt sich hier nur entfernen, nicht bearbeiten",
     "🏷  %s is in the player — stop it to write its MP3 tags":
         "🏷  %s ist im Player — erst stoppen, dann lassen sich die MP3-Tags schreiben",
@@ -5287,6 +5354,50 @@ CATALOG = {
         " — %d Titel ohne bekannten Tanz weggelassen",
     "🔒 Static mode — a drop now replaces a single slot":
         "🔒 Statischer Modus — ein Ablegen ersetzt jetzt einen einzelnen Platz",
+    "Show the tracks of one playlist instead of the slots —\n"
+    "the whole tree on the left, the titles of whatever is\n"
+    "picked on the right (click again for the slots)":
+        "Die Titel einer Wiedergabeliste statt der Plätze zeigen —\n"
+        "links der ganze Baum, rechts die Titel der gewählten Liste\n"
+        "(nochmal klicken zeigt wieder die Plätze)",
+    "Back to the slots —\n"
+    "the folders on the left, their playlists as tiles\n"
+    "to drag (click again for the tracks)":
+        "Zurück zu den Plätzen —\n"
+        "links die Ordner, rechts ihre Wiedergabelisten als Kacheln\n"
+        "zum Ziehen (nochmal klicken zeigt wieder die Titel)",
+    "Static deck — drops replace a single slot.\n"
+    "Click to switch to Dynamic: drag songs in to\n"
+    "build rounds & heats automatically.":
+        "Statisches Deck — ein Ablegen ersetzt einen einzelnen Platz.\n"
+        "Klicken schaltet auf Dynamisch: Titel hineinziehen\n"
+        "baut Runden & Gruppen automatisch auf.",
+    "Dynamic deck — drag songs in to build rounds & heats.\n"
+    "Click to switch to Free order: one running order,\n"
+    "every row draggable anywhere (like the party list).":
+        "Dynamisches Deck — Titel hineinziehen baut Runden & Gruppen auf.\n"
+        "Klicken schaltet auf Freie Reihenfolge: ein einziger Ablauf,\n"
+        "jede Zeile lässt sich überallhin ziehen (wie in der Partyliste).",
+    "Free order — one running order, drag any row anywhere\n"
+    "and a dropped song lands where you drop it.\n"
+    "Click to go back to a planned Static grid.":
+        "Freie Reihenfolge — ein Ablauf, jede Zeile lässt sich überallhin ziehen,\n"
+        "und ein abgelegter Titel landet genau dort.\n"
+        "Klicken führt zurück zum geplanten statischen Raster.",
+    "Remove the selected entry from the tree —\n"
+    "the playlist file on disk is left alone (Del)":
+        "Den gewählten Eintrag aus dem Baum entfernen —\n"
+        "die Wiedergabelisten-Datei auf der Festplatte bleibt (Entf)",
+    "New folder — a day, a venue, a competition":
+        "Neuer Ordner — ein Tag, ein Ort, ein Turnier",
+    "Add playlist files (.m3u) to the selected folder":
+        "Wiedergabelisten-Dateien (.m3u) in den gewählten Ordner aufnehmen",
+    "Rename the selected entry (F2)":
+        "Den gewählten Eintrag umbenennen (F2)",
+    "Regenerate every dance in this round":
+        "Alle Tänze dieser Runde neu erzeugen",
+    "Regenerate every heat of this dance (this round only)":
+        "Alle Gruppen dieses Tanzes neu erzeugen (nur in dieser Runde)",
     "🔓 Dynamic mode — drag songs from the wishlist or another deck to build rounds & heats":
         "🔓 Dynamischer Modus — zieh Titel aus der Wunschliste oder einem anderen Deck, um Runden & Gruppen aufzubauen",
     "✋ Free order — every row can be dragged anywhere, and a dropped song lands where you drop it":
@@ -5490,8 +5601,6 @@ CATALOG = {
         "Ähnlich wie: %s",
     "📋 Learned from your playlists — %d often played together.":
         "📋 Aus deinen Wiedergabelisten gelernt — %d oft zusammen gespielt.",
-    "🧠  Rebuild %s index…":
-        "🧠  %s-Index neu aufbauen…",
     "%s vectors for these %d tracks haven't been built yet.\n\nBuilding analyses each track once (slow the first time, then cached).\nBuild now?":
         "%s-Vektoren für diese %d Titel sind noch nicht aufgebaut.\n\nDer Aufbau analysiert jeden Titel einmal (beim ersten Mal langsam, danach gespeichert).\nJetzt aufbauen?",
     "Building %s embedding index…":
@@ -5582,6 +5691,8 @@ CATALOG = {
         "„%s“ sieht nach einem %s-Titel aus, aber dieser Platz ist %s.\n\nTrotzdem ersetzen?",
     "Remove this whole heat (all dances) from %s?":
         "Diese ganze Gruppe (alle Tänze) aus %s entfernen?",
+    "Its backup titles (%d) go with it.":
+        "Auch ihre Ersatztitel (%d) werden entfernt.",
     "⬆  %d song(s) moved up into empty slots":
         "⬆  %d Titel in freie Plätze nachgerückt",
     "Remove the entire round “%s” and all %d of its heats?":
@@ -6452,6 +6563,8 @@ CATALOG = {
     "%d track(s) included.": "%d Titel sind enthalten.",
     "⚠ %d track(s) were missing on disk and are not in the pack.":
         "⚠ %d Titel fehlten auf der Platte und sind nicht im Paket.",
+    "⚠ %d track(s) of the pack were not unpacked: this PC cannot take their file names. They keep the path of the other PC.":
+        "⚠ %d Titel aus dem Paket wurden nicht entpackt: Dieser PC lässt ihre Dateinamen nicht zu. Sie behalten den Pfad des anderen PCs.",
     "This is no venue pack:": "Das ist kein Hallenpaket:",
     "The pack carries %d music file(s).\n\n"
     "Yes: unpack them into a folder of this PC — the decks and the cartwall "
@@ -6962,8 +7075,8 @@ CATALOG = {
         "Solange Gästewünsche offen sind, zeigt der Präsentationsbildschirm\nden Code in seiner Ecke — die Gäste scannen ihn von der Fläche aus.",
     "🎉  Put requested titles into the party list by themselves":
         "🎉  Gewünschte Titel von selbst in die Partyliste setzen",
-    "A requested title takes the place of a planned title of its dance in the\nnext round that has one (a social dance: the next social round), one\nrequest per round, guests in turn. ↶ Undo takes it back.\nEach guest's phone can ask for %d titles; New code or ↺ Reset counts\nstarts again. One network address gets three phones' worth at most.\nWishes in words, and titles the list has no place for, stay in the inbox.":
-        "Ein gewünschter Titel ersetzt einen geplanten Titel seines Tanzes in der\nnächsten Runde, die diesen Tanz hat (ein Socialtanz: die nächste Socialrunde),\nein Wunsch pro Runde, die Gäste abwechselnd. ↶ Rückgängig nimmt ihn zurück.\nJeder Gast darf sich pro Handy %d Titel wünschen; „Neuer Code“ oder ↺ „Zähler zurücksetzen“\nbeginnt von vorn. Eine Netzwerkadresse bekommt höchstens so viel wie drei Handys.\nWünsche in Worten und Titel, für die die Liste keinen Platz hat, bleiben im Posteingang.",
+    "A requested title takes the place of a planned title of its dance in the\nnext round that has one (a social dance: the next social round), one\nrequest per round, guests in turn. ↶ Undo takes it back.\nEach guest's phone can ask for %d titles; New code or ↺ Reset counts\nstarts again. One network address gets three phones' worth at most,\nwith the tunnel thirty.\nWishes in words, and titles the list has no place for, stay in the inbox.":
+        "Ein gewünschter Titel ersetzt einen geplanten Titel seines Tanzes in der\nnächsten Runde, die diesen Tanz hat (ein Socialtanz: die nächste Socialrunde),\nein Wunsch pro Runde, die Gäste abwechselnd. ↶ Rückgängig nimmt ihn zurück.\nJeder Gast darf sich pro Handy %d Titel wünschen; „Neuer Code“ oder ↺ „Zähler zurücksetzen“\nbeginnt von vorn. Eine Netzwerkadresse bekommt höchstens so viel wie drei Handys,\nmit dem Tunnel so viel wie dreißig.\nWünsche in Worten und Titel, für die die Liste keinen Platz hat, bleiben im Posteingang.",
     "Set aside for guest requests": "Für Gästewünsche zurückgestellt",
     "🎉 Guest request into the party list: %s":
         "🎉 Gästewunsch in der Partyliste: %s",
@@ -7510,8 +7623,8 @@ CATALOG = {
         "🤸  Party-/Turnierliste (%d Titel)",
     "Put every value on the 🎛 Cartwall tab back on the default? Nothing is saved until you press OK.":
         "Alle Werte im Tab 🎛 Cartwall auf den Standard zurücksetzen? Gespeichert wird erst mit OK.",
-    "Put the fade times, the duck and the pre-roll back on the default? Nothing is saved until you press OK.":
-        "Überblendzeiten, Ducking und Vorlauf auf den Standard zurücksetzen? Gespeichert wird erst mit OK.",
+    "Put the fade times, the duck, the pre-roll, the celebration and the player position back on the default? Nothing is saved until you press OK.":
+        "Überblendzeiten, Ducking, Vorlauf, Feier und Player-Position auf den Standard zurücksetzen? Gespeichert wird erst mit OK.",
     "Every title of that source is already in a deck.":
         "Jeder Titel dieser Quelle liegt schon in einem Deck.",
     "The chosen folders hold no titles.":
@@ -7528,8 +7641,8 @@ CATALOG = {
         "Nachdem die Spieldauer einen Titel ausgeblendet hat, kann er als\nHintergrund wieder hochkommen, während die Paare feiern. Welche Titel:\nder 🥇 Schalter im ▶ Bereich, und beim 🏆 Turnier-Set für\ndie Finals ⚙ Einstellungen → 🎛 Spiel-Sets.",
     "Puts everything on this tab back on the values the program\nships with. Pads keep their own settings. Nothing is saved\nuntil you press OK.":
         "Setzt alles auf diesem Reiter auf die Werte zurück, mit denen das\nProgramm ausgeliefert wird. Pads behalten ihre eigenen Einstellungen.\nGespeichert wird erst mit OK.",
-    "Puts the fade times, the duck and the pre-roll back on the values the program ships with. Nothing is saved until you press OK.":
-        "Setzt Überblendzeiten, Ducking und Vorlauf auf die Werte zurück, mit denen das Programm ausgeliefert wird. Gespeichert wird erst mit OK.",
+    "Puts the fade times, the duck, the pre-roll, the celebration and the player position back on the values the program ships with. Nothing is saved until you press OK.":
+        "Setzt Überblendzeiten, Ducking, Vorlauf, Feier und Player-Position auf die Werte zurück, mit denen das Programm ausgeliefert wird. Gespeichert wird erst mit OK.",
     "Draw only from the titles in the library folders you tick. A folder counts for the titles directly in it, not below it.":
         "Nur aus den Titeln der angehakten Bibliotheksordner ziehen. Ein Ordner zählt für die Titel direkt darin, nicht darunter.",
     "Leave out the titles another deck already holds — planned or played (played ones stay in their deck, greyed).":

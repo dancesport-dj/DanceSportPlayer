@@ -47,7 +47,12 @@ from planner import i18n
 
 # How much wider than the English row a translated one may measure offscreen.
 TOLERANCE = 0.02
-from tests.qt_test_support import forget_saved_layout, reap_widget, stub_window_startup
+from tests.qt_test_support import (
+    forget_saved_layout,
+    reap_widget,
+    stub_window_startup,
+    windows_fonts,
+)
 
 
 class ToolbarWidthI18nTest(unittest.TestCase):
@@ -84,6 +89,7 @@ class ToolbarWidthI18nTest(unittest.TestCase):
         return [code for code, _caption, _blurb in i18n.LANGUAGES
                 if code != i18n.DEFAULT_LANGUAGE]
 
+    @windows_fonts
     def test_no_translated_row_is_wider_than_the_english_one(self):
         english = self.widths("en")
         budget = sum(english.values()) * (1 + TOLERANCE)

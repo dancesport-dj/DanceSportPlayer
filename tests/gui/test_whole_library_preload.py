@@ -106,7 +106,8 @@ class StartTest(_Base):
     def test_it_loads_the_cache_quietly_with_the_favorites_popularity(self):
         loader = self.preload()
         self.loader_cls.assert_called_once_with(self.win.library.cache, self.win,
-                                                share_from=self.win.library.lib)
+                                                share_from=self.win.library.lib,
+                                                folder=self.win._settings["global_dir"])
         self.assertTrue(loader.isRunning())
         self.busy_cls.assert_not_called()
 

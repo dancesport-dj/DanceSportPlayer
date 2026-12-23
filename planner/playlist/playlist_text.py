@@ -11,7 +11,7 @@ import os
 import re
 import shutil
 from pathlib import Path
-from urllib.parse import unquote, urlparse
+from urllib.parse import unquote
 
 from planner.config import replacing_file
 from planner.music.paths import is_foreign_network
@@ -76,16 +76,27 @@ def split_playlist_lines(text: str, keepends: bool = False) -> list[str]:
 ROOTED_LINE_RE = re.compile(r"^([A-Za-z]:|[\\/])")
 
 
+def _file_url_path(url: str) -> str:
+    """The path in a `file:` URL: file:///C:/x.mp3 -> C:/x.mp3, file:///home/x ->
+    /home/x, file://nas/x.mp3 -> //nas/x.mp3. Cut by hand, not by `urlparse`:
+    that one ends the path at a "#" or "?" the writing tool left unescaped."""
+    path = unquote(url[len("file:"):])
+    if path.startswith("//"):
+        host, slash, rest = path[2:].partition("/")
+        if host.lower() in ("", "localhost"):
+            path = slash + rest
+        elif re.fullmatch(r"[A-Za-z]:", host):   # file://C:/x.mp3, a slash short
+            path = path[2:]
+    return path[1:] if re.match(r"/[A-Za-z]:", path) else path
+
+
 def playlist_line_path(line: str, base: Path | None) -> Path:
     """The file a playlist's track line names: quotes around it dropped, and a
     relative line — the 🧳 USB bundle writes bare filenames — taken as relative
     to the playlist's folder `base`. A line with a root of its own stays as is."""
     line = line.strip().strip('"')
     if line[:5].lower() == "file:":
-        # file:///C:/x.mp3 -> C:/x.mp3, file:///home/x -> /home/x
-        line = unquote(urlparse(line).path)
-        if re.match(r"^/[A-Za-z]:", line):
-            line = line[1:]
+        line = _file_url_path(line)
     p = Path(line)
     if base is not None and not p.is_absolute() and not ROOTED_LINE_RE.match(line):
         p = Path(base) / p

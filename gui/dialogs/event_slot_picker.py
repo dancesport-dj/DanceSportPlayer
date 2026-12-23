@@ -23,8 +23,10 @@ from PySide6.QtWidgets import (
 )
 
 from gui.common import entry_tooltip
+from gui.dialogs.preview import PREVIEW_NEWS
 from planner import i18n
 from shared.plain_text import plain_label
+from shared.widgets import name_by_tip
 
 TIER_BADGES = {"event": "🟦", "class": "🟩", "new": "🟨", "rare": "🟧",
                "library": "⬜"}
@@ -207,12 +209,14 @@ class SlotPicker(QDialog):
         if self.rows:
             table.selectRow(self.rows[0])
         self._refresh()
+        PREVIEW_NEWS.stopped.connect(self._refresh)
 
     def _play_button(self, path) -> QPushButton:
         btn = QPushButton("▶")
         btn.setFixedSize(26, 20)
         btn.setStyleSheet("padding: 0;")
         btn.setToolTip(i18n.t("Play / stop this title"))
+        name_by_tip(btn)
         btn.clicked.connect(lambda: self._play(path))
         btn.setProperty("path", str(path) if path else "")
         return btn

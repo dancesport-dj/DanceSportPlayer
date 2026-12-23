@@ -83,8 +83,9 @@ class PauseAcrossPlanningTest(unittest.TestCase):
         self.desk._on_play_tick()
         self.assertEqual(self.desk.countdown, "⏸  10 s")
         self.assertTrue(self.desk._big_player.fading)
-        self.clock.now += 10.1
-        self.desk._on_play_tick()
+        for _ in range(2):   # 10 s without a tick are the PC's sleep
+            self.clock.now += 5.05
+            self.desk._on_play_tick()
         self.assertEqual(self.desk.fired, ["next.mp3"])
 
     def test_the_card_stops_blinking_while_it_is_held(self, _live):

@@ -209,6 +209,19 @@ class EqPanelTest(_Test):
         self.assertFalse(panel.band_on[0].isHidden())
         self.assertFalse(panel.freq_spins[0].isHidden())
 
+    def test_advanced_shows_the_low_cut_picked_before(self):
+        """Review 2026-12-22 SH3: 80 Hz played and the field said 30."""
+        panel = self.make()
+        panel.low_cut.setCurrentIndex(panel.low_cut.findData(80))
+        panel.advanced.setChecked(True)
+        self.assertEqual(panel.freq_spins[0].value(), 80)
+        self.assertTrue(panel.band_on[0].isChecked())
+        panel.advanced.setChecked(False)
+        panel.low_cut.setCurrentIndex(panel.low_cut.findData(0))
+        panel.advanced.setChecked(True)
+        self.assertFalse(panel.band_on[0].isChecked())
+        self.assertFalse(panel.cfg()["bands"][0]["on"])
+
     def test_a_typed_cut_off_joins_the_list_and_stays_after_advanced(self):
         panel = self.make()
         panel.advanced.setChecked(True)

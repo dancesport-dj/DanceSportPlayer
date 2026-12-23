@@ -336,6 +336,17 @@ class NotepadPaneTest(unittest.TestCase):
         self.assertEqual(_tables(self.pane), [])
         self.assertEqual(self.pane.sheet(), "| not a table |\nnext")
 
+    def test_a_table_without_a_single_cell_stays_text(self):
+        """Review 2026-12-22 GB1: "|" over "|---|" has no column to build a
+        table with. Typed and stored, it stopped the window at every start."""
+        for text in ("Todo\n|\n|-", "|\n|---|", "|\n|---|\n|\nafter"):
+            with self.subTest(text=text):
+                self.pane.set_sheet(text)
+                self.assertEqual(self.pane.sheet(), text)
+                self.pane.edit.clear()
+                self.pane.edit.insert_markdown_here(text)
+                self.assertEqual(self.pane.sheet(), text)
+
     def test_a_plain_paste_with_a_bar_is_no_table(self):
         mime = QMimeData()
         mime.setText("a | b")
@@ -401,6 +412,19 @@ class NotepadImportExportTest(unittest.TestCase):
         self.assertEqual(self.pane.sheet(), self.file.read_text(encoding="utf-8"))
 
     # ===== Core behavior =====
+
+    def test_a_note_saved_by_an_old_windows_editor_keeps_its_umlauts(self):
+        for encoding in ("cp1252", "utf-16", "utf-8-sig"):
+            with self.subTest(encoding):
+                self.pane.set_sheet("")
+                self.file.write_bytes("Größe\r\nfür Käthe".encode(encoding))
+                self._import(self.file)
+                self.assertEqual(self.pane.sheet(), "Größe\nfür Käthe")
+
+    def test_a_note_in_no_known_encoding_is_still_imported(self):
+        self.file.write_bytes(b"Walzer \x81\r\nTango")
+        self._import(self.file)
+        self.assertEqual(self.pane.sheet(), "Walzer \ufffd\nTango")
 
     def test_an_import_keeps_what_is_on_the_sheet(self):
         self.pane.set_sheet("mine")

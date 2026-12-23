@@ -198,8 +198,8 @@ class SoundTabMixin(OutputRowsMixin, ListEndRowsMixin):
 
         self.sound_reset_btn = QPushButton("↺ Reset to defaults")
         self.sound_reset_btn.setToolTip(
-            "Puts the fade times, the duck and the pre-roll back on the values"
-            " the program ships with. Nothing is saved until you press OK.")
+            "Puts the fade times, the duck, the pre-roll, the celebration and the player position"
+            " back on the values the program ships with. Nothing is saved until you press OK.")
         self.sound_reset_btn.clicked.connect(self._reset_sound)
         add_reset_footer(plyt, self.sound_reset_btn)
         # After every spin exists: the numbers as opened, for #78.
@@ -919,8 +919,8 @@ class SoundTabMixin(OutputRowsMixin, ListEndRowsMixin):
 
     def _confirm_reset_sound(self) -> bool:
         return ask.confirm(self, i18n.t("Reset to defaults"),
-            i18n.t("Put the fade times, the duck and the pre-roll back on the "
-                   "default? Nothing is saved until you press OK."))
+            i18n.t("Put the fade times, the duck, the pre-roll, the celebration and the player "
+                   "position back on the default? Nothing is saved until you press OK."))
 
     def _reset_sound(self) -> None:
         if self._confirm_reset_sound():

@@ -147,6 +147,13 @@ class ControllerMapTest(unittest.TestCase):
         self.assertEqual(m.feed("cc:0:44", 0.0), [])
         self.assertEqual(m.feed("cc:0:44", 1.0), [("next", 1.0)])
 
+    def test_a_soft_hit_on_a_velocity_pad_fires(self):
+        """Review 2026-12-22 (PC6): below velocity 64 a pad did nothing."""
+        m = pctl.ControllerMap({"next": "note:0:36"})
+        self.assertEqual(m.feed(*pctl.midi_control(0x90, 36, 1)), [("next", 1.0)])
+        self.assertEqual(m.feed(*pctl.midi_control(0x90, 36, 0)), [])     # its release
+        self.assertEqual(m.feed(*pctl.midi_control(0x90, 36, 50)), [("next", 1.0)])
+
     def test_the_volume_takes_every_value(self):
         m = pctl.ControllerMap({"volume": "cc:0:0"})
         self.assertEqual(m.feed("cc:0:0", 0.2), [("volume", 0.2)])

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The spin boxes under the main player take the wheel only after a click.
+"""The boxes under the main player take the wheel only after a click.
 
 Run:  py -m unittest tests.player.widgets.test_spin_wheel -v
 
@@ -59,6 +59,32 @@ class WheelNeedsFocusTest(unittest.TestCase):
                 ev = _wheel(spin)
                 self.assertEqual(spin.value(), value)
                 self.assertFalse(ev.isAccepted())   # the scroll area gets it
+
+    def test_a_scroll_over_the_panels_pick_lists_changes_nothing(self):
+        """One notch over "Stop: Never" armed the stop after this title."""
+        panel = self._shown(PlayModePanel({}))
+        for name in ("stop_combo", "stop_time_combo", "stop_at_mode_combo",
+                     "presenter_screen_combo"):
+            with self.subTest(combo=name):
+                combo = getattr(panel, name)
+                if combo.count() < 2:
+                    combo.addItems(["one", "two"])
+                combo.setCurrentIndex(0)
+                ev = _wheel(combo)
+                self.assertEqual(combo.currentIndex(), 0)
+                self.assertFalse(ev.isAccepted())   # the scroll area gets it
+
+    def test_a_focused_pick_list_takes_the_wheel(self):
+        panel = self._shown(PlayModePanel({}))
+        combo = panel.stop_combo
+        combo.window().activateWindow()
+        QTest.qWaitForWindowActive(panel)
+        combo.setVisible(True)
+        combo.parentWidget().setVisible(True)
+        combo.setFocus()
+        self.assertTrue(combo.hasFocus())
+        _wheel(combo)
+        self.assertEqual(combo.currentData(), "this")
 
     def test_a_focused_spin_box_takes_the_wheel(self):
         for cls, value in ((ClickWheelSpinBox, 5), (ClickWheelDoubleSpinBox, 5.0)):

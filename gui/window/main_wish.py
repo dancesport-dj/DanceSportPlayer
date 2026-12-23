@@ -339,13 +339,18 @@ class WishlistMixin(MainWindowHost):
                    4: "⭐ 4 wishlists shown"}[self.wish_state]
         self.statusBar().showMessage(msg)
 
-    def _planned_test(self):
+    def _planned_test(self, read_first=None):
         """entry → True when an open playlist deck already plans it — matched by
         full path OR content fingerprint (so renamed copies count too).
-        ALLOW_REPEAT dances (PD) never are: they may play again in another round."""
+        ALLOW_REPEAT dances (PD) never are: they may play again in another round.
+        `read_first`: the entries that will be asked about; those never hashed are
+        read behind a please-wait bar. Without it each is hashed when asked, for a
+        drop, which must not open a dialog."""
         paths, fps = self.deck_dedup_index()
-        # hashed on demand
-        fingerprint = self.library.cache.fingerprint if self.library.cache is not None else None
+        if read_first is not None:
+            fingerprint = self.fingerprints_for(read_first, paths, fps)
+        else:
+            fingerprint = self.library.cache.fingerprint if self.library.cache is not None else None
 
         def planned(e) -> bool:
             if not (paths or fps) or (getattr(e, "dance", None) or "") in ALLOW_REPEAT:
@@ -367,7 +372,7 @@ class WishlistMixin(MainWindowHost):
         so the wishlist copy stays useful. Returns how many tracks were removed."""
         if wishlist is None or not getattr(wishlist, "flat_mode", False):
             return 0
-        planned = self._planned_test()
+        planned = self._planned_test(read_first=wishlist.row_meta.entries())
         rows = [r for r, m in wishlist.row_meta.numbered() if planned(m.entry)]
         n = len(rows)
         if n:

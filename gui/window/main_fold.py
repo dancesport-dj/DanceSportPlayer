@@ -20,6 +20,7 @@ from shared.plain_text import plain_tip
 from shared.stores import (  # auto-resolved
     save_settings,
 )
+from shared.widgets import name_by_tip
 
 if TYPE_CHECKING:
     from gui.window.hosts import MainWindowHost
@@ -469,8 +470,10 @@ class FoldMixin(MainWindowHost):
             btn.setText("▴" if top else "▾")
             btn.setToolTip("Fold this playlist to a tab —\n"
                            "the other open playlists get its space.")
+            btn.setAccessibleName(i18n.t("Fold this playlist to a tab"))
             return
         btn.setToolTip("Unfold this playlist")
+        name_by_tip(btn)
         if table in self._deckset.wishlists:
             if self._wish_all_folded():
                 btn.setText("▾")   # whole area expands back down
@@ -519,6 +522,8 @@ class FoldMixin(MainWindowHost):
                            i18n.t("Compact the %s panel to its header tab —\n"
                                   "click the tab (or this arrow) to open it "
                                   "again.") % name)
+            btn.setAccessibleName(
+                btn.toolTip() if folded else i18n.t("Fold the panel to its header"))
         hdr = self.deck(self._deckset.warmup_table).header
         if hdr is not None:
             hdr.setToolTip(i18n.t("%s — folded.  Click to open.") % name
@@ -668,6 +673,9 @@ class FoldMixin(MainWindowHost):
             "Open the library pane back up" if folded
             else "Collapse the whole pane —\n"
                  "📚 Library and 🏆 Tournaments together")
+        self.lib_pane_fold_btn.setAccessibleName(
+            i18n.t("Open the library pane back up") if folded
+            else i18n.t("Fold the library and the tournaments away"))
 
     def _toggle_lib_pane_fold(self, folded: bool | None = None, save: bool = True):
         """Collapse the library pane to its tab bar, or give it its height back."""

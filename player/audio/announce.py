@@ -28,6 +28,7 @@ import re
 import subprocess
 import sys
 import threading
+from collections.abc import Callable
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QTimer, QUrl
@@ -476,6 +477,8 @@ class DanceAnnouncer:
         self.parent = parent
         self.failed = False
         self.on_speaking = on_speaking   # ducks the music under the voice
+        # Told when the card refused the EQ or the channel pair (AudioDevice).
+        self.on_output_lost: Callable[[], None] | None = None
         self.voices: dict[str, tuple | None] = {}    # 'de' / 'en' → (QLocale, QVoice)
         self.token = 0      # invalidates the watchdog of an older fragment
         self.state = None   # QTextToSpeech.State, once there is an engine
@@ -607,6 +610,7 @@ class DanceAnnouncer:
             prime_disconnect_notify(player, out)
             player.setAudioOutput(out)
             route = PairRoute(player, out, self.parent)
+            route.on_gave_up = self._output_lost
             if self.device is not None:
                 route.set_device(self.device, self.pair)
             if self.eq is not None:
@@ -638,6 +642,10 @@ class DanceAnnouncer:
         self.eq = None if bands is None else tuple(bands)
         if self.clip_route is not None:
             self.clip_route.set_eq(self.eq)
+
+    def _output_lost(self) -> None:
+        if self.on_output_lost is not None:
+            self.on_output_lost()
 
     def release_outputs(self) -> None:
         """🔇 Idle audio release (see AudioDevice.release): once built, the
@@ -761,6 +769,8 @@ class DanceAnnouncer:
         if left > 50 and not retried:
             self._arm_tail_cut(token, left, retried=True)
             return
+        if self.clip_route is not None:
+            self.clip_route.finish()    # the word is heard to its end
         player.stop()
         self._clip_done(token)
 
@@ -769,9 +779,16 @@ class DanceAnnouncer:
         if token != self.token or self.clip_over:
             return
         self.clip_over = True
+        lag_ms = self.clip_route.lag_ms if self.clip_route is not None else 0
         if self.clip_queue:
             self._later(CLIP_GAP_MS, lambda: self._next_clip(token))
+        elif lag_ms:
+            self._later(lag_ms, lambda: self._last_word_heard(token))
         else:
+            self._set_speaking(False)
+
+    def _last_word_heard(self, token: int):
+        if token == self.token:
             self._set_speaking(False)
 
     def _on_clip_error(self, err, msg):

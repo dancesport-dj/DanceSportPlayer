@@ -9,6 +9,7 @@ fake library.
 """
 
 import os
+import sys
 import tempfile
 import time
 import unittest
@@ -18,10 +19,13 @@ from unittest import mock
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR", tempfile.mkdtemp(prefix="dp_askdialog_"))
 
+import shiboken6
 from PySide6.QtCore import QObject, QPoint, Qt, QThread, Signal
 from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QStyledItemDelegate, QWidget
 
 from gui.dialogs.ask_ai_dialog import AskRunWorker
+from gui.dialogs.preview import PREVIEW_NEWS
 from planner.generate import ask_ai, ask_plan
 from planner.models import MusicEntry
 from tests.qt_test_support import qapp, reap_widget
@@ -30,15 +34,6 @@ from tests.qt_test_support import qapp, reap_widget
 def entry(dance, title):
     return MusicEntry(path=Path(f"C:/m/{dance}/{title}.mp3"), title=title, dance=dance,
                       added=time.mktime((2026, 1, 10, 12, 0, 0, 0, 0, -1)), popularity=3)
-
-
-# Fill bounds for the timing test, about five times an offscreen run on the dev
-# machine (400 rows 0.04-0.08 s, 5000 rows 0.33-0.36 s). With a cell widget
-# per row, 5000 rows took 72 s.
-BOUND_400 = 0.5
-
-
-BOUND_5000 = 2.0
 
 
 LIB = [entry("LW", "Moon River"), entry("LW", "Old Waltz"), entry("CC", "Cha One")]
@@ -77,13 +72,21 @@ class FakeWorker(QObject):
 
 
 class StuckWorker(FakeWorker):
-    """Still thinking: never answers."""
+    """Still thinking: never answers. Over once a test emits `finished`."""
+
+    def __init__(self, request, setup, parent=None):
+        super().__init__(request, setup, parent)
+        self.running = True
+        self.finished.connect(self.end)
+
+    def end(self):
+        self.running = False
 
     def start(self):
         pass
 
     def isRunning(self):
-        return True
+        return self.running
 
 
 class SyncRunWorker(AskRunWorker):
@@ -227,6 +230,15 @@ class AskAiDialogTest(unittest.TestCase):
         self.assertLess(talk.mapTo(self.dlg, talk.rect().bottomLeft()).y(),
                         table.mapTo(self.dlg, table.rect().topLeft()).y())
 
+    def test_a_chat_scroll_still_waiting_goes_with_the_window(self):
+        """The random key walk, 2026-12-23: the dialog went with its window
+        between a chat line and the scroll it had put off to the next event."""
+        self.dlg._scroll_talk_down()
+        with mock.patch.object(sys, "excepthook") as raised:
+            shiboken6.delete(self.dlg)
+            self.app.processEvents()
+        raised.assert_not_called()
+
     def test_the_chat_scrolls_to_the_top_of_the_models_newest_answer(self):
         """Marcel: "scroll to lates speech bubble of the model so we can read
         it drectly"; a note after it must not push it out of view."""
@@ -293,6 +305,86 @@ class AskAiDialogTest(unittest.TestCase):
                 self.dlg.skip_btn.click()
                 self.assertIn("not rated", self.dlg.plan_lbl.text())
 
+    def test_closing_while_it_rates_leaves_a_result_that_can_still_be_rated(self):
+        """The window keeps the dialog: reopened, it still said "Rating…",
+        without Rate or Skip, on half the scores (DA1)."""
+        from gui.dialogs import ask_ai_dialog
+        self.ask(RATED_PLAN)
+        with mock.patch.object(ask_ai_dialog, "AskRateWorker",
+                               lambda *_a, **_k: StuckWorker("rate", None)):
+            self.dlg.rate_btn.click()
+        first = self.dlg.run.items[0]
+        first.rating, first.hint = 9.0, "lovely"
+        self.dlg.done(0)
+        self.dlg.show()
+        self.assertEqual((first.rating, first.hint), (None, ""))
+        self.assertNotIn("Rating", self.dlg.plan_lbl.text())
+        self.assertTrue(self.dlg.rate_btn.isVisible() and self.dlg.rate_btn.isEnabled())
+        self.dlg.skip_btn.click()
+        self.assertIn("not rated", self.dlg.plan_lbl.text())
+
+    def test_closing_during_a_question_does_not_leave_it_asking(self):
+        from gui.dialogs import ask_ai_dialog
+        with mock.patch.object(ask_ai_dialog, "AskPlanWorker", StuckWorker):
+            self.ask(RATED_PLAN)
+        self.dlg.done(0)
+        self.assertIn("Stopped", self.dlg.plan_lbl.text())
+
+    def test_closing_while_the_repository_loads_does_not_leave_it_loading(self):
+        self.host.loaded = False
+        self.ask({"plan": [{"op": "filter", "root": "repository"}], "notes": ""})
+        self.dlg.done(0)
+        self.assertIn("Stopped", self.dlg.plan_lbl.text())
+
+    def test_closing_with_nothing_running_keeps_the_plan_line(self):
+        self.ask(RATED_PLAN)
+        line = self.dlg.plan_lbl.text()
+        self.dlg.done(0)
+        self.assertEqual(self.dlg.plan_lbl.text(), line)
+
+    def fail_a_question(self, text, end="error"):
+        """A second question that brings no answer: A's result stays on show."""
+        from gui.dialogs import ask_ai_dialog
+        with mock.patch.object(ask_ai_dialog, "AskPlanWorker", StuckWorker):
+            self.ask({}, text)
+        worker = self.dlg.worker
+        worker.cancelled.emit() if end == "cancelled" else worker.error.emit("timeout")
+        worker.finished.emit()
+
+    def test_after_a_failed_question_the_result_keeps_its_own_request(self):
+        """A's titles went on as the result of B: in the next follow-up and as
+        the name of the new list (DA2)."""
+        self.ask(RATED_PLAN, "waltz A")
+        self.dlg.skip_btn.click()
+        self.fail_a_question("samba B")
+        self.tick(0)
+        self.dlg._add_as_new_list()
+        self.assertEqual(self.host.added[-1][0], "✨ waltz A")
+        self.narrow_to_one()
+        self.assertIn("waltz A", FakeWorker.last.setup.previous)
+        self.assertNotIn("samba B", FakeWorker.last.setup.previous)
+
+    def test_a_rating_not_answered_yet_is_asked_again_after_a_failed_question(self):
+        from gui.dialogs import ask_ai_dialog
+        for end in ("cancelled", "error"):
+            with self.subTest(end=end):
+                self.ask(RATED_PLAN, "waltz A")
+                self.fail_a_question("samba B", end)
+                self.assertTrue(self.dlg.rate_btn.isVisible() and self.dlg.rate_btn.isEnabled())
+        with mock.patch.object(ask_ai_dialog, "AskRateWorker") as rate:
+            self.dlg.rate_btn.click()
+        self.assertEqual(rate.call_args.args[1], "waltz A", "rated against the other question")
+
+    def test_back_asks_the_rating_it_left_open(self):
+        self.ask(RATED_PLAN)
+        self.narrow_to_one()
+        self.assertTrue(self.dlg.rate_lbl.isHidden())
+        self.dlg.back_btn.click()
+        self.assertTrue(self.dlg.skip_btn.isVisible() and self.dlg.skip_btn.isEnabled())
+        self.assertIn("2 titles", self.dlg.rate_lbl.text())
+        self.dlg.skip_btn.click()
+        self.assertIn("not rated", self.dlg.plan_lbl.text())
+
     def test_play_starts_the_title_and_a_second_click_stops_it(self):
         self.ask(RATED_PLAN)
         self.click_cell(1, "▶")
@@ -306,6 +398,15 @@ class AskAiDialogTest(unittest.TestCase):
         self.click_cell(0, "▶")
         self.dlg.close()
         self.assertEqual(self.played, [LIB[0].path, None])
+
+    def test_a_title_that_ran_to_its_end_plays_again_on_the_next_click(self):
+        """REVIEW 2026-12-22 (DB7): it kept its ■, and the click only stopped."""
+        self.ask(RATED_PLAN)
+        self.click_cell(0, "▶")
+        PREVIEW_NEWS.stopped.emit()
+        self.assertEqual(self.dlg.table.item(0, 0).text(), "▶")
+        self.click_cell(0, "▶")
+        self.assertEqual(self.played, [LIB[0].path, LIB[0].path])
 
     def key_on_cell(self, row, header, key):
         table = self.dlg.table
@@ -367,6 +468,20 @@ class AskAiDialogTest(unittest.TestCase):
         text = out.read_text(encoding="utf-8-sig")
         self.assertLess(text.index("Moon River"), text.index("Old Waltz"))
 
+    def test_a_save_that_fails_says_so_and_drops_the_old_saved_line(self):
+        """Only the log knew: the line of an earlier save read like this one's (DA4)."""
+        from gui.dialogs import ask_ai_dialog
+        self.ask(RATED_PLAN)
+        self.tick(0)
+        self.dlg.action_lbl.setText("💾 2 titles saved to kids.m3u")
+        with mock.patch.object(ask_ai_dialog.ask, "save_file", return_value="E:/x/kids.m3u"), \
+                mock.patch.object(ask_ai_dialog, "export_flat_m3u",
+                                  side_effect=PermissionError("write-protected")), \
+                mock.patch.object(ask_ai_dialog.ask, "error") as said:
+            self.dlg.save_btn.click()
+        self.assertIn("write-protected", said.call_args.args[2])
+        self.assertEqual(self.dlg.action_lbl.text(), "")
+
     def test_my_rules_go_with_every_question_and_are_kept(self):
         self.dlg.rules_edit.setPlainText("no titles under 2:30")
         self.ask(RATED_PLAN)
@@ -381,6 +496,18 @@ class AskAiDialogTest(unittest.TestCase):
         captions = [action.text() for action in self.dlg.history_menu.actions()]
         self.assertEqual(captions, ["first", "second"])
         self.assertEqual(self.settings["ask_ai_history"], ["first", "second"])
+
+    def test_an_ampersand_in_a_question_or_a_file_name_is_shown(self):
+        """Qt takes a single one for a shortcut mark and leaves it out (DA10)."""
+        from gui.dialogs import ask_ai_dialog
+        self.ask(RATED_PLAN, text="Rock & Roll")
+        self.assertEqual(self.dlg.history_menu.actions()[0].text(), "Rock && Roll")
+        self.dlg.history_menu.actions()[0].trigger()
+        self.assertEqual(self.dlg.request_box.toPlainText(), "Rock & Roll")
+        with mock.patch.object(ask_ai_dialog.ask, "open_files",
+                               return_value=["C:/m/Standard & Latin.m3u"]):
+            self.dlg._pick_reference()
+        self.assertEqual(self.dlg.reference_btn.text(), "📂  Standard && Latin.m3u")
 
     def test_enter_sends_the_question_and_clears_the_field(self):
         FakeWorker.reply = RATED_PLAN
@@ -432,17 +559,30 @@ class AskAiDialogTest(unittest.TestCase):
             self.assertGreater(eight, six)
 
     def test_a_long_result_fills_the_table_without_freezing_the_window(self):
-        # Every column sized to its contents re-measured all rows on each new row:
-        # 250 rows took 4.5 s, 500 rows 20 s, a real library's result minutes.
-        for count, bound in ((400, BOUND_400), (5000, BOUND_5000)):
-            items = [ask_plan.AskItem(entry("LW", f"Title {i}"), hint="fits")
-                     for i in range(count)]
-            self.dlg.run = ask_plan.AskRun(items=items)
-            started = time.perf_counter()
-            self.dlg._show_result()
-            took = time.perf_counter() - started
-            self.assertEqual(self.dlg.table.rowCount(), count)
-            self.assertLess(took, bound, f"{count} rows took {took:.2f} s")
+        """What made it slow is counted, so a busy machine changes nothing.
+        Columns sized to their contents measured all rows again on each new
+        row (400 rows took 19.6 s), a widget in a cell of every row took 72 s
+        for 5000."""
+        table, count = self.dlg.table, 400
+        measured, told = [], []
+
+        class Counting(QStyledItemDelegate):
+            def sizeHint(self, option, index):
+                measured.append(index.row())
+                return super().sizeHint(option, index)
+
+        table.setItemDelegate(Counting(table))
+        table.model().dataChanged.connect(lambda *_: told.append(1))
+        widgets = len(table.findChildren(QWidget))
+        self.dlg.run = ask_plan.AskRun(items=[
+            ask_plan.AskItem(entry("LW", f"Title {i}"), hint="fits") for i in range(count)])
+        self.dlg._show_result()
+        self.app.processEvents()
+        self.assertEqual(table.rowCount(), count)
+        self.assertLessEqual(len(measured), count * table.columnCount(),
+                             "a cell is measured more than once")
+        self.assertEqual(len(table.findChildren(QWidget)), widgets, "rows carry widgets")
+        self.assertEqual(len(told), 1, "the view hears of the rows once, not cell by cell")
 
     def test_the_table_has_the_library_columns_and_the_ai_ones(self):
         self.ask(RATED_PLAN)
@@ -661,6 +801,20 @@ class AskAiDialogTest(unittest.TestCase):
         self.assertEqual(self.table_titles(), before)
         self.assertFalse(self.dlg.back_btn.isEnabled())
 
+    def test_back_drops_a_plan_that_waits_for_the_repository(self):
+        """It ran when the repository arrived and replaced the result just
+        brought back (DA3)."""
+        self.ask(RATED_PLAN)
+        self.dlg.skip_btn.click()
+        before = self.table_titles()
+        self.narrow_to_one()
+        self.host.loaded = False
+        self.ask({"plan": [{"op": "filter", "root": "repository", "dances": ["CC"]}],
+                  "notes": ""})
+        self.dlg.back_btn.click()
+        self.host.waiting[0]()
+        self.assertEqual(self.table_titles(), before)
+
     def test_a_follow_up_after_back_narrows_the_restored_result(self):
         self.ask(RATED_PLAN)
         self.dlg.skip_btn.click()
@@ -805,12 +959,24 @@ class AskAiWindowTest(unittest.TestCase):
         self.assertTrue(win.findChild(AskAiDialog).isVisible())
 
     def test_checked_titles_go_onto_the_focused_wishlist(self):
+        """Review 2026-12-22 WA1: they always went onto wishlist 1."""
+        win = self.window()
+        first, second = win._deckset.wishlists[:2]
+        for wl in (first, second):
+            wl._resolve_drop_entries = lambda files: [by_path(p) for p in files]
+        win._on_table_focused(second)
+        msg = win.ask_add_to_wishlist(LIB[:2])
+        self.assertEqual(paths_on(second), [LIB[0].path, LIB[1].path])
+        self.assertEqual(paths_on(first), [])
+        self.assertIn("2 of 2", msg)
+
+    def test_with_a_deck_focused_they_go_onto_the_first_wishlist(self):
         win = self.window()
         wl = win._deckset.wishlists[0]
         wl._resolve_drop_entries = lambda files: [by_path(p) for p in files]
-        msg = win.ask_add_to_wishlist(LIB[:2])
+        win._on_table_focused(win._deckset.table)
+        win.ask_add_to_wishlist(LIB[:2])
         self.assertEqual(paths_on(wl), [LIB[0].path, LIB[1].path])
-        self.assertIn("2 of 2", msg)
 
     def test_checked_titles_fill_an_empty_active_deck_as_a_flat_list(self):
         win = self.window()

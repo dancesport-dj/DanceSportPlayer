@@ -41,6 +41,7 @@ class CartPadEditMixin(WidgetHost):
     live: set
     held: set
     selected: set
+    run: tuple[tuple[int, int, int], int] | None
     buttons: dict[tuple[int, int, int], CartPadButton]
 
     if TYPE_CHECKING:
@@ -55,6 +56,7 @@ class CartPadEditMixin(WidgetHost):
         def _page_name(self, index: int) -> str: ...
         def _paint_lamps(self) -> None: ...
         def _rebuild(self) -> None: ...
+        def end_queue_run(self) -> None: ...
         def pad_at(self, key) -> pc.CartPad | None: ...
         def refresh_missing(self, fresh: bool = False) -> None: ...
 
@@ -120,10 +122,13 @@ class CartPadEditMixin(WidgetHost):
         if touched:
             self.changed.emit()
 
-    def _on_pad_dropped(self, src_cell, dst_key) -> None:
+    def _on_pad_dropped(self, src_key, dst_key) -> None:
+        if self.pad_at(src_key) is None:
+            return
+        src_page, *src_cell = src_key
         page, row, col = dst_key
         before = [pc.Page(p.name, dict(p.pads)) for p in self._pages]
-        pc.move_pad(self._pages, self.page, src_cell, page, (row, col))
+        pc.move_pad(self._pages, src_page, tuple(src_cell), page, (row, col))
         # Both pads of a swap changed cell: the voice, the lamp and the
         # selection go with the pad, not with the cell it left.
         moved = self._follow_pads(before)
@@ -161,7 +166,10 @@ class CartPadEditMixin(WidgetHost):
 
     def _vacate(self, key) -> None:
         """The pad on `key` leaves its cell: its voice stops and its lamp goes
-        out, so whatever lands there next starts dark and fires on a tap."""
+        out, so whatever lands there next starts dark and fires on a tap. The
+        ▶ queue's run goes with its pad: nothing would hand it on."""
+        if self.run is not None and self.run[0] == key:
+            self.end_queue_run()
         self.live.discard(key)
         self.held.discard(key)
         self.padCleared.emit(key)

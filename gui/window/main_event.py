@@ -64,7 +64,7 @@ class EventPlanMixin(MainWindowHost):
             history = i18n.t("no earlier edition found — the class lists carry the plan")
         else:
             history = i18n.t("not used")
-        self.event_opts = opts
+        self._drop_event_retry()      # it asks by the kept plan's numbers
         self._event_run(
             EventPlanWorker(self.library.lib, ev["specs"], editions,
                             profiles=ev["variants"], use_class=ev["use_class"],
@@ -74,7 +74,15 @@ class EventPlanMixin(MainWindowHost):
                             config_dir=opts["config_dir"],
                             similar=self._event_sound(), parent=self),
             i18n.t("%d competitions. Earlier editions: %s")
-            % (len(ev["specs"]), history))
+            % (len(ev["specs"]), history), opts)
+
+    def _drop_event_retry(self):
+        """Forget the question that waits for the AI's limit, if there is one."""
+        timer = getattr(self, "event_retry", None)
+        if timer is not None:
+            timer.stop()
+            timer.deleteLater()
+        self.event_retry = None
 
     def _event_sound(self) -> SoundAlike:
         """Timbre, groove and — where its index is built — the chroma cover
@@ -102,10 +110,12 @@ class EventPlanMixin(MainWindowHost):
                                       rules=opts["rules"], model=opts["model"],
                                       config_dir=opts["config_dir"], parent=self),
             i18n.t("Asking again about: %s") % ", ".join(
-                self.event_cands[i].spec.label for i in only))
+                self.event_cands[i].spec.label for i in only), opts)
 
-    def _event_run(self, worker, intro: str):
-        """Start an event worker with its own transcript window."""
+    def _event_run(self, worker, intro: str, opts: dict):
+        """Start an event worker with its own transcript window. `opts`: what
+        it was started with; the kept plan's stay until it is done."""
+        worker.opts = opts
         previous = getattr(self, "ai_log", None)
         if previous:
             previous.deleteLater()
@@ -132,6 +142,7 @@ class EventPlanMixin(MainWindowHost):
     def _on_event_plan_done(self, result, cands_list):
         self.event_result = result
         self.event_cands = cands_list
+        self.event_opts = self.event_worker.opts
         if getattr(self, "ai_log", None):
             self.ai_log.add_step("note", "The plan",
                                   event_refine.describe_result(result, cands_list))
@@ -153,10 +164,7 @@ class EventPlanMixin(MainWindowHost):
             % (names, result.limit, max(1, round(delay / 60))))
         if not ret:
             return
-        old = getattr(self, "event_retry", None)
-        if old is not None:                 # one waiting question at a time
-            old.stop()
-            old.deleteLater()
+        self._drop_event_retry()            # one waiting question at a time
         timer = self.event_retry = QTimer(self)
         timer.setSingleShot(True)
         pending = list(result.pending)

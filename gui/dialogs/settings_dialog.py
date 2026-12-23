@@ -48,6 +48,7 @@ from gui.dialogs import (
     tempo_engine_of,
 )
 from gui.dialogs.default_marks import ChangedMarks, Default
+from gui.dialogs.path_look import PathLook
 from gui.dialogs.settings_ai import AiTabMixin
 from gui.dialogs.settings_analysis import AnalysisTabMixin
 from gui.dialogs.settings_cartwall import CartwallTabMixin
@@ -62,7 +63,7 @@ from gui.screen_mode import screen_mode_of
 from gui.workers import adopt_running_children
 from planner import i18n
 from planner.models import ceremony_words_of
-from planner.music.paths import parse_remap_paths
+from planner.music.paths import is_foreign_network, parse_remap_paths
 from planner.settings_defaults import DEFAULTS, clock_mode, setting
 from shared import ask, error_reports, update_check
 from shared.appearance import theme
@@ -828,19 +829,27 @@ class SettingsDialog(LibraryTabMixin, LookTabMixin, PresenterTabMixin, SoundTabM
 
         Here and not in the main window: on a PC without tournament playlists
         the missing folder is a choice, and a permanent red note on the status
-        bar was noise. An empty field means the folder in use, `in_use`."""
+        bar was noise. An empty field means the folder in use, `in_use`. The
+        folder is looked for off the window's thread; a network share typed
+        here is asked once it is stored, half its name is a stranger's."""
         note = QLabel("📁 This folder is not there — no playlist history is learned.")
         note.setObjectName("missingFolderNote")
         note.setWordWrap(True)
         note.setStyleSheet(f"color:{DANGER};")
         lyt.addWidget(note)   # first: shown without a parent it is a window
+        stored = edit.text().strip()
+        look = PathLook(self, lambda folder: folder.expanduser().is_dir(),
+                        lambda there: note.setVisible(there is False))
 
-        def show_state():
+        def show_state(*, now: bool = False):
+            note.hide()
             text = edit.text().strip()
-            folder = Path(text).expanduser() if text else in_use
-            note.setVisible(not folder.is_dir())
-        edit.textChanged.connect(show_state)
-        show_state()
+            if text != stored and is_foreign_network(text):
+                look.forget()
+            else:
+                look.ask(Path(text) if text else in_use, now=now)
+        edit.textChanged.connect(lambda _text: show_state())
+        show_state(now=True)
 
     def _browse(self, edit: QLineEdit):
         start = edit.text().strip() or music_browse_dir()

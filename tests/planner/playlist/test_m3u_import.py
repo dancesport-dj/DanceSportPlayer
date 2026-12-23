@@ -4,6 +4,7 @@ backup variants) and the round-name → tier mapping."""
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from planner.models import MusicEntry
 from planner.music.library import MusicLibrary
@@ -453,6 +454,8 @@ class DanceFromHeaderTest(unittest.TestCase):
 
     def test_the_competition_dances_stay(self):
         self.assertEqual(dance_from_header("Tango"), "TG")
+        self.assertEqual(dance_from_header("Waltz"), "LW")
+        self.assertEqual(dance_from_header("Walzer"), "LW")
         self.assertEqual(dance_from_header("Wiener Walzer"), "WW")
         self.assertEqual(dance_from_header("Cha-Cha"), "CC")
 
@@ -483,6 +486,36 @@ class ResolveAndLineTest(unittest.TestCase):
         base = Path("D:/lists")
         self.assertEqual(playlist_line_path("file:///C:/m/x%20y.mp3", base),
                          Path("C:/m/x y.mp3"))
+
+    def test_a_file_url_with_a_raw_hash_or_question_mark_keeps_its_name(self):
+        """Not every tool writes %23 and %3F."""
+        for line, want in (("file:///C:/M/Song #1.mp3", "C:/M/Song #1.mp3"),
+                           ("file:///C:/M/Why%20me?.mp3", "C:/M/Why me?.mp3"),
+                           ("file:///C:/M/Song %231.mp3", "C:/M/Song #1.mp3")):
+            self.assertEqual(playlist_line_path(line, None), Path(want), line)
+
+    def test_a_file_url_keeps_its_network_host(self):
+        for line, want in (("file://nas/music/a.mp3", "//nas/music/a.mp3"),
+                           ("file:////nas/music/a.mp3", "//nas/music/a.mp3"),
+                           ("file://localhost/C:/m/a.mp3", "C:/m/a.mp3"),
+                           ("file://C:/m/a.mp3", "C:/m/a.mp3")):
+            self.assertEqual(playlist_line_path(line, Path("D:/lists")), Path(want), line)
+
+    def test_a_file_url_from_another_pc_is_decoded_before_the_search(self):
+        """The search folders and the title got the raw line, %20 and all."""
+        remapper = mock.Mock()
+        remapper.remap.return_value = None
+        ent, found, _hit = resolve_import_path(
+            "file:///Q:/m/Song%20x.mp3", _lib(), None, "", remapper)
+        self.assertEqual(Path(remapper.remap.call_args.args[0]), Path("Q:/m/Song x.mp3"))
+        self.assertEqual((ent.title, found), ("Song x", False))
+
+    def test_a_file_url_on_a_foreign_host_is_not_looked_up(self):
+        with mock.patch("planner.music.paths._is_file", return_value=False) as looked_up:
+            _ent, found, _hit = resolve_import_path(
+                "file://nas/music/a.mp3", _lib(), None, "Song")
+        looked_up.assert_not_called()
+        self.assertFalse(found)
 
     def test_a_nul_in_a_line_sizes_as_zero(self):
         """Review #135: a NUL in a path line raises ValueError, not OSError."""

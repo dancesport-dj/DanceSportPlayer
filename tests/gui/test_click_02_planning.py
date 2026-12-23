@@ -10,6 +10,7 @@ MainWindow (see tests/gui/monkey_support.py):
 """
 
 import unittest
+from unittest import mock
 
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
@@ -114,12 +115,16 @@ class PlanningClickTest(ClickThrough):
             self.generate(rounds="1")
             table = self.win._deckset.table
             dances = {r: self.entry_at(r) for r in self.song_rows()}
-            self.click(self.button("Regenerate every heat of this dance"))
-            QTest.qWait(20)
+            row = self.song_rows()[0]
+            # The draw may land on the same title again, so it is given another one.
+            other = next(e for e in self.win.library.lib.entries
+                         if e.dance == dances[row].dance and e.path != dances[row].path)
+            with mock.patch.object(table.suggester, "regenerate", return_value=other):
+                self.click(self.button("Regenerate every heat of this dance"))
+                QTest.qWait(20)
             changed = [r for r, e in dances.items() if self.entry_at(r) is not e]
-            self.assertTrue(all(self.entry_at(r).dance == dances[r].dance
-                                for r in changed))
-            self.assertLessEqual(len(changed), 1, "one dance, one heat")
+            self.assertEqual(changed, [row], "one dance, one heat")
+            self.assertEqual(self.entry_at(row).path, other.path)
             self.assertEqual(len(self.song_rows(table)), len(dances))
 
     def test_ctrl_m_marks_and_unmarks_a_title_in_a_dynamic_deck(self):

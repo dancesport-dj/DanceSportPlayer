@@ -84,12 +84,14 @@ ASSEMBLY = (
     "player/window/main_quiet_volume.py",
     "player/window/main_remote.py",
     "player/window/main_resume.py",
+    "gui/window/main_restart.py",
     "gui/window/main_restore.py",
     "player/window/main_sound_out.py",
     "gui/window/main_tags.py",
     "gui/window/main_toolbar.py",
     "gui/window/main_undo.py",
     "gui/window/main_upkeep.py",
+    "gui/window/main_venue_pack.py",
     "gui/window/main_warmup.py",
     "gui/window/main_wish.py",
     "player/window/main_xfade.py",
@@ -225,7 +227,7 @@ class MainWindowSmokeTest(unittest.TestCase):
         for expected in (2, 4, 8, 0, 1):
             self.win._cycle_deck_view()
             self.assertEqual(self.win._deckset.deck_count, expected)
-        self.assertTrue(self.win.grid.deck_tabs.isVisible() or self.win.isHidden())
+        self.assertFalse(self.win.grid.deck_tabs.isHidden())
 
     def test_a_right_click_walks_the_deck_cycle_backwards(self):
         """Right click = one step back, so overshooting the view you wanted

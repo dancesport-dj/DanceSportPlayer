@@ -10,6 +10,9 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_guestjs_"))
 
 from shared.remote.guest_page import DEFAULT_LABELS, guest_page_html
+from tests.web_page_support import close_view, run_page
+
+tearDownModule = close_view
 
 # Stands in for the server before the page's own script runs (a real fetch
 # to a closed port could fail late and write "offline" over the hits): the
@@ -32,40 +35,10 @@ SONGS = [["a1", "Moon River", "Andy", "Slow Waltz"], ["b2", "Moonlight Samba", "
 
 
 def _run(steps: list[str], status: int = 204, songs=None, reply=None):
-    """Load the page, then run each piece of `steps` as its own task, 150 ms
-    apart (so a stubbed fetch has settled), and return the last one's JSON."""
-    from PySide6.QtCore import QEventLoop, QTimer, QUrl
-    from PySide6.QtWebEngineCore import QWebEngineScript
-    from PySide6.QtWebEngineWidgets import QWebEngineView
-
-    from tests.qt_test_support import qapp, reap_widget
-    qapp()
-    view = QWebEngineView()
-    stub = QWebEngineScript()
-    stub.setSourceCode(STUB % {"status": status, "songs": json.dumps(songs or SONGS),
-                               "reply": json.dumps(reply or {})})
-    stub.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)
-    stub.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld)
-    view.page().scripts().insert(stub)
-    view.resize(390, 800)
-    view.show()
-    loop = QEventLoop()
-    out = {}
-
-    def step(i: int):
-        if i == len(steps):
-            loop.quit()
-            return
-        view.page().runJavaScript(
-            steps[i], 0,
-            lambda r: (out.__setitem__("r", r), QTimer.singleShot(150, lambda: step(i + 1))))
-
-    view.loadFinished.connect(lambda ok: step(0))
-    QTimer.singleShot(20000, loop.quit)
-    view.setHtml(guest_page_html(DEFAULT_LABELS), QUrl("http://127.0.0.1/"))
-    loop.exec()
-    reap_widget(view)
-    return json.loads(out["r"]) if out.get("r") else None
+    """Load the page, run each of `steps` and return the last one's JSON."""
+    stub = STUB % {"status": status, "songs": json.dumps(songs or SONGS),
+                   "reply": json.dumps(reply or {})}
+    return run_page(guest_page_html(DEFAULT_LABELS), steps, stub)
 
 
 SEARCH_AND_REQUEST = """(() => {
@@ -229,7 +202,7 @@ class SentAtOnceTest(unittest.TestCase):
         self.assertEqual(r, [["Moon River", DEFAULT_LABELS["state_sent"]]])
 
     def test_the_servers_word_replaces_the_sent_line(self):
-        told = """(() => { renderMine([{ title: "Moon River", state: "inbox" }]); return "1"; })()"""
+        told = """(() => { renderMine([{ title: "Moon River", song: "a1", state: "inbox" }]); return "1"; })()"""
         r = _run([SEARCH_AND_REQUEST, told, MINE_NOW])
         self.assertEqual(r, [["Moon River", DEFAULT_LABELS["state_inbox"]]])
 
@@ -247,6 +220,38 @@ def _tell(*lists):
 TOAST = """JSON.stringify([document.getElementById("msg").className,
   document.getElementById("msg").textContent])"""
 BADGES = """JSON.stringify([...document.querySelectorAll("#mine small")].map((s) => s.className))"""
+
+
+# Every line the page has said (`say`), from here on.
+RECORD_SAID = """(() => { window.said = []; const real = say;
+  say = (text, good) => { said.push(text); real(text, good); }; return "1"; })()"""
+
+
+class SameNameTest(unittest.TestCase):
+    """Review 2026-12-22 (RT3): two versions of a title in different states
+    brought the first one's toast back at every poll."""
+
+    TWO = [{"title": "Moon River", "song": "a1", "state": "queued", "in": 2},
+           {"title": "Moon River", "song": "z9", "state": "waiting"}]
+
+    def test_two_versions_of_a_title_are_told_apart(self):
+        first = [{**w, "state": "waiting"} for w in self.TWO]
+        r = _run([RECORD_SAID, _tell(first, self.TWO, self.TWO, self.TWO), "JSON.stringify(said)"])
+        self.assertEqual(len(r), 1, r)
+
+    def test_the_same_words_answered_twice_are_told_once_each(self):
+        first = [{"title": "Happy Birthday", "state": "inbox"},
+                 {"title": "Happy Birthday", "state": "dropped"}]
+        both = [{"title": "Happy Birthday", "state": "taken"},
+                {"title": "Happy Birthday", "state": "dropped"}]
+        r = _run([RECORD_SAID, _tell(first, both, both, both), "JSON.stringify(said)"])
+        self.assertEqual(len(r), 1, r)
+
+    def test_a_sent_title_shows_beside_another_version_of_it(self):
+        other = [{"title": "Moon River", "song": "z9", "state": "waiting"}]
+        r = _run([SEARCH_AND_REQUEST, _tell(other), MINE_NOW])
+        self.assertEqual(r, [["Moon River", DEFAULT_LABELS["state_waiting"]],
+                             ["Moon River", DEFAULT_LABELS["state_sent"]]])
 
 
 class DjAnswerTest(unittest.TestCase):
@@ -315,7 +320,7 @@ class DjAnswerTest(unittest.TestCase):
         self.assertEqual(r, ["", ""])
 
     def test_a_sent_title_already_planned_is_told(self):
-        planned = [{"title": "Moon River", "state": "planned", "in": 3}]
+        planned = [{"title": "Moon River", "song": "a1", "state": "planned", "in": 3}]
         r = _run([SEARCH_AND_REQUEST, _tell(planned), TOAST])
         self.assertEqual(r, ["good", "Moon River: "
                              + DEFAULT_LABELS["state_planned"].replace("{n}", "3")])
@@ -380,7 +385,8 @@ REQUEST_50 = """(() => {
     .find((h) => h.textContent.startsWith("Samba 050")).querySelector("button").click();
   return "1";
 })()"""
-SETTLE = "\"1\""
+# The page reads its requests again half a second after one was sent.
+READ_AFTER_SENT = "runTimers(500); 1"
 
 
 class ListStaysPutTest(unittest.TestCase):
@@ -390,11 +396,11 @@ class ListStaysPutTest(unittest.TestCase):
     def test_the_requested_title_stays_where_it_was(self):
         r = _run([_pick("Samba"), MORE, SCROLL_TO_50, ROW_50], songs=MANY)
         after = _run([_pick("Samba"), MORE, SCROLL_TO_50, REQUEST_50,
-                      SETTLE, SETTLE, SETTLE, SETTLE, ROW_50], songs=MANY)
+                      READ_AFTER_SENT, ROW_50], songs=MANY)
         self.assertEqual(after, r)
 
     def test_a_dance_list_keeps_its_pages_after_a_request(self):
-        r = _run([_pick("Samba"), MORE, SCROLL_TO_50, REQUEST_50, SETTLE, ROW_50],
+        r = _run([_pick("Samba"), MORE, SCROLL_TO_50, REQUEST_50, READ_AFTER_SENT, ROW_50],
                  songs=MANY)
         self.assertEqual(r[1], 80)
 
@@ -560,6 +566,52 @@ class TitleEndTest(unittest.TestCase):
     def test_nothing_on_air_times_nothing(self):
         r = _run([_end_timer(None), "JSON.stringify(delays)"])
         self.assertEqual(r, [])
+
+
+def _answers(status: int, body: dict) -> str:
+    """The server answers every call like this from here on."""
+    return """(() => { window.fetch = (path) => { if (path.endsWith("api/now")) window.nowReads += 1;
+    return Promise.resolve({ ok: false, status: %d, json: () => Promise.resolve(%s) }); };
+  window.nowReads = 0; return "1"; })()""" % (status, json.dumps(body))
+
+
+ON_AIR = """(() => { window.fetch = () => Promise.resolve({ ok: true, status: 200,
+    json: () => Promise.resolve({ title: "Moon River", next: [["Samba", "Fiesta", "b2"]] }) });
+  loadNow(); return "1"; })()"""
+POLL = "(() => { poll(); return '1'; })()"
+
+
+class OldCodeTest(unittest.TestCase):
+    """Review 2026-12-22 (RT11): after New code an open page froze, kept
+    spending wrong codes, and at last told the guest to wait."""
+
+    # ===== Acceptance criteria =====
+
+    def test_an_open_page_says_once_that_its_code_is_old_and_stops_asking(self):
+        for status in (403, 429):
+            with self.subTest(status=status):
+                r = _run([ON_AIR, RECORD_SAID, _answers(status, {"by": "code"}), POLL, POLL, POLL,
+                          """JSON.stringify([said, nowReads, document.getElementById("nowcard").hidden,
+                               document.getElementById("next").textContent])"""])
+                old = DEFAULT_LABELS["old_code"]
+                self.assertEqual(r, [[old], 1, True, old])
+
+    def test_a_request_over_the_wrong_codes_says_scan_not_wait(self):
+        r = _run([_answers(429, {"by": "code"}), SEARCH_AND_REQUEST, TOAST])
+        self.assertEqual(r, ["bad", DEFAULT_LABELS["old_code"]])
+
+    # ===== Core behavior =====
+
+    def test_no_later_read_asks_again(self):
+        r = _run([ON_AIR, _answers(403, {"by": "code"}), POLL,
+                  "(() => { nowAt = 0; show(true); loadNow(); return '1'; })()", _screen(True),
+                  "(() => { nowAt = 0; return '1'; })()", _screen(False), "String(nowReads)"])
+        self.assertEqual(r, 1)
+
+    def test_a_spent_read_budget_keeps_polling_and_says_nothing(self):
+        r = _run([ON_AIR, RECORD_SAID, _answers(429, {}), POLL, POLL,
+                  """JSON.stringify([said, nowReads, document.getElementById("nowcard").hidden])"""])
+        self.assertEqual(r, [[], 2, False])
 
 
 if __name__ == "__main__":

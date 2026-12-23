@@ -70,6 +70,18 @@ class DateYearColumnsTest(unittest.TestCase):
         lb.set_date_only(False)
         self.assertEqual(t.item(0, LIB_COL_CREATED).text(), "2025-03-04 17:30")
 
+    def test_date_only_repaints_each_column_once_not_each_row(self):
+        lb = self.browser(MusicEntry(path=Path("a.mp3"), title="a", created=1.0))
+        lb.set_entries([MusicEntry(path=Path(f"{n}.mp3"), title=str(n), created=1.0,
+                                   modified=1.0, added=1.0) for n in range(5)])
+        self.app.processEvents()
+        changed = []
+        lb.table.model().dataChanged.connect(
+            lambda first, last, *_: changed.append((first.column(), first.row(), last.row())))
+        lb.set_date_only(True)
+        self.assertEqual(sorted(changed), [(c, 0, 4) for c in sorted(
+            (LIB_COL_ADDED, LIB_COL_CREATED, LIB_COL_MODIFIED))])
+
     def test_the_column_menu_offers_date_only_and_tells_the_window(self):
         lb = self.browser(MusicEntry(path=Path("a.mp3"), title="a"))
         seen = []

@@ -72,7 +72,7 @@ class DesktopMixin(MainWindowHost):
     def _show_quit_fade(self, ms: int):
         """The window saying the app is closing — a child of this one, so
         it goes with it."""
-        QuitFadeDialog(self, ms)
+        self.closing.fade_window = QuitFadeDialog(self, ms)
 
     def _fade_out_to_quit(self) -> int:
         """Marcel: "if i close the window and a music from cartwall or main
@@ -91,6 +91,7 @@ class DesktopMixin(MainWindowHost):
         voices = getattr(self, "cart_voices", None)
         if voices is not None:
             self.cartwall.end_queue_run()   # a faded pad hands nothing on
+            self._hush_pads()
             ms = max(ms, voices.stop_all())
         return ms
 

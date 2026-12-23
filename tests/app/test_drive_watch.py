@@ -71,12 +71,12 @@ class DriveWatchTest(unittest.TestCase):
         self.assertIsNone(self.watch.step({"C:", "F:"}, {STICK, LOCAL}, set()))
 
     def test_a_pulled_stick_names_its_drive_and_titles(self):
-        change = self.watch.step({"C:"}, {STICK, LOCAL}, {STICK})
-        assert change is not None
-        self.assertEqual(change.gone_drives, {"F:"})
-        self.assertEqual(change.missing, {STICK})
         with mock.patch.object(drives, "drive_of", lambda p: "F:" if p == STICK else "C:"):
+            change = self.watch.step({"C:"}, {STICK, LOCAL}, {STICK})
+            assert change is not None
             text = warning(change)
+        self.assertEqual(change.gone_drives, {"F:"})
+        self.assertEqual(change.missing, {STICK: "F:"})
         self.assertIn("F:", text)
         self.assertIn("USB", text)
         self.assertIn("1", text)
@@ -159,6 +159,23 @@ class RemappedDriveTest(unittest.TestCase):
         change = self.watch.step({"C:", "F:"}, {STICK, LOCAL}, set(), {})
         assert change is not None
         self.assertEqual(change.paths(), {STICK})
+
+    def test_the_new_letter_pulled_names_the_new_letter(self):
+        self.watch.step({"C:", "G:"}, {STICK, LOCAL}, set(), {STICK: ON_G})
+        change = self.watch.step({"C:"}, {STICK, LOCAL}, {STICK}, {})
+        assert change is not None
+        text = warning(change)
+        self.assertIn("G:", text)
+        self.assertIn("1 titles", text)
+        self.assertNotIn("moved", text)
+
+    def test_a_title_missing_for_another_reason_is_not_the_sticks(self):
+        change = self.watch.step({"C:"}, {STICK, LOCAL}, {STICK, LOCAL})
+        assert change is not None
+        text = warning(change)
+        self.assertIn("F: is gone", text)
+        self.assertIn("1 titles can't play", text)
+        self.assertIn("1 titles are gone from disk", text)
 
     def test_a_copy_on_the_same_drive_is_no_remap(self):
         """A 🧭 search folder on the stick's own drive: nothing to say."""
@@ -267,6 +284,25 @@ class WindowTest(unittest.TestCase):
         self.win._settings["remap_paths"] = [str(moved.parent)]
         self.tick()
         self.assertEqual(self.toasts, [])
+
+    def test_the_search_folders_are_walked_once_for_all_missing_titles(self):
+        # Review 2026-12-22 MA9: one walk per title kept the disk busy without a break.
+        root = self.tmp / "search"
+        root.mkdir()
+        (root / "other.mp3").write_bytes(b"ID3")
+        gone = {str(self.tmp / f"gone {i}.mp3") for i in range(20)}
+        looked = mock.Mock()
+        hub = SimpleNamespace(looked=looked)
+        real_walk, walks = os.walk, []
+
+        def walk(top, *a, **kw):
+            walks.append(str(top))
+            return real_walk(top, *a, **kw)
+        with mock.patch("os.walk", walk):
+            for _look in range(2):
+                main_drives._probe_drives(hub, gone, set(), {"reference_path": str(root)})
+        self.assertEqual(looked.emit.call_args.args[2], gone)
+        self.assertEqual(walks.count(str(root)), 1)
 
     def test_a_title_found_on_another_drive_says_so(self):
         self.tick()

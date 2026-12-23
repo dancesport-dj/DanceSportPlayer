@@ -132,7 +132,7 @@ class RestartWhilePlayingTest(_QuitCase):
 
     def test_the_restart_waits_for_the_fade(self):
         win = self._window(QMediaPlayer.PlaybackState.PlayingState)
-        with mock.patch("gui.window.main_global.restart_app",
+        with mock.patch("gui.window.main_restart.restart_app",
                         return_value=True) as restart, \
                 mock.patch.object(QApplication, "quit") as quit_app:
             self._offer(win, fades=True)
@@ -145,7 +145,7 @@ class RestartWhilePlayingTest(_QuitCase):
 
     def test_without_a_fade_it_restarts_at_once(self):
         win = self._window()
-        with mock.patch("gui.window.main_global.restart_app",
+        with mock.patch("gui.window.main_restart.restart_app",
                         return_value=True) as restart, \
                 mock.patch.object(QApplication, "quit"):
             self._offer(win, fades=False)
@@ -155,7 +155,7 @@ class RestartWhilePlayingTest(_QuitCase):
         win = self._window(QMediaPlayer.PlaybackState.PlayingState)
         win._quit_after_fade = mock.Mock(return_value=False)
         answers = iter([YES, NO])   # restart: yes; stop the music: no
-        with mock.patch("gui.window.main_global.restart_app") as restart, \
+        with mock.patch("gui.window.main_restart.restart_app") as restart, \
                 mock.patch.object(QMessageBox, "question",
                                   side_effect=lambda *_a, **_k: next(answers)):
             win._offer_restart("🎨 Look", "Restart now?")
@@ -171,9 +171,9 @@ class InstallUpdateTest(_QuitCase):
 
     def test_the_setup_starts_after_the_window_closed(self):
         win = self._window()
-        with mock.patch("gui.window.main_global.start_detached",
+        with mock.patch("gui.window.main_restart.start_detached",
                         return_value=True) as start, \
-                mock.patch("gui.window.main_global.restart_app") as restart, \
+                mock.patch("gui.window.main_restart.restart_app") as restart, \
                 mock.patch.object(QApplication, "quit") as quit_app, \
                 mock.patch.object(dg, "backup_safely"):
             win.install_update(self.SETUP)
@@ -191,7 +191,7 @@ class InstallUpdateTest(_QuitCase):
                 return True
             return False
         win._quit_after_fade = mock.Mock(side_effect=fade)
-        with mock.patch("gui.window.main_global.start_detached",
+        with mock.patch("gui.window.main_restart.start_detached",
                         return_value=True) as start, \
                 mock.patch.object(QApplication, "quit"), \
                 mock.patch.object(QMessageBox, "question", return_value=YES), \
@@ -204,7 +204,7 @@ class InstallUpdateTest(_QuitCase):
     def test_backing_out_of_the_close_installs_nothing_later(self):
         win = self._window(QMediaPlayer.PlaybackState.PlayingState)
         win._quit_after_fade = mock.Mock(return_value=False)
-        with mock.patch("gui.window.main_global.start_detached") as start, \
+        with mock.patch("gui.window.main_restart.start_detached") as start, \
                 mock.patch.object(QMessageBox, "question", return_value=NO):
             win.install_update(self.SETUP)
         start.assert_not_called()

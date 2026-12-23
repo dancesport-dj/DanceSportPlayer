@@ -40,6 +40,20 @@ class MarkedHtmlTest(unittest.TestCase):
         self.assertNotIn("<span", marked_html("dance with me all night", {"lang": "en"},
                                               search="dance all"))
 
+    def test_a_word_not_typed_to_its_end_is_marked_as_far_as_typed(self):
+        """Marcel 2026-12-24: "midni" marked the whole "midnight"."""
+        html = marked_html("Heavy midnight train", {"lang": "en"}, search="heavy midni")
+        self.assertIn(f'<span style="{SEARCH_STYLE}">Heavy midni</span>ght', html)
+        html = marked_html("ein süßer Traum", {"lang": "de"}, search="suss")
+        self.assertIn(f'<span style="{SEARCH_STYLE}">süß</span>er', html)
+        self.assertNotIn("<span", marked_html("Heavy midnight train", {"lang": "en"},
+                                              search="hea midnight"))
+
+    def test_a_word_is_marked_with_and_without_its_apostrophe(self):
+        for search in ("dont stop", "don't stop"):
+            html = marked_html("No, don’t stop now", {"lang": "en"}, search=search)
+            self.assertIn(f'<span style="{SEARCH_STYLE}">don’t stop</span>', html)
+
     def test_the_search_mark_wins_over_a_word_list_mark(self):
         html = marked_html("so sexy tonight", {"lang": "en"}, search="sexy")
         self.assertIn(f'<span style="{SEARCH_STYLE}">sexy</span>', html)

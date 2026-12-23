@@ -13,8 +13,10 @@ import logging
 import os
 import re
 import sys
+import time
 from pathlib import Path
 
+from planner import config
 from planner.music.drives import on_other_drives
 
 log = logging.getLogger("dancesport.paths")
@@ -102,6 +104,25 @@ def search_roots(settings) -> list:
             *(settings.get("remap_paths") or []), *home_search_roots()]
 
 
+# How long the names found under the search folders answer for `resolve_file`.
+# Long enough for a pad tapped again or a list full of missing titles, short
+# enough that a file just copied into some subfolder there is found soon.
+INDEX_SECS = 60.0
+
+shared_finder: FileFinder | None = None
+
+
+def _shared_finder(settings) -> FileFinder:
+    """One `FileFinder` for all `resolve_file` calls of a while: each of its
+    own walked every search folder again, seconds on the GUI thread."""
+    global shared_finder
+    finder, roots = shared_finder, FileFinder(search_roots(settings))
+    if (finder is None or finder.roots != roots.roots
+            or time.monotonic() - finder.walked_at > INDEX_SECS):
+        finder = shared_finder = roots
+    return finder
+
+
 def resolve_file(path, settings) -> Path | None:
     """The file behind a stored path on this PC — the one resolver decks,
     wishlists and 🎛 pads share: the path itself while it is there, else the
@@ -116,7 +137,19 @@ def resolve_file(path, settings) -> Path | None:
         # Its folder names may still match a copy under the local search roots.
     elif _is_file(path):
         return Path(path)
-    return FileFinder(search_roots(settings)).remap(path)
+    return _shared_finder(settings).remap(path)
+
+
+def unwalked(de: os.DirEntry, walked: set[str]) -> str | None:
+    """The folder's path, or None for a junction leading somewhere already
+    walked: `walked` holds the real, normcased paths, the root's to begin with."""
+    if not de.is_junction():
+        return de.path
+    real = os.path.normcase(os.path.realpath(de.path))
+    if real in walked:
+        return None
+    walked.add(real)
+    return de.path
 
 
 def _is_file(path) -> bool:
@@ -141,9 +174,10 @@ def is_local_file(path) -> bool:
 
 def is_network_path(path) -> bool:
     """A UNC path, or a `scheme://` one. Windows reads any mix of the two
-    slashes as UNC (`/\\host\\share`, `\\/host/share`), so both are folded first."""
+    slashes as UNC (`/\\host\\share`, `\\/host/share`), so both are folded first.
+    The NT prefix `\\??\\` can lead to a host as well (`\\??\\UNC\\host\\share`)."""
     text = str(path).strip().strip('"')
-    return text.replace("\\", "/").startswith("//") or "://" in text
+    return text.replace("\\", "/").startswith(("//", "/??/")) or "://" in text
 
 
 def _slashes(path) -> str:
@@ -153,10 +187,12 @@ def _slashes(path) -> str:
 def is_own_share(path, settings) -> bool:
     """True when a network `path` lies under a share the user configured themself:
     the library or global folder, the Referenzpfad or a search folder. A library kept
-    on a NAS has to resolve; a UNC line from someone else's file does not."""
+    on a NAS has to resolve; a UNC line from someone else's file does not. The app's
+    own data folder counts too: it lies on a share when the app itself does."""
     settings = settings or {}
     roots = [settings.get("library_dir"), settings.get("global_dir"),
-             settings.get("reference_path"), *(settings.get("remap_paths") or [])]
+             settings.get("reference_path"), *(settings.get("remap_paths") or []),
+             config.APP_DIR]
     target = _slashes(path)
     for root in roots:
         base = _slashes(root) if root else ""
@@ -204,6 +240,7 @@ class PathRemapper:
         self.roots = [Path(r) for r in parse_remap_paths(list(roots or []))]
         # root → {lowercase filename: files of that name}, walked on first need
         self.names: dict[Path, dict[str, list[Path]]] = {}
+        self.walked_at = time.monotonic()     # the end of the first walk, once there was one
 
     def __bool__(self) -> bool:
         return bool(self.roots)
@@ -242,15 +279,21 @@ class PathRemapper:
         cands = index.get(name) or index.get(PACK_COPY_NUMBER.sub("", name), [])
         if len(cands) > 1 and len(parts) > 1:
             cands = [c for c in cands if c.parent.name.lower() == parts[-2].lower()]
-        return cands[0] if len(cands) == 1 else None
+        # The index can be a while old: a file deleted since is no answer.
+        return cands[0] if len(cands) == 1 and _is_file(cands[0]) else None
 
     def _name_index(self, root: Path) -> dict[str, list[Path]]:
-        """Every file under `root` by its lowercase name, walked once per root."""
+        """Every file under `root` by its lowercase name, walked once per root.
+        One with nothing in it is not kept: its drive may be out just now."""
         if root not in self.names:
             index: dict[str, list[Path]] = {}
             for folder, _, files in os.walk(root):
                 for name in files:
                     index.setdefault(name.lower(), []).append(Path(folder, name))
+            if not index:
+                return index
+            if not self.names:
+                self.walked_at = time.monotonic()
             self.names[root] = index
         return self.names[root]
 

@@ -312,6 +312,9 @@ class WarmupMixin(MainWindowHost):
         btn.setChecked(manual)
         btn.blockSignals(False)
         btn.setText("✋" if manual else "🔒")
+        btn.setAccessibleName(
+            i18n.t("Back to the automatic party list") if manual
+            else i18n.t("Edit the party list by hand"))
         btn.setToolTip(
             i18n.t("Manual — every row can be dragged anywhere, like a playlist.\n"
                    "Click to get the automatic party list back.") if manual
@@ -342,10 +345,10 @@ class WarmupMixin(MainWindowHost):
     def _warmup_to_auto(self, btn):
         """✋ pressed again: the same titles in the same order, grouped by the
         party list's own rules again (style, class and heat plan it was built
-        with, or the plain defaults after a restart)."""
+        with, or the plain defaults for a list that came in as a running order)."""
         t = self._deckset.warmup_table
-        style, dance_class, relax, heat_plan = getattr(
-            t, "auto_params", ("", "S", True, []))
+        style, dance_class, relax, heat_plan = (
+            getattr(t, "auto_params", None) or ("", "S", True, []))
         t.player_list = False
         t.warmup_style = style
         t.warmup_class = dance_class
@@ -462,6 +465,7 @@ class WarmupMixin(MainWindowHost):
             sections = (None if heat_plan else
                         self._player_round_sections(m3u_path, entries, warmup=False))
             if sections:
+                table.auto_params = None   # ✋'s way back for the list before
                 table.load_player_list(
                     entries, list_label, play_cb=self._play_on_desk,
                     suggester=PlaylistSuggester(self.library.lib), sections=sections)

@@ -198,6 +198,14 @@ class FolderViewTest(FolderBase):
         self.browser.focus_filter(dance="LW")
         self.assertEqual(self.shown(), ["Fly", "Moon", "Moon copy"])
 
+    def test_a_filter_from_outside_drops_a_saved_folder_not_shown_yet(self):
+        """The folder saved with the view waits until 📁 is opened for the first time."""
+        self.browser.apply_view_state({"folder": path_key(ROOT / "latin")})
+        self.browser.focus_filter(dance="LW")
+        self.assertEqual(self.browser.view_state()["folder"], "")
+        self.folders_on()
+        self.assertEqual(self.shown(), ["Fly", "Moon", "Moon copy"])
+
     def test_the_toggle_is_reported_for_the_settings(self):
         seen = []
         self.browser.folderViewChanged.connect(seen.append)

@@ -6,7 +6,8 @@ Mixin of LibraryBrowser, split off gui.library_browser.
 """
 import gc
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
+from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 from PySide6.QtCore import QItemSelection, QItemSelectionModel, Qt, QTimer
@@ -66,12 +67,11 @@ HIDE_MIN_ROWS = 2000
 
 class FillPass(NamedTuple):
     """One fill of the table, written step by step: its number (a newer
-    fill drops it), the titles in row order, the clock the "Added" column
-    counts from, and (selected paths, playing path) to put back."""
+    fill drops it), the titles in row order and the clock the "Added" column
+    counts from."""
     gen: int
     entries: list[MusicEntry]
     now: float
-    keep: tuple
 
 
 class Filled(NamedTuple):
@@ -98,6 +98,9 @@ class LibraryFillMixin(WidgetHost):
     entries: list[MusicEntry]
     marked: set
     shown_place: dict[int, int] | None
+    playing_path: str | None
+    unwritten_picks: set[str]
+    own_selecting: bool
     DUPLICATE_MARK: str
     _whole_shown: bool
     _date_only: bool
@@ -107,7 +110,7 @@ class LibraryFillMixin(WidgetHost):
         def _put_tag_cells(self, row: int, e: MusicEntry) -> None: ...
         def _wanted_rows_arrived(self) -> None: ...
 
-    def _populate(self, entries: list[MusicEntry], keep=(frozenset(), None)):
+    def _populate(self, entries: list[MusicEntry], selected: Iterable[str] = frozenset()):
         """Show `entries`: the first FILL_FIRST rows at once, the rest in steps.
 
         The whole repository (54 000 titles) takes ~5 s to write, so it is
@@ -115,14 +118,15 @@ class LibraryFillMixin(WidgetHost):
         the window keeps working, and a newer fill (the next filter) drops this
         one. Only written rows exist, so whatever reads the table never meets
         an empty one. A sorted header orders the list before it is written;
-        `keep` = (selected paths, playing path) to select and mark ■ again."""
+        `selected` = the paths to select again. They and the title playing are
+        looked up as each row is written, so what the user does meanwhile counts."""
         t = self.table
         self.fill_gen += 1
         hh = t.horizontalHeader()
         col = hh.sortIndicatorSection()
         sorted_by = col if 0 <= col < t.columnCount() else -1
         sort = (sorted_by, hh.sortIndicatorOrder())
-        if self._reuse_fill(entries, sort, keep):
+        if self._reuse_fill(entries, sort, selected):
             return
         if sorted_by >= 0:
             entries = sorted(entries, key=self._sort_key(col),
@@ -131,16 +135,33 @@ class LibraryFillMixin(WidgetHost):
         self.fill_meta = (self.entries, sort, frozenset(self.marked))
         # Emptying the table deletes plain C++ items, no Python wrappers
         # (those made a 54 000-row table take 1.2 s to clear).
-        t.setRowCount(0)
+        with self._selecting_itself():
+            t.setRowCount(0)
+        self.unwritten_picks = set(selected)
         self.shown_place = None
         self.shown = entries
         self.row_entries = entries
         self.plays_rows = None
         self.by_path = {str(e.path): e for e in entries}   # for cell_tooltip
         self.fill_started = time.perf_counter()
-        self._fill_step(FillPass(self.fill_gen, entries, time.time(), keep), 0)
+        self._fill_step(FillPass(self.fill_gen, entries, time.time()), 0)
 
-    def _reuse_fill(self, entries: list[MusicEntry], sort: tuple, keep) -> bool:
+    @contextmanager
+    def _selecting_itself(self):
+        """The selection changes in here are the fill's, not the user's."""
+        self.own_selecting = True
+        try:
+            yield
+        finally:
+            self.own_selecting = False
+
+    def _on_selection_changed(self, *_):
+        """A pick of the user's while rows are still coming replaces the old
+        selection, the part of it not written yet included."""
+        if not self.own_selecting:
+            self.unwritten_picks = set()
+
+    def _reuse_fill(self, entries: list[MusicEntry], sort: tuple, kept) -> bool:
         """The rows of the last finished fill still hold `entries`: hide the rest.
 
         Good while the list, the sort and the ♊ marking are the ones the rows were
@@ -160,7 +181,6 @@ class LibraryFillMixin(WidgetHost):
                 return False
             want.add(row)
         t = self.table
-        kept = keep[0]
         t.setUpdatesEnabled(False)
         try:
             for row in range(len(filled.entries)):
@@ -264,14 +284,14 @@ class LibraryFillMixin(WidgetHost):
         model.blockSignals(True)
         try:
             self._fill_rows(chunk, first_row, fill.now)
-            return self._mark_kept_rows(chunk, first_row, fill.keep)
+            return self._mark_kept_rows(chunk, first_row)
         finally:
             model.blockSignals(False)
 
-    def _mark_kept_rows(self, chunk: list[MusicEntry], first_row: int, keep) -> list[int]:
+    def _mark_kept_rows(self, chunk: list[MusicEntry], first_row: int) -> list[int]:
         """The rows whose title was selected before the refill; the title
         playing gets its ■ back."""
-        kept, playing = keep
+        kept, playing = self.unwritten_picks, self.playing_path
         if not (kept or playing):
             return []
         model = self.table.model()
@@ -291,7 +311,8 @@ class LibraryFillMixin(WidgetHost):
         sel = QItemSelection()
         for r in rows:
             sel.select(model.index(r, LIB_COL_PLAY), model.index(r, LIB_COL_LAST))
-        self.table.selectionModel().select(sel, QItemSelectionModel.SelectionFlag.Select)
+        with self._selecting_itself():
+            self.table.selectionModel().select(sel, QItemSelectionModel.SelectionFlag.Select)
 
     def _show_fill_progress(self, done: int, total: int):
         """The overlay's count, once the fill has run long enough to need one."""
@@ -306,6 +327,7 @@ class LibraryFillMixin(WidgetHost):
     def _fill_done(self, entries: list[MusicEntry]):
         """The last step: the overlay goes, and a big fill is kept for hiding rows."""
         self.overlay.finish(covering=False)
+        self.unwritten_picks = set()
         self._wanted_rows_arrived()
         if self.fill_meta is None:
             return

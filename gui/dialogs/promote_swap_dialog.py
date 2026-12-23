@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
 )
 
 from gui.common import fmt_track_secs
+from gui.dialogs.preview import PREVIEW_NEWS, preview_over, release_decks, stop_own_preview
 from planner import i18n
 from planner.terms import dance_name
 from shared.plain_text import plain_label
@@ -50,6 +51,7 @@ class PromoteSwapDialog(QDialog):
         buttons.rejected.connect(self.reject)
         lyt.addWidget(buttons)
         self.finished.connect(self._stop_own_preview)
+        PREVIEW_NEWS.stopped.connect(self._on_preview_news)
 
     def _build_table(self) -> QTableWidget:
         table = QTableWidget(len(self.candidates), 4)
@@ -60,6 +62,7 @@ class PromoteSwapDialog(QDialog):
         table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         for row, (place, entry) in enumerate(self.candidates):
             play = QPushButton("▶")
+            play.setAccessibleName(i18n.t("Play / stop this title"))
             play.setFixedSize(26, 20)
             play.setEnabled(self.play_cb is not None)
             play.clicked.connect(lambda _=False, r=row: self._toggle_play(r))
@@ -97,31 +100,28 @@ class PromoteSwapDialog(QDialog):
         if row == self.playing_row:
             self._stop_own_preview()
             return
+        release_decks(self)    # first: it reports the title before as over
         self._set_play_sign(self.playing_row, "▶")
         self.playing_row = row
         self._set_play_sign(row, "■")
-        self._release_decks()
         play_cb = self.play_cb
         if play_cb is not None:
             play_cb(self.candidates[row][1].path)
 
-    def _release_decks(self):
-        """The pre-listen may take the decks' shared player over: the row that
-        was running gives its ■ back (as in SimilarTracksDialog)."""
-        parent = self.parentWidget()
-        release = getattr(parent.window(), "release_play_markers", None) if parent else None
-        if release is not None:
-            release()
+    def _on_preview_news(self):
+        """▶ back on the candidate that ran to its end."""
+        row = self.playing_row
+        if row >= 0 and preview_over(self, self.candidates[row][1].path):
+            self._set_play_sign(row, "▶")
+            self.playing_row = -1
 
     def _stop_own_preview(self, _result=0):
         """Stop only what this window started."""
-        if self.playing_row < 0:
+        row, self.playing_row = self.playing_row, -1
+        if row < 0:
             return
-        self._set_play_sign(self.playing_row, "▶")
-        self.playing_row = -1
-        play_cb = self.play_cb
-        if play_cb is not None:
-            play_cb(None)
+        self._set_play_sign(row, "▶")
+        stop_own_preview(self, self.candidates[row][1].path, self.play_cb)
 
     def _set_play_sign(self, row: int, sign: str):
         holder = self.table.cellWidget(row, 0) if row >= 0 else None

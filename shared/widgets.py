@@ -8,6 +8,7 @@ from typing import Any, cast
 from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
+    QAbstractButton,
     QAbstractScrollArea,
     QAbstractSlider,
     QAbstractSpinBox,
@@ -180,6 +181,13 @@ def section_heading(text: str) -> QLabel:
     return heading
 
 
+def name_by_tip(*buttons: QAbstractButton):
+    """What a screen reader says for a button that shows only a symbol: the
+    first line of its tooltip, which is in the UI language already."""
+    for button in buttons:
+        button.setAccessibleName(button.toolTip().split("\n")[0].rstrip(" —"))
+
+
 class _WheelGuard(QObject):
     """See guard_wheel: an unfocused input hands the wheel to the page."""
 
@@ -207,14 +215,6 @@ def guard_wheel(root: QWidget):
                 and not isinstance(w, QScrollBar)):
             w.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
             w.installEventFilter(guard)
-
-
-def set_play_glyph(btn, playing: bool):
-    """The ▶ / ■ toggle of a row's play button — the same two characters, in the
-    same ink, as always."""
-    btn.setText("■" if playing else "▶")
-    btn.setStyleSheet("padding: 0;")
-    return btn
 
 
 # A toast that says something is wrong (a drive gone, a file not found) and

@@ -32,6 +32,7 @@ from shared.columns import (
 # and never builds one, so it must not import the desk at runtime.
 if TYPE_CHECKING:
     from gui.table.playlist_table import PlaylistTable
+    from player.audio.between_dances import ListPlace
 
 if TYPE_CHECKING:
     from gui.window.hosts import DeskHost, MainWindowHost
@@ -119,7 +120,7 @@ class AutoAdvanceMixin(DeskHost):
         if not self._big_player:
             return
         # ⏹ A planned stop at the end of this title is what comes next.
-        stop = self.play_panel.stop_text()
+        stop = self.play_panel.stop_text() if self._playing_advance() else ""
         if stop and self.play_panel.stop_due(
                 datetime.now() + timedelta(seconds=self._music_left() or 0)):
             self._big_player.set_next_up(i18n.t("⏹  Stops after this title"))
@@ -210,7 +211,8 @@ class AutoAdvanceMixin(DeskHost):
         # ⏹ The planned stop. A 🔀 crossfade has already brought the next
         # title in: that end still counts, but it cannot stop anything.
         crossfading = self._between.xfade.fading
-        if self.play_panel.stop_title_ended(datetime.now(), can_stop=not crossfading):
+        if advancing and self.play_panel.stop_title_ended(
+                datetime.now(), can_stop=not crossfading):
             self._between.stop_note = i18n.t("⏹  Stopped as planned")
             self._set_countdown(self._between.stop_note)
             self._focus_next_song()
@@ -231,24 +233,9 @@ class AutoAdvanceMixin(DeskHost):
         t, nrow, _npath = nxt
         row = t.current_play_row
         if t.row_meta.ends_round(row, nrow):
-            self._report_unreadable()
-            # 🏁 The round is over — tournament flow: the couples change,
-            # the operator starts the next round manually.
             cur = t.row_meta.at(row)
             assert cur is not None   # ends_round: the row is in the list
-            rn = cur.round_name or i18n.t("Round")
-            self._set_countdown(i18n.t("🏁  %s finished") % rn)
-            self.win.statusBar().showMessage(
-                i18n.t("🏁 %s finished — auto-advance stopped.") % rn, 8000)
-            # ⏯ on the big player picks up here with the next round.
-            self._between.round_start = nxt
-            # Point the operator at what comes next: focus + flash the
-            # following round's header and its first song row.
-            t.setCurrentCell(nrow, COL_TITLE)
-            self.win._hand_keys_to(t)
-            hdr = t.row_round_hdr.get(nrow, -1)   # -1 = 🚫 no-grouping view
-            flash = [hdr, nrow] if hdr >= 0 else [nrow]
-            t.flash_rows(flash, QColor(187, 222, 251))
+            self._finish_round(cur.round_name, nxt)
             return
         if self._looping() or nrow <= row:
             log.info("🔁 Repeat\n"
@@ -284,22 +271,77 @@ class AutoAdvanceMixin(DeskHost):
             self.win._cart_follow_deck(None)   # 🎶 a Paso Doble next keeps the bed down
         self._fade_timer.start()
 
+    def _finish_round(self, round_name: str, nxt: tuple[PlaylistTable, int, Path]):
+        """🏁 The round is over — tournament flow: the couples change, the
+        operator starts the next round (`nxt` is its first title) by hand."""
+        t, nrow, _npath = nxt
+        self._report_unreadable()
+        rn = round_name or i18n.t("Round")
+        self._set_countdown(i18n.t("🏁  %s finished") % rn)
+        self.win.statusBar().showMessage(
+            i18n.t("🏁 %s finished — auto-advance stopped.") % rn, 8000)
+        # ⏯ on the big player picks up here with the next round.
+        self._between.round_start = nxt
+        # Point the operator at what comes next: focus + flash the
+        # following round's header and its first song row.
+        t.setCurrentCell(nrow, COL_TITLE)
+        self.win._hand_keys_to(t)
+        hdr = t.row_round_hdr.get(nrow, -1)   # -1 = 🚫 no-grouping view
+        flash = [hdr, nrow] if hdr >= 0 else [nrow]
+        t.flash_rows(flash, QColor(187, 222, 251))
+
+    def _follow_the_list(self) -> bool:
+        """The pause's next title may have moved, or been taken out of its
+        list: then the one after it comes, or the round is over as after its
+        last title. False when that ended the pause."""
+        pending = self._between.pending
+        assert pending is not None   # both callers are in a pause
+        there = live_target(pending)
+        if there is not None:
+            self._between.keep(there)
+            return True
+        place = self._between.place
+        # No place: gone before it was ever seen in the list.
+        nxt = self._after_the_removed(pending, place) if place is not None else None
+        if nxt is None or place is None:
+            self._reset_playback_ui(
+                i18n.t("⏹ The next title was removed during the pause — nothing was started."))
+            return False
+        t, nrow, npath = nxt
+        log.info("⏭ The next title was removed during the pause\n"
+                 "removed: %s\n"
+                 "next: %s", Path(pending[2]).name, Path(npath).name)
+        if nrow >= pending[1] and t.row_meta[nrow].round_name != place.round_name:
+            self._reset_playback_ui("")
+            self._finish_round(place.round_name, nxt)
+            return False
+        self._between.retarget(nxt)
+        self._set_deck_source(self._source_url(npath))
+        self._await_loudness(Path(npath), False)
+        self._refresh_next_up()
+        return True
+
+    def _after_the_removed(self, gone: tuple[PlaylistTable, int, Path],
+                           place: ListPlace) -> tuple[PlaylistTable, int, Path] | None:
+        """The title that follows now that the pause's own is gone from its list."""
+        t = gone[0]
+        row = place.follower_row(t.row_meta, gone[1])
+        if row >= 0:
+            row, path = t.next_song_row(row - 1, +1)   # passes by what has no file here
+            if path:
+                return t, row, path
+        return self._list_starts_again(t)
+
     def _fire_pending_advance(self):
         """End the between-songs pause now and start the queued next song."""
-        if self._between.pending is None:
+        if self._between.pending is None or not self._follow_the_list():
             return
-        nxt = live_target(self._between.release())
+        nxt = self._between.release()
+        assert nxt is not None   # the pause goes on, so it has its title
+        t, nrow, npath = nxt
         self._set_fade_indicator(False)
         if self._big_player:
             self._big_player.set_pause_active(False)
-        if nxt is None:
-            # Its title was taken out of the deck during the pause — whatever
-            # sits on the old row now is not what the hall was told comes next.
-            self.win.statusBar().showMessage(
-                "⏹ The next title was removed during the pause — nothing "
-                "was started.", 8000)
-            return
-        t, nrow, npath = nxt
         self._between.lead_in()
         # ↩ The list walking on has nobody to ask where a marked title starts
         # (a click does): from the top, as "From the beginning" would.

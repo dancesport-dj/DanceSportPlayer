@@ -124,7 +124,9 @@ class LibraryUpkeepMixin(MainWindowHost):
         """🗑 Reset database: the dialog picks the parts, a worker empties
         them, then the app restarts - its in-memory caches still hold the rows."""
         dlg = ResetDatabaseDialog(self)
-        if dlg.exec() != QDialog.DialogCode.Accepted or not dlg.chosen():
+        accepted = dlg.exec() == QDialog.DialogCode.Accepted
+        dlg.deleteLater()
+        if not accepted or not dlg.chosen():
             return False
         if busy_slot_taken(self):
             return False

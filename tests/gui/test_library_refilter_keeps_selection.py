@@ -3,13 +3,16 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_refilter_"))
 
+from PySide6.QtCore import QItemSelectionModel, Qt
 from PySide6.QtWidgets import QApplication
 
+from gui import library_parts
 from gui.library_browser import LibraryBrowser
 from planner.models import MusicEntry
 from tests.qt_test_support import reap_widget
@@ -20,7 +23,7 @@ def _e(n):
                       dance="TG", bpm=None)
 
 
-class RefilterKeepsTest(unittest.TestCase):
+class LibraryListTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
@@ -33,6 +36,9 @@ class RefilterKeepsTest(unittest.TestCase):
         self.lb.show()
         self.lb.set_entries([_e(1), _e(2), _e(3)])
         self.app.processEvents()
+
+
+class RefilterKeepsTest(LibraryListTest):
 
     def selected(self):
         return {str(self.lb.row_path(i.row()))
@@ -52,6 +58,38 @@ class RefilterKeepsTest(unittest.TestCase):
         self.lb._refilter()
         self.app.processEvents()
         self.assertEqual(self.selected(), set())
+
+
+class ShownSelectedRowsTest(LibraryListTest):
+    """The rows a right-click and a drag take: 2 s for 50,000 selected titles
+    when an index was made for each of their cells."""
+
+    def test_they_come_without_an_index_per_cell(self):
+        table = self.lb.table
+        table.selectAll()
+        with mock.patch.object(type(table), "selectedIndexes",
+                               side_effect=AssertionError("an index per cell")), \
+                mock.patch.object(library_parts, "QDrag") as drag, \
+                mock.patch.object(self.lb, "_edit_tags") as edit:
+            table.startDrag(Qt.DropAction.CopyAction)
+            self.lb._edit_selected_tags()
+        mime = drag.return_value.setMimeData.call_args.args[0]
+        self.assertEqual(len(mime.urls()), 3)
+        edit.assert_called_once_with({str(_e(n).path) for n in (1, 2, 3)})
+
+    def test_a_row_the_filter_hid_is_left_out(self):
+        table = self.lb.table
+        table.selectAll()
+        table.setRowHidden(1, True)
+        self.assertEqual(table.shown_selected_rows(), [0, 2])
+
+    def test_rows_picked_apart_come_top_to_bottom(self):
+        model, table = self.lb.table.selectionModel(), self.lb.table
+        for row in (2, 0):
+            model.select(table.model().index(row, 3),
+                         QItemSelectionModel.SelectionFlag.Select
+                         | QItemSelectionModel.SelectionFlag.Rows)
+        self.assertEqual(table.shown_selected_rows(), [0, 2])
 
 
 if __name__ == "__main__":

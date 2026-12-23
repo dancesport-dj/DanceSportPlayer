@@ -11,7 +11,7 @@ from unittest import mock
 from PySide6.QtWidgets import QApplication, QMessageBox, QTabWidget
 
 from gui.dialogs.settings_dialog import SettingsCallbacks, SettingsDialog
-from gui.window import main_export
+from gui.window import main_venue_pack
 from planner.event import venue_pack as vp
 from shared import ask, stores
 
@@ -80,12 +80,12 @@ class VenuePackUiTest(unittest.TestCase):
     def _export(self, with_music: bool) -> Path:
         dest = self.root / "venue.dpvenue"
         host = _host()
-        with mock.patch.object(main_export.QMessageBox, "question",
+        with mock.patch.object(QMessageBox, "question",
                                return_value=YES if with_music else NO), \
                 mock.patch.object(ask, "save_file",
                                   return_value=str(dest)), \
                 mock.patch.object(ask, "inform") as info:
-            main_export.ExportMixin._export_venue_pack(host)
+            main_venue_pack.VenuePackMixin._export_venue_pack(host)
         # The desk is written out first, so the pack holds what is on screen.
         host._autosave_playlist.assert_called_once()
         host._save_cartwall.assert_called_once_with(edit=False)
@@ -110,8 +110,8 @@ class VenuePackUiTest(unittest.TestCase):
 
     def test_the_sheet_on_screen_is_written_before_it_is_packed(self):
         host = _host()
-        with mock.patch.object(main_export.QMessageBox, "question", return_value=NO),                 mock.patch.object(ask, "save_file", return_value=str(self.root / "v.dpvenue")),                 mock.patch.object(ask, "inform"):
-            main_export.ExportMixin._export_venue_pack(host)
+        with mock.patch.object(QMessageBox, "question", return_value=NO),                 mock.patch.object(ask, "save_file", return_value=str(self.root / "v.dpvenue")),                 mock.patch.object(ask, "inform"):
+            main_venue_pack.VenuePackMixin._export_venue_pack(host)
         host.notepad_dock.save.assert_called_once()
 
     def test_an_empty_sheet_stays_at_home(self):
@@ -134,10 +134,10 @@ class VenuePackUiTest(unittest.TestCase):
         host = _host()
         host._autosave_playlist.return_value = False
         host._build_env.return_value = {"rows": ["on screen"]}
-        with mock.patch.object(main_export.QMessageBox, "question", return_value=NO), \
+        with mock.patch.object(QMessageBox, "question", return_value=NO), \
                 mock.patch.object(ask, "save_file", return_value=str(dest)), \
                 mock.patch.object(ask, "inform"):
-            main_export.ExportMixin._export_venue_pack(host)
+            main_venue_pack.VenuePackMixin._export_venue_pack(host)
         pack = vp.read_pack(dest)
         self.assertEqual(pack.docs["autosave_playlist.json"], {"rows": ["on screen"]})
 
@@ -170,16 +170,16 @@ class VenuePackUiTest(unittest.TestCase):
         gone = self.root / "lib" / "gone.mp3"
         (self.state / "autosave_playlist.json").write_text(
             json.dumps({"rows": [str(self.track), str(gone)]}), encoding="utf-8")
-        with mock.patch.object(main_export, "is_probeable", return_value=True):
+        with mock.patch.object(main_venue_pack, "is_probeable", return_value=True):
             dest = self._export(with_music=False)
         self.assertTrue(dest.is_file())
 
     def _suggested_name(self, answer) -> str:
-        with mock.patch.object(main_export.QMessageBox, "question",
+        with mock.patch.object(QMessageBox, "question",
                                return_value=answer), \
                 mock.patch.object(ask, "save_file",
                                   return_value="") as asked:
-            main_export.ExportMixin._export_venue_pack(_host())
+            main_venue_pack.VenuePackMixin._export_venue_pack(_host())
         return Path(asked.call_args.args[2]).name
 
     def test_the_suggested_name_marks_a_pack_with_music(self):
@@ -189,10 +189,10 @@ class VenuePackUiTest(unittest.TestCase):
                          r"^venue-\d{4}-\d\d-\d\d\.dpvenue$")
 
     def test_cancel_at_the_question_writes_nothing(self):
-        with mock.patch.object(main_export.QMessageBox, "question",
+        with mock.patch.object(QMessageBox, "question",
                                return_value=CANCEL), \
                 mock.patch.object(ask, "save_file") as asked:
-            main_export.ExportMixin._export_venue_pack(_host())
+            main_venue_pack.VenuePackMixin._export_venue_pack(_host())
         asked.assert_not_called()
 
     def test_import_with_music_stages_and_offers_a_restart(self):
@@ -201,15 +201,15 @@ class VenuePackUiTest(unittest.TestCase):
         host = _host()
         with mock.patch.object(ask, "open_file",
                                return_value=str(dest)), \
-                mock.patch.object(main_export, "ask_pack_parts",
+                mock.patch.object(main_venue_pack, "ask_pack_parts",
                                   side_effect=lambda parent, names: list(names)), \
-                mock.patch.object(main_export.QMessageBox, "question",
+                mock.patch.object(QMessageBox, "question",
                                   return_value=YES), \
                 mock.patch.object(ask, "pick_folder",
                                   return_value=str(music)), \
-                mock.patch.object(main_export.QTimer, "singleShot",
+                mock.patch.object(main_venue_pack.QTimer, "singleShot",
                                   side_effect=lambda ms, fn: fn()):
-            main_export.ExportMixin._import_venue_pack(host)
+            main_venue_pack.VenuePackMixin._import_venue_pack(host)
         self.assertTrue(vp.has_pending(self.state))
         host._offer_restart.assert_called_once()
         staged = json.loads((self.state / vp.STAGE_DIR / "autosave_playlist.json")
@@ -219,19 +219,36 @@ class VenuePackUiTest(unittest.TestCase):
         live = json.loads((self.state / "autosave_playlist.json").read_text("utf-8"))
         self.assertEqual(live, {"rows": [str(self.track)]})
 
+    def test_titles_that_could_not_be_unpacked_are_reported(self):
+        """Review 2026-12-22 (PC5): they were left out without a word."""
+        real_stage = vp.stage_import
+
+        def one_left_out(*args, **kw):
+            pack = real_stage(*args, **kw)
+            pack.skipped = ["/Users/dj/a: b.mp3"]
+            return pack
+
+        for stage, said in ((one_left_out, 1), (real_stage, 0)):
+            with self.subTest(said=said), \
+                    mock.patch.object(main_venue_pack.venue_pack, "stage_import", stage), \
+                    mock.patch.object(ask, "warn") as warn:
+                host, _, _ = self._import_parts(["autosave_playlist.json"])
+                self.assertEqual(warn.call_count, said)
+                host._offer_restart.assert_called_once()
+
     def _import_parts(self, parts):
         dest = self._export(with_music=True)
         host = _host()
         asked = []
         with mock.patch.object(ask, "open_file",
                                return_value=str(dest)), \
-                mock.patch.object(main_export, "ask_pack_parts",
+                mock.patch.object(main_venue_pack, "ask_pack_parts",
                                   side_effect=lambda p, n: asked.append(list(n)) or parts), \
-                mock.patch.object(main_export.QMessageBox, "question",
+                mock.patch.object(QMessageBox, "question",
                                   return_value=NO) as question, \
-                mock.patch.object(main_export.QTimer, "singleShot",
+                mock.patch.object(main_venue_pack.QTimer, "singleShot",
                                   side_effect=lambda ms, fn: fn()):
-            main_export.ExportMixin._import_venue_pack(host)
+            main_venue_pack.VenuePackMixin._import_venue_pack(host)
         return host, asked, question
 
     def test_only_the_chosen_parts_are_staged(self):
@@ -268,7 +285,7 @@ class VenuePackUiTest(unittest.TestCase):
                 del pack.docs[name]
             return pack
 
-        with mock.patch.object(main_export.venue_pack, "read_pack",
+        with mock.patch.object(main_venue_pack.venue_pack, "read_pack",
                                side_effect=cartwall_only):
             host, asked, _ = self._import_parts(None)
         self.assertEqual(asked, [["cartwall.json"]])
@@ -282,7 +299,7 @@ class VenuePackUiTest(unittest.TestCase):
         with mock.patch.object(ask, "open_file",
                                return_value=str(bad)), \
                 mock.patch.object(ask, "warn") as warn:
-            main_export.ExportMixin._import_venue_pack(host)
+            main_venue_pack.VenuePackMixin._import_venue_pack(host)
         warn.assert_called_once()
         self.assertFalse(vp.has_pending(self.state))
         host._offer_restart.assert_not_called()

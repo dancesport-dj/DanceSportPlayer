@@ -177,6 +177,82 @@ class SaveM3uBranchesTest(unittest.TestCase):
         save_as.assert_called_once_with(warmup)
         self.assertEqual(self._saved(), [])
 
+    def _stacked(self, *comps):
+        """A 📅 day-plan deck on the active deck, one round per competition."""
+        self._generated()
+        win = self.win
+        rounds = [_round(f"{comp} · {name}", comp, [f"{n}_sw.mp3", f"{n}_tg.mp3"])
+                  for n, (comp, name) in enumerate(comps)]
+        win._deckset.table.round_ctx = {r["name"]: r["ctx"] for r in rounds}
+        for name, value in (
+                ("_serialize_playlist_state", mock.Mock(return_value={
+                    "dances": ["SW", "TG"], "dance_class": "D", "rounds": rounds})),
+                ("_resolve_entry", lambda p: _entry(Path(p).stem, "SW"))):
+            patcher = mock.patch.object(win, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def test_a_save_that_cannot_be_written_says_so(self):
+        """Review 2026-12-22 WB5: the error went to the log only, so a drive
+        that is off looked like a save that worked."""
+        win = self.win
+        self._generated()
+        with mock.patch("gui.window.main_export.export_m3u",
+                        side_effect=OSError("drive is off")), \
+                mock.patch("gui.window.main_export.ask.error") as error:
+            win._save_m3u()
+        error.assert_called_once_with(win, "Save Error", "drive is off")
+
+    def test_a_theme_list_that_cannot_be_written_says_so(self):
+        win = self.win
+        win._load_flat_list([_entry("one")], "AI pick")
+        with mock.patch("gui.window.main_export.export_flat_m3u",
+                        side_effect=OSError("drive is off")), \
+                mock.patch("gui.window.main_export.ask.error") as error:
+            win._save_m3u()
+        error.assert_called_once_with(win, "Save Error", "drive is off")
+
+    def test_one_competition_that_fails_does_not_stop_the_others(self):
+        from gui.window import main_export
+        self._stacked(("Hgr D Std", "Final"), ("Sen C Std", "Final"))
+        real = main_export.export_m3u
+
+        def write(playlist, dances, name, *args, **kwargs):
+            if name == "Hgr_D_Std":
+                raise OSError("disk is full")
+            return real(playlist, dances, name, *args, **kwargs)
+
+        with mock.patch.object(main_export, "export_m3u", write), \
+                mock.patch("gui.window.main_export.ask.error") as error:
+            self.win._save_m3u()
+        self.assertEqual(self._names(), ["Sen_C_Std"])
+        error.assert_called_once_with(self.win, "Save Error", "Hgr D Std: disk is full")
+
+    def test_two_labels_with_one_file_name_make_two_files(self):
+        """Review 2026-12-22 WB10: the second competition was written over
+        the first, and the toast counted two."""
+        self._stacked(("Hgr D/Std", "Final"), ("Hgr D:Std", "Final"))
+        self.win._save_m3u()
+        self.assertEqual(len(self._saved()), 2)
+        first, second = self._saved()
+        self.assertIn("0_sw", self._text(first))
+        self.assertIn("1_sw", self._text(second))
+
+    def test_save_as_leaves_out_a_dance_hidden_in_every_round(self):
+        """Review 2026-12-22 WB11: Ctrl+S wrote the dance with "(no song
+        found)" per heat, which the other saves leave out."""
+        self._generated()
+        table = self.win._deckset.table
+        with mock.patch.object(table, "confirm_delete", return_value=True):
+            table._remove_dance_everywhere("TG")
+        out = self.out_dir / "chosen.m3u"
+        with mock.patch("gui.window.main_export.ask.save_file", return_value=str(out)):
+            self.win._on_table_save_requested(table)
+        text = self._text(out)
+        self.assertIn("song_SW", text)
+        self.assertNotIn("no song found", text)
+        self.assertNotIn("TG", text)
+
     # ===== Core behavior =====
 
     def test_a_generated_playlist_is_named_after_age_class_and_style(self):

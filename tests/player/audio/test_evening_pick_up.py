@@ -30,6 +30,7 @@ class EveningPickUpTest(_Fixture):
         self.addCleanup(tmp.cleanup)
         self.store = JsonStore.at(Path(tmp.name) / "play_session.json")
         self.writer = OnAirNote(self.store)
+        self.addCleanup(self.writer.flush)   # before the folder goes
         for patcher in (mock.patch.object(play_session, "STORE", self.store),
                         mock.patch.object(main_resume, "EVENING", self.writer)):
             patcher.start()

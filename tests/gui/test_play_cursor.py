@@ -162,5 +162,64 @@ class MarkerFollowsThePlacementTest(unittest.TestCase):
         self.assertEqual(self.t.current_play_row, rows[1] - 1)
 
 
+class TitleTwiceInARunningOrderTest(unittest.TestCase):
+    """Review TA2: a running order that holds a title twice holds one library
+    object twice, and its rows have no slot to tell the two apart. An edit then
+    gave the playing copy's id to the other one, or to none: the music played
+    on, and nothing followed it."""
+
+    def setUp(self):
+        self.a, self.b, self.c, self.d = _e("PD", 1), _e("LW", 2), _e("TG", 3), _e("QS", 4)
+        self.t = PlaylistTable()
+        self.addCleanup(reap_widget, self.t)
+
+    def load(self, *entries, playing):
+        self.t.load_player_list(list(entries), "Order", play_cb=None)
+        self.rows = self.t.row_meta.song_rows()
+        self.t.current_play_row = self.rows[playing]
+
+    def playing(self):
+        """(place in the order of the playing title, the whole order)."""
+        rows = self.t.row_meta.song_rows()
+        row = self.t.current_play_row
+        return (rows.index(row) if row in rows else -1,
+                [e.title for e in self.t.row_meta.entries()])
+
+    def test_removing_the_danced_copy_keeps_the_playing_one(self):
+        self.load(self.a, self.b, self.a, self.c, playing=2)
+        self.t.drop_running_order_rows({self.rows[0]})
+        self.assertEqual(self.playing(), (1, ["LW 2", "PD 1", "TG 3"]))
+
+    def test_removing_a_title_above_two_neighbouring_copies(self):
+        self.load(self.b, self.a, self.a, self.c, playing=2)
+        self.t.drop_running_order_rows({self.rows[0]})
+        self.assertEqual(self.playing(), (1, ["PD 1", "PD 1", "TG 3"]))
+
+    def test_dragging_the_playing_copy_above_the_other_one(self):
+        self.load(self.a, self.b, self.a, self.c, playing=2)
+        self.t.drag_src_rows = [self.rows[2]]
+        self.t._reorder_warmup(self.rows[0])
+        self.assertEqual(self.playing(), (0, ["PD 1", "PD 1", "LW 2", "TG 3"]))
+
+    def test_moving_a_copy_to_the_end(self):
+        self.load(self.a, self.b, self.a, self.c, playing=2)
+        self.t._move_to_end([self.rows[0]])
+        self.assertEqual(self.playing(), (1, ["LW 2", "PD 1", "TG 3", "PD 1"]))
+
+    def test_swapping_the_two_copies_takes_the_marker_along(self):
+        self.load(self.a, self.b, self.a, self.c, playing=2)
+        self.t.sync_play_glyph(True)
+        self.t.drag_src_rows = [self.rows[2]]
+        self.t._swap_reorder(self.rows[0])
+        self.assertEqual(self.playing(), (0, ["PD 1", "LW 2", "PD 1", "TG 3"]))
+        self.assertEqual([self.t._play_glyph(r) for r in self.rows], ["■", "▶", "▶", "▶"])
+
+    def test_a_title_dropped_above_the_two_copies(self):
+        self.load(self.a, self.a, self.c, playing=1)
+        self.t._resolve_drop_entries = lambda _files: [self.d]
+        self.t._insert_warmup_files([self.d.path], self.rows[0])
+        self.assertEqual(self.playing(), (2, ["QS 4", "PD 1", "PD 1", "TG 3"]))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

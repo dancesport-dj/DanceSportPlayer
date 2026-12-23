@@ -70,6 +70,14 @@ class ListingTest(unittest.TestCase):
         lib.load_from_global_cache(self.cache, _GlobalCache(paths or self.songs))
         return {e.path: e.features for e in lib.entries}
 
+    def test_only_the_files_under_the_folder_are_listed(self):
+        """Followup F8: after ⚙ Settings named another folder, 🌐 listed the
+        old one's files from the index until the next scan."""
+        lib = MusicLibrary()
+        folder = str(self.dir / "repo" / "Album A").upper() + "/"
+        lib.load_from_global_cache(self.cache, _GlobalCache(self.songs), folder)
+        self.assertEqual([e.path for e in lib.entries], self.songs[:1])
+
     def test_features_come_without_a_stat_per_file(self):
         real = Path.stat
         stats = []

@@ -107,6 +107,31 @@ class RerollLibraryScanTest(unittest.TestCase):
         self.t._regen_dance("Endrunde", 0, "LW")
         self.assertIn(str(self.copy.path), self.excluded[1])
 
+    def test_no_heat_of_a_reroll_draws_its_own_title_again(self):
+        # Followup F34: ↺ on one row held its own title out, ↺ on the dance or
+        # the round did not, so a heat could come back unchanged.
+        for reroll in (lambda: self.t._regen_dance("Endrunde", 0, "LW"),
+                       lambda: self.t._regen_round("Endrunde")):
+            before = [m.entry for _r, m in self.t.row_meta.numbered()]
+            self.excluded.clear()
+            picks = iter(self.fresh)
+            self.t.suggester.regenerate = (
+                lambda _d, _c, _t, exclude, _picks=picks, **_kw:
+                self.excluded.append(set(exclude)) or next(_picks))
+            reroll()
+            for held, excluded in zip(before, self.excluded, strict=True):
+                self.assertIn(str(held.path), excluded)
+
+    def test_a_heat_keeps_its_title_when_the_library_has_no_other(self):
+        only = self.planned
+
+        def regenerate(_dance, _cls, _tier, exclude, **_kw):
+            return next((e for e in only if str(e.path) not in exclude), None)
+        self.t.suggester.regenerate = regenerate
+        self.t._regen_dance("Endrunde", 0, "LW")
+        titles = [m.entry.title for _r, m in self.t.row_meta.numbered()]
+        self.assertEqual(sorted(titles), sorted(e.title for e in only))
+
 
 if __name__ == "__main__":
     unittest.main()

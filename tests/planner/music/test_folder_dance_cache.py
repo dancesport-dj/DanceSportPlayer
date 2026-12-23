@@ -75,6 +75,13 @@ class FolderDanceCacheTest(unittest.TestCase):
         self.entry("Rumba")
         self.assertEqual(self.entry("Samba").dance, "SA")
 
+    def test_a_waltz_by_its_genre_word_alone_still_follows_the_folder(self):
+        """A bare "Waltz" is a Slow Waltz only while no folder says otherwise."""
+        with mock.patch("planner.music.raw_tags.get_raw_genre_tag", return_value="Waltz"):
+            self.assertEqual(self.entry("others").dance, "LW")
+        self.assertEqual(self.entry("Wiener Walzer").dance, "WW")
+        self.assertEqual(self.entry("others").dance, "LW")
+
     def test_the_cached_row_keeps_no_folder_dance(self):
         self.entry("Rumba")
         self.assertIsNone(self.cache.rows["Some Title"]["dance"])
@@ -142,7 +149,7 @@ class OldRowsTest(unittest.TestCase):
         self.assertIn("fp6::Another Title", self.kept())
 
     def test_the_detection_version_does_not_clear_the_whole_library(self):
-        self.assertEqual(db.DANCE_DETECT_VERSION, 12)
+        self.assertEqual(db.DANCE_DETECT_VERSION, 13)
 
 
 if __name__ == "__main__":

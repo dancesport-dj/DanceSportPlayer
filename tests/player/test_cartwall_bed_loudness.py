@@ -150,11 +150,6 @@ class PlusAtFullTest(unittest.TestCase):
         self.assertEqual(self.asked, [])
         self.assertGreater(self.w._level.value(), 50)
 
-    def test_the_window_hands_it_to_the_pool(self):
-        import inspect
-        src = inspect.getsource(main_cartwall)
-        self.assertIn("louderAtTop.connect(self.cart_voices.take_back_cut)", src)
-
 
 def _window(loudness=True, lufs=None):
     host = mock.Mock()

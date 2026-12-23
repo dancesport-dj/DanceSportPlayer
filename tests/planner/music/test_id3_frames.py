@@ -278,6 +278,42 @@ class RefusedTest(_FileTest):
         self.assertRefused(p, adds=[("TXXX", "a", "x")])
 
 
+class YearTest(_FileTest):
+    """Review 2026-12-22 MB7: mutagen drops or garbles a v2.4 year it can't read."""
+
+    # ===== Acceptance criteria =====
+    def test_a_v24_year_that_is_none_is_refused_and_the_old_one_stays(self):
+        p = self.mp3(TDRC(encoding=0, text="1980"), version=4)
+        for typed in ("abc", "1999?", "19.05.1999", "99", "1999;2001"):
+            with self.subTest(typed=typed):
+                with self.assertRaises(ValueError):
+                    write_tags(p, form={"year": typed})
+                self.assertEqual(str(ID3(p)["TDRC"].text[0]), "1980")
+
+    def test_it_is_refused_in_a_file_without_a_year_too(self):
+        p = self.mp3(TIT2(encoding=0, text="x"), version=4)
+        with self.assertRaises(ValueError):
+            write_tags(p, form={"year": "19.05.1999"})
+
+    # ===== Core behavior =====
+    def test_a_year_or_a_date_is_written(self):
+        p = self.mp3(TDRC(encoding=0, text="1980"), version=4)
+        for typed in ("1999", "1999-05", "1999-05-19", "1999-05-19T20:15"):
+            with self.subTest(typed=typed):
+                self.assertTrue(write_tags(p, form={"year": typed}))
+                self.assertEqual(str(ID3(p)["TDRC"].text[0]).replace(" ", "T"), typed)
+
+    def test_an_emptied_year_is_gone(self):
+        p = self.mp3(TDRC(encoding=0, text="1980"), version=4)
+        write_tags(p, form={"year": ""})
+        self.assertNotIn("TDRC", ID3(p))
+
+    def test_a_v23_tag_keeps_what_was_typed(self):
+        p = self.mp3(TYER(encoding=0, text="1980"))
+        write_tags(p, form={"year": "1999?"})
+        self.assertEqual(str(ID3(p, translate=False)["TYER"].text[0]), "1999?")
+
+
 class AppFieldsTest(_FileTest):
     """Stars, classes, instrumental and markers written where the app reads
     them: the Windows POPM rating and the comment."""

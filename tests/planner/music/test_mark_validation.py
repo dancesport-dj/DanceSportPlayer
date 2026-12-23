@@ -40,6 +40,22 @@ class MarkImportTest(unittest.TestCase):
         self.assertEqual(n, 0)
 
 
+class ImportOwnMarksTest(unittest.TestCase):
+
+    def test_two_copies_of_one_recording_keep_their_own_marks(self):
+        """MA3, in the export and import of the hand-set marks."""
+        folder = Path(tempfile.mkdtemp(prefix="dp_import_marks_"))
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        use_scratch_db(self, folder / "scratch.db")
+        for fp, times in (("k1", "[1.0]"), ("k2", "[2.0]")):
+            pdb.db().execute("INSERT INTO audio_fps (fp, afp) VALUES (?, 'one song')", (fp,))
+            pdb.db().execute("INSERT INTO pd_highlights (fp, times, manual) VALUES (?,?,1)",
+                             (fp, times))
+        cache = audio_cache.AudioCache()
+        cache.import_manual_pd(cache.export_manual_pd())
+        self.assertEqual(cache.pd_hl, {"k1": [1.0], "k2": [2.0]})
+
+
 class RestoreValidationTest(unittest.TestCase):
 
     def setUp(self):

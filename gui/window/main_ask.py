@@ -93,7 +93,8 @@ class AskAiMixin(MainWindowHost):
     def ask_add_to_wishlist(self, entries: list[MusicEntry]) -> str:
         """Append to the focused wishlist, or the first one; a title already
         on it is skipped."""
-        table = self._deckset.table
+        # `_deckset.table` is the active deck, never a wishlist.
+        table = getattr(self, "focused_table", None)
         wl = table if table in self._deckset.wishlists else self._deckset.wishlists[0]
         added = wl.insert_drop_files([e.path for e in entries], wl.rowCount())
         self._update_wish_counts()

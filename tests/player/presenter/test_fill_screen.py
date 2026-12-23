@@ -32,6 +32,7 @@ class FillScreenTest(unittest.TestCase):
         self.addCleanup(reap_widget, self.owner)
         self.win = QWidget(self.owner, Qt.WindowType.Window)
         self.levels = []
+        self.set_level = fill_screen._set_level
         level = mock.patch.object(fill_screen, "_set_level",
                                   lambda w, n: self.levels.append(n))
         level.start()
@@ -83,6 +84,13 @@ class FillScreenTest(unittest.TestCase):
         fill_screen.leave(self.win)
         self.assertIsNone(self.win.windowHandle().transientParent())
 
+    def test_a_new_frame_leaves_the_owners_parts_without_native_windows(self):
+        self._on_a_mac()
+        part = QWidget(self.owner)
+        fill_screen.enter(self.win)
+        fill_screen.leave(self.win)
+        self.assertFalse(part.testAttribute(Qt.WidgetAttribute.WA_NativeWindow))
+
     def test_a_monitor_change_on_a_mac_takes_the_given_area(self):
         self._on_a_mac()
         fill_screen.enter(self.win)
@@ -90,6 +98,14 @@ class FillScreenTest(unittest.TestCase):
         moved.setWidth(moved.width() - 100)
         fill_screen.enter(self.win, moved)
         self.assertEqual(self.win.geometry(), moved)
+
+    def test_without_the_macs_own_display_no_level_is_sent(self):
+        """Only Qt's cocoa plugin gives a window an NSView. Under offscreen
+        winId() is a plain number: sent to the Objective-C runtime it crashed
+        the Mac test runs."""
+        with mock.patch.object(fill_screen.ctypes.cdll, "LoadLibrary") as load:
+            self.set_level(self.win, fill_screen.OVER_MENU_BAR)
+        load.assert_not_called()
 
     # ===== Coverage: Windows and Linux =====
 

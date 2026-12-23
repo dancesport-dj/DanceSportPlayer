@@ -173,12 +173,23 @@ function refused(status) {
   if (status === 429) { show(false, L.locked); return true; }
   return false;
 }
+// A stalled link gives up after this long: a hanging call holds one of the
+// few connections the browser has, and the next tap would wait behind it.
+const ANSWER_MS = 5000;
+// The answer as { status, state, stale }: `stale` when the PIN changed while
+// it was on its way, so that its verdict is no longer about this one.
 async function call(method, path, body) {
-  const r = await fetch(path, { method, cache: "no-store",
-    headers: Object.assign({ "X-Remote-Pin": pin },
-                           body ? { "Content-Type": "application/json" } : {}),
-    body: body ? JSON.stringify(body) : undefined });
-  return r;
+  const asked = pin;
+  const cut = new AbortController();
+  const timer = setTimeout(() => cut.abort(), ANSWER_MS);
+  try {
+    const r = await fetch(path, { method, cache: "no-store", signal: cut.signal,
+      headers: Object.assign({ "X-Remote-Pin": pin },
+                             body ? { "Content-Type": "application/json" } : {}),
+      body: body ? JSON.stringify(body) : undefined });
+    const state = r.ok && !body ? await r.json() : null;
+    return { status: r.status, state, stale: asked !== pin };
+  } finally { clearTimeout(timer); }
 }
 let padsKey = "";
 // A drag on the bar: the fill follows the finger, the poll leaves it alone
@@ -203,6 +214,9 @@ function inkOn(hex) {
   return (y + 0.05) / 0.05 >= 1.05 / (y + 0.05) ? "#0b1424" : "#ffffff";
 }
 let volDrag = false;
+// The level still to be sent, and whether one is on its way: one at a time,
+// so that no older level reaches the desk last.
+let volWant = null, volBusy = false;
 function showVol(f) {
   const pc = Math.round(100 * Math.max(0, Math.min(1, f)));
   $("vol").value = pc; $("v_pct").textContent = pc + "%";
@@ -233,8 +247,9 @@ function render(s) {
   seek.setAttribute("aria-valuenow", String(Math.round(100 * at)));
   if (s.played) seek.setAttribute("aria-valuetext", s.played);
   else seek.removeAttribute("aria-valuetext");
-  // Volume: the poll leaves the slider alone while a finger is on it.
-  if (!volDrag && typeof s.volume === "number") showVol(s.volume);
+  // Volume: the poll leaves the slider alone while a finger is on it, and
+  // until the desk has the last level.
+  if (!volDrag && !volBusy && typeof s.volume === "number") showVol(s.volume);
   const nx = $("next"); nx.replaceChildren();
   (s.next || []).forEach(([dance, title], i) => {
     const d = document.createElement("div"), sp = document.createElement("span");
@@ -253,37 +268,48 @@ function render(s) {
   });
   const pads = s.pads || [];
   $("padcard").classList.toggle("hidden", pads.length === 0);
-  const key = JSON.stringify(pads.map((p) => [p.label, p.colour]));
+  const key = JSON.stringify(pads.map((p) => [p.id, p.label, p.colour]));
   if (key !== padsKey) {
     padsKey = key;
     const box = $("pads"); box.replaceChildren();
-    pads.forEach((p, i) => {
+    pads.forEach((p) => {
       const b = document.createElement("button");
       b.textContent = p.label;
       if (/^#[0-9a-fA-F]{3,8}$/.test(p.colour || "")) {
         b.style.background = p.colour;
         b.style.color = inkOn(p.colour);
       }
-      b.addEventListener("click", () => send({ cmd: "pad", pad: i }));
+      b.addEventListener("click", () => send({ cmd: "pad", pad: p.id }));
       box.append(b);
     });
   }
   [...$("pads").children].forEach((b, i) => b.classList.toggle("live", !!(pads[i] || {}).live));
 }
+// Polls run side by side after a tap; one that was asked before the newest
+// drawn one says nothing any more.
+let polls = 0, drawn = 0, waiting = 0;
 async function poll() {
-  if (!pin) { show(false); return; }
+  // The form once up stays as it is: its line may say why it came back.
+  if (!pin) { if ($("login").classList.contains("hidden")) show(false); return; }
+  const mine = ++polls;
+  waiting += 1;
   try {
     const r = await call("GET", "/api/state");
+    if (r.stale || mine < drawn) return;
+    drawn = mine;
     if (refused(r.status)) return;
-    if (r.ok) { render(await r.json()); show(true); }
-  } catch (e) { $("msg").textContent = L.offline; }
+    if (r.state) { render(r.state); show(true); }
+  } catch (e) { if (mine > drawn) $("msg").textContent = L.offline; }
+  finally { waiting -= 1; }
 }
-async function send(body) {
+// One command to the desk: true when it got there and was not refused.
+async function post(body) {
   try {
     const r = await call("POST", "/api/cmd", body);
-    if (!refused(r.status)) await poll();
-  } catch (e) { $("msg").textContent = L.offline; }
+    return r.stale || !refused(r.status);
+  } catch (e) { $("msg").textContent = L.offline; return false; }
 }
+async function send(body) { if (await post(body)) await poll(); }
 document.querySelectorAll("button[data-cmd]").forEach((b) =>
   b.addEventListener("click", () => send({ cmd: b.dataset.cmd })));
 const seek = $("seek");
@@ -320,11 +346,19 @@ seek.addEventListener("keydown", (e) => {
 // Sent while the thumb moves (at most every 150 ms) and once more on release.
 const vol = $("vol");
 let volSent = 0;
-function sendVol(final) {
+async function sendVol(final) {
   const now = Date.now();
   if (!final && now - volSent < 150) return;
   volSent = now;
-  send({ cmd: "volume", level: Number(vol.value) / 100 });
+  volWant = Number(vol.value) / 100;
+  if (volBusy) return;
+  volBusy = true;
+  while (volWant !== null) {
+    const level = volWant;
+    volWant = null;
+    if (await post({ cmd: "volume", level }) && volWant === null) await poll();
+  }
+  volBusy = false;
 }
 vol.addEventListener("input", () => {
   volDrag = true; $("v_pct").textContent = vol.value + "%"; sendVol(false);
@@ -332,7 +366,7 @@ vol.addEventListener("input", () => {
 vol.addEventListener("change", () => { sendVol(true); volDrag = false; });
 $("go").addEventListener("click", () => { savePin($("pin").value.trim()); poll(); });
 $("pin").addEventListener("keydown", (e) => { if (e.key === "Enter") $("go").click(); });
-poll(); setInterval(poll, 1000);
+poll(); setInterval(() => { if (!waiting) poll(); }, 1000);
 </script></body></html>
 """
 

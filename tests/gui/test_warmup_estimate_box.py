@@ -17,6 +17,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtWidgets import QApplication
 
+from gui.dialogs.warmup_dialog import _build_etds_page
 from gui.dialogs.warmup_estimate import WarmupEstimateBox, estimate_text
 from planner.generate.warmup import WARMUP_BALLROOM, WARMUP_LATIN, WARMUP_MODE
 from tests.qt_test_support import reap_widget
@@ -86,6 +87,29 @@ class EstimateBoxTest(unittest.TestCase):
         self._wait_for("about 40 songs")
         self.app.processEvents()
         self.assertEqual(seen[-1], 40)
+
+    def test_a_length_typed_by_hand_outlasts_the_next_option(self):
+        """REVIEW 2026-12-22 (DC9): after new hours, every tick set Max tracks
+        back to the estimate, over a number typed since."""
+        page, _std, latin, length, box, *_rest = _build_etds_page([], {})
+        self.addCleanup(reap_widget, page)
+        self.addCleanup(box.stop)
+
+        def estimated(songs):
+            box.debounce.stop()
+            box._show({}, (songs, songs))
+        box.hours_spin.setValue(2)
+        estimated(40)
+        latin.toggle()
+        estimated(30)
+        self.assertEqual(length.value(), 30)     # nobody typed: it follows
+        length.setValue(75)
+        latin.toggle()
+        estimated(40)
+        self.assertEqual(length.value(), 75)
+        box.hours_spin.setValue(3)
+        estimated(60)
+        self.assertEqual(length.value(), 60)
 
     def test_opening_the_dialog_announces_nothing(self):
         """The first estimate is for the default hours nobody picked — Max

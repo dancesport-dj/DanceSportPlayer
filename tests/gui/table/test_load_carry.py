@@ -84,6 +84,11 @@ class LoadCarryTest(unittest.TestCase):
             "dynamic": False, "capacity": [], "backups": {}, "pools": {},
             "skips": {}, "ctx": {}, "marked": set(), "pinned": set(), "m3u": None})
 
+    def test_a_theme_is_not_the_file_the_deck_held_before(self):
+        self._load_with_everything()
+        self.table.load_theme([self.cha], "Movies", None, None)
+        self.assertIsNone(self.table.m3u_path)
+
     def test_the_tables_own_carry_over_keeps_the_deck_as_it_was(self):
         self._load_with_everything()
         before = self._carried()

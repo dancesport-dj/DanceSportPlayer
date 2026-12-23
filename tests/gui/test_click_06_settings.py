@@ -253,7 +253,7 @@ class SettingsClickTest(ClickThrough):
             # The parts chooser opens with every part ticked; OK takes them all.
             parts_asked.append(list(names))
             return list(names)
-        with self.clicking() as op, mock.patch.object(QMessageBox, "question", answer),                 mock.patch("gui.window.main_export.ask_pack_parts", take_every_part):
+        with self.clicking() as op, mock.patch.object(QMessageBox, "question", answer),                 mock.patch("gui.window.main_venue_pack.ask_pack_parts", take_every_part):
             self.generate()
             planned = self.titles()
             with mock.patch.object(QFileDialog, "getSaveFileName",

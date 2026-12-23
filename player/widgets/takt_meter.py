@@ -19,6 +19,7 @@ import planner.models
 from player.widgets.floating_card import ACCENT, CARD_QSS, DIM, INK, FloatingCard
 from player.widgets.panel_parts import ClickWheelDoubleSpinBox
 from shared.appearance.icons import button as icon_button
+from shared.widgets import name_by_tip
 
 _INK = INK
 GOOD = "#7fd4a0"
@@ -118,6 +119,7 @@ class TaktMeterOverlay(FloatingCard):
         close_btn = QToolButton()
         icon_button(close_btn, "close", 11, _INK)
         close_btn.setToolTip("Close")
+        name_by_tip(close_btn)
         close_btn.clicked.connect(self.closeRequested.emit)
         top.addWidget(close_btn)
         lyt.addLayout(top)

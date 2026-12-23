@@ -350,8 +350,9 @@ def _plan_values(plan: MergePlan, other: sqlite3.Connection, afps: dict, part: s
     it has another."""
     conn = db()
     plan.writes[part] = []
+    own = {fp for fp, _theirs in rows}
     for fp, theirs in rows:
-        for target in _same_audio(conn, afps, fp):
+        for target in _copies_without_own(conn, afps, fp, own):
             mine = mine_of(target)
             if mine is None:
                 plan.writes[part].append((target, theirs))
@@ -370,9 +371,10 @@ def _plan_tag_edits(plan: MergePlan, other: sqlite3.Connection, afps: dict) -> N
     local = {row[0]: dict(zip(cols, row[1:], strict=True)) for row in
              conn.execute(f"SELECT fp, {names} FROM tag_edits")}   # nosec B608: names from both schemas
     plan.writes["tag_edits"] = []
+    own = {fp for (fp,) in other.execute("SELECT fp FROM tag_edits")}
     for row in other.execute(f"SELECT fp, {names} FROM tag_edits"):   # nosec B608
         theirs = {c: v for c, v in zip(cols, row[1:], strict=True) if v is not None}
-        for target in _same_audio(conn, afps, row[0]):
+        for target in _copies_without_own(conn, afps, row[0], own):
             mine = local.get(target, {})
             fill = {c: v for c, v in theirs.items() if mine.get(c) is None}
             differ = {c: v for c, v in theirs.items()
@@ -474,6 +476,13 @@ def _same_audio(conn: sqlite3.Connection, afps: dict[str, str], fp: str) -> list
         "SELECT fp FROM audio_fps WHERE afp = ? AND fp <> ?", (afp, fp))]
 
 
+def _copies_without_own(conn: sqlite3.Connection, afps: dict[str, str], fp: str,
+                        own: set[str]) -> list[str]:
+    """`_same_audio`, but for the copies the other database has a value of
+    their `own` for: two copies of one recording may be edited differently."""
+    return [t for t in _same_audio(conn, afps, fp) if t == fp or t not in own]
+
+
 def _add_lyrics(conn: sqlite3.Connection, data: list) -> int:
     """The transcripts this database has none of, each put into the word
     index too: lyrics_fts is keyed by this database's own lyrics.id."""
@@ -483,6 +492,8 @@ def _add_lyrics(conn: sqlite3.Connection, data: list) -> int:
         if text is None:   # one damaged row must not stop the merge (review 12-07 F49)
             log.warning("📝 Merge: transcript unreadable, left out\n"
                         "fp: %s", row[0])
+            continue
+        if store.json_object(row[2], row[0]) is None:
             continue
         cur = conn.execute("INSERT OR IGNORE INTO lyrics (fp, text, derived, model, status, "
                            "analysed_at) VALUES (?,?,?,?,?,?)", row)

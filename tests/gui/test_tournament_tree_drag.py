@@ -21,7 +21,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_tree_drag_"))
 
-from PySide6.QtCore import QPoint, QPointF, Qt
+from PySide6.QtCore import QMimeData, QPoint, QPointF, Qt, QUrl
 from PySide6.QtGui import QDragEnterEvent, QDragMoveEvent, QDropEvent
 from PySide6.QtWidgets import QApplication
 
@@ -208,6 +208,53 @@ class TreeDragTest(unittest.TestCase):
             Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier))
         app.processEvents()
         self.assertEqual(self.shape()[-1], "So/[Neu]")
+
+
+class FilesDragTest(unittest.TestCase):
+    """Review 2026-12-22 GB7: a drag of many titles asked the disk for each of
+    them at every mouse move."""
+
+    def setUp(self):
+        self.tree = tiles.TourneyTree()
+        self.addCleanup(reap_widget, self.tree)
+        self.asked = []
+        real = Path.is_dir
+
+        def is_dir(p, *a, **kw):
+            self.asked.append(p.name)
+            return real(p, *a, **kw)
+        patch = mock.patch.object(Path, "is_dir", is_dir)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def drag(self, *paths) -> QDragMoveEvent:
+        """The files come in and are moved twice; the last event."""
+        self.mime = QMimeData()
+        self.mime.setUrls([QUrl.fromLocalFile(str(p)) for p in paths])
+        args = (QPointF(5, 5), Qt.DropAction.CopyAction, self.mime,
+                Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+        self.tree.dragEnterEvent(QDragEnterEvent(*args))
+        for _ in range(2):
+            move = QDragMoveEvent(*args)
+            move.ignore()
+            self.tree.dragMoveEvent(move)
+        return move
+
+    # ===== Acceptance criteria =====
+    def test_titles_are_refused_without_a_look_at_the_disk(self):
+        self.assertFalse(self.drag("/music/a.mp3", "/music/b.FLAC").isAccepted())
+        self.assertEqual(self.asked, [])
+
+    def test_a_folder_is_looked_at_once_and_taken(self):
+        folder = tempfile.mkdtemp(prefix="dp_tree_drag_")
+        self.addCleanup(os.rmdir, folder)
+        self.assertTrue(self.drag(folder).isAccepted())
+        self.assertEqual(self.asked, [Path(folder).name])
+
+    # ===== Core behavior =====
+    def test_the_next_drag_is_asked_anew(self):
+        self.assertTrue(self.drag("/lists/a.m3u").isAccepted())
+        self.assertFalse(self.drag("/music/a.mp3").isAccepted())
 
 
 if __name__ == "__main__":

@@ -30,6 +30,7 @@ from PySide6.QtWidgets import QApplication, QVBoxLayout, QWidget
 from gui.table.playlist_table import PlaylistTable
 from gui.window.main_restore import RestoreMixin
 from planner.models import MusicEntry
+from planner.music import paths
 from planner.music.paths import resolve_file, search_roots
 from planner.playing import cartwall as pc
 from player.widgets.cartwall import CartwallWidget
@@ -86,6 +87,57 @@ class ResolverTest(_Base):
     def test_the_roots_are_fix_paths_roots(self):
         roots = search_roots({"reference_path": "R", "remap_paths": ["S1", "S2"]})
         self.assertEqual(roots[:3], ["R", "S1", "S2"])
+
+
+class SharedIndexTest(_Base):
+    """MB4: each missing pad, row or line walked every search folder again."""
+
+    def setUp(self):
+        super().setUp()
+        walk = mock.patch.object(paths.os, "walk", wraps=os.walk)
+        self.walk = walk.start()
+        self.addCleanup(walk.stop)
+
+    def test_missing_files_share_one_walk_of_the_search_folder(self):
+        for i in range(5):
+            self.assertIsNone(resolve_file(rf"F:\gone\{i}.mp3", self.settings))
+        self.assertEqual(self.walk.call_count, 1)
+
+    def test_a_file_moved_in_later_is_found_once_the_index_is_old(self):
+        self.assertIsNone(resolve_file(r"F:\gone\late.mp3", self.settings))
+        late = self.root / "sorted" / "late.mp3"
+        late.parent.mkdir()
+        late.write_bytes(b"ID3")
+        later = paths.time.monotonic() + paths.INDEX_SECS + 1
+        with mock.patch.object(paths.time, "monotonic", return_value=later):
+            self.assertEqual(resolve_file(r"F:\gone\late.mp3", self.settings), late)
+
+    def test_a_file_back_at_its_own_folder_is_found_at_once(self):
+        self.real.unlink()
+        self.assertIsNone(resolve_file(FOREIGN, self.settings))
+        self.real.write_bytes(b"ID3")
+        self.assertEqual(resolve_file(FOREIGN, self.settings), self.real)
+
+    def test_a_file_gone_since_the_walk_is_not_answered(self):
+        by_name = r"F:\other\folder" + "\\" + self.real.name
+        self.assertEqual(resolve_file(by_name, self.settings), self.real)
+        self.real.unlink()
+        self.assertIsNone(resolve_file(by_name, self.settings))
+
+    def test_an_empty_folder_is_looked_at_again(self):
+        """The stick with the search folder was out at the first look."""
+        settings = {"reference_path": str(self.tmp / "stick")}
+        by_name = r"F:\other\back.mp3"
+        self.assertIsNone(resolve_file(by_name, settings))
+        back = self.tmp / "stick" / "deep" / "back.mp3"
+        back.parent.mkdir(parents=True)
+        back.write_bytes(b"ID3")
+        self.assertEqual(resolve_file(by_name, settings), back)
+
+    def test_other_search_folders_are_another_index(self):
+        self.assertIsNone(resolve_file(r"F:\gone\x.mp3", {"reference_path": str(self.tmp / "a")}))
+        by_name = r"F:\other" + "\\" + self.real.name
+        self.assertEqual(resolve_file(by_name, self.settings), self.real)
 
 
 class _Window(QWidget):
@@ -194,6 +246,7 @@ class RestoreTest(_Base):
 class _Voices:
     def __init__(self):
         self.fired = []
+        self.hushed = frozenset()
 
     def is_playing(self, _key):
         return False

@@ -44,6 +44,7 @@ class LibraryViewStateMixin(WidgetHost):
     if TYPE_CHECKING:
         def row_path(self, row: int) -> Path | None: ...
         def _refilter(self) -> None: ...
+        def _on_selection_changed(self, *_) -> None: ...
         def __getattr__(self, name: str) -> Any: ...
 
     def _combos(self) -> dict[str, QComboBox]:
@@ -64,6 +65,7 @@ class LibraryViewStateMixin(WidgetHost):
         self.state_timer.setInterval(SAVE_AFTER_MS)
         self.state_timer.timeout.connect(self._report_view_state)
         self.table.selectionModel().selectionChanged.connect(self.state_timer.start)
+        self.table.selectionModel().selectionChanged.connect(self._on_selection_changed)
         self.table.horizontalHeader().sortIndicatorChanged.connect(self.state_timer.start)
 
     def _report_view_state(self):

@@ -33,6 +33,39 @@ class LyricsStoreTest(unittest.TestCase):
                                    status=store.STATUS_OK))
 
     # ===== Acceptance criteria =====
+    def test_a_damaged_cell_counts_as_not_analysed_and_the_rest_stays(self):
+        """One unreadable derived or answers cell stopped the main window from
+        being built (review 2026-12-22 MA4)."""
+        for fp, damaged in (("cut", '{"lang": "e'), ("list", "[1]")):
+            with self.subTest(damaged=damaged):
+                self._put("good", NACHT, lang="de")
+                self._put(fp, ROBARTE, lang="es", kid_unsuitable=True)
+                for one in ("good", fp):
+                    store.put_ai(one, "jev-1", {"q": 0.9})
+                pdb.db().execute("UPDATE lyrics SET derived = ? WHERE fp = ?", (damaged, fp))
+                pdb.db().execute("UPDATE lyrics_ai SET answers = ? WHERE fp = ?", (damaged, fp))
+                self.assertEqual(set(store.kid_rows()), {"good"})
+                self.assertEqual(set(store.derived_all()), {"good"})
+                self.assertEqual(set(store.analysed()), {"good"})
+                self.assertEqual([row[0] for row in store.derivable()], ["good"])
+                self.assertEqual(set(store.ai_all()), {"good"})
+                self.assertIsNone(store.get(fp))
+                self.assertIsNone(store.ai_of(fp))
+                self.assertIsNone(store.ai_model(fp))
+                self.assertEqual(verdict.verdicts(), {"good": verdict.FINE})
+                pdb.db().execute("DELETE FROM lyrics")
+                pdb.db().execute("DELETE FROM lyrics_ai")
+
+    def test_a_damaged_text_or_translation_counts_as_none(self):
+        self._put("fp1", ROBARTE)
+        store.put_translation("fp1", ROBARTE, "I want to steal a kiss")
+        pdb.db().execute("UPDATE lyrics_translation SET text = x'00'")
+        self.assertIsNone(store.translation("fp1", ROBARTE))
+        pdb.db().execute("UPDATE lyrics SET text = x'00'")
+        self.assertIsNone(store.get("fp1"))
+        store.reindex("fp1")        # what a re-tag does: it raised here
+        self.assertEqual(store.search("beso"), set())
+
     def test_a_transcript_comes_back_with_its_derived_data_and_model(self):
         self._put("fp1", ROBARTE, lang="es", kid_unsuitable=None)
         got = store.get("fp1")
@@ -76,7 +109,53 @@ class LyricsStoreTest(unittest.TestCase):
         store.set_kid_override("fp1", None)
         self.assertEqual(verdict.verdict_of("fp1"), verdict.UNSUITABLE)
 
+    def test_the_typed_search_finds_a_word_not_typed_to_its_end(self):
+        """Marcel 2026-12-23: "midni" in the library's search found no title
+        that sings "midnight"."""
+        self._put("fp1", ROBARTE)
+        self.assertEqual(store.search_typed("bes"), {"fp1"})
+        self.assertEqual(store.search_typed("robarte un be"), {"fp1"})
+        self.assertEqual(store.search_typed("robarte un beso"), {"fp1"})
+
+    def test_an_apostrophe_may_be_left_out_or_typed(self):
+        """Marcel 2026-12-24: "dont stop" is to find "don't stop"."""
+        self._put("fp1", "Don't stop, you’re mine")
+        self._put("fp2", "dont stop")
+        for find in (store.search, store.search_typed):
+            self.assertEqual(find("dont stop"), {"fp1", "fp2"})
+            self.assertEqual(find("don't stop"), {"fp1", "fp2"})
+            self.assertEqual(find("don’t stop"), {"fp1", "fp2"})
+            self.assertEqual(find("youre mine"), {"fp1"})
+        self.assertEqual(store.search_typed("dont st"), {"fp1", "fp2"})
+
     # ===== Core behavior =====
+    def test_a_word_after_an_apostrophe_is_found_on_its_own(self):
+        self._put("fp1", "parlez-moi de l'amour")
+        self.assertEqual(store.search("amour"), {"fp1"})
+        self.assertEqual(store.search("l'amour"), {"fp1"})
+
+    def test_a_contraction_is_no_beginning_of_two_words(self):
+        """"it's" is "it s" in the index: as a beginning it would be "it seems"."""
+        self._put("fp1", "it seems so long")
+        self.assertEqual(store.search_typed("its"), set())
+        self.assertEqual(store.search_typed("it's"), set())
+
+    def test_a_long_line_of_words_that_may_be_contractions_is_still_found(self):
+        line = "hands minds hearts dreams lights nights tears years stars cars bars"
+        self._put("fp1", line)
+        self.assertEqual(store.search(line), {"fp1"})
+
+    def test_only_the_last_typed_word_may_be_unfinished(self):
+        self._put("fp1", ROBARTE)
+        self.assertEqual(store.search_typed("robar un beso"), set())
+        self.assertEqual(store.search_typed("eso"), set())
+        self.assertEqual(store.search_typed(" ?! "), set())
+
+    def test_a_finished_question_finds_whole_words_only(self):
+        """Ask AI's words are finished: "bes" there is not "beso"."""
+        self._put("fp1", ROBARTE)
+        self.assertEqual(store.search("bes"), set())
+
     def test_a_new_analysis_replaces_the_old_text_in_the_search(self):
         self._put("fp1", ROBARTE)
         self._put("fp1", NACHT)

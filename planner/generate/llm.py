@@ -610,7 +610,7 @@ def paint_picture(prompt: str, picture: str, references: list, *, image_model: s
 
     def by_host() -> bytes:
         data = ai.openrouter_image(cfg.get("api_key", ""), image_model, prompt, references,
-                                   base_url=cfg.get("base_url", ""))
+                                   base_url=cfg.get("base_url", ""), cancel=cancel)
         check(data)
         return data
 

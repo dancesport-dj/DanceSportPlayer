@@ -8,7 +8,8 @@ Run:  py -m unittest tests.gui.test_path_list_drag -v
 import unittest
 from unittest import mock
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPointF, Qt
+from PySide6.QtGui import QDropEvent
 from PySide6.QtWidgets import QApplication, QListWidgetItem
 
 from gui import drop_widgets
@@ -75,6 +76,50 @@ class PathListDragTest(unittest.TestCase):
     def test_a_drop_inside_the_app_removes_the_item(self):
         self.lst.startDrag(Qt.DropAction.MoveAction)
         self.assertEqual(self.out, [[r"C:\music\a.mp3"]])
+
+
+class DropOnItsOwnListTest(unittest.TestCase):
+    """Review 2026-12-22 GA2: a slipped click on a listed file, dropped on the
+    same list or the drop zone beside it, took the file off the list."""
+
+    def setUp(self):
+        self.files = drop_widgets.DroppedFilesList()
+        self.addCleanup(reap_widget, self.files)
+        self.zone = drop_widgets.MultiFileDropZone()
+        self.addCleanup(reap_widget, self.zone)
+        self.zone.filesDropped.connect(self.files.add_paths)
+        self.files.add_paths(["C:/m/a.mp3", "C:/m/b.mp3"])
+
+    def drag_first_onto(self, target):
+        """The real startDrag; the drop reaches `target` while exec() runs."""
+        self.files.list.item(0).setSelected(True)
+
+        class Drag(_FakeDrag):
+            def exec(self, supported, default=Qt.DropAction.MoveAction):
+                target.dropEvent(QDropEvent(
+                    QPointF(1, 1), supported, self.mime, Qt.MouseButton.LeftButton,
+                    Qt.KeyboardModifier.NoModifier))
+                return COPY
+
+            def target(self):
+                return target
+
+        with mock.patch.object(drop_widgets, "QDrag", Drag):
+            self.files.list.startDrag(COPY)
+        return self.files.paths()
+
+    def test_the_file_stays_when_dropped_on_its_own_list(self):
+        self.assertEqual(self.drag_first_onto(self.files), ["C:/m/a.mp3", "C:/m/b.mp3"])
+
+    def test_the_file_stays_when_dropped_on_the_zone_that_fills_the_list(self):
+        self.assertEqual(self.drag_first_onto(self.zone), ["C:/m/a.mp3", "C:/m/b.mp3"])
+
+    def test_another_zone_still_takes_the_file_off_the_list(self):
+        self.drag_first_onto(self.files)
+        other = drop_widgets.MultiFileDropZone()
+        self.addCleanup(reap_widget, other)
+        self.files.list.clearSelection()
+        self.assertEqual(self.drag_first_onto(other), ["C:/m/b.mp3"])
 
 
 if __name__ == "__main__":

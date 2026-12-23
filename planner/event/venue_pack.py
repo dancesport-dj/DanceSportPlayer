@@ -27,12 +27,19 @@ from dataclasses import dataclass, field
 from pathlib import Path, PurePath, PureWindowsPath
 from typing import Any
 
-from planner.config import PICTURE_EXTS, PRESENTER_PICTURE_DIR, write_json_atomic
+from planner.config import (
+    NOT_ON_WINDOWS,
+    PICTURE_EXTS,
+    PRESENTER_PICTURE_DIR,
+    write_json_atomic,
+)
 from planner.music.parsing import AUDIO_EXTS  # the tracks a pack may bring
 from planner.music.paths import (
     PathRemapper,
     home_search_roots,
+    is_foreign_network,
     is_local_file,
+    is_probeable,
     parse_remap_paths,
 )
 
@@ -170,6 +177,7 @@ class Pack:
     docs: dict
     music: dict          # original path -> name inside the zip
     created: str = ""
+    skipped: list[str] = field(default_factory=list)   # music not unpacked, by original path
 
 
 # ── Paths inside the documents ───────────────────────────────────────────────
@@ -278,12 +286,19 @@ def _folders(p: PurePath, roots: list[PurePath]) -> str:
     return p.parent.name or "music"
 
 
+def _portable(name: str) -> str:
+    """A file or folder name every PC can write."""
+    return NOT_ON_WINDOWS.sub("_", name)
+
+
 def _arcname(path: str, taken: set, roots: list[PurePath]) -> str:
-    """music/<folders>/<file>, numbered when two tracks would share a name."""
+    """music/<folders>/<file> with `_portable` names, numbered when two
+    tracks would share one."""
     p = _pure(path)
-    folder = _folders(p, roots)
-    stem, ext = PurePath(p.name).stem, PurePath(p.name).suffix
-    name, n = f"music/{folder}/{p.name}", 2
+    folder = _portable(_folders(p, roots))
+    file = PurePath(_portable(p.name))
+    stem, ext = file.stem, file.suffix
+    name, n = f"music/{folder}/{file.name}", 2
     while name.lower() in taken:
         name = f"music/{folder}/{stem} ({n}){ext}"
         n += 1
@@ -305,7 +320,7 @@ def write_pack(dest: Path, docs: dict, include_music: bool,
     tracks = track_paths(*docs.values()) if include_music else []
     present: list[str] = []
     for t in tracks:
-        (present if Path(t).is_file() else res.missing).append(t)
+        (present if is_probeable(t) else res.missing).append(t)
     manifest = {"format": FORMAT, "version": VERSION,
                 "created": time.strftime("%Y-%m-%d %H:%M:%S"),
                 "files": sorted(docs), "music": music, "picture": picture,
@@ -314,7 +329,8 @@ def write_pack(dest: Path, docs: dict, include_music: bool,
                                dir=dest.parent)
     os.close(fd)
     try:
-        with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
+        # Not strict: a zip has no date before 1980, and nobody reads it here.
+        with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED, strict_timestamps=False) as z:
             for name, obj in docs.items():
                 z.writestr(name, json.dumps(obj, indent=2, ensure_ascii=False))
             taken: set[str] = set()
@@ -344,7 +360,7 @@ def write_pack(dest: Path, docs: dict, include_music: bool,
     log.info("📦 Venue pack written\n"
              "file: %s\n"
              "tracks: %d\n"
-             "missing: %d", dest, res.tracks, len(res.missing))
+             "missing: %d", dest.name, res.tracks, len(res.missing))
     return res
 
 
@@ -360,10 +376,10 @@ def _write_picture(z: zipfile.ZipFile, picture: str, packed: dict,
     setting alone would name a file that is not there."""
     if not picture:
         return
-    if not Path(picture).is_file():
+    if not is_probeable(picture):
         res.missing.append(picture)
         return
-    arc = f"{PICTURE_FOLDER}/{_pure(picture).name}"
+    arc = f"{PICTURE_FOLDER}/{_portable(_pure(picture).name)}"
     try:
         z.write(picture, arc)
     except OSError:
@@ -508,7 +524,7 @@ def extract_music(src: Path, dest_dir: Path, progress=None, cancelled=None) -> d
                 if (not parts or any(p in ("..", "") or ":" in p for p in parts)
                         or not parts[-1].lower().endswith(AUDIO_EXTS)):
                     continue
-                target = dest_dir.joinpath(*parts)
+                target = dest_dir.joinpath(*map(_portable, parts))
                 if not target.resolve().is_relative_to(dest_dir.resolve()):
                     continue                    # never write outside dest_dir
                 try:
@@ -551,7 +567,7 @@ def _picture_name(arc: str) -> str | None:
     name = parts[1]
     if ":" in name or name in (".", "..") or not name.lower().endswith(PICTURE_EXTS):
         return None
-    return name
+    return _portable(name)
 
 
 def extract_picture(src: Path, dest_dir: Path) -> dict:
@@ -594,6 +610,7 @@ def stage_import(src: Path, state_dir: Path, music_dir: Path | None,
     """Read the pack, unpack its music into `music_dir` (None: leave it), point
     the documents at it and park them for apply_pending(). `only` names the
     documents to take over (None: all of them); the rest of the pack is left.
+    The returned pack names the music it could not unpack (`skipped`).
     Taken settings bring the presenter's picture into `picture_dir` (None:
     the app's own picture folder)."""
     pack = read_pack(src)
@@ -604,10 +621,14 @@ def stage_import(src: Path, state_dir: Path, music_dir: Path | None,
             raise VenuePackError("none of the chosen parts is in the pack")
     if music_dir is not None and pack.music:
         mapping = extract_music(src, music_dir, progress, cancelled)
+        pack.skipped = [track for track in pack.music if track not in mapping]
         docs = {name: remap(obj, mapping) for name, obj in docs.items()}
     if SETTINGS_FILE in docs:
         pictures = extract_picture(src, picture_dir or PRESENTER_PICTURE_DIR)
         docs = {**docs, SETTINGS_FILE: remap(docs[SETTINGS_FILE], pictures)}
+        if is_foreign_network(_settings_picture(docs)):
+            # The presenter would open it at every start. This PC keeps its own.
+            del docs[SETTINGS_FILE][PICTURE_SETTING]
     stage = Path(state_dir) / STAGE_DIR
     # Built next to the old stage and swapped in once complete: a crash or a
     # full disk half way must not take an import that is still waiting with it.

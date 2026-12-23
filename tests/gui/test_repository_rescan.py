@@ -215,6 +215,27 @@ class WindowTest(unittest.TestCase):
         self.assertEqual(win.refreshed, 1)
         self.assertIn("4", win.statusBar().currentMessage())
 
+    def test_a_scan_of_a_folder_changed_meanwhile_is_thrown_away(self):
+        """Review 2026-12-22 WB9: ⚙ pointed the repository elsewhere while
+        the scan ran, and its end brought the old folder back."""
+        win = self.host(whole_shown=True)
+        win._rescan_repository()
+        win.library.global_lib = None
+        win._on_repository_rescanned(SimpleNamespace(
+            entries=_entries("old", 4), share_playlist_index_from=mock.Mock()))
+        win.library.repo_bar.finish.assert_called_once()
+        self.assertIsNone(win.library.global_lib)
+        win.lib_browser.set_whole_entries.assert_not_called()
+        self.assertIn("The repository changed", win.statusBar().currentMessage())
+
+    def test_a_changed_folder_takes_the_old_list_off_the_screen(self):
+        for shown in (True, False):
+            with self.subTest(whole_shown=shown):
+                win = self.host(whole_shown=shown)
+                old = {"global_dir": "C:/old"}
+                win._apply_moved_folders(old, {"global_dir": "C:/new"}, [])
+                self.assertEqual(win.lib_browser.source_btn.click.called, shown)
+
     def test_the_favorites_on_screen_stay_there(self):
         win = self.host(whole_shown=False)
         lib = SimpleNamespace(entries=_entries("repo", 4),

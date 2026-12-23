@@ -13,6 +13,7 @@ start, and a PIN of TUNNEL_PIN_DIGITS — the QR code types it.
 """
 import logging
 import time
+import zlib
 from collections import deque
 from typing import TYPE_CHECKING
 
@@ -38,6 +39,24 @@ def command_log_line(cmd: str, arg) -> str:
     """The log line of a phone command. The argument may carry a phone's own
     text, so it is shown as its repr: no newline can start a fake line."""
     return f"📱 Remote: {cmd}" + ("" if arg is None else f" {arg!r}")
+
+
+def shown_pads(wall) -> list[tuple[tuple[int, int, int], pc.CartPad]]:
+    """The pads of the wall page that is up, in grid order, each with its
+    (page, row, column); none without a wall."""
+    if wall is None:
+        return []
+    page, pages = wall.current_page(), wall.pages()
+    if not 0 <= page < len(pages):
+        return []
+    return [((page, row, col), pad) for (row, col), pad in sorted(pages[page].pads.items())]
+
+
+def pad_id(key: tuple[int, int, int], pad: pc.CartPad) -> str:
+    """What the phone calls a pad: its place on the wall and its sound, so a
+    tap never means another pad that has moved into that place."""
+    return ".".join(map(str, key)) + f".{zlib.crc32(str(pad.path).encode('utf-8', 'replace')):x}"
+
 
 PUBLISH_MS = 500
 LOG_LINES = 300
@@ -318,34 +337,70 @@ class RemoteMixin(MainWindowHost):
         desk = self._acting_desk()
         dance, title, times, upcoming, _last = self.presenter_state()
         played, left, ending, fraction = times
-        pads, keys = [], []
-        wall = self.cartwall
-        if wall is not None:
-            page = wall.current_page()
-            pages = wall.pages()
-            if 0 <= page < len(pages):
-                for (row, col), pad in sorted(pages[page].pads.items()):
-                    key = (page, row, col)
-                    voices = self.cart_voices
-                    pads.append({"label": pad.label or pc.default_label(pad.path),
-                                 "colour": pad.colour,
-                                 "live": bool(voices is not None
-                                              and voices.is_playing(key))})
-                    keys.append(key)
-        self.remote_pad_keys = keys
-        panel = desk.play_panel
-        advancing = bool(desk._playing_advance())
+        voices = self.cart_voices
+        pads = [{"id": pad_id(key, pad),
+                 "label": pad.label or pc.default_label(pad.path),
+                 "colour": pad.colour,
+                 "live": bool(voices is not None and voices.is_playing(key))}
+                for key, pad in shown_pads(self.cartwall)]
         return {"dance": dance, "title": title, "played": played, "left": left,
                 "ending": bool(ending), "fraction": float(fraction),
                 "next": [list(x) for x in upcoming],
                 "playing": not desk._is_player_stopped(),
-                "announce": bool(panel.announce_next()),
-                "advance": advancing,
+                "announce": self._remote_announce(),
+                "advance": bool(desk._playing_advance()),
                 "volume": float(self._mix.base),
-                # 🔀 None where titles cannot cross: the desk hides the row then.
-                "xfade": (bool(panel.xfade_on())
-                          if advancing and not panel.pause_available() else None),
+                "xfade": self._remote_xfade(),
                 "pads": pads}
+
+    def _list_off_the_panel(self):
+        """The list that plays while the panel shows another one: the phone
+        reads and switches that list's own values. None when it is on the
+        panel, whose switches then do it."""
+        playing = self._engine_list()
+        return None if playing is self._panel_list() else playing
+
+    def _remote_announce(self) -> bool:
+        """🔈 of the list that plays."""
+        desk = self._acting_desk()
+        playing = self._list_off_the_panel()
+        return bool(desk.play_panel.announce_next() if playing is None
+                    else desk._list_vals(playing)["announce"])
+
+    def _remote_switch_announce(self):
+        """🔈 from the phone, on the list that plays, as `_remote_switch_advance`.
+        On the panel it is the panel's own switch: remembered, and its options
+        follow, exactly as when it is flipped on the desk."""
+        desk = self._acting_desk()
+        playing = self._list_off_the_panel()
+        if playing is None:
+            desk.play_panel.announce_check.click()
+        else:
+            vals = desk._list_vals(playing)
+            vals.set("announce", not vals["announce"])
+            self._autosave_playlist()
+
+    def _remote_xfade(self) -> bool | None:
+        """🔀 of the list that plays; None where its titles cannot cross (✋,
+        or a pause between them): the desk hides the row then."""
+        desk = self._acting_desk()
+        playing = self._list_off_the_panel()
+        vals = (desk.play_panel.play_set() if playing is None
+                else desk._list_vals(playing))
+        if not desk._playing_advance() or not vals["pause_off"]:
+            return None
+        return bool(vals["xfade_on"])
+
+    def _remote_switch_xfade(self):
+        """🔀 from the phone, on the list that plays, as `_remote_switch_advance`."""
+        desk = self._acting_desk()
+        playing = self._list_off_the_panel()
+        if playing is None:
+            desk.play_panel.xfade_check.click()
+        else:
+            vals = desk._list_vals(playing)
+            vals.set("xfade_on", not vals["xfade_on"])
+            self._autosave_playlist()
 
     def _remote_switch_advance(self):
         """⏭/✋ from the phone switches the list that plays: the phone runs
@@ -354,8 +409,8 @@ class RemoteMixin(MainWindowHost):
         announcement along); otherwise that list's own corner switch, and the
         desk's panel stays on the list selected there."""
         desk = self._acting_desk()
-        playing = self._engine_list()
-        if playing is None or playing is self._panel_list():
+        playing = self._list_off_the_panel()
+        if playing is None:
             desk.play_panel.advance_check.click()
         else:
             desk._set_deck_advance(playing, not desk._deck_advance(playing))
@@ -377,11 +432,9 @@ class RemoteMixin(MainWindowHost):
             "prev": lambda: desk._preview_skip(-1),
             "fade": desk._fade_out_now,
             "hold": desk._fade_and_hold,
-            # 🔈 The play panel's own switch: remembered, and its options
-            # follow, exactly as when it is flipped on the desk.
-            "announce": lambda: desk.play_panel.announce_check.click(),
+            "announce": self._remote_switch_announce,
             "advance": self._remote_switch_advance,
-            "xfade": lambda: desk.play_panel.xfade_check.click(),
+            "xfade": self._remote_switch_xfade,
             "jump": lambda: self._remote_jump(arg),
             "seek": lambda: self._remote_seek(arg),
             "volume": lambda: self._remote_volume(arg),
@@ -403,16 +456,12 @@ class RemoteMixin(MainWindowHost):
             desk._set_base_volume(float(arg))
 
     def _remote_pad(self, arg):
-        keys = self.remote_pad_keys
-        if self.cartwall is None or not isinstance(arg, int) or not 0 <= arg < len(keys):
-            return
-        page, row, col = keys[arg]
-        pages = self.cartwall.pages()
-        # The index is from the last publish (up to a second old): a
-        # page flipped or a pad removed since must not fire another one.
-        if (page == self.cartwall.current_page() and 0 <= page < len(pages)
-                and (row, col) in pages[page].pads):
-            self.cartwall.play_pad(keys[arg])
+        # What the phone shows may be seconds old: a page turned or a pad
+        # changed since must not fire another one.
+        for key, pad in shown_pads(self.cartwall):
+            if pad_id(key, pad) == arg:
+                self.cartwall.play_pad(key)
+                return
 
     def _play_upcoming(self, index: int, title: str):
         """📱 A title tapped in the phone's "next" list, and confirmed there:

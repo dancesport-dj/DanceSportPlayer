@@ -35,17 +35,28 @@ DANCE_NAMES = {
 }
 
 
+def _dance_pattern(codes: str, names: str) -> re.Pattern:
+    """A dance in a file name: a short code as a word of its own, or a full name,
+    which a '_' or a number may touch as well ('Samba_Do_Brasil', 'Tango29').
+    Not so the codes: in 'Je_Ne_Serai_Jamais_Ta_Parisienne' the 'Ta' is no Tango
+    (with a tempo behind it a code counts, see parsing.CODE_BPM_PAT)."""
+    return re.compile(rf'\b(?:{codes})\b|(?<![^\W_])(?:{names})(?![^\W\d_])', re.IGNORECASE)
+
+
+# "Waltz" and "Walzer" alone are left out: they mean the Slow Waltz only while
+# nothing clearer (a tempo code, the folder) names a waltz, see parsing.dance_from_path.
 DANCE_PATTERNS: list[tuple[str, re.Pattern]] = [
-    ('LW', re.compile(r'\b(LW|Slow[-_\s]?Waltz|Langsamer[-_\s]?Walzer|LWT)\b', re.IGNORECASE)),
-    ('TG', re.compile(r'\b(TG|TA|Tango)\b', re.IGNORECASE)),
-    ('WW', re.compile(r'\b(WW|VW|Viennese|Wiener[-_\s]?Walzer|VienneseWaltz)\b', re.IGNORECASE)),
-    ('SF', re.compile(r'\b(SF|SFX|Slowfox|Slow[-_\s]?Fox|Foxtrot)\b', re.IGNORECASE)),
-    ('QS', re.compile(r'\b(QS|Qs|QU|Quickstep)\b', re.IGNORECASE)),
-    ('CC', re.compile(r'\b(CC|CH|CHA|Cha[-_\s]?Cha)\b', re.IGNORECASE)),
-    ('SA', re.compile(r'\b(SA|SB|Samba)\b', re.IGNORECASE)),
-    ('RB', re.compile(r'\b(RB|RU|Rumba)\b', re.IGNORECASE)),
-    ('PD', re.compile(r'\b(PD|PS|Paso[-_\s]?Doble|Pasodoble)\b', re.IGNORECASE)),
-    ('JI', re.compile(r'\b(JI|JV|Jive)\b', re.IGNORECASE)),
+    ('LW', _dance_pattern('LW|LWT', r'Slow[-_\s]?Waltz|Langsamer[-_\s]?Walzer')),
+    ('TG', _dance_pattern('TG|TA', 'Tango')),
+    ('WW', _dance_pattern('WW|VW', r'Viennese(?:[-_\s]?Waltz)?|Wiener[-_\s]?Walzer')),
+    ('SF', _dance_pattern('SF|SFX', r'Slow[-_\s]?Fox(?:trott?)?|Foxtrott?')),
+    ('QS', _dance_pattern('QS|QU', r'Quick[-_\s]?step')),
+    ('CC', _dance_pattern('CC|CH|CHA', r'Cha[-_\s]?Cha(?:[-_\s]?Cha)?')),
+    ('SA', _dance_pattern('SA|SB', 'Samba')),
+    ('RB', _dance_pattern('RB|RU', 'Rumba')),
+    # 'Paso' alone is Spanish for a step: only with a tempo behind it.
+    ('PD', _dance_pattern('PD|PS', r'Paso[-_\s]?Doble|Paso(?=[-_\s]?\d{2}(?!\d))')),
+    ('JI', _dance_pattern('JI|JV', 'Jive')),
 ]
 
 
@@ -55,8 +66,11 @@ GENRE_TO_DANCE: dict[str, str] = {
     'tg': 'TG', 'ta': 'TG', 'tango': 'TG',
     'ww': 'WW', 'vw': 'WW', 'viennese waltz': 'WW', 'wiener walzer': 'WW',
     'sf': 'SF', 'sfx': 'SF', 'slowfox': 'SF', 'slow fox': 'SF', 'foxtrot': 'SF',
-    'qs': 'QS', 'qu': 'QS', 'quickstep': 'QS',
+    'foxtrott': 'SF', 'slow foxtrot': 'SF', 'slow foxtrott': 'SF', 'slowfoxtrot': 'SF',
+    'slowfoxtrott': 'SF',
+    'qs': 'QS', 'qu': 'QS', 'quickstep': 'QS', 'quick step': 'QS',
     'cc': 'CC', 'cha': 'CC', 'cha-cha': 'CC', 'cha cha': 'CC',
+    'chacha': 'CC', 'cha-cha-cha': 'CC', 'cha cha cha': 'CC', 'chachacha': 'CC',
     'sa': 'SA', 'sb': 'SA', 'samba': 'SA',
     'rb': 'RB', 'ru': 'RB', 'rumba': 'RB',
     'pd': 'PD', 'ps': 'PD', 'paso doble': 'PD', 'pasodoble': 'PD', 'paso': 'PD',

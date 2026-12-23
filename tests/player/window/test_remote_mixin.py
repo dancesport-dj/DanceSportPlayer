@@ -29,11 +29,19 @@ def _host(pads=None, page=0, live=()):
     wall.pages.return_value = [pc.Page(name="Main", pads=pads or {})]
     host.cartwall = wall
     host.cart_voices.is_playing.side_effect = lambda key: key in live
-    host.remote_pad_keys = []
     host._mix.base = 0.6
     host._engine_list.return_value = None    # nothing plays: the panel's list
+    host.play_panel.play_set.return_value = {"pause_off": True, "xfade_on": False}
     host._remote_switch_advance.side_effect = (
         lambda: RemoteMixin._remote_switch_advance(host))
+    host._remote_switch_xfade.side_effect = (
+        lambda: RemoteMixin._remote_switch_xfade(host))
+    host._remote_announce.side_effect = lambda: RemoteMixin._remote_announce(host)
+    host._remote_switch_announce.side_effect = (
+        lambda: RemoteMixin._remote_switch_announce(host))
+    host._list_off_the_panel.side_effect = (
+        lambda: RemoteMixin._list_off_the_panel(host))
+    host._remote_xfade.side_effect = lambda: RemoteMixin._remote_xfade(host)
     # The command table and its argument checks are the mixin's own code.
     for name in ("_remote_actions", "_remote_jump", "_remote_seek",
                  "_remote_volume", "_remote_pad"):
@@ -72,7 +80,7 @@ class StateTest(unittest.TestCase):
         self.assertEqual([p["label"] for p in s["pads"]], ["Clap", "Horn"])
         self.assertEqual([p["live"] for p in s["pads"]], [False, True])
         self.assertEqual(s["pads"][1]["colour"], "#aa0000")
-        self.assertEqual(host.remote_pad_keys, [(0, 0, 1), (0, 1, 0)])
+        self.assertEqual(len({p["id"] for p in s["pads"]}), 2)
 
     def test_state_says_whether_the_next_dance_is_announced(self):
         host = _host()
@@ -91,10 +99,10 @@ class CommandTest(unittest.TestCase):
     def test_each_button_reaches_its_desk_action(self):
         host = _host({(0, 0): pc.CartPad(path=r"C:\s\A.mp3"),
                       (0, 1): pc.CartPad(path=r"C:\s\B.mp3")})
-        host.remote_pad_keys = [(0, 0, 0), (0, 0, 1)]
+        horn = RemoteMixin._remote_state(host)["pads"][1]["id"]
         for cmd, arg in (("toggle", None), ("next", None), ("prev", None),
                          ("fade", None), ("hold", None), ("stop_pads", None),
-                         ("pad", 1), ("pad", 9)):
+                         ("pad", horn), ("pad", "0.0.9.0")):
             RemoteMixin._on_remote_command(host, cmd, arg)
         host._presenter_play_pause.assert_called_once()
         host._on_player_next.assert_called_once()
@@ -102,21 +110,31 @@ class CommandTest(unittest.TestCase):
         host._fade_out_now.assert_called_once()
         host._fade_and_hold.assert_called_once()
         host._on_cart_stop_all.assert_called_once()
-        # A pad number from a stale page is ignored, not mapped elsewhere.
+        # A pad from a stale page is ignored, not mapped elsewhere.
         host.cartwall.play_pad.assert_called_once_with((0, 0, 1))
 
     def test_a_pad_tap_from_a_page_that_has_moved_on_fires_nothing(self):
-        """#8: the phone's index was matched against the snapshot of the last
-        publish; a flipped page or an edited pad made it fire another jingle."""
-        pads = {(0, 0): pc.CartPad(path=r"C:\s\A.mp3")}
-        flipped = _host(pads, page=1)
-        flipped.remote_pad_keys = [(0, 0, 0)]
-        RemoteMixin._on_remote_command(flipped, "pad", 0)
-        flipped.cartwall.play_pad.assert_not_called()
-        emptied = _host({})
-        emptied.remote_pad_keys = [(0, 0, 0)]
-        RemoteMixin._on_remote_command(emptied, "pad", 0)
-        emptied.cartwall.play_pad.assert_not_called()
+        """Review 2026-12-22 RT1: the phone still showed the page before while
+        the desk had published the new one, and its tap fired the pad at the
+        same place there: the alarm instead of the fanfare."""
+        fanfare = {(0, 0): pc.CartPad(path=r"C:\s\fanfare.mp3")}
+        alarm = {(0, 0): pc.CartPad(path=r"C:\s\alarm.mp3")}
+        host = _host()
+        host.cartwall.pages.return_value = [pc.Page(name="A", pads=fanfare),
+                                            pc.Page(name="B", pads=alarm)]
+        shown = RemoteMixin._remote_state(host)["pads"][0]["id"]
+        host.cartwall.current_page.return_value = 1
+        RemoteMixin._remote_state(host)                 # the desk publishes page B
+        RemoteMixin._on_remote_command(host, "pad", shown)
+        host.cartwall.play_pad.assert_not_called()
+
+    def test_a_pad_given_another_sound_is_not_the_one_the_phone_shows(self):
+        host = _host({(0, 0): pc.CartPad(path=r"C:\s\fanfare.mp3")})
+        shown = RemoteMixin._remote_state(host)["pads"][0]["id"]
+        for pads in ({(0, 0): pc.CartPad(path=r"C:\s\alarm.mp3")}, {}):
+            host.cartwall.pages.return_value = [pc.Page(name="Main", pads=pads)]
+            RemoteMixin._on_remote_command(host, "pad", shown)
+        host.cartwall.play_pad.assert_not_called()
 
     def test_a_tapped_next_title_is_played(self):
         host = _host()
@@ -159,17 +177,16 @@ class CommandArgumentTest(unittest.TestCase):
                 RemoteMixin._on_remote_command(host, cmd, arg)
                 getattr(host, action).assert_not_called()
 
-    def test_a_pad_is_ignored_without_a_wall_or_with_a_bad_index(self):
+    def test_a_pad_is_ignored_without_a_wall_or_with_a_bad_id(self):
         pads = {(0, 0): pc.CartPad(path=r"C:\s\Horn.mp3")}
         no_wall = _host(pads)
-        no_wall.remote_pad_keys = [(0, 0, 0)]
+        shown = RemoteMixin._remote_state(no_wall)["pads"][0]["id"]
         no_wall.cartwall = None
-        RemoteMixin._on_remote_command(no_wall, "pad", 0)   # no wall: no error
+        RemoteMixin._on_remote_command(no_wall, "pad", shown)   # no wall: no error
 
-        for arg in (-1, 5, "0"):
+        for arg in (0, None, "", "0.0.0"):
             with self.subTest(arg=arg):
                 host = _host(pads)
-                host.remote_pad_keys = [(0, 0, 0)]
                 RemoteMixin._on_remote_command(host, "pad", arg)
                 host.cartwall.play_pad.assert_not_called()
 

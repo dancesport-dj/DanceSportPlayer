@@ -18,10 +18,11 @@ from tests.app.test_mainwindow_budget import REPO
 TABLE_HOST = REPO / "gui" / "table" / "table_host.py"
 
 # Set on the instance in MainWindow.__init__, so the class does not have them.
-INSTANCE_ATTRIBUTES = {"_deckset", "_settings", "drive_hub", "library", "tourney_tree"}
+INSTANCE_ATTRIBUTES = {"_deckset", "_settings", "desks", "drive_hub", "library", "tourney_tree"}
 
-# Set on the instance while the window builds the desk (Desk.setup_card).
-DESK_INSTANCE_ATTRIBUTES = {"_big_player"}
+# Set on the instance: in Desk.__init__ (cued), or while the window builds the
+# desk (Desk.setup_card).
+DESK_INSTANCE_ATTRIBUTES = {"_big_player", "cued"}
 
 
 def namesLookedUp(call: str, owner: str) -> set[str]:

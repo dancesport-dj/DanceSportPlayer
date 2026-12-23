@@ -8,6 +8,8 @@ nothing notices until the push. So the cases that must run the whole suite are
 what is pinned down here.
 """
 
+import contextlib
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -84,6 +86,31 @@ class PlanTest(unittest.TestCase):
         packages = {p.name for p in (ROOT / "tests").iterdir()
                     if p.is_dir() and (p / "__init__.py").exists()}
         self.assertEqual(packages, set(cs.AREAS))
+
+
+class RunTest(unittest.TestCase):
+
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(mock.patch.object(cs, "ROOT", self.root))
+        self.enterContext(contextlib.chdir(self.root))
+
+    def add(self, rel, body):
+        path = self.root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(body)
+
+    def test_a_red_test_outside_a_class_refuses_the_commit(self):
+        # unittest does not collect these: test_guest_queue.py never ran here.
+        self.add("tests/gui/test_plain.py", "def test_it():\n    assert 1 == 2\n")
+        self.add("tests/gui/test_case.py", "import unittest\nclass T(unittest.TestCase):\n"
+                                           "    def test_it(self):\n        pass\n")
+        self.assertNotEqual(cs.run([("tests/gui", cs.ALL_TESTS)]), 0)
+
+    def test_the_i18n_run_takes_only_the_i18n_tests(self):
+        self.add("tests/gui/test_menu_i18n.py", "def test_it():\n    pass\n")
+        self.add("tests/gui/test_other.py", "def test_it():\n    assert 1 == 2\n")
+        self.assertEqual(cs.run([("tests", cs.I18N_PATTERN)]), 0)
 
 
 class StagedChangesTest(unittest.TestCase):

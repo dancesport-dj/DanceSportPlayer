@@ -5,10 +5,12 @@ Run:  py -m unittest tests.shared.test_update_install -v
 Marcel: "in the version outdate notice give the user the ability to download
 and install it automatically incl. restart".
 """
+import contextlib
 import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -218,13 +220,67 @@ class CanInstallTest(unittest.TestCase):
             self.assertFalse(ui.can_install())
 
 
+class FakeWinreg:
+    """The reads install_command makes, from `installs`: a list of
+    (hive, view, InstallLocation) under the player's uninstall key."""
+    HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER = "HKLM", "HKCU"
+    KEY_READ, KEY_WOW64_64KEY, KEY_WOW64_32KEY = 1, 64, 32
+
+    def __init__(self, installs):
+        self.installs = installs
+
+    def OpenKey(self, hive, path, _reserved=0, access=1):
+        self.assert_key(path)
+        for root, view, location in self.installs:
+            if root == hive and access & view:
+                return contextlib.nullcontext(location)
+        raise FileNotFoundError(path)
+
+    def QueryValueEx(self, location, name):
+        if name != "InstallLocation" or location is None:
+            raise FileNotFoundError(name)
+        return location, 1
+
+    @staticmethod
+    def assert_key(path):
+        guid = re.search(r'Flavor == "player".*?AppGuid "([^"]+)"', (
+            Path(__file__).resolve().parents[2] / "installer" / "dancesport.iss"
+        ).read_text(encoding="utf-8"), re.S).group(1)
+        assert path.endswith("\\Uninstall\\{" + guid + "}_is1"), path
+
+
 class InstallCommandTest(unittest.TestCase):
 
-    def command(self, app_dir):
+    def command(self, app_dir, *installs):
         env = {"ProgramFiles": r"C:\Program Files", "ProgramW6432": r"C:\Program Files"}
         with mock.patch.object(ui.config, "INSTALL_DIR", Path(app_dir)), \
+                mock.patch.dict(sys.modules, winreg=FakeWinreg(installs)), \
                 mock.patch.dict(ui.os.environ, env):
             return ui.install_command(Path(r"C:\Temp\setup.exe"))
+
+    # Review 2026-12-22 BU1: the update of an all-users copy in a folder of
+    # the user's choice installed a second, empty copy for this user only.
+    @unittest.skipUnless(sys.platform == "win32", "Windows paths")
+    def test_an_all_users_copy_outside_program_files_is_updated_where_it_is(self):
+        for view in (64, 32):
+            with self.subTest(view=view):
+                _, args = self.command(r"D:\DanceSport", ("HKLM", view, "d:\\dancesport\\"))
+                self.assertIn("/ALLUSERS", args)
+                self.assertNotIn("/CURRENTUSER", args)
+                self.assertIn(r"/DIR=D:\DanceSport", args)
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows paths")
+    def test_two_installed_copies_each_get_their_own_update(self):
+        both = (("HKLM", 64, "D:\\DanceSport\\"),
+                ("HKCU", 64, "C:\\Program Files\\Mine\\"))
+        self.assertIn("/ALLUSERS", self.command(r"D:\DanceSport", *both)[1])
+        self.assertIn("/CURRENTUSER", self.command(r"C:\Program Files\Mine", *both)[1])
+
+    def test_an_entry_of_another_folder_or_without_one_says_nothing(self):
+        for location in ("E:\\Else\\", "", None):
+            with self.subTest(location=location):
+                _, args = self.command(r"D:\DanceSport", ("HKLM", 64, location))
+                self.assertIn("/CURRENTUSER", args)
 
     @unittest.skipUnless(sys.platform == "win32", "Program Files is a Windows folder")
     def test_a_program_files_copy_is_updated_for_all_users(self):

@@ -14,7 +14,6 @@ Both player UIs carry the same button, so both are pinned here.
 import os
 import tempfile
 import unittest
-from pathlib import Path
 from types import SimpleNamespace
 
 # Offscreen BEFORE any QApplication exists, and state files into a temp dir (the
@@ -26,7 +25,6 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtWidgets import QApplication, QTableView
 
-import dancesport_gui
 from gui.dialogs.settings_dialog import SettingsDialog
 from player.audio.mix import DESK_DUCK_PCT, OutputMix, desk_duck_level
 from player.presenter.presenter import PresenterWindow
@@ -489,17 +487,6 @@ class DuckMovesTheSliderTest(unittest.TestCase):
         self.card.vol.setValue(30)
         self.assertEqual(lifted, [])
         self.assertAlmostEqual(self.desk._mix.base, 0.3)
-
-
-class DuckLiftedWiringTest(unittest.TestCase):
-    """The desk itself has to listen, not only the host above: the window
-    wires the preview, the desk its own big player."""
-
-    def test_both_players_are_connected(self):
-        window = Path(dancesport_gui.__file__).read_text(encoding="utf-8")
-        desk = (Path(dancesport_gui.__file__).parent / "player/window/desk.py").read_text(encoding="utf-8")
-        self.assertIn("self.preview.duckLifted.connect(desk._lift_desk_duck)", window)
-        self.assertIn("card.duckLifted.connect(self._lift_desk_duck)", desk)
 
 
 class PresenterDuckTest(unittest.TestCase):

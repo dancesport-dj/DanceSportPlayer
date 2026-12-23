@@ -18,7 +18,8 @@ from planner.music import parsing
 from planner.music.audio_cache import AudioCache
 from planner.music.library import MusicLibrary
 
-FRAME = b"\xff\xfb\x90\x64" + b"\x00" * 413
+HEADER = b"\xff\xfb\x90\x64"
+FRAME_LEN = 417
 
 
 class BadFileTest(unittest.TestCase):
@@ -26,8 +27,11 @@ class BadFileTest(unittest.TestCase):
     def setUp(self):
         self.folder = Path(tempfile.mkdtemp(prefix="dp_badfile_"))
         self.addCleanup(shutil.rmtree, self.folder, True)
+        # Bytes of its own per test: the scan cache goes by content and name, so
+        # equal files would be answered from another test's rows, never read.
+        frame = (HEADER + self._testMethodName.encode()).ljust(FRAME_LEN, b"\x00")
         for name in ("a.mp3", "b.mp3", "c.mp3"):
-            (self.folder / name).write_bytes(FRAME * 400)
+            (self.folder / name).write_bytes(frame * 400)
 
     def _scan(self) -> MusicLibrary:
         lib = MusicLibrary()
@@ -52,11 +56,14 @@ class BadFileTest(unittest.TestCase):
         def boom(*a, **k):
             raise ValueError("odd header")
 
-        with mock.patch.object(library_mod, "read_tags_once", boom):
+        with mock.patch.object(library_mod, "read_new_file", side_effect=boom) as read:
             lib = self._scan()
-        # Every read failed, so the entries come from the fallback read, which
-        # also fails on the same patch: skipped, not fatal.
-        self.assertIsInstance(lib.entries, list)
+        self.assertEqual(read.call_count, 3)
+        self.assertEqual(sorted(e.path.name for e in lib.entries), ["a.mp3", "b.mp3", "c.mp3"])
+
+    def test_a_tag_reader_that_always_fails_does_not_end_the_scan(self):
+        with mock.patch.object(library_mod, "read_tags_once", side_effect=ValueError("odd")):
+            self.assertEqual(self._scan().entries, [])
 
     def test_a_nan_length_reads_as_no_length(self):
         fake = mock.Mock()

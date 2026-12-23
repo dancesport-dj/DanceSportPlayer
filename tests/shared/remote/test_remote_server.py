@@ -3,12 +3,14 @@ import http.client
 import json
 import socket
 import time
+import types
 import unittest
 from unittest import mock
 
 from shared.remote import guest_server as gs
 from shared.remote import remote_server as rs
 from shared.remote.remote_page import page_html
+from tests.http_support import HANG_GUARD_S, LocalConnection
 
 
 class LanClientTest(unittest.TestCase):
@@ -44,12 +46,28 @@ class LanAddressesCacheTest(unittest.TestCase):
             self.assertEqual(rs.lan_addresses(), first)
         self.assertEqual(dns.call_count, 1)
 
+    def test_a_look_that_took_long_is_kept_from_its_end(self):
+        """A slow resolver is what the answer is kept for. Counted from the
+        start of the look, one of over 5 s was old at once, and every guest
+        event waited for the next (a test red once under load, 2026-12-23)."""
+        clock = [100.0]
+
+        def slow_look(_name):
+            clock[0] += rs.LAN_TTL + 1
+            return ("h", [], ["192.168.1.7"])
+
+        with mock.patch.object(rs.socket, "gethostbyname_ex", side_effect=slow_look) as dns, \
+                mock.patch.object(rs.time, "monotonic", side_effect=lambda: clock[0]):
+            rs.lan_addresses()
+            rs.lan_addresses()
+        self.assertEqual(dns.call_count, 1)
+
     def test_it_looks_again_once_the_cache_is_old(self):
         with mock.patch.object(rs.socket, "gethostbyname_ex",
                                return_value=("h", [], ["192.168.1.7"])) as dns, \
-                mock.patch.object(rs.time, "monotonic", side_effect=[100.0,
-                                                                     100.0 + rs.LAN_TTL + 1]):
+                mock.patch.object(rs.time, "monotonic", return_value=100.0) as clock:
             rs.lan_addresses()
+            clock.return_value += rs.LAN_TTL + 1
             rs.lan_addresses()
         self.assertEqual(dns.call_count, 2)
 
@@ -71,7 +89,7 @@ class ServerTest(unittest.TestCase):
         self.assertIs(self.srv.httpd, first)
 
     def _req(self, method, path, body=None, pin="4711", headers=None):
-        conn = http.client.HTTPConnection("127.0.0.1", self.srv.port, timeout=5)
+        conn = LocalConnection(self.srv.port)
         h = dict(headers or {})
         if pin is not None:
             h[rs.PIN_HEADER] = pin
@@ -124,11 +142,11 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(status, 204)
         self.assertEqual(self.calls, [("next", None)])
 
-    def test_a_pad_is_fired_by_its_number(self):
-        self.assertEqual(self._req("POST", "/api/cmd", {"cmd": "pad", "pad": 3})[0], 204)
-        self.assertEqual(self.calls, [("pad", 3)])
-        self.assertEqual(self._req("POST", "/api/cmd", {"cmd": "pad", "pad": "x"})[0], 400)
-        self.assertEqual(self._req("POST", "/api/cmd", {"cmd": "pad", "pad": True})[0], 400)
+    def test_a_pad_is_fired_by_its_id(self):
+        self.assertEqual(self._req("POST", "/api/cmd", {"cmd": "pad", "pad": "0.1.2.af"})[0], 204)
+        self.assertEqual(self.calls, [("pad", "0.1.2.af")])
+        for bad in (3, True, "", None, "x" * 65):
+            self.assertEqual(self._req("POST", "/api/cmd", {"cmd": "pad", "pad": bad})[0], 400)
         self.assertEqual(len(self.calls), 1)
 
     def test_a_seek_carries_a_point_on_the_bar(self):
@@ -224,7 +242,7 @@ class ServerTest(unittest.TestCase):
     def test_a_post_to_an_unknown_path_is_answered_not_reset(self):
         # Closing on an unread body resets the connection on Windows, and a
         # phone that reads a moment later sees that instead of the 404.
-        conn = http.client.HTTPConnection("127.0.0.1", self.srv.port, timeout=5)
+        conn = LocalConnection(self.srv.port)
         self.addCleanup(conn.close)
         conn.request("POST", "/api/other", body=b"x" * 60_000, headers={rs.PIN_HEADER: "4711"})
         time.sleep(0.3)
@@ -267,13 +285,13 @@ class EventTest(unittest.TestCase):
         self._req("GET", "/", pin=None)
         self._req("GET", "/api/state")
         self._req("GET", "/api/state")      # the second poll is no news
-        self._req("POST", "/api/cmd", {"cmd": "pad", "pad": 2})
+        self._req("POST", "/api/cmd", {"cmd": "pad", "pad": "0.0.2.a"})
         self._req("GET", "/api/state", pin="0000")
         self._req("GET", "/api/state", pin="")   # no PIN yet: not a wrong one
         self.srv.stop()
         self.assertEqual(self.events, [
             ("start", "", str(port)), ("page", "127.0.0.1", ""),
-            ("login", "127.0.0.1", ""), ("cmd", "127.0.0.1", "pad 2"),
+            ("login", "127.0.0.1", ""), ("cmd", "127.0.0.1", "pad 0.0.2.a"),
             ("wrong_pin", "127.0.0.1", ""), ("stop", "", "")])
 
     def test_reloading_the_page_is_one_event_a_minute(self):
@@ -284,11 +302,19 @@ class EventTest(unittest.TestCase):
         self.assertEqual([e for e in self.events if e[0] == "page"],
                          [("page", "127.0.0.1", "")])
 
+    def test_repeated_refusals_are_one_event_a_minute(self):
+        """Review 2026-12-22 SEC4: each was a line in the desk's log."""
+        self._req("GET", "/", pin=None)
+        for _ in range(5):
+            self.assertEqual(self._req("GET", "/", headers={"Host": "evil.example"})[0], 403)
+        self.assertEqual([e for e in self.events if e[0] == "refused"],
+                         [("refused", "127.0.0.1", "")])
+
     def test_a_phone_that_only_sends_commands_is_logged_in_too(self):
         """#16.2: only the state poll called logged_in, so a phone whose first
         right PIN came with a command stayed unknown and lost its immunity to
         the network-wide pause."""
-        self._req("POST", "/api/cmd", {"cmd": "pad", "pad": 2})
+        self._req("POST", "/api/cmd", {"cmd": "pad", "pad": "0.0.2.a"})
         self.assertIn("127.0.0.1", self.srv.seen)
         self.assertEqual([e[0] for e in self.events if e[0] == "login"], ["login"])
 
@@ -505,7 +531,7 @@ class IdleConnectionTest(unittest.TestCase):
         self.addCleanup(srv.stop)
         with mock.patch.object(rs._Handler, "send_reply", send):
             for path, pin in (("/", None), ("/api/state", "0000"), ("/api/state", "4711")):
-                conn = http.client.HTTPConnection("127.0.0.1", srv.port, timeout=5)
+                conn = LocalConnection(srv.port)
                 conn.request("GET", path, headers={rs.PIN_HEADER: pin} if pin else {})
                 conn.getresponse().read()
                 conn.close()
@@ -521,15 +547,15 @@ class IdleConnectionTest(unittest.TestCase):
         with mock.patch.object(rs, "MAX_CONNECTIONS", 1):
             srv.start()
         self.addCleanup(srv.stop)
-        idle = socket.create_connection(("127.0.0.1", srv.port), timeout=3)
+        idle = socket.create_connection(("127.0.0.1", srv.port), timeout=HANG_GUARD_S)
         self.addCleanup(idle.close)
         time.sleep(0.3)                       # accepted, its thread waits for a line
-        with socket.create_connection(("127.0.0.1", srv.port), timeout=3) as extra:
+        with socket.create_connection(("127.0.0.1", srv.port), timeout=HANG_GUARD_S) as extra:
             self.assertEqual(extra.recv(1), b"")      # closed at once, no thread
         idle.close()
         for _ in range(30):                   # its thread sees the close and ends
             try:
-                conn = http.client.HTTPConnection("127.0.0.1", srv.port, timeout=3)
+                conn = LocalConnection(srv.port)
                 conn.request("GET", "/")
                 status = conn.getresponse().status
                 conn.close()
@@ -544,7 +570,7 @@ class IdleConnectionTest(unittest.TestCase):
         with mock.patch.object(rs._Handler, "timeout", 0.2):
             srv.start()
             self.addCleanup(srv.stop)
-            with socket.create_connection(("127.0.0.1", srv.port), timeout=5) as sock:
+            with socket.create_connection(("127.0.0.1", srv.port), timeout=HANG_GUARD_S) as sock:
                 self.assertEqual(sock.recv(1), b"")    # closed by the server
 
 
@@ -561,7 +587,7 @@ class SlowBodyTest(unittest.TestCase):
         self.addCleanup(self.srv.stop)
 
     def _head_only(self, pin, length=100):
-        sock = socket.create_connection(("127.0.0.1", self.srv.port), timeout=3)
+        sock = socket.create_connection(("127.0.0.1", self.srv.port), timeout=HANG_GUARD_S)
         self.addCleanup(sock.close)
         sock.sendall((f"POST /api/cmd HTTP/1.1\r\nHost: 127.0.0.1\r\n"
                       f"{rs.PIN_HEADER}: {pin}\r\nContent-Length: {length}\r\n\r\n")
@@ -718,7 +744,7 @@ class DeskHostTest(unittest.TestCase):
         self.addCleanup(srv.stop)
 
         def status(host, path="/"):
-            conn = http.client.HTTPConnection("127.0.0.1", srv.port, timeout=5)
+            conn = LocalConnection(srv.port)
             conn.request("GET", path, headers={"Host": host, rs.PIN_HEADER: "4711"})
             out = conn.getresponse().status
             conn.close()
@@ -732,6 +758,43 @@ class DeskHostTest(unittest.TestCase):
         self.assertEqual(status(self.TUNNEL, "/api/state"), 200)
         srv.set_tunnel("")
         self.assertEqual(status(self.TUNNEL), 403)
+
+
+def gated(handler_class, app, peer: str):
+    """A handler as after the headers of `peer`, with a valid Host and no
+    connection behind it; what it answers lands in `replies`."""
+    handler = handler_class.__new__(handler_class)
+    handler.client_address = (peer, 1)
+    handler.headers = {"Host": "localhost"}
+    handler.server = types.SimpleNamespace(remote=app, guests=app)
+    handler.replies = []
+    handler.send_reply = lambda status, *_rest: handler.replies.append(status)
+    return handler
+
+
+class PublicPeerTest(unittest.TestCase):
+    """Review 2026-12-22 QB2: a caller from outside the local network is
+    turned away though its Host header is right."""
+
+    def setUp(self):
+        self.srv = rs.RemoteServer(pin="4711", on_command=lambda c, a: None,
+                                   host="127.0.0.1", port=0)
+
+    def test_a_public_address_is_refused(self):
+        handler = gated(rs._Handler, self.srv, "8.8.8.8")
+        self.assertFalse(handler._gate(need_pin=False))
+        self.assertEqual(handler.replies, [403])
+
+    def test_the_guest_server_refuses_it_too(self):
+        guests = gs.GuestServer(on_request=lambda r: None, host="127.0.0.1", port=0)
+        handler = gated(gs._Handler, guests, "8.8.8.8")
+        self.assertIsNone(handler._gate())
+        self.assertEqual(handler.replies, [403])
+
+    def test_a_local_address_is_let_in(self):
+        handler = gated(rs._Handler, self.srv, "192.168.1.20")
+        self.assertTrue(handler._gate(need_pin=False))
+        self.assertEqual(handler.replies, [])
 
 
 class TunnelPhoneTest(unittest.TestCase):
@@ -748,7 +811,7 @@ class TunnelPhoneTest(unittest.TestCase):
         self.srv.set_tunnel("https://quiet-river-1234.trycloudflare.com")
 
     def _state(self, pin, phone=None):
-        conn = http.client.HTTPConnection("127.0.0.1", self.srv.port, timeout=5)
+        conn = LocalConnection(self.srv.port)
         headers = {rs.PIN_HEADER: pin}
         if phone:
             headers["CF-Connecting-IP"] = phone
@@ -791,7 +854,7 @@ class SessionCookieTest(unittest.TestCase):
         self.addCleanup(self.srv.stop)
 
     def _state(self, pin="4711", cookie=None, phone=None):
-        conn = http.client.HTTPConnection("127.0.0.1", self.srv.port, timeout=5)
+        conn = LocalConnection(self.srv.port)
         headers = {rs.PIN_HEADER: pin}
         if cookie:
             headers["Cookie"] = cookie

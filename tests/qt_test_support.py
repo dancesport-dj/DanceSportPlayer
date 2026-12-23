@@ -3,6 +3,8 @@
 Not named test_*.py on purpose — unittest discovery would import it as a
 test module.
 """
+import sys
+import unittest
 from unittest import mock
 
 import shiboken6
@@ -11,6 +13,12 @@ from PySide6.QtMultimedia import QAudioBufferOutput, QMediaPlayer
 from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 
 from planner.models import note_class_tag_use
+
+# For a test that measures text in pixels against limits set with Windows'
+# fonts: Linux and macOS draw the same text a few pixels wider, and their CI
+# legs failed on it (2026-12-22, the owner chose Windows only).
+windows_fonts = unittest.skipUnless(
+    sys.platform == "win32", "pixel limits measured with Windows' fonts")
 
 
 def forget_saved_layout():
@@ -58,6 +66,20 @@ def settle_wall_checks(wall, timeout=3.0):
     raise AssertionError("the cartwall file check never finished")
 
 
+def settle_path_looks(owner, timeout=5.0):
+    """Let the path lookups of `owner` (gui.dialogs.path_look) run and answer."""
+    import time
+
+    from gui.dialogs.path_look import PathLook
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        qapp().processEvents()
+        if not any(look.busy() for look in owner.findChildren(PathLook)):
+            return
+        time.sleep(0.005)
+    raise AssertionError("a path lookup never finished")
+
+
 def reap_widget(w):
     """Destroy `w` now, rather than whenever an event loop next runs.
 
@@ -103,6 +125,9 @@ def reap_widget(w):
         if callable(cancel):
             cancel()
         worker.wait(10_000)
+    # What a worker said last is queued by now: heard while `w` is still whole.
+    if app is not None:
+        app.processEvents(QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents)
     for player in w.findChildren(QMediaPlayer):
         player.stop()
         # A tap's destructor calls back into its player. Left to Qt, the taps
@@ -112,6 +137,14 @@ def reap_widget(w):
         player.setAudioBufferOutput(None)
         for tap in player.findChildren(QAudioBufferOutput):
             shiboken6.delete(tap)
+    # The pads' players have no parent to be found by. One still sounding makes
+    # the close wait for its fade: it was ignored, the window went all the same,
+    # and the pad ran on into a later test, where it ended on a dead wall.
+    # Not a test's stand-in for them: that one plays nothing.
+    from player.audio.cart_voices import CartVoices
+    voices = getattr(w, "cart_voices", None)
+    if isinstance(voices, CartVoices):
+        voices.cut_all()
     # A window whose autosave did not land asks before it closes (a test that
     # stubs _build_env to None gets there): nobody is here to click Yes.
     with mock.patch.object(QMessageBox, "question",

@@ -23,8 +23,10 @@ from PySide6.QtWidgets import (
 )
 
 from gui.common import fmt_track_secs
+from gui.dialogs.preview import PREVIEW_NEWS, preview_over, release_decks, stop_own_preview
 from planner import i18n
 from shared.plain_text import plain_label, plain_tip
+from shared.widgets import name_by_tip
 
 
 def _describe(entry) -> str:
@@ -53,6 +55,8 @@ class DuplicateTitlesDialog(QDialog):
         self.play_cb = play_cb
         self.identical_keep: QRadioButton | None = None
         self.playing = None                         # the ▶ button now showing ■
+        self.started: Path | None = None            # the file it put on the player
+        PREVIEW_NEWS.stopped.connect(self._on_preview_news)
         self.finished.connect(lambda _=0: self._stop_preview())
 
         root = QVBoxLayout(self)
@@ -83,12 +87,13 @@ class DuplicateTitlesDialog(QDialog):
             lyt.addWidget(box)
         for group in self.groups:
             first = group[0][1]
-            box = QGroupBox(f"≈  {first.title}" + (f"   ({first.dance})" if first.dance else ""))
+            title = f"≈  {first.title}" + (f"   ({first.dance})" if first.dance else "")
+            box = QGroupBox(title.replace("&", "&&"))   # not a mnemonic
             b = QVBoxLayout(box)
             bg = QButtonGroup(box)
             row_radios = []
             for _row, entry in group:
-                rb = QRadioButton(_describe(entry))
+                rb = QRadioButton(_describe(entry).replace("&", "&&"))   # not a mnemonic
                 rb.setToolTip(plain_tip(entry.path))
                 bg.addButton(rb)
                 row_radios.append(rb)
@@ -100,6 +105,7 @@ class DuplicateTitlesDialog(QDialog):
                 play.setFixedSize(26, 20)
                 play.setStyleSheet("padding:0;")
                 play.setToolTip("Play / stop this file")
+                name_by_tip(play)
                 play.clicked.connect(
                     lambda _=False, p=entry.path, btn=play: self._toggle_play(p, btn))
                 self.play_buttons.append(play)
@@ -153,14 +159,22 @@ class DuplicateTitlesDialog(QDialog):
             return
         if self.playing is not None:
             self.playing.setText("▶")
+        release_decks(self)    # first: it reports the title before as over
         self.playing = btn
+        self.started = Path(str(path))
         btn.setText("■")
-        self.play_cb(Path(str(path)))
+        self.play_cb(self.started)
+
+    def _on_preview_news(self):
+        """▶ back on the file that ran to its end."""
+        if self.playing is not None and preview_over(self, self.started):
+            self.playing.setText("▶")
+            self.playing = None
 
     def _stop_preview(self):
         """Stop the file still playing — also when the dialog closes."""
-        if self.playing is not None and self.play_cb is not None:
-            self.play_cb(None)
+        if self.playing is not None:
+            stop_own_preview(self, self.started, self.play_cb)
             self.playing.setText("▶")
             self.playing = None
 

@@ -233,6 +233,7 @@ def _build_etds_page(entries, memory):
     order.changed.connect(estimate.refresh)
     # Picking the party's hours sets the list length those hours need.
     estimate.songsNeeded.connect(etds_max_spin.setValue)
+    etds_max_spin.valueChanged.connect(lambda _n: estimate.length_typed())
     ep.addWidget(estimate)
     return (etds_page, c_std, c_lat, etds_max_spin, estimate,
             etds_options, order)
@@ -399,7 +400,7 @@ def _build_source_box(dlg, wishlists=()):
     rb_wish.setEnabled(bool(wishlists))
     wish_checks = []
     for name, count in wishlists:
-        cb = QCheckBox(f"{name} ({count})")
+        cb = QCheckBox(f"{name} ({count})".replace("&", "&&"))   # not a mnemonic
         cb.setChecked(True)
         cb.setEnabled(False)
         cb.setStyleSheet("margin-left:24px;")

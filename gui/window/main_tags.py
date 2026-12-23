@@ -5,26 +5,31 @@ the tag dialog and what it writes (the library, every copy of the title and,
 when the user says so, the MP3 itself), and the custom field's frame.
 """
 import logging
-import os
 import sqlite3
+from collections.abc import Callable
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from mutagen import MutagenError
-from PySide6.QtCore import Qt, QUrl
+from PySide6.QtCore import QEventLoop, Qt, QTimer, QUrl
 from PySide6.QtMultimedia import QMediaPlayer
 from PySide6.QtWidgets import QApplication, QDialog
 
+from gui.common import BusyDialog
 from gui.dialogs.custom_source_dialog import CustomSourceDialog
 from gui.dialogs.tag_edit_dialog import (
     TagEditDialog,
     marker_suggestions,
+    read_mp3_tags,
     with_filename_title,
 )
 from gui.workers import CustomFieldReader
 from planner import i18n
+from planner.models import MusicEntry
 from planner.music import custom_field, id3_frames
+from planner.music.parsing import read_tags_once
 from planner.music.paths import foreign_name, resolve_file
+from shared.audio.file_write import is_file, write_off_thread
 from shared.widgets import WARN_TOAST_MS, show_toast
 
 if TYPE_CHECKING:
@@ -33,6 +38,9 @@ else:
     MainWindowHost = object
 
 log = logging.getLogger("dancesport.gui.music")
+
+# From this many titles on, the 🏷 editor's files are read behind a wait bar.
+TAGS_BEHIND_BAR = 20
 
 
 # What a re-read tag field is called in the toast — the DB column names mean
@@ -83,6 +91,19 @@ def tag_change_summary(changed: dict, translate: bool = False) -> str:
     return ", ".join(
         f"{label(col)} {_tag_value_text(old)} → {_tag_value_text(new)}"
         for col, (old, new) in changed.items())
+
+
+class _TitleEdit(NamedTuple):
+    """What the 🏷 editor's Save does to one title."""
+    entry: MusicEntry
+    write: Callable[[Path], object] | None   # into its MP3
+    what: str                                # …for the log
+    changes: dict | None                     # the app's own fields; None: forget them all
+
+
+def _holds(player: QMediaPlayer, path: Path) -> bool:
+    """Whether `path` is the file `player` has loaded."""
+    return is_file(player.source(), path)
 
 
 class TagEditMixin(MainWindowHost):
@@ -169,11 +190,17 @@ class TagEditMixin(MainWindowHost):
         lib = self.library.lib
         if not todo or lib is None or self.library.cache is None:
             return
+        tags = None
+        if len(todo) >= TAGS_BEHIND_BAR:
+            tags = self._run_behind_busy(
+                i18n.t("🏷  Reading the tags of %d titles…") % len(todo),
+                lambda _say: read_mp3_tags(todo))
         dlg = TagEditDialog(todo, marker_suggestions(lib.entries), self,
                             custom_source=custom_field.source(),
-                            map_custom=self._set_custom_source, focus=focus)
+                            map_custom=self._set_custom_source, focus=focus, tags=tags)
         if dlg.exec() == QDialog.DialogCode.Accepted:
             self._apply_tag_dialog(todo, dlg)
+        dlg.deleteLater()
 
     def _apply_tag_dialog(self, entries, dlg):
         """Store what the 🏷 editor says each track becomes, then repaint every
@@ -181,13 +208,12 @@ class TagEditMixin(MainWindowHost):
         the form (into every selected MP3) and, with the editor's "Also write
         these into the MP3 file" ticked, stars, classes, instrumental, markers
         and, while it is mapped to a frame, Custom — is written first, one save
-        per file. The app fields then go into the DB, keyed by the file's
+        per file. The title's app fields then go into the DB, keyed by the file's
         fingerprint as it is after the write, which keeps only what the file
         can't say (edit_tags drops a value equal to the file's)."""
         lib, cache = self.library.lib, self.library.cache
         if lib is None or cache is None:
             return
-        paths = []
         # ↺ Back to the file's tags forgets what was typed before it too:
         # nothing goes into the MP3.
         reset = dlg.reset_requested
@@ -197,33 +223,27 @@ class TagEditMixin(MainWindowHost):
         form_to = readable if form else set()
         # Asked before anything is stored: a half-ticked class reads the
         # track's own classes, which a write changes.
-        todo = [] if reset else [
-            (e, c) for e in entries if (c := dlg.changes_for(e))]
+        todo = {} if reset else {
+            id(e): c for e in entries if (c := dlg.changes_for(e))}
         mapped = custom_field.writable()   # the old ID3v1 comment is read only
         writable = [f for f in APP_TAG_FIELDS if mapped or f != "custom"]
-        on_disk = [(e, mp3) for e, c in todo
-                   if id(e) in readable
-                   and (mp3 := {k: v for k, v in c.items() if k in writable})]
-        app = {id(e): c for e, c in on_disk} if dlg.write_app_to_mp3() else {}
+        app = {i: mp3 for i, c in todo.items()
+               if i in readable
+               and (mp3 := {k: v for k, v in c.items() if k in writable})
+               } if dlg.write_app_to_mp3() else {}
+        edits = []
         for e in entries:
             raw = None if reset else dlg.raw_edits(e)
             f = with_filename_title(form, e.path) if id(e) in form_to else None
             a = app.get(id(e))
-            if raw or f or a:
-                paths += self._write_into_mp3(
-                    e, lambda p, r=raw, f=f, a=a: id3_frames.write_tags(p, r, f, a),
-                    _write_summary(raw, f, a))
-        try:
-            if reset:
-                for e in entries:
-                    paths += lib.reset_tag_edits(self._copies_of(e), cache)
-            for e, changes in todo:
-                paths += lib.edit_tags(self._copies_of(e), cache, changes)
-        except (ValueError, sqlite3.Error) as exc:
-            log.warning("🏷 Couldn't store the tag edit:\n%s", exc)
-            show_toast(self, i18n.t("🏷  Couldn't store the tags: %s") % exc,
-                       WARN_TOAST_MS, error=True)
-        if not paths:
+            write = (lambda p, r=raw, f=f, a=a: id3_frames.write_tags(p, r, f, a)
+                     ) if raw or f or a else None
+            if write is not None or reset or id(e) in todo:
+                edits.append(_TitleEdit(e, write, _write_summary(raw, f, a),
+                                        None if reset else todo.get(id(e), {})))
+        paths = self._store_titles(edits)
+        lib = self.library.lib      # a scan may have ended while the files were written
+        if not paths or lib is None:
             return
         for table in self._deckset.all_tables:
             table.refresh_paths(paths)
@@ -233,6 +253,74 @@ class TagEditMixin(MainWindowHost):
         tree = getattr(self, "tourney_tree", None)
         if tree is not None:
             tree.set_entries(lib.entries)      # its rows hold title and artist as text
+
+    def _store_titles(self, edits: list[_TitleEdit]) -> list:
+        """Every edit in turn, each title whole (its MP3, then the DB) before
+        the next: a Cancel, a locked DB or the app closing leaves the rest as
+        it was. One title is a moment under the wait cursor; more run behind a bar.
+        Returns the paths to repaint."""
+        if len(edits) < 2:
+            QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+            try:
+                return [p for edit in edits for p in self._store_title(edit)[0]]
+            finally:
+                QApplication.restoreOverrideCursor()
+        bar = BusyDialog(self, "🏷  Writing the tags…", cancelable=True)
+        stop = []
+        bar.cancel_requested.connect(lambda: stop.append(True))
+        self.closing.stop_job = bar.on_cancel
+        bar.show_after(250)
+
+        def flags():
+            # Until the bar stands in front of it, the window takes no click.
+            return (QEventLoop.ProcessEventsFlag.AllEvents if bar.shown
+                    else QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents)
+        paths, done, refused = [], 0, ""
+        try:
+            for edit in edits:
+                bar.set_progress(done, len(edits), Path(edit.entry.path).name)
+                QApplication.processEvents(flags())
+                if stop or refused:
+                    break
+                touched, refused = self._store_title(edit, flags)
+                paths += touched
+                done += 1
+        finally:
+            bar.finish()
+            bar.deleteLater()
+            if self.closing.end_job():
+                QTimer.singleShot(0, self, self.close)
+        if done < len(edits):
+            log.warning("🏷 Tag edit stopped\n"
+                        "titles: %d of %d", done, len(edits))
+            stopped = i18n.t("🏷  Stopped after %d of %d titles. The others "
+                             "are unchanged.") % (done, len(edits))
+            show_toast(self, "\n".join(filter(None, (refused, stopped))),
+                       WARN_TOAST_MS, error=bool(refused))
+        return paths
+
+    def _store_title(self, edit: _TitleEdit, flags=None) -> tuple[list, str]:
+        """One title's edit → (the paths to repaint, why the DB takes no more).
+        A file that could not be written keeps its app fields in the DB."""
+        paths = []
+        if edit.write is not None:
+            paths += self._write_into_mp3(edit.entry, edit.write, edit.what, flags)
+        lib, cache = self.library.lib, self.library.cache
+        if lib is None or cache is None:
+            return paths, ""
+        copies = self._copies_of(edit.entry)
+        try:
+            if edit.changes is None:
+                paths += lib.reset_tag_edits(copies, cache)
+            elif edit.changes:
+                paths += lib.edit_tags(copies, cache, edit.changes)
+        except (ValueError, sqlite3.Error) as exc:
+            log.warning("🏷 Couldn't store the tag edit:\n%s", exc)
+            why = i18n.t("🏷  Couldn't store the tags: %s") % exc
+            show_toast(self, why, WARN_TOAST_MS, error=True)
+            # A file that is gone (ValueError) is that title's trouble alone.
+            return paths, why if isinstance(exc, sqlite3.Error) else ""
+        return paths, ""
 
     def map_custom_field(self):
         """Header right-click "Map Custom to an MP3 tag…": ask which frame
@@ -290,7 +378,9 @@ class TagEditMixin(MainWindowHost):
         finally:
             QApplication.restoreOverrideCursor()
         dlg = CustomSourceDialog(custom_field.source(), self, samples=samples)
-        if dlg.exec() != QDialog.DialogCode.Accepted:
+        accepted = dlg.exec() == QDialog.DialogCode.Accepted
+        dlg.deleteLater()
+        if not accepted:
             return None
         return dlg.source()
 
@@ -312,7 +402,7 @@ class TagEditMixin(MainWindowHost):
         if browser is not None:
             browser.show_tag_cells(paths)
 
-    def _write_into_mp3(self, entry, write, what: str) -> list:
+    def _write_into_mp3(self, entry, write, what: str, flags=None) -> list:
         """Run `write(path)` on the entry's file, then read its tags again onto
         every row showing it. Returns the paths to repaint.
 
@@ -321,34 +411,46 @@ class TagEditMixin(MainWindowHost):
         tag-free audio fingerprint on record, so the next hash finds those rows
         and moves them over (AudioCache._reattach_retagged).
 
-        A title playing or paused in the player is refused: a tag that grows
+        A title playing or paused in a player is refused: a tag that grows
         moves the audio under the decoder, mid-song. A title only cued there
         (every deck load cues its first one) is written and then loaded again,
-        so ⏯ starts from where the audio now begins."""
+        so ⏯ starts from where the audio now begins. A 🎛 pad's voice at rest
+        is paused, not stopped: it is asked for its pad instead.
+
+        With `flags`, the event loop's while a bar is up, the file is written
+        off the GUI thread. Not one a player holds: ⏯ could start it halfway
+        through. A player that wants it meanwhile waits (`file_write.settled`)."""
         p = Path(entry.path)
         lib, cache = self.library.lib, self.library.cache
         if lib is None or cache is None:
             return []
-        player = self._player_holding(p)
-        if player is not None and player.playbackState() != QMediaPlayer.PlaybackState.StoppedState:
+        players, voices = self._players_holding(p), self._voices_holding(p)
+        if (any(player.playbackState() != QMediaPlayer.PlaybackState.StoppedState
+                for player in players)
+                or any(voice.pad is not None for voice in voices)):
             show_toast(self, i18n.t("🏷  %s is in the player — stop it to write "
                                      "its MP3 tags") % p.name, WARN_TOAST_MS, error=True)
             return []
         try:
             cache.ensure_audio_fp(p)
-            write(p)
+            read = None
+            if flags is None or players or voices:
+                write(p)
+            else:
+                read = write_off_thread(p, lambda p: (write(p), read_tags_once(p))[1],
+                                        self, flags())
         except (OSError, ValueError, MutagenError) as exc:
             log.warning("🏷 Couldn't write the MP3 tags of %s:\n%s", p.name, exc)
             show_toast(self, i18n.t("🏷  Couldn't write the MP3 tags: %s") % exc,
                        WARN_TOAST_MS, error=True)
             return []
-        if player is not None:
+        for player in players + [voice.player for voice in voices]:
             src = player.source()
             player.setSource(QUrl())
             player.setSource(src)
         try:
             for e in self._copies_of(entry):
-                lib.rescan_tags(e, cache)
+                lib.rescan_tags(e, cache, read=read)
         except Exception as exc:
             log.warning("🏷 Couldn't re-read the tags of %s:\n%s", p.name, exc)
             show_toast(self, i18n.t("🏷  Couldn't re-read %s: %s") % (p.name, exc), error=True)
@@ -358,13 +460,18 @@ class TagEditMixin(MainWindowHost):
                  "%s", p.name, what)
         return [p]
 
-    def _player_holding(self, path: Path) -> QMediaPlayer | None:
-        """The player of the desk that has `path` loaded — playing, paused or
-        cued — or None. The refusal and the reload after the write both go to
-        that desk's player, not to the one the user works with."""
-        want = os.path.normcase(os.path.abspath(str(path)))
-        for desk in self.desks:
-            src = desk.player.source().toLocalFile() if desk.player else ""
-            if src and os.path.normcase(os.path.abspath(src)) == want:
-                return desk.player
-        return None
+    def _players_holding(self, path: Path) -> list[QMediaPlayer]:
+        """The players that have `path` loaded — playing, paused or cued: a
+        desk's, the one its crossfade fades out, the 🎧 pre-listen's. The
+        refusal and the reload after the write go to these, not to the desk
+        the user works with."""
+        cue = self._cue_player()
+        players = [player for desk in self.desks
+                   for player in (desk.player, desk._between.xfade.player)]
+        players.append(cue.media_player if cue is not None else None)
+        return [player for player in players if player is not None and _holds(player, path)]
+
+    def _voices_holding(self, path: Path) -> list:
+        """The 🎛 cartwall's voices with `path` loaded, sounding or at rest."""
+        pool = self.cart_voices.pool if self.cart_voices is not None else []
+        return [voice for voice in pool if _holds(voice.player, path)]

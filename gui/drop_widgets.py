@@ -201,6 +201,8 @@ class PathListWidget(QListWidget):
         super().__init__(parent)
         self.setDragEnabled(True)
         self.setDragDropMode(QAbstractItemView.DragDropMode.DragOnly)
+        # Files the running drag brought back to the list they came from.
+        self.given_back: set[str] = set()
 
     def startDrag(self, supportedActions):
         paths = [it.toolTip() for it in self.selectedItems() if it.toolTip()]
@@ -210,13 +212,16 @@ class PathListWidget(QListWidget):
         md.setUrls([QUrl.fromLocalFile(p) for p in paths])
         drag = QDrag(self)
         drag.setMimeData(md)
+        self.given_back.clear()
         # No Move: the shell would take the real file (like LibTable: Copy|Link).
         result = drag.exec(Qt.DropAction.CopyAction | Qt.DropAction.LinkAction,
                            Qt.DropAction.CopyAction)
         # The title leaves this list only when it was dropped on a target inside the
         # app (the reference field) — not on Esc, on nothing, or in the Explorer.
-        if result != Qt.DropAction.IgnoreAction and drag.target() is not None:
-            self.draggedOut.emit(paths)
+        # Nor when it came straight back, over this list or its own drop zone.
+        gone = [p for p in paths if p not in self.given_back]
+        if gone and result != Qt.DropAction.IgnoreAction and drag.target() is not None:
+            self.draggedOut.emit(gone)
 
 
 class DroppedFilesList(QWidget):
@@ -262,6 +267,7 @@ class DroppedFilesList(QWidget):
         added = False
         for p in paths:
             p = str(p)
+            self.list.given_back.add(p)
             if p not in have:
                 self._paths.append(p)
                 have.add(p)

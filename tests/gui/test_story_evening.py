@@ -28,106 +28,24 @@ of the story, over real HTTP on the loopback address:
   brings it back, with the music still running (02 Planning, 05 Playing).
 """
 
-import http.client  # noqa: I001 - monkey_support must be imported before any app module
-import hashlib
-import json
+import json  # noqa: I001 - story_support must be imported before any app module
 import unittest
-from contextlib import contextmanager
-from unittest import mock
 
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QLabel, QPushButton, QRadioButton, QSpinBox
 
 # First: it points the app's state files at a temp folder before any app
 # module is imported.
-from tests.gui.monkey_support import ClickThrough
+from tests.gui.story_support import Phone, StoryDesk
 
-from shared.remote import guest_server, remote_server
+from shared.remote import remote_server
 from player.window.main_guest import TITLES_PER_GUEST, song_id
-from shared.remote.guest_page import DEVICE_ID_HEX, GUEST_CODE_HEADER, GUEST_DEVICE_HEADER
-from shared.remote.remote_server import PIN_HEADER, LimitedService
+from shared.remote.guest_page import GUEST_CODE_HEADER
+from shared.remote.remote_server import PIN_HEADER
 
 
-def _loopback_start(server: LimitedService) -> None:
-    """The real start, on 127.0.0.1 and a free port: the sandbox refuses
-    every socket but the loopback ones, and the app binds all interfaces."""
-    server.host, server.want_port = "127.0.0.1", 0
-    LimitedService.start(server)
-
-
-class Phone:
-    """A phone's browser, as far as the stories need one: plain HTTP to the
-    desk, the way the served page talks to it."""
-
-    def __init__(self, port: int, headers: dict | None = None):
-        self.port = port
-        self.headers = headers or {}
-
-    def call(self, method: str, path: str, body: dict | None = None,
-             headers: dict | None = None) -> tuple[int, bytes]:
-        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
-        try:
-            sent = {**self.headers, **(headers or {})}
-            payload = None
-            if body is not None:
-                payload = json.dumps(body).encode("utf-8")
-                sent["Content-Type"] = "application/json"
-            conn.request(method, path, body=payload, headers=sent)
-            resp = conn.getresponse()
-            return resp.status, resp.read()
-        finally:
-            conn.close()
-
-    def json(self, path: str, headers: dict | None = None):
-        status, raw = self.call("GET", path, headers=headers)
-        return status, (json.loads(raw) if status == 200 else None)
-
-
-class EveningStoryTest(ClickThrough):
+class EveningStoryTest(StoryDesk):
     """Stories of one evening at the desk."""
-
-    @contextmanager
-    def servers_on_loopback(self):
-        with mock.patch.object(remote_server.RemoteServer, "start", _loopback_start), \
-                mock.patch.object(guest_server.GuestServer, "start", _loopback_start):
-            try:
-                yield
-            finally:
-                self.win.set_remote_running(False)
-                self.win.guest_desk().set_running(False)
-
-    def guest_phone(self, device: str) -> Phone:
-        """A guest's phone on the 📨 page: the event code from the QR code,
-        and the random number the page keeps on the phone (hex, as the page
-        makes it; a phone without one counts as its address). All test
-        phones share the loopback address, as guests behind one router do."""
-        server = self.win.guest_desk().server
-        number = hashlib.sha256(device.encode()).hexdigest()[:DEVICE_ID_HEX]
-        return Phone(server.port, {GUEST_CODE_HEADER: server.code,
-                                   GUEST_DEVICE_HEADER: number})
-
-    def mine(self, phone: Phone) -> list[dict]:
-        """What the phone's "Your requests" lists."""
-        return phone.json("/api/now")[1].get("mine", [])
-
-    def build_party(self, op):
-        """🤸 Practice / Party → 🎉 party list of 14 titles, Generate: the
-        library's other titles are left for the guests."""
-        def fill(dlg):
-            def find(kind, start):
-                return next(w for w in dlg.findChildren(kind) if w.text().startswith(start))
-            self.assertTrue(find(QLabel, "Dances ("))
-            self.click(find(QRadioButton, "🎉"))
-            # the pages not shown are hidden: the first spin on show is the cap
-            next(w for w in dlg.findChildren(QSpinBox) if w.isVisibleTo(dlg)).setValue(14)
-            self.click(find(QPushButton, "Generate"))
-        op.answer(self.titled("🤸  Practice / party playlist"), fill)
-        self.click(self.win.warmup_gen_btn)
-        panel = self.win._deckset.warmup_table
-        self.assertTrue(self.wait_until(lambda: self.song_rows(panel), 10000),
-                        "🤸 built no list")
-        return panel
 
     def playing_stem(self) -> str:
         table = self.win._deckset.table

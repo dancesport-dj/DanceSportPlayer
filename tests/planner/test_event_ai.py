@@ -399,6 +399,22 @@ class EventAiTest(EventFixture, unittest.TestCase):
         self.assertEqual(len(second.variants["variety"][0].refused), 1)
         self.assertEqual(second.second_round, [])
 
+    def test_a_swap_that_gets_in_later_is_no_longer_listed_as_lost(self):
+        """Review 2026-12-22 (PC4): the slot held the title and still said
+        the AI had wanted it in vain."""
+        self.with_new_titles()
+        cands, variants = self.day("HGR S STD 2-1")
+        new, answer = self.lw_swap(cands, variants)
+        comp = variants["variety"][0]
+        lw = comp.spec.dances.index("LW")
+        other = comp.grid["Finale"][0][lw]
+        comp.refused = [event_plan.RefusedSwap("Finale", 0, lw, new, "already plays that day"),
+                        event_plan.RefusedSwap("Finale", 0, lw, other, "too many swaps")]
+        result = event_refine.refine_with_ai(variants, cands, ask=lambda s, u: (answer(u), "fake"))
+        comp = result.variants["variety"][0]
+        self.assertEqual(comp.grid["Finale"][0][lw].entry.path, new.entry.path)
+        self.assertEqual([x.pick.entry.path for x in comp.refused], [other.entry.path])
+
     def test_a_swap_that_names_no_real_title_is_not_kept(self):
         self.with_new_titles()
         cands, variants = self.day("HGR S STD 2-1")

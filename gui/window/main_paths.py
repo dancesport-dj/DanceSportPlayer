@@ -195,7 +195,9 @@ class PathFixMixin(MainWindowHost):
 
     def _fix_deck_paths(self):
         """🧭: open the path-fixer (FixPathsDialog)."""
-        FixPathsDialog(self).exec()
+        dlg = FixPathsDialog(self)
+        dlg.exec()
+        dlg.deleteLater()
 
     def _remap_index(self):
         """(by_name, by_path, remapper) shared by deck and dropped-file path fixing:
@@ -237,46 +239,49 @@ class PathFixMixin(MainWindowHost):
         by_name, by_path, remapper = self._remap_index()
         checked = ok = fixed = 0
         unresolved: list[str] = []
-        for table in self._path_fix_tables():
-            changed = False
-            for r, m in table.row_meta.numbered():
-                e = m.entry
-                checked += 1
-                p = Path(e.path)
-                try:
-                    # someone else's UNC/URL line: no SMB session for it
-                    exists = not is_foreign_network(p) and p.exists()
-                except OSError:
-                    exists = False
-                if exists:
-                    ok += 1
-                    continue
-                repl = None
-                # 1) Re-root under the search folders, keeping the subfolder + filename
-                #    — handles the files living at a different base path on this PC.
-                remapped = remapper.remap(p)
-                if remapped is not None:
-                    repl = (by_path.get(str(remapped).lower())
-                            or self._external_entry(remapped))
-                # 2) Else match a same-named file already in the library.
-                if repl is None:
-                    cands = by_name.get(foreign_name(p).lower(), [])
-                    if len(cands) == 1:
-                        repl = cands[0]
-                    elif cands:
-                        same = [c for c in cands
-                                if getattr(c, "dance", None) == getattr(e, "dance", None)]
-                        # Several files of that name: take one only when
-                        # its dance settles it, never a guess.
-                        repl = same[0] if len(same) == 1 else None
-                if repl is not None and str(repl.path) != str(e.path):
-                    if self._replace_occurrence(table, r, repl):
-                        fixed += 1
-                        changed = True
-                else:
-                    unresolved.append(e.title or foreign_name(p))
-            if changed:
-                table.notify_changed()
+        with self._autosave_held():
+            for table in self._path_fix_tables():
+                changed = False
+                for r, m in table.row_meta.numbered():
+                    e = m.entry
+                    checked += 1
+                    p = Path(e.path)
+                    try:
+                        # someone else's UNC/URL line: no SMB session for it
+                        exists = not is_foreign_network(p) and p.exists()
+                    except OSError:
+                        exists = False
+                    if exists:
+                        ok += 1
+                        continue
+                    repl = None
+                    # 1) Re-root under the search folders, keeping the subfolder + filename
+                    #    — handles the files living at a different base path on this PC.
+                    remapped = remapper.remap(p)
+                    if remapped is not None:
+                        repl = (by_path.get(str(remapped).lower())
+                                or self._external_entry(remapped))
+                    # 2) Else match a same-named file already in the library.
+                    if repl is None:
+                        cands = by_name.get(foreign_name(p).lower(), [])
+                        if len(cands) == 1:
+                            repl = cands[0]
+                        elif cands:
+                            same = [c for c in cands
+                                    if getattr(c, "dance", None) == getattr(e, "dance", None)]
+                            # Several files of that name: take one only when
+                            # its dance settles it, never a guess.
+                            repl = same[0] if len(same) == 1 else None
+                    if repl is not None and str(repl.path) != str(e.path):
+                        if self._replace_occurrence(table, r, repl):
+                            fixed += 1
+                            changed = True
+                    else:
+                        unresolved.append(e.title or foreign_name(p))
+                if changed:
+                    table.notify_changed()
+        if fixed:
+            self._autosave_playlist()
         pads = self._fix_cartwall_paths(remapper)
 
         if checked == 0:

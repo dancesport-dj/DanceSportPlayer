@@ -107,8 +107,8 @@ def playlist_art(m3u: Path | None) -> Path | None:
 def embedded_art(track: Path | None) -> bytes | None:
     """The cover stored inside the audio file itself (ID3 APIC, MP4 covr,
     FLAC picture block)."""
-    if not track:
-        return None
+    if not track or is_foreign_network(track):
+        return None         # opening it would log on to someone else's host
     try:
         from mutagen import File as MutagenFile
         f = MutagenFile(str(track))

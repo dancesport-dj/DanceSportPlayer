@@ -369,6 +369,7 @@ class LookEditor(QDialog):
                 grid.addWidget(label, row, 0)
                 swatch = QPushButton()
                 swatch.setToolTip(tip)
+                swatch.setAccessibleName(i18n.t(caption))
                 swatch.setMinimumWidth(96)
                 swatch.clicked.connect(partial(self._pick, token))
                 grid.addWidget(swatch, row, 1)

@@ -16,14 +16,13 @@ the window.
 import os
 import sys
 import tempfile
-import time
 import unittest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_filterrow_"))
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QAbstractAnimation, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QLineEdit, QToolButton, QWidget
 
@@ -157,9 +156,11 @@ class MoreFiltersTest(unittest.TestCase):
         self.assertTrue(clear.isVisible())
         QTest.mouseClick(self.b.clear_btn, Qt.MouseButton.LeftButton)
         self.assertEqual(self.b.filter_edit.text(), "")
-        deadline = time.monotonic() + 2.0   # the fade-out, then the hide
-        while clear.isVisible() and time.monotonic() < deadline:
-            QTest.qWait(20)
+        # The field fades the button out and hides it at the end of the fade.
+        # Jumping there leaves nothing to wait for, however slow the machine is.
+        for fade in clear.findChildren(QAbstractAnimation):
+            fade.setCurrentTime(fade.totalDuration())
+        app.processEvents()
         self.assertFalse(clear.isVisible(), "the ✖ still stands in the empty field")
 
 

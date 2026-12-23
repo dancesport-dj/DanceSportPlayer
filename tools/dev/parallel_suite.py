@@ -7,7 +7,7 @@ process gets its own throwaway data folder (tests/__init__.py makes one when
 DANCEPLAYLIST_DATA_DIR is unset), so no two share a database or a settings file.
 
 The suite has an intermittent native crash of unknown cause (it ends a run
-with no "Ran N tests" line). A batch that dies that way is run once more on its
+with no "N passed" line). A batch that dies that way is run once more on its
 own and reported as "native crash, retried", not as a red suite. A real
 failure fails twice, so the retry hides nothing but the crash.
 
@@ -42,6 +42,16 @@ NATIVE_CRASH = {139, -11, 0xC0000005, -1073741819}
 BATCH_TIMEOUT = 900
 HUNG = 124
 
+# Set in every child, so a test too timing-bound to share the cores (real audio
+# on the card) can stay out of the parallel run and run only on its own.
+PARALLEL_MARK = "DANCEPLAYLIST_PARALLEL_SUITE"
+
+
+def in_a_parallel_run(environ=os.environ) -> bool:
+    """Whether this process runs beside other test processes: a child of this
+    suite, or a pytest-xdist worker."""
+    return bool(environ.get(PARALLEL_MARK) or environ.get("PYTEST_XDIST_WORKER"))
+
 
 def batches() -> list[list[str]]:
     names = sorted(".".join(p.relative_to(ROOT).with_suffix("").parts)
@@ -55,11 +65,16 @@ def child_env() -> dict[str, str]:
     env.pop("DANCEPLAYLIST_DATA_DIR", None)
     env.setdefault("QT_QPA_PLATFORM", "offscreen")
     env["PYTHONIOENCODING"] = "utf-8"
+    env[PARALLEL_MARK] = "1"
     return env
 
 
 def run_batch(batch: list[str]) -> tuple[int, str]:
-    with subprocess.Popen([sys.executable, "-m", "unittest", "-q", *batch],
+    # pytest, not unittest: that one skips module-level tests without a word, and
+    # the root conftest.py (a crash in a Qt slot is a failure) works only here.
+    files = [name.replace(".", "/") + ".py" for name in batch]
+    with subprocess.Popen([sys.executable, "-m", "pytest", "-q", "-n0",
+                           "-p", "no:cacheprovider", *files],
                           cwd=ROOT, env=child_env(),
                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                           encoding="utf-8", errors="replace",
@@ -74,8 +89,9 @@ def run_batch(batch: list[str]) -> tuple[int, str]:
 
 
 def tests_ran(output: str) -> int:
-    match = re.search(r"^Ran (\d+) tests?", output, re.MULTILINE)
-    return int(match.group(1)) if match else 0
+    """How many tests pytest's last line counts; 0 when a crash cut it off."""
+    last = output.rstrip().rpartition("\n")[2]
+    return sum(int(n) for n in re.findall(r"(\d+) (?:passed|failed|skipped|errors?)\b", last))
 
 
 def run_all(work: list[list[str]]) -> int:

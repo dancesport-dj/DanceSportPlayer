@@ -16,6 +16,7 @@ A real MainWindow on screen offscreen, as the panel is the window's.
 import os
 import tempfile
 import unittest
+import wave
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -87,6 +88,36 @@ class GuestAutoQueueTest(unittest.TestCase):
         self.assertEqual(len(titles), len(self.planned) + 1)
         self.assertEqual(titles[-1], "planned 1")    # the tango it replaced: at the end
         self.assertEqual(self.desk.inbox, [])
+
+    def cue_first_title(self):
+        """The first title in the player and held, as before ▶ at an event.
+        A real file of its own: the player turns a missing one down, some time
+        after the load, and holds this one open until the window goes."""
+        first = self.planned[0].path = self.dir / f"{self._testMethodName}.wav"
+        with wave.open(str(first), "wb") as f:
+            f.setnchannels(1)
+            f.setsampwidth(2)
+            f.setframerate(8000)
+            f.writeframes(bytes(16000))
+        desk = self.win._acting_desk()
+        desk._load_track(first, False)
+        self.party.cue_row(self.party.row_meta.numbered()[0][0])
+        self.assertTrue(desk.cued)
+
+    def test_a_first_title_only_cued_is_not_on_air(self):
+        """The list loaded, nothing started: only the first title is fixed, as
+        ▶ plays it. Counted as on air it also fixed the second one, and the
+        guest's tango went two rounds on (found by a test that was red once
+        under load, 2026-12-23)."""
+        self.cue_first_title()
+        self.ask(self.song("TG", "wished tango"))
+        self.assertEqual(self.titles()[1], "wished tango")
+
+    def test_a_wish_only_cued_does_not_read_as_playing_on_the_phone(self):
+        self.cue_first_title()
+        self.ask(self.planned[0])
+        said = self.desk.wish_feedback()[GUEST]
+        self.assertEqual([(i["state"], i["in"]) for i in said], [("planned", 0)])
 
     def marked(self) -> list[str]:
         """The titles whose row wears the 📨 wish icon."""
@@ -279,6 +310,32 @@ class GuestAutoQueueTest(unittest.TestCase):
         self.assertEqual(self.party.round_at(rows[11]), "Runde 2")
         self.assertEqual(self.party.round_at(rows[35]), "Runde 6")
         self.assertEqual(self.desk.inbox, [])
+
+    def test_a_swapped_out_title_another_wish_replaces_leaves_its_round(self):
+        """Review 2026-12-22 PG1: once the title brought nearer is on air, the
+        one it swapped with may go to the end for the next wish, and stands
+        under the strip of the titles put aside, not in its round again."""
+        from shared.columns import COL_HEAT
+        codes = ["LW", "TG", "QS", "CC", "RB", "JI"]
+        names = [f"Runde {n}" for n in range(1, 7)]
+        order = [self.song(c, f"{n} {c}") for n in names for c in codes]
+        sections = {str(e.path): names[i // 6] for i, e in enumerate(order)}
+        self.party.load_player_list(order, "Party", self.win._play_on_desk, None,
+                                    sections=sections)
+        self.app.processEvents()
+        rows = [r for r, _m in self.party.row_meta.numbered()]
+        self.party.current_play_row = rows[6]
+        self.ask(order[35])                       # the jive of Runde 6 to Runde 2
+        rows = [r for r, _m in self.party.row_meta.numbered()]
+        self.party.current_play_row = rows[29]    # it was played; Runde 5 ends
+        self.ask(self.song("JI", "wished jive"), "192.168.1.21")
+        titles = self.titles()
+        self.assertEqual((titles[35], titles[-1]), ("wished jive", "Runde 2 JI"))
+        rows = [r for r, _m in self.party.row_meta.numbered()]
+        self.assertEqual(self.party.round_at(rows[11]), "Runde 2")
+        self.assertEqual(self.party.round_at(rows[35]), "Runde 6")
+        self.assertEqual(self.party.item(rows[35], COL_HEAT).text(), "")
+        self.assertNotIn(self.party.round_at(rows[-1]), names)
 
     def test_without_a_party_list_a_title_goes_to_the_inbox(self):
         self.party.load_warmup([], "Party", "", "", False, self.win._play_on_desk, None)

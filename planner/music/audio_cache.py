@@ -35,7 +35,16 @@ from planner.music.analysis import (
 )
 from planner.music.audio_cache_analysis import AnalysisRunMixin
 from planner.music.chroma_match import Chroma
-from planner.music.db import FP_TABLES, db, file_id, fingerprints, json_list, key_mtime, valid_pd_mark
+from planner.music.db import (
+    FP_TABLES,
+    USER_TABLES,
+    db,
+    file_id,
+    fingerprints,
+    json_list,
+    key_mtime,
+    valid_pd_mark,
+)
 from planner.music.paths import is_foreign_network
 
 if TYPE_CHECKING:
@@ -323,10 +332,10 @@ class AudioCache(AnalysisRunMixin):
             db().commit()
             self.dirty = False
 
-    def _write(self, sql: str, params: tuple) -> None:
+    def _write(self, sql: str, params: tuple, keep: bool = False) -> None:
         """One write of a measurement or a fingerprint row. The mirrors already
         hold the value, so only the database waits (cache_writer.write)."""
-        cache_writer.write(sql, params)
+        cache_writer.write(sql, params, keep)
 
     def _key(self, path: Path, mtime: int | None = None) -> str:
         if mtime is None:
@@ -345,9 +354,13 @@ class AudioCache(AnalysisRunMixin):
         k = self._key(path)
         read = self.read_ahead.pop(str(path), None)
         fp = self.fp.get(k)
-        if fp is not None:
+        last = self.path_key.get(path_case_key(path), k)
+        if fp is not None and last == k:
             self.path_key[path_case_key(path)] = k
             return fp
+        # Hashed anew also when an older date comes back: the user's own rows
+        # have moved on to the key in between (`_move_user_rows`).
+        before = self.fp.get(last)
         try:
             fp, afp = read or fingerprints(path)
         except OSError:
@@ -367,10 +380,10 @@ class AudioCache(AnalysisRunMixin):
             (key_mtime(mt), fp, row_path))
         self._write("INSERT OR REPLACE INTO audio_fps (fp, afp) VALUES (?,?)", (fp, afp))
         self.dirty = True
-        if fp not in self.feat_fps:
-            # Freshly hashed and nothing analysed under this key: either a new file,
-            # or one whose tags were edited since we last saw it — check.
-            self._reattach_retagged(fp)
+        # Freshly hashed: either a new file, or one whose tags were edited since we
+        # last saw it. Asked also when the key is analysed already (merged from the
+        # other PC): the user's own rows still sit under the last key.
+        self._reattach_retagged(fp, before, row_path)
         return fp
 
     def _note_afp(self, fp: str, afp: str):
@@ -378,14 +391,16 @@ class AudioCache(AnalysisRunMixin):
         self.afp[fp] = afp
         self.fps_by_afp.setdefault(afp, set()).add(fp)
 
-    def _reattach_retagged(self, fp: str) -> list[str]:
+    def _reattach_retagged(self, fp: str, before: str | None, row_path: str) -> list[str]:
         """Re-key cached analysis onto `fp` after a tag editor rewrote the file.
 
         mp3tag & co. rewrite the file in place, so its content fingerprint — the key
         to every analysed row — changes while the music itself does not, and a whole
         library can lose its features, loudness and embeddings over an evening of
         tidying tags. The audio fingerprint ignores the tag blocks, so the rows under
-        the file's previous key are found and copied onto the new one.
+        the file's previous key are found and copied onto the new one. `before` is the
+        key this file (`row_path`) had last: the user's own rows come from there
+        (`_move_user_rows`).
 
         Only works for a file hashed in THIS session (the audio fingerprint is a
         by-product of that read) and only when the OLD key's audio fingerprint is on
@@ -395,24 +410,30 @@ class AudioCache(AnalysisRunMixin):
         if not afp:
             return []
         hashed = self.fps_by_afp.get(afp, ())
-        if len(hashed) - (fp in hashed) > 0:
+        if before is not None or len(hashed) - (fp in hashed) > 0:
             # The old key was hashed this session, so its audio_fps and
-            # measurement rows may still wait in the GUI writer's queue. Only
-            # then: other old keys came from a worker (inline) or an earlier
-            # session, and the first play of a new file must not wait here.
+            # measurement rows may still wait in the GUI writer's queue, and so
+            # may a mark set on this file under its last key. Only then: other
+            # old keys came from a worker (inline) or an earlier session, and
+            # the first play of a new file must not wait here.
             cache_writer.CACHE_WRITER.flush()
         conn = db()
         old = [r[0] for r in conn.execute(
-            "SELECT fp FROM audio_fps WHERE afp = ? AND fp <> ?", (afp, fp)).fetchall()]
+            "SELECT fp FROM audio_fps WHERE afp = ? AND fp <> ? ORDER BY rowid DESC",
+            (afp, fp)).fetchall()]
         if not old:
             return []
-        copied = []
+        copied = self._move_user_rows(fp, before if before in (fp, *old) else None,
+                                      old, row_path)
         for table, cols in FP_TABLES.items():
+            if table in USER_TABLES:
+                continue
+            detected = " AND manual = 0" if table == "pd_highlights" else ""
             for prev in old:
                 try:
                     cur = conn.execute(
                         f"INSERT OR IGNORE INTO {table} (fp, {cols}) "  # nosec B608: constant names
-                        f"SELECT ?, {cols} FROM {table} WHERE fp = ?", (fp, prev))
+                        f"SELECT ?, {cols} FROM {table} WHERE fp = ?{detected}", (fp, prev))
                 except sqlite3.OperationalError:
                     break     # table not created yet (embeddings before their first use)
                 if cur.rowcount:
@@ -433,6 +454,48 @@ class AudioCache(AnalysisRunMixin):
                  "old key: %s\n"
                  "reused: %s", fp, old[0], ", ".join(copied))
         return copied
+
+    def _move_user_rows(self, fp: str, before: str | None, old: list[str],
+                        row_path: str) -> list[str]:
+        """Bring the user's own rows (tag edits, kid flag, hand-set PD marks) onto `fp`.
+
+        They follow the file: from `before`, the key it had last, and from there
+        only. An older key may hold what the user has changed or removed since.
+        The row leaves `before` unless another file still has that key. A file
+        met for the first time (`before` None) gets a copy of what the
+        key last seen with the same audio holds. Returns the tables that had a row.
+        """
+        conn = db()
+
+        def held(key: str) -> bool:
+            """Whether another file has this key now."""
+            return conn.execute(
+                "SELECT 1 FROM fingerprints g JOIN files f ON f.id = g.file_id "
+                "WHERE g.fp = ? AND f.path <> ?", (key, row_path)).fetchone() is not None
+
+        if before == fp or (before is None and held(fp)):
+            return []     # only the date is new, or a byte-identical copy of a known file
+        moved = []
+        for table in (*USER_TABLES, "pd_highlights"):
+            cols = FP_TABLES[table]
+            by_hand = " AND manual = 1" if table == "pd_highlights" else ""
+            # A mark set by hand replaces a detected one, never the other way round.
+            clash = ("ON CONFLICT (fp) DO UPDATE SET times = excluded.times, manual = 1 "
+                     "WHERE manual = 0" if by_hand else "ON CONFLICT (fp) DO NOTHING")
+            for prev in [before] if before else old:
+                if conn.execute(
+                        f"INSERT INTO {table} (fp, {cols}) "  # nosec B608: constant names
+                        f"SELECT ?, {cols} FROM {table} WHERE fp = ?{by_hand} {clash}",
+                        (fp, prev)).rowcount > 0:
+                    moved.append(table)
+                    break
+        if before and moved and not held(before):
+            for table in moved:
+                conn.execute(f"DELETE FROM {table} WHERE fp = ?", (before,))  # nosec B608: constant names
+            if "pd_highlights" in moved:
+                self.pd_hl.pop(before, None)
+                self.pd_hl_manual.discard(before)
+        return moved
 
     def _refresh_fp_mirrors(self, fp: str) -> None:
         """Re-read the in-memory mirrors for one fingerprint after a re-key."""
@@ -624,7 +687,7 @@ class AudioCache(AnalysisRunMixin):
             cache_writer.CACHE_WRITER.flush()
         self._write(
             "INSERT OR REPLACE INTO pd_highlights (fp, times, manual) VALUES (?,?,?)",
-            (fp, json.dumps(list(times)), 1 if manual else 0))
+            (fp, json.dumps(list(times)), 1 if manual else 0), keep=manual)
         self.dirty = True
 
     def clear_pd_highlights(self, path: Path) -> None:
@@ -635,7 +698,7 @@ class AudioCache(AnalysisRunMixin):
             return
         self.pd_hl.pop(fp, None)
         self.pd_hl_manual.discard(fp)
-        self._write("DELETE FROM pd_highlights WHERE fp = ?", (fp,))
+        self._write("DELETE FROM pd_highlights WHERE fp = ?", (fp,), keep=True)
         self.dirty = True
 
     def is_pd_manual(self, path: Path) -> bool:
@@ -668,7 +731,7 @@ class AudioCache(AnalysisRunMixin):
     def import_manual_pd(self, marks: list[dict]) -> tuple[int, int]:
         """Store exported manual highlights as manual here, replacing what this
         PC had for those tracks. A mark also lands on every local copy with the
-        same audio (a re-tagged file). Returns (marks imported, of them the ones
+        same audio (a re-tagged file) that has no mark of its own in the list. Returns (marks imported, of them the ones
         whose track this PC already knows)."""
         # Its reads must see the fingerprints still queued, and its inline
         # writes must not be overtaken by an older queued mark.
@@ -678,6 +741,8 @@ class AudioCache(AnalysisRunMixin):
         n = hits = 0
         if not isinstance(marks, list):
             return 0, 0
+        own = {m.get("fp") for m in marks if isinstance(m, dict)
+               and isinstance(m.get("fp"), str)}
         for m in marks:
             # The file comes from another PC: check every entry before it is stored.
             if not isinstance(m, dict):
@@ -691,7 +756,7 @@ class AudioCache(AnalysisRunMixin):
                 conn.execute("INSERT OR IGNORE INTO audio_fps (fp, afp) VALUES (?,?)",
                              (fp, afp))
                 targets.update(r[0] for r in conn.execute(
-                    "SELECT fp FROM audio_fps WHERE afp = ?", (afp,)))
+                    "SELECT fp FROM audio_fps WHERE afp = ?", (afp,)) if r[0] not in own)
             for t in targets:
                 self.pd_hl[t] = list(times)
                 self.pd_hl_manual.add(t)

@@ -222,12 +222,16 @@ class TableColumnsMixin(PlaylistTableHost):
         return widths
 
     def set_column_widths(self, widths):
-        """Apply saved widths. JSON has no integer keys, so string ones count."""
+        """Apply saved widths. JSON has no integer keys, so string ones count.
+        What is not a number (a damaged settings file) is left out."""
         self.filling = True          # our own doing, not a drag: don't re-save
         nb_width = None
         try:
-            for key, w in (widths or {}).items():
-                c, w = int(key), int(w)
+            for key, saved in (widths.items() if isinstance(widths, dict) else ()):
+                try:
+                    c, w = int(key), int(saved)
+                except (TypeError, ValueError, OverflowError):
+                    continue
                 if c == NB_COL:
                     nb_width = w
                 if c == COL_TITLE or not 0 <= c < N_COLS or w <= 0:

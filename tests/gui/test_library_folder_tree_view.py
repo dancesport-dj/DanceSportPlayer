@@ -20,6 +20,7 @@ from PySide6.QtWidgets import QApplication
 from gui.library_browser import LibraryBrowser
 from gui.library_folders import KEY_ROLE, FolderTree
 from planner.models import MusicEntry
+from planner.playlist.planned import path_key
 from tests.qt_test_support import reap_widget
 
 
@@ -219,6 +220,13 @@ class FolderDragTest(unittest.TestCase):
         tree = self.tree()
         mime = self.mime(tree, self.item(tree, "tanzcds"))
         self.assertEqual(self.names(mime), ["a.mp3", "b.mp3", "c.mp3"])
+
+    def test_a_root_with_titles_of_its_own_brings_its_subfolders(self):
+        tree = self.tree()
+        root = Path(Path.cwd().anchor)
+        tree.set_titles([entry(root / "top.mp3"), entry(root / "sub" / "below.mp3")])
+        self.assertEqual(self.names(tree._key_mime(path_key(root))),
+                         ["top.mp3", "below.mp3"])
 
     def test_all_folders_is_not_draggable(self):
         tree = self.tree()

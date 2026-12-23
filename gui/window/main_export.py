@@ -8,9 +8,9 @@ import re
 import time
 from datetime import date
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QEventLoop, QThread, QTimer, Signal
+from PySide6.QtCore import QEventLoop
 from PySide6.QtWidgets import (
     QAbstractButton,
     QApplication,
@@ -23,34 +23,30 @@ from gui.common import (
     open_folder,
     sanitize_filename,
 )
-from gui.decks.deck_snapshot import renumbered_rounds, without_hidden_dances
+from gui.decks.deck_snapshot import (
+    playlist_from_grid,
+    renumbered_rounds,
+    without_hidden_dances,
+)
 from gui.dialogs import (  # auto-resolved
-    AUTOSAVE,
     default_save_dir,
 )
 from gui.dialogs.export_dialogs import SaveAllDialog
-from gui.dialogs.venue_parts_dialog import ask_pack_parts
 from gui.table.playlist_table import (  # auto-resolved
     PlaylistTable,
 )
 from gui.window.main_bundle import BundleExportMixin
+from gui.window.main_venue_pack import VenuePackMixin
 from planner import i18n
 from planner.config import OUTPUT_DIR
-from planner.event import venue_pack
 from planner.models import split_day_rounds
+from planner.music.path_text import file_name
 from planner.music.paths import PathRemapper, is_probeable
 from planner.playlist.m3u import export_flat_m3u, export_m3u, m3u_suffix, m3u_target
 from planner.playlist.playlist_text import PLAYLIST_SUFFIXES
-from planner.store import state_dir
 from planner.terms import practice_name
 from shared import ask
-from shared.appearance import presenter_themes
 from shared.stores import (
-    CARTWALL,
-    NOTEPAD,
-    NOTEPAD_WRITER,
-    SETTINGS,
-    read_settings,
     save_settings,
 )
 from shared.widgets import (
@@ -91,21 +87,6 @@ class _ReferenceMapper:
         if path not in self.missing:
             self.missing.append(path)
         return path
-
-
-def _track_sizes(tracks) -> dict:
-    """{track: size in bytes} for the tracks a venue pack can take along. A
-    track that is gone by the time it is stat'ed (a NAS that dropped) is left
-    out, as write_pack leaves it out."""
-    sizes = {}
-    for track in tracks:
-        if not is_probeable(track):
-            continue
-        try:
-            sizes[track] = Path(track).stat().st_size
-        except OSError:
-            continue
-    return sizes
 
 
 def _path_lines(paths: list[Path]) -> str:
@@ -197,211 +178,8 @@ def with_m3u_suffix(path: Path) -> Path:
 
 
 
-class _VenueJob(QThread):
-    """Runs one venue-pack write or unpack off the GUI thread — with the music
-    it copies hundreds of MB. `fn(progress, cancelled)`; the outcome is read
-    from `result` / `error` once it has finished."""
-
-    progress = Signal(int, int)
-
-    def __init__(self, fn, parent=None):
-        super().__init__(parent)
-        self.fn = fn
-        self.cancelled = False
-        self.result: Any = None   # what fn returned
-        self.error: BaseException | None = None
-
-    def cancel(self):
-        self.cancelled = True
-
-    def run(self):
-        try:
-            self.result = self.fn(self.progress.emit, lambda: self.cancelled)
-        except BaseException as exc:    # handed to the GUI thread, raised there
-            self.error = exc
-
-
-class ExportMixin(BundleExportMixin, MainWindowHost):
+class ExportMixin(VenuePackMixin, BundleExportMixin, MainWindowHost):
     """💾 Playlists out to disk: single .m3u, day folders, USB bundle."""
-
-    # ── 📦 Venue pack (⚙ Settings) ─────────────────────────────────────────────
-    def _run_venue_job(self, message: str, fn):
-        """Run `fn(progress, cancelled)` behind an abortable progress dialog and
-        return what it returns; raises what it raised."""
-        dlg = BusyDialog(self, message=message, cancelable=True)
-        dlg.show_after(250)
-        job = _VenueJob(fn, self)
-        job.progress.connect(dlg.set_progress)
-        dlg.cancel_requested.connect(job.cancel)
-        loop = QEventLoop()
-        job.finished.connect(loop.quit)
-        job.start()
-        loop.exec()
-        dlg.finish()
-        dlg.deleteLater()      # children of the window: kept, every job adds two
-        job.deleteLater()
-        if job.error is not None:
-            raise job.error
-        return job.result
-
-    def _export_venue_pack(self):
-        """📦 This desk — settings, decks, cartwall and keys, the notes, the
-        music if wanted — to one file for another PC."""
-        title = "Export venue pack"
-        # What is on screen, not what was last written.
-        landed = self._autosave_playlist()
-        self._save_cartwall(edit=False)
-        self.notepad_dock.save()
-        NOTEPAD_WRITER.flush()
-        save_settings(self._settings)
-        docs = {}
-        for store, read in ((SETTINGS, read_settings), (AUTOSAVE, AUTOSAVE.read),
-                            (CARTWALL, CARTWALL.read)):
-            obj = read()
-            if store is SETTINGS and isinstance(obj, dict):
-                # 🖥 A presenter theme of your own goes along, its picture inside.
-                obj = presenter_themes.with_carried_theme(obj)
-            if obj is not None:
-                docs[store.name] = obj
-        notes = NOTEPAD.read()
-        # An empty sheet stays at home: it would wipe the venue laptop's notes.
-        if isinstance(notes, dict) and notes.get("sheet"):
-            docs[NOTEPAD.name] = notes
-        if landed is False:
-            # The file on disk is from before the latest edits (review B25):
-            # the desk goes into the pack from memory instead.
-            env = self._build_env()
-            if env is None:
-                return   # the snapshot failed and said so in the status bar
-            docs[AUTOSAVE.name] = env
-        tracks = venue_pack.track_paths(*docs.values())
-        sizes = _track_sizes(tracks)
-        present, size_mb = list(sizes), sum(sizes.values()) / 1e6
-        with_music = ask.decide(
-            self, title,
-            i18n.t("Include the music files?\n\n"
-                   "Yes: the %d track(s) the decks and the cartwall use go into "
-                   "the pack too (%s MB) — the other PC needs nothing else.\n"
-                   "No: settings, decks and cartwall only — the other PC has the "
-                   "music already.") % (len(present), f"{size_mb:.0f}"),
-            default=False)
-        if with_music is None:
-            return
-        # The name tells a pack with music apart on the stick, before anyone opens it.
-        mark = "-with-music" if with_music else ""
-        chosen = ask.save_file(
-            self, title,
-            str(Path.home() / f"venue-{date.today().isoformat()}{mark}{venue_pack.SUFFIX}"),
-            i18n.t("Venue packs") + f" (*{venue_pack.SUFFIX});;"
-            + i18n.t("All files") + " (*)")
-        if not chosen:
-            return
-        dest = Path(chosen)
-        try:
-            res = self._run_venue_job(
-                "📦 Writing the venue pack…",
-                lambda progress, cancelled: venue_pack.write_pack(
-                    dest, docs, with_music, progress, cancelled))
-        except venue_pack.VenuePackCancelled:
-            self.statusBar().showMessage("📦 Venue pack cancelled — nothing was written.")
-            return
-        except OSError as exc:
-            ask.warn(self, title, i18n.t("Could not write the file:") + "\n\n" + str(exc))
-            return
-        lines = [i18n.t("📦 Venue pack saved to:\n%s") % dest]
-        if with_music:
-            lines.append(i18n.t("%d track(s) included.") % res.tracks)
-        if res.missing:
-            lines.append(i18n.t("⚠ %d track(s) were missing on disk and are not "
-                                "in the pack.") % len(res.missing))
-        ask.inform(self, title, "\n\n".join(lines))
-
-    def dragEnterEvent(self, e):
-        if self._dropped_venue_pack(e) is not None:
-            e.acceptProposedAction()
-
-    def dropEvent(self, e):
-        pack = self._dropped_venue_pack(e)
-        if pack is not None:
-            e.acceptProposedAction()
-            self._import_venue_pack(pack)
-
-    @staticmethod
-    def _dropped_venue_pack(e) -> Path | None:
-        """The venue pack among the dragged files, if there is one."""
-        for url in e.mimeData().urls():
-            path = Path(url.toLocalFile())
-            if path.suffix.lower() == venue_pack.SUFFIX:
-                return path
-        return None
-
-    def _import_venue_pack(self, src: Path | None = None):
-        """📥 A venue pack from another PC: staged now, put in place at the
-        next start (closing the window would write over it otherwise).
-        `src` is the dropped file; without it the file dialog asks."""
-        title = "Import venue pack"
-        if not isinstance(src, Path):
-            chosen = ask.open_file(
-                self, title, str(Path.home()),
-                i18n.t("Venue packs") + f" (*{venue_pack.SUFFIX});;"
-                + i18n.t("All files") + " (*)")
-            if not chosen:
-                return
-            src = Path(chosen)
-        try:
-            pack = venue_pack.read_pack(src)
-        except venue_pack.VenuePackError as exc:
-            ask.warn(self, title, i18n.t("This is no venue pack:") + "\n\n" + str(exc))
-            return
-        # Not everything has to come: a pack carries settings, decks and
-        # cartwall, and the operator may want only one of them from it. A
-        # pack of one part is asked about too: a drop must not stage alone.
-        parts = ask_pack_parts(
-            self, [n for n in venue_pack.PACK_FILES if n in pack.docs])
-        if parts is None:
-            return
-        music_dir = None
-        # Settings alone name no track: nothing to unpack then.
-        if pack.music and parts != [venue_pack.SETTINGS_FILE]:
-            unpack = ask.decide(
-                self, title,
-                i18n.t("The pack carries %d music file(s).\n\n"
-                       "Yes: unpack them into a folder of this PC — the decks and "
-                       "the cartwall then play them from there.\n"
-                       "No: leave them in the pack — this PC has the music "
-                       "already (🧭 Fix paths finds it if it lives elsewhere).")
-                % len(pack.music))
-            if unpack is None:
-                return
-            if unpack:
-                folder = ask.pick_folder(
-                    self, i18n.t("Folder for the venue pack's music"), str(Path.home()))
-                if not folder:
-                    return
-                music_dir = Path(folder)
-        try:
-            self._run_venue_job(
-                "📥 Unpacking the venue pack…",
-                lambda progress, cancelled: venue_pack.stage_import(
-                    src, state_dir(), music_dir, progress, cancelled, only=parts))
-        except venue_pack.VenuePackCancelled:
-            self.statusBar().showMessage("📥 Venue pack import cancelled.")
-            return
-        except (OSError, venue_pack.VenuePackError) as exc:
-            ask.warn(self, title, i18n.t("The import did not run:") + "\n\n" + str(exc))
-            return
-        log.info("📥 Venue pack staged\n"
-                 "file: %s\n"
-                 "music: %s", src, music_dir or "not unpacked")
-        # After ⚙ Settings has closed and applied what it holds — the restart
-        # closes the main window, which must not happen under an open dialog.
-        QTimer.singleShot(0, lambda: self._offer_restart(
-            title,
-            "The venue pack takes over at the next start: settings, decks and "
-            "cartwall are replaced then, and what they replace is kept in a "
-            "before-venue-import folder.\n\n"
-            "Anything you change before that is lost.\n\n"
-            "Restart now?"))
 
     def _export_path_for(self) -> _ReferenceMapper | None:
         """The track-path mapper a saved .m3u is written through: every title
@@ -470,8 +248,8 @@ class ExportMixin(BundleExportMixin, MainWindowHost):
                     skipped.append(title)
                     continue
                 if data.get("mode") == "Theme":
-                    entries = [e for e in (self._resolve_entry(p)
-                                           for p in data.get("theme_entries", [])) if e]
+                    entries = self._resolve_paths(data.get("theme_entries", []),
+                                                  self._export_resolver(t))
                     if not entries:
                         skipped.append(title)
                         continue
@@ -485,7 +263,8 @@ class ExportMixin(BundleExportMixin, MainWindowHost):
                     saved.append(Path(out).name)
                     continue
                 # A stacked 📅 day-plan deck splits into one M3U per competition.
-                for comp, playlist, c_dances, c_cls in self._deck_export_jobs(data):
+                for comp, playlist, c_dances, c_cls in self._deck_export_jobs(
+                        data, self._export_resolver(t)):
                     name = unique_name((comp or title).replace("·", "-"), "Playlist", used_names)
                     target = m3u_target(name, dated, out_dir)
                     if not replacing.allows(target):
@@ -532,7 +311,9 @@ class ExportMixin(BundleExportMixin, MainWindowHost):
         names = [self._save_all_label(t) for t in lists]
         dlg = SaveAllDialog(self, names, OUTPUT_DIR,
                             settings.get("save_dir") or str(default_save_dir()))
-        if dlg.exec() != QDialog.DialogCode.Accepted:
+        accepted = dlg.exec() == QDialog.DialogCode.Accepted
+        dlg.deleteLater()
+        if not accepted:
             return None
         folder = dlg.folder()
         if folder is not None:
@@ -716,7 +497,8 @@ class ExportMixin(BundleExportMixin, MainWindowHost):
             data = self._serialize_playlist_state(t)
             if not data:
                 return
-            for comp, playlist, c_dances, c_cls in self._deck_export_jobs(data):
+            for comp, playlist, c_dances, c_cls in self._deck_export_jobs(
+                    data, self._export_resolver(t)):
                 uniq = unique_name((comp or title).replace("·", "-"), "Playlist", used_names)
                 out = Path(export_m3u(playlist, c_dances, uniq, c_cls,
                                       out_path=target / f"{uniq}{m3u_suffix()}",
@@ -763,10 +545,33 @@ class ExportMixin(BundleExportMixin, MainWindowHost):
         if open_btn is not None and box.clickedButton() is open_btn:
             open_folder(target, self)
 
-    def _deck_export_jobs(self, data: dict) -> list[tuple[str | None, dict, list[str], str]]:
+    def _export_resolver(self, table: PlaylistTable):
+        """How a save of `table` turns a path back into its title: as a restore
+        does, and a title whose file cannot be reached now (the stick or the
+        network drive is off) as the deck holds it. A restore may drop that
+        one; a save that did wrote the .m3u without it and said "Saved"."""
+        held = {str(e.path): e for e in table.row_meta.entries()}
+        return lambda path: self._resolve_entry(path) or held.get(path)
+
+    @staticmethod
+    def _resolve_paths(paths: list[str], resolve, progress_cb=None) -> list:
+        """`resolve` over a flat list, reporting as it goes: a path the library
+        doesn't know has its tags read off the disk (~50 ms each)."""
+        out = []
+        for i, path in enumerate(paths, 1):
+            entry = resolve(path)
+            if entry is not None:
+                out.append(entry)
+            if progress_cb:
+                progress_cb(i, len(paths), file_name(str(path)))
+        return out
+
+    def _deck_export_jobs(self, data: dict, resolve
+                          ) -> list[tuple[str | None, dict, list[str], str]]:
         """(label, playlist, dances, class) export jobs for one serialized deck —
         a stacked 📅 day-plan deck yields one job per competition (plain round
         names, own dance columns), an ordinary deck one job with label None.
+        `resolve`: the deck's `_export_resolver`.
         A grid saved with gaps is renumbered first (review B0, W7)."""
         dances = data.get("dances") or []
         cls = data.get("dance_class", "S")
@@ -774,10 +579,10 @@ class ExportMixin(BundleExportMixin, MainWindowHost):
         groups = split_day_rounds(rounds, dances)
         if not groups:
             rounds, dances = without_hidden_dances(rounds, dances)
-            playlist = self._playlist_from_grid(rounds, len(dances))
+            playlist = playlist_from_grid(rounds, len(dances), resolve)
             return [(None, playlist, dances, cls)]
         return [(g["comp"],
-                 self._playlist_from_grid(g["rounds"], len(g["dances"])),
+                 playlist_from_grid(g["rounds"], len(g["dances"]), resolve),
                  g["dances"], g.get("cls") or cls)
                 for g in groups]
 
@@ -817,20 +622,21 @@ class ExportMixin(BundleExportMixin, MainWindowHost):
             # long imported list that is the slow half of the save (tags read off
             # the disk per unknown path), and out here it would freeze the window
             # before the file chooser even opened, with nothing to look at.
+            resolve = self._export_resolver(table)
             if data.get("mode") == "Theme":
                 paths = list(data.get("theme_entries", []))
                 export = lambda out: self._run_export(
                     "💾 Saving playlist…",
-                    lambda cb: export_flat_m3u(self._resolve_paths(paths, cb),
+                    lambda cb: export_flat_m3u(self._resolve_paths(paths, resolve, cb),
                                                basename, progress_cb=cb,
                                                out_path=out, path_for=path_for))
             else:
-                dances = data["dances"]
-                rounds = data["rounds"]
+                rounds, dances = without_hidden_dances(
+                    renumbered_rounds(data["rounds"], len(data["dances"])), data["dances"])
                 export = lambda out: self._run_export(
                     "💾 Saving playlist…",
                     lambda cb: export_m3u(
-                        self._playlist_from_grid(rounds, len(dances), cb),
+                        playlist_from_grid(rounds, len(dances), resolve, cb),
                         dances, basename, data["dance_class"],
                         progress_cb=cb, out_path=out, path_for=path_for))
 
@@ -927,6 +733,15 @@ class ExportMixin(BundleExportMixin, MainWindowHost):
         finally:
             dlg.finish()
 
+    def _save_to_output_dir(self, message: str, fn) -> Path | None:
+        """`_run_export` for the panel's 💾 Save M3U: the file written, or None
+        after the "Save Error" box."""
+        try:
+            return Path(self._run_export(message, fn))
+        except Exception as exc:
+            ask.error(self, "Save Error", str(exc))
+            return None
+
     def _save_m3u(self):
         # A focused wishlist or 🤸 warm-up list is saved directly (flat M3U with
         # a name prompt), like Ctrl+S does (review 12-07 F19).
@@ -948,20 +763,27 @@ class ExportMixin(BundleExportMixin, MainWindowHost):
         # A stacked 📅 day-plan deck saves one M3U per competition it holds.
         comps = {c.get("comp") for c in getattr(self._deckset.table, "round_ctx", {}).values()
                  if c.get("comp")}
-        jobs = self._deck_export_jobs(data)
+        jobs = self._deck_export_jobs(data, self._export_resolver(self._deckset.table))
         if len(comps) > 1:
-            outs = []
+            outs, errors = [], []
+            used_names = set()
             path_for = self._export_path_for()
             for comp, playlist, c_dances, c_cls in jobs:
-                base = sanitize_filename((comp or "Playlist").replace("·", "-")) or "Playlist"
-                out = self._run_export(
-                    i18n.t("💾 Saving %s…") % comp,
-                    lambda cb, pl=playlist, dl=c_dances, b=base, cl=c_cls:
-                        export_m3u(pl, dl, b, cl, progress_cb=cb, path_for=path_for))
-                outs.append(Path(out).name)
-            self.statusBar().showMessage(
-                i18n.t("Saved %d competition playlist(s) → %s") % (len(outs), OUTPUT_DIR))
-            show_toast(self, i18n.t("💾  Saved %d competition playlist(s)") % len(outs))
+                base = unique_name((comp or "Playlist").replace("·", "-"), "Playlist", used_names)
+                try:
+                    out = self._run_export(
+                        i18n.t("💾 Saving %s…") % comp,
+                        lambda cb, pl=playlist, dl=c_dances, b=base, cl=c_cls:
+                            export_m3u(pl, dl, b, cl, progress_cb=cb, path_for=path_for))
+                    outs.append(Path(out).name)
+                except Exception as exc:
+                    errors.append(f"{comp}: {exc}")
+            if outs:
+                self.statusBar().showMessage(
+                    i18n.t("Saved %d competition playlist(s) → %s") % (len(outs), OUTPUT_DIR))
+                show_toast(self, i18n.t("💾  Saved %d competition playlist(s)") % len(outs))
+            if errors:
+                ask.error(self, "Save Error", "\n".join(errors))
             self._warn_off_reference(path_for)
             return
         suffix = f"_v{self.iteration}" if self.iteration > 1 else ""
@@ -976,12 +798,14 @@ class ExportMixin(BundleExportMixin, MainWindowHost):
         else:
             basename = f"{self.age.replace(' ', '_')}_{cls}_{self._style}{suffix}"
         path_for = self._export_path_for()
-        out = self._run_export(
+        out = self._save_to_output_dir(
             "💾 Saving playlist…",
             lambda cb: export_m3u(grid, dances, basename, cls, progress_cb=cb,
                                   path_for=path_for))
+        if out is None:
+            return
         self.statusBar().showMessage(i18n.t("Saved → %s") % out)
-        show_toast(self, i18n.t("💾  Saved → %s") % Path(out).name)
+        show_toast(self, i18n.t("💾  Saved → %s") % out.name)
         self._warn_off_reference(path_for)
 
     def _save_flat_deck(self, data: dict):
@@ -990,11 +814,14 @@ class ExportMixin(BundleExportMixin, MainWindowHost):
         label = data.get("theme_label") or self.theme_label
         safe = re.sub(r"[^\w]+", "_", label).strip("_") or "Theme"
         paths = list(data.get("theme_entries", []))
+        resolve = self._export_resolver(self._deckset.table)
         path_for = self._export_path_for()
-        out = self._run_export(
+        out = self._save_to_output_dir(
             "💾 Saving playlist…",
-            lambda cb: export_flat_m3u(self._resolve_paths(paths, cb), f"Theme_{safe}",
-                                       progress_cb=cb, path_for=path_for))
+            lambda cb: export_flat_m3u(self._resolve_paths(paths, resolve, cb),
+                                       f"Theme_{safe}", progress_cb=cb, path_for=path_for))
+        if out is None:
+            return
         self.statusBar().showMessage(i18n.t("Saved → %s") % out)
-        show_toast(self, i18n.t("💾  Saved → %s") % Path(out).name)
+        show_toast(self, i18n.t("💾  Saved → %s") % out.name)
         self._warn_off_reference(path_for)

@@ -14,6 +14,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
@@ -115,6 +116,34 @@ class PlayerListHeatsTest(unittest.TestCase):
         self.assertEqual(heats["Vorrunde-LW1"], "Heat 1")
         self.assertEqual(heats["Dropped-LW"], "Heat 2")
         self.assertEqual(heats["Vorrunde-LW2"], "Heat 3")
+
+    def test_a_rerolled_first_title_of_a_round_stays_in_its_round(self):
+        """The strips know a round by its titles' paths: the new pick was
+        unknown and slid under the strip before, with the next reload."""
+        t = self.table(_round("Vorrunde", ["LW", "TG"], 1) + _round("Finale", ["LW", "TG"], 1))
+        t.suggester = mock.Mock()
+        t.suggester.similarity.return_value = None
+        t.suggester.regenerate_warmup.return_value = _e("LW 9", "LW")
+        row = next(r for r, m in t.row_meta.numbered() if m.entry.title == "Finale-LW1")
+        t._regen(row)
+        self.app.processEvents()
+        self.assertEqual(t.row_meta[row].entry.title, "LW 9")
+        self.assertEqual(t.round_at(row), "Finale")
+        t.reload_warmup(t.row_meta.entries())
+        self.assertEqual([t.round_at(r) for r, _m in t.row_meta.numbered()],
+                         ["Vorrunde", "Vorrunde", "Finale", "Finale"])
+
+    def test_a_title_pointed_at_another_file_stays_in_its_round(self):
+        """🧭 Fix paths, a duplicate's Replace and a new recording put another
+        file on the row: its round goes along, as with a ↺."""
+        from gui.window.main_dupes import DuplicateCheckMixin
+        t = self.table(_round("Vorrunde", ["LW", "TG"], 1) + _round("Finale", ["LW", "TG"], 1))
+        row = next(r for r, m in t.row_meta.numbered() if m.entry.title == "Finale-LW1")
+        self.assertTrue(DuplicateCheckMixin._replace_occurrence(
+            mock.Mock(), t, row, _e("found elsewhere", "LW")))
+        t.reload_warmup(t.row_meta.entries())
+        self.assertEqual([t.round_at(r) for r, _m in t.row_meta.numbered()],
+                         ["Vorrunde", "Vorrunde", "Finale", "Finale"])
 
     def test_one_paso_in_every_round_stays_in_each_round(self):
         """A Paso Doble may be played again (ALLOW_REPEAT), and a draw often

@@ -826,6 +826,19 @@ class PlaySetsTabTest(_Qt):
         dlg.sound_reset_btn.click()
         self.assertEqual(dlg.values()["fade_in_secs"], 3)
 
+    def test_the_sound_tab_reset_names_all_it_puts_back(self):
+        """REVIEW 2026-12-22 (DC10): it put the player position and the
+        celebration back too, and asked only about fades, duck and pre-roll."""
+        dlg = self._dlg({})
+        asked = []
+        real = ask.confirm
+        ask.confirm = lambda _parent, _title, text: asked.append(text)
+        self.addCleanup(setattr, ask, "confirm", real)
+        dlg.sound_reset_btn.click()
+        for text in (asked[0], dlg.sound_reset_btn.toolTip()):
+            self.assertIn("celebration", text)
+            self.assertIn("player position", text)
+
     def test_the_dialog_has_no_combined_reset_button_any_more(self):
         self.assertFalse(hasattr(self._dlg({}), "_reset_all_btn"))
 
@@ -1339,7 +1352,7 @@ class RestartOfferTest(unittest.TestCase):
 
         from PySide6.QtWidgets import QMessageBox
 
-        from gui.window import main_global
+        from gui.window import main_global, main_restart
 
         host = _RestartHost(closes=closes)
 
@@ -1349,8 +1362,8 @@ class RestartOfferTest(unittest.TestCase):
 
         with mock.patch.object(QMessageBox, "question", return_value=answer), \
              mock.patch.object(ask, "warn") as warn, \
-             mock.patch.object(main_global, "restart_app", _restart), \
-             mock.patch.object(main_global.QApplication, "quit") as quit_:
+             mock.patch.object(main_restart, "restart_app", _restart), \
+             mock.patch.object(main_restart.QApplication, "quit") as quit_:
             main_global.GlobalIndexMixin._offer_restart(
                 host, "🔊 Audio backend", "Restart now?")
         return host, quit_, warn

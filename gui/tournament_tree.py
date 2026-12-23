@@ -12,6 +12,8 @@ Two grips on the same thing: drag a tournament out to load the whole round onto
 a deck, or pick it and drag single tracks out of the list below it.
 """
 import logging
+import os
+import threading
 from collections.abc import Callable
 from pathlib import Path
 
@@ -55,16 +57,17 @@ from gui.library_parts import (
     fill_track_columns,
 )
 from gui.tournament_edit import TournamentEditMixin
-from gui.tournament_rows import MISSING_NEWS, TournamentRowsMixin, check_missing, round_short
+from gui.tournament_rows import MISSING_NEWS, TICKETS, TournamentRowsMixin, check_files, round_short
 from gui.tournament_store import VIEW_LIST, VIEW_SLOTS, load_tree, load_view, save_tree
 from gui.tournament_tiles import ROLE_KEY, SlotBoard, TourneyTree
 from planner import i18n, terms
 from planner.models import MusicEntry
+from planner.music.paths import is_probeable
 from planner.playing import play_counts
 from planner.playlist.planned import path_key
 from shared import ask
 from shared.plain_text import plain_tip
-from shared.widgets import show_toast
+from shared.widgets import name_by_tip, show_toast
 
 log = logging.getLogger("dancesport.gui.tournament_tree")
 
@@ -97,8 +100,9 @@ LOAD_TARGETS = tuple([("deck", n, "Playlist", True) for n in range(1, 5)]
 TIP_TO_TRACKS = ("Show the tracks of one playlist instead of the slots —\n"
                   "the whole tree on the left, the titles of whatever is\n"
                   "picked on the right (click again for the slots)")
-TIP_TO_SLOTS = ("Back to the slots — the folders on the left, their\n"
-                 "playlists as tiles to drag (click again for the tracks)")
+TIP_TO_SLOTS = ("Back to the slots —\n"
+                "the folders on the left, their playlists as tiles\n"
+                "to drag (click again for the tracks)")
 
 
 def load_columns(store) -> dict:
@@ -151,13 +155,17 @@ class TournamentTree(TournamentEditMixin, TournamentRowsMixin, PreviewColumnMixi
         self.folds: dict[int, bool] = {}   # folder node id → open, across rebuilds
         self.view = load_view(self.store)   # ▦ slots / ▤ tree + track list
         self.nodes: list[dict] = load_tree(self.store)
-        # ⚠ The disk is asked off this thread (check_missing): the latest
+        # ⚠ The disk is asked off this thread (check_files): the latest
         # ticket of each view, its worker (tests wait for it), and the rows
         # the track list shows by path_key.
         self.leaf_ticket = self.track_ticket = 0
         self.leaf_worker = self.track_worker = None
         self.shown_rows: dict[str, dict] = {}
+        self.track_stop = threading.Event()   # ends the last list's tag reading
+        self.missing_tracks: set[str] = set()   # …and which of them the last check missed
+        self.entries_since = 0      # readings with an older ticket: from before set_entries
         MISSING_NEWS.checked.connect(self._on_missing_checked)
+        MISSING_NEWS.read.connect(self._on_tracks_read)
 
         v = QVBoxLayout(self)
         v.setContentsMargins(0, 0, 0, 0)
@@ -229,6 +237,7 @@ class TournamentTree(TournamentEditMixin, TournamentRowsMixin, PreviewColumnMixi
         btn.setText("⊟")
         btn.setToolTip("Collapse every folder — click again to open them all\n"
                        "(a whole season of weekends is a long tree)")
+        btn.setAccessibleName(i18n.t("Collapse every folder"))
         btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         btn.clicked.connect(self._toggle_collapse_all)
         bar.addWidget(btn)
@@ -244,6 +253,7 @@ class TournamentTree(TournamentEditMixin, TournamentRowsMixin, PreviewColumnMixi
             btn = QToolButton()
             btn.setText(text)
             btn.setToolTip(tip)
+            name_by_tip(btn)
             btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             btn.clicked.connect(slot)
             if text == "▤":
@@ -332,6 +342,7 @@ class TournamentTree(TournamentEditMixin, TournamentRowsMixin, PreviewColumnMixi
         """The library, for showing dance / BPM of the tracks a playlist holds."""
         self.entries_by_path = {path_key(e.path): e for e in entries}
         self.external.clear()
+        self.entries_since = next(TICKETS)
         self.rows_cache.clear()   # every row was read against the old library
         self.meta_cache.clear()   # …and every slot was named against it too
         self._show_current()
@@ -355,7 +366,18 @@ class TournamentTree(TournamentEditMixin, TournamentRowsMixin, PreviewColumnMixi
         if ticket == self.leaf_ticket:
             self._mark_missing_leaves(missing)
         elif ticket == self.track_ticket:
+            self.missing_tracks = missing
             self._mark_missing_rows(missing)
+
+    def _on_tracks_read(self, ticket: int, found: dict[str, MusicEntry | None]):
+        """The tracks the library doesn't know were read off their files. Kept
+        also when another list is up by now; the list shown gets them in."""
+        if ticket < self.entries_since or ticket > self.track_ticket:
+            return
+        self.external.update(found)
+        if ticket == self.track_ticket:
+            self._fill_tracks()
+            self._mark_missing_rows(self.missing_tracks)
 
     def _mark_missing_leaves(self, missing: set[str]):
         it = QTreeWidgetItemIterator(self.tree)
@@ -394,7 +416,8 @@ class TournamentTree(TournamentEditMixin, TournamentRowsMixin, PreviewColumnMixi
             loose.setData(0, ROLE_KEY, "")
         self._fill(self.tree.invisibleRootItem(), self.nodes, "", keep)
         if self.view == VIEW_LIST:   # the board shows no playlist rows
-            self.leaf_ticket, self.leaf_worker = check_missing(self._leaf_paths(self.nodes))
+            self.leaf_ticket, self.leaf_worker = check_files(
+                self._leaf_paths(self.nodes), os.path.isfile)
         n = self._leaf_count(self.nodes)
         self.count_lbl.setText((i18n.t("(%d playlist)") if n == 1
                                  else i18n.t("(%d playlists)")) % n if n else "")
@@ -426,6 +449,8 @@ class TournamentTree(TournamentEditMixin, TournamentRowsMixin, PreviewColumnMixi
         else:
             self.tree.expandAll()
         self.collapse_btn.setText("⊞" if self.collapsed else "⊟")
+        self.collapse_btn.setAccessibleName(
+            i18n.t("Open every folder") if self.collapsed else i18n.t("Collapse every folder"))
 
     def _apply_view(self):
         """Which half of the stack is showing, and what the button then offers.
@@ -439,6 +464,7 @@ class TournamentTree(TournamentEditMixin, TournamentRowsMixin, PreviewColumnMixi
         self.right.setCurrentWidget(self.board if slots else self.table)
         self.view_btn.setText("▤" if slots else "▦")
         self.view_btn.setToolTip(TIP_TO_TRACKS if slots else TIP_TO_SLOTS)
+        name_by_tip(self.view_btn)
 
     def _toggle_view(self):
         self.view = VIEW_LIST if self.view == VIEW_SLOTS else VIEW_SLOTS
@@ -677,6 +703,20 @@ class TournamentTree(TournamentEditMixin, TournamentRowsMixin, PreviewColumnMixi
         self.total_lbl.setVisible(bool(n))
 
     def _show_tracks(self):
+        rows = self._fill_tracks()
+        # Not cached with the rows: a track moved away or put back leaves the
+        # .m3u's stamp as it was.
+        self.missing_tracks = set()
+        self.track_stop.set()
+        self.track_stop = threading.Event()
+        self.track_ticket, self.track_worker = check_files(
+            [row["path"] for row in rows], is_probeable,
+            [row["path"] for row in rows if self._is_unread(row["path"])],
+            self.resolve_entry, self.track_stop)
+
+    def _fill_tracks(self) -> list[dict]:
+        """The rows of the selected playlist into the table; the selection and
+        the scroll position stay when it is the same list again."""
         node = self._current_node() or {}
         rows = self._rows_for(node["m3u"]) if node.get("m3u") else []
         self._update_total(rows)
@@ -727,10 +767,8 @@ class TournamentTree(TournamentEditMixin, TournamentRowsMixin, PreviewColumnMixi
             plays_it.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             t.setItem(r, TRACK_COL_PLAYS, plays_it)
             t.setRowHeight(r, 22)
-        # Not cached with the rows: a track moved away or put back leaves the
-        # .m3u's stamp as it was.
         self.shown_rows = {path_key(row["path"]): row for row in rows}
-        self.track_ticket, self.track_worker = check_missing(row["path"] for row in rows)
+        return rows
 
     def _mark_missing_rows(self, missing: set[str]):
         """⚠ on the tracks that are not on disk, found by path: the list may
@@ -798,7 +836,7 @@ class TournamentTree(TournamentEditMixin, TournamentRowsMixin, PreviewColumnMixi
         if col == 0:   # the click handler above already toggled this row
             return
         path = self.row_path(row)
-        if not path or not Path(path).is_file():
+        if not path or not is_probeable(path):
             return
         action = dblclick_action()
         if action == "external":

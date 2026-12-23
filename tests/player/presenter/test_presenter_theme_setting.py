@@ -211,6 +211,19 @@ class LookTabTest(unittest.TestCase):
         self.assertTrue(kept.is_file())
         self.assertIn("flyer", dlg.presenter_picture_lbl.text())
 
+    def test_a_picture_that_cannot_be_kept_says_so_and_changes_nothing(self):
+        """A stick pulled out, a full disk: the click did nothing at all."""
+        dlg = self._dlg({"presenter_picture": "C:/kept/flyer-1.jpg"})
+        with mock.patch("gui.dialogs.settings_presenter.ask.open_file",
+                        return_value="E:/flyer.jpg"), \
+                mock.patch("shared.appearance.presenter_picture.keep_picture",
+                           side_effect=OSError("device not ready")), \
+                mock.patch("gui.dialogs.settings_presenter.ask.warn") as warned:
+            dlg.presenter_picture_btn.click()
+        self.assertIn("device not ready", warned.call_args.args[2])
+        self.assertEqual(dlg.values()["presenter_picture"], "C:/kept/flyer-1.jpg")
+        self.assertEqual(dlg.values()["presenter_theme"], "default")
+
     def test_a_cancelled_choice_changes_nothing(self):
         dlg = self._dlg({"presenter_picture": "C:/kept/flyer-1.jpg"})
         with mock.patch("gui.dialogs.settings_presenter.ask.open_file", return_value=""):
@@ -277,6 +290,32 @@ class LookTabTest(unittest.TestCase):
         self.assertIn("landscape", dlg.presenter_picture_lbl.text())
         self.assertEqual(worker.made[0]["image_model"], pp.LANDSCAPE_MODEL)
 
+    def test_a_landscape_that_comes_late_leaves_the_newer_picture(self):
+        """REVIEW 2026-12-22 (DC8): a picture chosen while the AI painted was
+        replaced by the old flyer's landscape, and choosing it switched the
+        button of the running painting on again."""
+        from shared.appearance import presenter_picture as pp
+        flyer, newer = self._snow(), self._snow()
+        painted = QImage(32, 18, QImage.Format.Format_RGB32)
+        painted.fill(QColor("#203050"))
+        dlg = self._dlg({"presenter_picture": flyer})
+        kept = Path(flyer).parent / "kept"
+        held = []
+        worker = _painting(_png(painted))
+        worker.start = lambda self: held.append(self)
+        with mock.patch("gui.dialogs.settings_presenter.PictureLandscapeWorker", worker), \
+                mock.patch.object(pp, "PICTURE_DIR", kept), \
+                mock.patch("gui.dialogs.settings_presenter.ask.open_file", return_value=newer):
+            dlg.presenter_landscape_btn.click()
+            dlg.presenter_picture_btn.click()
+            chosen = dlg.values()["presenter_picture"]
+            self.assertFalse(dlg.presenter_landscape_btn.isEnabled())
+            self.assertTrue(dlg.presenter_style_btn.isEnabled())
+            held[0].done.emit(_png(painted))
+        self.assertEqual(dlg.values()["presenter_picture"], chosen)
+        self.assertEqual(len(list(kept.glob("*-landscape-*"))), 1)
+        self.assertTrue(dlg.presenter_landscape_btn.isEnabled())
+
     def test_the_landscape_worker_refuses_the_flyer_unchanged(self):
         """Its check sends a picture that is no picture, or the flyer itself,
         on to the other tier."""
@@ -292,6 +331,20 @@ class LookTabTest(unittest.TestCase):
         painted = QImage(32, 18, QImage.Format.Format_RGB32)
         painted.fill(QColor("#203050"))
         check(_png(painted))
+
+    def test_a_landscape_that_cannot_be_kept_says_so_and_frees_the_button(self):
+        """A full disk: the button stayed on "Painting…" until ⚙ was closed."""
+        flyer = self._snow()
+        dlg = self._dlg({"presenter_picture": flyer})
+        with mock.patch("gui.dialogs.settings_presenter.PictureLandscapeWorker",
+                        _painting(b"painted")), \
+                mock.patch("shared.appearance.presenter_picture.keep_landscape",
+                           side_effect=OSError("disk full")), \
+                mock.patch("gui.dialogs.settings_presenter.ask.warn") as warned:
+            dlg.presenter_landscape_btn.click()
+        self.assertIn("disk full", warned.call_args.args[2])
+        self.assertEqual(dlg.values()["presenter_picture"], flyer)
+        self.assertTrue(dlg.presenter_landscape_btn.isEnabled())
 
     def test_a_failed_painting_keeps_the_flyer(self):
         flyer = self._snow()

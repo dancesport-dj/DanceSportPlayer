@@ -169,6 +169,14 @@ def _keep_refused(comp: PlannedCompetition, lost: RefusedSwap) -> None:
         comp.refused.append(lost)
 
 
+def _settle_refused(comp: PlannedCompetition, key: tuple, got_in: Pick) -> None:
+    """A swap lost before that got in now is no longer listed as lost."""
+    _i, r, heat, dance = key
+    done = (comp.rounds[r].name, heat, dance, str(got_in.entry.path))
+    comp.refused = [x for x in comp.refused
+                    if (x.round, x.heat, x.dance, str(x.pick.entry.path)) != done]
+
+
 def _question(c: EventCandidates, i: int,
               out: dict[str, list[PlannedCompetition]],
               rules: str) -> tuple[list[Pick], str, str]:
@@ -249,6 +257,8 @@ def _apply_answer(out: dict[str, list[PlannedCompetition]], i: int,
                        f"{swap['dance']}: #{swap['n']} {why}")
         if lost := _wanted(swap, out[v][i], pool):
             _keep_refused(out[v][i], replace(lost, reason=why))
+    for (v, key), (_before, swap) in swapped.items():
+        _settle_refused(out[v][i], key, pool[swap["n"] - 1])
     for v, text in answer["notes"].items():
         if v in out:
             out[v][i].notes = text

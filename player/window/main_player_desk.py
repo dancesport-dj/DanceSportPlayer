@@ -326,7 +326,9 @@ class PlayerDeskMixin(DeskHost):
 
         Only when the running title is GONE from the deck. A re-render reloads
         the same deck with the same tracks (a drop, a sort, a grid turning into
-        a running order) and must never cut the floor off mid-song. A genuinely
+        a running order) and must never cut the floor off mid-song — nor when
+        the playing row got another title (↺) and the deck no longer holds the
+        file: its slot is still there, and the evening goes on from it. A genuinely
         new list is the other case: the player would keep working through a
         playlist nobody can see any more, and its next auto-advance would land
         on whatever row now sits at that index. Loading into ANOTHER deck is
@@ -349,13 +351,16 @@ class PlayerDeskMixin(DeskHost):
         pending = self._between.pending
         pausing_into = (pending is not None and pending[0] is table
                         and not holds(pending[2]))
+        place = self._between.place
+        if pausing_into and place is not None and place.only_lost_titles(table.row_meta):
+            return      # titles were taken out: the tick goes on to the one after
         if not pausing_into:
             if self._playback.path is None:
                 return
-            if table.current_play_row < 0 and not table.play_dropped:
-                return      # the music is coming from some other deck or pane
+            if not table.play_dropped:
+                return      # its row is still here, or the music is from elsewhere
             if holds(self._playback.path):
-                return      # same track, re-rendered — it keeps playing
+                return      # planned twice: its other place is still here
         log.info("⏹ The playing title left its deck\n"
                  "cause: a new list, or its heat / round removed\n"
                  "was playing: %s",
@@ -506,6 +511,7 @@ class PlayerDeskMixin(DeskHost):
             self._playback.token += 1
             self.player.stop()
             self.player.setSource(QUrl())   # release the file (see _play_or_stop)
+        self._playback.closing = None   # 🌙 the same file next is a title like any other
         if self._playback.paused_unload:
             # ⏹ ends the pause a list edit left behind: the 🎶 bed may come
             # up. The deck was stopped already, so no state change says so.
@@ -546,14 +552,24 @@ class PlayerDeskMixin(DeskHost):
         """⏯ while the player stands still — from the card, the Space key, the
         presenter or the taskbar, they all come through here.
 
-        Two things can be waiting for it: a Paso Doble held back after the call
-        (the couples are in position early — start it now) and a 🏁 round-end
-        stop (start the next round). And a title that is only cued: it starts
+        Three things can be waiting for it: a Paso Doble held back after the
+        call (the couples are in position early — start it now), a 🏁 round-end
+        stop (start the next round) and the ⏸ pause between two titles (go on
+        to the next one now, like ⏭). And a title that is only cued: it starts
         the way ▶ on its row would — announced, pitched, held — not with a bare
         play(). Returns True when the tap was handled; False leaves the big
         player to restart whatever is loaded."""
         return (self._skip_pd_hold() or self._start_next_round()
-                or self._start_cued())
+                or self._skip_pause() or self._start_cued())
+
+    def _skip_pause(self) -> bool:
+        """⏯ in the ⏸ pause: what ⏭ does there. The next file is already open,
+        so a bare play() would start it with the pause still counting — and
+        start it over when that ran out."""
+        if self._between.pending is None:
+            return False
+        self._on_player_next()
+        return True
 
     def _start_cued(self) -> bool:
         """⏯ on a title that was loaded but never started.

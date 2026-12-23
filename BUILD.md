@@ -33,7 +33,8 @@ build_exe.bat player     rem player -> dist\DanceSport-Player   (~220 MB, see be
 with [Inno Setup 6](https://jrsoftware.org/isinfo.php) (`winget install
 JRSoftware.InnoSetup`). It wraps `dist\<name>` when `build_exe.bat` built it
 from the current commit (`build_commit.txt` beside the .exe) and builds it again
-first otherwise, so a setup never ships an older build under today's version; the
+first otherwise, also while a tracked file has uncommitted changes and without
+git, so a setup never ships an older build under today's version; the
 setup lands in `dist\installer\<name>-<version>-setup.exe` (the player's 220 MB
 folder packs to ~66 MB). The script is `installer\dancesport.iss`.
 
@@ -54,8 +55,9 @@ folder packs to ~66 MB). The script is `installer\dancesport.iss`.
   build folder the app has been started from holds that user's data.
 - 🔔 The app's own update (`shared/update_install.py`) runs the *new* release's
   setup with `/SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /RELAUNCH=1`
-  and `/ALLUSERS` or `/CURRENTUSER` (a copy under Program Files is an all-users
-  install). The second `[Run]` entry starts the app again only for that
+  plus `/DIR=<its folder>` and `/ALLUSERS` or `/CURRENTUSER`, read from the
+  uninstall entry of the player's AppId (HKLM or HKCU; Inno finds an earlier
+  copy only in the same mode). The second `[Run]` entry starts the app again only for that
   `/RELAUNCH=1`; a plain silent deployment starts nothing. It picks the release
   asset `DanceSport-Player-<version>-windows-setup-<hash>.exe` and needs the
   `digest` GitHub's API lists for it, so keep that name.
@@ -147,7 +149,8 @@ has been built on Linux so far.
 
 ```sh
 sudo apt install libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
-  libxcb-render-util0 libxcb-xkb1 libxkbcommon-x11-0 libegl1 libpulse0
+  libxcb-render-util0 libxcb-xkb1 libxkbcommon-x11-0 libegl1 libpulse0 \
+  libxcb-shape0 libva2 libva-drm2
 python3.14 -m venv .venv
 .venv/bin/pip install -r requirements-player.lock
 ./build_linux.sh player        # dist/DanceSport-Player
@@ -204,7 +207,7 @@ The runners pin `python-version: "3.14.9"`, not `"3.14"`: a floating minor
 version makes every patch release of CPython rebuild the whole stdlib inside the
 bundle, which shows up as ~25 changed binaries in a release diff for no reason.
 
-The version number is `VERSION` in `planner/version.py` (`2.4.2`), and a build
+The version number is `VERSION` in `planner/version.py` (`2.4.3`), and a build
 without a tag gets it. A `v*` tag overrides it, so name the tag
 `vMAJOR.MINOR.PATCH` (`v1.2.0`); the app in the release then says `1.2.0`, the
 tag without its v. Keep `VERSION` in step after a release, so desk builds carry
@@ -226,8 +229,8 @@ scipy / soundfile stack it pulls in. numpy stays.
 
 **Dropped**: timbre similarity, the BPM/MFCC analysis, the chroma
 indexes, the AI suggestions, and the printed running order (Qt6Pdf goes with it).
-Qt Quick/QML and OpenSSL go too — this build is QtWidgets throughout and talks to
-nothing over the network.
+Qt Quick/QML goes too, this build is QtWidgets throughout. Python's `ssl` stays: the
+speech model download, the 🔔 update check and the 🐞 error reports need HTTPS.
 
 Two consequences of the locked flavor, both driven by the `build_flavor.txt`
 marker PyInstaller ships inside the app:
@@ -258,13 +261,18 @@ demand librosa for this flavor.
 with hashes, for Windows, macOS and Linux — plus the build tools from
 `requirements-build.txt` (PyInstaller and its hooks decide what lands in the
 bundle). Every build script and CI job installs from a lock, so the same tag
-built weeks apart bundles the same binaries.
+built weeks apart bundles the same binaries. The test suite runs on
+`requirements.lock` only, so the player and full locks pin the packages they
+share with it at the same versions. Two in the full lock differ, `tokenizers` and
+`huggingface-hub`, because transformers needs older ones; those reach the
+testers untested.
 
 To move a pin: change it in the `.txt`, regenerate the lock with the command
 in its header (`uv pip compile … --universal --python-version 3.14
 --generate-hashes`; uv keeps every other pin the lock already has), run the
 suite and commit both files. `tests/app/test_build_flavor.py` fails while a lock
-and its `.txt` disagree.
+and its `.txt` disagree, and while another lock pins a shared package at a
+version the suite did not run on.
 
 ## The manual (PDF)
 
@@ -303,7 +311,8 @@ downloads also show them in a `Licenses` folder beside the manual.
 
 When frozen, the app resolves its data directory to the folder the `.exe` sits in
 (`planner.config._app_dir()` switches from `__file__` to `sys.executable` under
-PyInstaller). So these all read/write in `dist\DanceSport-Planner-Player\`:
+PyInstaller). Started from the build folder, these all read/write in
+`dist\DanceSport-Planner-Player\`:
 
 - `audio_features.db` — the analysed-features / caches database
 - `gui_settings.json`, `autosave_playlist.json`, `themes.json`
@@ -312,8 +321,15 @@ PyInstaller). So these all read/write in `dist\DanceSport-Planner-Player\`:
 - `playlists\` — generated M3U output
 - `crash.log`
 
+**Do not keep your data in `dist\`.** PyInstaller deletes the whole output folder
+on every build. A build therefore stops with a list of the files while that folder
+holds anything the build did not make (`tools/dev/dist_guard.py`, called by
+`dancesport.spec`): move them away, or delete them yourself. To use a build for
+real, install it with the setup or copy the folder somewhere else.
+
 To reuse an already-analysed library, **copy your existing `audio_features.db`**
-(and optionally `gui_settings.json`) next to `DanceSport-Planner-Player.exe`.
+(and optionally `gui_settings.json`) next to `DanceSport-Planner-Player.exe` in that
+copy.
 
 The build used to be called `DancePlaylist` (and `DancePlaylist-Full`). A new
 build goes to a new folder and leaves `dist\DancePlaylist\` in place, so the
@@ -349,8 +365,9 @@ app / .exe, then an unpacked `chromaprint-fpcalc-*\` folder in the project
 root, then `PATH`, then the macOS package-manager prefixes. Without it the
 check simply does not offer the search. `build_exe.bat` copies `fpcalc.exe`
 next to the app like ffmpeg, and the GitHub Windows build fetches the pinned
-v1.6.2 zip (SHA-256 checked, `Fetch fpcalc` in `build-player.yml`; a new version
-needs its own hash). macOS: not bundled, `brew install chromaprint`.
+v1.6.2 zip (SHA-256 checked, `Fetch fpcalc` in `build-player.yml`, `build-rc.yml` and
+`build-tester.yml`; a new version needs its own hash in all three). macOS: not bundled,
+`brew install chromaprint`.
 
 ## Signalsmith Stretch (the tempo of a tapped player)
 
@@ -376,7 +393,8 @@ from <https://www.gyan.dev/ffmpeg/builds/> and either
 
 - put it on `PATH`, or
 - unpack it into the project root as it comes, e.g. `ffmpeg-9.0.2-essentials_build\`
-  (any version; with several, the newest is used), or
+  (a run from source takes any version, with several the newest; `build_exe.bat` copies
+  only this one into a build), or
 - drop a bare `ffmpeg.exe` into the project root.
 
 `find_ffmpeg()` (shared/audio/audio_probes.py) checks `PATH` first, then next to the app /

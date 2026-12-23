@@ -1024,7 +1024,10 @@ class DropOnWarmupTest(_Base):
         self.assertNotIn("rounds re-cut", self.toast.call_args.args[1])
 
     def test_a_wish_already_there_adds_nothing(self):
-        self.patch(self.t, "_insert_warmup_files", return_value=0)
+        def held(*_a):
+            self.t.drop_held = 1
+            return 0
+        self.patch(self.t, "_insert_warmup_files", side_effect=held)
         self.t.dropEvent(self.ev(self.t, 1, mime=_urls(self.mp3)))
         self.assertIn("nothing added", self.toast.call_args.args[1])
         self.move.assert_not_called()

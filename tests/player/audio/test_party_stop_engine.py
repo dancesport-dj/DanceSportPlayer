@@ -196,13 +196,14 @@ class StopRowTest(_Fixture):
         self.assertGreater(p.stop_time_combo.count(), 0)
         self.assertTrue(p.stop_text().startswith("⏹  Stops at "))
 
-    def test_without_auto_advance_the_rule_is_asleep(self):
+    def test_the_rule_stands_while_the_panel_shows_a_manual_list(self):
+        """Whether it counts is up to the list that plays, not to the one the
+        DJ looks at (test_story_between_hands)."""
         p = self.panel(auto_advance=True)
         self.choose(p, "this")
         p.advance_check.setChecked(False)
-        self.assertFalse(p.stop_due(datetime.now()))
-        self.assertFalse(p.stop_title_ended(datetime.now()))
-        self.assertEqual(p.stop_text(), "")
+        self.assertTrue(p.stop_due(datetime.now()))
+        self.assertEqual(p.stop_text(), "⏹  Stops after this title")
 
     def test_changing_it_saves_nothing(self):
         p = self.panel(auto_advance=True)
@@ -263,10 +264,24 @@ class StopEngineTest(_Fixture):
         self.assertIsNotNone(desk._between.pending)
         self.assertEqual(p.stop_combo.currentData(), "this")
 
+    def test_on_a_manual_list_the_rule_is_asleep(self):
+        desk = self.deck(auto_advance=False)
+        self.table.current_play_row = self.song_rows()[0]
+        shown = self.card(desk)
+        p = desk.play_panel
+        p.stop_combo.setCurrentIndex(p.stop_combo.findData("this"))
+        desk._refresh_next_up()
+        self.assertNotIn("⏹", shown[-1])
+        desk._queue_auto_advance()
+        self.assertEqual(desk._between.stop_note, "")
+        self.assertEqual(p.stop_combo.currentData(), "this")
+
     def card(self, desk):
         shown = []
         desk._big_player = SimpleNamespace(set_next_up=shown.append,
-                                           loop_mode=lambda: False)
+                                           loop_mode=lambda: False,
+                                           tso_mode=lambda: False,
+                                           gemuetlich_mode=lambda: False)
         desk._music_left = lambda: 60.0
         return shown
 
@@ -364,6 +379,9 @@ class StopFadeTickTest(_Fixture):
 
             def _is_playing_mode(self):
                 return True
+
+            def _playing_advance(self):
+                return self.play_panel.auto_advance()
 
             def _note_on_air(self):
                 pass

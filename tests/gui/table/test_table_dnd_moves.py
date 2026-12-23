@@ -26,6 +26,7 @@ class ReplaceRowTest(_Base):
     def suggest(self, t, entry):
         sugg = mock.Mock()
         sugg.lib.entry_for.return_value = entry
+        sugg.similarity.return_value = None
         t.suggester = sugg
         return sugg
 
@@ -156,6 +157,7 @@ class MoveBlockTest(_Base):
         t = self.t
         t.use_timbre = True
         sugg = t.suggester = mock.Mock()
+        sugg.similarity.return_value = None
         t._move_rows_block([self.row_of(t, "LW 1"), self.row_of(t, "LW 2")],
                            self.row_of(t, "LW 3"))
         self.assertEqual(self.titles("Vorrunde"), [["LW 3", "TG 1"], ["LW 4", "TG 2"]])

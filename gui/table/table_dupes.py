@@ -681,7 +681,8 @@ class TableDupesMixin(PlaylistTableHost):
         dlg.show()
 
     def _apply_late_twins(self, pairs: list, choices: list[str]) -> None:
-        """Take out the title each answer names, found by its file now."""
+        """Take out the title each answer names, found by its file now. The one
+        on the air stays: the music went on while the window was open."""
         gone = {path_case_key((ent if c == REMOVE_NEW else held).path)
                 for (ent, held, _same), c in zip(pairs, choices, strict=True)
                 if c in (REMOVE_NEW, REMOVE_HELD)}
@@ -689,8 +690,9 @@ class TableDupesMixin(PlaylistTableHost):
         for r, m in self.row_meta.numbered():
             key = path_case_key(m.entry.path) if m.entry is not None else None
             if key in gone:
-                rows.append(r)
                 gone.discard(key)
+                if not self.keep_on_air(m.entry):
+                    rows.append(r)
         if not rows or not self.drop_title_rows(rows):
             return
         log.info("🗑 Same recording removed\n"
@@ -707,7 +709,9 @@ class TableDupesMixin(PlaylistTableHost):
         if len(pairs) == 1:
             return [self._ask_soft_duplicate(pairs[0][0], pairs[0][1], offer_both=True)]
         dlg = DropDuplicatesDialog(self.host.dialog_parent() or self, pairs)
-        if dlg.exec() != DropDuplicatesDialog.DialogCode.Accepted:
+        accepted = dlg.exec() == DropDuplicatesDialog.DialogCode.Accepted
+        dlg.deleteLater()
+        if not accepted:
             return None
         return dlg.choices()
 

@@ -499,14 +499,17 @@ class GuestDesk(QObject):
     def _party_state(self, table) -> tuple[list, list, int, set]:
         """The panel's song rows, their titles, the index of the one on air
         (-1: none) and the paths played tonight. Between two titles the one
-        the pause leads to counts as the next."""
+        the pause leads to counts as the next, and so does one only cued."""
         metas = [m for _r, m in table.row_meta.numbered()]
 
         def index_of(row: int) -> int:
             return next((i for i, m in enumerate(metas) if table.row_meta.at(row) is m), -1)
 
+        desk = self.win._acting_desk()
         playing = index_of(table.current_play_row)
-        nxt = live_target(self.win._acting_desk()._between.pending)
+        if playing >= 0 and desk.cued:
+            playing -= 1      # ⏯ starts it: nothing of this list is on air yet
+        nxt = live_target(desk._between.pending)
         if playing < 0 and nxt is not None and nxt[0] is table and index_of(nxt[1]) >= 0:
             playing = index_of(nxt[1]) - 1
         played = {p for t in self.win._deckset.all_tables for p in t.played_paths}
@@ -553,11 +556,11 @@ class GuestDesk(QObject):
                 sections.pop(path, None)
             else:
                 sections[path] = old
+        self._label_swaps(sections)      # first: a swapped-out title may be put aside later
         for path in aside:
             if path not in self.aside_rounds:
                 self.aside_rounds[path] = sections.get(path)
             sections[path] = i18n.t("Set aside for guest requests")
-        self._label_swaps(sections)
 
     def _label_swaps(self, sections: dict):
         """A title brought nearer and the one that took its place swap their
@@ -864,6 +867,7 @@ class GuestDesk(QObject):
             self.badge = badge
         waiting = sum(item["count"] for item in self.inbox)
         badge.setText(f" {waiting}" if waiting else "")  # i18n: data — a count
+        badge.setAccessibleName(f"{i18n.t('Guest requests')} {waiting or ''}".strip())
         badge.setVisible(self.server is not None or waiting > 0)
         if not waiting:
             self.seen()

@@ -177,6 +177,17 @@ class ColumnWidthTest(_TableTest):
         self.assertEqual(t.columnWidth(COL_ARTIST), 210)
         self.assertEqual(t.columnWidth(COL_BPM), 64)
 
+    def test_a_damaged_width_is_left_out_and_the_others_apply(self):
+        """load_settings only checks that `column_widths` is a dict; a value of
+        the wrong kind inside it stopped the window from being built."""
+        t = self.table()
+        before = t.columnWidth(COL_POP)
+        t.set_column_widths({"x": 90, str(COL_POP): None, str(COL_BPM): [1], "3": 210})
+        self.assertEqual(t.columnWidth(COL_ARTIST), 210)
+        self.assertEqual(t.columnWidth(COL_POP), before)
+        t.set_column_widths([210])
+        self.assertEqual(t.columnWidth(COL_ARTIST), 210)
+
     def test_a_hidden_column_keeps_the_width_it_had(self):
         """Qt reports 0 for a hidden section; saving that would bring the column
         back as an invisible sliver."""

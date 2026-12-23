@@ -70,6 +70,13 @@ class WarmupRegenStripeTest(unittest.TestCase):
     def bg(self, row):
         return self.table.item(row, COL_TITLE).background().color().name()
 
+    def test_a_retagged_row_keeps_its_shade(self):
+        t = self.table
+        rows = t.row_meta.song_rows()
+        before = [self.bg(r) for r in rows]
+        t.refresh_paths([m.entry.path for _r, m in t.row_meta.numbered()])
+        self.assertEqual([self.bg(r) for r in rows], before)
+
     def test_every_song_row_keeps_its_shade_after_a_reroll(self):
         t = self.table
         song_rows = t.row_meta.song_rows()

@@ -26,6 +26,7 @@ from gui.config_panel import ConfigPanel
 from gui.dialogs import PLAYER_FIRST_START
 from gui.hints_label import HintsLabel
 from gui.window.layout_store import DEFAULT_SPLITTER_SIZES
+from planner import i18n
 from shared.appearance import theme
 
 HAS_MULTIMEDIA = importlib.util.find_spec("PySide6.QtMultimedia") is not None
@@ -137,7 +138,8 @@ class WindowBuildMixin(MainWindowHost):
         player_bar = QWidget()
         player_bar.setFixedHeight(34)
         pb = QHBoxLayout(player_bar)
-        pb.setContentsMargins(4, 2, 4, 2)
+        # No left margin: the ◂ fold lines up with the panes' left edge above.
+        pb.setContentsMargins(0, 2, 4, 2)
 
         # Undo / redo buttons (mirror Ctrl+Z / Ctrl+Y) for discoverability. They show
         # the number of available steps and go blue⇄grey so it's obvious at a glance
@@ -153,12 +155,14 @@ class WindowBuildMixin(MainWindowHost):
         pb.addWidget(self._build_left_fold_btn())
         self.undo_btn = QToolButton()
         self.undo_btn.setText("↶")
+        self.undo_btn.setAccessibleName(i18n.t("Undo"))
         self.undo_btn.setStyleSheet(_undo_style)
         self.undo_btn.setEnabled(False)
         self.undo_btn.clicked.connect(self._undo)
         pb.addWidget(self.undo_btn)
         self.redo_btn = QToolButton()
         self.redo_btn.setText("↷")
+        self.redo_btn.setAccessibleName(i18n.t("Redo"))
         self.redo_btn.setStyleSheet(_undo_style)
         self.redo_btn.setEnabled(False)
         self.redo_btn.clicked.connect(self._redo)

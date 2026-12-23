@@ -33,10 +33,13 @@ from tests.gui.window.test_bundle_export_thread import _FakeBusy
 from tests.qt_test_support import reap_widget, route_boxes
 
 app = QApplication.instance() or QApplication([])
-DATED = f"Turnier_{date.today().isoformat()}"
+# A fixed day: a run over midnight would expect yesterday's name.
+TODAY = date(2026, 12, 22)
+DATED = f"Turnier_{TODAY.isoformat()}"
 ROOT = playlist_dir()
 
 
+@mock.patch.object(main_bundle, "date", mock.Mock(today=lambda: TODAY))
 class GuessTest(unittest.TestCase):
     def setUp(self):
         # A window built earlier in the process repoints the playlist folder

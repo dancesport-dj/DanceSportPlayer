@@ -90,6 +90,31 @@ class RemoveTitleMenuTest(unittest.TestCase):
         self.assertIn("🗑  Remove this title	Del", texts)
         self.assertNotIn("🗑  Remove this title (keep slot)", texts)
 
+    def _theme(self):
+        t = self._table(running_order=True)
+        t.load_theme(list(SONGS), "🎬 Movies", lambda *a: None, None)
+        t.confirm_delete = lambda *_a: True
+        return t
+
+    @staticmethod
+    def _titles(t):
+        return [e.title for e in t.row_meta.entries()]
+
+    def test_a_theme_list_loses_the_row(self):
+        """The menu offered it, the question was answered, and nothing went."""
+        t = self._theme()
+        row = self._song_row(t)
+        self.assertIn("🗑  Remove this title	Del", self._menu(t, row))
+        self.assertTrue(t.clear_slots_at({row}))
+        self.assertEqual(self._titles(t), ["LW 2", "LW 3"])
+        self.assertIn("(2 tracks,  ~6:00)", t.item(0, 0).text())
+
+    def test_del_takes_the_selected_titles_of_a_theme_list(self):
+        t = self._theme()
+        t.selectRow(self._song_row(t))
+        self.assertTrue(t._clear_selected_slots())
+        self.assertEqual(self._titles(t), ["LW 2", "LW 3"])
+
     def test_a_selection_is_removed_as_a_whole(self):
         t = self._table(running_order=False)
         rows = list(t.row_meta.song_rows())

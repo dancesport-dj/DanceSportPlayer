@@ -41,13 +41,13 @@ def mostly(usual, other) -> st.SearchStrategy:
 COMMAND_DOCS = st.one_of(
     st.fixed_dictionaries(
         {"cmd": mostly(st.sampled_from(sorted(rs.COMMANDS)), st.text(max_size=6) | json_values)},
-        optional={"pad": mostly(st.integers(-2, 40), json_values),
+        optional={"pad": mostly(st.sampled_from(["0.0.1.af", "12.3.4.0", ""]) | texts, json_values),
                   "to": mostly(st.floats(-0.5, 1.5) | st.integers(-2, 40), json_values),
                   "level": mostly(st.floats(-0.5, 1.5) | st.integers(-1, 2), json_values),
                   "title": mostly(texts, json_values)}),
     json_docs(["cmd", "pad", "to", "level", "title"]))
 
-GOOD_COMMANDS = [{"cmd": "pad", "pad": 3}, {"cmd": "seek", "to": 0.5},
+GOOD_COMMANDS = [{"cmd": "pad", "pad": "0.0.3.af"}, {"cmd": "seek", "to": 0.5},
                  {"cmd": "volume", "level": 1}, {"cmd": "jump", "to": 0, "title": "Song 01"},
                  {"cmd": "toggle"}]
 
@@ -126,8 +126,8 @@ class RemoteCommandFuzzTest(unittest.TestCase):
                 self.assertIs(type(arg), float)
                 self.assertTrue(math.isfinite(arg) and 0 <= arg <= 1, arg)
             elif cmd == "pad":
-                self.assertIs(type(arg), int)
-                self.assertGreaterEqual(arg, 0)
+                self.assertIs(type(arg), str)
+                self.assertTrue(0 < len(arg) <= rs.MAX_PAD_ID, arg)
             elif cmd == "jump":
                 to, title = arg
                 self.assertIs(type(to), int)

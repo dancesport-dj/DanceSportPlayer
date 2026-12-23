@@ -13,6 +13,9 @@ class EverythingToThePlaylistFolder:
     def exec(self):
         return QDialog.DialogCode.Accepted
 
+    def deleteLater(self):
+        pass
+
     def picks(self) -> list[int]:
         return list(range(len(self.names)))
 

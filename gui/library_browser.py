@@ -70,6 +70,7 @@ from gui.table.star_rating import StarDelegate
 from planner import i18n
 from planner.lyrics import store as lyrics_store
 from planner.lyrics import verdict as kid_verdict
+from planner.lyrics.search_phrases import without_apostrophes
 from planner.models import (  # auto-resolved
     DANCE_NAMES,
     DEFAULT_DANCES,
@@ -84,6 +85,7 @@ from planner.playlist.planned import path_key
 from planner.terms import dance_name
 from shared.widgets import (
     FlowLayout,
+    name_by_tip,
 )
 
 log = logging.getLogger("dancesport.gui.library_browser")
@@ -153,6 +155,11 @@ class LibraryBrowser(LibraryColumnsMixin, LibraryFillMixin, LibraryRowsMixin,
         # The fill that is being written, and the last one that finished.
         self.fill_meta: tuple | None = None
         self.filled: Filled | None = None
+        # What each step of a fill puts back: the ■ on the title playing, and
+        # the selection as far as its rows are not written yet.
+        self.playing_path: str | None = None
+        self.unwritten_picks: set[str] = set()
+        self.own_selecting = False
         # 🔢 A filter that hides rows in place: row → place among those shown.
         # None while every row is shown, and row + 1 is the place.
         self.shown_place: dict[int, int] | None = None
@@ -231,6 +238,7 @@ class LibraryBrowser(LibraryColumnsMixin, LibraryFillMixin, LibraryRowsMixin,
         self.folder_filter.setIcon(funnel_icon())
         self.folder_filter.setCheckable(True)
         self.folder_filter.setToolTip(i18n.t("Sort the folders"))
+        name_by_tip(self.folder_filter)
         self.folder_filter.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         sort_menu = QMenu(self.folder_filter)
         sort_group = QActionGroup(sort_menu)
@@ -296,6 +304,7 @@ class LibraryBrowser(LibraryColumnsMixin, LibraryFillMixin, LibraryRowsMixin,
         self.fold_btn = QToolButton()
         self.fold_btn.setText("▾")
         self.fold_btn.setToolTip("Fold the library pane to its header")
+        name_by_tip(self.fold_btn)
         self.fold_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.fold_btn.clicked.connect(lambda: self.set_folded(not self.folded))
         hh.addWidget(self.fold_btn)
@@ -329,6 +338,7 @@ class LibraryBrowser(LibraryColumnsMixin, LibraryFillMixin, LibraryRowsMixin,
             "Scan the whole music repository again for new and changed titles.\n"
             "Reads the tags only, no audio analysis; the progress shows in the\n"
             "status bar.")
+        name_by_tip(self.rescan_btn)
         self.rescan_btn.setStyleSheet(hdr_btn_qss)
         self.rescan_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.rescan_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -357,6 +367,7 @@ class LibraryBrowser(LibraryColumnsMixin, LibraryFillMixin, LibraryRowsMixin,
             "Search the transcribed lyrics too: the search box then also finds\n"
             "the titles that sing the typed words, in that order. Only tracks\n"
             "whose lyrics were analysed (⚙ Settings → Analysis) can match.")
+        self.lyrics_btn.setAccessibleName(i18n.t("Search the transcribed lyrics too"))
         self.lyrics_btn.setStyleSheet(hdr_btn_qss)
         self.lyrics_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.lyrics_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -574,6 +585,7 @@ class LibraryBrowser(LibraryColumnsMixin, LibraryFillMixin, LibraryRowsMixin,
         self.fold_btn.setToolTip(
             "Unfold the library pane" if folded
             else "Fold the library pane to its header")
+        name_by_tip(self.fold_btn)
         self.setMaximumHeight(
             self.hdr.sizeHint().height() + 4 if folded else 16777215)
         self.foldToggled.emit(folded)
@@ -796,6 +808,7 @@ class LibraryBrowser(LibraryColumnsMixin, LibraryFillMixin, LibraryRowsMixin,
         stale_before = (date.today().year - int(plays[-1])) if plays.startswith("stale") else None
         unplanned_only = self.unplanned_chk.isChecked()
         class_only = self.class_only_chk.isChecked()
+        typed = without_apostrophes(text)
         folder_view = self.folder_btn.isChecked()
         if folder_view and not self.folders.shows(self.entries):
             self.folders.set_titles(self.entries)
@@ -861,7 +874,7 @@ class LibraryBrowser(LibraryColumnsMixin, LibraryFillMixin, LibraryRowsMixin,
                 hay = self.search_texts.get(id(e))
                 if hay is None:
                     hay = self.search_texts[id(e)] = self._search_text(e)
-                if text not in hay and not (sung and fp_of is not None and fp_of(e.path) in sung):
+                if typed not in hay and not (sung and fp_of is not None and fp_of(e.path) in sung):
                     continue
             rows.append(e)
         self._populate(rows, self._keep_state())
@@ -873,11 +886,12 @@ class LibraryBrowser(LibraryColumnsMixin, LibraryFillMixin, LibraryRowsMixin,
     def _search_text(self, e: MusicEntry) -> str:
         """What the search box matches, lower case. The file name too: the
         card, the log and the deck name a title by its file, and that is what
-        gets typed here. The album too: "Very Ballroom" is often only in the tag."""
-        return " ".join(filter(None, (
+        gets typed here. The album too: "Very Ballroom" is often only in the tag.
+        Without apostrophes, as they are typed or left out at will."""
+        return without_apostrophes(" ".join(filter(None, (
             e.title, e.path.stem, getattr(e, "tag_artist", None),
             getattr(e, "tag_title", None), getattr(e, "tag_album", None),
-            *(getattr(e, "comment_tags", None) or ())))).lower()
+            *(getattr(e, "comment_tags", None) or ()))))).lower()
 
     def _forget_filter_sources(self):
         """The kept languages, kid verdicts and search texts are read again on
@@ -894,7 +908,7 @@ class LibraryBrowser(LibraryColumnsMixin, LibraryFillMixin, LibraryRowsMixin,
         """The fingerprints whose lyrics sing `text`, when 📝 Lyrics is ticked."""
         if not text or self.fp_of is None or not self.lyrics_btn.isChecked():
             return set()
-        return lyrics_store.search(text)
+        return lyrics_store.search_typed(text)
 
     def _sung_in(self, lang: str) -> set[str] | None:
         """🗣 The fingerprints sung in `lang` ("other": in a language the
@@ -918,12 +932,12 @@ class LibraryBrowser(LibraryColumnsMixin, LibraryFillMixin, LibraryRowsMixin,
                 *(KID_FILTER_VERDICTS[k] for k in kids))
         return self.kid_sets[key]
 
-    def _keep_state(self):
-        """(selected paths, playing path) for `_populate` to put back (#75)."""
+    def _keep_state(self) -> set[str]:
+        """The selected paths for `_populate` to put back (#75), those a
+        running fill has not reached included."""
         selected = {str(self.row_path(i.row()))
-                    for i in self.table.selectionModel().selectedRows()} | self.wanted_paths
-        row = self.current_play_row()
-        return selected, (str(self.row_path(row)) if row >= 0 else None)
+                    for i in self.table.selectionModel().selectedRows()}
+        return selected | self.unwritten_picks | self.wanted_paths
 
     def _on_sort_changed(self, *_):
         """A header click: the same rows again, in the new order, keeping the

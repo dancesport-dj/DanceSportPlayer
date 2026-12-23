@@ -22,6 +22,7 @@ from shared.audio.eq_panel import EQ_TABS, EqPanel
 from shared.audio.eq_question import confirm_music_eq
 from shared.audio.playback import eq_available
 from shared.stores import save_settings
+from shared.widgets import name_by_tip
 
 # What the ♪ Takt card has no need of: the tabs, the switches, the preset list.
 EQ_QSS = (
@@ -74,6 +75,7 @@ class EqCard(FloatingCard):
         close_btn = QToolButton()
         icon_button(close_btn, "close", 11, INK)
         close_btn.setToolTip(i18n.t("Close"))
+        name_by_tip(close_btn)
         close_btn.clicked.connect(self.closeRequested.emit)
         top.addWidget(close_btn)
         lyt.addLayout(top)

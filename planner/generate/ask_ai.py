@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from planner import i18n
 from planner.generate import llm
 from planner.generate.ask_plan import AskItem, AskRun
-from planner.generate.llm_backend import CLAUDE_MODEL
+from planner.generate.llm_backend import CLAUDE_MODEL, raise_if_cancelled
 from planner.generate.llm_catalog import catalog_rows
 from planner.generate.llm_reply import parse_plan, parse_ratings
 
@@ -257,6 +257,7 @@ def rate_items(run: AskRun, request: str, setup: AskSetup, *, sound=None, lyrics
         llm._step(on_step, "sent", title, system + "\n\n" + user)
         raw, backend = llm._ask(system, user, model=setup.model, config_dir=setup.config_dir,
                                 timeout=setup.timeout, on_step=on_step, cancel=cancel)
+        raise_if_cancelled(cancel)   # the dialog has put the old scores back by now
         llm._step(on_step, "received", f"{title} — {backend}", raw)
         _apply_ratings(batch, parse_ratings(raw))
     log.info("✨ Ask AI rated\n"

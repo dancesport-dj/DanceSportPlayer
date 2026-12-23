@@ -33,6 +33,7 @@ from shared.widgets import (
 )
 
 if TYPE_CHECKING:
+    from gui.decks.running_order import Row
     from gui.table.playlist_table import PlaylistTable
     from gui.window.hosts import PlaylistTableHost
 else:
@@ -117,8 +118,9 @@ class TableDropRowsMixin(PlaylistTableHost):
                 show_toast(self, (i18n.t("➕  Added %d track(s)") if self.player_list
                                    else i18n.t("➕  Added %d track(s) — rounds re-cut"))
                             % added)
-            elif not (len(paths) == 1
-                      and self._settle_held_insert(paths[0], self._drop_index(e), e)):
+            elif len(paths) == 1 and self._settle_held_insert(paths[0], self._drop_index(e), e):
+                pass                            # the box that asks says it
+            elif self.drop_held:                # not after Cancel or an unreadable file
                 show_toast(self, "Already in the list — nothing added")
             return
         if not paths or not (0 <= row < len(self.row_meta)):
@@ -133,12 +135,15 @@ class TableDropRowsMixin(PlaylistTableHost):
         paths, replaced_rows, add_too = plan
         placed_rows = list(replaced_rows)
         kw = {"decided": True} if add_too else {}
-        if paths:
+        aim_taken = row in replaced_rows    # the slot aimed at holds a title of this drop
+        if paths and aim_taken:
+            placed_rows += self._fill_empty_slots_with(paths, row + 1, **kw)
+        elif paths:
             if self._replace_row_with_path(row, paths[0], **kw):
                 placed_rows.insert(0, row)
             if len(paths) > 1:
                 placed_rows += self._fill_empty_slots_with(paths[1:], row + 1, **kw)
-        if len(paths) > 1:
+        if len(paths) > 1 or (paths and aim_taken):
             skipped = len(paths) - sum(1 for r in placed_rows if r not in replaced_rows)
             if placed_rows:
                 msg = i18n.t("🎯  Placed %d track(s)") % len(placed_rows)
@@ -406,6 +411,15 @@ class TableDropRowsMixin(PlaylistTableHost):
         box.finished.connect(finished)
         box.show()
 
+    def _find_placement(self, placed: Row) -> int:
+        """The row number `placed` has by now, or -1. A re-render keeps the id of
+        a title's row; an empty slot is found by its place in the draw."""
+        row = self.row_meta.row_of(placed.uid)
+        if row >= 0 or placed.filled:
+            return row
+        return next((r for r, m in enumerate(self.row_meta)
+                     if m and not m.backup and m.slot() == placed.slot()), -1)
+
     def _settle_held_slot(self, held_row: int, row: int) -> None:
         """A title dropped ONTO `row` sits in `held_row` already. A Replace runs as
         a swap whose other half then leaves, so a running title's marker goes with
@@ -421,13 +435,17 @@ class TableDropRowsMixin(PlaylistTableHost):
                              % target.title)
                 choices.insert(0, "replace")
         before = self.row_meta.entries()
+        asked_target, asked_held = self.row_meta[row], self.row_meta[held_row]
 
         def settle(choice):
             # The list may have moved on while the box was up: then the rows
-            # asked about are not these any more.
+            # asked about are not these any more. The same titles can still sit
+            # on other row numbers (the header view was switched).
             if not choice:
                 return
-            if self.row_meta.entries() != before:
+            row = self._find_placement(asked_target)
+            held_row = self._find_placement(asked_held)
+            if self.row_meta.entries() != before or min(row, held_row) < 0:
                 show_toast(self, i18n.t("The list changed meanwhile — nothing done"))
                 return
             # The music went on while the box was up: the title a Replace would
@@ -436,18 +454,22 @@ class TableDropRowsMixin(PlaylistTableHost):
                 show_toast(self, i18n.t("“%s” is playing now — nothing replaced")
                            % target.title, error=True)
                 return
+            leaving = self.row_meta[row].uid
             if self.warmup:
                 self._swap_song_rows(row, held_row)
             else:
                 self._move_or_swap_rows(held_row, row)
             # A slot refuses a title of another dance: then nothing moved, and the
-            # old place still holds the only copy. Found by identity: a warm-up
-            # swap can re-cut the strips and shift the rows.
+            # old place still holds the only copy. Found by its id: a warm-up
+            # swap can re-cut the strips and shift the rows, and the same title
+            # may stand in another round too.
             if choice == "replace":
-                spot = next((r for r, m in self.row_meta.numbered()
-                             if m.entry is target), None)
-                if spot is not None and spot != row:
-                    self.clear_slots_at({spot})
+                spot = self.row_meta.row_of(leaving) if target is not None else -1
+                if spot not in (-1, row):
+                    if self.warmup:   # a party list has no slot to keep
+                        self.drop_running_order_rows({spot})
+                    else:
+                        self.clear_slots_at({spot})
                 self._pulse_entry(held, held_row)   # the same flash a swap gives
 
         self._ask_held_drop(held.title, lines, choices, settle)
@@ -479,6 +501,7 @@ class TableDropRowsMixin(PlaylistTableHost):
         held = self.row_meta[held_row].entry
         snap = _DropSnapshot(e)
         before = self.row_meta.entries()
+        held_pos = rows.index(held_row)
 
         def settle(choice):
             if not choice:
@@ -486,12 +509,18 @@ class TableDropRowsMixin(PlaylistTableHost):
             if self.row_meta.entries() != before:
                 show_toast(self, i18n.t("The list changed meanwhile — nothing done"))
                 return
+            # The same titles, but maybe on other row numbers: the header view
+            # can be switched while the box is up.
+            rows = self.row_meta.song_rows()
+            held_row = rows[held_pos]
             if choice == "add":
                 # Its own object: the rows of the two are told apart by identity.
                 twin = copy.copy(dropped)
                 cur = self.row_meta.entries()
                 with self._one_change_report():
-                    self.reload_warmup(cur[:pos] + [twin] + cur[pos:])
+                    ids = self.row_meta.song_ids()
+                    self.reload_warmup(cur[:pos] + [twin] + cur[pos:],
+                                       ids=ids[:pos] + [None] + ids[pos:])
                     self._focus_rows([r for r, m in self.row_meta.numbered()
                                       if m.entry is twin])
                     src = snap.source()
@@ -505,10 +534,9 @@ class TableDropRowsMixin(PlaylistTableHost):
             elif choice == "swap":
                 self._swap_song_rows(rows[pos], held_row)
             elif choice == "replace":
-                entries = self.row_meta.entries()
-                old = rows.index(held_row)
-                entries.insert(pos - (old < pos), entries.pop(old))
-                self._apply_song_reorder(entries, select=[held])
+                order = [r for r in rows if r != held_row]
+                order.insert(pos - (held_pos < pos), held_row)
+                self._apply_song_reorder(order, select=[held])
                 self._pulse_entry(held, held_row)   # the same flash a swap gives
 
         self._ask_held_drop(held.title, lines, choices, settle)

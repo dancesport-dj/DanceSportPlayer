@@ -193,6 +193,7 @@ class PlaylistTable(PlayStartMixin, PlayMarksMixin, RowFillMixin, TableColumnsMi
         self.collapsed: set = set()
         self.hdr_base_text: dict[int, str] = {}
         self.hdr_plain_text: dict[int, str] = {}   # strips that do not fold
+        self.theme_label = ""   # what a theme list's header names it
         # Which column of a header row currently carries its label - the leftmost
         # one, which changes when the operator drags a column elsewhere.
         self.hdr_text_col: dict[int, int] = {}
@@ -569,6 +570,29 @@ class PlaylistTable(PlayStartMixin, PlayMarksMixin, RowFillMixin, TableColumnsMi
         self.setRowCount(0)
         self.row_meta.clear()
 
+    def clear_deck(self):
+        """Empty the list and all it stood for: heat grid, mode, spares, the
+        stacked context, marks, pins and its file. What stays behind here comes
+        back with the next drop."""
+        self.clear_rows()
+        self.playlist = None
+        # Wiping a deck also drops its dynamic mode back to the default (static).
+        self.dynamic = False
+        self.dynamic_capacity = []
+        self.dynamic_dances = []
+        self.dynamic_backups = {}
+        self.round_ctx = {}
+        self.round_skip_dances = {}
+        # …and its 🔁 "potential replace" marks, so a later restore/refill can't
+        # resurrect orange rows the wipe was supposed to clear.
+        self.marked_paths = set()
+        self.pinned_paths = set()
+        self.m3u_path = None   # an empty deck is no file any more
+        # A blanked deck has no committed competition style — so the first track
+        # dropped in defines it and the cross-style guard doesn't fire spuriously
+        # against a stale "Latin"/"Standard" left over from the cleared list.
+        self._style = ""
+
     def set_change_callback(self, cb: Callable[[], object] | None):
         """Register a callback fired after every grid edit (for autosave)."""
         self.change_cb = cb
@@ -643,10 +667,7 @@ class PlaylistTable(PlayStartMixin, PlayMarksMixin, RowFillMixin, TableColumnsMi
                     continue
                 key = m.issue_key()
                 if old.get(key) != new.get(key):
-                    bg = row_stripe(m.h_idx or 0)
-                    self.fill_song_row(r, m, bg)
-                    if r == self.current_play_row:
-                        self.sync_play_glyph()   # a fresh fill says ▶
+                    self._refill_row(r, m)
         return issues
 
     def set_resume_marks(self, marks: dict[str, int]) -> None:
@@ -660,10 +681,7 @@ class PlaylistTable(PlayStartMixin, PlayMarksMixin, RowFillMixin, TableColumnsMi
         self.resume_marks = marks
         for r, m in self.row_meta.numbered():
             p = m.path_str
-            # A wishlist is all theme rows, and they carry the badge like any other.
-            if not p or (m.theme and not self.flat_mode):
-                continue
-            if old.get(p) != marks.get(p):
+            if p and old.get(p) != marks.get(p):
                 self._refill_row(r, m)   # a fresh fill says ▶: it puts the ■ back
 
     def set_wish_marks(self, paths, icon) -> None:
@@ -709,7 +727,7 @@ class PlaylistTable(PlayStartMixin, PlayMarksMixin, RowFillMixin, TableColumnsMi
                 m.dance = m.entry.dance or ""
                 bg = row_stripe(flat - 1)
             else:
-                bg = row_stripe(m.h_idx or 0)
+                bg = self._row_base_bg(r, m)
             self.fill_song_row(r, m, bg)
             if r == self.current_play_row:
                 self.sync_play_glyph()   # a fresh fill says ▶
@@ -824,8 +842,10 @@ class PlaylistTable(PlayStartMixin, PlayMarksMixin, RowFillMixin, TableColumnsMi
         old_col = self.hdr_text_col.get(row, 0)
         if new_col != old_col:
             self.setSpan(row, old_col, 1, 1)
-            previous = self.item(row, old_col)
-            if previous is not None:
+            previous, now = self.item(row, old_col), self.item(row, new_col)
+            if previous is not None and now is not None:
+                now.setToolTip(previous.toolTip())
+                previous.setToolTip("")
                 previous.setText("")
             self.hdr_text_col[row] = new_col
         it = self.item(row, new_col)
@@ -865,7 +885,7 @@ class PlaylistTable(PlayStartMixin, PlayMarksMixin, RowFillMixin, TableColumnsMi
     def collapse_all(self):
         """Collapse every round (one row per round visible)."""
         self.collapsed = set(self.round_hdr_rows)
-        for r in self.round_hdr_rows:
+        for r in (*self.round_hdr_rows, *self.dance_hdr_rows):
             self._set_header_text(r)
         self._apply_collapse_visibility()
 
