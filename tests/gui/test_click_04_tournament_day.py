@@ -296,6 +296,7 @@ class ClearDayAndGroupTabClickTest(ClickThrough):
         with self.clicking() as op:
             self.two_groups_filled(op)
             self.open_tab(self.win.grid.group_page())
+            self.at_the_keyboard()
             QTest.mouseClick(self.win.deck(self.win._deckset.tableB).header,
                              Qt.MouseButton.LeftButton)
             self.generate(rounds="1")

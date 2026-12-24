@@ -108,6 +108,7 @@ class HandsStoryTest(StoryDesk):
 
             self.click(self.win.mode_plan_btn)
             other = self.win._deckset.tableB
+            self.at_the_keyboard()
             QTest.mouseClick(self.win.deck(other).header, Qt.MouseButton.LeftButton)
             self.click(self.win.cfg.generate_btn)
             self.until(lambda: self.song_rows(other), "the second list stayed empty")

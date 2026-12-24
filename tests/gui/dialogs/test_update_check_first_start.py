@@ -32,7 +32,7 @@ from gui.dialogs.first_run import (
     ensure_update_check_choice,
 )
 from shared import error_reports, update_check
-from tests.qt_test_support import own_tooltip, reap_widget
+from tests.qt_test_support import BOXES_HAVE_TITLES, own_tooltip, reap_widget
 
 LANGS = ("de", "es", "nl", "ru")
 
@@ -156,7 +156,8 @@ class QuestionWidgetsTest(unittest.TestCase):
 
     def test_every_text_is_in_every_language(self):
         own = self._own(UpdateCheckQuestion())
-        texts = [own.windowTitle(), own.text(), own.informativeText(),
+        titles = [own.windowTitle()] if BOXES_HAVE_TITLES else []
+        texts = [*titles, own.text(), own.informativeText(),
                  own.check_btn.text(), own.keep_btn.text(),
                  "New version", "Version %s is out.",
                  "You are running %s. The download page lists what changed.",

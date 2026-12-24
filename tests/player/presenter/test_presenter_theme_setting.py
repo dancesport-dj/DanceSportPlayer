@@ -626,6 +626,7 @@ class SettingsBesideThePresenterTest(unittest.TestCase):
         is what is pinned."""
         from PySide6.QtGui import QGuiApplication
 
+        from player.presenter import fill_screen
         from player.presenter.presenter import PresenterWindow
         seen = []
         with mock.patch.object(PresenterWindow, "show",
@@ -634,7 +635,10 @@ class SettingsBesideThePresenterTest(unittest.TestCase):
                                   lambda w: seen.append(("full", w.geometry()))):
             self.win.presenter.show_on_screen(0)
         where = QGuiApplication.screens()[0].geometry()
-        self.assertEqual(seen, [("show", where), ("full", where)])
+        # A Mac fills the screen with a frameless window, not with full screen.
+        filled = "show" if fill_screen.MAC else "full"
+        self.assertEqual(seen, [("show", where), (filled, where)])
+        self.assertEqual(self.win.presenter.geometry(), where)
 
     def _with_settings_open(self, inside):
         """Run `inside(dialog)` while the real Settings dialog is in exec()."""

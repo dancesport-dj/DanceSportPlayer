@@ -110,6 +110,11 @@ class MessageBoxTest(unittest.TestCase):
 
     def setUp(self):
         self.addCleanup(plain_text.restore_message_boxes)
+        # An exit() left over from an earlier test, made while no app loop ran,
+        # ends every box here at once until the app's loop has run (seen on the
+        # Mac's CI). Not quit(): a window that refuses to close would stop it.
+        QTimer.singleShot(0, lambda: app.exit(0))
+        app.exec()
 
     def _label_height_of(self, call):
         seen = []
@@ -121,8 +126,11 @@ class MessageBoxTest(unittest.TestCase):
             seen.append((lbl.sizeHint().height(), lbl.text()))
             box.close()
 
-        QTimer.singleShot(50, peek)
+        timer = QTimer(singleShot=True, interval=50)
+        timer.timeout.connect(peek)
+        timer.start()
         call()
+        timer.stop()   # no box: a late peek would fail the next test instead
         self.assertTrue(seen, "no message box appeared")
         return seen[0]
 

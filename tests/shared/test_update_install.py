@@ -640,13 +640,15 @@ class MacCanInstallTest(unittest.TestCase):
 # program has written started.txt.
 # A real `hdiutil attach` shows the whole image at once, so the fake one
 # unpacks beside the mount point and moves the finished .app in with one
-# rename: unpacked in place, a poll could size a half-written .app.
+# rename: unpacked in place, a poll could size a half-written .app. The tar comes
+# through stdin: GNU tar takes "C:" in a file name for a host, and the option
+# that stops it is unknown to a Mac's tar.
 STUBS = {
     "hdiutil": """\
 case "$1" in
 attach) while [ $# -gt 1 ]; do [ "$1" = -mountpoint ] && mnt=$2; shift; done
         [ -f "$1" ] || exit 1
-        mkdir "$mnt.part" && tar -xf "$1" --force-local -C "$mnt.part" &&
+        mkdir "$mnt.part" && tar -xf - -C "$mnt.part" < "$1" &&
         mv "$mnt.part"/* "$mnt"/ && rmdir "$mnt.part" ;;
 detach) rm -rf "$2"/* ; echo detach >> "$STUB_LOG" ;;
 esac

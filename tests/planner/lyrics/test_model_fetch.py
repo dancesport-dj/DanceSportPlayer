@@ -18,6 +18,8 @@ from unittest import mock
 
 from planner.lyrics import model_fetch, transcriber
 
+MODEL_FILE = transcriber.ENGINE.model_file   # a Mac has an engine of its own
+
 
 class _Response(io.BytesIO):
     def __init__(self, body=b"", headers=None):
@@ -61,11 +63,11 @@ class FetchTest(unittest.TestCase):
         self.assertEqual(list(self.dest.iterdir()), [])
 
     def test_a_wrong_hash_fails_and_leaves_no_file(self):
-        self.files["model.bin"] = "0" * 64
+        self.files[MODEL_FILE] = "0" * 64
         with self.assertRaises(model_fetch.FetchError):
             self._fetch()
-        self.assertFalse((self.dest / "model.bin").exists())
-        self.assertFalse((self.dest / "model.bin.part").exists())
+        self.assertFalse((self.dest / MODEL_FILE).exists())
+        self.assertFalse((self.dest / f"{MODEL_FILE}.part").exists())
 
     # ===== Core behavior =====
     def test_progress_counts_the_bytes(self):
@@ -105,10 +107,14 @@ class FetchTest(unittest.TestCase):
         self.assertEqual(list(self.dest.iterdir()), [])
 
     # ===== Coverage and null checks =====
-    def test_the_revision_is_pinned(self):
-        self.assertRegex(model_fetch.REVISION, r"^[0-9a-f]{40}$")
-        self.assertEqual(set(model_fetch.FILES),
-                         {"config.json", "model.bin", "tokenizer.json", "vocabulary.txt"})
+    def test_every_engine_pins_its_revision_and_files(self):
+        files = {transcriber.FASTER_WHISPER.tag:
+                 {"config.json", "model.bin", "tokenizer.json", "vocabulary.txt"},
+                 transcriber.WHISPER_CPP.tag: {"ggml-small.bin"}}
+        self.assertEqual({tag: set(pin[2]) for tag, pin in model_fetch.PINS.items()}, files)
+        for tag, pin in model_fetch.PINS.items():
+            with self.subTest(engine=tag):
+                self.assertRegex(pin[1], r"^[0-9a-f]{40}$")
 
 
 class ModelDirTest(unittest.TestCase):
@@ -126,7 +132,7 @@ class ModelDirTest(unittest.TestCase):
     def test_a_downloaded_model_is_found_in_the_data_folder(self):
         folder = transcriber.download_dir()
         folder.mkdir(parents=True)
-        (folder / "model.bin").write_bytes(b"x")
+        (folder / MODEL_FILE).write_bytes(b"x")
         self.assertEqual(transcriber.model_dir(), folder)
 
     def test_the_download_goes_into_the_data_folder(self):

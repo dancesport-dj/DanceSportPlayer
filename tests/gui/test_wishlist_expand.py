@@ -21,6 +21,7 @@ from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
 from PySide6.QtGui import QContextMenuEvent, QKeySequence, QMouseEvent, QShortcut
 from PySide6.QtWidgets import QApplication, QMenu
 
+from gui.common import platform_keys
 from gui.dialogs.shortcuts import shortcut_rows
 from gui.table import table_menu
 from gui.table.playlist_table import PlaylistTable
@@ -31,6 +32,9 @@ from tests.qt_test_support import reap_widget, stub_window_startup
 
 EXPAND = "↔  Expand this wishlist\tCtrl+Shift+E"
 SHOW_ALL = "↔  Show all wishlists again\tCtrl+Shift+E"
+# The same two as a menu shows them: a Mac names the key Cmd.
+EXPAND_ITEM = platform_keys(EXPAND)
+SHOW_ALL_ITEM = platform_keys(SHOW_ALL)
 KEY = "Ctrl+Shift+E"
 
 
@@ -188,34 +192,34 @@ class MenuTest(_Base):
         win = self.window()
         wl = win._deckset.wishlist
         wl.load_wishlist([_e("A")], mock.Mock(), None)
-        self.assertIn(EXPAND, self.list_menu(wl, pick=EXPAND))
+        self.assertIn(EXPAND_ITEM, self.list_menu(wl, pick=EXPAND_ITEM))
         self.assertEqual(self.folded(win, *self.wishes(win)), [False, True, True])
 
     def test_the_header_offers_it(self):
         win = self.window()
         wl = win._deckset.wishlist
-        self.assertIn(EXPAND, self.header_menu(win, wl, pick=EXPAND))
+        self.assertIn(EXPAND_ITEM, self.header_menu(win, wl, pick=EXPAND_ITEM))
         self.assertEqual(self.folded(win, *self.wishes(win)), [False, True, True])
 
     def test_the_way_back_stands_in_the_same_place(self):
         win = self.window()
         wl = win._deckset.wishlist
         win._expand_wishlist(wl)
-        self.assertIn(SHOW_ALL, self.header_menu(win, wl, pick=SHOW_ALL))
+        self.assertIn(SHOW_ALL_ITEM, self.header_menu(win, wl, pick=SHOW_ALL_ITEM))
         self.assertEqual(self.folded(win, *self.wishes(win)), [False, False, False])
 
     def test_a_lone_wishlist_offers_neither(self):
         win = self.window(1)
         wl = win._deckset.wishlist
         wl.load_wishlist([_e("A")], mock.Mock(), None)
-        self.assertNotIn(EXPAND, self.list_menu(wl))
-        self.assertNotIn(EXPAND, self.header_menu(win, wl))
+        self.assertNotIn(EXPAND_ITEM, self.list_menu(wl))
+        self.assertNotIn(EXPAND_ITEM, self.header_menu(win, wl))
 
     def test_a_table_outside_the_window_shows_nothing(self):
         t = PlaylistTable()
         self.addCleanup(reap_widget, t)
         t.load_wishlist([_e("A")], mock.Mock(), None)
-        self.assertNotIn(EXPAND, self.list_menu(t))
+        self.assertNotIn(EXPAND_ITEM, self.list_menu(t))
 
 
 class ShortcutTest(_Base):

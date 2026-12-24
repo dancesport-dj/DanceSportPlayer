@@ -109,6 +109,21 @@ def _silent_mp3(path: Path, seconds: int) -> None:
     path.write_bytes(MP3_FRAME * (seconds * 44100 // 1152))
 
 
+def _keep_title(box, title: str):
+    """QMessageBox.setWindowTitle for the tests: on a Mac Qt's own drops the
+    title, and the scripted answers know a box by it."""
+    QWidget.setWindowTitle(box, title)
+
+
+def _titled_init(original):
+    """QMessageBox.__init__ that keeps a title given to it, as _keep_title."""
+    def init(self, *args, **kw):
+        original(self, *args, **kw)
+        if len(args) > 1 and isinstance(args[1], str):   # (icon, title, text, …)
+            QWidget.setWindowTitle(self, args[1])
+    return init
+
+
 def _output_dir_modules():
     """Every module holding its own copy of planner.config.OUTPUT_DIR."""
     import gui.window.main_export
@@ -537,6 +552,8 @@ class LoadedWindow(unittest.TestCase):
             (QMessageBox, "information", boxes(sb.Ok)),
             (QMessageBox, "critical", boxes(sb.Ok)),
             (QMessageBox, "about", staticmethod(lambda *_a, **_kw: None)),
+            (QMessageBox, "__init__", _titled_init(QMessageBox.__init__)),
+            (QMessageBox, "setWindowTitle", _keep_title),
             (QFileDialog, "getOpenFileName", staticmethod(lambda *_a, **_kw: ("", ""))),
             (QFileDialog, "getOpenFileNames", staticmethod(lambda *_a, **_kw: ([], ""))),
             (QFileDialog, "getSaveFileName", staticmethod(lambda *_a, **_kw: ("", ""))),
@@ -869,6 +886,14 @@ class ClickThrough(LoadedWindow):
         QTest.keyClicks(edit, text)      # ASCII only, see Monkey.act_on
         QTest.keyClick(edit, Qt.Key.Key_Return)
         QTest.qWait(5)
+
+    def at_the_keyboard(self):
+        """The main window in front, so that its lists take the focus and its
+        shortcuts hear a key: closing a dialog gives the focus back on a real
+        screen, not on this one."""
+        self.win.activateWindow()
+        self.assertTrue(self.wait_until(self.win.isActiveWindow),
+                        "the main window does not come to the front")
 
     def wait_until(self, cond, ms: int = 3000) -> bool:
         for _ in range(ms // 10):

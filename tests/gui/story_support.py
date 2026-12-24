@@ -154,12 +154,6 @@ class StoryDesk(ClickThrough):
     def row_of(self, dance: str) -> int:
         return next(r for r in self.song_rows() if self.entry_at(r).dance == dance)
 
-    def at_the_keyboard(self):
-        """The main window in front, so that its shortcuts hear a key: closing
-        a dialog gives the focus back on a real screen, not on this one."""
-        self.win.activateWindow()
-        self.until(self.win.isActiveWindow, "the main window does not come to the front")
-
     def switch(self, box, on: bool):
         """One of the panel's switches, clicked only when it stands wrong."""
         if box.isChecked() is not on:

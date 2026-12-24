@@ -159,8 +159,21 @@ class NoOutputTest(WatchdogCase):
         self.assertGivesUp([5.0], within=2)
 
     def test_a_model_thinking_out_loud_is_not_stalled(self):
-        script = ["head"] + [chunk(reasoning="hm"), 0.2] * 5
-        answer = self.chat(script + [chunk("done"), chunk(finish="stop"), DONE])
+        """Each thought comes just inside the limit and all of them far past
+        it, on a clock of the test's own: a busy machine cannot be late."""
+        lines = [chunk(reasoning="hm")] * 5 + [chunk("done"), chunk(finish="stop"), DONE]
+        clock = [0.0]
+
+        def readline():
+            clock[0] += STALL * 0.9
+            return lines.pop(0)
+
+        resp = mock.Mock(headers={"Content-Type": SSE}, readline=readline)
+        with mock.patch.object(ai.time, "monotonic", lambda: clock[0]), \
+                mock.patch.object(ai, "NO_OUTPUT_SECS", STALL), \
+                mock.patch.object(ai, "_read", lambda _req, _stall, take, _cancel: take(resp)):
+            answer = ai.openrouter_chat("key", "model", "system", "user",
+                                        base_url="http://127.0.0.1/v1")
         self.assertEqual(answer, "done")
 
     def test_the_whole_answer_has_a_deadline_too(self):

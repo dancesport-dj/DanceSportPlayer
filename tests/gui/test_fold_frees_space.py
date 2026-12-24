@@ -51,7 +51,9 @@ class FoldFreesSpaceTest(unittest.TestCase):
         win = self.gui.MainWindow()
         win.loading_dlg.accept()   # closeEvent blocks a plain close()
         self.addCleanup(reap_widget, win)
-        win.resize(1400, 1000)
+        # High enough for the 150 px of the warm-up panel below with a Mac's
+        # taller controls too: at 1000 they left it 128, and a fold gave it the rest.
+        win.resize(1400, 1200)
         win.show()
         win._deckset.deck_count = 2
         win._apply_deck_view()

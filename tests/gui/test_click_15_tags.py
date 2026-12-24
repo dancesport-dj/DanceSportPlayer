@@ -16,7 +16,7 @@ from unittest import mock
 
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QDialogButtonBox
+from PySide6.QtWidgets import QApplication, QDialogButtonBox, QLineEdit
 
 from shared.columns import COL_CUSTOM, COL_RATING, COL_TITLE
 
@@ -93,7 +93,8 @@ class TagsClickTest(ClickThrough):
         before it."""
         table.editItem(table.item(row, col))
         QTest.qWait(5)
-        self.type_into(QApplication.focusWidget(), text)
+        # Not focusWidget(): a dialog that is not the active window has none.
+        self.type_into(table.viewport().findChild(QLineEdit), text)
 
     def test_edited_tags_are_written_into_the_mp3_and_read_back(self):
         from planner.music import id3_frames
