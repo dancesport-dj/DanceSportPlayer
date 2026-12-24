@@ -201,7 +201,10 @@ class InstallerTest(unittest.TestCase):
             if edited:
                 (root / ".gitignore").write_text("dist/\n#\n", encoding="utf-8")
             # No Inno Setup anywhere: a script that goes on stops at its message.
-            env = {**os.environ, "LOCALAPPDATA": tmp, "ProgramFiles": tmp,
+            # GitHub's runner has it on the PATH.
+            path = os.pathsep.join(folder for folder in os.environ["PATH"].split(os.pathsep)
+                                   if not Path(folder, "ISCC.exe").exists())
+            env = {**os.environ, "PATH": path, "LOCALAPPDATA": tmp, "ProgramFiles": tmp,
                    "ProgramFiles(x86)": tmp, "GIT_CEILING_DIRECTORIES": str(root.parent)}
             out = subprocess.run(["cmd", "/c", str(root / "build_installer.bat"), "player"],
                                  cwd=root, env=env, stdin=subprocess.DEVNULL,

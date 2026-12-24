@@ -74,7 +74,9 @@ class ListingTest(unittest.TestCase):
         """Followup F8: after ⚙ Settings named another folder, 🌐 listed the
         old one's files from the index until the next scan."""
         lib = MusicLibrary()
-        folder = str(self.dir / "repo" / "Album A").upper() + "/"
+        folder = str(self.dir / "repo" / "Album A") + "/"
+        if os.name == "nt":
+            folder = folder.upper()     # one folder there, two anywhere else
         lib.load_from_global_cache(self.cache, _GlobalCache(self.songs), folder)
         self.assertEqual([e.path for e in lib.entries], self.songs[:1])
 

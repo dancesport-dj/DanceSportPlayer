@@ -17,6 +17,7 @@ from PySide6.QtCore import QCoreApplication, QObject, QUrl, Signal
 from PySide6.QtMultimedia import QMediaPlayer
 from PySide6.QtWidgets import QApplication
 
+from planner.music.path_text import file_name
 from planner.playing import cartwall as pc
 from player.audio import cart_voices
 from player.widgets import cartwall as gc
@@ -158,7 +159,7 @@ class VoiceChoiceTest(_VoiceCase):
         self.v.last_fire.clear()
         self.assertTrue(self.v.fire((0, 0, 0), _pad("new.mp3")))
         new = self._voice((0, 0, 0))
-        self.assertEqual(new.player.source().fileName(), "new.mp3")
+        self.assertEqual(file_name(new.player.source().fileName()), "new.mp3")
         self.assertIsNot(new, old)
         self._drain_fades()                        # the old one still goes down
         self.assertFalse(old.busy)

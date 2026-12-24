@@ -8,7 +8,9 @@ them, and nothing could end it early: the button stayed greyed out until the
 thread gave up on its own. Stopping now kills a `claude -p` that is still
 thinking, cuts a retry wait short and never starts the fallback.
 """
+import http.client
 import json
+import ntpath
 import os
 import socket
 import subprocess
@@ -125,8 +127,8 @@ class CliCancelTest(unittest.TestCase):
         program, *switches = run.call_args.args[0]
         self.assertEqual(switches, ["/T", "/F", "/PID", "4242"])
         # Review 2026-12-22 PG7: a bare name is looked up in the current folder first.
-        self.assertTrue(os.path.isabs(program), program)
-        self.assertEqual(os.path.basename(program), "taskkill.exe")
+        self.assertTrue(ntpath.isabs(program), program)
+        self.assertEqual(ntpath.basename(program), "taskkill.exe")
 
     def test_a_tree_that_outlives_the_kill_does_not_hang_the_stop(self):
         cancel = threading.Event()
@@ -201,6 +203,20 @@ class AskCancelTest(unittest.TestCase):
         self.assertLess(time.monotonic() - started, 5, "the 10 s wait was cut short")
         self.assertEqual(cli.call_count, 1)
         chat.assert_not_called()
+
+    def test_a_request_cut_short_by_the_stop_is_no_failure(self):
+        """The stop shuts the socket. Off Windows the read under way then ends
+        as a short answer (CI, Linux, 2026-12-24), and the run was reported as
+        "Both backends failed"."""
+        cancel = threading.Event()
+
+        def cut_short(*_a, **_kw):
+            cancel.set()
+            raise http.client.IncompleteRead(b"{", 9)
+
+        with self.assertRaises(llm_backend.Cancelled):
+            self._ask(mock.Mock(side_effect=RuntimeError("no CLI")),
+                      mock.Mock(side_effect=cut_short), cancel)
 
     def test_an_answer_that_lands_after_the_stop_is_thrown_away(self):
         cancel = threading.Event()

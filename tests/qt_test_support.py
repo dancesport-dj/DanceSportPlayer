@@ -169,8 +169,10 @@ def running_threads() -> list:
     import gc
     # type(), not isinstance(): isinstance looks through a weakref.proxy, and
     # one whose object is gone raises ReferenceError (full suite, 2026-12-06).
+    # QThread's own isRunning(): a test's stand-in may answer True for ever.
     return [o for o in gc.get_objects()
-            if issubclass(type(o), QThread) and shiboken6.isValid(o) and o.isRunning()]
+            if issubclass(type(o), QThread) and shiboken6.isValid(o)
+            and QThread.isRunning(o)]
 
 
 def stop_stray_threads(before=(), timeout_ms: int = 30_000) -> list[str]:

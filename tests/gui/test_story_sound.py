@@ -22,7 +22,7 @@ from unittest import mock
 from PySide6.QtMultimedia import QMediaDevices
 from PySide6.QtWidgets import QInputDialog, QMenu, QMessageBox, QPushButton
 
-from gui.dialogs import apply_media_backend
+from gui.dialogs import apply_media_backend, media_backend_env
 from player.audio import stretch_engines
 from player.audio.system_sounds import SystemSoundGuard
 from player.widgets.eq_card import EqCardController
@@ -357,6 +357,7 @@ class SoundStoryTest(StoryDesk):
             asked.append(title)
             return QMessageBox.StandardButton.No
 
+        before = media_backend_env(self.win._settings)
         with self.clicking() as op, mock.patch.object(QMessageBox, "question", later):
             def other(dlg):
                 combo = dlg.backend_combo
@@ -364,10 +365,9 @@ class SoundStoryTest(StoryDesk):
             self.edit_settings(op, other)
             self.until(lambda: asked == ["🔊 Audio backend"], lambda: f"asked: {asked}")
         with mock.patch.dict(os.environ):
-            before = os.environ.pop("QT_MEDIA_BACKEND", None)
-            self.assertNotEqual(apply_media_backend(self.win._settings), before)
-            self.assertEqual(os.environ.get("QT_MEDIA_BACKEND"),
-                             self.win._settings["media_backend"])
+            chosen = apply_media_backend(self.win._settings)
+            self.assertNotEqual(chosen, before)
+            self.assertEqual(os.environ.get("QT_MEDIA_BACKEND", ""), chosen)
 
 
 if __name__ == "__main__":

@@ -649,6 +649,7 @@ class RemoteServer(LimitedService):
         counts as no guess: the page never asks without one."""
         now = time.monotonic()
         paused_all = False
+        lock_secs = 0
         ip = guest_key(ip)      # a phone may take a new IPv6 address per guess
         with self.lock:
             fails, until, rounds = self.fails.get(ip, (0, 0.0, 0))
@@ -671,14 +672,14 @@ class RemoteServer(LimitedService):
                 self.frozen[via_tunnel] = True
                 log.warning("📱 Phone remote: %d wrong PINs from the network\n"
                             "new logins frozen until: a new PIN", GLOBAL_MAX_FAILS)
-            locked = fails >= MAX_FAILS
-            if locked:
+            if fails >= MAX_FAILS:
                 rounds += 1
-                until = now + LOCK_SECS * 2 ** (rounds - 1)
+                lock_secs = LOCK_SECS * 2 ** (rounds - 1)
+                until = now + lock_secs
                 fails = 0
                 log.warning("📱 Phone remote: wrong PIN %d times\n"
                             "from: %s\n"
-                            "locked for: %ds", MAX_FAILS, ip, int(until - now))
+                            "locked for: %ds", MAX_FAILS, ip, lock_secs)
             self.fails[ip] = (fails, until, rounds)
             if len(self.fails) > MAX_TRACKED:     # the lockouts that have run out
                 # An address locked out before keeps its round, so its next
@@ -688,8 +689,8 @@ class RemoteServer(LimitedService):
         # Outside the lock: the listener may take its time.
         if paused_all:
             self.note("locked_all", "")
-        if locked:
-            self.note("locked", ip, str(int(until - now)))
+        if lock_secs:
+            self.note("locked", ip, str(lock_secs))
         else:
             self.note("wrong_pin", ip)
         return 401

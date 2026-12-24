@@ -325,6 +325,14 @@ class EventTest(unittest.TestCase):
         self.assertEqual(kinds.count("wrong_pin"), rs.MAX_FAILS - 1)
         self.assertEqual(self.events[-1], ("locked", "127.0.0.1", "60"))
 
+    def test_the_length_is_whole_at_any_uptime(self):
+        """68.794 + 60 - 68.794 is a hair under 60, and the desk's log said
+        59 seconds (CI, Linux, 2026-12-24)."""
+        with mock.patch.object(rs, "time", mock.Mock(monotonic=lambda: 68.794)):
+            for _ in range(rs.MAX_FAILS):
+                self.srv.check_pin("192.168.0.7", "0000")
+        self.assertEqual(self.events[-1], ("locked", "192.168.0.7", "60"))
+
     def test_a_new_pin_counts_at_once_and_phones_log_in_again(self):
         self._req("GET", "/api/state")
         self.srv.set_pin("1234")

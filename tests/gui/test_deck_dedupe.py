@@ -39,7 +39,7 @@ def _dupes_module():
 
 
 def _e(name, dance="LW"):
-    return MusicEntry(path=Path(rf"C:\music\{name}.mp3"), title=name, dance=dance)
+    return MusicEntry(path=Path(f"C:/music/{name}.mp3"), title=name, dance=dance)
 
 
 class _Table:

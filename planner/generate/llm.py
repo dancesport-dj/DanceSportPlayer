@@ -412,6 +412,7 @@ def _try_backend[T](call: Callable[[], T], label: str, *, on_step=None, sleep=ti
             raise_if_cancelled(cancel)
             return answer
         except Exception as exc:
+            raise_if_cancelled(cancel)      # the stop cut the request short
             if isinstance(exc, ai.NoOutput) and not stalled and wait is not None:
                 stalled = True
                 log.warning("🤖 %s went silent, asking once more\n"

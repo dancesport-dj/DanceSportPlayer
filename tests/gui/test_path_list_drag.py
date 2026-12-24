@@ -88,7 +88,7 @@ class DropOnItsOwnListTest(unittest.TestCase):
         self.zone = drop_widgets.MultiFileDropZone()
         self.addCleanup(reap_widget, self.zone)
         self.zone.filesDropped.connect(self.files.add_paths)
-        self.files.add_paths(["C:/m/a.mp3", "C:/m/b.mp3"])
+        self.files.add_paths(["/m/a.mp3", "/m/b.mp3"])
 
     def drag_first_onto(self, target):
         """The real startDrag; the drop reaches `target` while exec() runs."""
@@ -109,17 +109,17 @@ class DropOnItsOwnListTest(unittest.TestCase):
         return self.files.paths()
 
     def test_the_file_stays_when_dropped_on_its_own_list(self):
-        self.assertEqual(self.drag_first_onto(self.files), ["C:/m/a.mp3", "C:/m/b.mp3"])
+        self.assertEqual(self.drag_first_onto(self.files), ["/m/a.mp3", "/m/b.mp3"])
 
     def test_the_file_stays_when_dropped_on_the_zone_that_fills_the_list(self):
-        self.assertEqual(self.drag_first_onto(self.zone), ["C:/m/a.mp3", "C:/m/b.mp3"])
+        self.assertEqual(self.drag_first_onto(self.zone), ["/m/a.mp3", "/m/b.mp3"])
 
     def test_another_zone_still_takes_the_file_off_the_list(self):
         self.drag_first_onto(self.files)
         other = drop_widgets.MultiFileDropZone()
         self.addCleanup(reap_widget, other)
         self.files.list.clearSelection()
-        self.assertEqual(self.drag_first_onto(other), ["C:/m/b.mp3"])
+        self.assertEqual(self.drag_first_onto(other), ["/m/b.mp3"])
 
 
 if __name__ == "__main__":

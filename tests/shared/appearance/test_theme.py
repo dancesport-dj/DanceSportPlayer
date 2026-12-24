@@ -341,6 +341,10 @@ class ThemeTransformTest(unittest.TestCase):
             theme.install_titlebar_hook()
             self.assertIs(theme.frame_watcher, first, "hook installed twice")
         finally:
+            # Left on the application it sees every event of the later tests,
+            # and a web page's inner objects can crash on that (CI, Linux).
+            if theme.frame_watcher is not None and theme.frame_watcher is not was:
+                QApplication.instance().removeEventFilter(theme.frame_watcher)
             theme.frame_watcher = was
             theme.set_active("light", theme.ACCENT_DEFAULT)
 

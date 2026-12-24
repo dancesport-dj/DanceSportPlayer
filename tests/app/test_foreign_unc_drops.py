@@ -163,6 +163,7 @@ class LostTracksHintTest(unittest.TestCase):
         message = main_restore._lost_tracks_message({FOREIGN: 1})
         self.assertNotIn("plugged in", message)
 
+    @unittest.skipUnless(sys.platform == "win32", "only Windows opens a share by such a path")
     def test_the_users_own_share_that_is_off_is_named(self):
         with mock.patch.object(Path, "exists", return_value=False):
             message = main_restore._lost_tracks_message({r"\\nas\music\x.mp3": 1})

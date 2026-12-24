@@ -123,6 +123,7 @@ class WhereTest(unittest.TestCase):
         found = llm_backend.own_where(f'"{sys.executable}" -c pass', "program")
         self.assertEqual(Path(found), Path(sys.executable))
 
+    @unittest.skipUnless(os.name == "nt", "a shell elsewhere reads the backslashes as escapes")
     def test_a_program_on_a_share_is_named_without_asking_for_it(self):
         with mock.patch.object(llm_backend.os.path, "isfile") as asked:
             found = llm_backend.own_where(r'"\\nas-x1\tools\ai.exe" --fast', "program")

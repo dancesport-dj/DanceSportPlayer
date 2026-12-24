@@ -440,7 +440,9 @@ class AskPlanTest(unittest.TestCase):
                 self.assertEqual(llm_catalog.since_cutoff(frame, NOW), 0.0)
 
     def test_a_frame_no_clock_can_hold_is_unreadable(self):
-        for frame in ("9999-12-31", "9999 years"):
+        # Only Windows refuses the last day of 9999.
+        last_day = ("9999-12-31",) if os.name == "nt" else ()
+        for frame in (*last_day, "9999 years"):
             with self.subTest(frame), self.assertRaises(ValueError):
                 llm_catalog.since_cutoff(frame, NOW)
 

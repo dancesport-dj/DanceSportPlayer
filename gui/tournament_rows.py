@@ -19,6 +19,7 @@ from gui.common import display_title, entry_tooltip, fmt_track_secs
 from planner.generate.warmup import warmup_code
 from planner.models import DEFAULT_DANCES, MusicEntry
 from planner.music.parsing import detect_dance
+from planner.music.path_text import path_stem
 from planner.music.paths import is_probeable
 from planner.playlist.m3u_import import m3u_marker_rounds_in_order, read_m3u_tracks, running_order_rounds
 from planner.playlist.planned import path_key
@@ -190,7 +191,7 @@ class TournamentRowsMixin(TournamentTreeHost):
             return [named[0]] * len(tracks)
         # A track the library doesn't know still has its dance in the file name,
         # which is all the round derivation reads.
-        stand_ins = [e if e is not None else MusicEntry(path=p, title=x or p.stem)
+        stand_ins = [e if e is not None else MusicEntry(path=p, title=x or path_stem(p))
                      for (p, x), e in zip(tracks, entries, strict=True)]
         # The order is only cut, never regrouped, so the segment lengths lay the
         # names back onto the rows — and a file listed twice keeps both rounds.
@@ -240,8 +241,8 @@ class TournamentRowsMixin(TournamentTreeHost):
                          if entry is not None else "",
                 "artist": getattr(entry, "tag_artist", None) or "",
                 "title": (display_title(entry) if entry is not None else "")
-                         or extinf or path.stem,
-                "file": (entry.title if entry is not None else "") or path.stem,
+                         or extinf or path_stem(path),
+                "file": (entry.title if entry is not None else "") or path_stem(path),
                 "found_tip": entry_tooltip(entry) if entry is not None else str(path),
                 "bpm": entry.bpm if entry is not None else None,
                 "secs": secs,
@@ -285,7 +286,7 @@ class TournamentRowsMixin(TournamentTreeHost):
                 codes.append(code)
             if len(titles) < 15:
                 titles.append((entry.title if entry is not None else "")
-                              or extinf or path.stem)
+                              or extinf or path_stem(path))
         full, short = self._slot_rounds(Path(m3u), tracks, entries)
         held = set(codes)
         style = ("Standard" if held and held <= STD else
