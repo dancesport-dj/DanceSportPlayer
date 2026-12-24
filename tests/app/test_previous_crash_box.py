@@ -20,6 +20,7 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from gui import app_start
+from tests.qt_test_support import BOXES_HAVE_TITLES
 
 FAULT = ("Windows fatal exception: access violation\n\n"
          "Current thread 0x00004a1c (most recent call first):\n"
@@ -43,18 +44,22 @@ class PreviousCrashBoxTest(unittest.TestCase):
         self.addCleanup(boxes[0].deleteLater)
         return boxes[0]
 
+    def _assert_title(self, box, title):
+        self.assertEqual(box.windowTitle(), title if BOXES_HAVE_TITLES else "")
+
     def test_a_native_fault_says_the_app_crashed(self):
         box = self.shown(FAULT)
-        self.assertEqual(box.windowTitle(), "Previous session crashed")
+        self._assert_title(box, "Previous session crashed")
         self.assertIn("did not shut down cleanly", box.text())
 
     def test_a_python_fatal_error_says_the_app_crashed(self):
         box = self.shown("Fatal Python error: Segmentation fault\n\n" + ERROR)
-        self.assertEqual(box.windowTitle(), "Previous session crashed")
+        self._assert_title(box, "Previous session crashed")
+        self.assertIn("did not shut down cleanly", box.text())
 
     def test_an_uncaught_exception_alone_says_an_error_was_logged(self):
         box = self.shown(ERROR)
-        self.assertEqual(box.windowTitle(), "Previous session logged an error")
+        self._assert_title(box, "Previous session logged an error")
         self.assertIn("may have kept running", box.text())
         self.assertNotIn("did not shut down cleanly", box.text())
 
@@ -64,7 +69,8 @@ class PreviousCrashBoxTest(unittest.TestCase):
         for code in ("de", "es", "nl", "ru"):
             catalog = importlib.import_module(f"planner.i18n.lang_{code}").CATALOG
             with self.subTest(lang=code):
-                self.assertIn(box.windowTitle(), catalog)
+                if BOXES_HAVE_TITLES:
+                    self.assertIn(box.windowTitle(), catalog)
                 self.assertIn(box.text(), catalog)
 
     def test_the_log_is_under_the_details_either_way(self):

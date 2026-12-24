@@ -20,7 +20,7 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 
 from gui.common import install_plain_title_hook, plain_title
-from tests.qt_test_support import reap_widget
+from tests.qt_test_support import BOXES_HAVE_TITLES, reap_widget
 
 
 class PlainTitleTest(unittest.TestCase):
@@ -54,6 +54,7 @@ class TitleHookTest(unittest.TestCase):
         dlg.setWindowTitle("⚙  Settings")
         self.assertEqual(dlg.windowTitle(), "Settings")
 
+    @unittest.skipUnless(BOXES_HAVE_TITLES, "a Mac shows no title on a message box")
     def test_message_box_title_loses_the_emoji(self):
         box = QMessageBox()
         self.addCleanup(reap_widget, box)

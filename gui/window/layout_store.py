@@ -8,7 +8,7 @@ out of sight of the settings file; a layout found only there is read once
 """
 import os
 
-from PySide6.QtCore import QByteArray, QDataStream, QIODevice, QSettings
+from PySide6.QtCore import QByteArray, QDataStream, QSettings
 
 from planner.store import state_dir
 
@@ -40,7 +40,9 @@ def legacy_layout_settings() -> QSettings:
 def saved_splitter_sizes(state) -> list[int]:
     """The pane sizes in a QSplitter.saveState(), or [] when it isn't one.
     Its layout: int32 magic 0xff, int32 version, then the sizes as a list."""
-    stream = QDataStream(QByteArray(state), QIODevice.OpenModeFlag.ReadOnly)
+    # Without an open mode the stream copies the bytes; with one it only points
+    # at them, and Python has freed them by the first read.
+    stream = QDataStream(QByteArray(state))
     if stream.readInt32() != 0xff:
         return []
     stream.readInt32()

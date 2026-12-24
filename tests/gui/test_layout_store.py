@@ -20,9 +20,11 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_layout_store_"))
 
+from PySide6.QtCore import QByteArray, QDataStream
 from PySide6.QtWidgets import QApplication, QSplitter, QWidget
 
 import dancesport_gui as gui
+from gui.window import layout_store
 from gui.window.layout_store import (
     LAYOUT_KEY,
     adopt_legacy_layout,
@@ -92,6 +94,22 @@ class LayoutStoreTest(unittest.TestCase):
         layout = adopt_legacy_layout({})
         self.assertEqual(layout["splitters"]["main"], [380, 1120])
         self.assertEqual(int(layout["deck_count"]), 2)
+
+    def test_the_old_sizes_are_read_from_a_copy_of_their_own(self):
+        """The stream read from bytes Python had already freed. On Linux the
+        number of panes came out as garbage and the process ran out of memory
+        (CI, 2026-12-24)."""
+        reused = []
+
+        class Stream(QDataStream):
+            def readInt32(self):
+                reused.extend(QByteArray(b"\x7f" * 24) for _ in range(50))
+                return super().readInt32()
+
+        with mock.patch.object(layout_store, "QDataStream", Stream):
+            read = [layout_store.saved_splitter_sizes(splitter_state((380, 1120)))
+                    for _ in range(50)]
+        self.assertEqual(read, [[380, 1120]] * 50)
 
     # ===== Core behavior =====
 

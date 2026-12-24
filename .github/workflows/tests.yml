@@ -101,7 +101,17 @@ jobs:
         # (faulthandler_timeout), and the step ends at 90 min (Windows needs
         # about 21): the Linux and macOS legs hung for hours without a word.
         timeout-minutes: 90
-        run: python -m pytest -m "not flaky" --max-worker-restart=100 -o faulthandler_timeout=600
+        run: python -m pytest -m "not flaky" --max-worker-restart=100 -o faulthandler_timeout=600 --junitxml=test-report.xml
+
+      # Every result with its trace: the job log of a leg with many failures
+      # broke off after the first few (macOS, 2026-12-24).
+      - name: Keep the test report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-report-${{ matrix.os }}
+          path: test-report.xml
+          if-no-files-found: warn
 
       # Tests that fail under load and pass alone (conftest.FLAKY): run apart,
       # where red is a warning, not a failed build. Also after a red gate.

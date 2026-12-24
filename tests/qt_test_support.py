@@ -33,6 +33,10 @@ def forget_saved_layout():
     save_settings_now(settings)
 
 
+# Qt drops a message box's title on a Mac, where such a box shows none.
+BOXES_HAVE_TITLES = sys.platform != "darwin"
+
+
 def qapp():
     """The running QApplication, created on first use."""
     return QApplication.instance() or QApplication([])

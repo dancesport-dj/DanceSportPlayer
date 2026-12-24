@@ -23,7 +23,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 from gui.dialogs import first_run
 from gui.dialogs.first_run import ErrorReportsQuestion, ensure_error_reports_choice
 from shared import error_reports
-from tests.qt_test_support import reap_widget
+from tests.qt_test_support import BOXES_HAVE_TITLES, reap_widget
 
 
 class EnsureChoiceTest(unittest.TestCase):
@@ -118,7 +118,8 @@ class QuestionTest(unittest.TestCase):
     def test_every_text_of_it_is_in_german_too(self):
         from planner.i18n.lang_de import CATALOG
         box = self.question()
-        for text in (box.windowTitle(), box.text(), box.informativeText(),
+        titles = [box.windowTitle()] if BOXES_HAVE_TITLES else []
+        for text in (*titles, box.text(), box.informativeText(),
                      box.send_btn.text(), box.keep_btn.text()):
             self.assertIn(text, CATALOG)
 

@@ -51,7 +51,7 @@ from PySide6.QtWidgets import (
 )
 
 from planner import i18n
-from tests.qt_test_support import reap_widget
+from tests.qt_test_support import BOXES_HAVE_TITLES, reap_widget
 
 
 class _FakeLocale:
@@ -322,6 +322,7 @@ class TextHookTest(unittest.TestCase):
         std = box.addButton(QMessageBox.StandardButton.Ok)
         self.assertIsNotNone(std)
 
+    @unittest.skipUnless(BOXES_HAVE_TITLES, "a Mac shows no title on a message box")
     def test_a_message_boxs_own_window_title_is_translated(self):
         """QMessageBox overrides setWindowTitle, so QWidget's patch never
         reaches it: the 🐞 first-start question read "Error reports" above a

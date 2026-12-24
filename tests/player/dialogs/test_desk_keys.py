@@ -25,6 +25,7 @@ from PySide6.QtGui import QKeySequence
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QComboBox, QDialog, QDialogButtonBox, QLabel, QPushButton, QToolButton
 
+from gui.common import platform_keys
 from planner import i18n
 from planner.playing import cartwall as pc
 from planner.playing import controller as pctl
@@ -645,7 +646,7 @@ class CheatSheetTest(unittest.TestCase):
         from gui.dialogs.shortcuts import shortcut_sheet_html
         i18n.set_active("de")
         html = shortcut_sheet_html({"fade": ["Ctrl+F5", "Ctrl+Shift+F6"]})
-        self.assertIn("Strg + F5  /  Strg + Umschalt + F6", html)
+        self.assertIn(platform_keys("Strg + F5  /  Strg + Umschalt + F6"), html)
 
     def test_the_tso_row_names_the_rule_book_of_the_screen(self):
         from gui.dialogs.shortcuts import shortcut_sheet_html
@@ -659,7 +660,7 @@ class CheatSheetTest(unittest.TestCase):
         from gui.dialogs.shortcuts import shortcut_sheet_html
         i18n.set_active("de")
         html = shortcut_sheet_html({"fade": "Ctrl+Shift+F5"})
-        self.assertIn("Strg + Umschalt + F5", html)
+        self.assertIn(platform_keys("Strg + Umschalt + F5"), html)
 
 
 class SettingsButtonTest(unittest.TestCase):
