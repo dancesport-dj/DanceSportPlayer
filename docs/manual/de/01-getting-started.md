@@ -65,6 +65,10 @@ Bibliothek, der nächste Start liest den Rest. Titel und Tags werden
 zwischengespeichert, nur der erste Scan einer großen Bibliothek dauert
 also lange.
 
+Den Tanz eines Titels liest die App aus dem Genre-Tag, dem Dateinamen oder dem
+Ordner. Im Genre-Tag darf er verschieden geschrieben sein: *Rumba*,
+*08-Rumba*, *Disco Fox* oder mehrere Werte mit Kommas dazwischen.
+
 Drei Funktionen brauchen pro Titel einmal eine kurze Analyse:
 
 - **🔊 Pegel angleichen** braucht die Lautheit,

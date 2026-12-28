@@ -96,8 +96,13 @@ from planner.system_info import (  # noqa: F401 (lower_thread_priority: read by 
 
 log = logging.getLogger("dancesport.library")
 
-# The category word some taggers put before the dance in the genre tag.
-GENRE_CATEGORY_RE = re.compile(r'^(?:ballroom|standard|latin|latein)\s+', re.IGNORECASE)
+# What some taggers put around the dance in the genre tag: a number that sorts
+# the list ('08-Rumba', '01.- Tango') and a category word ('Latin Cha Cha')
+# before it, its code in brackets ('08-Rumba [RB]') behind it.
+GENRE_DECORATION_RE = re.compile(
+    r'^(?:\d{1,2}[ .-]+)?(?:(?:ballroom|standard|latin|latein)\s+)?|\s*\[[a-z]{2,3}\]$',
+    re.IGNORECASE)
+GENRE_VALUE_SEP_RE = re.compile(r'[;,]')
 
 
 # Sentinel for regenerate()/anchor_similarity(): distinguishes "caller didn't pass an
@@ -152,11 +157,10 @@ def _genre_reading(raw_genre: str) -> tuple[str | None, str | None]:
         return None, None
     # A multi-value TCON frame arrives NUL-joined: ';' alone would
     # never separate its values.
-    values = raw_genre.replace('\0', ';').split(';')
+    values = GENRE_VALUE_SEP_RE.split(raw_genre.replace('\0', ';'))
     # Whole values first: 'Fanfare/Tusch' and 'WW/Weihn.' are names of their own.
     parts = [raw_genre, *values, *(p for v in values if '/' in v for p in v.split('/'))]
-    # 'Ballroom SW', 'Latin Cha Cha': the dance behind a category word
-    parts += [GENRE_CATEGORY_RE.sub('', p.strip()) for p in parts]
+    parts += [GENRE_DECORATION_RE.sub('', p.strip()) for p in parts]
     for part in parts:
         result = GENRE_TO_DANCE.get(fold_text(part.strip()))
         if result:

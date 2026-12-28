@@ -218,11 +218,11 @@ class LibraryUpkeepMixin(MainWindowHost):
             return
         try:
             restored = planner.music.db_upkeep.restore_user_data(Path(chosen))
-        except (ValueError, sqlite3.Error) as exc:
+        except ValueError as exc:
             ask.warn(self, title, i18n.t("This is no user data backup:") + "\n\n" + str(exc))
             return
-        except OSError as exc:   # a pulled USB stick, a locked file
-            ask.warn(self, title, i18n.t("Could not read file:\n%s") % exc)
+        except (OSError, sqlite3.Error) as exc:   # the copy taken first, a locked database
+            ask.warn(self, title, i18n.t("Nothing was restored:\n%s") % exc)
             return
         log.info("♻ User data backup restored\n"
                  "tag edits: %d\n"

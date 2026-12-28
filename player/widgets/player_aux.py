@@ -34,7 +34,8 @@ class PauseRowMixin(BigPlayerHost):
         self.skip_pause_btn.setVisible(self.is_paused)
         self.topause_btn.setVisible(playing and self.pause_avail)
         self.fade_btn.setVisible(playing)
-        # 🛑 acts only on a playing title; in the volume row it always shows.
+        # 🛑 is for a playing title; in the volume row it always shows, and
+        # ends the pause as well.
         self.panic_btn.setVisible(playing or not self.panic_up)
         # …and the row with them — its space stays (see _build_aux_row).
         self.aux_box.setVisible(playing or self.is_paused)

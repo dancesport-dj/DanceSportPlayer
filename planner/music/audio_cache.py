@@ -45,6 +45,7 @@ from planner.music.db import (
     key_mtime,
     valid_pd_mark,
 )
+from planner.music.outline import Outline
 from planner.music.paths import is_foreign_network
 
 if TYPE_CHECKING:
@@ -57,6 +58,13 @@ def path_case_key(path) -> str:
     """The path as the in-memory maps know it: on Windows a case variant
     names the same file and must not hash it again (review item 5)."""
     return os.path.normcase(str(path))
+
+
+def _levels_from(blob: bytes) -> list[float]:
+    """The slices of one stored 〰 outline (float32)."""
+    levels = array('f')
+    levels.frombytes(blob)
+    return [round(v, 4) for v in levels]
 
 
 class Measure(NamedTuple):
@@ -802,25 +810,25 @@ class AudioCache(AnalysisRunMixin):
 
     # ── Waveform outline (content-addressed, decoded by the player card) ──
 
-    def get_waveform(self, path: Path) -> list[float] | None:
-        """The stored 〰 peaks of a track, or None when never decoded. Read from
-        the DB on demand — one title at a time, so no in-memory mirror."""
+    def get_waveform(self, path: Path) -> Outline | None:
+        """The stored 〰 outline of a track, or None when never decoded (or
+        stored before the average level was kept too). Read from the DB on
+        demand — one title at a time, so no in-memory mirror."""
         fp = self.fingerprint(path)
         if fp is None:
             return None
-        row = db().execute("SELECT peaks FROM waveforms WHERE fp = ?", (fp,)).fetchone()
-        if not row or not row[0]:
+        row = db().execute("SELECT average, peaks FROM waveforms WHERE fp = ?",
+                           (fp,)).fetchone()
+        if not row or not all(row):
             return None
-        a = array('f')
-        a.frombytes(row[0])
-        return [round(v, 4) for v in a]
+        return Outline(*(_levels_from(blob) for blob in row))
 
-    def put_waveform(self, path: Path, peaks: list[float]) -> None:
+    def put_waveform(self, path: Path, outline: Outline) -> None:
         fp = self.fingerprint(path)
         if fp is None:
             return
-        db().execute("INSERT OR REPLACE INTO waveforms (fp, peaks) VALUES (?,?)",
-                      (fp, array('f', peaks).tobytes()))
+        db().execute("INSERT OR REPLACE INTO waveforms (fp, average, peaks) VALUES (?,?,?)",
+                      (fp, *(array('f', levels).tobytes() for levels in outline)))
         self.dirty = True
 
     # ── Vocal-stem share (content-addressed, measured via optional Demucs) ──

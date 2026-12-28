@@ -195,6 +195,17 @@ class DeckEditInPlaceTest(unittest.TestCase):
             self.table._add_dynamic_heat(self.row("LW 0"))
         self.assertEqual(fill.call_count, len(DANCES))
 
+    def test_a_missing_file_keeps_its_mark(self):
+        """Review 2026-12-24 DP7: the ❗ of a kept row turned into a ▶."""
+        t = self.table
+        row = self.row("WW 2")
+        gone = t.row_meta[row].entry.path
+        gone.unlink()
+        t.refresh_paths([gone])
+        self.assertEqual(t.item(row, COL_PLAY).data(BUTTON_ROLE), "❗")
+        t._add_dynamic_heat(self.row("LW 0"))
+        self.assertEqual(t.item(self.row("WW 2"), COL_PLAY).data(BUTTON_ROLE), "❗")
+
     def test_the_marker_leaves_a_title_that_stopped(self):
         t = self.table
         t.current_play_row = self.row("WW 2")

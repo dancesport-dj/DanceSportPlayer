@@ -4490,6 +4490,7 @@ CATALOG = {
         "Een dagelijkse back-up van je tagwijzigingen, met de hand gezette\n"
         "Paso Doble-hoogtepunten en afspeellogboek terugzetten. De app bewaart er één per dag voor de laatste 7 dagen.\n"
         "Al het andere in de database blijft zoals het is.",
+    "Nothing was restored:\n%s": "Er is niets teruggezet:\n%s",
     "This is no user data backup:": "Dit is geen back-up van eigen gegevens:",
     '♻ %d tag edit(s), %d hand-set Paso Doble highlight(s), %d kid flag(s) and %d title(s) left out of lyrics runs restored, %d played title(s) added to the play log.\n\nThey take effect after a restart of the app.':
         '♻ %d tagwijziging(en), %d met de hand gezette Paso Doble-highlight(s), %d kindermarkering(en) en %d van songtekstrondes uitgesloten nummer(s) teruggezet, %d afgespeeld(e) nummer(s) aan het afspeellogboek toegevoegd.\n\nZe werken na een herstart van de app.',
@@ -5277,6 +5278,10 @@ CATALOG = {
         "Dubbelklik om een exacte lengte in te typen (bijv. 1:37).",
     "Move this highlight 0.1 s earlier": "Dit hoogtepunt 0,1 s eerder zetten",
     "Move this highlight 0.1 s later": "Dit hoogtepunt 0,1 s later zetten",
+    "〰  The waveform shows:": "〰  De golfvorm toont:",
+    "Average level": "Gemiddeld niveau",
+    "Loudest moments": "Luidste momenten",
+    "Average level: how loud each stretch is on the whole.\nLoudest moments: the highest peak in each stretch.": "Gemiddeld niveau: hoe luid elk stuk gemiddeld is.\nLuidste momenten: de hoogste piek in elk stuk.",
     "⏱  Titles over an hour read:": "⏱  Titels langer dan een uur:",
     "1:04:00 (hours)": "1:04:00 (uren)",
     "64:00 (minutes)": "64:00 (minuten)",

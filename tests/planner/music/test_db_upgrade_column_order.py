@@ -37,6 +37,7 @@ ADDED = {
     "features": ["mfcc_mean", "mfcc_cov"],
     "pd_highlights": ["manual"],
     "loudness": ["tp"],
+    "waveforms": ["average"],
     "play_log": ["composer", "list_folder"],
 }
 

@@ -41,6 +41,8 @@ class _Desk:
     _on_to_pause = PauseMusicMixin._on_to_pause
     win = property(lambda self: self)   # the desk's own window: the fake plays both
 
+    cued = False
+
     def __init__(self, state=QMediaPlayer.PlaybackState.PlayingState):
         self._between = BetweenDances()
         self._playback = PlaybackState()
@@ -74,6 +76,14 @@ class CupToPauseTest(unittest.TestCase):
         desk = _Desk(QMediaPlayer.PlaybackState.PausedState)
         desk._on_to_pause()
         self.assertEqual(desk.calls, ["cut"])
+
+    def test_a_title_only_cued_stays_cued(self):
+        """Review 2026-12-25 B7: the presenter's ☕ passed the cued title by, and
+        the one after it started once the pause was over."""
+        desk = _Desk(QMediaPlayer.PlaybackState.StoppedState)
+        desk.cued = True
+        desk._on_to_pause()
+        self.assertEqual(desk.calls, [])
 
     def test_in_the_pause_already_it_does_nothing(self):
         desk = _Desk()

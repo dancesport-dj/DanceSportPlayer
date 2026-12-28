@@ -4,9 +4,11 @@ Split off gui/window/main_persist.py as a MainWindow mixin — the reading half 
 serialize/restore pair, one deck kind at a time (grid, favorites, running order,
 theme list).
 """
+import contextlib
 import logging
 from collections import Counter
 from dataclasses import replace
+from itertools import combinations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -206,7 +208,33 @@ class RestoreMixin(MainWindowHost):
             count = 8
         return count
 
+    @contextlib.contextmanager
+    def _cues_held(self):
+        """Lists rebuilt inside the block put no title on an empty player until
+        the block is through: then every playing title has its row again, and
+        the title cued is marked on rows that stay."""
+        self._deckset.landed = landed = []
+        try:
+            yield
+        finally:
+            self._deckset.landed = None
+        for table in landed:
+            self._cue_landed(table)
+
+    def _cue_landed(self, table):
+        """▶ A list landed: its first title goes on an empty player."""
+        if self._deckset.landed is not None:
+            self._deckset.landed.append(table)
+        else:
+            self._acting_desk()._cue_first_track(table)
+
     def _apply_env(self, data: dict):
+        """Put an undo step back (`_rebuild_from`); an empty player gets its
+        title afterwards."""
+        with self._cues_held():
+            return self._rebuild_from(data)
+
+    def _rebuild_from(self, data: dict):
         """Restore a full snapshot built by _build_env: wipe every deck + wishlist,
         then rebuild from the snapshot. Guarded so the rebuild's edit hooks don't
         feed back into the undo timeline.
@@ -216,8 +244,10 @@ class RestoreMixin(MainWindowHost):
         # An edit's write still waiting goes first: run after the restore, it
         # would put the state from before the restore back on disk.
         self._flush_autosave()
+        self._acting_desk()._find_waiting_rows()
         decks = self._deckset.decks + self._deckset.day_decks
-        held = next((t for t in decks + self._deckset.wishlists
+        party = self._deckset.warmup_table
+        held = next((t for t in [*decks, *self._deckset.wishlists, party]
                      if t.current_play_row >= 0), None)
         if held is not None:
             near = held.current_play_row
@@ -227,6 +257,8 @@ class RestoreMixin(MainWindowHost):
             else:
                 path = entry.path
         focused = self.focused_table
+        names = {id(wl): self.deck(wl).name for wl in self._deckset.wishlists}
+        placed = self._rows_now()
         self.restoring = True
         try:
             self.library.restore_memo = self._entries_of_step(data)
@@ -237,6 +269,7 @@ class RestoreMixin(MainWindowHost):
                 # an emptied list still marked reads as its title dropped.
                 wl.current_play_row = -1
                 wl.load_wishlist([], play_cb=self._play_on_desk, suggester=None)
+            party.current_play_row = -1
             skipped = self._restore_env(data, wish_default=True)
             # The blank above dropped every deck to 🔒 static; a deck that
             # holds nothing carries its 🔓/✋ only in the snapshot's list.
@@ -256,8 +289,24 @@ class RestoreMixin(MainWindowHost):
             if kept:
                 msg += " " + i18n.t("The saved session is kept as %s.") % kept.name
             self.statusBar().showMessage(msg)
-        if held is not None:
+        desk = self._acting_desk()
+        traded = self._wishlists_traded_back(placed, names)
+        if traded is not None:
+            a, b = traded
+            desk._between.follow_swap(a, b)
+            placed[id(a)], placed[id(b)] = placed[id(b)], placed[id(a)]
+            held = b if held is a else a if held is b else held
+        # The rows are new, the titles are not: whatever waits knows its place
+        # by their ids. The step's own rows also know a title deleted since.
+        placed |= self.undo_timeline.rows_of(data)
+        for table in self._deckset.all_tables:
+            table.adopt_row_ids(placed[id(table)])
+            desk._stop_if_undone_from(table)
+        if held is not None and not self._recued(held, path, near):
             self._readopt_playing(held, path, near)
+        desk._card_follows_undo()
+        if traded is not None:
+            desk._trade_play_values(*traded)
         self._refocus(focused)
         self._update_wish_counts()
         # A snapshot that did not come back must not replace the file: the
@@ -266,6 +315,23 @@ class RestoreMixin(MainWindowHost):
             # The step does not touch the play values, so the file keeps today's.
             self._write_autosave({**data, "list_play": self._list_play_state()})
         return applied
+
+    def _wishlists_traded_back(self, placed: dict, names: dict) -> tuple | None:
+        """The two wishlists that hold each other's titles of `placed` and
+        names of `names` now: the step undid or redid their swap
+        (`_swap_wishlists`). None otherwise. The names tell it from a drag of
+        every title into an empty list."""
+        def paths(placements) -> list:
+            return [path for _uid, _entry, path, _slot in placements]
+
+        for a, b in combinations(self._deckset.wishlists, 2):
+            had_a, had_b = paths(placed[id(a)]), paths(placed[id(b)])
+            if ((self.deck(a).name, self.deck(b).name) == (names[id(b)], names[id(a)])
+                    and names[id(a)] != names[id(b)]
+                    and paths(a.row_meta.placements()) == had_b
+                    and paths(b.row_meta.placements()) == had_a):
+                return a, b
+        return None
 
     def _entries_of_step(self, data: dict) -> dict[str, MusicEntry | None]:
         """Every title of an undo step by its path. Unlike a restore at the
@@ -290,13 +356,29 @@ class RestoreMixin(MainWindowHost):
             table = self._deckset.tableA
         self._on_table_focused(table)
 
+    def _recued(self, table, path, near: int) -> bool:
+        """A title that only waits for ⏯ gives way to the one an undo or redo
+        put in its slot: over a ↺, or because the title itself is gone."""
+        desk = self._acting_desk()
+        held = table.row_meta.entry_at(near)
+        if not desk.cued or (held is not None and str(held.path) == str(path)):
+            return False
+        stays = any(str(e.path) == str(path) for e in table.row_meta.entries() if e is not None)
+        return ((self.undo_timeline.over_reroll or not stays)
+                and desk._cue_in_its_stead(table, near))
+
     def _readopt_playing(self, table, path, near: int):
         """Put the marker back on the title still playing after `_apply_env`
         rebuilt its deck: the copy of it nearest its old row. A title the
-        snapshot no longer has in that deck stops, as on any other reload."""
-        target = str(path)
-        rows = [r for r, m in table.row_meta.numbered()
-                if m.entry is not None and str(m.entry.path) == target]
+        snapshot no longer has in that deck stops, as on any other reload.
+
+        After a ↺ on the playing row the title that sounds is not the one the
+        row held; the undo of it puts the sounding one back."""
+        def rows_of(title) -> list[int]:
+            return [r for r, m in table.row_meta.numbered()
+                    if m.entry is not None and str(m.entry.path) == str(title)]
+
+        rows = rows_of(path) or rows_of(self._acting_desk()._playback.path)
         if not rows:
             self._play_on_desk(None)
             return

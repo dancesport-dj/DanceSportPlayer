@@ -4504,6 +4504,7 @@ CATALOG = {
         "Вернуть ежедневную резервную копию ваших правок тегов, вручную поставленных\n"
         "кульминаций пасодобля и журнала воспроизведения. Приложение хранит по одной копии в день за последние 7 дней.\n"
         "Всё остальное в базе данных остаётся как есть.",
+    "Nothing was restored:\n%s": "Ничего не восстановлено:\n%s",
     "This is no user data backup:": "Это не резервная копия своих данных:",
     '♻ %d tag edit(s), %d hand-set Paso Doble highlight(s), %d kid flag(s) and %d title(s) left out of lyrics runs restored, %d played title(s) added to the play log.\n\nThey take effect after a restart of the app.':
         '♻ Восстановлено: правок тегов — %d, заданных вручную ключевых моментов Paso Doble — %d, отметок для детей — %d, треков, исключённых из распознавания текстов, — %d; в журнал воспроизведения добавлено треков: %d.\n\nОни вступят в силу после перезапуска приложения.',
@@ -5286,6 +5287,10 @@ CATALOG = {
         "Двойной щелчок — ввести точную длину (напр. 1:37).",
     "Move this highlight 0.1 s earlier": "Сдвинуть кульминацию на 0,1 с раньше",
     "Move this highlight 0.1 s later": "Сдвинуть кульминацию на 0,1 с позже",
+    "〰  The waveform shows:": "〰  Волна показывает:",
+    "Average level": "Средний уровень",
+    "Loudest moments": "Самые громкие моменты",
+    "Average level: how loud each stretch is on the whole.\nLoudest moments: the highest peak in each stretch.": "Средний уровень: общая громкость каждого отрезка.\nСамые громкие моменты: самый высокий пик каждого отрезка.",
     "⏱  Titles over an hour read:": "⏱  Треки длиннее часа:",
     "1:04:00 (hours)": "1:04:00 (часы)",
     "64:00 (minutes)": "64:00 (минуты)",

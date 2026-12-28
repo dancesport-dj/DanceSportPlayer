@@ -32,6 +32,7 @@ class DeckSet:
     - `warmup_table`: the warm-up (Eintanzen) list.
     - `all_tables`: all of the above, the decks first and the warm-up last.
     - `deck_of`: each table's Deck, reached through `MainWindow.deck(table)`.
+    - `landed`: the lists filled anew while `_cues_held` runs, else None.
     - `table`: the focused deck, the one the toolbar and the combos act on.
     - `deck_count`: how many decks are visible: 1, 2, 4 or 8, or 0 when
       only playing.
@@ -56,5 +57,6 @@ class DeckSet:
         self.wishlists: list[PlaylistTable] = []
         self.all_tables: list[PlaylistTable] = []
         self.deck_of: dict[PlaylistTable, Deck] = {}
+        self.landed: list[PlaylistTable] | None = None
         self.table: PlaylistTable = UNSET
         self.deck_count = 1

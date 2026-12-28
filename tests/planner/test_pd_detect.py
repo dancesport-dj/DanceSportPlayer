@@ -111,6 +111,49 @@ class DecodePcmMonoTest(unittest.TestCase):
         self.assertLessEqual(float(np.abs(y).max()), 1.0)
         self.assertGreater(float(np.abs(y).max()), 0.4)   # the 0.5 sine is there
 
+    def test_the_parts_grow_and_leave_the_whole_as_it_is(self):
+        src = self.tmp / "sine.wav"
+        write_sine(src, 40.0)
+        parts = []
+        y = gw.decode_pcm_mono(src, sr=4000, on_part=parts.append)
+        np.testing.assert_array_equal(y, gw.decode_pcm_mono(src, sr=4000))
+        sizes = [p.size for p in parts]
+        self.assertGreater(len(sizes), 1)
+        self.assertGreaterEqual(sizes[0], 10 * 4000)
+        self.assertEqual(sizes, sorted(set(sizes)))
+        for part in parts:
+            np.testing.assert_array_equal(part, y[:part.size])
+
+    def test_a_short_file_comes_in_one_piece(self):
+        src = self.tmp / "sine.wav"
+        write_sine(src, 2.0)
+        parts = []
+        gw.decode_pcm_mono(src, sr=4000, on_part=parts.append)
+        self.assertEqual(parts, [])
+
+    def test_a_decode_that_hangs_in_the_middle_is_ended(self):
+        """The time limit holds while the samples are read piece by piece."""
+        import subprocess
+        import sys
+        from unittest import mock
+
+        from shared.audio import audio_probes
+        real = subprocess.Popen
+        procs = []
+
+        def hangs(_args, **kw):
+            procs.append(real([sys.executable, "-c",
+                               "import sys, time; sys.stdout.buffer.write(bytes(400000));"
+                               "sys.stdout.flush(); time.sleep(60)"], **kw))
+            return procs[-1]
+        src = self.tmp / "sine.wav"
+        write_sine(src, 0.5)
+        with mock.patch.object(audio_probes.subprocess, "Popen", hangs), \
+                mock.patch.object(audio_probes, "PCM_TIMEOUT_SECS", 1.0):
+            y = audio_probes.decode_pcm_mono(src, sr=4000, on_part=lambda _part: None)
+        self.assertEqual(y.size, 0)
+        self.assertIsNotNone(procs[0].poll())
+
     def test_a_missing_file_is_empty_not_an_error(self):
         """Every caller reads an empty array as 'no data' — a raise here would
         take down the background worker instead."""

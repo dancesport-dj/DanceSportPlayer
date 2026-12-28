@@ -153,7 +153,7 @@ class _Pump(QObject):
     """The tapped audio of one route, from Qt's pieces to the card. Lives on
     the audio thread; everything it is told arrives through its slots."""
 
-    gaveUp = Signal(str)
+    gaveUp = Signal(object, str)   # the format it was to play in, why
 
     def __init__(self):
         super().__init__()
@@ -446,8 +446,8 @@ class _Pump(QObject):
         """The card cannot be played this way: the route goes back to Qt's
         own output on the whole card rather than silence."""
         self.drop("gave up")
-        self.fmt = None
-        self.gaveUp.emit(why)
+        refused, self.fmt = self.fmt, None
+        self.gaveUp.emit(refused, why)
 
     def _close(self):
         if self.sink is not None:
@@ -492,6 +492,7 @@ class PairRoute(QObject):
         self.paused_ms = 0   # where the player paused: a move from it is a seek
         self.tap: QAudioBufferOutput | None = None
         self.pump: _Pump | None = None
+        self.asked_fmt: QAudioFormat | None = None   # what the pump was last told
         self.sent_level = 0.0   # the level the pump has
         # Told when the card refused this way and the route went back to Qt's.
         self.on_gave_up: Callable[[], None] | None = None
@@ -580,6 +581,9 @@ class PairRoute(QObject):
         """Take the card back before anything is heard."""
         if self.released:
             self.released = False
+            # Qt's FFmpeg backend feeds no tap on a player that has neither
+            # output when the tap comes: its own first, _attach() trades it.
+            self.player.setAudioOutput(self.out)
             self._attach()
         elif not self.tapped and self.player.audioOutput() is None:
             self.player.setAudioOutput(self.out)
@@ -587,6 +591,7 @@ class PairRoute(QObject):
     def _reroute(self):
         if self.pump is not None:
             self.drop_now.emit("output changed")
+        self.asked_fmt = None   # a refusal still to come is about the card before
         if not self.released:
             self._attach()
 
@@ -599,11 +604,12 @@ class PairRoute(QObject):
             self.player.setAudioOutput(self.out)
             if self.wired:
                 self.player.setAudioBufferOutput(None)
+            self.asked_fmt = None
             if self.pump is not None:
                 self.configure.emit(None, 0, None)
             return
         self._wire()
-        fmt = self._sink_format(self.device, self.pair)
+        fmt = self.asked_fmt = self._sink_format(self.device, self.pair)
         self.configure.emit(self.device, self.pair, fmt)
         self._bands.emit(self.eq_bands or ())
         self.rate.emit(self.player.playbackRate() or 1.0)
@@ -678,8 +684,10 @@ class PairRoute(QObject):
         fmt.setSampleFormat(QAudioFormat.SampleFormat.Float)
         return fmt
 
-    @Slot(str)
-    def _on_gave_up(self, why: str):
+    @Slot(object, str)
+    def _on_gave_up(self, refused: QAudioFormat | None, why: str):
+        if refused is not self.asked_fmt:
+            return   # queued before the output moved on: about the card before
         device = self.device
         log.warning("🔀 Tapped output unavailable\n"
                     "output: %s\n"

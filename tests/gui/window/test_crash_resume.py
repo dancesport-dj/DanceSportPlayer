@@ -248,6 +248,31 @@ class CrashResumeTest(unittest.TestCase):
         self.assertEqual(self.win.desks[0].play_panel.party_stop.at, at)
         self.assertEqual(play_session.STORE.read()["stop_at"], at.isoformat())
 
+    def test_a_stop_time_that_passed_while_the_question_stood_is_dropped(self):
+        """Review 2026-12-24 DP4: set again, it meant the same time tomorrow."""
+        at = self.stop_time_set(0)
+        box = self.offer()
+        assert box is not None
+        later = mock.Mock(wraps=datetime)
+        later.now.side_effect = lambda: at + timedelta(minutes=1)
+        with mock.patch("player.window.main_resume.datetime", later):
+            next(b for b in box.buttons()
+                 if box.buttonRole(b) == QMessageBox.ButtonRole.AcceptRole).click()
+        self.assertIsNone(self.win.desks[0].play_panel.party_stop.at)
+        self.assertEqual(self.deck.played_paths, {str(SONGS[0].path)})
+
+    def test_start_fresh_keeps_a_stop_time_set_while_the_question_stood(self):
+        self.evening(0)
+        box = self.offer()
+        assert box is not None
+        at = datetime.now().replace(second=0, microsecond=0) + timedelta(hours=1)
+        self.win.desks[0].play_panel.restore_stop_time(at)
+        next(b for b in box.buttons()
+             if box.buttonRole(b) == QMessageBox.ButtonRole.RejectRole).click()
+        kept = play_session.load(datetime.now())
+        assert kept is not None
+        self.assertEqual((kept.stop_at, kept.played), (at, []))
+
     def test_start_fresh_leaves_no_stop_time(self):
         self.stop_time_set(0)
         box = self.offer()

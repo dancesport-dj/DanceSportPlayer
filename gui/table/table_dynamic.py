@@ -315,8 +315,12 @@ class DynamicModeMixin(DynamicRoundsMixin):
             else:
                 auto.append(r)      # newly placed by this drop
         rows = list(auto)
+        before = src.row_meta.layout()
         if ask and self._confirm_remove_already_planned(src, ask, src_flat):
             rows += ask
+        if src.row_meta.layout() != before:   # the row numbers mean other titles now
+            show_toast(self, i18n.t("The list changed meanwhile — nothing done"))
+            return 0
         if not rows:
             return 0
         ok = (src.remove_rows(rows, select_after=True) if src_flat

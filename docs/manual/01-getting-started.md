@@ -64,6 +64,10 @@ uses the titles read so far as the library, and the next start scans the
 rest. Titles and tags are
 cached, so only the first scan of a large library takes long.
 
+A title's dance comes from its genre tag, its file name or its folder. The
+genre tag may write it in many ways: *Rumba*, *08-Rumba*, *Disco Fox*, or
+several values with commas between them.
+
 Three features need a short analysis once per track:
 
 - **🔊 Equalize volume** needs the loudness,

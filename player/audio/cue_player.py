@@ -65,6 +65,11 @@ class CuePlayer(QObject):
         return self._path
 
     @property
+    def place(self):
+        """The device it plays on, and its channel pair there."""
+        return self.out.device(), self.route.pair
+
+    @property
     def media_player(self) -> QMediaPlayer:
         return self.player
 

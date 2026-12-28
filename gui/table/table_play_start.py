@@ -145,7 +145,8 @@ class PlayStartMixin(PlaylistTableHost):
     def _set_play_glyph(self, row: int, playing: bool):
         it = self.item(row, COL_PLAY)
         if it is not None and it.data(BUTTON_ROLE):
-            it.setData(BUTTON_ROLE, "■" if playing else "▶")
+            idle = "❗" if it.data(LOOK_ROLE) == "missing" else "▶"
+            it.setData(BUTTON_ROLE, "■" if playing else idle)
 
     def _player_stopped(self) -> bool:
         """The window's player stands fully stopped — a cued title, not a

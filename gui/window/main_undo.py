@@ -58,13 +58,22 @@ class UndoMixin(MainWindowHost):
     # ----- undo / redo --------------------------------------------------------
     def _push_undo(self, env: dict):
         """Record a fresh snapshot on the undo timeline, discarding any redo branch."""
-        if self.undo_timeline.push(env):
+        if self.undo_timeline.push(env, self._rows_now()):
             self._update_undo_actions()
+
+    def _rows_now(self) -> dict:
+        """The titles of every list with their row ids, by which an undo gives
+        each title the id it had."""
+        return {id(t): t.row_meta.placements() for t in self._deckset.all_tables}
+
+    def _mark_reroll_step(self):
+        """The edit just recorded was a ↺."""
+        self.undo_timeline.mark_reroll()
 
     def _seed_undo_baseline(self):
         """Set the initial snapshot after the session's playlist is restored, so the
         very first edit is undoable back to this baseline."""
-        self.undo_timeline.seed(self._build_env())
+        self.undo_timeline.seed(self._build_env(), self._rows_now())
         self._update_undo_actions()
 
     def _undo(self):

@@ -106,10 +106,21 @@ class TableRemoveMixin(TableMenuMixin):
 
     def confirm_delete(self, title: str, text: str) -> bool:
         """Yes/No guard for a destructive deck edit (slot / heat / round). Returns
-        True only when the user confirms; defaults to No so an accidental Enter
-        cancels."""
-        ans = ask.confirm(self, title, text, default=False)
-        return ans
+        True only when the user confirms and the list still stands as it did when
+        asked; defaults to No so an accidental Enter cancels."""
+        return bool(self._ask_about_rows(
+            lambda: ask.confirm(self, title, text, default=False)))
+
+    def _ask_about_rows(self, question):
+        """The answer of `question`, a call that opens a box or menu about rows
+        of this list, or None when the list changed under it: a guest's title or
+        a phone's edit shifts the rows, and the answer would hit other titles."""
+        before = self.row_meta.layout()
+        answer = question()
+        if answer and self.row_meta.layout() != before:
+            show_toast(self, i18n.t("The list changed meanwhile — nothing done"))
+            return None
+        return answer
 
     def _title_rows_for(self, row: int) -> set:
         """Which rows a "remove this title" acts on.
@@ -203,7 +214,8 @@ class TableRemoveMixin(TableMenuMixin):
         if not eligible:
             return False
         if self.warmup and not self.player_list:
-            choice = self._ask_remove_party(len(eligible))
+            choice = self._ask_about_rows(
+                lambda: self._ask_remove_party(len(eligible)))
             if choice == "slots":
                 self.drop_running_order_rows(eligible, select_after=True)
             elif choice == "keep":
@@ -246,8 +258,8 @@ class TableRemoveMixin(TableMenuMixin):
                 by_title.setdefault(first, {last.get(first, first)}).add(last.get(r, r))
         name = self.host.deck_name()
         if by_title:
-            rows = self._ask_which_duplicates(
-                identical, [sorted(g) for g in by_title.values()])
+            rows = self._ask_about_rows(lambda: self._ask_which_duplicates(
+                identical, [sorted(g) for g in by_title.values()]))
             if rows is None:
                 return 0
         else:

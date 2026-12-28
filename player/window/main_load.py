@@ -98,6 +98,7 @@ class TrackLoadMixin(DeskHost):
         """
         if not self.player:
             return
+        self._remember_card(path)
         gap_left = LOAD_MIN_GAP_MS - 1000.0 * (time.monotonic() - self.last_load_at)
         if path is not None and gap_left > 0:
             # A newer title supersedes one still waiting for its loudness:
@@ -138,7 +139,8 @@ class TrackLoadMixin(DeskHost):
                 self.play_panel.set_pd_edit(False)
             # Also after ✔ Done: the check by ear is the edited title's alone.
             self._pd_verify_stop = False
-        self._remember_stop_point()   # ↩ before the stop takes the position away
+        # ↩ before the stop takes the position away
+        self._remember_stop_point(path if start else None)
         # Before the stop: the wall hears the stop as it happens.
         self._playback.paused_unload = (
             path is None
@@ -372,6 +374,9 @@ class TrackLoadMixin(DeskHost):
         if token != self._playback.token:
             self.win._cart_follow_deck(None)
             return
+        if not (self._is_player_stopped() or self._is_player_running()):
+            self._release_held_start(token, path)
+            return   # ⏯ twice in the wait, on and paused: no call into the pause
         if self._announce_start_first(ent):
             # The bed is down: the dance is called into the silence, and the
             # bed stays down until the voice is through.
@@ -514,20 +519,36 @@ class TrackLoadMixin(DeskHost):
     def _playback_failed(self, path: Path | None, reason: str, message: str):
         """A title would not play: remember it, put the UI back to idle and,
         when the evening runs by itself, start the next title instead of
-        leaving the floor without music.
+        leaving the floor without music. Returns that next title, or None.
 
-        The next title is looked up BEFORE the reset — afterwards no table
-        remembers which row was playing."""
-        nxt = self._failover_target() if path is not None else None
+        It is looked up BEFORE the reset — afterwards no table remembers
+        which row was playing."""
         if path is not None:
             self._playback.failed[str(path)] = reason
+        if self._another_title_waits(path):
+            # ⏭ was pressed again before the error came: the title chosen then
+            # is about to load, and the failover would pass it by. The broken
+            # file goes: chosen once more, it has to be opened to fail again.
+            if self.player:
+                self.player.setSource(QUrl())
+            for t in self.win._deckset.all_tables:
+                t.refresh_issue_marks()
+            log.warning("⏭ A title passed by would not play\n"
+                        "failed: %s", path.name if path is not None else "-")
+            return None
+        nxt = self._failover_target() if path is not None else None
         self._reset_playback_ui(message)
         if path is None:
-            return
+            return None
         for t in self.win._deckset.all_tables:
             t.refresh_issue_marks()      # → its rows turn red, reason in the tooltip
+        if path == self._playback.closing:
+            # 🌙 It would have cued the next title at its end: do it now, once
+            # the backend's error signal has returned.
+            self._playback.closing = None
+            QTimer.singleShot(0, self.win, self._cue_next_song)
         if nxt is None:
-            return
+            return None
         self._crossfade_hands_on(path, nxt[2])   # 🔀 no hard cut of the tail
         log.warning("⏭ Skipped a title that would not play\n"
                     "failed: %s\n"
@@ -536,13 +557,29 @@ class TrackLoadMixin(DeskHost):
                     % path.stem, error=True)
         # Not from inside the backend's own error signal: start it once that
         # has returned.
-        QTimer.singleShot(0, lambda: self.win._start_failover(nxt))
+        QTimer.singleShot(0, lambda: self._hand_to(nxt))
+        return nxt
+
+    def _another_title_waits(self, path: Path | None) -> bool:
+        """Whether a title other than `path` is about to load: held back by the
+        rate limit or by its loudness."""
+        waiting = None
+        if self.pending_load is not None:
+            waiting = self.pending_load[0]
+        elif self.lufs_token == self._playback.token:   # no stop since
+            waiting = self.lufs_pending
+        return waiting is not None and waiting != path
+
+    def _hand_to(self, nxt):
+        """Start the failover's title, and note its load while it waits."""
+        self.win._start_failover(nxt)
+        self.failover_load = self.pending_load
 
     def _pending_failover(self, src: str, reason: str) -> bool:
         """The pause opened the next title ahead and that file would not
         play. No row plays any more, so the ordinary failover finds nothing
         to hand over from and the reset would end the pause in silence —
-        instead the pause runs on into the title after it, in the same round.
+        instead the pause runs on into the title it hands over to.
         False when the error is not the preload's, or nothing follows."""
         pending = self._between.pending
         if pending is None or not src or self._looping() or self.player is None:
@@ -550,10 +587,11 @@ class TrackLoadMixin(DeskHost):
         t, nrow, npath = pending
         if self._source_url(Path(npath)).toLocalFile() != src:
             return False
-        frow, fpath = t.next_song_row(nrow, +1)
-        if fpath is None or not t.row_meta.same_round(nrow, frow):
-            return False     # the round ends here: a stop, as after its last title
         self._playback.failed[str(npath)] = reason
+        nxt = self._failover_from(t, nrow)
+        if nxt is None:
+            return False     # the round ends here: a stop, as after its last title
+        fpath = nxt[2]
         for table in self.win._deckset.all_tables:
             table.refresh_issue_marks()      # → its rows turn red
         log.warning("⏭ The next title would not play — the pause runs on to the one after\n"
@@ -561,7 +599,7 @@ class TrackLoadMixin(DeskHost):
                     "next: %s", Path(npath).name, Path(fpath).name)
         show_toast(self.win, i18n.t("⚠ “%s” would not play — skipped to the next title.")
                    % Path(npath).stem, error=True)
-        self._between.retarget((t, frow, fpath))
+        self._between.retarget(nxt)
         # The broken file may still have errors queued: not the new one's.
         self._set_deck_source(self._source_url(fpath))
         self._await_loudness(Path(fpath), False)
@@ -642,8 +680,9 @@ class TrackLoadMixin(DeskHost):
         self._playback.pre_roll_ms = 0
         self._sync_big_player_limit()
 
-    def _remember_stop_point(self):
-        """Note where the running title stands, just before it is stopped.
+    def _remember_stop_point(self, starting: Path | None = None):
+        """Note where the running title stands, just before it is stopped
+        for the title `starting` (None: nothing starts by itself now).
 
         Only while it really is on the player: `_load_track` is re-entered once
         a track's loudness is known, and by then the deck is stopped and
@@ -672,6 +711,11 @@ class TrackLoadMixin(DeskHost):
             # The pick-up seek has not run yet (the media is still opening), so
             # position() reads 0 - noting that would wipe the mark we came in
             # with. The title never moved off it: the mark stands.
+            return
+        if path == starting:
+            # The same file again: the list's second copy of the title. A mark
+            # belongs to the file, so the load now under way would pick this
+            # one up and start the second copy in the middle, unasked.
             return
         self.win._note_resume(path, self.player.position(), self.player.duration())
 
@@ -704,10 +748,9 @@ class TrackLoadMixin(DeskHost):
         table.cue_row(row)
 
     def _failover_target(self):
-        """The title a failed one hands over to: the next one of its round,
-        when Playing mode runs with ⏭ auto-advance. None at the end of a round
-        (the operator starts the next round, as after a title that ends
-        normally) and under 🔁, which would only hand the title to itself.
+        """The title a failed one hands over to, when Playing mode runs with
+        ⏭ auto-advance. None where `_failover_from` finds none, and under 🔁,
+        which would only hand the title to itself.
         None too for a title only cued: the deck was waiting for ⏯, and no
         music may start before it."""
         if (self.cued or not self.win._is_playing_mode() or self._looping()
@@ -716,11 +759,28 @@ class TrackLoadMixin(DeskHost):
         nxt = self._next_song_to_advance()
         if nxt is None:
             return None
-        t, nrow, _npath = nxt
-        row = t.current_play_row
-        if row is None or nrow <= row or not t.row_meta.same_round(row, nrow):
-            return None
-        return nxt
+        t = nxt[0]
+        return self._failover_from(t, t.current_play_row)
+
+    def _failover_from(self, t, row: int):
+        """What follows a broken title at `row`: the next one of its round.
+        None at the end of a round (the operator starts the next round, as
+        after a title that ends normally). A list that has run out starts
+        again where it would after a title that plays, unless every title of
+        it is broken: that would go round in silence for ever."""
+        nrow, npath = t.next_song_row(row, +1)
+        if npath is not None:
+            return (t, nrow, npath) if t.row_meta.same_round(row, nrow) else None
+        return None if self._all_broken(t) else self._list_starts_again(t)
+
+    def _all_broken(self, t) -> bool:
+        """Whether no title of the list is left that has not failed."""
+        row, path = t.next_song_row(-1, +1)
+        while path is not None:
+            if str(path) not in self._playback.failed:
+                return False
+            row, path = t.next_song_row(row, +1)
+        return True
 
     def _source_url(self, path) -> QUrl:
         """What the backend opens for a title: its file, else the same path

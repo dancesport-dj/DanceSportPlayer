@@ -100,6 +100,7 @@ class ChangedMarksTest(unittest.TestCase):
                      "german_terms_chk", "font_scale_combo", "screen_mode_combo",
                      "fullscreen_clock_combo", "loudness_target_combo",
                      "backend_combo", "tempo_engine_combo", "time_format_combo",
+                     "waveform_kind_combo",
                      "dblclick_combo", "cart_fade_spin", "cart_cross_spin",
                      "cart_bg_combo", "cart_bg_pd_check", "noise_spin", "min_time",
                      "max_time"):

@@ -298,6 +298,31 @@ class MoveFromSourceTest(_Base):
         self.question.return_value = NO
         self.assertEqual(t._move_from_drag_source(_Ev(source=wish), pre_planned=pre), 0)
 
+    def test_a_source_that_changed_under_the_question_loses_nothing(self):
+        """Review 2026-12-24, DP1's sibling: the row numbers dragged from stood
+        for other titles by then."""
+        t = self.deck()
+        wish = self.table()
+        wish.load_wishlist([_e("SF", 5), _e("LW", 1), _e("TG", 7)],
+                           play_cb=None, suggester=None)
+        wish.drag_src_rows = [1]
+        toast = self.patch(dyn, "show_toast")
+        for answer in (YES, NO):
+            with self.subTest(answer):
+                def change(*_a, answer=answer, **_k):
+                    wish.remove_rows([0])
+                    return answer
+                self.question.side_effect = change
+                left = len(wish.row_meta.entries()) - 1
+                self.assertEqual(t._move_from_drag_source(
+                    _Ev(source=wish), pre_planned=t._planned_keys()), 0)
+                self.assertEqual(len(wish.row_meta.entries()), left)
+                toast.assert_called_once()
+                toast.reset_mock()
+                wish.load_wishlist([_e("SF", 5), _e("LW", 1), _e("TG", 7)],
+                                   play_cb=None, suggester=None)
+                wish.drag_src_rows = [1]
+
     def test_several_from_a_deck_are_counted(self):
         t, src = self.deck(), self.deck()
         src.drag_src_rows = [self.row_of(src, "LW 1"), self.row_of(src, "TG 2")]

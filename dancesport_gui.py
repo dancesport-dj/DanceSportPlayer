@@ -498,6 +498,7 @@ class MainWindow(MenusMixin, KeysMixin, AppModeMixin, ToolbarMixin, SoundOutMixi
         # 🖼 〰 Cover art and waveform on the player card, as ⚙ Settings left them.
         self._set_artwork_shown(bool(setting(self._settings, "show_artwork")))
         self._set_waveform_shown(bool(setting(self._settings, "show_waveform")))
+        self._set_waveform_kind(setting(self._settings, "waveform_kind"))
         self._set_time_format(self._settings.get("time_format"))
         self._set_vol_buttons_shown(setting(self._settings, "vol_buttons") is not False)
         self._set_button_scale(theme.button_scale())

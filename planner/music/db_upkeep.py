@@ -203,13 +203,15 @@ def backup_user_data(today: datetime.date | None = None,
     return dest
 
 
-def backup_before(action: str, now: datetime.datetime | None = None) -> Path | None:
+def backup_before(action: str, now: datetime.datetime | None = None,
+                  keep: Path | None = None) -> Path | None:
     """The copy of the user's own rows taken right before `action` ("reset",
-    "merge") changes them. Not the day's dated backup: any quit the same day
+    "merge", "restore") changes them. Not the day's dated backup: any quit the same day
     refreshes that one with the rows left after the action, and the copy that
     was meant to bring them back would be gone. Its own name keeps it out of
     the daily rotation too; ♻ Restore lists it beside the dated ones
-    (user-data-*.db). Each action keeps its newest BEFORE_COPIES_KEPT copies.
+    (user-data-*.db). Each action keeps its newest BEFORE_COPIES_KEPT copies,
+    and `keep`, the copy about to be restored.
 
     Returns the file written, or None when there is nothing to keep."""
     if not _user_rows_to_keep():
@@ -220,7 +222,11 @@ def backup_before(action: str, now: datetime.datetime | None = None) -> Path | N
     # The time stamp in the name sorts like the time itself.
     copies = sorted(_backup_dir().glob(f"user-data-before-{action}-*.db"))
     for old in copies[:-BEFORE_COPIES_KEPT]:
-        old.unlink(missing_ok=True)
+        if keep is None or old.resolve() != keep.resolve():
+            try:
+                old.unlink(missing_ok=True)
+            except OSError as exc:   # held open; the next copy tries again
+                log.warning("💾 Old copy not deleted: %s", exc)
     return dest
 
 
@@ -339,7 +345,8 @@ def restore_user_data(src: Path) -> RestoredCounts:
     also land on every local copy with the same audio (a re-tagged file) that
     has no row of its own in the backup. A
     title left out of lyrics runs is left out again, unless its transcript
-    has worked since. Plays
+    has worked since. The rows held so far are backed up first, and a failed
+    backup restores nothing. Plays
     missing from the 📜 play log are added. Other rows stay. The in-memory
     caches read them on the next start.
 
@@ -378,6 +385,7 @@ def restore_user_data(src: Path) -> RestoredCounts:
     local_cols = {r[1] for r in conn.execute("PRAGMA table_info(tag_edits)")}
     if edit_cols[:1] != ["fp"] or not set(edit_cols) <= local_cols:
         raise ValueError(f"{src} is no user data backup: unknown tag edit columns")
+    backup_before("restore", keep=src)
 
     def targets(fp: str, own: set[str]) -> set:
         """`fp` and each local key with its audio, but for those with a row of

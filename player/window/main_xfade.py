@@ -239,7 +239,7 @@ class CrossfadeMixin(DeskHost):
             log.info("🔀 Crossfade skip dropped\n"
                      "why: the deck moved on while the ↩ question was open")
             return True
-        self._remember_stop_point()   # as a plain ⏭ keeps it, before the swap
+        self._remember_stop_point(target)   # as a plain ⏭ keeps it, before the swap
         return self._start_crossfade(secs, skip=True)
 
     def _skip_can_fade(self, secs: float) -> bool:
@@ -264,7 +264,7 @@ class CrossfadeMixin(DeskHost):
         if not self._deck_can_fade():
             return False
         secs = self._xfade_secs() or float(self._pv("fade"))
-        self._remember_stop_point()   # as a plain ⏭ keeps it, before the swap
+        self._remember_stop_point(path)   # as a plain ⏭ keeps it, before the swap
         return self._start_crossfade(secs, jump=(table, row, path))
 
     def _start_crossfade(self, left: float, skip: bool = False,

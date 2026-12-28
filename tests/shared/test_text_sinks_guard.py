@@ -59,7 +59,8 @@ BASELINE: dict[str, tuple[int, int]] = {
     "gui/dialogs/settings_library.py": (1, 0),
     "gui/dialogs/settings_outputs.py": (1, 1),
     "gui/dialogs/settings_play_sets.py": (3, 2),
-    "gui/dialogs/settings_sound.py": (3, 3),
+    "gui/dialogs/settings_rows.py": (1, 0),   # the notes under a checkbox, the app's own
+    "gui/dialogs/settings_sound.py": (2, 3),
     "gui/dialogs/similar_dialog.py": (0, 4),
     "gui/dialogs/tag_edit_dialog.py": (2, 2),
     "gui/dialogs/tournament_day_dialog.py": (1, 0),

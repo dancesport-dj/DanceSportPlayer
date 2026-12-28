@@ -9,6 +9,8 @@ On a real MainWindow (see tests/gui/story_support.py):
   the titles already danced and the ⏹ stop time;
 - 💤 the laptop sleeps in a title and in a pause: the evening goes on where it
   stood;
+- 🛑 is pressed so late that the title runs out under the fade: the hall stays
+  silent, and the next title waits for ⏯;
 - 🗑 with played titles leaving the list and a guest's wish in it, a restart
   brings back exactly what was still to come.
 """
@@ -22,7 +24,7 @@ from unittest import mock
 from PySide6.QtWidgets import QMessageBox
 
 from player.window import main_play_tick
-from tests.gui.monkey_support import needs_audio_device
+from tests.gui.monkey_support import needs_audio_device, settle
 
 # First: it points the app's state files at a temp folder before any app
 # module is imported.
@@ -64,6 +66,157 @@ class InterruptedStoryTest(StoryDesk):
                 self.heard(row)
                 self.assertGreaterEqual(self.desk.player.position(), 19_000)
             toast.assert_not_called()
+
+    def held_over_the_end(self, row: int):
+        """🛑 two seconds before the title's end, and the title runs out."""
+        self.start(row)
+        self.play_out(2.0)
+        self.card.panicRequested.emit()
+        self.until(lambda: self.on_air() is None, "the title goes on")
+
+    def assert_waits(self, row: int):
+        """Nothing plays, for longer than a pause of one second would take;
+        ⏯ then starts the title in that row."""
+        settle(2500)
+        self.assertIsNone(self.on_air(), "a title started under the hold")
+        self.assertIn("🛑", self.panel.countdown_text)
+        self.card.toggle_play()
+        self.heard(row)
+
+    @needs_audio_device
+    def test_a_hold_in_the_last_seconds_starts_no_other_title(self):
+        """As a DJ I press 🛑 for an accident on the floor, two seconds before
+        the title ends: the hall stays silent, and ⏯ plays the next title."""
+        with self.clicking():
+            first, second = self.open_evening()[:2]
+            self.auto(True)
+            self.switch(self.panel.pause_check, False)
+            self.held_over_the_end(first)
+            self.assert_waits(second)
+
+    @needs_audio_device
+    def test_a_hold_in_the_last_seconds_starts_no_pause(self):
+        """The same with a pause between the titles: it would run out into the
+        next title while the hall is dealing with the accident."""
+        with self.clicking():
+            first, second = self.open_evening()[:2]
+            self.auto(True)
+            self.switch(self.panel.pause_check, True)
+            self.panel.pause_spin.setValue(1)
+            self.held_over_the_end(first)
+            self.assert_waits(second)
+
+    @needs_audio_device
+    def test_a_hold_over_the_planned_stop_uses_it_up(self):
+        """As a DJ I hold the title the music was to stop after: the stop is
+        spent, its closing song does not start under the hold, and ⏯ plays
+        the next title."""
+        closing = sorted(Path(self.settings["library_dir"]).rglob("*.mp3"))[-1]
+        with self.clicking(), \
+                mock.patch.object(self.desk, "_closing_song_path", lambda: closing):
+            first, second = self.open_evening()[:2]
+            self.auto(True)
+            self.switch(self.panel.pause_check, False)
+            self.stop_rule("this")
+            self.held_over_the_end(first)
+            self.assertIsNone(self.panel.party_stop.kind)
+            self.assert_waits(second)
+
+    @needs_audio_device
+    def test_a_title_that_ends_before_the_hold_takes_effect_starts_no_other(self):
+        """The fade is down, but the player pauses a moment later: the title
+        that runs out in between starts nothing either."""
+        with self.clicking():
+            first, second = self.open_evening()[:2]
+            self.auto(True)
+            self.switch(self.panel.pause_check, False)
+            self.start(first)
+            self.play_out(4.0)
+            with mock.patch.object(self.desk.player, "pause", lambda: None):
+                self.card.panicRequested.emit()
+                self.until(lambda: self.desk._playback.panic_held, "the fade never ended")
+                self.until(lambda: self.on_air() != Path(self.entry_at(first).path),
+                           "the title goes on")
+            self.assert_waits(second)
+
+    @needs_audio_device
+    def test_a_title_resumed_after_the_hold_ends_as_ever(self):
+        """⏯ ends the hold, also on a desk without a cartwall: the title plays
+        to its end, and the next one follows."""
+        with self.clicking(), mock.patch.object(self.win, "cart_voices", None):
+            first, second = self.open_evening()[:2]
+            self.auto(True)
+            self.switch(self.panel.pause_check, False)
+            self.start(first)
+            self.play_to(20)
+            self.card.panicRequested.emit()
+            self.until(lambda: self.on_air() is None, "🛑 did not hold")
+            self.card.toggle_play()
+            self.heard(first)
+            self.play_out(1.0)
+            self.heard(second)
+
+    @needs_audio_device
+    def test_the_cup_still_leads_from_a_hold_into_the_pause(self):
+        """As a DJ I press 🛑, then ⏯ while it fades, then ☕: the pause
+        before the next title begins."""
+        with self.clicking():
+            first = self.open_evening()[0]
+            self.auto(True)
+            self.switch(self.panel.pause_check, True)
+            self.panel.pause_spin.setValue(30)
+            self.start(first)
+            self.play_to(20)
+            self.click(self.card.panic_btn)
+            settle(500)
+            self.click(self.card.pause_btn)
+            self.until(lambda: self.on_air() is None, "⏯ did not pause")
+            self.click(self.card.topause_btn)
+            self.until(lambda: self.pause_left() > 0, "☕ led to no pause")
+
+    @needs_audio_device
+    def test_a_hold_over_the_end_of_a_round_finishes_the_round(self):
+        """The last title of a round runs out under the fade: the panel says
+        the round is over, and ⏯ starts the next one."""
+        with self.clicking():
+            rows = self.open_evening()
+            table = self.win._deckset.table
+            for row in rows[2:]:
+                table.row_meta.at(row).round_name = "Final B"
+            self.auto(True)
+            self.switch(self.panel.pause_check, False)
+            self.held_over_the_end(rows[1])
+            settle(1500)
+            self.assertIsNone(self.on_air())
+            self.assertIn("🏁", self.panel.countdown_text)
+            self.card.toggle_play()
+            self.heard(rows[2])
+
+    @needs_audio_device
+    def test_a_hold_over_the_end_of_the_list_leaves_no_note(self):
+        """Nothing follows the last title, so nothing is held for ⏯."""
+        self.win._settings["repeat_list"] = False
+        with self.clicking():
+            last = self.open_evening()[-1]
+            self.auto(True)
+            self.switch(self.panel.pause_check, False)
+            self.held_over_the_end(last)
+            settle(1000)
+            self.assertIsNone(self.on_air())
+            self.assertNotIn("🛑", self.panel.countdown_text)
+
+    @needs_audio_device
+    def test_a_hold_in_the_pause_stops_the_countdown(self):
+        """As a helper on the floor I press 🛑 on the phone in the pause: the
+        next title does not start by itself, it waits for ⏯."""
+        with self.clicking():
+            first, second = self.open_evening()[:2]
+            self.pause_after(first, 2)
+            with mock.patch.object(self.desk.announcer, "stop") as silenced:
+                self.win._on_remote_command("hold", None)
+            silenced.assert_called()   # a call of the next dance goes quiet
+            self.assertEqual(self.pause_left(), -1, "the pause counts on")
+            self.assert_waits(second)
 
     @needs_audio_device
     def test_the_pause_goes_on_after_the_laptop_slept(self):

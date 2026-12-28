@@ -143,7 +143,8 @@ PACK_KEYS = frozenset({
     "theme", "time_format", "timed_enabled", "totals_by_dance",
     "tournament_dance_secs", "tournament_on", "tournament_round_dance_secs",
     "tournament_round_pd_n", "tournament_set", "training_set", "tso_band",
-    "tso_equalize", "vol_buttons", "warmup_dialog", "wish_grid", "wish_state",
+    "tso_equalize", "vol_buttons", "warmup_dialog", "waveform_kind", "wish_grid",
+    "wish_state",
     "xfade_curve", "xfade_on", "xfade_secs",
 })
 

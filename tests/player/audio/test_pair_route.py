@@ -19,7 +19,7 @@ from unittest import mock
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import numpy as np
-from PySide6.QtCore import QByteArray, QEvent, QObject, QThread, Signal
+from PySide6.QtCore import QByteArray, QEvent, QObject, Qt, QThread, Signal
 from PySide6.QtMultimedia import QAudioBuffer, QAudioFormat, QMediaPlayer, QtAudio
 from PySide6.QtWidgets import QApplication
 
@@ -599,6 +599,27 @@ class PairTest(_RouteCase):
         self.card.isFormatSupported = lambda fmt: False
         self.feed(2)
         self.assertEqual(told, [True])
+
+    def test_a_refusal_of_the_card_before_changes_nothing(self):
+        """Review 2026-12-25 B9: the old card gave up on the audio thread, and
+        its report reached the window after the output had moved on."""
+        self.feed(2)
+        pump = self.route.pump
+        pump.gaveUp.disconnect(self.route._on_gave_up)
+        pump.gaveUp.connect(self.route._on_gave_up, Qt.ConnectionType.QueuedConnection)
+        pump._give_up("card gone")
+        self.route.set_device(_Card("other", 4), 1)
+        QApplication.processEvents()
+        self.assertEqual(self.route.pair, 1)
+        self.assertIsNone(self.player.out)
+
+    def test_a_refusal_of_the_card_before_changes_nothing_while_released(self):
+        self.feed(2)
+        refused = self.route.asked_fmt
+        self.route.release()
+        self.route.set_device(_Card("other", 4), 1)
+        self.route._on_gave_up(refused, "card gone")
+        self.assertEqual(self.route.pair, 1)
 
     def test_a_card_that_fails_mid_title_is_opened_again(self):
         """Unplugged mid-title: a stopped sink still counts its whole buffer

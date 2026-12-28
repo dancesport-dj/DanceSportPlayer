@@ -351,6 +351,8 @@ class CartVoices(CartLevelsMixin, QObject):
         if tapped and now - self.last_fire.get(key, 0.0) < FIRE_GAP_MS / 1000.0:
             return None         # a double-click is one tap
         self.last_fire[key] = now
+        if self.previewed == key:
+            self.previewed = None   # started from the wall now, not the dialog's
         if pad.background and not self.is_playing(key):
             self.cut_back.pop(str(pad.path), None)   # fired anew: its whole cut
         if pad.stops_others:

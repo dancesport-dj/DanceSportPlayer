@@ -22,6 +22,7 @@ from planner import i18n
 from planner.dances import Dance
 from planner.music.paths import resolve_file
 from planner.playing import cartwall as pc
+from player.audio.between_dances import ASLEEP_SECS
 from player.audio.pd_stop import pd_stop_at
 from player.window.main_audio import pendingWork
 from shared import ask
@@ -147,7 +148,8 @@ class PdStopMixin(DeskHost):
         # in a few seconds, so its seconds are silent ones.
         bed_ms = self.win._pd_wait_bed_ms()
         secs += bed_ms / 1000.0
-        self.pd_hold = (self._playback.token, path, time.monotonic() + secs)
+        self.pd_hold_looked_at = time.monotonic()
+        self.pd_hold = (self._playback.token, path, self.pd_hold_looked_at + secs)
         self.pd_hold_timer = QTimer(self.win)
         self.pd_hold_timer.setInterval(PD_HOLD_TICK_MS)
         self.pd_hold_timer.timeout.connect(self._pd_hold_tick)
@@ -174,7 +176,13 @@ class PdStopMixin(DeskHost):
         if token != self._playback.token:
             self._end_pd_hold()       # a stop / the next title took the player
             return
-        remaining = until - time.monotonic()
+        now = time.monotonic()
+        # 💤 After a sleep of the PC the wait has the seconds it had left.
+        if now - self.pd_hold_looked_at > ASLEEP_SECS:
+            until += now - self.pd_hold_looked_at
+            self.pd_hold = (token, path, until)
+        self.pd_hold_looked_at = now
+        remaining = until - now
         if remaining > 0:
             r = int(remaining + 0.999)
             self._set_countdown(i18n.t("🐂  Paso Doble in %d s") % r)
@@ -231,8 +239,8 @@ class PdStopMixin(DeskHost):
         the player since (a stop, the next title, another deck)."""
         if not self.player or token != self._playback.token:
             return
-        if not self._is_player_running():
-            self.player.play()      # …⏯ during the wait already started it
+        if self._is_player_stopped():
+            self.player.play()      # …⏯ during the wait started it, or paused it again
         self._fade_timer.start()
         # No `_maybe_announce_start` here: the dance has been called ALREADY —
         # at the head of the wait (or by the pause before it, or by the hall).

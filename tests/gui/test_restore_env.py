@@ -12,6 +12,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -654,6 +655,216 @@ class UndoKeepsPlayingTest(_WindowCase):
         self.assertEqual(self._marked(two), "Jive")
         self.assertEqual(self._marked(one), None)
 
+    def empty_player(self):
+        """Nothing is loaded; a title cued from now on lands on the card."""
+        desk = self.win.desks[0]
+        desk._playback.path = None
+        for t in self.win._deckset.all_tables:
+            t.current_play_row = -1
+
+        def onto_the_card(path, start=True):
+            desk._playback.path = path
+
+        for name, new in (("player", mock.MagicMock()), ("_play_or_stop", onto_the_card)):
+            patch = mock.patch.object(desk, name, new)
+            patch.start()
+            self.addCleanup(patch.stop)
+        return desk
+
+    def test_the_undo_of_a_cleared_deck_marks_the_title_it_cues(self):
+        """Review 2026-12-27: the card showed the first title, no row was
+        marked, and nothing came after it."""
+        env = self.win._build_env()
+        self.win._blank_deck(self.a)
+        desk = self.empty_player()
+        self.win._apply_env(env)
+        self.assertEqual(desk._playback.path, Path("/music/CC/Cha One.mp3"))
+        self.assertEqual(self._marked(self.a), "Cha One")
+
+    def test_an_undo_while_a_title_waits_to_load_marks_one_row(self):
+        """The title waiting for its loudness is marked, but the player is
+        still empty: the undo cues deck A's first title in its place."""
+        env = self.win._build_env()
+        self.empty_player()
+        self.b.current_play_row = self._row_of(self.b, "Samba")
+        self.win._apply_env(env)
+        self.assertEqual((self._marked(self.a), self._marked(self.b)), ("Cha One", None))
+
+    def test_a_wishlist_swap_marks_the_title_it_cues(self):
+        one, two = self.win._deckset.wishlists[:2]
+        one.load_wishlist([_song("Jive", "JV")], play_cb=None, suggester=None)
+        two.load_wishlist([_song("Tango", "TG")], play_cb=None, suggester=None)
+        desk = self.empty_player()
+        self.win._swap_wishlists(one, two)
+        self.assertEqual(desk._playback.path, Path("/music/TG/Tango.mp3"))
+        self.assertEqual(self._marked(one), "Tango")
+
+    def test_a_wishlist_swap_while_a_title_waits_to_load_marks_one_row(self):
+        """Review 2026-12-27: the title cued by the swap and the waiting one
+        were both marked."""
+        one, two = self.win._deckset.wishlists[:2]
+        one.load_wishlist([_song("Jive", "JV"), _song("Quick", "QS")],
+                          play_cb=None, suggester=None)
+        two.load_wishlist([_song("Tango", "TG")], play_cb=None, suggester=None)
+        self.empty_player()
+        one.current_play_row = self._row_of(one, "Quick")
+        self.win._swap_wishlists(one, two)
+        self.assertEqual((self._marked(one), self._marked(two)), ("Tango", None))
+
+    # Review 2026-12-25 B2: an undo in the pause ended the evening in silence.
+
+    def waiting(self, table, title):
+        """The pause runs and leads into `title` of `table`; no row plays."""
+        for t in self.win._deckset.all_tables:
+            t.current_play_row = -1
+        desk = self.win.desks[0]
+        desk._playback.path = self.playing     # the card keeps the title that ended
+        row = self._row_of(table, title)
+        nxt = (table, row, table.row_meta.entry_at(row).path)
+        desk._between.arm(nxt, 20, time.monotonic())
+        desk._between.keep(nxt)          # as the pause's first tick does
+        return desk
+
+    def comes_next(self, desk):
+        """(list, title) the pause leads into once its tick has looked."""
+        self.assertIsNotNone(desk._between.pending, "the pause was cancelled")
+        self.assertTrue(desk._follow_the_list())
+        table, row, path = desk._between.pending
+        self.assertEqual(table.row_meta.entry_at(row).path, path)
+        return table, path.stem
+
+    def test_undoing_the_change_of_the_next_title_keeps_the_pause(self):
+        """The title put back into the slot is what comes, on a deck and in
+        the party list alike."""
+        panel = self.win._deckset.warmup_table
+        songs = [_song("Cha One"), _song("Cha Two"), _song("Cha Three")]
+        edited = [songs[0], _song("Cha New"), songs[2]]
+
+        def fill_deck(entries):
+            self.a.load_player_list(entries, "Party", play_cb=None)
+
+        def fill_party(entries):
+            panel.load_warmup(entries, "Party", "", "S", True, play_cb=None, suggester=None)
+
+        for table, fill in ((self.a, fill_deck), (panel, fill_party)):
+            with self.subTest(table="party" if table is panel else "deck"):
+                fill(songs)
+                env = self.win._build_env()
+                fill(edited)
+                desk = self.waiting(table, "Cha New")
+                self.win._apply_env(env)
+                self.assertEqual(self.comes_next(desk), (table, "Cha Two"))
+
+    def test_an_undo_to_another_list_ends_the_pause(self):
+        self.a.load_player_list([_song("Tango", "TG"), _song("Waltz", "LW")], "New",
+                                play_cb=None)
+        desk = self.waiting(self.a, "Waltz")
+        self.win._apply_env(self.env)
+        self.assertIsNone(desk._between.pending)
+
+    def test_an_undo_keeps_the_pause_of_a_wishlist(self):
+        wl = self.win._deckset.wishlists[0]
+        wl.load_wishlist([_song("Jive", "JV"), _song("Samba", "SA")], play_cb=None,
+                         suggester=None)
+        desk = self.waiting(wl, "Samba")
+        self.win._apply_env(self.win._build_env())
+        self.assertEqual(self.comes_next(desk), (wl, "Samba"))
+
+    def two_wishlists(self):
+        """Jive and Samba in the first, on ⏭ Auto; Tango in the second, on ✋."""
+        one, two = self.win._deckset.wishlists[:2]
+        one.load_wishlist([_song("Jive", "JV"), _song("Samba", "SA")], play_cb=None,
+                          suggester=None)
+        two.load_wishlist([_song("Tango", "TG")], play_cb=None, suggester=None)
+        self.win.desks[0]._set_deck_advance(one, True)
+        return one, two
+
+    def test_the_pause_moves_along_with_a_swapped_wishlist(self):
+        one, two = self.two_wishlists()
+        desk = self.waiting(one, "Samba")
+        self.win._swap_wishlists(one, two)
+        desk._on_play_tick()             # a list on ✋ would end the pause here
+        self.assertEqual(self.comes_next(desk), (two, "Samba"))
+
+    def test_undoing_a_wishlist_swap_takes_the_pause_back(self):
+        one, two = self.two_wishlists()
+        env = self.win._build_env()
+        desk = self.waiting(one, "Samba")
+        self.win._swap_wishlists(one, two)
+        desk._on_play_tick()
+        self.win._apply_env(env)
+        desk._on_play_tick()
+        self.assertEqual(self.comes_next(desk), (one, "Samba"))
+
+    def test_one_ctrl_z_takes_a_wishlist_swap_back(self):
+        """Titles, names, play values and the pause in one step, and the redo
+        does it again. In three steps the second one ended the pause."""
+        win = self.win
+        one, two = self.two_wishlists()
+        desk = self.waiting(one, "Samba")
+        win._autosave_playlist()
+        win._seed_undo_baseline()
+        names = [win.deck(wl).name for wl in (one, two)]
+        win._swap_wishlists(one, two)
+        self.assertEqual(win.undo_timeline.undo_count, 1)
+        for step, table, on in ((win._undo, one, (True, False)),
+                                (win._redo, two, (False, True))):
+            step()
+            desk._on_play_tick()
+            self.assertEqual(self.comes_next(desk), (table, "Samba"))
+            self.assertEqual((desk._deck_advance(one), desk._deck_advance(two)), on)
+            self.assertEqual([win.deck(wl).name for wl in (one, two)],
+                             names if table is one else names[::-1])
+
+    def test_undoing_a_wishlist_swap_keeps_the_playing_title(self):
+        one, two = self.two_wishlists()
+        env = self.win._build_env()
+        self.win.desks[0]._playback.path = Path("/music/JV/Jive.mp3")
+        self.a.current_play_row = -1
+        one.current_play_row = self._row_of(one, "Jive")
+        self.win._swap_wishlists(one, two)
+        self.win._apply_env(env)
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self._marked(one), "Jive")
+
+    def test_undoing_a_move_between_wishlists_keeps_their_play_values(self):
+        """Every title dragged into an empty wishlist looks like a swap by the
+        titles alone, but the lists stayed what they were."""
+        one, two = self.two_wishlists()
+        two.load_wishlist([], play_cb=None, suggester=None)
+        env = self.win._build_env()
+        two.load_wishlist(one.row_meta.entries(), play_cb=None, suggester=None)
+        one.load_wishlist([], play_cb=None, suggester=None)
+        self.win._apply_env(env)
+        desk = self.win.desks[0]
+        self.assertEqual((desk._deck_advance(one), desk._deck_advance(two)), (True, False))
+
+    def test_a_swap_leaves_the_card_with_the_values_of_the_playing_list(self):
+        one, two = self.two_wishlists()
+        desk = self.win.desks[0]
+        for wishlist, tso in ((one, True), (two, False)):
+            desk._list_vals(wishlist).set("tso", tso)
+        desk._playback.path = Path("/music/JV/Jive.mp3")
+        self.a.current_play_row = -1
+        desk._bind_panel(one)
+        one.current_play_row = self._row_of(one, "Jive")
+        self.assertTrue(desk._card_tso())
+        env = self.win._build_env()
+        self.win._swap_wishlists(one, two)
+        self.assertTrue(desk._card_tso())
+        self.win._apply_env(env)
+        self.assertTrue(desk._card_tso())
+
+    def test_swapped_wishlists_take_their_play_values_along(self):
+        """The panel shows the values of its list, also of the one swapped in."""
+        one, two = self.two_wishlists()
+        desk = self.win.desks[0]
+        desk._bind_panel(one)
+        self.assertTrue(desk.play_panel.auto_advance())
+        self.win._swap_wishlists(one, two)
+        self.assertEqual((desk._deck_advance(one), desk._deck_advance(two)), (False, True))
+        self.assertFalse(desk.play_panel.auto_advance())
+
     def test_a_snapshot_without_the_title_stops_it(self):
         """The rule of every other reload: a title gone from its deck stops."""
         env = dict(self.env, deck_a=None)
@@ -670,6 +881,47 @@ class UndoKeepsPlayingTest(_WindowCase):
         win._apply_env(self.env)
         self.assertEqual(self.calls, [None])
         self.assertEqual(panel.row_meta.entries(), [])
+
+    def test_undoing_a_reroll_of_the_playing_row_keeps_the_music(self):
+        """↺ on the playing row leaves the old title sounding over the new
+        pick in its row; the undo puts that very title back."""
+        panel, desk = self.win._deckset.warmup_table, self.win.desks[0]
+        songs = [_song("P1"), _song("P2"), _song("P3")]
+
+        def fill_party(entries):
+            panel.load_warmup(entries, "Party", "", "S", True, play_cb=None, suggester=None)
+
+        def fill_deck(entries):
+            self.a.load_player_list(entries, "Party", play_cb=None)
+
+        for table, fill in ((panel, fill_party), (self.a, fill_deck)):
+            with self.subTest(table="party" if table is panel else "deck"):
+                self.calls.clear()
+                fill(songs)
+                env = self.win._build_env()
+                for t in self.win._deckset.all_tables:
+                    t.current_play_row = -1
+                desk._playback.path = songs[1].path
+                row = table.current_play_row = self._row_of(table, "P2")
+                table._store_pick(table.row_meta.at(row), _song("New"))
+                self.win._apply_env(env)
+                self.assertEqual(self.calls, [])
+                self.assertEqual(self._marked(table), "P2")
+
+    def test_a_party_list_undone_without_its_playing_title_stops_it(self):
+        panel = self.win._deckset.warmup_table
+
+        def fill(*titles):
+            panel.load_warmup([_song(t) for t in titles], "Party", "", "S", True,
+                              play_cb=None, suggester=None)
+        fill("P1", "P2")
+        env = self.win._build_env()
+        fill("P1", "P2", "P3")
+        self.a.current_play_row = -1
+        self.win.desks[0]._playback.path = Path("/music/CC/P3.mp3")
+        panel.current_play_row = self._row_of(panel, "P3")
+        self.win._apply_env(env)
+        self.assertEqual(self.calls, [None])
 
     def test_a_marker_left_on_an_emptied_slot_does_not_break_the_undo(self):
         """Del on a deck without a play callback empties the slot but keeps the

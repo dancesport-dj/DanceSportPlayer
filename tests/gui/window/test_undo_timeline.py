@@ -56,6 +56,38 @@ class PushTest(unittest.TestCase):
         self.assertEqual(t.undo_count, 0)
         self.assertEqual(t.current["list_play"], {"deck_a": {"pause": 8}})
 
+    def test_a_step_over_a_reroll_says_so_both_ways(self):
+        """Review 2026-12-25 B4: the pause stays on its row over an undone ↺,
+        and follows its title over every other step."""
+        t = UndoTimeline()
+        for n in (1, 2, 3):
+            t.push(env(n))
+            if n == 2:
+                t.mark_reroll()
+        for step, over in ((t.undo, False), (t.undo, True), (t.redo, True),
+                           (t.redo, False)):
+            step()
+            self.assertEqual(t.over_reroll, over)
+
+    def test_a_reroll_that_changed_nothing_marks_no_step(self):
+        """↺ trades two copies of one file: the step before it is not a ↺."""
+        t = UndoTimeline()
+        t.push(env(1))
+        t.push(env(2))
+        t.push(env(2))
+        t.mark_reroll()
+        t.undo()
+        self.assertFalse(t.over_reroll)
+
+    def test_play_values_changed_after_a_reroll_keep_its_mark(self):
+        t = UndoTimeline()
+        t.push(env(1))
+        t.push(env(2))
+        t.mark_reroll()
+        t.push(dict(env(2), list_play={"deck_a": {"pause": 8}}))
+        t.undo()
+        self.assertTrue(t.over_reroll)
+
     def test_a_push_drops_the_redo_branch(self):
         t = UndoTimeline()
         t.push(env(1))
@@ -72,6 +104,37 @@ class PushTest(unittest.TestCase):
         self.assertEqual(t.undo_count, 3)
         steps = [t.undo()[1] for _ in range(3)]
         self.assertEqual(steps, [env(4), env(3), env(2)])
+
+
+class RowsTest(unittest.TestCase):
+    """The rows a state was taken from, by which an undo finds its titles."""
+
+    def test_every_step_keeps_its_own_rows(self):
+        t = UndoTimeline()
+        t.push(env(1), {"deck": "one"})
+        t.push(env(2), {"deck": "two"})
+        self.assertEqual(t.rows_of(t.current), {"deck": "two"})
+        t.undo()
+        self.assertEqual(t.rows_of(t.current), {"deck": "one"})
+        t.redo()
+        self.assertEqual(t.rows_of(t.current), {"deck": "two"})
+
+    def test_a_push_that_is_no_step_brings_its_rows(self):
+        """Two copies of one file traded places: the same titles, other rows."""
+        t = UndoTimeline()
+        t.push(env(1), {"deck": "one"})
+        self.assertFalse(t.push(env(1), {"deck": "traded"}))
+        self.assertEqual(t.rows_of(t.current), {"deck": "traded"})
+
+    def test_the_seed_has_rows_too(self):
+        t = UndoTimeline()
+        t.seed(env(1), {"deck": "one"})
+        self.assertEqual(t.rows_of(t.current), {"deck": "one"})
+
+    def test_a_state_from_elsewhere_has_none(self):
+        t = UndoTimeline()
+        t.push(env(1), {"deck": "one"})
+        self.assertEqual(t.rows_of(env(1)), {})
 
 
 class UndoRedoTest(unittest.TestCase):

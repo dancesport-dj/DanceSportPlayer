@@ -29,6 +29,8 @@ def windowAsDesk() -> type:
 
         win = property(lambda self: self)
         desks = property(lambda self: [self])
+        cued = False   # no title waits for ⏯
+        pending_load = lufs_pending = None   # …nor for its load
 
         def _acting_desk(self):
             return self

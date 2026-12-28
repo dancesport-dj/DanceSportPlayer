@@ -833,6 +833,7 @@ class GlobalIndexMixin(AnalysisMixin, EmbeddingIndexMixin, AllCacheMixin, Librar
         # ↩ Switched off in ⚙ Settings: the marks it left go with it.
         self._set_remember_pos(bool(setting(new, "remember_pos")))
         self._set_waveform_shown(bool(new.get("show_waveform", True)))
+        self._set_waveform_kind(setting(new, "waveform_kind"))
         self._set_time_format(new.get("time_format"))
         self._set_vol_buttons_shown(new.get("vol_buttons", True) is not False)
         for desk in self.desks:

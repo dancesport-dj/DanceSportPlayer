@@ -6,9 +6,9 @@ the player skips anyway, and where the ⏳ fade-out of a timed cut begins.
 
 The outline is decoded off the GUI thread. Not a QThread: quitting the app
 while one still runs destroys it mid-run and takes the process down (the open
-silence-probe issue), and a decode is not worth that risk. One daemon thread
-reads the stored outline or decodes it, one title at a time; it
-dies with the process instead, and hands the peaks back through a signal,
+silence-probe issue), and a decode is not worth that risk. Two daemon threads, one that
+reads the stored outlines and one that decodes, one title at a time each; they
+die with the process instead, and hand the outline back through a signal,
 which Qt queues onto the GUI thread.
 """
 import contextlib
@@ -26,14 +26,18 @@ from player.widgets.player_parts import fmt_ms
 
 if TYPE_CHECKING:
     from planner.music.audio_cache import AudioCache
+    from planner.music.outline import Outline
 
 log = logging.getLogger("dancesport.gui.waveform")
 
 # Slices across the whole file; the strip is never wider than this in pixels
 # on a desk monitor, and 600 floats per title is nothing to keep.
 BINS = 600
-# Peaks need no fidelity, only the outline: 4 kHz decodes a song in a blink.
+# The outline needs no fidelity: 4 kHz decodes a song in a blink.
 DECODE_SR = 4000
+# What one slice of a part covers while a title is decoded: that of a
+# three-minute title, so the strip hardly changes when the whole outline lands.
+PART_SLICE_SECS = 0.3
 # Titles of the session whose outline is already known (most recent last).
 KEEP = 64
 
@@ -60,84 +64,160 @@ CAP_W = 11
 CAP_H = 6
 
 
-def compute_peaks(path: Path) -> list[float]:
-    """The outline of one file, or [] when it cannot be decoded."""
-    from shared.audio.audio_probes import decode_pcm_mono, waveform_peaks
-    return waveform_peaks(decode_pcm_mono(path, DECODE_SR), BINS)
+def compute_outline(path: Path, part: Callable[[Outline, int], None]) -> Outline | None:
+    """The outline of one file, or None when it cannot be decoded. While it is
+    decoded, `part` gets the outline so far and the ms it covers."""
+    from shared.audio.audio_probes import decode_pcm_mono, waveform_outline
+
+    def on_part(samples):
+        secs = samples.size / DECODE_SR
+        so_far = waveform_outline(samples, min(BINS, max(1, round(secs / PART_SLICE_SECS))))
+        if so_far:
+            part(so_far, round(secs * 1000))
+    return waveform_outline(decode_pcm_mono(path, DECODE_SR, on_part=on_part), BINS)
 
 
 class WaveformLoader(QObject):
-    """Peaks per file: from the session, else — on the one worker thread —
-    from the database or a decode that is then stored, so each title decodes
-    only once."""
+    """The outline per file: from the session, else — off the GUI thread — from
+    the database or a decode that is then stored, so each title decodes only
+    once. A stored title never waits for the decode of another one."""
 
-    ready = Signal(str, object)     # path, peaks ([] = could not decode)
+    ready = Signal(str, object)     # path, Outline (None = could not decode)
+    part = Signal(str, object, int)     # path, Outline so far, ms it covers
 
-    def __init__(self, parent=None, compute=compute_peaks,
+    def __init__(self, parent=None, compute=compute_outline,
                  cache_of: Callable[[], AudioCache | None] | None = None):
         super().__init__(parent)
         self.compute = compute
         # The window's AudioCache, looked up late: it arrives with the library.
         self.cache_of = cache_of or (lambda: None)
-        self.cache: dict[str, list[float]] = {}
+        self.cache: dict[str, Outline] = {}
         self.pending: set[str] = set()
-        # Paths waiting for the one worker thread, newest last: skipping
+        # Paths waiting for their outline, newest last: skipping
         # through a list wants the title it landed on, not the ones it passed.
-        # The worker ends when nothing waits, the next request starts another.
+        # Each thread ends when it has nothing to do and is started anew.
         self.waiting: list[str] = []
+        # Titles to measure ahead, newest last: served once nothing waits.
+        self.ahead: list[str] = []
+        # Those of both queues the database was not asked for yet.
+        self.unread: set[str] = set()
         self.lock = threading.Lock()
-        self.working = False
-        # First receiver, so the cache holds the peaks before anyone asks again.
+        self.reading = False
+        self.decoding = False
+        # First receiver, so the cache holds the outline before anyone asks again.
         self.ready.connect(self.store)
 
-    def request(self, path: Path) -> list[float] | None:
-        """The peaks if known this session, else None — and `ready` follows
+    def request(self, path: Path) -> Outline | None:
+        """The outline if known this session, else None — and `ready` follows
         once read from the database or decoded."""
         key = str(path)
         if key in self.cache:
             return self.cache[key]
-        if key not in self.pending:
-            self.pending.add(key)
-            with self.lock:
-                self.waiting.append(key)
-                start = not self.working
-                self.working = True
-            if start:
-                threading.Thread(target=self._serve, daemon=True,
-                                 name="waveform").start()
+        self._enqueue(key, self.waiting)
         return None
 
-    def _serve(self):
+    def prepare(self, path: Path):
+        """Measure a title that is not on the deck yet, once nothing requested
+        is waiting: the running title's strip comes first."""
+        key = str(path)
+        if key not in self.cache:
+            self._enqueue(key, self.ahead)
+
+    def _enqueue(self, key: str, queue: list[str]):
+        """Hand `key` to the threads as the newest of `queue`. A title that
+        waits already moves there, but never back from the requested ones."""
+        with self.lock:
+            if key in self.waiting and queue is self.ahead:
+                return
+            waits_in = next((q for q in (self.waiting, self.ahead) if key in q), None)
+            if waits_in is not None:
+                waits_in.remove(key)
+            elif key in self.pending:   # being decoded, or about to land
+                return
+            else:
+                self.pending.add(key)
+                self.unread.add(key)
+            queue.append(key)
+        self._start_threads()
+
+    def _start_threads(self):
+        """Start each thread that has something to do and does not run."""
+        with self.lock:
+            read = bool(self.unread) and not self.reading
+            decode = self._next_to_decode() is not None and not self.decoding
+            self.reading = self.reading or read
+            self.decoding = self.decoding or decode
+        if read:
+            threading.Thread(target=self._read_all, daemon=True,
+                             name="waveform-read").start()
+        if decode:
+            threading.Thread(target=self._decode_all, daemon=True,
+                             name="waveform-decode").start()
+
+    def _next_to_read(self) -> str | None:
+        """The newest title not looked up yet, the requested ones first."""
+        return next((key for key in reversed(self.ahead + self.waiting)
+                     if key in self.unread), None)
+
+    def _next_to_decode(self) -> str | None:
+        """The newest title not stored, the requested ones first. None while
+        titles of its queue are still looked up: one of them may come first."""
+        queue = self.waiting or self.ahead
+        return queue[-1] if queue and self.unread.isdisjoint(queue) else None
+
+    def _read_all(self):
+        """On the reading thread: hand out what is stored; what is not stays
+        in its queue for the decoding thread."""
         while True:
             with self.lock:
-                if not self.waiting:
-                    self.working = False
+                key = self._next_to_read()
+                if key is None:
+                    self.reading = False
                     return
-                key = self.waiting.pop()
-            self._load(key)
+            outline = self._stored(Path(key))
+            with self.lock:
+                self.unread.discard(key)
+                if outline is not None:
+                    # Which queue is known only now: a request during the
+                    # lookup moves a title measured ahead.
+                    (self.waiting if key in self.waiting else self.ahead).remove(key)
+            if outline is not None:
+                self._land(key, outline)
+            self._start_threads()
 
-    def _load(self, key: str):
-        """On the worker thread: the stored outline, else a decode that is
-        then stored."""
-        peaks = self._stored(Path(key))
-        if peaks is None:
-            peaks = self._decode(key)
-            if peaks:       # [] = no decode today, try again later
-                self._put(key, peaks)
-        # RuntimeError: the card went away while it decoded.
+    def _decode_all(self):
+        """On the decoding thread: one title after the other."""
+        while True:
+            with self.lock:
+                key = self._next_to_decode()
+                if key is None:
+                    self.decoding = False
+                    return
+                (self.waiting or self.ahead).remove(key)
+            outline = self._decode(key)
+            if outline:     # None = no decode today, try again later
+                self._put(key, outline)
+            self._land(key, outline)
+
+    def _land(self, key: str, outline: Outline | None):
+        # RuntimeError: the card went away meanwhile.
         with contextlib.suppress(RuntimeError):
-            self.ready.emit(key, peaks)
+            self.ready.emit(key, outline)
 
-    def _decode(self, key: str) -> list[float]:
+    def _decode(self, key: str) -> Outline | None:
+        def part(outline: Outline, ms: int):
+            # RuntimeError: the card went away while it decoded.
+            with contextlib.suppress(RuntimeError):
+                self.part.emit(key, outline, ms)
         try:
-            return self.compute(Path(key))
+            return self.compute(Path(key), part)
         except Exception as exc:        # a decode must never take the desk down
             log.warning("〰 Waveform decode failed\n"
                         "file: %s\n"
                         "error: %s", key, exc)
-            return []
+            return None
 
-    def _stored(self, path: Path) -> list[float] | None:
+    def _stored(self, path: Path) -> Outline | None:
         db = self.cache_of()
         if db is None:
             return None
@@ -149,27 +229,27 @@ class WaveformLoader(QObject):
                         "error: %s", path, exc)
             return None
 
-    def store(self, key: str, peaks: list[float]):
+    def store(self, key: str, outline: Outline | None):
         """Runs on the GUI thread when `ready` lands: keep it for the session.
-        A failed decode ([]) is not kept: the next load of the title tries
-        again, as _load does not store it either."""
+        A failed decode (None) is not kept: the next load of the title tries
+        again, as _decode_all does not store it either."""
         self.pending.discard(key)
-        if peaks:
-            self._remember(key, peaks)
+        if outline:
+            self._remember(key, outline)
 
-    def _put(self, key: str, peaks: list[float]):
+    def _put(self, key: str, outline: Outline):
         db = self.cache_of()
         if db is not None:
             try:
-                db.put_waveform(Path(key), peaks)
+                db.put_waveform(Path(key), outline)
             except Exception as exc:
                 log.warning("〰 Waveform not stored\n"
                             "file: %s\n"
                             "error: %s", key, exc)
 
-    def _remember(self, key: str, peaks: list[float]):
+    def _remember(self, key: str, outline: Outline):
         self.cache.pop(key, None)
-        self.cache[key] = peaks
+        self.cache[key] = outline
         while len(self.cache) > KEEP:
             self.cache.pop(next(iter(self.cache)))
 
@@ -195,9 +275,11 @@ class WaveformStrip(QWidget):
             "fade-in · green line: where the title starts · golden line: where\n"
             "a final's title faded out into the celebration.\n"
             "Click to jump there.")
-        self.peaks: list[float] | None = None
+        self.outline: Outline | None = None
+        self.covers_ms: int | None = None   # a part reaches this far, None = the file
+        self.kind = "average"  # ⚙ Settings: "average" level or "peaks"
         self.span = 0          # ms the strip spans (the seek bar's maximum)
-        self.dur = 0           # ms of the whole file, which the peaks cover
+        self.dur = 0           # ms of the whole file, which the outline covers
         self._pos = 0
         self.silences: list[tuple[float, float]] = []
         self.marks: list[int] = []
@@ -212,10 +294,26 @@ class WaveformStrip(QWidget):
 
     # ── Fed by the card ──
 
-    def set_peaks(self, peaks):
-        self.peaks = list(peaks) if peaks is not None else None
+    def set_outline(self, outline: Outline | None, covers_ms: int | None = None):
+        """The whole outline, or while it is decoded the part of the title up
+        to `covers_ms`: the rest is flat until it comes."""
+        self.outline = outline
+        self.covers_ms = covers_ms
         self.heights = None
         self.update()
+
+    def set_kind(self, kind: str | None):
+        """What the strip draws: the "peaks", else the average level."""
+        self.kind = "peaks" if kind == "peaks" else "average"
+        self.heights = None
+        self.update()
+
+    @property
+    def levels(self) -> list[float] | None:
+        """The outline of the chosen kind, None while there is none."""
+        if self.outline is None:
+            return None
+        return self.outline.peaks if self.kind == "peaks" else self.outline.average
 
     def set_span(self, span_ms: int, dur_ms: int):
         span, dur = max(0, int(span_ms)), max(0, int(dur_ms))
@@ -283,20 +381,24 @@ class WaveformStrip(QWidget):
         return round(min(1.0, max(0.0, x / w)) * self.span)
 
     def _column_heights(self) -> list[float]:
-        """The peak under each pixel column, 0..1 — cached per size and span."""
+        """The loudest slice under each pixel column, 0..1 — cached per size
+        and span."""
         w = self.width()
-        key = (w, self.span, self.dur, id(self.peaks))
+        levels = self.levels or []
+        key = (w, self.span, self.dur, id(self.outline), self.kind)
         if self.heights is not None and self.heights[0] == key:
             return self.heights[1]
-        peaks = self.peaks or []
-        n = len(peaks)
+        n = len(levels)
         out = []
         if n and self.dur > 0 and w > 0:
-            per_ms = n / self.dur
+            per_ms = n / (self.covers_ms or self.dur)
             for x in range(w):
                 a = int(self._ms_for(x) * per_ms)
+                if self.covers_ms and a >= n:       # not decoded yet
+                    out.append(0.0)
+                    continue
                 b = max(a + 1, int(self._ms_for(x + 1) * per_ms))
-                out.append(max(peaks[min(a, n - 1):min(b, n)] or [0.0]))
+                out.append(max(levels[min(a, n - 1):min(b, n)] or [0.0]))
         self.heights = (key, out)
         return out
 

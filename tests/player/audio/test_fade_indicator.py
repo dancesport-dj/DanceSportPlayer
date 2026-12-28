@@ -299,7 +299,7 @@ class _PausingDesk(_Desk):
         self._between.advance_at = time.monotonic() + secs
 
 
-@mock.patch("player.window.main_advance.live_target", side_effect=lambda nxt: nxt)
+@mock.patch("player.window.main_advance.live_target", side_effect=lambda nxt, place: nxt)
 class PauseCountdownBlinkTest(unittest.TestCase):
     """⏸ A configured wait counts on the card the way the 🐂 wait does."""
 

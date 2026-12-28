@@ -182,6 +182,8 @@ class Desk(TitleLimitMixin, HeatTempoMixin, TitleEndMixin, PlayTickMixin,
         # load_timer).
         self.last_load_at = 0.0            # monotonic time of the last real load
         self.pending_load: tuple[Path | None, bool] | None = None
+        # The waiting load above when a failover made it; ⏭ clears it.
+        self.failover_load: tuple[Path | None, bool] | None = None
         # ⏸ Auto-advance: the pause after a song ends and the title it leads
         # into (or, after a 🏁 round-end stop, the next round's first song).
         self._between = BetweenDances()
@@ -209,6 +211,7 @@ class Desk(TitleLimitMixin, HeatTempoMixin, TitleEndMixin, PlayTickMixin,
         # (play token, path, deadline) plus its countdown ticker.
         self.pd_hold: tuple | None = None
         self.pd_hold_timer: QTimer | None = None
+        self.pd_hold_looked_at = 0.0
         # ⏯ Loaded but never started (start=False): the next ⏯ runs the full
         # start — call, pitch, hold — instead of a bare play().
         self.cued = False

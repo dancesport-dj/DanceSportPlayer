@@ -30,6 +30,7 @@ from PySide6.QtWidgets import QApplication
 
 from gui.window.main_music import MusicCheckMixin
 from player.audio.playback_state import PlaybackState
+from player.window.main_player_desk import PlayerDeskMixin
 from tests.player.audio.test_repeat_list import _Desk, _Fixture, _MediaStub, _song
 
 
@@ -40,6 +41,10 @@ class _FailDesk(_Desk):
         self.playing = playing
         self._playback = PlaybackState()
         self.cued = False
+        self.pending_load = None
+        self.failover_load = None
+        self.lufs_pending = None
+        self.lufs_token = -1
         self.resets = []
 
     def _is_playing_mode(self) -> bool:
@@ -93,6 +98,21 @@ class FailoverTest(_Fixture):
         self.assertEqual(self.started, [])
         self.assertIn(str(broken), desk._playback.failed)
 
+    def test_a_broken_last_title_starts_the_list_again(self):
+        """🔁 Start again at the end: a last title that plays goes on with the
+        first one, and so does one that will not."""
+        desk, rows, _broken = self.failing_desk(3, repeat_list=True)
+        self.break_play(desk)
+        first = self.table.row_meta.at(rows[0]).entry.path
+        self.assertEqual(self.started, [(rows[0], first)])
+
+    def test_a_list_of_broken_titles_stops_at_its_end(self):
+        desk, rows, _broken = self.failing_desk(3, repeat_list=True)
+        for row in rows[:3]:
+            desk._playback.failed[str(self.table.row_meta.at(row).entry.path)] = "broken"
+        self.break_play(desk)
+        self.assertEqual(self.started, [], "the list goes round in silence")
+
     def test_without_auto_advance_nothing_starts(self):
         desk, _rows, _p = self.failing_desk(0, auto_advance=False)
         self.break_play(desk)
@@ -124,6 +144,76 @@ class FailoverTest(_Fixture):
             desk._load_track(broken, True)       # what ⏯ on a cued title runs
         self.break_play(desk)
         self.assertEqual([r for r, _p in self.started], [rows[1]])
+
+    def test_a_title_already_chosen_is_not_skipped(self):
+        """Review 2026-12-25 B11: ⏭ twice, the first of the two is broken. Its
+        error comes while the second waits in the load limit."""
+        desk, rows, broken = self.failing_desk(0)
+        self.table.current_play_row = rows[1]
+        chosen = self.table.row_meta.at(rows[1]).entry.path
+        desk.pending_load = (chosen, True)
+        self.break_play(desk)
+        self.assertEqual(self.started, [], "the chosen title was skipped")
+        self.assertEqual(desk.resets, [], "the reset drops the waiting load")
+        self.assertEqual(desk.pending_load, (chosen, True))
+        self.assertIn(str(broken), desk._playback.failed)
+
+    def test_a_chosen_title_waiting_for_its_loudness_is_not_skipped(self):
+        """The broken file came from a slow disk: its error is later than the
+        load limit."""
+        desk, rows, _broken = self.failing_desk(0)
+        self.table.current_play_row = rows[1]
+        desk.lufs_pending = self.table.row_meta.at(rows[1]).entry.path
+        desk.lufs_token = desk._playback.token
+        self.break_play(desk)
+        self.assertEqual(self.started, [], "the chosen title was skipped")
+        self.assertEqual(desk.resets, [], "the reset ends the wait")
+
+    def test_the_broken_file_is_let_go_while_another_title_waits(self):
+        """⏭ ⏮ (error) ⏭: chosen again, the broken title has to be opened
+        anew. Still the player's source, it would report no second error, and
+        the hall would wait for the watchdog."""
+        desk, rows, broken = self.failing_desk(0)
+        waiting = self.table.row_meta.at(rows[1]).entry.path
+        desk.pending_load = (waiting, True)
+        self.break_play(desk)
+        self.assertNotEqual(desk.player.source(), QUrl.fromLocalFile(str(broken)))
+        self.assertEqual(desk.pending_load, (waiting, True))
+
+    def test_a_broken_title_chosen_again_hands_over_at_once(self):
+        """⏭ ⏮ ⏭: the title that waits is the broken one itself."""
+        desk, rows, broken = self.failing_desk(0)
+        desk.pending_load = (broken, True)
+        self.break_play(desk)
+        self.assertEqual([r for r, _p in self.started], [rows[1]])
+
+    def test_next_pressed_for_the_broken_title_does_not_skip_its_follower(self):
+        """The other order: the second ⏭ comes just after the failover chose
+        the follower, which still waits in the load limit. One more ⏭ is a
+        skip as ever."""
+        desk, rows, _broken = self.failing_desk(0)
+        follower = self.table.row_meta.at(rows[1]).entry.path
+        self.table.on_play_click = lambda _row, path: setattr(
+            desk, "pending_load", (path, True))
+        self.break_play(desk)
+        self.assertEqual(desk.pending_load, (follower, True))
+        with mock.patch.object(desk, "_preview_skip", create=True) as skip:
+            desk._on_player_next()
+            skip.assert_not_called()
+            desk._on_player_next()
+            skip.assert_called_once_with(1)
+
+    def test_that_press_from_the_taskbar_keeps_the_time_mark_of_the_title_after(self):
+        desk, _rows, _broken = self.failing_desk(0)
+        desk.pending_load = desk.failover_load = (Path("follower.mp3"), True)
+        with mock.patch("player.window.main_player_desk.skip_step_target",
+                        return_value=(self.table, 2, Path("after.mp3"))), \
+                mock.patch.object(desk, "_clear_resume", create=True) as clear:
+            PlayerDeskMixin._forget_skip_marker(desk, +1)
+            clear.assert_not_called()
+            desk.pending_load = None
+            PlayerDeskMixin._forget_skip_marker(desk, +1)
+            clear.assert_called_once()
 
     def test_a_title_that_loads_again_loses_its_mark(self):
         desk, _rows, broken = self.failing_desk(0)
@@ -264,6 +354,26 @@ class PreloadFailureTest(_Fixture):
         self.assertIn(str(broken), desk._playback.failed)
         self.assertEqual(self.started, [])
 
+    def test_a_broken_last_title_lets_the_pause_run_on_to_the_first(self):
+        """The same with 🔁 Start again at the end: the list begins anew."""
+        desk, rows = self.three_dance_desk()
+        desk._settings["repeat_list"] = True
+        self.into_the_pause(desk, rows[1])
+        self.break_preload(desk)
+        first = self.table.row_meta.at(rows[0]).entry.path
+        self.assertIsNotNone(desk._between.pending, "the pause ended in silence")
+        self.assertEqual(desk._between.pending[1:], (rows[0], first))
+        self.assertEqual(Path(desk.player.source().toLocalFile()), first)
+
+    def test_a_pause_with_only_broken_titles_left_ends(self):
+        desk, rows = self.three_dance_desk()
+        desk._settings["repeat_list"] = True
+        self.into_the_pause(desk, rows[1])
+        for row in rows[:2]:
+            desk._playback.failed[str(self.table.row_meta.at(row).entry.path)] = "broken"
+        self.break_preload(desk)
+        self.assertIsNone(desk._between.pending)
+
 
 class _LengthStub(_MediaStub):
     """A backend that took the file for something else: it reports `duration`
@@ -358,6 +468,39 @@ class EndedBeforeItBeganTest(_Fixture):
             desk._title_unreadable(second, 77_677_747)
         self.assertEqual(len(toast.call_args_list), 1)
         self.assertIn(f"{first.stem}, {second.stem}", toast.call_args.args[1])
+
+    def misread_last(self, broken_before=()):
+        """The list's last title is misread, the list starts again at its end."""
+        desk, rows, path = self.stand(77_677_747, row=3)
+        desk._settings["repeat_list"] = True
+        for row in broken_before:
+            desk._playback.failed[str(self.table.row_meta.at(rows[row]).entry.path)] = "broken"
+        with mock.patch("player.window.main_title_end.show_toast") as toast, \
+                mock.patch("player.window.main_load.show_toast"):
+            desk._title_unreadable(path, 77_677_747)
+            QApplication.processEvents()
+        return rows, path, toast
+
+    def test_a_misread_last_title_is_named_as_the_list_starts_again(self):
+        rows, path, toast = self.misread_last()
+        self.assertEqual([r for r, _p in self.started], [rows[0]])
+        self.assertEqual(len(toast.call_args_list), 1, "not named at the list's end")
+        self.assertIn(path.stem, toast.call_args.args[1])
+
+    def test_a_list_of_misread_titles_stops_with_the_message(self):
+        _rows, path, toast = self.misread_last(broken_before=(0, 1, 2))
+        self.assertEqual(self.started, [])
+        self.assertEqual(len(toast.call_args_list), 1, "it fell silent without a word")
+        self.assertIn(path.stem, toast.call_args.args[1])
+
+    def test_the_end_of_a_list_that_starts_again_names_the_misread(self):
+        desk, rows, path, _toast = self.end_at_once(77_677_747)   # hands over
+        desk._settings["repeat_list"] = True
+        self.table.current_play_row = rows[3]
+        with mock.patch("player.window.main_title_end.show_toast") as toast:
+            desk._queue_auto_advance()
+        self.assertEqual(len(toast.call_args_list), 1)
+        self.assertIn(path.stem, toast.call_args.args[1])
 
     def test_the_first_time_it_is_replayed_from_a_repaired_copy(self):
         desk, _rows, path = self.stand(77_677_747)

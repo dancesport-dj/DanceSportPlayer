@@ -272,7 +272,9 @@ willst: Wünsche von der Fläche, ein neues Album, das du ausprobieren willst.
 - **⭐ n Wunschlisten** in der Werkzeugleiste zeigt bis zu vier Wunschlisten
   oder ein 2×2-Raster.
 - Ein Doppelklick auf den Titel benennt sie um. Zieh den Kopf einer
-  Wunschliste auf einen anderen, um die beiden zu tauschen.
+  Wunschliste auf einen anderen, um die beiden zu tauschen, samt Namen und
+  Abspiel-Einstellungen; Musik, die aus einer davon läuft, spielt weiter, und
+  ein **Strg + Z** tauscht sie zurück.
 - Rechtsklick auf eine Wunschliste oder ihren Kopf ▸ **↔ Diese Wunschliste
   vergrößern**, oder **Strg + Umschalt + E**: Sie bekommt den ganzen Bereich,
   die anderen klappen zu Reitern ein. Derselbe Eintrag und dieselbe Taste

@@ -72,7 +72,9 @@ Zeile 🎵 Musikprüfung für Tempo, Länge und den Aufbau der Runden.
   ↩ Zeitmarke stellt dieselbe Frage. Ein Titel, den die
   Liste von selbst startet, nach der Pause oder anstelle eines Titels, der
   nicht spielt, hat niemanden zum Fragen: Er startet von vorn, und seine
-  Marke fällt weg.
+  Marke fällt weg. Steht ein Titel zweimal in der Liste und startest du den
+  zweiten direkt aus dem ersten heraus, kommt auch keine Frage: Er spielt
+  von vorn.
 - Ein *bereiter* Titel, dessen Abspielkopf du verschoben hast (ein Klick in
   die 〰 Wellenform, der Suchbalken, die Sprungtasten), fragt, wenn ⏯ ihn
   startet: *Von wo starten?* **Von vorn** (auch seine ↩ Zeitmarke fällt
@@ -111,7 +113,9 @@ Ist eine Datei beschädigt oder weg, lässt der Player die Fläche nicht in der
 Stille stehen: Er nennt den Titel in einer kurzen Meldung, färbt seine Zeile
 rot mit dem Grund im Tooltip und startet unter ⏭ Auto den nächsten Titel
 derselben Runde. Unter ✋ Manuell und 🔁 hält er dort an, und am Ende einer
-Runde ebenso, wie nach jedem letzten Titel. Die Markierung
+Runde ebenso, wie nach jedem letzten Titel. Ist **🔁 Am Ende von vorn**
+an und spielt der letzte Titel der Liste nicht, geht es mit dem
+ersten weiter; spielt kein Titel der Liste, hört die Musik auf. Die Markierung
 verschwindet, sobald die Datei wieder spielt.
 
 Manche MP3-Dateien liest die Audio-Maschine falsch: Sie hält sie für
@@ -166,10 +170,10 @@ die Restzeit.
 | **⏯** | Pause / weiter. In der Pause zwischen zwei Titeln startet es den nächsten Titel, wie ⏭. |
 | **🔁** | Wiederholt *diesen* Titel endlos, wenn die Fläche noch voll ist oder eine Rede länger dauert. Das geht auch mit ausgeschaltetem ⏭ Auto. Schaltest du eine Liste auf ⏭ Auto, während das läuft, fragt das Programm, ob die Wiederholung ausgehen soll; sonst ginge die Liste nie weiter. Wiederholt er einen Titel, der ganz spielt, zählt das ▶ Feld bis zum eigenen Ende des Titels herunter (**🔁 m:ss**). Schaltest du ihn aus, nachdem die Ausblendung der Spiellänge begonnen hat, spielt der Titel bis zu seinem eigenen Ende weiter und blendet dort aus (**⏳ m:ss**); früher ausgeschaltet, gilt wieder die Spiellänge. |
 | Ausblend-Knopf (durchgestrichener Lautsprecher) | Blendet den Titel jetzt über die Ausblendzeit aus und beendet ihn dann. |
-| **☕** | Blendet den Titel über die 🔉↓-Rampe aus, die Karte blinkt dabei orange, und startet dann die Pause. Ein mit ⏯ angehaltener Titel geht direkt hinein. Nur da, solange **Pause zwischen den Titeln** an ist. |
+| **☕** | Blendet den Titel über die 🔉↓-Rampe aus, die Karte blinkt dabei orange, und startet dann die Pause. Ein mit ⏯ angehaltener Titel geht direkt hinein, ein nur bereitgelegter bleibt, wie er ist. Nur da, solange **Pause zwischen den Titeln** an ist. |
 | Verlängern-Knopf | Hängt eine weitere Pausenlänge an, wenn der Gruppenwechsel länger dauert. |
 | **⏭** (nächster Tanz) | Nur während der Pause. Verkürzt das Warten, behält aber die Ansage: Die Pausenmusik blendet aus (die Karte blinkt dabei orange), der Tanz wird angesagt, dann startet der Titel. Ist die Ansage schon gesprochen, sind die Ansagen aus, steht ✋ Manuell oder hält ⏯ die Pause an, geht es sofort weiter. |
-| **⊗** | Notfall: blendet die Musik aus und *hält* sie an. Nichts endet und nichts geht weiter. **⏯** setzt genau an dieser Stelle fort und blendet ein wie ein Titel, der an seiner ↩ Zeitmarke weiterläuft (⚙ Einstellungen ▸ ▶ Player); ein Paso Doble setzt auf den Schlag wieder ein. Mit den Lautstärke-Knöpfen − / + rückt er neben den Ausblend-Knopf und erscheint nur, solange ein Titel läuft. |
+| **⊗** | Notfall: blendet die Musik aus und *hält* sie an. Nichts endet und nichts geht weiter. **⏯** setzt genau an dieser Stelle fort und blendet ein wie ein Titel, der an seiner ↩ Zeitmarke weiterläuft (⚙ Einstellungen ▸ ▶ Player); ein Paso Doble setzt auf den Schlag wieder ein. Auch in den letzten Sekunden eines Titels gedrückt, bleibt es danach still im Saal: Der nächste Titel liegt bereit und wartet auf ⏯. Mit den Lautstärke-Knöpfen − / + rückt er neben den Ausblend-Knopf und erscheint nur, solange ein Titel läuft. |
 | **🔊** | Drei Stufen: der erste Klick senkt auf 10 %, der zweite schaltet stumm, der dritte holt die Musik wieder auf voll. Jede Stufe blendet über eine kurze Zeit (ab Werk 0,3 s, ⚙ Einstellungen ▸ ▶ Player), damit die Musik nicht knackt. Das Symbol folgt jeder Stufe, und die Anzeige unter dem Regler sagt rot **stumm**, solange stumm ist. Die Pausenmusik geht mit herunter. Wie weit abgesenkt wird, stellst du unter ⚙ Einstellungen ▸ ▶ Player ▸ ▸ Erweitert ▸ **🔉 Absenken auf** ein; der Tooltip des Knopfs nennt es. |
 | Lautstärkeregler | Gesamtlautstärke. Beim Absenken und Stummschalten geht er mit der Musik herunter und zeigt, was zu hören ist; bewegst du ihn, endet das Absenken auf dieser Lautstärke. |
 | **− / +** daneben | Ändern die Lautstärke um 2 % je Klick, gedrückt gehalten gleiten sie. Ein Doppelklick auf die % unter dem Regler lässt dich einen Wert eintippen. Von Haus aus an; ⚙ Einstellungen ▸ ▶ Player ▸ **➕ − / + neben den Reglern für Lautstärke und Tempo** blendet sie aus, die des Tempo-Reglers mit. |
@@ -212,6 +216,14 @@ beginnt dann nicht mehr dort, wo sie stand.
 
 Eine **goldene Linie**, die Farbe des Pokals, markiert, wo ein Titel in die
 🥇 Feier hinein ausgeblendet wurde.
+
+Der Umriss zeigt den mittleren Pegel der Musik oder ihre lautesten Stellen:
+**〰 Darstellung der Wellenform** unter
+[⚙ Einstellungen ▸ ▶ Player](06-settings.md#player) legt das fest. Bei einem
+Titel, den die App noch nicht gemessen hat, wächst die Wellenform von links,
+während er gelesen wird; kommt eine lautere Stelle, können die Balken dabei
+etwas kleiner werden. Der nächste Titel der Liste wird schon vorher gemessen,
+seine Wellenform ist deshalb meist da, wenn er beginnt.
 
 - **Zeigst** du darauf, siehst du die Zeit unter der Maus, noch vor dem Klick.
 - Ein **Klick** springt an diese Stelle. **Ziehen** spult: Abspielkopf und
@@ -375,6 +387,12 @@ Mit ausgeschaltetem Schalter ist ein Paso Doble ein gewöhnlicher Titel.
   einem Paso Doble. Aus, folgt der nächste Titel sofort. Braucht das
   automatische Weiterschalten: Unter ✋ Manuell verschwindet die Zeile aus dem
   Bereich und kommt unter ⏭ Auto mit ihren Sekunden zurück.
+  Was als Nächstes kommt, kannst du währenddessen noch ändern: Nach **↺** auf
+  dem nächsten Titel spielt der, der an seine Stelle rückt, ein von Hand
+  verschobener Titel kommt von seinem neuen Platz, und **Strg + Z** beendet
+  die Pause nicht. **↺** auf einem Titel, der auf ⏯ wartet, wirkt genauso.
+  🛑 *Ausblenden und halten* am Handy oder am Controller beendet die Pause:
+  Der nächste Titel wartet auf ⏯.
 - **🎶 Pausenmusik**: ein Hinweis in einer Zeile unter dem Pausenschalter. Die
   Pausenmusik ist die [▶ Warteschlange](#-eine-warteschlange-aus-pads) der
   Cartwall: Eine Pause startet sie beim ersten 🎶 Hintergrund-Pad, sofern
@@ -587,7 +605,9 @@ Titel vor, während der Saal die Musik hört. Wähl diesen Ausgang unter
 - Ist der Vorhör-Ausgang nicht angeschlossen, spielt er auf dem
   Systemstandard. Ist dieser Standard der Ausgang der Musik, wird das
   Vorhören mit einer Meldung abgelehnt: ein Vorhören über die Anlage ist
-  schlimmer als keins. Ein Computer mit nur einem Ausgang hat keinen
+  schlimmer als keins. Dasselbe gilt für ein Kanalpaar wie „Out 3/4“, das
+  die Karte der Musik nicht mehr hat; ein Vorhören, das dort schon läuft,
+  hört auf. Ein Computer mit nur einem Ausgang hat keinen
   anderen zur Wahl, dort spielt das Vorhören auf ihm.
 - Steht er auf **Wie die Musik**, spielt ▶ in der 📚 Bibliothek und im Bereich
   🏆 Turniere trotzdem in diesem Mini-Player, auf dem Ausgang der Musik und

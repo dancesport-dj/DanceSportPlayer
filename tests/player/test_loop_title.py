@@ -89,15 +89,19 @@ class _TimerStub:
 
 class _CardStub:
     """The player card as much as the advance path asks of it — the loop switch
-    it is asked for, and the two setters it is told things through."""
+    it is asked for, and the setters it is told things through."""
 
     def __init__(self, loop=False):
         self.loop = loop
         self.next_up = []
+        self.prepared = []
         self.pause_active = None
 
     def loop_mode(self) -> bool:
         return self.loop
+
+    def prepare_waveform(self, track):
+        self.prepared.append(track)
 
     def tso_mode(self) -> bool:
         return False
@@ -311,6 +315,28 @@ class LoopEngineTest(unittest.TestCase):
         self.table.current_play_row = rows[-1]
         desk._queue_auto_advance()
         self.assertEqual(desk._between.pending[1], rows[-1])
+
+    def test_the_waveform_of_the_following_title_is_measured_ahead(self):
+        desk = self.deck(loop=False)
+        rows = self.song_rows()
+        self.table.current_play_row = rows[0]
+        desk._refresh_next_up()
+        self.assertEqual(self.card.prepared, [self.table.row_meta.entry_at(rows[1]).path])
+
+    def test_the_end_of_a_round_still_measures_the_next_waveform(self):
+        desk = self.deck(loop=False)
+        rows = self.song_rows()
+        self.table.current_play_row = rows[1]   # last song of the Vorrunde
+        desk._refresh_next_up()
+        self.assertIn("🏁", self.card.next_up[-1])
+        self.assertEqual(self.card.prepared, [self.table.row_meta.entry_at(rows[2]).path])
+
+    def test_nothing_is_measured_ahead_after_the_last_title(self):
+        desk = self.deck(loop=False)
+        desk._settings = {"repeat_list": False}
+        self.table.current_play_row = self.song_rows()[-1]
+        desk._refresh_next_up()
+        self.assertEqual(self.card.prepared, [])
 
     def test_the_card_says_the_title_comes_again(self):
         desk = self.deck()

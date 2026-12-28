@@ -155,6 +155,34 @@ class BetweenStoryTest(StoryDesk):
             self.assertIsNone(self.on_air())
 
     @needs_audio_device
+    def test_a_closing_song_that_will_not_play_leaves_the_next_title_ready(self):
+        """The closing song's file is broken: the hall stays silent, and ⏯
+        plays the next title, as after a stop without a closing song."""
+        with self.clicking():
+            rows = self.open_evening()
+            first, second = rows[:2]
+            used = {self.entry_at(row).path for row in rows}
+            closing = next(p for p in Path(self.settings["library_dir"]).rglob("*.mp3")
+                           if p not in used)
+            self.addCleanup(closing.write_bytes, closing.read_bytes())
+            closing.write_bytes(b"not music" * 4000)
+            self.panel._set_closing_song(str(closing))
+            self.auto(True)
+            self.switch(self.panel.pause_check, False)
+            self.stop_rule("this")
+            self.start(first)
+            self.play_out()
+            self.until(lambda: str(closing) in self.desk._playback.failed,
+                       "the closing song did not fail")
+            self.until(lambda: self.win._deckset.table.current_play_row == second
+                               and self.desk.pending_load is None,
+                       "the next title is not waiting")
+            self.assertIsNone(self.on_air())
+            self.assertIn("⏹", self.panel.countdown_text)
+            self.card.toggle_play()
+            self.heard(second)
+
+    @needs_audio_device
     def test_the_party_goes_past_midnight_and_stops_at_half_past(self):
         """As a DJ with the hall until 00:30 I type that time before midnight:
         the titles before and after midnight follow each other, and the one

@@ -259,6 +259,7 @@ The **▶ Player** tab: how the player behaves and its card.
 | **🎧 Preview player** | A mini player (seek, skip, volume) floats over the deck when you click a ▶ in a row. |
 | **🖼 Show artwork** | A cover next to the title on the player card. It uses the playlist's own image (`#EXTIMG`), a cover file in the folder, or the art in the MP3. |
 | **〰 Show waveform** | The title's [waveform](04-playing.md#-the-waveform) on the player card in place of the seek bar. |
+| **〰 The waveform shows** | **Average level**, the default: how loud each stretch is on the whole. **Loudest moments**: the highest peak in each stretch. |
 | **➕ − / + buttons beside the volume and tempo sliders** | On by default. A − and a + beside the player's and the cartwall's volume slider: 2 % a click, and held they glide. Double-click the % readout to type a level. With the slider at 100 %, each click on + gives back 1 dB of what 🔊 Equalize volume turned the title down, up to its own level; on the cartwall, of every 🎶 background pad playing. The − / + beside the tempo fader (0.1 % a click) come and go with them. |
 | **⏱ Titles over an hour read** | How the player and the mini player show a title longer than 59 minutes, such as a long mix: **1:04:00 (hours)**, the default, or **64:00 (minutes)**. |
 | **▶ Player position** | Where the player card stands: *beside the playlists*, at the head of the Playing panel, or *above the playlists*, as one wide strip over the decks. |
@@ -449,9 +450,9 @@ analysis** (⚗ Analysis builds it again, hours) and **✋ My own data** (tag
 edits, hand-set PD marks, the 📜 play log). Your own data is backed up first
 whatever you pick, so **♻ Restore user data backup…** brings it back.
 
-The copy taken before a reset, or before a merge replaces anything, is a
-file of its own: `user-data-before-reset-<time>.db` or
-`user-data-before-merge-<time>.db` in the backup folder. A quit on the same
+The copy taken before a reset, before a restore, or before a merge replaces
+anything, is a file of its own: `user-data-before-reset-<time>.db`,
+`user-data-before-restore-<time>.db` or `user-data-before-merge-<time>.db` in the backup folder. A quit on the same
 day does not overwrite it, and the seven-day rotation leaves it alone; the
 newest five of each kind are kept.
 ## Play sets

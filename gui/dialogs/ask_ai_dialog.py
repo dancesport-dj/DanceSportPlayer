@@ -132,8 +132,10 @@ class AskAiDialog(QDialog):
         self.previous: tuple[str, ask_plan.AskRun] | None = None
         self.run_request = ""                 # the request self.run answered
         self.run_sources: ask_plan.AskSources | None = None   # and what it ran on
+        self.run_previous: tuple[str, ask_plan.AskRun] | None = None   # and what it narrowed
         # ↩ Back: the results a newer run replaced, newest last.
-        self.earlier: list[tuple[str, ask_plan.AskRun, ask_plan.AskSources | None]] = []
+        self.earlier: list[tuple[str, ask_plan.AskRun, ask_plan.AskSources | None,
+                                 tuple[str, ask_plan.AskRun] | None]] = []
         self.picked_references: tuple[Path, ...] = ()
         # While a rating runs: each title's (item, rating, unknown, hint) from
         # before it, to put back when the rating fails or is stopped.
@@ -454,10 +456,12 @@ class AskAiDialog(QDialog):
         self.add_step("note", i18n.t("It failed"), msg)
         self._put_rating_back()
         self.plan_lbl.setText(i18n.t("The model could not answer: %s") % msg)
+        self._ask_open_question()
 
     def _on_cancelled(self):
         self._put_rating_back()
         self.plan_lbl.setText("Stopped — nothing was changed.")
+        self._ask_open_question()
 
     def _put_rating_back(self):
         """A turn that failed or was stopped: the scores a rating's finished
@@ -526,8 +530,10 @@ class AskAiDialog(QDialog):
             self._ask_back(run.question)
             return
         if self.run is not None:
-            self.earlier.append((self.run_request, self.run, self.run_sources))
+            self.earlier.append((self.run_request, self.run, self.run_sources,
+                                 self.run_previous))
         self.run, self.run_request, self.run_sources = run, self.request, self.sources
+        self.run_previous = self.previous
         if reply.get("notes"):
             self.add_step("note", i18n.t("How it read the request"), reply["notes"])
         if run.reference_files:
@@ -537,7 +543,7 @@ class AskAiDialog(QDialog):
         self._show_result()
         if run.rate is not None and not run.items and self.sources is not None:
             ask_plan.skip_rating(run, self.sources)
-            self._show_result()
+            self._show_finished()
         self._ask_open_rating()
 
     def _ask_open_rating(self):
@@ -575,28 +581,45 @@ class AskAiDialog(QDialog):
         if self.run_sources is not None:
             ask_plan.finish_plan(run, self.run_sources)
         self.table.clear_sort()   # best first, as the plan line says
+        self._show_finished(message)
+
+    def _show_finished(self, message: str = ""):
+        """The result once its rating is settled. A step after the rating that
+        could not run asks."""
         self._show_result(message)
+        self._ask_open_question()
+
+    def _ask_open_question(self):
+        """The question the run on show still has, under the text that is
+        there. Its answer goes with that run's request and the result it
+        narrowed."""
+        if self.run is not None and self.run.question:
+            self.request, self.previous = self.run_request, self.run_previous
+            shown = self.plan_lbl.text()
+            self._ask_back(self.run.question)
+            self.plan_lbl.setText(f"{shown}\n{self.plan_lbl.text()}")
 
     def _skip_rating(self):
         if self.run is None or self.run_sources is None:
             return
         self._show_rate_question(False)
         ask_plan.skip_rating(self.run, self.run_sources)
-        self._show_result()
+        self._show_finished()
 
     def _go_back(self):
         """↩ The result the last run replaced comes back; a follow-up then
         narrows that one."""
         if not self.earlier or self._turn_running():
             return
-        self.run_request, self.run, self.run_sources = self.earlier.pop()
+        self.run_request, self.run, self.run_sources, self.run_previous = self.earlier.pop()
         self.sources = self.run_sources
         self.waiting_reply = None   # the question behind it is given up
         self.request, self.question, self.previous = self.run_request, "", None
         self._show_rate_question(False)
         self.add_step("note", "↩ " + self.run_request.splitlines()[0], "")
         self.table.clear_sort()
-        self._show_result()
+        self.follow_up.setPlaceholderText(i18n.t("Follow-up, e.g. “only the Cha Chas”"))
+        self._show_finished()
         self._ask_open_rating()
         self.back_btn.setEnabled(bool(self.earlier))
 

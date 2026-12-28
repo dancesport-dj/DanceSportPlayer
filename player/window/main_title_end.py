@@ -21,6 +21,7 @@ from planner import i18n
 from planner.dances import Dance
 from planner.music.paths import resolve_file
 from player.audio.mp3_repair import repaired_copy
+from player.window.main_advance import PLAYED_ENDS
 from player.window.main_audio import (
     pendingWork,
 )
@@ -153,17 +154,19 @@ class TitleEndMixin(DeskHost):
                   "library length: %s s",
                   path.name, backend_ms,
                   getattr(lib.entry_for(path) if lib else None, "duration", "?"))
-        hands_over = self._failover_target() is not None   # before the reset
-        self._playback_failed(
+        _table, row = self.win._playing_row()   # before the reset
+        nxt = self._playback_failed(
             path, i18n.t("the audio engine cannot read the file"),
             i18n.t("⚠ Could not play: %s") % path.name)
         self._between.unreadable.append(path.stem)
-        if not hands_over:   # a failover toasts for itself; the round's end names it
+        # A failover toasts for itself, and the end of the round or list names
+        # the title. A follower above it is the list starting over: its end.
+        if nxt is None or nxt[1] <= row:
             self._report_unreadable()
 
     def _report_unreadable(self):
-        """At the end of a round, name the titles the audio engine misread in
-        it, with the backend that reads them (manual 05)."""
+        """At the end of a round or of the list, name the titles the audio
+        engine misread in it, with the backend that reads them (manual 05)."""
         names = self._between.unreadable
         if not names:
             return
@@ -195,8 +198,13 @@ class TitleEndMixin(DeskHost):
             # 🔀 Any other end ends a running crossfade too — a 🔉↓ that ran
             # out took the fading title down with it.
             self._end_crossfade()
+        held = self._ends_under_a_hold(reason)   # asked first: the timer's stop ends the fade
         self._stop_play_timer()
-        self._queue_auto_advance()   # before the buttons reset (needs the active row)
+        # Before the buttons reset: both need the active row.
+        if held and not self._closing_on_air():
+            self._hold_at_the_end()
+        else:
+            self._queue_auto_advance()
         self._drop_played_title(reason)   # after: the advance holds the next title by path
         self._playback.token += 1
         if self.player:
@@ -217,6 +225,13 @@ class TitleEndMixin(DeskHost):
             if self._big_player:
                 self._big_player.set_now("")
         self._cue_next_song()
+
+    def _ends_under_a_hold(self, reason: str) -> bool:
+        """🛑 The title comes to its own end while the red button fades it, or
+        after the fade while the player has yet to pause. ☕ on a held title
+        is the operator's wish, and leads into the pause as ever."""
+        fading = self._fade_now.running and self._fade_now.hold
+        return reason in PLAYED_ENDS and (fading or self._playback.panic_held)
 
     def _seek_preloaded(self):
         """A title opened ahead — by the pause before a dance or a 🔀

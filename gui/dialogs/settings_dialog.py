@@ -292,6 +292,7 @@ class SettingsDialog(LibraryTabMixin, LookTabMixin, PresenterTabMixin, SoundTabM
             (self.m3u_format_combo, "m3u_format"),
             (self.german_terms_chk, "german_dance_terms"),
             (self.time_format_combo, "time_format"),
+            (self.waveform_kind_combo, "waveform_kind"),
             (self.dblclick_combo, "dblclick_action"),
             (self.noise_spin, "check_noise_floor_db"),
             (self.heat_chk, "announce_heat"),

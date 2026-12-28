@@ -105,6 +105,18 @@ class BetweenDancesTest(unittest.TestCase):
         self.assertEqual((b.held_left, b.advance_at), (0.0, 200.0))
 
 
+class FollowSwapTest(unittest.TestCase):
+
+    def test_whatever_waits_moves_to_the_other_list(self):
+        one, two, third = object(), object(), object()
+        for slot in ("pending", "cue_next", "round_start"):
+            for table, now_in in ((one, two), (two, one), (third, third)):
+                with self.subTest(slot):
+                    b = BetweenDances(**{slot: (table, 3, "a.mp3")})
+                    b.follow_swap(one, two)
+                    self.assertEqual(getattr(b, slot), (now_in, 3, "a.mp3"))
+
+
 class ListPlaceTest(unittest.TestCase):
     """Which title follows once the next one was taken out of its list."""
 
@@ -129,6 +141,40 @@ class ListPlaceTest(unittest.TestCase):
     def test_behind_the_last_title_comes_nothing(self):
         place = ListPlace.of(self.order, 4)
         self.assertEqual(place.follower_row(RunningOrder(self.rows[:4]), 4), -1)
+
+    # Review 2026-12-24 DP2: the list holds the next title a second time.
+
+    def twice(self):
+        """Titles 0 X 2 3 X, the pause leading into the first X."""
+        x = self.rows[1].entry
+        self.rows[4].entry = x
+        return ("deck table", 1, x.path)
+
+    def target(self, nxt, order):
+        from player.window.main_pause import live_target
+        got = live_target((SimpleNamespace(row_meta=order), *nxt[1:]), self.place)
+        return got and got[1]
+
+    def test_a_removed_title_is_gone_although_a_copy_stands_further_on(self):
+        nxt = self.twice()
+        order = RunningOrder([self.rows[0], *self.rows[2:]])
+        self.assertIsNone(self.target(nxt, order))
+        self.assertEqual(self.place.follower_row(order, 1), 1)      # title 2, not the last
+
+    def test_an_emptied_slot_is_gone_although_a_copy_stands_further_on(self):
+        nxt = self.twice()
+        self.rows[1].entry = None
+        self.assertIsNone(self.target(nxt, self.order))
+
+    def test_the_moved_one_of_two_copies_is_what_comes(self):
+        nxt = self.twice()
+        order = RunningOrder([self.rows[0], self.rows[2], self.rows[4], self.rows[3], self.rows[1]])
+        self.assertEqual(self.target(nxt, order), 4)
+
+    def test_another_list_holding_the_title_goes_by_its_file(self):
+        nxt = self.twice()
+        order = RunningOrder([Row(entry=self.rows[0].entry), Row(entry=self.rows[1].entry)])
+        self.assertEqual(self.target(nxt, order), 1)
 
     def test_a_list_that_only_lost_titles_is_the_same_list(self):
         self.assertTrue(self.place.only_lost_titles(RunningOrder(self.rows[2:])))

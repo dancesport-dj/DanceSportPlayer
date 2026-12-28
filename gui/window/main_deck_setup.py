@@ -263,8 +263,10 @@ class DeckSetupMixin(MainWindowHost):
             t.cleared.connect(self._on_table_cleared)
             # Order matters: the stop clears the playing title, which is what
             # then lets the cue put the new list's first track on the player.
-            t.loaded.connect(lambda t: self._acting_desk()._stop_if_playing_from(t))
-            t.loaded.connect(lambda t: self._acting_desk()._cue_first_track(t))
+            # An undo's lists are half empty until it is through: `_apply_env` asks then.
+            t.loaded.connect(lambda t: None if self.restoring
+                             else self._acting_desk()._stop_if_playing_from(t))
+            t.loaded.connect(self._cue_landed)
             t.loaded.connect(self._prefill_chroma)
             t.dynamicChanged.connect(self._on_deck_dynamic_changed)
             t.set_columns_callback(self._on_columns_changed)

@@ -28,6 +28,7 @@ from gui.decks.deck_set import DeckSet
 from gui.table.playlist_table import PlaylistTable
 from gui.table.table_play_start import SCROLL_MS
 from planner.models import MusicEntry
+from player.audio.between_dances import BetweenDances
 from player.audio.playback_state import PlaybackState
 from shared.columns import COL_TITLE
 from tests.player.desk_support import windowAsDesk
@@ -109,6 +110,7 @@ class _Desk(windowAsDesk()):
         self.player = object()          # only tested for truthiness
         self._playback = PlaybackState()
         self._playback.path = playing
+        self._between = BetweenDances()
         self._deckset = DeckSet()
         self._deckset.all_tables = tuple(tables)
 

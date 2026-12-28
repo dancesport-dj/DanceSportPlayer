@@ -15,6 +15,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
@@ -76,14 +77,42 @@ class RemovePlayedTest(_ListFixture):
 
     def test_without_auto_advance_the_next_title_is_still_the_one_cued(self):
         """✋ The end puts the next title under the cursor; the removal moves
-        it up a row, and the cue finds it again by its file."""
+        it up a row, and the cue finds it again."""
         from player.window.main_pause import live_target
         desk = self.flat_deck(remove_played=True, auto_advance=False)
         self.table.current_play_row = self.song_rows()[0]
         self.end(desk, "end of file")
-        _t, row, path = live_target(desk._between.cue_next)
+        _t, row, path = live_target(desk._between.cue_next, desk._between.cue_place)
         self.assertEqual(Path(path).name, "LW2.mp3")
         self.assertEqual(Path(self.table.row_meta[row].entry.path).name, "LW2.mp3")
+
+    # Review 2026-12-24 DP2: the list holds the waiting title a second time.
+
+    def waiting_title_deleted(self, desk, round_over=False):
+        """The title after the first is taken out; a copy stands at the end."""
+        rows = self.song_rows()
+        self.table.row_meta[rows[2]].entry = self.table.row_meta[rows[1]].entry
+        self.table.current_play_row = rows[0]
+        self.end(desk, "end of file")
+        if round_over:
+            desk._finish_round("R", desk._between.cue_next)
+        waiting = next(r for r in self.song_rows()
+                       if self.table.row_meta[r].entry.path.name == "LW2.mp3")
+        self.table.row_meta[waiting].entry = None
+
+    def test_a_deleted_cued_title_is_not_replaced_by_a_copy_further_on(self):
+        desk = self.flat_deck(auto_advance=False)
+        self.waiting_title_deleted(desk)
+        with mock.patch.object(desk, "_play_or_stop") as played:
+            desk._cue_next_song()
+        played.assert_not_called()
+
+    def test_a_deleted_round_start_is_not_replaced_by_a_copy_further_on(self):
+        desk = self.flat_deck(auto_advance=False)
+        self.waiting_title_deleted(desk, round_over=True)
+        with mock.patch.object(self.table, "on_play_click") as played:
+            self.assertFalse(desk._start_next_round())
+        played.assert_not_called()
 
     def test_a_tournament_round_empties_the_slot(self):
         """A heat grid keeps its slot, as Del on a title does."""

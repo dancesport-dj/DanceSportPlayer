@@ -337,6 +337,7 @@ class BigPlayerSetupMixin(BigPlayerHost):
         self.hand_ms = 0               # …and where it put the playhead
         self.wave_loader = WaveformLoader(self, cache_of=cache_of)
         self.wave_loader.ready.connect(self._on_wave_ready)
+        self.wave_loader.part.connect(self._on_wave_ready)
 
     def _build_transport(self):
         """Cue, prev / rewind / play-pause / forward / next and the loop toggle."""

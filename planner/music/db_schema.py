@@ -60,9 +60,11 @@ def ensure_schema(conn: sqlite3.Connection) -> None:
         # Used to measure the REAL play length and to skip stillness in playback.
         "CREATE TABLE IF NOT EXISTS silences (fp TEXT PRIMARY KEY, spans TEXT);"
         # The 〰 outline the player card draws above its seek bar, content-
-        # addressed too: `peaks` is float32 0..1, one per slice (600, ~2.4 KB).
+        # addressed too: `average` level and `peaks`, each float32 0..1, one
+        # per slice (600, ~2.4 KB).
         # Decoding a title takes about a second; a stored one draws at once.
-        "CREATE TABLE IF NOT EXISTS waveforms (fp TEXT PRIMARY KEY, peaks BLOB);"
+        "CREATE TABLE IF NOT EXISTS waveforms (fp TEXT PRIMARY KEY, peaks BLOB,"
+        "  average BLOB);"
         # Vocal-stem energy share (0..1), content-addressed too. Measured by the
         # optional Demucs source separation (🎙️ Analyze vocals); a track whose
         # vocal stem carries almost no energy is instrumental (planner.music.vocals).
@@ -156,6 +158,12 @@ def migrate_loudness_tp(conn: sqlite3.Connection) -> None:
     Left NULL: the 📊 loudness pass measures those tracks once more, and the
     gain cap leaves a track alone until its peak is on record."""
     _add_missing_column(conn, "loudness", "tp", "REAL")
+
+def migrate_waveforms_average(conn: sqlite3.Connection) -> None:
+    """Append the average level to a pre-existing waveforms table.
+
+    Left NULL: such a title is decoded once more when it next plays."""
+    _add_missing_column(conn, "waveforms", "average", "BLOB")
 
 def migrate_playlist_index_finals(conn: sqlite3.Connection) -> None:
     """Append the `fkeys` / `skeys` columns to a pre-existing playlist_index table.

@@ -144,6 +144,46 @@ class UserBackupTest(unittest.TestCase):
               c.execute("SELECT fp, times, manual FROM pd_highlights")}
         self.assertEqual(pd, {"fp2": ([1, 2, 3], 1), "fp2b": ([1, 2, 3], 1)})
 
+    def test_a_restore_keeps_a_copy_of_the_rows_it_replaces(self):
+        """Review 2026-12-24 DP3: newer edits were gone for good, since the
+        quit writes the day's backup again with the restored rows."""
+        self.fill()
+        out = upkeep.backup_user_data(today=dt.date(2026, 10, 9))
+        self.conn.execute("UPDATE tag_edits SET rating = 1 WHERE fp = 'fp1'")
+        upkeep.restore_user_data(out)
+        [copy] = self.backups.glob("user-data-before-restore-*.db")
+        upkeep.restore_user_data(copy)
+        self.assertEqual(self.conn.execute(
+            "SELECT rating FROM tag_edits WHERE fp = 'fp1'").fetchone(), (1,))
+
+    def test_the_copy_being_restored_is_never_pruned(self):
+        """The new copy is the sixth: the oldest goes, but not when it is the
+        very file the operator picked."""
+        self.fill()
+        for day in range(1, upkeep.BEFORE_COPIES_KEPT + 1):
+            upkeep.backup_before("restore", now=dt.datetime(2026, 1, day))
+        oldest = min(self.backups.glob("user-data-before-restore-*.db"))
+        upkeep.restore_user_data(oldest)
+        self.assertTrue(oldest.exists())
+
+    def test_an_old_copy_that_is_locked_does_not_stop_the_restore(self):
+        self.fill()
+        out = upkeep.backup_user_data(today=dt.date(2026, 10, 9))
+        for day in range(1, upkeep.BEFORE_COPIES_KEPT + 1):
+            upkeep.backup_before("restore", now=dt.datetime(2026, 1, day))
+        oldest = min(self.backups.glob("user-data-before-restore-*.db"))
+        with oldest.open("rb"):   # Dropbox reads it: Windows refuses the delete
+            self.assertEqual(upkeep.restore_user_data(out).edits, 1)
+
+    def test_a_file_that_is_no_backup_leaves_no_copy(self):
+        self.fill()
+        bad = self.backups / "bad.db"
+        bad.parent.mkdir(parents=True, exist_ok=True)
+        bad.write_bytes(b"no database at all" * 100)
+        with self.assertRaises(ValueError):
+            upkeep.restore_user_data(bad)
+        self.assertEqual(list(self.backups.glob("user-data-before-*.db")), [])
+
     def test_a_mark_still_queued_does_not_replace_the_restored_one(self):
         # Review 2026-12-22 MA7.
         self.fill()

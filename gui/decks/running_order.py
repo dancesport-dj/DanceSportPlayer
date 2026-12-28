@@ -237,6 +237,13 @@ class RunningOrder:
                     return i
         return -1
 
+    def layout(self) -> list:
+        """What stands on every row number. Equal before and after a question
+        means the row numbers asked about still stand for the same titles. An
+        empty slot goes by its place: a re-render gives it a new id."""
+        return [r and (r.uid if r.filled else None, r.path_str, r.slot())
+                for r in self.rows]
+
     def swap(self, a: int, b: int):
         """Swap the tracks on two rows. Each takes its id along, so a playing
         one's marker goes with it."""

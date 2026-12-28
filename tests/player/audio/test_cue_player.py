@@ -61,10 +61,10 @@ class CueDeviceTest(unittest.TestCase):
         self.assertIs(desk.device.cue_device(), SPEAKERS)
         self.assertIs(desk.device.cue_device(), SPEAKERS)
         self.assertEqual(len(desk.warnings), 1)
-        self.assertTrue(desk.device.missing("cue"))
+        self.assertEqual(desk.device.unplugged(), [("cue", USB34.description())])
         desk.devices.outputs.append(USB34)
         self.assertIs(desk.device.cue_device(), USB34)
-        self.assertFalse(desk.device.missing("cue"))
+        self.assertEqual(desk.device.unplugged(), [])
 
     def test_the_cue_is_not_a_source_that_follows(self):
         """Nothing chosen is OFF, not "same as the music": sync never moves
@@ -247,6 +247,8 @@ class RoutingTest(unittest.TestCase):
         dev = self.win.audio_device
         mock.patch.object(dev, "cue_device", lambda: self.phones).start()
         mock.patch.object(dev, "target", lambda source: self.music).start()
+        mock.patch.object(dev, "_lookup", lambda source: (
+            self.phones if source == "cue" else self.music)).start()
         # A desk with a second card, whatever this machine has.
         mock.patch.object(dev, "single_output", lambda: False).start()
         self.play = mock.patch.object(self.win.audio_device.cue, "play").start()
@@ -322,16 +324,12 @@ class RoutingTest(unittest.TestCase):
 
     def test_a_card_not_plugged_in_pre_listens_on_the_system_default(self):
         self.phones = _Fake(b"default")
-        mock.patch.object(self.win.audio_device, "missing",
-                          lambda source: True).start()
         self.win.prehear(SONG)
         self.play.assert_called_once_with(SONG, self.phones, 0)
         self.deck.assert_not_called()
 
     def test_not_when_that_default_is_the_music_output(self):
         self.phones = self.music
-        mock.patch.object(self.win.audio_device, "missing",
-                          lambda source: True).start()
         self.win.prehear(SONG)
         self.play.assert_not_called()
         self.deck.assert_not_called()

@@ -22,6 +22,7 @@ from shared.audio.playback import (
     AUDIO_IDLE_S,
     OUTPUT_SOURCES,
     SYSTEM_DEFAULT,
+    channel_pairs,
     choice_pair,
     device_id,
     match_output,
@@ -217,6 +218,7 @@ class AudioDevice:
                 or want in self._missing
                 or self._chosen_device(want, choice.get("name")) is not None):
             return
+        self._keep_cue_off_music()   # first: that the music stopped stays on screen
         if self.on_card_pulled(choice.get("name") or want):
             self._missing.add(want)   # said: target() has nothing to add
 
@@ -276,15 +278,16 @@ class AudioDevice:
         """🔀 The channel pair `source` plays on, 0 for the whole device. A
         source following the music is on the music's pair; one following the
         system default, or whose chosen card is missing (the default it
-        falls back to is not that card), is on all of it."""
+        falls back to is not that card) or lacks that pair right now, is on
+        all of it."""
         choice = self._choice(source)
         want = choice.get("id")
         if not want and source != "music":
             return self.pair("music")
-        if (not want or want == SYSTEM_DEFAULT
-                or self._chosen_device(want, choice.get("name")) is None):
+        if not want or want == SYSTEM_DEFAULT:
             return 0
-        return choice_pair(choice)
+        dev, pair = self._chosen_device(want, choice.get("name")), choice_pair(choice)
+        return pair if dev is not None and pair < channel_pairs(dev) else 0
 
     def cue_device(self):
         """🎧 The pre-listen output, or None when none is chosen (pre-listen
@@ -392,14 +395,54 @@ class AudioDevice:
         another one exists to choose. Never on a rehearsal profile: there the
         music is on the headphones too, so the preview shares nothing with a
         hall."""
+        return self._music_is_on(self._lookup("cue"), self.pair("cue"))
+
+    def _music_is_on(self, device, pair: int) -> bool:
+        """cue_on_music(), for a pre-listen on `pair` of `device`."""
         if (not self.player or not self._choice("cue").get("id")
                 or self.single_output() or self.rehearsal_profile()):
             return False
-        cue, music = self._lookup("cue"), self._lookup("music")
-        if cue is None or music is None:
+        music = self._lookup("music")
+        if device is None or music is None:
             return False
-        return ((device_id(cue), self.pair("cue"))
-                == (device_id(music), self.pair("music")))
+        return (device_id(device), pair) == (device_id(music), self._music_pair())
+
+    def _music_pair(self) -> int:
+        """pair("music"), or 0 once the card refused it."""
+        route = self.routes.get(id(self.player))
+        return 0 if route is not None and not route.pair else self.pair("music")
+
+    def cue_refusal(self) -> str:
+        """Why a pre-listen may not play while cue_on_music()."""
+        if any(source == "cue" for source, _name in self.unplugged()):
+            return i18n.t("🎧 The pre-listen output is not connected, and "
+                          "the system default is the music's own output.")
+        return i18n.t("🎧 Pre-listen refused — its output is the one "
+                      "the music plays on. Choose another in ⚙ Settings.")
+
+    def _cue_over_music(self) -> bool:
+        """Whether a running pre-listen is heard where the music is. It counts
+        where it is, not where the settings would put the next one: a card
+        that is gone hands over to the system default, one that lost the pair
+        plays on all of itself."""
+        if self.cue is None or self.cue.path is None:
+            return False
+        device, pair = self.cue.place
+        for plugged in self.devices.audioOutputs():
+            if device_id(plugged) == device_id(device):
+                return self._music_is_on(
+                    plugged, pair if pair < channel_pairs(plugged) else 0)
+        return self._music_is_on(self.devices.defaultAudioOutput(), 0)
+
+    def _keep_cue_off_music(self) -> None:
+        """A running pre-listen heard where the music is stops: a new one would
+        be refused as well."""
+        if self.cue is None or not self._cue_over_music():
+            return
+        self.cue.stop()
+        log.warning("🎧 Pre-listen stopped: its output is the music's now")
+        if self.warn is not None:
+            self.warn(self.cue_refusal())
 
     def cue_shares_music(self) -> bool:
         """Whether 🎧 pre-listen is left on "Same as the music" while another
@@ -408,12 +451,6 @@ class AudioDevice:
         a rehearsal profile, where that is the headphones."""
         return (bool(self.player) and not self._choice("cue").get("id")
                 and not self.single_output() and not self.rehearsal_profile())
-
-    def missing(self, source: str) -> bool:
-        """Whether `source`'s chosen output was not plugged in when last
-        looked up by target()."""
-        choice = ((self._settings() or {}).get("audio_outputs") or {}).get(source) or {}
-        return choice.get("id") in self._missing
 
     def _route(self, player, out, pair: int) -> PairRoute | None:
         """🔀 A music player's route, built the first time it is put on a
@@ -457,6 +494,12 @@ class AudioDevice:
         the whole device without them. What it was last given is forgotten, so
         the next output or settings change puts it back. Not from here: a card
         that keeps refusing would be tried in a loop."""
+        refused_over_music = source == "cue" and self._cue_over_music()
+        self._keep_cue_off_music()
+        if refused_over_music:
+            # It plays nowhere now. The route dropped its EQ as well.
+            self.eq_sent.pop("cue", None)
+            return
         now = time.monotonic()
         last, self.refused_at[source] = self.refused_at.get(source), now
         if last is not None and now - last < REFUSED_AGAIN_S:
@@ -499,6 +542,7 @@ class AudioDevice:
                      "output: %s\n"
                      "channels: %s", source, dev.description(),
                      pair_label(pair) if pair else "the whole device")
+        self._keep_cue_off_music()
         self.sync_eq()
 
     def swap_deck(self, player, audio_out):

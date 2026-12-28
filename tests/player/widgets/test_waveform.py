@@ -18,12 +18,26 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
                       tempfile.mkdtemp(prefix="dp_wave_"))
 
 import numpy as np
-from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
+from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, Qt
 from PySide6.QtGui import QHelpEvent, QMouseEvent
 from PySide6.QtWidgets import QApplication, QToolTip
 
-from shared.audio.audio_probes import waveform_peaks
+from planner.music.outline import Outline
+from shared.audio.audio_probes import waveform_outline, waveform_peaks
 from tests.qt_test_support import qapp, reap_widget
+
+
+def both(levels):
+    """An outline whose two kinds look the same."""
+    return Outline(levels, levels)
+
+
+class PaintCounter(QObject):
+    count = 0
+
+    def eventFilter(self, watched, event):
+        self.count += event.type() == QEvent.Type.Paint
+        return False
 
 
 def _mouse(kind, x, button, buttons=True):
@@ -46,6 +60,23 @@ class PeaksTest(unittest.TestCase):
 
     def test_digital_silence_is_flat_not_a_division_by_zero(self):
         self.assertEqual(waveform_peaks(np.zeros(8), 4), [0.0] * 4)
+
+
+class OutlineTest(unittest.TestCase):
+    """One decode gives both outlines the strip can draw."""
+
+    def test_the_average_is_the_rms_of_each_slice_scaled_to_the_loudest(self):
+        # A single click in a quiet slice: the peak says loud, the average quiet.
+        x = np.array([0.8, 0.0, 0.0, 0.0, 0.8, -0.8, 0.8, -0.8], dtype=np.float32)
+        self.assertEqual(waveform_outline(x, 2),
+                         Outline(average=[0.5, 1.0], peaks=[1.0, 1.0]))
+
+    def test_nothing_decoded_has_no_outline(self):
+        self.assertIsNone(waveform_outline(np.empty(0, dtype=np.float32), 100))
+
+    def test_digital_silence_is_flat(self):
+        self.assertEqual(waveform_outline(np.zeros(8), 4),
+                         Outline([0.0] * 4, [0.0] * 4))
 
 
 class StripTest(unittest.TestCase):
@@ -153,7 +184,7 @@ class StripTest(unittest.TestCase):
 
     def test_it_paints_everything_it_is_given(self):
         w = self.strip()
-        w.set_peaks([0.2, 1.0, 0.5] * 100)
+        w.set_outline(both([0.2, 1.0, 0.5] * 100))
         w.set_position(60_000)
         w.set_silences([(0.0, 1.5), (230.0, 240.0)])
         w.set_marks([90_000, 150_000], 150_000)
@@ -167,9 +198,32 @@ class StripTest(unittest.TestCase):
         w = self.strip()
         self.assertFalse(w.grab().toImage().isNull())
 
+    def test_the_bars_are_as_high_as_the_chosen_kind(self):
+        w = self.strip()
+        w.set_outline(Outline(average=[0.2] * 300, peaks=[1.0] * 300))
+        w.set_position(200_000)
+        near_the_top = (50, 6)
+        average = w.grab().toImage().pixelColor(*near_the_top)
+        w.set_kind("peaks")
+        self.assertNotEqual(w.grab().toImage().pixelColor(*near_the_top), average)
+        w.set_kind("average")
+        self.assertEqual(w.grab().toImage().pixelColor(*near_the_top), average)
+
+    def test_another_kind_is_drawn_at_once(self):
+        """The title is paused, so nothing else asks for a repaint."""
+        w = self.strip()
+        w.set_outline(Outline(average=[0.2] * 300, peaks=[1.0] * 300))
+        w.show()
+        QApplication.processEvents()
+        paints = PaintCounter()
+        w.installEventFilter(paints)
+        w.set_kind("peaks")
+        QApplication.processEvents()
+        self.assertGreater(paints.count, 0)
+
     def test_the_final_seconds_turn_it_red(self):
         w = self.strip()
-        w.set_peaks([1.0] * 300)
+        w.set_outline(both([1.0] * 300))
         w.set_position(100_000)
         blue = w.grab().toImage().pixelColor(50, 17)
         w.set_ending(True)
@@ -184,7 +238,7 @@ class StripTest(unittest.TestCase):
         fade-out's. The head the title skips is dimmed, the fade-in tinted
         from the start until it is through."""
         w = self.strip()
-        w.set_peaks([1.0] * 300)
+        w.set_outline(both([1.0] * 300))
         w.set_position(200_000)         # the head out of the way, at x = 400
         plain = w.grab().toImage()
         w.set_start(30_000, 50_000)     # x = 60, fade-in through at x = 100
@@ -202,7 +256,7 @@ class StripTest(unittest.TestCase):
         """Marcel: once a final's title plays on and the whole waveform is
         shown, a golden line (the cup) marks where it faded out into the celebration."""
         w = self.strip()
-        w.set_peaks([1.0] * 300)
+        w.set_outline(both([1.0] * 300))
         w.set_position(200_000)
         plain = w.grab().toImage()
         w.set_celebrate_mark(90_000)    # x = 180
@@ -217,7 +271,7 @@ class StripTest(unittest.TestCase):
 
     def test_a_title_from_the_top_has_no_start_line(self):
         w = self.strip()
-        w.set_peaks([1.0] * 300)
+        w.set_outline(both([1.0] * 300))
         w.set_position(200_000)
         plain = w.grab().toImage()
         w.set_start(0, None)
@@ -283,7 +337,7 @@ class StripTest(unittest.TestCase):
 
     def test_the_playhead_is_a_slim_orange_line_with_caps(self):
         w = self.strip()
-        w.set_peaks([1.0] * 300)
+        w.set_outline(both([1.0] * 300))
         w.set_position(100_000)         # x = 200
         img = w.grab().toImage()
         orange = (0xff, 0x98, 0x00)
@@ -297,6 +351,33 @@ class StripTest(unittest.TestCase):
         self.assertNotEqual(rgb(201, 17), orange)
         # Capped: the top edge is orange wider than the line itself.
         self.assertEqual(rgb(197, 1), orange)
+
+
+class GrowingStripTest(unittest.TestCase):
+    """A part of the outline reaches as far as it was measured."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = qapp()
+
+    def strip(self):
+        from player.widgets.waveform import WaveformStrip
+        strip = WaveformStrip()
+        self.addCleanup(reap_widget, strip)
+        strip.resize(100, 34)
+        strip.set_span(100_000, 100_000)
+        return strip
+
+    def test_a_part_covers_its_own_stretch_and_the_rest_is_flat(self):
+        strip = self.strip()
+        strip.set_outline(both([1.0, 0.5]), covers_ms=40_000)
+        self.assertEqual(strip._column_heights(), [1.0] * 20 + [0.5] * 20 + [0.0] * 60)
+
+    def test_the_whole_outline_spans_the_title_again(self):
+        strip = self.strip()
+        strip.set_outline(both([1.0]), covers_ms=40_000)
+        strip.set_outline(both([1.0, 0.5]))
+        self.assertEqual(strip._column_heights(), [1.0] * 50 + [0.5] * 50)
 
 
 class CardTest(unittest.TestCase):
@@ -327,20 +408,67 @@ class CardTest(unittest.TestCase):
         self.card.set_waveform_track(self.track)
         self.assertEqual(asked, [])
 
+    def test_the_next_title_is_measured_ahead_only_while_the_strip_is_on(self):
+        asked = []
+        self.card.wave_loader.prepare = asked.append
+        self.card.prepare_waveform(self.track)
+        self.card.set_waveform_enabled(False)
+        self.card.prepare_waveform(self.track)
+        self.assertEqual(asked, [self.track])
+
+    def test_a_title_measured_ahead_does_not_draw_over_the_running_one(self):
+        self.card.wave_loader.request = lambda path: Outline([0.5, 1.0], [0.9, 1.0])
+        self.card.set_waveform_track(self.track)
+        self.card.wave_loader.prepare = lambda path: None
+        self.card.prepare_waveform(self.track.with_name("next.mp3"))
+        self.card._on_wave_ready(str(self.track.with_name("next.mp3")),
+                                 Outline([1.0], [1.0]))
+        self.assertEqual(self.card.wave.levels, [0.5, 1.0])
+
     def test_switching_it_on_loads_the_track_already_playing(self):
         self.card.set_waveform_enabled(False)
         self.card.set_waveform_track(self.track)
-        self.card.wave_loader.request = lambda path: [0.5, 1.0]
+        self.card.wave_loader.request = lambda path: Outline([0.5, 1.0], [0.9, 1.0])
         self.card.set_waveform_enabled(True)
-        self.assertEqual(self.card.wave.peaks, [0.5, 1.0])
+        self.assertEqual(self.card.wave.levels, [0.5, 1.0])
+
+    def test_the_average_level_is_drawn_unless_the_peaks_are_chosen(self):
+        self.card.wave_loader.request = lambda path: Outline([0.5, 1.0], [0.9, 1.0])
+        self.card.set_waveform_track(self.track)
+        self.assertEqual(self.card.wave.levels, [0.5, 1.0])
+        self.card.wave.set_kind("peaks")     # the title keeps playing
+        self.assertEqual(self.card.wave.levels, [0.9, 1.0])
+        self.card.wave.set_kind("average")
+        self.assertEqual(self.card.wave.levels, [0.5, 1.0])
+
+    def test_an_unknown_choice_draws_the_average(self):
+        self.card.wave.set_kind("weird")
+        self.card.wave_loader.request = lambda path: Outline([0.5, 1.0], [0.9, 1.0])
+        self.card.set_waveform_track(self.track)
+        self.assertEqual(self.card.wave.levels, [0.5, 1.0])
 
     def test_late_peaks_land_only_on_their_own_track(self):
         self.card.wave_loader.request = lambda path: None
         self.card.set_waveform_track(self.track)
-        self.card._on_wave_ready(str(self.track.with_name("other.mp3")), [1.0])
-        self.assertIsNone(self.card.wave.peaks)
-        self.card._on_wave_ready(str(self.track), [0.3, 1.0])
-        self.assertEqual(self.card.wave.peaks, [0.3, 1.0])
+        self.card._on_wave_ready(str(self.track.with_name("other.mp3")),
+                                 Outline([1.0], [1.0]))
+        self.assertIsNone(self.card.wave.levels)
+        self.card._on_wave_ready(str(self.track), Outline([0.3, 1.0], [1.0, 1.0]))
+        self.assertEqual(self.card.wave.levels, [0.3, 1.0])
+
+    def test_the_part_measured_so_far_is_drawn_on_its_own_track_only(self):
+        self.card.wave_loader.request = lambda path: None
+        self.card.set_waveform_track(self.track)
+        self.card.wave_loader.part.emit(str(self.track.with_name("other.mp3")), both([1.0]), 5_000)
+        self.assertIsNone(self.card.wave.levels)
+        self.card.wave_loader.part.emit(str(self.track), both([1.0]), 5_000)
+        self.assertEqual(self.card.wave.levels, [1.0])
+
+    def test_a_failed_decode_leaves_the_hairline(self):
+        self.card.wave_loader.request = lambda path: None
+        self.card.set_waveform_track(self.track)
+        self.card._on_wave_ready(str(self.track), None)
+        self.assertIsNone(self.card.wave.levels)
 
     def test_the_highlights_and_the_cut_reach_the_strip(self):
         self.card.dur = 240_000
@@ -351,13 +479,13 @@ class CardTest(unittest.TestCase):
         self.assertEqual(self.card.wave.armed, 150_000)
 
     def test_stopping_clears_the_strip(self):
-        self.card.wave_loader.request = lambda path: [1.0]
+        self.card.wave_loader.request = lambda path: Outline([1.0], [1.0])
         self.card.set_waveform_track(self.track)
         self.card.set_wave_overlay([(0.0, 2.0)], 170_000, 5_000, 9_000)
         self.assertEqual(self.card.wave.start_at, 5_000)
         self.assertEqual(self.card.wave.fade_in_end, 9_000)
         self.card.set_now("")
-        self.assertIsNone(self.card.wave.peaks)
+        self.assertIsNone(self.card.wave.levels)
         self.assertEqual(self.card.wave.silences, [])
         self.assertIsNone(self.card.wave.fade_at)
         self.assertEqual(self.card.wave.start_at, 0)
@@ -455,7 +583,7 @@ class LoaderTest(unittest.TestCase):
         from PySide6.QtCore import QEventLoop, QTimer
 
         from player.widgets import waveform
-        loader = waveform.WaveformLoader(compute=lambda path: [0.1, 1.0])
+        loader = waveform.WaveformLoader(compute=lambda path, _part: [0.1, 1.0])
         got = []
         loop = QEventLoop()
         loader.ready.connect(lambda key, peaks: (got.append((key, peaks)), loop.quit()))
@@ -480,6 +608,56 @@ class _Store:
         self.put.append((str(path), peaks))
 
 
+class GrowingLoaderTest(unittest.TestCase):
+    """The strip grows while its title is decoded."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = qapp()
+
+    def test_the_parts_come_before_the_whole_and_are_not_kept(self):
+        from PySide6.QtCore import QEventLoop, QTimer
+
+        from player.widgets import waveform
+
+        def compute(_path, part):
+            part(both([1.0]), 10_000)
+            part(both([1.0, 0.5]), 20_000)
+            return both([1.0, 0.5, 0.2])
+        store = _Store()
+        loader = waveform.WaveformLoader(compute=compute, cache_of=lambda: store)
+        got = []
+        loop = QEventLoop()
+        loader.part.connect(lambda key, outline, ms: got.append(
+            (key, outline.average, ms, dict(loader.cache))))
+        loader.ready.connect(lambda key, outline: (got.append((key, outline.average)),
+                                                   loop.quit()))
+        QTimer.singleShot(5000, loop.quit)
+        loader.request(Path("a"))
+        loop.exec()
+        self.assertEqual(got, [("a", [1.0], 10_000, {}), ("a", [1.0, 0.5], 20_000, {}),
+                               ("a", [1.0, 0.5, 0.2])])
+        self.assertEqual(store.put, [("a", both([1.0, 0.5, 0.2]))])
+
+    def test_a_part_has_the_slices_the_whole_title_would_give_it(self):
+        """60 s of 200: about the same width per slice, and its length named."""
+        from unittest import mock
+
+        from player.widgets import waveform
+        sr = waveform.DECODE_SR
+
+        def decode(_path, _sr, on_part=None):
+            on_part(np.ones(60 * sr, dtype=np.float32))
+            return np.ones(200 * sr, dtype=np.float32)
+        parts = []
+        with mock.patch("shared.audio.audio_probes.decode_pcm_mono", decode):
+            whole = waveform.compute_outline(Path("a"), lambda o, ms: parts.append((o, ms)))
+        self.assertEqual(len(whole.average), waveform.BINS)
+        [(outline, ms)] = parts
+        self.assertEqual(ms, 60_000)
+        self.assertEqual(len(outline.average), 200)
+
+
 class StoredLoaderTest(unittest.TestCase):
     """Marcel: "cache it in databse, currently it feels liek a second till
     wave comes" — a title decoded in an earlier session draws at once."""
@@ -502,7 +680,7 @@ class StoredLoaderTest(unittest.TestCase):
         store = _Store({str(song): [0.2, 1.0]})
         decoded = []
         loader = waveform.WaveformLoader(
-            compute=lambda p: decoded.append(p) or [0.9], cache_of=lambda: store)
+            compute=lambda p, _part: decoded.append(p) or [0.9], cache_of=lambda: store)
         self._decoded(loader, song)
         self.assertEqual(loader.request(song), [0.2, 1.0])
         self.assertEqual(decoded, [])
@@ -510,7 +688,7 @@ class StoredLoaderTest(unittest.TestCase):
     def test_a_fresh_decode_is_stored(self):
         from player.widgets import waveform
         store = _Store()
-        loader = waveform.WaveformLoader(compute=lambda p: [0.1, 1.0],
+        loader = waveform.WaveformLoader(compute=lambda p, _part: [0.1, 1.0],
                                          cache_of=lambda: store)
         self._decoded(loader, Path("C:/m/b.mp3"))
         self.assertEqual(store.put, [(str(Path("C:/m/b.mp3")), [0.1, 1.0])])
@@ -519,7 +697,7 @@ class StoredLoaderTest(unittest.TestCase):
         # No ffmpeg today is no reason never to try again.
         from player.widgets import waveform
         store = _Store()
-        loader = waveform.WaveformLoader(compute=lambda p: [], cache_of=lambda: store)
+        loader = waveform.WaveformLoader(compute=lambda p, _part: None, cache_of=lambda: store)
         self._decoded(loader, Path("C:/m/c.mp3"))
         self.assertEqual(store.put, [])
 
@@ -527,8 +705,8 @@ class StoredLoaderTest(unittest.TestCase):
         """Review 2026-11-29: the [] went into the session cache, so a file
         busy on a stick drew a flat line until 64 other titles pushed it out."""
         from player.widgets import waveform
-        results = [[], [0.4, 1.0]]
-        loader = waveform.WaveformLoader(compute=lambda p: results.pop(0))
+        results = [None, [0.4, 1.0]]
+        loader = waveform.WaveformLoader(compute=lambda p, _part: results.pop(0))
         song = Path("C:/m/e.mp3")
         self._decoded(loader, song)
         self._decoded(loader, song)
@@ -536,7 +714,7 @@ class StoredLoaderTest(unittest.TestCase):
 
     def test_no_library_loaded_yet_still_decodes(self):
         from player.widgets import waveform
-        loader = waveform.WaveformLoader(compute=lambda p: [1.0], cache_of=lambda: None)
+        loader = waveform.WaveformLoader(compute=lambda p, _part: [1.0], cache_of=lambda: None)
         self._decoded(loader, Path("C:/m/d.mp3"))
         self.assertEqual(loader.request(Path("C:/m/d.mp3")), [1.0])
 
@@ -562,16 +740,20 @@ class LoaderThreadTest(unittest.TestCase):
         QTimer.singleShot(5000, loop.quit)
         return got, loop
 
-    def test_a_burst_of_titles_decodes_on_one_thread(self):
+    def test_a_burst_of_titles_decodes_one_at_a_time(self):
         import threading
 
         from player.widgets import waveform
         gate = threading.Event()
-        decoders = set()
+        decoder = threading.Lock()
+        overlaps = []
 
-        def compute(_path):
-            decoders.add(threading.current_thread())
+        def compute(path, _part):
+            if not decoder.acquire(blocking=False):
+                overlaps.append(path)
+                return [1.0]
             gate.wait(5)
+            decoder.release()
             return [1.0]
         loader = waveform.WaveformLoader(compute=compute)
         got, loop = self._wait_for(loader, 20)
@@ -580,25 +762,176 @@ class LoaderThreadTest(unittest.TestCase):
         gate.set()
         loop.exec()
         self.assertEqual(len(got), 20)
-        self.assertEqual(len(decoders), 1)
+        self.assertEqual(overlaps, [])
 
     def test_the_newest_title_is_decoded_next(self):
         import threading
 
         from player.widgets import waveform
-        gate = threading.Event()
+        gate, started = threading.Event(), threading.Event()
 
-        def compute(_path):
+        def compute(_path, _part):
+            started.set()
             gate.wait(5)
             return [1.0]
         loader = waveform.WaveformLoader(compute=compute)
         got, loop = self._wait_for(loader, 3)
-        for name in ("a", "b", "c"):
-            loader.request(Path(f"C:/m/{name}.mp3"))
+        loader.request(Path("a"))
+        self.assertTrue(started.wait(5))
+        loader.request(Path("b"))
+        loader.request(Path("c"))
         gate.set()
         loop.exec()
-        self.assertLess(got.index(str(Path("C:/m/c.mp3"))),
-                        got.index(str(Path("C:/m/b.mp3"))))
+        self.assertEqual(got, ["a", "c", "b"])
+
+    def _order_of(self, count, *steps):
+        """The order the titles land in, when `steps` run on the loader while
+        the title "busy" holds its one thread."""
+        import threading
+
+        from player.widgets import waveform
+        gate, started = threading.Event(), threading.Event()
+
+        def compute(_path, _part):
+            started.set()
+            gate.wait(5)
+            return [1.0]
+        loader = waveform.WaveformLoader(compute=compute)
+        got, loop = self._wait_for(loader, count + 1)
+        loader.request(Path("busy"))
+        self.assertTrue(started.wait(5))
+        for step in steps:
+            step(loader)
+        gate.set()
+        loop.exec()
+        return got[1:]
+
+    def test_the_title_measured_ahead_waits_for_the_requested_ones(self):
+        self.assertEqual(self._order_of(
+            2, lambda ld: ld.request(Path("running")),
+            lambda ld: ld.prepare(Path("next"))), ["running", "next"])
+
+    def test_a_title_measured_ahead_goes_first_once_it_is_requested(self):
+        """Skipped on before its turn came: it is the running title now."""
+        self.assertEqual(self._order_of(
+            2, lambda ld: ld.request(Path("passed")),
+            lambda ld: ld.prepare(Path("next")),
+            lambda ld: ld.request(Path("next"))), ["next", "passed"])
+
+    def test_the_newest_title_measured_ahead_goes_before_the_older_ones(self):
+        """After a few jumps only the last one's follower comes next."""
+        self.assertEqual(self._order_of(
+            2, lambda ld: ld.prepare(Path("follower of a passed title")),
+            lambda ld: ld.prepare(Path("next"))),
+            ["next", "follower of a passed title"])
+
+    def test_a_stored_title_does_not_wait_for_a_running_decode(self):
+        import threading
+
+        from player.widgets import waveform
+        for ask in (waveform.WaveformLoader.request, waveform.WaveformLoader.prepare):
+            with self.subTest(ask=ask.__name__):
+                gate, started = threading.Event(), threading.Event()
+
+                def compute(_path, _part, gate=gate, started=started):
+                    started.set()
+                    gate.wait(10)
+                    return [1.0]
+                loader = waveform.WaveformLoader(
+                    compute=compute, cache_of=lambda: _Store({"stored": [0.5, 1.0]}))
+                got, loop = self._wait_for(loader, 1)
+                loader.request(Path("decoding"))
+                self.assertTrue(started.wait(5))
+                ask(loader, Path("stored"))
+                loop.exec()
+                before_the_decode = list(got)
+                self._let_land(loader, gate)
+                self.assertEqual(before_the_decode, ["stored"])
+
+    def _let_land(self, loader, gate):
+        """Open `gate` and wait until nothing is on its way: a thread that
+        outlives its test would destroy the loader from there."""
+        _got, loop = self._wait_for(loader, len(loader.pending))
+        gate.set()
+        loop.exec()
+        self.assertEqual(loader.pending, set())
+
+    def _slow_lookups(self, *slow):
+        """A loader whose database answers for the titles `slow` only once the
+        gate is open, the gate, and the titles in the order they were looked up."""
+        import threading
+
+        from player.widgets import waveform
+        gate, asked = threading.Event(), []
+
+        class Store(_Store):
+            def get_waveform(self, path):
+                asked.append(str(path))
+                if str(path) in slow:
+                    gate.wait(10)
+                return super().get_waveform(path)
+        store = Store()
+        self.addCleanup(gate.set)
+        return waveform.WaveformLoader(compute=lambda p, _part: [1.0],
+                                       cache_of=lambda: store), gate, asked
+
+    def test_a_slow_lookup_of_the_next_title_does_not_hold_the_running_one(self):
+        """Its drive sleeps, or a scan holds the database."""
+        loader, gate, _asked = self._slow_lookups("next")
+        got, loop = self._wait_for(loader, 1)
+        loader.request(Path("running"))
+        loader.prepare(Path("next"))
+        loop.exec()
+        before_the_answer = list(got)
+        self._let_land(loader, gate)
+        self.assertEqual(before_the_answer, ["running"])
+
+    def test_the_newest_title_is_looked_up_next(self):
+        loader, gate, asked = self._slow_lookups("a")
+        loader.request(Path("a"))
+        loader.prepare(Path("next"))
+        loader.request(Path("b"))
+        loader.request(Path("c"))
+        self._let_land(loader, gate)
+        self.assertEqual(asked, ["a", "c", "b", "next"])
+
+    def test_the_decodes_keep_their_order_when_the_lookups_are_slow(self):
+        """All three are asked for before the first lookup answers."""
+        import threading
+
+        from player.widgets import waveform
+        gate = threading.Event()
+
+        class Store(_Store):
+            def get_waveform(self, path):
+                gate.wait(5)
+                return super().get_waveform(path)
+        store = Store()
+        loader = waveform.WaveformLoader(compute=lambda p, _part: [1.0],
+                                         cache_of=lambda: store)
+        got, loop = self._wait_for(loader, 3)
+        loader.request(Path("passed"))
+        loader.prepare(Path("next"))
+        loader.request(Path("running"))
+        gate.set()
+        loop.exec()
+        self.assertEqual(got, ["running", "passed", "next"])
+
+    def test_a_title_measured_ahead_is_there_at_once(self):
+        from player.widgets import waveform
+        loader = waveform.WaveformLoader(compute=lambda p, _part: [0.5, 1.0])
+        got, loop = self._wait_for(loader, 1)
+        loader.prepare(Path("next"))
+        loop.exec()
+        self.assertEqual(got, ["next"])
+        self.assertEqual(loader.request(Path("next")), [0.5, 1.0])
+
+    def test_a_known_title_is_not_measured_ahead_again(self):
+        from player.widgets import waveform
+        loader = waveform.WaveformLoader(compute=lambda p, _part: [1.0])
+        loader.store("next", [1.0])
+        loader.prepare(Path("next"))
+        self.assertEqual(loader.pending, set())
 
     def test_the_database_is_read_and_written_off_the_gui_thread(self):
         import threading
@@ -615,7 +948,7 @@ class LoaderThreadTest(unittest.TestCase):
                 threads.append(threading.current_thread())
                 super().put_waveform(path, peaks)
         store = Store()
-        loader = waveform.WaveformLoader(compute=lambda p: [0.5, 1.0],
+        loader = waveform.WaveformLoader(compute=lambda p, _part: [0.5, 1.0],
                                          cache_of=lambda: store)
         got, loop = self._wait_for(loader, 1)
         loader.request(Path("C:/m/e.mp3"))

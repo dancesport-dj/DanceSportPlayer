@@ -4563,6 +4563,7 @@ CATALOG = {
         "Recupera una copia diaria de tus cambios de etiquetas, momentos culminantes\n"
         "del Paso Doble puestos a mano y registro de reproducción. La aplicación guarda una por día durante los últimos 7 días.\n"
         "Todo lo demás de la base de datos queda como está.",
+    "Nothing was restored:\n%s": "No se restauró nada:\n%s",
     "This is no user data backup:":
         "Esta no es una copia de los datos propios:",
     '♻ %d tag edit(s), %d hand-set Paso Doble highlight(s), %d kid flag(s) and %d title(s) left out of lyrics runs restored, %d played title(s) added to the play log.\n\nThey take effect after a restart of the app.':
@@ -5350,6 +5351,10 @@ CATALOG = {
         "Doble clic para escribir una duración exacta (p. ej. 1:37).",
     "Move this highlight 0.1 s earlier": "Adelantar este momento culminante 0,1 s",
     "Move this highlight 0.1 s later": "Retrasar este momento culminante 0,1 s",
+    "〰  The waveform shows:": "〰  La forma de onda muestra:",
+    "Average level": "Nivel medio",
+    "Loudest moments": "Momentos más fuertes",
+    "Average level: how loud each stretch is on the whole.\nLoudest moments: the highest peak in each stretch.": "Nivel medio: el volumen general de cada tramo.\nMomentos más fuertes: el pico más alto de cada tramo.",
     "⏱  Titles over an hour read:": "⏱  Títulos de más de una hora:",
     "1:04:00 (hours)": "1:04:00 (horas)",
     "64:00 (minutes)": "64:00 (minutos)",

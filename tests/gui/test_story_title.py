@@ -8,6 +8,7 @@ person sets or presses to what the hall hears:
 
 - ⏩ every title starts a few seconds in and 🌅 comes up from silence;
 - ↩ a title left half way asks where to go on;
+- ↩ the same title twice in the list: the second copy starts at its beginning;
 - ❓ a stray double-click does not stop the music;
 - 🐂 a Paso Doble waits for the couples after the call;
 - 💃 a dance with its own length is cut there, the others at the list's;
@@ -121,6 +122,63 @@ class TitleStoryTest(StoryDesk):
             self.heard(left)
             self.assertLess(self.desk.player.position(), 5000, "not from the beginning")
             self.assertNotIn("↩", self.row_text(left))
+
+    @needs_audio_device
+    def test_the_second_copy_of_a_title_starts_at_its_beginning(self):
+        """As a DJ I have one title twice in the list. Started straight from
+        the first copy, by ▶, ⏭ or a crossfade, the second one begins at 0:00
+        and asks nothing."""
+        def pause():
+            self.click(self.card.pause_btn)
+            self.until(lambda: self.on_air() is None, "the first copy still plays")
+
+        def by_play_btn(second):
+            self.play_row(second)
+
+        def by_skip(_second):
+            self.desk._on_player_next()
+
+        def by_phone(second):
+            path = self.entry_at(second).path
+            self.assertTrue(self.desk._crossfade_jump(table, second, path))
+
+        ways = (("▶, the first paused", pause, by_play_btn, False),
+                ("▶, the first playing", None, by_play_btn, False),
+                ("⏭", None, by_skip, False),
+                ("⏭ with 🔀 on", None, by_skip, True),
+                ("the phone's jump", None, by_phone, True))
+        with self.clicking() as op:
+            self.edit_settings(op, lambda dlg: self.tick(dlg.remember_chk))
+            rows = self.open_evening()
+            table = self.win._deckset.table
+            # Long enough to leave a mark at 0:12: its last 10 s leave none.
+            first, second = next(pair for pair in zip(rows, rows[1:], strict=False)
+                                 if self.entry_at(pair[0]).path.stem.split()[1] >= "04")
+            table.row_meta[second].entry = self.entry_at(first)
+            table._refill_row(second, table.row_meta[second])
+            op.opened.clear()   # the ⚙ Settings above
+            for name, before, go, xfade in ways:
+                with self.subTest(name):
+                    self.switch(self.panel.xfade_check, xfade)
+                    self.start(first)
+                    self.play_to(12)
+                    if before is not None:
+                        before()
+                    token = self.desk._playback.token
+                    go(second)
+                    # Loaded anew, not the first copy still being heard.
+                    self.until(lambda t=token: self.desk._playback.token > t
+                               and self.desk.pending_load is None, "nothing was loaded")
+                    self.heard(second)
+                    self.assertEqual(table.current_play_row, second)
+                    # Far enough in that a pick-up seek has happened by now.
+                    self.until(lambda: self.desk.player.position() >= 1000, "it stands still")
+                    self.assertLess(self.desk.player.position(), 5000, "not from the beginning")
+                    self.assertNotIn("↩", self.row_text(second))
+                    self.desk._on_stop_btn()
+                    self.until(lambda: self.on_air() is None, "⏹ did not stop it")
+                    self.win._clear_resume(self.entry_at(first).path)
+            self.assertEqual(op.opened, [])
 
     @needs_audio_device
     def test_a_stray_double_click_does_not_stop_the_music(self):

@@ -12,12 +12,15 @@ import logging
 import re
 import subprocess
 import sys
+import threading
+from collections.abc import Callable
 from pathlib import Path
 
 from PySide6.QtCore import QThread, Signal
 
 from planner.config import INSTALL_DIR
 from planner.music.db import SILENCE_NOISE_DB, SILENCE_TAIL_MIN_SECS
+from planner.music.outline import Outline
 from planner.music.paths import is_probeable
 from shared.path_lookup import find_tool
 
@@ -191,7 +194,50 @@ def measure_loudness(ffmpeg: str, path: Path,
     return lufs, _summary_value(TP_RE, res[1] or "")
 
 
-def decode_pcm_mono(path: Path, sr: int = 22050, on_proc=None):
+PCM_TIMEOUT_SECS = 120.0
+# The first part of a decode is handed on from here, the next ones each time it
+# has grown by this factor: a few steps per title, and no more work than the
+# whole takes for a mix of several hours.
+PART_FIRST_SECS = 10
+PART_GROWTH = 1.25
+
+
+def _read_in_parts(proc, sr: int, on_part: Callable) -> bytes:
+    """ffmpeg's float32 output, with `on_part` given the samples so far as
+    they come. Raises TimeoutExpired like `communicate`, the process ended."""
+    import numpy as np
+
+    late = threading.Event()
+
+    def give_up():
+        late.set()
+        _kill_probe(proc)
+    timer = threading.Timer(PCM_TIMEOUT_SECS, give_up)
+    timer.daemon = True
+    timer.start()
+    raw = bytearray()
+    due = PART_FIRST_SECS * sr * 4
+    try:
+        while piece := proc.stdout.read1(1 << 16):
+            raw += piece
+            if len(raw) >= due:
+                due = int(len(raw) * PART_GROWTH)
+                on_part(np.frombuffer(bytes(raw[:len(raw) - len(raw) % 4]), dtype="<f4"))
+        proc.wait()
+    except BaseException:       # `on_part` raised: nobody reads on
+        _kill_probe(proc)
+        proc.communicate()
+        raise
+    finally:
+        timer.cancel()
+    if late.is_set():
+        raise subprocess.TimeoutExpired(proc.args, PCM_TIMEOUT_SECS)
+    proc.stdout.close()
+    return bytes(raw)
+
+
+def decode_pcm_mono(path: Path, sr: int = 22050, on_proc=None,
+                    on_part: Callable | None = None):
     """The whole file as float32 mono samples at `sr`, decoded by ffmpeg.
 
     Stands in for `librosa.load`: the player build ships no librosa (and none
@@ -199,7 +245,8 @@ def decode_pcm_mono(path: Path, sr: int = 22050, on_proc=None):
     turning an mp3 into samples — ffmpeg already decodes every other probe in
     this module. Returns an empty array when there is no ffmpeg, no readable
     file, or the decode failed; every caller treats that as 'no data'.
-    `on_proc` gets the Popen, as for `_ffmpeg_probe`."""
+    `on_proc` gets the Popen, as for `_ffmpeg_probe`; `on_part` the samples
+    decoded so far, several times while a longer file is read."""
     import numpy as np
 
     ffmpeg = find_ffmpeg()
@@ -221,7 +268,10 @@ def decode_pcm_mono(path: Path, sr: int = 22050, on_proc=None):
     if on_proc is not None:
         on_proc(proc)
     try:
-        raw, _err = proc.communicate(timeout=120)
+        if on_part is not None:
+            raw = _read_in_parts(proc, sr, on_part)
+        else:
+            raw, _err = proc.communicate(timeout=PCM_TIMEOUT_SECS)
     except subprocess.TimeoutExpired as exc:
         proc.kill()
         proc.communicate()
@@ -235,6 +285,25 @@ def decode_pcm_mono(path: Path, sr: int = 22050, on_proc=None):
     return np.frombuffer(raw[:len(raw) - len(raw) % 4], dtype="<f4")
 
 
+def waveform_outline(samples, bins: int) -> Outline | None:
+    """Both outlines of one decode, or None when nothing was decoded."""
+    peaks = waveform_peaks(samples, bins)
+    return Outline(waveform_average(samples, bins), peaks) if peaks else None
+
+
+def waveform_average(samples, bins: int) -> list[float]:
+    """The average level (RMS) of each of `bins` equal slices, scaled so the
+    loudest slice is 1.0; sliced like `waveform_peaks`."""
+    import numpy as np
+
+    x = np.asarray(samples, dtype=np.float32)
+    if x.size == 0 or bins <= 0:
+        return []
+    # Slice by slice: squaring a mix of several hours at once takes a gigabyte.
+    slices = np.split(x, _slice_starts(x.size, min(bins, x.size))[1:])
+    return _scaled_to_loudest(np.sqrt([np.dot(s, s) / s.size for s in slices]))
+
+
 def waveform_peaks(samples, bins: int) -> list[float]:
     """The loudest sample of each of `bins` equal slices, scaled so the
     loudest slice is 1.0 — the outline the player card's 〰 strip draws.
@@ -246,13 +315,21 @@ def waveform_peaks(samples, bins: int) -> list[float]:
     x = np.abs(np.asarray(samples, dtype=np.float32))
     if x.size == 0 or bins <= 0:
         return []
-    bins = min(bins, x.size)
-    starts = np.linspace(0, x.size, bins + 1).astype(int)[:-1]
-    peaks = np.maximum.reduceat(x, starts)
-    top = float(peaks.max())
+    return _scaled_to_loudest(
+        np.maximum.reduceat(x, _slice_starts(x.size, min(bins, x.size))))
+
+
+def _slice_starts(size: int, bins: int):
+    import numpy as np
+
+    return np.linspace(0, size, bins + 1).astype(int)[:-1]
+
+
+def _scaled_to_loudest(levels) -> list[float]:
+    top = float(levels.max())
     if top <= 0:
-        return [0.0] * bins
-    return [round(float(v), 4) for v in peaks / top]
+        return [0.0] * len(levels)
+    return [round(float(v), 4) for v in levels / top]
 
 
 RMS_BLOCK = 256     # frames squared and averaged per step

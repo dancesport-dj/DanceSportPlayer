@@ -63,6 +63,11 @@ class ListPlace:
         held = order[row]
         return cls(held.uid, held.round_name, tuple(order.song_ids()))
 
+    def same_list(self, order: RunningOrder) -> bool:
+        """Whether any title of the list then is still in it: an edited list,
+        not another one."""
+        return not set(self.ids).isdisjoint(order.song_ids())
+
     def only_lost_titles(self, order: RunningOrder) -> bool:
         """The same list with titles taken out, not another one."""
         return order.has_songs() and set(order.song_ids()) <= set(self.ids)
@@ -78,6 +83,19 @@ class ListPlace:
         behind = self.ids[self.ids.index(self.uid) + 1:]
         return next((r for r in map(order.row_of, behind)
                      if order.entry_at(r) is not None), -1)
+
+
+@dataclass(frozen=True)
+class CardTitle:
+    """A title that waits on the card for ⏯, or did."""
+
+    nxt: tuple[PlaylistTable, int, Path]
+    place: ListPlace
+
+    @classmethod
+    def of(cls, table: PlaylistTable, row: int) -> CardTitle:
+        order = table.row_meta
+        return cls((table, row, Path(order[row].path_str)), ListPlace.of(order, row))
 
 
 # 💤 The desk is looked at five times a second. So long without a look means
@@ -117,9 +135,16 @@ class BetweenDances:
     # After a 🏁 round-end stop: the next round's first song, started by
     # tapping the big player's ⏯ (see _start_next_round).
     round_start: tuple[PlaylistTable, int, Path] | None = None
+    round_place: ListPlace | None = None   # where it stood in its list
     # ⏭ auto-advance off: the title put under the cursor when one ended, to
     # be cued once the end has cleared the player (see _cue_next_song).
     cue_next: tuple[PlaylistTable, int, Path] | None = None
+    cue_place: ListPlace | None = None   # where it stood in its list
+    # The title that waits on the card, noted before an undo or redo, and one
+    # that went from the card with its place in the list, by a deletion or a
+    # redo: the undo cues it again (see _card_follows_undo).
+    on_card: CardTitle | None = None
+    off_card: CardTitle | None = None
     # 🌙 The closing song after a planned ⏹ stop, waiting for the end to
     # release the last title (see _cue_next_song).
     closing: Path | None = None
@@ -159,6 +184,18 @@ class BetweenDances:
         """The title still comes; `nxt` names the row it is on by now."""
         self.pending = nxt
         self.place = ListPlace.of(nxt[0].row_meta, nxt[1])
+
+    def follow_swap(self, a: PlaylistTable, b: PlaylistTable) -> None:
+        """Two lists trade places: whatever waits, for the end of the pause or
+        for ⏯, is in the other one now."""
+        other = {id(a): b, id(b): a}
+
+        def moved(nxt):
+            return nxt and (other.get(id(nxt[0]), nxt[0]), nxt[1], nxt[2])
+
+        self.pending = moved(self.pending)
+        self.cue_next = moved(self.cue_next)
+        self.round_start = moved(self.round_start)
 
     def extend(self, extra: float) -> None:
         """⏱➕ The pause lasts `extra` seconds longer, and the hall sees it."""

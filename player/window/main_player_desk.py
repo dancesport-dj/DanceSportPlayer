@@ -22,8 +22,10 @@ from planner.dances import Dance
 from planner.playing.celebration import (
     celebrate_down_secs,
 )
+from player.audio.between_dances import ListPlace
 from player.audio.mix import hand_fade_secs
 from player.audio.play_log_writer import Play, post_play
+from player.window.main_pause import slot_target
 from shared.audio.playback import (
     audible_played_secs,
 )
@@ -264,7 +266,12 @@ class PlayerDeskMixin(DeskHost):
         """🛑 on the big player: ramp the song to silence over the fade time and
         PAUSE it there. Unlike 🔉↓ nothing ends and nothing advances — ⏯ picks
         the song back up at exactly the spot it went quiet. For an announcement
-        or an incident on the floor, where the round must continue afterwards."""
+        or an incident on the floor, where the round must continue afterwards.
+        In the pause the countdown ends: from the 📱 phone, a controller, or
+        the card where 🛑 has its place in the volume row."""
+        if self._between.pending is not None:
+            self._hold_the_pause()
+            return
         if (self.player is None or self._playback.path is None
                 or self.player.playbackState()
                 != QMediaPlayer.PlaybackState.PlayingState):
@@ -333,7 +340,23 @@ class PlayerDeskMixin(DeskHost):
         playlist nobody can see any more, and its next auto-advance would land
         on whatever row now sits at that index. Loading into ANOTHER deck is
         left alone — planning the next round while the floor dances is normal.
+
+        An undo asks by its own rule (`_stop_if_undone_from`).
         """
+        self._stop_if_gone_from(table, ListPlace.only_lost_titles)
+
+    def _stop_if_undone_from(self, table):
+        """The same question after an undo or redo. It may put titles back as
+        well as take them out, so a list that kept any title is still the one
+        the pause came from."""
+        self._pause_follows_undo(table)
+        self._cue_follows_undo(table)
+        self._stop_if_gone_from(table, ListPlace.same_list)
+
+    def _stop_if_gone_from(self, table, still_the_list):
+        """Stop the music or the pause whose title `table` no longer holds.
+        The pause goes on when `still_the_list(place, order)`: the tick takes
+        what stands in the title's slot now, or the one after it."""
         if not self.player:
             return
 
@@ -343,17 +366,19 @@ class PlayerDeskMixin(DeskHost):
                        for m in table.row_meta)
 
         # ⏯ after a finished round would start a title this deck no longer has.
-        nrs = self._between.round_start
+        # Only deleted, it waits on: an undo may put it back.
+        nrs, was = self._between.round_start, self._between.round_place
         if nrs is not None and nrs[0] is table and not holds(nrs[2]):
-            self._between.round_start = None
+            only_out = was is not None and still_the_list(was, table.row_meta)
+            self._between.round_start = slot_target(nrs, was) or (nrs if only_out else None)
         # During the between-songs pause no row runs, but the armed advance
         # names the deck the evening is coming from.
         pending = self._between.pending
         pausing_into = (pending is not None and pending[0] is table
                         and not holds(pending[2]))
         place = self._between.place
-        if pausing_into and place is not None and place.only_lost_titles(table.row_meta):
-            return      # titles were taken out: the tick goes on to the one after
+        if pausing_into and place is not None and still_the_list(place, table.row_meta):
+            return
         if not pausing_into:
             if self._playback.path is None:
                 return
@@ -389,7 +414,11 @@ class PlayerDeskMixin(DeskHost):
             return
         path = table.first_track_path()
         if path is not None:
+            off_card = self._between.off_card
             self._play_or_stop(path, start=False)
+            # Only a stopgap for a title deleted from the card, which an undo
+            # may still put back (_card_follows_undo).
+            self._between.off_card = off_card
             # …and say on the deck WHICH title that is: the same marker a drop
             # onto the card leaves. Without it the first title of the session
             # sits on the player with no row highlighted, and ⏭ has nowhere to
@@ -443,6 +472,8 @@ class PlayerDeskMixin(DeskHost):
         """⏮/⏭ from somewhere no question can be seen (the taskbar thumbnail):
         the title the skip lands on loses its ↩ marker first, so it starts from
         the top, as when the list walks on by itself, and nothing asks."""
+        if step > 0 and self._failover_waits():
+            return   # this ⏭ skips nothing
         target = skip_step_target(self.win._deckset.all_tables, step)
         if target is not None and target[1] >= 0:
             self.win._clear_resume(target[2])
@@ -472,6 +503,7 @@ class PlayerDeskMixin(DeskHost):
         if not playing:
             return
         self._fade_now.thaw()
+        self._playback.panic_held = False   # 🛑 the hold is over
         if not self._closing_on_air():   # 🌙 the closing song still waits for ⏯
             self._between.stop_note = ""
         # 🧊 The stall watch measures from now: the time stood still while
@@ -583,14 +615,17 @@ class PlayerDeskMixin(DeskHost):
         if not (self.cued and self._playback.path is not None
                 and self._is_player_stopped()):
             return False
-        spot = self._big_player.hand_spot() if self._big_player else None
-        mark = self.win._resume_mark_for(self._playback.path)
+        # A newer cue may still wait behind the load limit: that one is meant.
+        path = self.win.deck_path() or self._playback.path
+        on_card = path == self._playback.path
+        spot = self._big_player.hand_spot() if self._big_player and on_card else None
+        mark = self.win._resume_mark_for(path)
         if spot is not None:
             choice = self._ask_cued_spot(spot)
             if choice is None:
                 return True
             if choice == "top":
-                self.win._clear_resume(self._playback.path)
+                self.win._clear_resume(path)
             else:
                 self._playback.spot_ms = spot
         elif mark:
@@ -598,15 +633,15 @@ class PlayerDeskMixin(DeskHost):
             if choice is None:
                 return True
             if choice == "top":
-                self.win._clear_resume(self._playback.path)
+                self.win._clear_resume(path)
         # Not through its row's ▶, so say which list now plays, as that does.
         # The cue may have left no row marked (a deck re-rendered under it):
         # mark it now, or ⏭ and the auto-advance have no list to walk on in.
         table, _row = self.win._playing_row()
-        if table is None and self.win._mark_cued_row(self._playback.path, scroll=False):
+        if table is None and self.win._mark_cued_row(path, scroll=False):
             table, _row = self.win._playing_row()
         self._on_list_play(table)
-        self._play_or_stop(self._playback.path)
+        self._play_or_stop(path)
         return True
 
     def _ask_cued_marker(self, ms: int) -> str | None:

@@ -260,11 +260,13 @@ class _Desk(CrossfadeMixin, CrossfadeWindowMixin):
 
     def __init__(self, xfade=4.0, limit=0):
         self._settings = {}
+        self.pending_load = None
+        self.failover_load = None
         self._mix = OutputMix(1.0)
         self._between = BetweenDances()
         self.player = _Player()
         self._playback = SimpleNamespace(path=Path("a.mp3"), offset_ms=0, repaired={},
-                                        tempo_shift_secs=0.0)
+                                        tempo_shift_secs=0.0, closing=None)
         self.marks = []
         self.play_panel = SimpleNamespace(
             pd_editing=lambda: False,
@@ -354,7 +356,7 @@ class _Desk(CrossfadeMixin, CrossfadeWindowMixin):
         self.calls.append(("skip", step))
         self.skip_asked = asked
 
-    def _remember_stop_point(self):
+    def _remember_stop_point(self, _starting=None):
         self.calls.append(("mark",))
 
     def _wants_start_call(self):
@@ -532,6 +534,7 @@ class RampTest(unittest.TestCase):
         desk._between.xfade.fading, desk._between.xfade.t0 = True, time.monotonic()
         desk._failover_target = lambda: (desk.table, 2, Path("c.mp3"))
         desk._reset_playback_ui = lambda _message: None
+        desk._another_title_waits = lambda _path: False
         desk._playback.failed = {}
         desk.table.refresh_issue_marks = lambda: None
         with mock.patch("player.window.main_load.show_toast"), \
@@ -959,6 +962,7 @@ class _HallDesk(_LoggedDesk):
         self.player = _HallMedia(self.log)
         self.play_panel.xfade_view = SimpleNamespace(set_progress=lambda p: None)
         self.preview = None
+        self.failover_load = None
         self._deckset.all_tables = ()
         self.now_playing = SimpleNamespace(setText=lambda t: None)
         self._big_player = mock.MagicMock()

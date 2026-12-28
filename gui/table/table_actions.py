@@ -851,7 +851,6 @@ class TableActionsMixin(TableFindMixin, TableDropResolveMixin):
         that stands twice in the list is told apart by nothing else."""
         if entries is None:
             entries = self.row_meta.entries()
-        placed = self.row_meta.placements()
         scroll = self.verticalScrollBar().value()
         # The greyed-out played rows are remembered by (row, column), and the
         # edit moves rows: give every one of them its own colour back FIRST,
@@ -866,8 +865,8 @@ class TableActionsMixin(TableFindMixin, TableDropResolveMixin):
         self._restore_scroll(scroll)
         # A rebuild dropped every row widget, and an in-place edit moved the rows
         # under the change — either way the ■ marker goes back on the track that
-        # is still playing.
-        self.row_meta.adopt(placed, ids)
+        # is still playing. The ids were handed on with the rows: done again
+        # here, a new title would change its own after the undo step was taken.
         self._follow_play_row()
         # …and grey the played ones again, now that the rows — and the running
         # one, which keeps its own colours — sit where they finally sit.

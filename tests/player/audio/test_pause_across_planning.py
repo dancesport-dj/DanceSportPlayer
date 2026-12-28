@@ -43,7 +43,7 @@ class _Clock:
         return self.now
 
 
-@mock.patch("player.window.main_advance.live_target", side_effect=lambda nxt: nxt)
+@mock.patch("player.window.main_advance.live_target", side_effect=lambda nxt, place: nxt)
 class PauseAcrossPlanningTest(unittest.TestCase):
 
     @classmethod

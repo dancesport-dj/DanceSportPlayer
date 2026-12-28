@@ -15,6 +15,7 @@ from PySide6.QtCore import QUrl
 from PySide6.QtMultimedia import QMediaPlayer
 
 from player.audio.between_dances import BetweenDances
+from player.audio.fade_now import FadeNow
 from player.audio.playback_state import PlaybackState
 
 
@@ -56,6 +57,7 @@ class _Desk:
         self.player = _Player()
         self._between = BetweenDances()
         self._between.pending = None
+        self._fade_now = FadeNow()
         self.play_panel = SimpleNamespace(pd_editing=lambda: False)
         self._deckset = SimpleNamespace(all_tables=())
         self.now_playing = SimpleNamespace(setText=lambda _t: None)

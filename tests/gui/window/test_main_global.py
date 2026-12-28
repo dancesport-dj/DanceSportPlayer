@@ -735,12 +735,12 @@ class RestoreUserDataTest(_TestBase):
         self.host()._restore_user_data()
         self.assertIn("This is no user data backup:\n\nno user_data table", self.dialogs.text())
 
-    def test_an_unreadable_file_is_a_warning_not_a_crash(self):
-        """A backup on a gone USB stick or a locked file raises OSError."""
+    def test_a_failed_safety_copy_is_a_warning_not_a_crash(self):
+        """The copy taken first cannot be written: the picked file is not to blame."""
         self.pick.return_value = ("E:/user-data-1.db", "")
         self.restore.side_effect = PermissionError("locked")
         self.host()._restore_user_data()
-        self.assertIn("Could not read file:\nlocked", self.dialogs.text())
+        self.assertIn("Nothing was restored:\nlocked", self.dialogs.text())
 
 
 class RelearnTest(_TestBase):

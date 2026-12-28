@@ -21,7 +21,6 @@ from PySide6.QtWidgets import (
     QPushButton,
     QRadioButton,
     QSpinBox,
-    QStyle,
     QTabWidget,
     QToolButton,
     QVBoxLayout,
@@ -39,6 +38,7 @@ from gui.dialogs.default_marks import Default, put
 from gui.dialogs.settings_list_end import ListEndRowsMixin
 from gui.dialogs.settings_look import add_reset_footer
 from gui.dialogs.settings_outputs import OutputRowsMixin
+from gui.dialogs.settings_rows import add_check_with_note
 from planner import i18n
 from planner.playing import equalizer as eqs
 from planner.playing.announce_style import AnnounceStyle
@@ -79,24 +79,6 @@ def kept_if_untouched(numbers: dict, shown: dict, stored: dict) -> dict:
         if kept[key] == value and key in stored:
             kept[key] = stored[key]
     return kept
-
-
-def add_check_with_note(lyt: QVBoxLayout, check: QCheckBox, note: str) -> None:
-    """`check` with a grey note under it that wraps, its text in line with the
-    checkbox's text. A QCheckBox never wraps, so a long explanation in its
-    own text made the whole tab scroll sideways (German, Russian)."""
-    label = QLabel(note)
-    label.setWordWrap(True)
-    label.setStyleSheet("color:#666; font-size:11px;")
-    style = check.style()
-    label.setContentsMargins(
-        style.pixelMetric(QStyle.PixelMetric.PM_IndicatorWidth)
-        + style.pixelMetric(QStyle.PixelMetric.PM_CheckBoxLabelSpacing), 0, 0, 0)
-    pair = QVBoxLayout()
-    pair.setSpacing(2)
-    pair.addWidget(check)
-    pair.addWidget(label)
-    lyt.addLayout(pair)
 
 
 class SoundTabMixin(OutputRowsMixin, ListEndRowsMixin):
@@ -536,6 +518,21 @@ class SoundTabMixin(OutputRowsMixin, ListEndRowsMixin):
         add_check_with_note(
             plyt, self.waveform_chk,
             "The title's waveform in place of the player card's seek bar.")
+        kind_row = QHBoxLayout()
+        kind_row.addWidget(QLabel("〰  The waveform shows:"))
+        self.waveform_kind_combo = QComboBox()
+        self.waveform_kind_combo.addItem("Average level", "average")
+        self.waveform_kind_combo.addItem("Loudest moments", "peaks")
+        self.waveform_kind_combo.setToolTip(
+            "Average level: how loud each stretch is on the whole.\n"
+            "Loudest moments: the highest peak in each stretch.")
+        self.waveform_kind_combo.setCurrentIndex(max(0, self.waveform_kind_combo.findData(
+            setting(settings, "waveform_kind"))))
+        self.waveform_kind_combo.setEnabled(self.waveform_chk.isChecked())
+        self.waveform_chk.toggled.connect(self.waveform_kind_combo.setEnabled)
+        kind_row.addWidget(self.waveform_kind_combo)
+        kind_row.addStretch(1)
+        plyt.addLayout(kind_row)
 
         # ── − / + beside the volume sliders and the player card's tempo fader ──
         self.vol_buttons_chk = QCheckBox(
@@ -977,6 +974,7 @@ class SoundTabMixin(OutputRowsMixin, ListEndRowsMixin):
             "dblclick_action": self.dblclick_combo.currentData(),
             "show_artwork": self.artwork_chk.isChecked(),
             "show_waveform": self.waveform_chk.isChecked(),
+            "waveform_kind": self.waveform_kind_combo.currentData(),
             "vol_buttons": self.vol_buttons_chk.isChecked(),
             "time_format": self.time_format_combo.currentData(),
             "player_layout": self.player_layout_combo.currentData(),

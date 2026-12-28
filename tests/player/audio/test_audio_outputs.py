@@ -13,6 +13,7 @@ import logging
 import os
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -38,6 +39,10 @@ class _Dev:
     def __init__(self, key: str, name: str):
         self._id = key.encode()
         self.name = name
+        self.channels = 4   # as many as Windows lists the card with
+
+    def preferredFormat(self):
+        return mock.Mock(channelCount=lambda: self.channels)
 
     def id(self):
         return self._id
@@ -626,6 +631,116 @@ class ChannelPairTest(_Test):
         desk.settings["audio_outputs"]["cue"].pop("pair")
         self.assertFalse(desk.device.cue_on_music(), "Out 1/2 is not the music's")
 
+    def test_pre_listen_on_a_pair_the_card_lacks_is_refused(self):
+        """Review 2026-12-25 B6: Windows lists the music's card with two
+        channels again. Out 3/4 is gone, the preview would play on the whole
+        card, over the music."""
+        desk = _Desk()
+        desk.choose("music", USB12)
+        self.choose_pair(desk, "cue", USB12, 1)
+        with mock.patch.object(USB12, "channels", 2):
+            self.assertTrue(desk.device.cue_on_music())
+        self.assertFalse(desk.device.cue_on_music(), "Out 3/4 is back")
+
+    def pre_listening(self, music_pair, cue_pair):
+        """The music and a running pre-listen on two pairs of one card."""
+        desk = _Desk()
+        self.choose_pair(desk, "music", USB12, music_pair)
+        self.choose_pair(desk, "cue", USB12, cue_pair)
+        desk.device.sync()
+        desk.device.cue = mock.Mock(path=Path("preview.mp3"), place=(USB12, cue_pair))
+        return desk
+
+    def test_a_running_pre_listen_stops_when_the_card_loses_the_pairs(self):
+        for music_pair, cue_pair in ((0, 1), (1, 0)):
+            with self.subTest(music=music_pair, cue=cue_pair):
+                desk = self.pre_listening(music_pair, cue_pair)
+                desk.device.on_outputs_changed()
+                desk.device.cue.stop.assert_not_called()
+                with mock.patch.object(USB12, "channels", 2):
+                    desk.device.on_outputs_changed()
+                desk.device.cue.stop.assert_called_once()
+                self.assertIn("🎧", desk.warnings[-1])
+
+    def test_a_pre_listen_whose_pair_is_refused_does_not_join_the_music(self):
+        """The card is still listed with its pairs but does not open them:
+        the preview would go on on the whole card, every time."""
+        desk = self.pre_listening(0, 1)
+        desk.device.cue.place = (USB12, 0)
+        for _attempt in range(2):
+            desk.device.cue.stop.reset_mock()
+            desk.device._on_output_lost("cue")
+            desk.device.cue.stop.assert_called_once()
+
+    def test_a_refused_pre_listen_gets_its_eq_back(self):
+        """The route dropped the EQ along with the pair."""
+        desk = self.pre_listening(0, 1)
+        desk.device.eq_sent["cue"] = ("band",)
+        desk.device.cue.place = (USB12, 0)
+        desk.device._on_output_lost("cue")
+        self.assertNotIn("cue", desk.device.eq_sent)
+
+    def test_music_whose_pair_is_refused_silences_the_pre_listen_there(self):
+        """The mirror case: the music falls back onto the preview's Out 1/2,
+        and a new preview would be under it too."""
+        desk = self.pre_listening(1, 0)
+        self.assertFalse(desk.device.cue_on_music())
+        desk.routes[-1].pair = 0
+        desk.device._on_output_lost("music")
+        desk.device.cue.stop.assert_called_once()
+        self.assertTrue(desk.device.cue_on_music())
+
+    def test_a_running_pre_listen_counts_where_it_is_not_where_the_next_goes(self):
+        desk = _Desk()
+        desk.choose("music", USB34)
+        desk.choose("cue", USB12)
+        desk.device.sync()
+        desk.device.cue = mock.Mock(path=Path("preview.mp3"), place=(USB12, 0))
+        desk.choose("cue", USB34)
+        desk.device.sync()
+        desk.device.cue.stop.assert_not_called()
+        desk.choose("music", USB12)
+        desk.device.sync()
+        desk.device.cue.stop.assert_called_once()
+
+    def test_that_the_music_stopped_is_said_after_the_pre_listen(self):
+        """The window has one toast: the last message is the one read."""
+        desk = _Desk()
+        desk.choose("music", USB12)
+        desk.choose("cue", SPEAKERS)
+        desk.device.sync()
+        desk.device.cue = mock.Mock(path=Path("preview.mp3"), place=(SPEAKERS, 0))
+        desk.device.cue.stop.side_effect = lambda: setattr(desk.device.cue, "path", None)
+        desk.device.on_card_pulled = lambda card: desk.warnings.append("stopped") or True
+        desk.devices.outputs.remove(USB12)
+        desk.device.on_outputs_changed()
+        self.assertEqual(desk.warnings[-1], "stopped")
+        self.assertIn("🎧", desk.warnings[0])
+
+    def test_a_pre_listen_whose_card_was_pulled_says_so(self):
+        desk = _Desk()
+        desk.choose("cue", USB12)
+        desk.device.cue = mock.Mock(path=Path("preview.mp3"), place=(USB12, 0))
+        desk.devices.outputs.remove(USB12)
+        desk.device.on_outputs_changed()
+        desk.device.cue.stop.assert_called_once()
+        self.assertIn("not connected", desk.warnings[-1])
+
+    def test_a_refused_pre_listen_beside_the_music_goes_on(self):
+        """The music is on Out 3/4: the whole card's Out 1/2 is not its."""
+        desk = self.pre_listening(1, 0)
+        desk.device._on_output_lost("cue")
+        desk.device.cue.stop.assert_not_called()
+
+    def test_a_pair_that_comes_back_is_taken_again(self):
+        desk = _Desk()
+        self.choose_pair(desk, "cartwall", USB12, 1)
+        with mock.patch.object(USB12, "channels", 2):
+            desk.device.sync()
+            self.assertEqual((desk.voices.dev, desk.voices.pair), (USB12, 0))
+        desk.device.sync()
+        self.assertEqual((desk.voices.dev, desk.voices.pair), (USB12, 1))
+
     def test_a_missing_card_is_no_pair(self):
         """The default it falls back to is another card: all of it."""
         desk = _Desk()
@@ -770,7 +885,7 @@ class MusicEqTest(_Test):
         self.assertEqual(self.route_of(self.spare).eq, self.bands("music"))
 
     def test_the_announcer_and_the_cue_get_their_own_eq(self):
-        self.desk.device.cue = mock.Mock()
+        self.desk.device.cue = mock.Mock(path=None)
         self.turn_on("announcer", -3.0)
         self.desk.device.sync()
         self.desk.announcer.set_eq.assert_called_once_with(
@@ -950,7 +1065,7 @@ class RefusedCardTest(_Test):
             with self.subTest(owner=type(owner).__name__):
                 told = []
                 owner.on_output_lost = lambda told=told: told.append(True)
-                route._on_gave_up("the card did not open")
+                route._on_gave_up(route.asked_fmt, "the card did not open")
                 self.assertEqual(told, [True])
 
 

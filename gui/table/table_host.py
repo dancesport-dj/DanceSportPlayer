@@ -90,6 +90,21 @@ class TableHost:
         return [(spot[1], spot[2]) for spot in waiting
                 if spot is not None and spot[0] is self.table]
 
+    def rerolled(self) -> None:
+        """The edit just made was ↺ on a title, a dance or a round."""
+        self._call("_mark_reroll_step")
+
+    def titles_rerolled(self, asked: int, taken: int) -> None:
+        """↺ traded the places of these two titles (Row.uid)."""
+        self.rerolled()
+        self._desk_call("_pause_keeps_the_slot", self.table, asked, taken)
+        self._desk_call("_cue_keeps_the_slot", self.table, asked, taken)
+
+    def cue_slot(self, row: int) -> None:
+        """The title that waits for ⏯ was traded: `row` holds the one that
+        starts now."""
+        self._desk_call("_cue_slot", self.table, row)
+
     def preview_cb(self):
         """How a preview window opened from the table plays a title: the
         window's 🎧 pre-listen route, which falls back to the deck's player

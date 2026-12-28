@@ -133,10 +133,13 @@ class StoryDesk(ClickThrough):
             next(w for w in dlg.findChildren(QSpinBox) if w.isVisibleTo(dlg)).setValue(14)
             self.click(find(QPushButton, "Generate"))
         op.answer(self.titled("🤸  Practice / party playlist"), fill)
-        self.click(self.win.warmup_gen_btn)
         panel = self.win._deckset.warmup_table
-        self.assertTrue(self.wait_until(lambda: self.song_rows(panel), 10000),
-                        "🤸 built no list")
+        # Built in a thread: a list from before is still there meanwhile.
+        before = panel.row_meta.song_ids()
+        self.click(self.win.warmup_gen_btn)
+        self.assertTrue(self.wait_until(
+            lambda: self.song_rows(panel) and panel.row_meta.song_ids() != before, 10000),
+            "🤸 built no list")
         return panel
 
     @property

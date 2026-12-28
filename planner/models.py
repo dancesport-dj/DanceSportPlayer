@@ -63,8 +63,10 @@ DANCE_PATTERNS: list[tuple[str, re.Pattern]] = [
 # Map ID3 TCON genre tag values → dance codes (case-insensitive lookup)
 GENRE_TO_DANCE: dict[str, str] = {
     'lw': 'LW', 'lwt': 'LW', 'sw': 'LW', 'slow waltz': 'LW', 'langsamer walzer': 'LW',
+    'langs.walzer': 'LW', 'langs. walzer': 'LW',
     'tg': 'TG', 'ta': 'TG', 'tango': 'TG',
     'ww': 'WW', 'vw': 'WW', 'viennese waltz': 'WW', 'wiener walzer': 'WW',
+    'w-walzer': 'WW',
     'sf': 'SF', 'sfx': 'SF', 'slowfox': 'SF', 'slow fox': 'SF', 'foxtrot': 'SF',
     'foxtrott': 'SF', 'slow foxtrot': 'SF', 'slow foxtrott': 'SF', 'slowfoxtrot': 'SF',
     'slowfoxtrott': 'SF',
@@ -87,14 +89,13 @@ GENRE_TO_DANCE: dict[str, str] = {
 # Non-competition genres shown in the library overview but never used for playlists.
 # Keys are lowercase raw genre tag values.
 OTHER_GENRE_LABELS: dict[str, str] = {
-    'df': 'Discofox',
-    'bw': 'Boogie Woogie',
-    'ld': 'Line Dance',
-    'sl': 'Salsa',
-    'bc': 'Bachata',
-    'bac': 'Bachata',
-    'wcs': 'West Coast Swing',
-    'kz': 'Kizomba',
+    'df': 'Discofox', 'discofox': 'Discofox', 'disco fox': 'Discofox',
+    'bw': 'Boogie Woogie', 'boogie woogie': 'Boogie Woogie',
+    'ld': 'Line Dance', 'line dance': 'Line Dance',
+    'sl': 'Salsa', 'salsa': 'Salsa',
+    'bc': 'Bachata', 'bac': 'Bachata', 'bachata': 'Bachata',
+    'wcs': 'West Coast Swing', 'west coast swing': 'West Coast Swing',
+    'kz': 'Kizomba', 'kizomba': 'Kizomba',
     'background': 'Background',
     'special': 'Special',
     'jingle': 'Jingle',
@@ -102,7 +103,8 @@ OTHER_GENRE_LABELS: dict[str, str] = {
     'einmarsch': 'Einmarsch',
     'marsch': 'Marsch',
     'fanfare/tusch': 'Fanfare/Tusch',
-    'tango arg.': 'Tango Argentino',
+    'tango arg.': 'Tango Argentino', 'tango argentino': 'Tango Argentino',
+    'arg.tango': 'Tango Argentino', 'arg. tango': 'Tango Argentino',
     'forro': 'Forró',   # genre lookups are accent-folded ('Forró' → 'forro')
     'xmas': 'Weihnachten',
     'misc': 'Sonstiges',

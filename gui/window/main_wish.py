@@ -117,13 +117,19 @@ class WishlistMixin(MainWindowHost):
         if held is not None:
             near = held.current_play_row
             held.current_play_row = -1
-        a.load_wishlist(b_entries, a.play_cb, a.suggester)
-        b.load_wishlist(a_entries, b.play_cb, b.suggester)
-        if playing is not None:
-            self._readopt_playing(b if held is a else a, playing.path, near)
-        a.m3u_path, b.m3u_path = b.m3u_path, a.m3u_path
-        if a_name is not None and b_name is not None:
-            with self._autosave_held():
+        a_placed, b_placed = a.row_meta.placements(), b.row_meta.placements()
+        desk = self._acting_desk()
+        desk._between.follow_swap(a, b)   # ⏸ a pause goes along too
+        with self._autosave_held(), self._cues_held():
+            a.load_wishlist(b_entries, a.play_cb, a.suggester)
+            b.load_wishlist(a_entries, b.play_cb, b.suggester)
+            a.adopt_row_ids(b_placed)
+            b.adopt_row_ids(a_placed)
+            if playing is not None:
+                self._readopt_playing(b if held is a else a, playing.path, near)
+            desk._trade_play_values(a, b)
+            a.m3u_path, b.m3u_path = b.m3u_path, a.m3u_path
+            if a_name is not None and b_name is not None:
                 self.set_deck_name(a, b_name)
                 self.set_deck_name(b, a_name)
         self._update_wish_counts()

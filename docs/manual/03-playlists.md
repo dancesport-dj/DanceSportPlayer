@@ -248,7 +248,8 @@ the floor, a new album you want to try.
   deck.
 - **⭐ n wishlists** in the toolbar shows up to four wishlists, or a 2×2 grid.
 - Double-click the title to rename it. Drag one wishlist header onto another
-  to swap them.
+  to swap them, with their names and play settings; music playing from one
+  of them runs on, and one **Ctrl + Z** swaps them back.
 - Right-click a wishlist or its header ▸ **↔ Expand this wishlist**, or press
   **Ctrl + Shift + E**: it gets the whole area and the others fold to tabs.
   The same entry and key open them all again.

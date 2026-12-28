@@ -41,9 +41,6 @@ from player.window.main_play_values import PlayValuesWindowMixin
 from player.window.main_presenter import PresenterMixin
 from player.window.main_resume import ResumeSessionMixin
 from player.window.main_xfade import CrossfadeWindowMixin
-from shared.audio.playback import (
-    device_id,
-)
 from shared.columns import (
     COL_REGEN,
 )
@@ -156,24 +153,11 @@ class PlayerControlMixin(TrackLoadWindowMixin, PlayValuesWindowMixin, PresenterM
         dev = self.audio_device.cue_device()
         if dev is None:
             return   # not reached: _cue_wanted means an output is chosen
-        music = self.audio_device.target("music")
-        pair = self.audio_device.pair("cue")
-        # 🔀 Another channel pair of the music's card is not the music's.
-        if (music is None or (device_id(dev), pair)
-                != (device_id(music), self.audio_device.pair("music"))
-                or self.audio_device.single_output()
-                or self.audio_device.rehearsal_profile()):
-            # With one output there is no other to choose: it is the default.
-            # On a rehearsal profile the music is on the headphones as well.
-            cue.play(path, dev, pair)
+        if not self.audio_device.cue_on_music():
+            cue.play(path, dev, self.audio_device.pair("cue"))
             return
         # The music's own output: the preview would go out on the PA.
-        if self.audio_device.missing("cue"):
-            refused = i18n.t("🎧 The pre-listen output is not connected, and "
-                             "the system default is the music's own output.")
-        else:
-            refused = i18n.t("🎧 Pre-listen refused — its output is the one "
-                             "the music plays on. Choose another in ⚙ Settings.")
+        refused = self.audio_device.cue_refusal()
         cue.stop()
         self._reset_aux_play_markers()
         show_toast(self, refused, 4000, error=True)
@@ -305,6 +289,12 @@ class PlayerControlMixin(TrackLoadWindowMixin, PlayValuesWindowMixin, PresenterM
         for desk in self.desks:
             if desk._big_player:
                 desk._big_player.set_waveform_enabled(on)
+
+    def _set_waveform_kind(self, kind: str | None):
+        """〰 in ⚙ Settings → what the cards' waveform draws."""
+        for desk in self.desks:
+            if desk._big_player:
+                desk._big_player.wave.set_kind(kind)
 
     def _set_vol_buttons_shown(self, on: bool):
         """− / + in ⚙ Settings → beside the card's volume slider and the

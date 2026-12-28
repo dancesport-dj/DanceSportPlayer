@@ -415,6 +415,19 @@ class AskPlanTest(unittest.TestCase):
         self.assertEqual(run.lines[-2:], ["not rated", "first 1"])
         self.assertIsNone(run.rate)
 
+    def test_a_step_after_the_rating_that_cannot_run_asks_too(self):
+        """Review 2026-12-24 DP6: it was left out without a word."""
+        plan = [{"op": "filter", "dances": ["LW"]}, {"op": "rate", "criteria": "x"},
+                {"op": "filter", "added_since": "lately"}, {"op": "limit", "n": 1}]
+        for finish in (ask_plan.skip_rating, ask_plan.finish_plan):
+            with self.subTest(finish.__name__):
+                run = ask_plan.run_plan(plan, sources(self.lib))
+                before = len(run.items)
+                finish(run, sources(self.lib))
+                self.assertIn("lately", run.question)
+                self.assertEqual(len(run.items), before)     # the limit waits for the answer
+                self.assertIsNone(run.rate)
+
     def test_an_unknown_title_ranks_below_every_rated_one(self):
         items = [ask_plan.AskItem(self.lib[0], rating=4, unknown=True),
                  ask_plan.AskItem(self.lib[1], rating=1)]

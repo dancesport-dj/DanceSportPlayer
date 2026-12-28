@@ -137,6 +137,38 @@ class SocialGenreLabelTest(unittest.TestCase):
             with self.subTest(genre=genre):
                 self.assertEqual(_entry("Some Title", genre).dance, code)
 
+    def test_a_shortened_waltz_name_is_known(self):
+        for genre, code in (("Langs.Walzer", "LW"), ("Langs. Walzer", "LW"), ("W-Walzer", "WW")):
+            with self.subTest(genre=genre):
+                # The name says something else: only the tag can give the dance.
+                self.assertEqual(_entry("Samba T50", genre).dance, code)
+
+    def test_a_social_dance_is_known_by_its_name(self):
+        for genre, label in (("Disco Fox", "Discofox"), ("Discofox", "Discofox"),
+                             ("Mambo/Salsa", "Salsa"), ("Salsa", "Salsa"),
+                             ("Bachata", "Bachata"), ("Boogie Woogie", "Boogie Woogie"),
+                             ("Line Dance", "Line Dance"), ("Tango Argentino", "Tango Argentino"),
+                             ("Arg.Tango", "Tango Argentino")):
+            with self.subTest(genre=genre):
+                e = _entry("Samba T50", genre)
+                self.assertIsNone(e.dance)
+                self.assertEqual(e.other_genre, label)
+
+    def test_a_number_before_the_dance_is_skipped(self):
+        for genre in ("08-Rumba", "08 - Rumba", "8. Rumba", "01.- Rumba", "08-Rumba [RB]"):
+            with self.subTest(genre=genre):
+                self.assertEqual(_entry("Some Title", genre).dance, "RB")
+
+    def test_values_separated_by_a_comma_are_read(self):
+        self.assertEqual(_entry("Some Title", "Rumba, Pop").dance, "RB")
+        self.assertEqual(_entry("Some Title", "Pop, 08-Rumba").dance, "RB")
+        self.assertEqual(_entry("Some Title", "Pop, Disco Fox").other_genre, "Discofox")
+
+    def test_a_number_without_a_dance_names_nothing(self):
+        for genre in ("80s", "17", "08-", "1980 Pop"):
+            with self.subTest(genre=genre):
+                self.assertIsNone(_entry("Some Title", genre).dance)
+
     def test_no_tag_keeps_no_text(self):
         e = _entry("Some Title", None)
         self.assertIsNone(e.tag_genre)

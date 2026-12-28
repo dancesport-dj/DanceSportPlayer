@@ -254,6 +254,18 @@ class ResumeMarkTest(unittest.TestCase):
         w._remember_stop_point()
         self.assertEqual(w.resume.at, {})
 
+    def test_the_same_file_starting_again_leaves_no_mark(self):
+        # The list's second copy of the title: noted now, the load would pick
+        # the mark up at once and start the second copy in the middle.
+        w = self.Win(pos_ms=63_000)
+        w._remember_stop_point(TRACK)
+        self.assertEqual(w.resume.at, {})
+
+    def test_another_title_starting_keeps_the_spot(self):
+        w = self.Win(pos_ms=63_000)
+        w._remember_stop_point(OTHER)
+        self.assertEqual(w.resume.at, {str(TRACK): 63_000})
+
     # ----- spending it --------------------------------------------------------
 
     def test_the_seek_waits_for_the_media_to_open(self):

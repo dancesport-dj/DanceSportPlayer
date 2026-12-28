@@ -570,6 +570,14 @@ class PlaylistTable(PlayStartMixin, PlayMarksMixin, RowFillMixin, TableColumnsMi
         self.setRowCount(0)
         self.row_meta.clear()
 
+    def adopt_row_ids(self, placements):
+        """Hand the rows, built anew from outside, the ids their titles had in
+        `placements` (RunningOrder.adopt): one by one when the same titles
+        stand in the same order, which also tells two copies of a file apart."""
+        paths = [path for _uid, _entry, path, _slot in placements]
+        same = paths == [m.path_str for m in self.row_meta.songs()]
+        self.row_meta.adopt(placements, [uid for uid, *_ in placements] if same else None)
+
     def clear_deck(self):
         """Empty the list and all it stood for: heat grid, mode, spares, the
         stacked context, marks, pins and its file. What stays behind here comes

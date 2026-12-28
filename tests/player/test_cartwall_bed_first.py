@@ -118,6 +118,7 @@ class _BedDesk(_LoadDesk):
         self.cart_voices = cast(Any, self.wall)
         self.followed = []
         self.called = []
+        self.paused = False
 
     def _cart_follow_deck(self, state):
         self.followed.append(self._playback.bed_wait)
@@ -125,8 +126,11 @@ class _BedDesk(_LoadDesk):
     def _maybe_announce_start(self, ent):
         self.called.append(ent)
 
+    def _is_player_stopped(self):
+        return "play" not in self.log
+
     def _is_player_running(self):
-        return "play" in self.log
+        return "play" in self.log and not self.paused
 
     def _set_countdown(self, text):
         pass
@@ -193,6 +197,15 @@ class LoadWaitsForTheBedTest(unittest.TestCase):
         self.assertEqual(desk.called, [])
         self.assertIsNone(desk._playback.bed_wait)
         self.assertEqual(desk.followed[-1], None, "the wall decides again")
+
+    def test_a_title_paused_in_the_wait_is_not_called(self):
+        """⏯ twice while the bed goes down, on and paused again."""
+        desk = self._bed_desk(200)
+        path = self._start(desk)
+        desk.log.append("play")
+        desk.paused = True
+        desk._release_after_bed(desk._playback.token, path, "ent")
+        self.assertEqual(desk.called, [], "the dance was called into the pause")
 
     def test_a_later_wait_is_not_cleared_by_an_earlier_one(self):
         desk = self._bed_desk(200)

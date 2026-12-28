@@ -48,6 +48,7 @@ from planner.music.db_schema import (  # noqa: F401 (moved; kept importable here
     migrate_playlist_index_finals,
     migrate_scan_meta_v3,
     migrate_tag_edits_db_fields,
+    migrate_waveforms_average,
     read_and_drop_legacy,
 )
 from planner.music.paths import is_foreign_network
@@ -172,7 +173,7 @@ FP_TABLES = {
     "loudness": "lufs, tp",
     "pd_highlights": "times, manual",
     "silences": "spans",
-    "waveforms": "peaks",
+    "waveforms": "peaks, average",
     "vocals": "vocal_share",
     "noise": "floor_db",
     "chroma_fps": "words, duration",
@@ -245,6 +246,8 @@ SCHEMA_VERSION = 3   # v3: scan_meta re-keyed from file_id → content fingerpri
 #   v13 → 'Instruction' / 'Instrument' in a name is no instrumental marker;
 #         more dance spellings ('Samba_X', 'Tango29', 'Slow Foxtrott', 'RB_25');
 #         genre values separated by '/' ('Tango/Show')
+#   v14 → social dances by name in the genre tag ('Disco Fox', 'Salsa'), more
+#         waltz spellings, a number before the dance ('08-Rumba'), commas
 # (A dance or social label read off the folder is no longer cached: that one
 # drops only the rows it can concern, see drop_path_derived_meta.)
 #
@@ -254,7 +257,7 @@ SCHEMA_VERSION = 3   # v3: scan_meta re-keyed from file_id → content fingerpri
 # without stored values are read from their files. Bump THIS for a change in
 # what is made of the values; bump TAG_READ_VERSION for a change in how
 # they are taken out of the file.
-DANCE_DETECT_VERSION = 13
+DANCE_DETECT_VERSION = 14
 # Bump when what RawTags holds is READ differently (another frame, another
 # text cleanup, APEv2 or foreign tags converted otherwise): the stored values
 # are then not what a read gives, and every file is read again. A field ADDED
@@ -558,6 +561,7 @@ def _init_db(conn: sqlite3.Connection) -> None:
                 migrate_files_first_seen(conn)         # add first_seen to files
                 migrate_pd_manual(conn)                # add manual flag to pd_highlights
                 migrate_loudness_tp(conn)              # add tp col to loudness
+                migrate_waveforms_average(conn)        # add average col to waveforms
                 migrate_playlist_index_finals(conn)    # add fkeys col to playlist_index
                 migrate_play_log_composer(conn)        # add composer col to play_log
                 migrate_play_log_list_folder(conn)     # add list_folder col (after composer)

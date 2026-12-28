@@ -30,6 +30,7 @@ os.environ.setdefault("QT_MEDIA_BACKEND", "ffmpeg")   # as the app (taps need it
 import shiboken6
 from PySide6.QtCore import QEventLoop, QTimer, QUrl
 from PySide6.QtMultimedia import QAudioOutput, QMediaDevices, QMediaPlayer
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from planner import system_info
@@ -198,6 +199,48 @@ class RealPlaybackTest(unittest.TestCase):
 
     def test_rubber_band_tempo_plays_it_slower(self):
         self.assert_played(*self.play(rate=0.92, eq=(), engine="rubberband"), rate=0.92)
+
+    def test_a_title_after_the_card_was_released_is_heard(self):
+        """Review 2026-12-25 B5: "Release the sound card between titles" with
+        the EQ path. The next title ran on the clock, and not one frame of it
+        reached the card."""
+        player, out = QMediaPlayer(), QAudioOutput(self.card)
+        out.setVolume(0.0)
+        player.setAudioOutput(out)
+        route = PairRoute(player, out)
+        route.set_device(self.card)
+        route.set_eq(())
+        frames = []
+        route.tap.audioBufferReceived.connect(lambda b: frames.append(b.frameCount()))
+
+        def reap():
+            player.stop()
+            self.app.processEvents()
+            for thing in (route, player, out):
+                shiboken6.delete(thing)
+        self.addCleanup(reap)
+        self.addCleanup(pair_route.stop_audio_thread)
+
+        def wait(done, ms=5000):
+            until = time.monotonic() + ms / 1000
+            while not done() and time.monotonic() < until:
+                QTest.qWait(20)
+            return done()
+        player.setSource(QUrl.fromLocalFile(str(self.title)))
+        player.play()
+        self.assertTrue(wait(lambda: sum(frames) > 0), "the first title was silent")
+        player.stop()
+        player.setSource(QUrl())
+        route.release()
+        QTest.qWait(200)
+        frames.clear()
+        # As the app does: the card comes back once the player says it runs.
+        player.playbackStateChanged.connect(lambda _state: route.restore())
+        player.setSource(QUrl.fromLocalFile(str(self.title)))
+        QTest.qWait(200)
+        player.play()
+        self.assertTrue(wait(lambda: player.position() > 1000), "the title never ran")
+        self.assertGreater(sum(frames), RATE // 2, "the title ran, and nothing was heard")
 
     # ===== Core behavior =====
 

@@ -278,7 +278,9 @@ class StopEngineTest(_Fixture):
 
     def card(self, desk):
         shown = []
+        self.prepared = []
         desk._big_player = SimpleNamespace(set_next_up=shown.append,
+                                           prepare_waveform=self.prepared.append,
                                            loop_mode=lambda: False,
                                            tso_mode=lambda: False,
                                            gemuetlich_mode=lambda: False)
@@ -293,6 +295,7 @@ class StopEngineTest(_Fixture):
         p.stop_combo.setCurrentIndex(p.stop_combo.findData("this"))
         desk._refresh_next_up()
         self.assertEqual(shown[-1], "⏹  Stops after this title")
+        self.assertEqual(len(self.prepared), 1)   # it is cued next all the same
 
     def test_the_card_adds_a_rule_still_to_come(self):
         desk = self.deck()

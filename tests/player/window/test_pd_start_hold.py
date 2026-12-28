@@ -16,6 +16,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
@@ -113,6 +114,7 @@ class _Desk(QObject, PdStopMixin, PdStopWindowMixin):
         self._fade_timer = _Fades()
         self._playback.token = 7
         self.running = False
+        self.paused = False
         self.countdown = ""
         self.announced_start = 0
         self.pd_hold = None
@@ -122,8 +124,8 @@ class _Desk(QObject, PdStopMixin, PdStopWindowMixin):
     def _is_playing_mode(self):
         return self.playing
 
-    def _is_player_running(self):
-        return self.running
+    def _is_player_stopped(self):
+        return not (self.running or self.paused)
 
     def _set_countdown(self, text):
         self.countdown = text
@@ -327,6 +329,22 @@ class PdHoldDisplayTest(_HoldTest):
         self.assertEqual(d.player.started, 1)
         self.assertIsNone(d.pd_hold)
 
+    def test_a_sleep_of_the_pc_does_not_use_up_the_wait(self):
+        """Review 2026-12-24 DP5: the music started the moment the laptop woke."""
+        d = _Desk()
+        clock = 100.0
+        with mock.patch("player.window.main_pd.time.monotonic", side_effect=lambda: clock):
+            self.hold(d, 5.0)
+            clock = 101.0
+            d._pd_hold_tick()
+            clock = 3701.0
+            d._pd_hold_tick()
+            self.assertEqual(d.player.started, 0)
+            self.assertIn("4 s", d.countdown)
+            clock = 3705.0
+            d._pd_hold_tick()
+        self.assertEqual(d.player.started, 1)
+
     def test_a_stop_during_the_wait_drops_it(self):
         d = self.hold(_Desk(), 5.0)
         d._playback.token += 1          # ■, the next title, another deck
@@ -362,6 +380,14 @@ class PdReleaseTest(_HoldTest):
     def test_a_start_pressed_during_the_wait_is_not_restarted(self):
         d = _Desk()
         d.running = True
+        self._release(d)
+        self.assertEqual(d.player.started, 0)
+
+    def test_a_title_paused_during_the_wait_stays_paused(self):
+        """Review 2026-12-25 B10: ⏯ twice while the dance was called, on and
+        paused again; the end of the call started the music over the pause."""
+        d = _Desk()
+        d.paused = True
         self._release(d)
         self.assertEqual(d.player.started, 0)
 

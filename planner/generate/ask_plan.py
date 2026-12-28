@@ -200,6 +200,8 @@ def _run_rest(run: AskRun, sources: AskSources) -> AskRun:
     for step in run.rest:
         if step["op"] != "rate":
             STEPS[step["op"]](run, step, sources)
+        if run.question:
+            break
     run.rate, run.rest = None, []
     return run
 

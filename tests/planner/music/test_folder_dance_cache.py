@@ -149,7 +149,7 @@ class OldRowsTest(unittest.TestCase):
         self.assertIn("fp6::Another Title", self.kept())
 
     def test_the_detection_version_does_not_clear_the_whole_library(self):
-        self.assertEqual(db.DANCE_DETECT_VERSION, 13)
+        self.assertEqual(db.DANCE_DETECT_VERSION, 14)
 
 
 if __name__ == "__main__":

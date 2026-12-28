@@ -5232,6 +5232,7 @@ CATALOG = {
         "Eine tägliche Sicherung deiner Tag-Änderungen, von Hand gesetzten\n"
         "Paso-Doble-Highlights und gespielten Titel zurückholen. Die App hebt eine pro Tag für die letzten 7 Tage auf.\n"
         "Alles andere in der Datenbank bleibt, wie es ist.",
+    "Nothing was restored:\n%s": "Es wurde nichts zurückgeholt:\n%s",
     "This is no user data backup:":
         "Das ist keine Sicherung der eigenen Daten:",
     '♻ %d tag edit(s), %d hand-set Paso Doble highlight(s), %d kid flag(s) and %d title(s) left out of lyrics runs restored, %d played title(s) added to the play log.\n\nThey take effect after a restart of the app.':
@@ -5897,6 +5898,10 @@ CATALOG = {
         "Doppelklick, um eine genaue Länge einzugeben (z. B. 1:37).",
     "Move this highlight 0.1 s earlier": "Den Höhepunkt 0,1 s früher setzen",
     "Move this highlight 0.1 s later": "Den Höhepunkt 0,1 s später setzen",
+    "〰  The waveform shows:": "〰  Darstellung der Wellenform:",
+    "Average level": "Mittlerer Pegel",
+    "Loudest moments": "Lauteste Stellen",
+    "Average level: how loud each stretch is on the whole.\nLoudest moments: the highest peak in each stretch.": "Mittlerer Pegel: wie laut jeder Abschnitt insgesamt ist.\nLauteste Stellen: die höchste Spitze in jedem Abschnitt.",
     "⏱  Titles over an hour read:": "⏱  Titel über einer Stunde:",
     "1:04:00 (hours)": "1:04:00 (Stunden)",
     "64:00 (minutes)": "64:00 (Minuten)",

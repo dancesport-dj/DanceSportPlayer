@@ -440,6 +440,61 @@ class AskAiDialogTest(unittest.TestCase):
         self.assertEqual(FakeWorker.requests[-1],
                          "new waltzes for kids\nYou asked: Which age class?\nAnswer: Kinder")
 
+    def test_a_step_after_the_rating_that_cannot_run_asks_back(self):
+        """Review 2026-12-24 DP6."""
+        self.ask({"plan": [*RATED_PLAN["plan"], {"op": "filter", "added_since": "lately"}]})
+        self.dlg.skip_btn.click()
+        self.assertIn("lately", self.dlg.plan_lbl.text())
+        self.assertEqual(len(self.table_titles()), 2)      # the result stays on show
+        FakeWorker.reply = RATED_PLAN
+        self.dlg.follow_up.setPlainText("since May")
+        self.dlg.follow_btn.click()
+        self.assertIn("new waltzes for kids\nYou asked: ", FakeWorker.requests[-1])
+        self.assertIn("Answer: since May", FakeWorker.requests[-1])
+
+    LATE_STEP = {"plan": [*RATED_PLAN["plan"], {"op": "filter", "added_since": "lately"}]}
+
+    def test_a_question_after_the_rating_leaves_the_rating_message(self):
+        self.ask(self.LATE_STEP)
+        self.dlg._on_rated(self.dlg.run, "not all were rated")
+        self.assertIn("not all were rated", self.dlg.plan_lbl.text())
+        self.assertIn("❓", self.dlg.plan_lbl.text())
+
+    def test_back_to_a_run_with_an_open_question_asks_it_again(self):
+        self.ask(self.LATE_STEP)
+        self.dlg.skip_btn.click()
+        question = self.dlg.question
+        FakeWorker.reply = RATED_PLAN
+        self.dlg.follow_up.setPlainText("since May")
+        self.dlg.follow_btn.click()
+        self.dlg.back_btn.click()
+        self.assertEqual(self.dlg.question, question)
+        self.assertIn(question, self.dlg.plan_lbl.text())
+
+    def test_a_failed_answer_leaves_the_question_open(self):
+        self.ask(self.LATE_STEP)
+        self.dlg.skip_btn.click()
+        question = self.dlg.question
+        for end in (lambda: self.dlg._on_error("timed out"), self.dlg._on_cancelled):
+            self.dlg.request, self.dlg.question = "since May", ""   # the answer is out
+            end()
+            self.assertEqual(self.dlg.question, question)
+            self.assertEqual(self.dlg.request, "new waltzes for kids")
+            self.assertIn(question, self.dlg.plan_lbl.text())
+
+    def test_the_answer_goes_with_the_result_its_run_narrowed(self):
+        self.ask(RATED_PLAN)
+        self.dlg.skip_btn.click()
+        FakeWorker.reply = self.LATE_STEP
+        self.dlg.follow_up.setPlainText("only old ones")
+        self.dlg.follow_btn.click()          # its rating stays open
+        self.ask(RATED_PLAN)                 # a new question
+        self.dlg.back_btn.click()
+        self.dlg.skip_btn.click()
+        self.dlg.follow_up.setPlainText("since May")
+        self.dlg.follow_btn.click()
+        self.assertIn("new waltzes for kids", FakeWorker.last.setup.previous)
+
     def test_each_target_receives_the_checked_titles(self):
         self.ask(RATED_PLAN)
         self.dlg.skip_btn.click()

@@ -117,8 +117,8 @@ class _Desk(QObject, windowAsDesk()):
     def _is_playing_mode(self):
         return True
 
-    def _is_player_running(self):
-        return self.running
+    def _is_player_stopped(self):
+        return not self.running
 
     def _set_countdown(self, text):
         self.countdown = text

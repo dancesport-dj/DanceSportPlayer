@@ -282,6 +282,7 @@ Der Reiter **▶ Player**: wie sich der Player verhält und seine Karte.
 | **🎧 Vorhör-Player** | Ein Mini-Player (Spulen, Springen, Lautstärke) schwebt über dem Deck, wenn du auf ein ▶ in einer Zeile klickst. |
 | **🖼 Cover anzeigen** | Ein Cover neben dem Titel auf der Player-Karte. Es nimmt das eigene Bild der Wiedergabeliste (`#EXTIMG`), eine Cover-Datei im Ordner oder das Bild in der MP3. |
 | **〰 Wellenform anzeigen** | Die [Wellenform](04-playing.md#-die-wellenform) des Titels auf der Player-Karte anstelle des Suchbalkens. |
+| **〰 Darstellung der Wellenform** | **Mittlerer Pegel**, die Vorgabe: wie laut jeder Abschnitt insgesamt ist. **Lauteste Stellen**: die höchste Spitze in jedem Abschnitt. |
 | **➕ − / + neben den Reglern für Lautstärke und Tempo** | Ab Werk an. Ein − und ein + neben dem Lautstärkeregler des Players und der Cartwall: 2 % je Klick, gehalten gleiten sie. Ein Doppelklick auf die %-Anzeige lässt dich einen Wert eintippen. Steht der Regler auf 100 %, gibt jeder Klick auf + 1 dB von dem zurück, um das 🔊 Pegel angleichen den Titel leiser gemacht hat, bis zu seinem eigenen Pegel; auf der Cartwall bei jedem 🎶 Hintergrund-Pad, das gerade spielt. Die − / + neben dem Tempo-Regler (0,1 % je Klick) kommen und gehen mit ihnen. |
 | **⏱ Titel über einer Stunde** | Wie Player und Mini-Player einen Titel zeigen, der länger als 59 Minuten ist, etwa einen langen Mix: **1:04:00 (Stunden)**, die Vorgabe, oder **64:00 (Minuten)**. |
 | **▶ Player-Position** | Wo die Player-Karte steht: *neben den Wiedergabelisten*, am Kopf des Wiedergabe-Bereichs, oder *über den Wiedergabelisten*, als ein breiter Streifen über den Decks. |
@@ -483,8 +484,9 @@ Minuten), **🎚 Audio-Analyse** (⚗ Analyse baut sie neu auf, Stunden) und
 📜 Abspielprotokoll). Deine eigenen Daten werden in jedem Fall vorher
 gesichert, **♻ Sicherung der eigenen Daten zurückholen…** holt sie zurück.
 
-Die Kopie vor dem Zurücksetzen, oder bevor das Zusammenführen etwas ersetzt,
-ist eine eigene Datei: `user-data-before-reset-<Zeit>.db` oder
+Die Kopie vor dem Zurücksetzen, vor dem Zurückholen, oder bevor das
+Zusammenführen etwas ersetzt, ist eine eigene Datei:
+`user-data-before-reset-<Zeit>.db`, `user-data-before-restore-<Zeit>.db` oder
 `user-data-before-merge-<Zeit>.db` im Sicherungsordner. Ein Beenden am selben
 Tag überschreibt sie nicht, und die sieben Tagessicherungen lassen sie
 unberührt; von jeder Art bleiben die neuesten fünf.

@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 # The release this code is, for a build without a tag.
-VERSION = "2.4.3"
+VERSION = "2.4.4"
 VERSION_ENV = "DANCEPLAYLIST_VERSION"
 VERSION_FILE = "build_version.txt"
 DEV = "dev"

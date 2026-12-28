@@ -28,6 +28,7 @@ os.environ.setdefault("DANCEPLAYLIST_STATE_DIR",
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication
 
+from player.audio.between_dances import BetweenDances
 from player.window.main_load import LOAD_MIN_GAP_MS
 from tests.player.desk_support import windowAsDesk
 
@@ -40,6 +41,7 @@ class _Desk(windowAsDesk()):
         self.player = object()          # only tested for truthiness
         self.last_load_at = 0.0
         self.pending_load = None
+        self._between = BetweenDances()
         self.load_timer = QTimer()
         self.load_timer.setSingleShot(True)
         self.load_timer.timeout.connect(self._flush_pending_load)

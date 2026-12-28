@@ -66,13 +66,15 @@ class TableRegenMixin(PlaylistTableHost):
         keeps running and the ■ stays. In a planning preview nobody is on the
         floor: the new pick sounds instead, so the ■ never sits on a row whose
         music is another title (it would take a second click to hear it). A
-        title that was only cued stays cued."""
+        title that was only cued gives way: ⏯ starts the new pick."""
         if row != self.current_play_row:
             return
         entry = self.row_meta[row].entry
         play_cb = self.play_cb   # None: no preview sounds (_preview_is_sounding)
         if not self._preview_is_sounding() or entry is None or play_cb is None:
             self.sync_play_glyph()
+            if self.host.title_cued():
+                self.host.cue_slot(row)
             return
         self.sync_play_glyph(True)
         # As a ▶ click does: the window anchors the mini player to this deck,
@@ -187,6 +189,7 @@ class TableRegenMixin(PlaylistTableHost):
                 self.setCurrentCell(row, COL_TITLE)
                 self.setFocus(Qt.FocusReason.OtherFocusReason)
                 self.notify_changed()
+                self.host.rerolled()
             QTimer.singleShot(0, self, _after)
 
         except Exception as exc:
@@ -216,7 +219,7 @@ class TableRegenMixin(PlaylistTableHost):
         partner = song_rows[k]
         self.swap_trail = (index, entries[k], [*had, entries[k]])
         # Deferred: the ↺ button that fired this is one of the widgets redrawn.
-        QTimer.singleShot(0, self, lambda: self._swap_song_rows(row, partner))
+        QTimer.singleShot(0, self, lambda: self._reroll_by_swap(row, partner))
 
     def _promote_candidates(self, row: int) -> list[int]:
         """The song rows above `row` holding its dance: what ↺ further up may swap with."""
@@ -251,7 +254,7 @@ class TableRegenMixin(PlaylistTableHost):
         if here < 0 or there < 0:
             show_toast(self, i18n.t("The list changed meanwhile — nothing done"))
             return
-        self._swap_song_rows(here, there)
+        self._reroll_by_swap(here, there)
 
     def _row_still_holding(self, uid, entry) -> int:
         """The row of placement `uid` while it holds `entry`, else -1."""
@@ -313,6 +316,18 @@ class TableRegenMixin(PlaylistTableHost):
             # Rebuilt meanwhile (a re-cut, a reload): the row is not this one any more.
             if r < self.rowCount() and self.row_meta.at(r) is m and m is not None:
                 self._refill_row(r, m)
+
+    def _reroll_by_swap(self, row: int, partner: int):
+        """↺ trades two titles: another one was asked for in the slot, so a
+        pause leading into it plays what stands there now. After a swap or a
+        drag by hand the title itself still comes."""
+        was, comes = self.row_meta.at(row), self.row_meta.at(partner)
+        if was is None or comes is None:
+            return   # the list got shorter meanwhile
+        asked, taken = was.uid, comes.uid
+        self._swap_song_rows(row, partner)
+        if self.row_meta.row_of(taken) == row:   # not refused
+            self.host.titles_rerolled(asked, taken)
 
     def _swap_song_rows(self, a: int, b: int):
         """Swap the titles on two song rows in place and redraw just those two.
@@ -379,6 +394,7 @@ class TableRegenMixin(PlaylistTableHost):
             self.setCurrentCell(row, COL_TITLE)
             self.setFocus(Qt.FocusReason.OtherFocusReason)
             self.notify_changed()
+            self.host.rerolled()
         QTimer.singleShot(0, self, _after)
 
     def _pick_another(self, meta, exclude: set, anchor, dup_index):
@@ -471,6 +487,7 @@ class TableRegenMixin(PlaylistTableHost):
                 # Keep keyboard focus on the table so shortcuts keep working.
                 self.setFocus(Qt.FocusReason.OtherFocusReason)
                 self.notify_changed()
+                self.host.rerolled()
             QTimer.singleShot(0, self, _redraw)
 
         except Exception as exc:
@@ -540,6 +557,7 @@ class TableRegenMixin(PlaylistTableHost):
                     self._follow_reroll(self.current_play_row)
                 self.setFocus(Qt.FocusReason.OtherFocusReason)
                 self.notify_changed()
+                self.host.rerolled()
             QTimer.singleShot(0, self, _redraw)
 
         except Exception as exc:

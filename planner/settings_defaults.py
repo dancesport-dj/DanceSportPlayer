@@ -103,6 +103,7 @@ DEFAULTS = {
     "tso_equalize": True,
     "update_check": False,
     "vol_buttons": True,
+    "waveform_kind": "average",
     "xfade_curve": "equal",
 }
 

@@ -26,6 +26,7 @@ from shared.stores import save_settings
 
 if TYPE_CHECKING:
     from gui.window.hosts import DeskHost, MainWindowHost
+    from player.audio.between_dances import ListPlace
 else:
     DeskHost = MainWindowHost = object
 if TYPE_CHECKING:
@@ -66,20 +67,38 @@ ANNOUNCE_POLL_MS = 25
 test_calls = itertools.count()
 
 
-def live_target(nxt):
+def live_target(nxt, place: ListPlace | None = None):
     """An armed (table, row, path) advance, with the row re-found by its path.
 
     The row number was right when the advance was armed; a re-render during
     the pause (a reorder, a regen, a heat added above) moves the title while
     the number stays. The title is what was meant, so it is looked up again —
-    the nearest copy when the list holds it twice. None once it is gone."""
+    the nearest copy when the list holds it twice. None once it is gone.
+
+    `place`, where the title was last seen in this list, tells two copies
+    apart: with it only that very one counts, not a copy further on."""
     if nxt is None:
         return None
     t, row, path = nxt
+    if place is not None and place.same_list(t.row_meta):
+        now = t.row_meta.row_of(place.uid)
+        held = t.row_meta.at(now)
+        return (t, now, path) if held is not None and held.path_str == str(path) else None
     now = t.row_meta.refind(row, str(path))
     if now is None:
         return None
     return nxt if now == row else (t, now, path)
+
+
+def slot_target(nxt, place: ListPlace | None):
+    """`live_target`, or the title ↺ put on the row of the one that waited."""
+    there = live_target(nxt, place)
+    if there is not None or nxt is None or place is None:
+        return there
+    order = nxt[0].row_meta
+    row = order.row_of(place.uid)
+    entry = order.entry_at(row) if row >= 0 else None
+    return (nxt[0], row, entry.path) if entry is not None else None
 
 
 class PauseMusicMixin(DeskHost):
@@ -354,6 +373,8 @@ class PauseMusicMixin(DeskHost):
         stops the song."""
         if self._between.pending is not None:
             return   # already in the pause
+        if self.cued:
+            return   # nothing played yet: the title waits for ⏯
         if not self.win._is_playing_mode() or self._playback.path is None:
             return
         if (self.player is not None and self.player.playbackState()
@@ -386,11 +407,13 @@ class PauseMusicMixin(DeskHost):
         round's first song. Returns True when the tap was handled. A title
         with a ↩ time marker asks where it starts, like its own ▶ does; on
         Cancel the round stays armed for the next tap."""
-        nxt = live_target(self._between.round_start)
-        if nxt is None:
+        nxt = slot_target(self._between.round_start, self._between.round_place)
+        # Passes by a title without a file here, as the auto-advance does.
+        nrow, npath = nxt[0].next_song_row(nxt[1] - 1, +1) if nxt else (-1, None)
+        if nxt is None or npath is None:
             self._between.round_start = None
             return False    # its title left the deck: ⏯ does what it always does
-        t, nrow, npath = nxt
+        t = nxt[0]
         if not t.confirm_marked_start(nrow, npath):
             return True
         self._between.round_start = None

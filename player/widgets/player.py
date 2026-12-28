@@ -287,19 +287,25 @@ class BigPlayerWidget(BigPlayerSetupMixin, TempoPitchMixin, PlayerLayoutMixin, P
             self.drag_void = True
         self.wave.cancel_scrub()
         if self.wave_path is None:
-            self.wave.set_peaks(None)
+            self.wave.set_outline(None)
             self.set_wave_overlay([], None)
             return
         self._load_wave()
 
+    def prepare_waveform(self, track: Path):
+        """Measure the outline of the title that comes next, so its strip is
+        there when it starts."""
+        if self.wave_on:
+            self.wave_loader.prepare(track)
+
     def _load_wave(self):
         if not self.wave_on or self.wave_path is None:
             return
-        self.wave.set_peaks(self.wave_loader.request(Path(self.wave_path)))
+        self.wave.set_outline(self.wave_loader.request(Path(self.wave_path)))
 
-    def _on_wave_ready(self, key: str, peaks):
+    def _on_wave_ready(self, key: str, outline, covers_ms: int | None = None):
         if key == self.wave_path:
-            self.wave.set_peaks(peaks)
+            self.wave.set_outline(outline, covers_ms)
 
     def set_wave_overlay(self, silences_secs, fade_start_ms, start_ms=0,
                          fade_in_end_ms=None):

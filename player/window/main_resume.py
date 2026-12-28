@@ -85,6 +85,10 @@ class ResumeSessionMixin(MainWindowHost):
     def _evening_answered(self, session: play_session.Session, pick: bool):
         if not pick:
             play_session.clear()
+            # What was set while the question stood open belongs to the new evening.
+            panel = self._acting_desk().play_panel
+            if panel.party_stop.at or any(t.played_paths for t in self._deckset.all_tables):
+                self._note_session()
             log.info("▶ Evening not picked up\n"
                      "played list cleared")
             return
@@ -92,7 +96,8 @@ class ResumeSessionMixin(MainWindowHost):
             self._set_play_mode(True)
         for t in self._deckset.all_tables:
             t.restore_played_paths(session.played)
-        if session.stop_at:
+        # Passed while the question stood, it would mean the same time tomorrow.
+        if session.stop_at and session.stop_at > datetime.now():
             self._acting_desk().play_panel.restore_stop_time(session.stop_at)
         # What was set while the question stood open had replaced the file.
         self._note_session()

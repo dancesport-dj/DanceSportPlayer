@@ -450,6 +450,16 @@ class PlayValuesMixin(DeskHost):
         if on:
             self._offer_loop_off(table)
 
+    def _trade_play_values(self, a, b):
+        """The titles of two lists traded places: each list's play values go
+        along. After the ▶ marker is back, which the card's toggles go by."""
+        a.play_vals, b.play_vals = self._list_vals(b), self._list_vals(a)
+        shown = self._panel_list()
+        if shown is a or shown is b:
+            self.panel_table = None   # bound afresh, to show what it holds now
+            self._bind_panel(shown)
+        self.win._refresh_advance_toggles()
+
     def _wire_advance_switch(self):
         """Repaint the corner switch when the panel's ⏭ moves — it is the same
         value whenever the panel shows that list."""

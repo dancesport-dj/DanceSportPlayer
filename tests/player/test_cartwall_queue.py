@@ -724,6 +724,27 @@ class ListenTest(_QueueWallCase):
         self.desk._on_cart_preview_fire(self.key, False)
         self.assertFalse(self.v.is_playing(self.key))
 
+    def test_a_pad_fired_again_after_the_preview_ended_plays_on(self):
+        """Review 2026-12-24: the phone fires the pad while the dialog is still
+        open, and closing the dialog stopped it."""
+        self.desk._on_cart_preview_fire(self.key, True)
+        self.v.stop(self.key)
+        self.desk._on_cart_pad_stopped(self.key)
+        self.v.last_fire.clear()
+        self.v.fire(self.key, self.w.pad_at(self.key))
+        self.desk._on_cart_preview_fire(self.key, False)
+        self.assertTrue(self.v.is_playing(self.key))
+
+    def test_a_pad_fired_again_while_it_fades_out_plays_on(self):
+        """The voice comes back without ever having stopped."""
+        self.desk._on_cart_preview_fire(self.key, True)
+        self.v.wall_fade = 2000
+        self.v.stop(self.key)
+        self.v.last_fire.clear()
+        self.v.fire(self.key, self.w.pad_at(self.key))
+        self.desk._on_cart_preview_fire(self.key, False)
+        self.assertTrue(self.v.is_playing(self.key))
+
 
 class HeldPadMarkTest(_QueueWallCase):
     """⏸ A 🎶 pad paused under a title says so: in the ▶ queue the badge's

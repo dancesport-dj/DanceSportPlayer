@@ -69,7 +69,9 @@ structure.
   does not ask, nor does the card's ⏯ when it resumes a paused title; ⏯ on
   a *cued* title with a ↩ time marker asks the same question. A title the list starts by itself, after the pause
   or in place of one that won't play, has nobody to ask: it starts from the
-  beginning and its marker goes.
+  beginning and its marker goes. Nor does the second copy of a title that
+  stands twice in the list, started straight from the first: it plays from
+  the beginning.
 - A **cued** title whose playhead you moved (a click in the 〰 waveform, the
   seek bar, the skip buttons) asks when ⏯ starts it: *Start it from
   where?* **From the beginning** (its ↩ time marker goes too), **At m:ss**,
@@ -105,7 +107,9 @@ When a file is damaged or gone, the player does not leave the floor in
 silence: it names the title in a short message, turns its row red with the
 reason in the tooltip and, under ⏭ Auto, starts the next title of the same
 round. Under ✋ Manual and 🔁 it stops there, and at the end of a round it
-stops too, as it would after any last title. The mark goes as
+stops too, as it would after any last title. With **🔁 Start again at the
+end** on, a last title of the list that won't play hands over to the first
+one; when no title of the list plays, the music stops. The mark goes as
 soon as the file plays again.
 
 Some MP3 files are misread by the audio engine: it takes them for hours long
@@ -156,10 +160,10 @@ the time left.
 | **⏯** | Pause / resume. In the pause between two titles it goes on to the next one, like ⏭. |
 | **🔁** | Repeats *this* title endlessly, for when the floor is still full or a speech runs long. It works with ⏭ Auto off, too. Switching a list to ⏭ Auto while it runs asks whether the repeat should go, or the list would never move on. While it repeats a title that plays in full, the ▶ panel counts down to the title's own end (**🔁 m:ss**). Switched off once the play length's fade has begun, the title plays on to its own end and fades out there (**⏳ m:ss**); switched off earlier, the play length holds again. |
 | fade button (muted speaker) | Fades the title out now, over the fade time, then ends it. |
-| **☕** | Fades the title out over the 🔉↓ ramp, the card blinking orange meanwhile, then starts the pause. A title held with ⏯ goes straight in. Only there while **Pause between songs** is on. |
+| **☕** | Fades the title out over the 🔉↓ ramp, the card blinking orange meanwhile, then starts the pause. A title held with ⏯ goes straight in; one that is only cued stays as it is. Only there while **Pause between songs** is on. |
 | extend button | Adds another pause length when the heat change takes longer. |
 | **⏭** (next dance) | Only during the pause. Cuts the wait short but keeps the call: the pause music fades out (the card blinks orange meanwhile), the dance is called, then the title starts. Once the call has been spoken, with announcements off, under ✋ Manual or with the pause held by ⏯, it goes on at once. |
-| **⊗** | Panic: fades the music out and *holds* it. Nothing ends and nothing advances. **⏯** resumes at exactly that spot and fades in like a title picked up at its ↩ time marker (⚙ Settings ▸ ▶ Player); a Paso Doble comes back on the beat. With the volume − / + buttons on, it moves up beside the fade button and shows only while a title plays. |
+| **⊗** | Panic: fades the music out and *holds* it. Nothing ends and nothing advances. **⏯** resumes at exactly that spot and fades in like a title picked up at its ↩ time marker (⚙ Settings ▸ ▶ Player); a Paso Doble comes back on the beat. Pressed in a title's last seconds, it keeps the hall silent too: the next title is cued and waits for ⏯. With the volume − / + buttons on, it moves up beside the fade button and shows only while a title plays. |
 | **🔊** | Three steps: the first click ducks to 10 %, the second mutes, the third brings the music back to full. Each step fades over a short span (0.3 s out of the box, ⚙ Settings ▸ ▶ Player), so the music does not click. The icon follows each step, and the readout under the slider says **mute** in red while muted. The pause music comes down too. The duck level is set under ⚙ Settings ▸ ▶ Player ▸ ▸ Advanced ▸ **🔉 Duck to**, and the button's tooltip names it. |
 | volume slider | Master volume. During a duck or a mute it comes down with the music and shows what is heard; moving it ends the duck at that level. |
 | **− / +** beside it | Step the volume by 2 % a click; held, they glide. Double-click the % under the slider to type a level. On by default; ⚙ Settings ▸ ▶ Player ▸ **➕ − / + buttons beside the volume and tempo sliders** hides them, and the tempo fader's too. |
@@ -199,6 +203,13 @@ title no longer starts where it marked.
 
 A **gold line**, the colour of the cup, marks where a title faded out into
 the 🥇 celebration.
+
+The outline shows the average level of the music, or its loudest moments:
+**〰 The waveform shows** in [⚙ Settings ▸ ▶ Player](06-settings.md#player)
+picks which. A title the app has not measured yet draws its waveform from the
+left while it is read, and the bars may shrink a little when a louder place
+comes. The next title of the list is measured ahead, so its waveform is
+usually there when it starts.
 
 - **Point** at it to see the time under the mouse, before you click.
 - **Click** it to jump to that spot. **Drag** along it to scrub: the playhead
@@ -354,6 +365,11 @@ With the switch off, a Paso Doble is an ordinary title.
   Paso Doble. Off, the next title follows at once. Needs auto-advance: under
   ✋ Manual the row leaves the panel, and comes back with its seconds under
   ⏭ Auto.
+  You can still change what comes next while it counts: **↺** on the next
+  title plays the one that takes its place, a title you move by hand comes
+  from its new place, and **Ctrl + Z** does not end the pause. **↺** on a
+  title that waits for ⏯ works the same way. 🛑 *Fade out and hold* on the
+  phone or a controller ends the pause: the next title waits for ⏯.
 - **🎶 Pause music**: a one-line hint under the pause switch. The pause music
   is the cartwall's [▶ queue](#-a-queue-of-pads): a pause starts it from its
   first 🎶 background pad, unless a queue run is going already. Pads that are
@@ -548,7 +564,9 @@ a title while the hall hears the music. Pick that output in
   (**🎧 Stop pre-listening**).
 - A pre-listen output that is not plugged in plays on the system default
   instead. When that default is the music's own output, the pre-listen is
-  refused, with a message: a preview on the PA is worse than none. A
+  refused, with a message: a preview on the PA is worse than none. The same
+  goes for a channel pair such as "Out 3/4" that the music's card has lost; a
+  preview already playing there stops. A
   computer with one output only has no other to choose, so there the
   pre-listen plays on it.
 - Left on **Same as the music**, ▶ in the 📚 Library and the 🏆 Tournaments

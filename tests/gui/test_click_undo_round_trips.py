@@ -11,6 +11,7 @@ before, Ctrl+Y the state after.
 """
 
 import unittest
+from unittest import mock
 
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
@@ -118,7 +119,81 @@ class UndoRoundTripClickTest(ClickThrough):
         rows = next(rows for rows in by_dance.values() if len(rows) > 1)
         return rows[0], rows[1]
 
+    def recorded_ids(self) -> list:
+        """The row ids the current step holds, list by list."""
+        decks, step = self.win._deckset, self.win.undo_timeline.current
+        rows = self.win.undo_timeline.rows_of(step)
+        return [[uid for uid, *_ in rows[id(t)]] for t in decks.all_tables]
+
+    def add_to(self, panel, late):
+        """`late` in front of the third title, as a drop puts it there."""
+        titles, ids = panel.row_meta.entries(), panel.row_meta.song_ids()
+        panel.reload_warmup([*titles[:2], late, *titles[2:]],
+                            ids=[*ids[:2], None, *ids[2:]])
+
+    def re_roll(self, deck, row: int):
+        """↺ on `row` brings a title the deck does not hold."""
+        fresh = next(e for e in self.win.library.lib.entries
+                     if str(e.path) not in deck.row_meta.paths())
+        with mock.patch.object(deck.suggester, "regenerate", lambda *_a, **_k: fresh):
+            deck._regen(row)
+
+    def fill_wishlist(self, wish):
+        wish.load_wishlist(self.win.library.lib.entries[:3], wish.play_cb,
+                           self.win.suggester)
+        self.win._autosave_playlist()
+
+    def ids_now(self) -> list:
+        return [t.row_meta.song_ids() for t in self.win._deckset.all_tables]
+
     # ===== Acceptance criteria =====
+
+    def test_every_step_holds_the_row_ids_of_its_lists(self):
+        """The waiting title is found by its row id after an undo, so a step
+        must not name other ids than the lists it was taken from."""
+        with self.clicking():
+            self.generate(rounds="2-1")
+            panel = self.party()
+            deck, one, two = self.win._deckset.table, *self.win._deckset.wishlists[:2]
+            late = next(e for e in self.win.library.lib.entries
+                        if str(e.path) not in panel.row_meta.paths())
+            first, second = self.same_dance_rows(deck)
+            edits = {
+                "added": lambda: self.add_to(panel, late),
+                "deleted": lambda: panel.drop_title_rows([self.song_rows(panel)[1]]),
+                "sorted": lambda: panel._sort_flat_by_column(COL_TITLE),
+                "swapped": lambda: deck._swap_song_rows(first, second),
+                "↺": lambda: self.re_roll(deck, first),
+                "slot emptied": lambda: deck.drop_title_rows([second]),
+                "wishlist": lambda: self.fill_wishlist(one),
+                "wishlists traded": lambda: self.win._swap_wishlists(one, two),
+            }
+            for name, edit in edits.items():
+                steps = self.win.undo_timeline.undo_count
+                edit()
+                self.one_step_later(steps)
+                with self.subTest(name):
+                    before = self.ids_now()
+                    self.assertEqual(self.recorded_ids(), before)
+                    self.win._undo()
+                    self.win._redo()
+                    self.assertEqual(self.ids_now(), before)
+
+    def test_two_copies_keep_their_row_ids_next_to_emptied_slots(self):
+        """The undo drops the emptied slots of a 🤸 list and numbers the rest
+        anew: the first copy must not get the number, and so the id, of the
+        second."""
+        with self.clicking():
+            panel = self.party()
+            titles, ids = panel.row_meta.entries(), panel.row_meta.song_ids()
+            panel.reload_warmup([*titles[:7], titles[5], *titles[8:]],
+                                ids=[*ids[:7], None, *ids[8:]])
+            rows = self.song_rows(panel)
+            panel.drop_title_rows(rows[:2])
+            before = panel.row_meta.song_ids()
+            panel.drop_title_rows([rows[-1]])
+            self.win._undo()
+            self.assertEqual(panel.row_meta.song_ids(), before)
 
     def test_remove_with_slot_is_undone_and_redone(self):
         with self.clicking() as op:

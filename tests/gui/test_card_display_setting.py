@@ -44,6 +44,20 @@ class SoundTabTest(unittest.TestCase):
         dlg.waveform_chk.setChecked(False)
         self.assertIs(dlg.values()["show_waveform"], False)
 
+    def test_the_waveform_draws_the_average_level_unless_told_otherwise(self):
+        self.assertEqual(self._dlg({}).values()["waveform_kind"], "average")
+        dlg = self._dlg({"waveform_kind": "peaks"})
+        self.assertEqual(dlg.waveform_kind_combo.currentData(), "peaks")
+        dlg.waveform_kind_combo.setCurrentIndex(
+            dlg.waveform_kind_combo.findData("average"))
+        self.assertEqual(dlg.values()["waveform_kind"], "average")
+
+    def test_without_the_waveform_there_is_nothing_to_choose(self):
+        dlg = self._dlg({"show_waveform": False})
+        self.assertFalse(dlg.waveform_kind_combo.isEnabled())
+        dlg.waveform_chk.setChecked(True)
+        self.assertTrue(dlg.waveform_kind_combo.isEnabled())
+
 
 class WindowTest(unittest.TestCase):
 
@@ -56,7 +70,8 @@ class WindowTest(unittest.TestCase):
                           tempfile.mkdtemp(prefix="dp_carddisplay_qs_"))
         cls.app = QApplication.instance() or QApplication([])
         cls.gui = stub_window_startup(
-            cls, {"app_mode": "both", "show_artwork": False})
+            cls, {"app_mode": "both", "show_artwork": False,
+                  "waveform_kind": "peaks"})
 
     def setUp(self):
         self.win = self.gui.MainWindow()
@@ -72,11 +87,16 @@ class WindowTest(unittest.TestCase):
         card = self.win.desks[0]._big_player
         self.assertFalse(card.art_on)
         self.assertTrue(card.wave_on)
+        self.assertEqual(card.wave.kind, "peaks")
 
     def test_a_saved_change_reaches_the_card_at_once(self):
         self._save_settings({"show_artwork": True, "show_waveform": False})
         self.assertTrue(self.win.desks[0]._big_player.art_on)
         self.assertFalse(self.win.desks[0]._big_player.wave_on)
+
+    def test_a_saved_waveform_kind_reaches_the_card_at_once(self):
+        self._save_settings({"waveform_kind": "average"})
+        self.assertEqual(self.win.desks[0]._big_player.wave.kind, "average")
 
     def test_a_panel_save_does_not_overwrite_it(self):
         self.win._settings["show_waveform"] = False

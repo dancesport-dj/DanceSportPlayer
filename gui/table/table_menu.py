@@ -85,7 +85,8 @@ class TableMenuMixin(PlaylistTableHost):
         if menu.isEmpty():
             return
 
-        handler = handlers.get(menu.exec(event.globalPos()))
+        handler = handlers.get(self._ask_about_rows(
+            lambda: menu.exec(event.globalPos())))
         if handler is not None:
             handler()
 
